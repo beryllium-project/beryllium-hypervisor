@@ -3,7 +3,7 @@
 
 # Beryllium roadmap
 
-**Status date:** 2026-11-27. This is the maintained one-page placemat
+**Status date:** 2026-11-28. This is the maintained one-page placemat
 for the public development line: where the project stands, what comes
 next, and the gates. The linked plans, evidence records, and decision
 records are authoritative, with the signed commits of this repository's
@@ -79,25 +79,27 @@ records are authoritative, with the signed commits of this repository's
 >   [result](mvp-m14-result.md), accepted on 2026-11-26 (`15f884f7`),
 >   reads the model against M13's record and against the emulated
 >   machine that the project's gates run on.
-> - **M15, the third step, has its plan and a design**: the first
->   device path, under emulation. One assignment unit is to be given to
->   one VS domain, the I/O service VS domain, which is to serve one
->   other VS domain. It is to run on the emulated machine that the gates
->   run on, with an IOMMU model of the emulator's in the path of the
->   devices' requests, and it is to be built against Revision 5. It
->   plans nothing on the board: by M14's result, M13's record alone
->   leaves no unit with a bus master there that could be given to a VS
->   domain. Its [plan](mvp-m15-plan.md), accepted on 2026-11-27
->   (`4e0daa11`), asks for three decisions, in order: the plan, a
->   design, and the result. After a characterization of the emulated
->   machine in scratch, its [design](mvp-m15-design.md) chooses one NVMe
->   function behind the emulator's system IOMMU model, in a scenario of
->   its own, `io-service`, with no M-mode code. It is proposed by the
->   commit that adds that page, and is accepted when that commit is on
->   this `main` with the responsible human's sign-off. No code is
->   committed before then.
-> - **Next:** once the design is accepted, M15-3, the build, under
->   emulation.
+> - **M15, the third step, is being built**: the first device path,
+>   under emulation. One assignment unit is given to one VS domain, the
+>   I/O service VS domain, which serves one other VS domain, on the
+>   emulated machine that the gates run on, with an IOMMU model of the
+>   emulator's in the path of the devices' requests, built against
+>   Revision 5. It plans nothing on the board: by M14's result, M13's
+>   record alone leaves no unit with a bus master there that could be
+>   given to a VS domain. Its [plan](mvp-m15-plan.md) (accepted
+>   2026-11-27, `4e0daa11`) asks for three decisions: the plan, a
+>   design, and the result. Its [design](mvp-m15-design.md) (accepted
+>   2026-11-27, `5c4d9243`) chooses one NVMe function behind the
+>   emulator's system IOMMU model, in a scenario of its own,
+>   `io-service`, with no M-mode code. The build, M15-3, comes in
+>   ranges: the first, M15-3a to M15-3e (the platform description, the
+>   policy checker's `device` class, io-service's records, the
+>   monitor's path, and the guest), is proposed by its commits, and is
+>   accepted when they are on this `main` with the responsible human's
+>   sign-off; its [evidence record](mvp-m15-evidence.md) has what was
+>   run.
+> - **Next:** M15-3f, the negative cases; then M15-3g, the re-proof and
+>   the gates; then M15-4, the words, the gates, and the result.
 
 ## At a glance
 
@@ -116,7 +118,7 @@ M11: the physical boundary under the monitor ........ complete: emulation 2026-1
 M12: the supervisor-domain lane ..................... its steps ended; revision 2 (2026-11-21) waits on answers
 M13: the board's device facts ....................... complete: plan 2026-11-23 (ac3bd40f); result 2026-11-25 (d6d5492c)
 M14: the device and DMA object model ................ complete: plan 2026-11-25 (d0ec2aee); model 2026-11-26 (5206c07a); result 2026-11-26 (15f884f7)
-M15: the first device path, under emulation ......... plan accepted 2026-11-27; design proposed 2026-11-27, accepted by its commit's sign-off  <- YOU ARE HERE
+M15: the first device path, under emulation ......... plan 2026-11-27; design 2026-11-27 (5c4d9243); build's first range proposed 2026-11-28  <- YOU ARE HERE
 MVP 2.0 steps (4) to (7), then its last step ........ planned; each needs its own plan
 MVP 3.0 and MVP 4.0 ................................. named in the MVP plan; not planned
 ```
@@ -202,7 +204,7 @@ repository's `main`.
 | MVP 2.0 | M12: the supervisor-domain lane | Plan accepted 2026-11-15, `5ea5243a`; M12-1 to M12-4, M12-7.1 to M12-7.6, and M12-5 (narrowed to its firmware half) ended by 2026-11-21; revision 2 accepted 2026-11-21, `87f13d56`: its steps wait on answers | [Plan](mvp-m12-plan.md), [revision 1](mvp-m12-plan-revision-1.md), [revision 2](mvp-m12-plan-revision-2.md) |
 | MVP 2.0 | M13: the board's device facts | Plan accepted 2026-11-23, `ac3bd40f`; result accepted 2026-11-25, `d6d5492c`: complete | [Plan](mvp-m13-plan.md), [record](k3-com260-devices.md), [result](mvp-m13-result.md) |
 | MVP 2.0 | M14: the device and DMA object model | Plan accepted 2026-11-25, `d0ec2aee`; the model, security model v1 Revision 5, accepted 2026-11-26, `5206c07a`; result accepted 2026-11-26, `15f884f7`: complete | [Plan](mvp-m14-plan.md), [model](security-model-v1.md#revision-5-2026-11-25-the-device-and-dma-object-model), [result](mvp-m14-result.md) |
-| MVP 2.0 | M15: the first device path, under emulation | Plan accepted 2026-11-27 (`4e0daa11`); design proposed 2026-11-27, and accepted by the sign-off of its commit on `main` | [Plan](mvp-m15-plan.md), [design](mvp-m15-design.md) |
+| MVP 2.0 | M15: the first device path, under emulation | Plan accepted 2026-11-27 (`4e0daa11`); design accepted 2026-11-27 (`5c4d9243`); the build's first range proposed 2026-11-28, and accepted by the sign-off of its commits on `main` | [Plan](mvp-m15-plan.md), [design](mvp-m15-design.md), [evidence](mvp-m15-evidence.md) |
 
 ## Planned sequence
 
@@ -385,8 +387,8 @@ m11=complete;plan-77eabce5;emulation-result-cf79de89-2026-11-18;board-result-489
 m12=plan-5ea5243a-2026-11-15;steps-M12-1-to-M12-5-and-M12-7.1-to-M12-7.6-ended;revision-2-87f13d56-2026-11-21-waits-on-answers
 m13=complete;plan-ac3bd40f-2026-11-23;result-d6d5492c-2026-11-25
 m14=complete;plan-d0ec2aee-2026-11-25;model-security-model-v1-Revision-5-5206c07a-2026-11-26;result-15f884f7-2026-11-26;no-device-and-no-mechanism-chosen
-m15=MVP-2.0-step-3;the-first-device-path;under-emulation;nothing-on-the-board;plan-4e0daa11-2026-11-27;design-proposed-2026-11-27-accepted-by-its-commit's-sign-off-on-main
-next=M15-3-the-build-once-the-M15-design-is-accepted
+m15=MVP-2.0-step-3;the-first-device-path;under-emulation;nothing-on-the-board;plan-4e0daa11-2026-11-27;design-5c4d9243-2026-11-27;build-first-range-proposed-2026-11-28
+next=M15-3f-the-negative-cases
 board_results=diagnostic-evidence-from-one-board;not-hardware-validation
 kvm0=dropped-2026-10-08-records-retained
 r8_h1_h4=dropped-2026-10-08-never-authorized
@@ -408,7 +410,8 @@ r8_h1_h4=dropped-2026-10-08-never-authorized
   [M13 plan](mvp-m13-plan.md), its [record](k3-com260-devices.md), and
   its [result](mvp-m13-result.md); the [M14 plan](mvp-m14-plan.md)
   and its [result](mvp-m14-result.md); and the
-  [M15 plan](mvp-m15-plan.md) and [design](mvp-m15-design.md)
+  [M15 plan](mvp-m15-plan.md), [design](mvp-m15-design.md), and
+  [evidence record](mvp-m15-evidence.md)
 - MVP 1.0's plans, records, and evidence: the MVP 1.0 rows of
   [milestone status](#milestone-status); its release record,
   `RELEASE.md`

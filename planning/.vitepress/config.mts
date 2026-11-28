@@ -676,6 +676,10 @@ export default defineConfig({
             link: '/mvp-m15-design'
           },
           {
+            text: 'MVP M15 evidence record',
+            link: '/mvp-m15-evidence'
+          },
+          {
             text: 'Security model v1 Revision 2 review packet (the console path)',
             link: '/security-model-v1-revision-2-review-summary'
           },
@@ -1400,6 +1404,10 @@ export default defineConfig({
             link: '/mvp-m15-design'
           },
           {
+            text: 'MVP M15 evidence record',
+            link: '/mvp-m15-evidence'
+          },
+          {
             text: 'Security model v1 Revision 2 review packet (the console path)',
             link: '/security-model-v1-revision-2-review-summary'
           },
@@ -2007,6 +2015,10 @@ export default defineConfig({
           {
             text: 'MVP M15 design: the first device path, under emulation (proposed 2026-11-27)',
             link: '/mvp-m15-design'
+          },
+          {
+            text: 'MVP M15 evidence record',
+            link: '/mvp-m15-evidence'
           },
           {
             text: 'Security model v1 Revision 2 review packet (the console path)',

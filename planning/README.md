@@ -1864,7 +1864,14 @@ public push now.
   of Revision 5's negative cases; the proof-impact review; the build's
   work packages, gates, and soft limits; what its sign-off decides by
   name; and five questions. Its acceptance would authorize M15-3, the
-  build, and nothing on the board. Proposed 2026-11-27.
+  build, and nothing on the board. Proposed 2026-11-27, and accepted
+  on 2026-11-27 at `5c4d9243`.
+- `mvp-m15-evidence.md`: M15's evidence record, one section for each
+  range of the build (M15-3) as it comes to the responsible human: what
+  was run, when, on which content, and what it printed, starting with
+  M15-3a to M15-3e (the platform description, the policy checker's
+  `device` class, io-service's records, the monitor's path, and the
+  guest; the re-proof points; the soft limits; the departures).
 - `security-model-v1-revision-2-review-summary.md`: the decision packet
   for security model v1's Revision 2, the console path (M7-5's Part 1
   revision, appended to the accepted text; I17, I18, the operator and
