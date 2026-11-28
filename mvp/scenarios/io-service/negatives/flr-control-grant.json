@@ -1,0 +1,17 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "A control grant of the function's reset (planning/mvp-m15-design.md, 5.1, NC-41): the unit's owner given function-00:02.0:function-reset, which the policy does not allow (no reset, R5.6). A8 fails: the grant's reset has no rule. Every other analysis passes. tools/policy-check.py --negative flr-control-grant, given io-service's platform description, passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "flr-control-grant",
+  "change": {"edits": [
+    ["add", ["units", 0, "controls"], {"permission": "reset", "control": "function-00:02.0:function-reset"}]
+  ]},
+  "expect": {
+    "fail": ["A8"],
+    "source_none": [
+      {"subject": "G1", "object": "unit0", "class": "device", "permissions": ["reset"]}
+    ],
+    "undeclared": []
+  }
+}

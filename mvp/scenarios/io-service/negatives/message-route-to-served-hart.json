@@ -1,0 +1,15 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The function's message route aimed at another VS domain's interrupt file (planning/mvp-m15-design.md, 5.1, NC-27): hart 1's guest interrupt file 1. A13 fails: the route does not end on the owner's hart (I33 (a), (b)). Every other analysis passes. tools/policy-check.py --negative message-route-to-served-hart, given io-service's platform description, passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "message-route-to-served-hart",
+  "change": {"edits": [
+    ["set", ["units", 0, "routes", 0, "file"], "file-h1-g1"]
+  ]},
+  "expect": {
+    "fail": ["A13"],
+    "source_none": [],
+    "undeclared": []
+  }
+}

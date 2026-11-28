@@ -1,0 +1,15 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The function a boot source (planning/mvp-m15-design.md, 5.1, NC-55): in the platform description, the boot chain reads what it runs from the function. A11 fails: I30 (d) bars a unit that is a boot source (I37 (b)). Its edits whose path begins with H change a copy of io-service's platform description (mvp/platform/io-service.description.json), and the scenario then records that copy's identity, so that the description it names is the one it is checked against. Every other analysis passes. tools/policy-check.py --negative function-a-boot-source, given io-service's platform description, passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "function-a-boot-source",
+  "change": {"edits": [
+    ["set", ["H", "devices", 21, "boot_source"], {"is": true, "why": "the boot chain reads the image that it runs from this device"}]
+  ]},
+  "expect": {
+    "fail": ["A11"],
+    "source_none": [],
+    "undeclared": []
+  }
+}

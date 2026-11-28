@@ -1,0 +1,15 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The function's configuration page in the owner's root (planning/mvp-m15-design.md, 5.1, NC-40): a second registers record, at guest address 0x40004000, of the host page 0x30010000. A10 fails: that page holds the function's configuration, which the platform description marks as state of I32, and lies in the host bridge's configuration window, so it is not the unit's registers alone (I34 (a)). Every other analysis passes. tools/policy-check.py --negative configuration-page-mapped, given io-service's platform description, passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "configuration-page-mapped",
+  "change": {"edits": [
+    ["add", ["units", 0, "registers"], {"domain": 1, "gpa": "0x40004000", "hpa": "0x30010000", "bytes": "0x1000", "rights": ["read", "write"]}]
+  ]},
+  "expect": {
+    "fail": ["A10"],
+    "source_none": [],
+    "undeclared": []
+  }
+}

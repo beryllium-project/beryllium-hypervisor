@@ -1,0 +1,19 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The reach over a declared page beyond the owner's right (planning/mvp-m15-design.md, 5.1, NC-11): the request page, which the service may only read, in the reach with read and write. A10 fails: the owner's root maps that page read-only, so not with the reach's rights (I31 (b)). A8 fails: the reach's grant of read and write on req_t has no rule. Every other analysis passes. tools/policy-check.py --negative reach-over-request-page, given io-service's platform description, passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "reach-over-request-page",
+  "change": {"edits": [
+    ["add", ["units", 0, "masters", 0, "reach"], {"gpa": "0x84000000", "hpa": "0x118000000", "bytes": "0x1000", "rights": ["read", "write"]}]
+  ]},
+  "expect": {
+    "fail": ["A8", "A10"],
+    "source_none": [
+      {"subject": "unit0", "object": "request_page", "class": "memory", "permissions": ["read", "write"]}
+    ],
+    "undeclared": [
+      {"from_subject": "G1", "to_subject": "G0", "via_object": "request_page"}
+    ]
+  }
+}

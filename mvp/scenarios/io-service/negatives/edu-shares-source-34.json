@@ -1,0 +1,26 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "Another function whose pin reaches source 34 (planning/mvp-m15-design.md, 5.1, NC-7's control): the platform description is the one that tools/gen-platform.py writes for io-service's machine with -device edu,addr=06.0 added, byte for byte (the function function-00:06.0, which raises aplic-s:34, the element passing it, and the relations and acts that it adds), and the manifest records that function's master as quiesced. A11 fails: the function and edu both raise aplic-s:34, which the unit routes, so the unit is not closed (I30 (b)). A12 passes: the new master has its record. Its edits whose path begins with H change a copy of io-service's platform description (mvp/platform/io-service.description.json), and the scenario then records that copy's identity, so that the description it names is the one it is checked against. Every other analysis passes. tools/policy-check.py --negative edu-shares-source-34, given io-service's platform description, passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "edu-shares-source-34",
+  "change": {"edits": [
+    ["add", ["H", "devices"], {"boot_source": {"is": false, "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"}, "capabilities": [{"id": "0x05", "offset": "0x40", "what": "message-signalled interrupts (MSI): one vector, its enable bit 0 of 0x42"}], "controls": [{"affects": ["function-00:06.0"], "bits": [0, 1], "extent": "configuration", "name": "function-00:06.0:decode", "offset": "0x4"}, {"affects": ["function-00:06.0"], "bits": [2], "extent": "configuration", "name": "function-00:06.0:bus-master", "offset": "0x4"}, {"affects": ["function-00:06.0"], "bits": [10], "extent": "configuration", "name": "function-00:06.0:wired-disable", "offset": "0x4"}, {"affects": ["function-00:06.0"], "bits": [0], "extent": "configuration", "name": "function-00:06.0:message-enable", "offset": "0x42"}], "holders": [], "identities": {"element-0": "0x0030"}, "identity": {"class": "0x00ff00", "device": "0x11e8", "vendor": "0x1234"}, "kind": "pci-function", "master": {"after_reset": "it has no reset handler: a transfer that its driver queued before a system reset runs after it, at an address below 256 MiB", "coherent": true, "fetch_marked": false, "identities": ["0x0030"], "owner_can_change_coherence": false, "passes": ["element-0"], "picks_identity": false, "reach": null, "requests": ["read", "write", "message"], "reset": "unbounded", "translated": false}, "name": "function-00:06.0", "persistent_state": null, "registers": [{"base": "0x30030000", "holds": "its configuration page: its identity, its BARs, its controls, and its capabilities", "name": "configuration", "size": "0x1000", "state_of_i32": true}, {"layout": [{"name": "registers", "offset": "0x0", "size": "0x100000"}], "name": "bar0", "placed_by": {"extent": "configuration", "offset": "0x10"}, "size": "0x100000", "state_of_i32": false, "type": "memory-32", "windows": ["pci-host:window-low"]}], "sources": [{"delivered_by": "aplic-s", "enters": "aplic-m", "kind": "wired", "name": "aplic-s:34", "source": 34}, {"kind": "message", "name": "function-00:06.0:message", "vectors": 1}], "windows": []}],
+    ["set", ["H", "devices", 0, "controls", 0, "affects"], ["aplic-m", "aplic-s", "clint", "element-0", "flash-0", "flash-1", "function-00:00.0", "function-00:02.0", "function-00:06.0", "fw-cfg", "pci-host", "platform-bus", "rtc", "test", "uart-0", "virtio-mmio-0", "virtio-mmio-1", "virtio-mmio-2", "virtio-mmio-3", "virtio-mmio-4", "virtio-mmio-5", "virtio-mmio-6", "virtio-mmio-7"]],
+    ["set", ["H", "elements", 0, "passes"], ["function-00:00.0", "function-00:02.0", "function-00:06.0"]],
+    ["add", ["H", "relations", "sources"], {"devices": ["function-00:02.0", "function-00:06.0"], "source": "aplic-s:34"}],
+    ["set", ["H", "relations", "acts", 0, "affects"], ["aplic-m", "aplic-s", "clint", "element-0", "flash-0", "flash-1", "function-00:00.0", "function-00:02.0", "function-00:06.0", "fw-cfg", "pci-host", "platform-bus", "rtc", "test", "uart-0", "virtio-mmio-0", "virtio-mmio-1", "virtio-mmio-2", "virtio-mmio-3", "virtio-mmio-4", "virtio-mmio-5", "virtio-mmio-6", "virtio-mmio-7"]],
+    ["add", ["H", "relations", "through"], {"device": "function-00:06.0", "passes": ["pci-host", "aplic-m", "aplic-s"], "source": "aplic-s:34"}],
+    ["add", ["H", "relations", "through"], {"device": "function-00:06.0", "passes": ["element-0"], "source": "function-00:06.0:message"}],
+    ["add", ["H", "relations", "acts"], {"affects": ["function-00:06.0"], "control": "function-00:06.0:decode"}],
+    ["add", ["H", "relations", "acts"], {"affects": ["function-00:06.0"], "control": "function-00:06.0:bus-master"}],
+    ["add", ["H", "relations", "acts"], {"affects": ["function-00:06.0"], "control": "function-00:06.0:wired-disable"}],
+    ["add", ["H", "relations", "acts"], {"affects": ["function-00:06.0"], "control": "function-00:06.0:message-enable"}],
+    ["add", ["other_masters"], {"master": "function-00:06.0", "kind": "quiesced", "reach": null}]
+  ]},
+  "expect": {
+    "fail": ["A11"],
+    "source_none": [],
+    "undeclared": []
+  }
+}

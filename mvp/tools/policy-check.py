@@ -58,7 +58,9 @@ and within memory (A10); units closed, and assignable (A11); every
 device and every master accounted for (A12); routes ending at the owner
 (A13). Its report is be-mvp-authority-report-v3: v2's, with
 platform_identity, the units, and the other masters. --mutation-test
-adds Revision 5's ten failing variants of Instance 4.
+adds Revision 5's ten failing variants of Instance 4. A negative's edit
+whose path begins with "H" changes a copy of the description that
+--platform gives, which the scenario then names by its identity.
 Identities: SHA-256 of the policy's bytes; of the ASCII of json.dumps(
 {"channels": C, "domains": D, "objects": O}, sort_keys=True, separators=
 (",", ":")) (manifest; v3's domains, grants, measurement, objects, pages,
@@ -1777,7 +1779,18 @@ def problems(report):
 
 
 def negative(directory, name, scenario, policy_bytes):
-    """DIR/negatives/NAME.json applied: (scenario, policy bytes, expect)."""
+    """DIR/negatives/NAME.json applied, with no platform description:
+    (scenario, policy bytes, expect), as tools/gen-scenario.py takes it."""
+    scenario, policy_bytes, _, expect = negative_applied(
+        directory, name, scenario, policy_bytes, None)
+    return scenario, policy_bytes, expect
+
+
+def negative_applied(directory, name, scenario, policy_bytes, platform):
+    """DIR/negatives/NAME.json applied: (scenario, policy bytes, platform
+    description, expect). Its edits are applied()'s: one whose path
+    begins with "H" changes a copy of PLATFORM, and the scenario then
+    records that copy's identity."""
     folder = pathlib.Path(directory) / "negatives"
     require(re.fullmatch(r"[a-z][a-z0-9-]{0,31}", name),
             f"negative {name!r} is not a short lower-case name")
@@ -1791,9 +1804,9 @@ def negative(directory, name, scenario, policy_bytes):
     if set(change) == {"policy_append"} and re.fullmatch(
             r"[a-z0-9-]+\.te", str(change["policy_append"])):
         return scenario, policy_bytes + (folder / change["policy_append"]) \
-            .read_bytes(), data["expect"]
+            .read_bytes(), platform, data["expect"]
     if set(change) == {"edits"} and isinstance(change["edits"], list):
-        return edit(scenario, policy_bytes, change["edits"]) + (
+        return applied(scenario, policy_bytes, change["edits"], platform) + (
             data["expect"],)
     found = [c for c in scenario["channels"]
              if c.get("name") == change.get("channel")]
@@ -1803,7 +1816,7 @@ def negative(directory, name, scenario, policy_bytes):
             "channel's rights")
     key = (set(change) - {"channel"}).pop()
     found[0][key] = change[key]
-    return scenario, policy_bytes, data["expect"]
+    return scenario, policy_bytes, platform, data["expect"]
 
 
 def judge(report, expect):
@@ -1820,19 +1833,28 @@ def judge(report, expect):
             for key in sorted(got) if got[key] != expect[key]]
 
 
-def failing(scenario, policy_bytes, layout, edits=(), changes=(),
-            platform=None):
-    """The analyses that fail on copies of the inputs with each edit
-    (edit()); CHANGES are layout values. An edit whose path begins with
-    "H" changes a copy of PLATFORM, the platform description, whose new
-    identity the scenario then records, as it would a new description's."""
+def applied(scenario, policy_bytes, edits, platform):
+    """Copies of the inputs with each edit (edit()): an edit whose path
+    begins with "H" changes a copy of PLATFORM, the platform description,
+    whose new identity the scenario then records, as it would a new
+    description's. (scenario, policy bytes, platform description)."""
     described = [one for one in edits if one[0] in ("set", "add", "drop")
                  and one[1][0] == "H"]
     data, text = edit(scenario, policy_bytes, [
         one for one in edits if one not in described])
     if described:
+        require(platform is not None, "an edit of the platform "
+                "description, and no description")
         platform = edit({"H": platform}, b"", described)[0]["H"]
         data["platform_description"]["sha256"] = digest(platform)
+    return data, text, platform
+
+
+def failing(scenario, policy_bytes, layout, edits=(), changes=(),
+            platform=None):
+    """The analyses that fail on applied()'s copies of the inputs with
+    each edit; CHANGES are layout values."""
+    data, text, platform = applied(scenario, policy_bytes, edits, platform)
     return [check["analysis"] for check in analyze(data, text, dict(
         layout, **dict(changes)), platform)["checks"]
         if check["result"] == "fail"]
@@ -1979,6 +2001,32 @@ INSTANCES = (
 # (R5.6's, verbatim), and its platform description; its grants (derived
 # values last), its declared flow, and its A1, A5 to A7, and A9 to A13.
 INSTANCE_4 = MVP_DIR / "tests" / "fixtures" / "instance-4"
+IO_SERVICE = MVP_DIR / "scenarios" / "io-service"
+# io-service's seeded defects (negatives/NAME.json) and the analyses that
+# each fails.
+IO_SERVICE_NEGATIVES = {
+    "reach-over-served-window": ["A8", "A10"],
+    "reach-over-served-window-ruled": ["A3", "A10"],
+    "reach-over-request-page": ["A8", "A10"],
+    "reach-over-element-registers": ["A8", "A10"],
+    "reach-over-interrupt-file": ["A8", "A10"],
+    "bar0-execute": ["A8"],
+    "configuration-page-mapped": ["A10"],
+    "bar0-in-served-root": ["A8", "A9"],
+    "intx-route-left-out": ["A13"],
+    "message-route-to-served-hart": ["A13"],
+    "route-to-s-level-file": ["A13"],
+    "firmware-holds-function": ["A11", "A12"],
+    "edu-shares-source-34": ["A11"],
+    "no-enforcing-element": ["A11", "A12"],
+    "fw-cfg-unrecorded": ["A12"],
+    "limit-names-no-owner": ["A12"],
+    "function-a-boot-source": ["A11"],
+    "served-type-drives-unit": ["A4", "A9"],
+    "flr-control-grant": ["A8"],
+    "access-changes-bar0-base": ["A10"],
+    "unit-type-maps-memory": ["A3"],
+    "element-grain-1gib": ["A11", "A12"]}
 INSTANCE_4_EXPECT = ((
     "G0 g0_window memory execute map read write 0x80000000 0x4000000 0xdf",
     "G0 rx_page memory map read 0x84000000 0x1000 0x53",
@@ -2837,6 +2885,43 @@ def self_test(layout_path):
         except Refused as error:
             check(f"instance-4: refuses {case}: {error}", reason in str(
                 error))
+    # io-service (planning/mvp-m15-design.md, 4.3 to 4.17): every check
+    # passes against the description that it names; each seeded defect
+    # fails exactly as it declares, the table's analyses; one that edits
+    # the description edits a copy, which the scenario then names.
+    scenario, policy = load(IO_SERVICE)
+    platform = load_platform((MVP_DIR / "platform" /
+                              "io-service.description.json").read_bytes())
+    base, given = analyze(scenario, policy, layout, platform), digest(
+        platform)
+    check("io-service: all thirteen checks pass, against its description",
+          not problems(base) and [item["analysis"] for item in base[
+              "checks"]] == ANALYSES_V4 and all(
+              item["result"] == "pass" for item in base["checks"]) and base[
+              "identity"]["platform_identity"] == given == scenario[
+              "platform_description"]["sha256"])
+    check("io-service: its seeded defects, each with its analyses", sorted(
+        path.stem for path in (IO_SERVICE / "negatives").glob("*.json")) ==
+        sorted(IO_SERVICE_NEGATIVES))
+    for name, wanted in sorted(IO_SERVICE_NEGATIVES.items()):
+        data, text, edited, expect = negative_applied(
+            IO_SERVICE, name, scenario, policy, platform)
+        report = analyze(data, text, layout, edited)
+        check(f"io-service negative {name}: fails as declared, "
+              f"{','.join(wanted)}", expect["fail"] == wanted and problems(
+                  report) and not judge(report, expect))
+    check("io-service: the defects edit copies of the description",
+          digest(platform) == given)
+    try:
+        negative(IO_SERVICE, "firmware-holds-function", scenario, policy)
+        check("io-service: refuses an edit of no description: accepted",
+              False)
+    except Refused as error:
+        check(f"io-service: refuses an edit of no description: {error}",
+              "and no description" in str(error))
+    check("negative() keeps tools/gen-scenario.py's three values", len(
+        negative(MVP_DIR / "scenarios" / "te-poc", "undeclared-flow",
+                 *load(MVP_DIR / "scenarios" / "te-poc"))) == 3)
     for failure in failures:
         print(f"BE_MVP_POLICY_SELF_TEST: FAIL {failure}")
     print(f"BE_MVP_POLICY_SELF_TEST: {'FAIL' if failures else 'PASS'} "
@@ -2860,12 +2945,12 @@ def main(argv):
         require(args.scenario and args.layout and args.report,
                 "--scenario, --layout, and --report are required")
         scenario, policy = load(args.scenario)
+        platform = None if args.platform is None else load_platform(
+            pathlib.Path(args.platform).read_bytes())
         if args.negative is not None:
-            scenario, policy, expect = negative(args.scenario, args.negative,
-                                                scenario, policy)
-        report = analyze(scenario, policy, read_layout(layout), None if
-                         args.platform is None else load_platform(
-                             pathlib.Path(args.platform).read_bytes()))
+            scenario, policy, platform, expect = negative_applied(
+                args.scenario, args.negative, scenario, policy, platform)
+        report = analyze(scenario, policy, read_layout(layout), platform)
         pathlib.Path(args.report).write_bytes(render(report))
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         print(f"BE_MVP_POLICY: FAIL {error}")

@@ -1,0 +1,15 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "A master whose kind the configuration leaves out (planning/mvp-m15-design.md, 5.1, NC-1, in the configuration's form): the manifest's record of the firmware-configuration device's master removed; the platform description still lists that master. A12 fails: fw-cfg has no record of its kind (I29). Every other analysis passes. tools/policy-check.py --negative fw-cfg-unrecorded, given io-service's platform description, passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "fw-cfg-unrecorded",
+  "change": {"edits": [
+    ["drop", ["other_masters", 3]]
+  ]},
+  "expect": {
+    "fail": ["A12"],
+    "source_none": [],
+    "undeclared": []
+  }
+}

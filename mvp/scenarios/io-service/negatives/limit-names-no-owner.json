@@ -1,0 +1,15 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "A reset that bounds the unit's master, not established, with no owner named in the limit (planning/mvp-m15-design.md, 5.1, NC-57 and NC-58): limit_names_owner false; the platform description already marks the reset bound as not established. A12 fails: the master is neither bounded by a reset nor named by the limit (I37 (c)). Every other analysis passes. tools/policy-check.py --negative limit-names-no-owner, given io-service's platform description, passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "limit-names-no-owner",
+  "change": {"edits": [
+    ["set", ["units", 0, "limit_names_owner"], false]
+  ]},
+  "expect": {
+    "fail": ["A12"],
+    "source_none": [],
+    "undeclared": []
+  }
+}

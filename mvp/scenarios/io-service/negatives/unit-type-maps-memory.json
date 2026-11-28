@@ -1,0 +1,16 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The unit's type given map (planning/mvp-m15-design.md, 5.1, NC-25): the unit's rule on svc_mem_t widened to read write map, with its need set. A3 fails: a unit's type may hold read or write on memory alone, never map. Every other analysis passes. tools/policy-check.py --negative unit-type-maps-memory, given io-service's platform description, passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "unit-type-maps-memory",
+  "change": {"edits": [
+    ["swap", "allow dev_t svc_mem_t       : memory { read write };", "allow dev_t svc_mem_t       : memory { read write map };"],
+    ["set", ["need", 12, "permissions"], ["read", "write", "map"]]
+  ]},
+  "expect": {
+    "fail": ["A3"],
+    "source_none": [],
+    "undeclared": []
+  }
+}

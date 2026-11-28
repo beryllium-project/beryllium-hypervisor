@@ -1,0 +1,17 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "BAR0 mapped executable in the owner's root (R5.6: a unit's registers are never mapped with execute): its record's rights read, write, and execute. A8 fails: the registers' grant asks execute in their leaf, which no rule of class device gives. Every other analysis passes. tools/policy-check.py --negative bar0-execute, given io-service's platform description, passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "bar0-execute",
+  "change": {"edits": [
+    ["set", ["units", 0, "registers", 0, "rights"], ["read", "write", "execute"]]
+  ]},
+  "expect": {
+    "fail": ["A8"],
+    "source_none": [
+      {"subject": "G1", "object": "unit0", "class": "device", "permissions": ["drive", "execute"]}
+    ],
+    "undeclared": []
+  }
+}

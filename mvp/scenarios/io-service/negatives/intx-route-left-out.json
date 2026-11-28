@@ -1,0 +1,15 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The wired interrupt's route left out (planning/mvp-m15-design.md, 5.1, NC-7; D-Q1's alternative): the unit routes its message source alone. A13 fails: aplic-s:34, which the function raises, has no route (I33). Every other analysis passes. tools/policy-check.py --negative intx-route-left-out, given io-service's platform description, passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "intx-route-left-out",
+  "change": {"edits": [
+    ["drop", ["units", 0, "routes", 1]]
+  ]},
+  "expect": {
+    "fail": ["A13"],
+    "source_none": [],
+    "undeclared": []
+  }
+}

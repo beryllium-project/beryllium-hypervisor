@@ -1,0 +1,19 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "Defect 1's reach, reading alone, with a rule and a need set that allow it (planning/mvp-m15-design.md, 5.1, NC-10): the policy gains allow dev_t client_mem_t : memory { read };, so A8 passes. A10 fails: svc_t, the unit's owner, has no rule on client_mem_t, and its root does not map the reach (I31 (b)). A3 fails: over owners, client_mem_t is storage that client_t and svc_t both hold with no channel rule. A6 passes: io-service declares both directions between client_t and svc_t, so F+ = D+. The reach reads alone so that client_t stays client_mem_t's one writer; with write as well, A5 fails too (two writers). Every other analysis passes. tools/policy-check.py --negative reach-over-served-window-ruled, given io-service's platform description, passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "reach-over-served-window-ruled",
+  "change": {"edits": [
+    ["add", ["units", 0, "masters", 0, "reach"], {"gpa": "0x88000000", "hpa": "0x110000000", "bytes": "0x4000000", "rights": ["read"]}],
+    ["rule", "allow dev_t client_mem_t : memory { read };"],
+    ["add", ["need"], {"source": "dev_t", "target": "client_mem_t", "class": "memory", "permissions": ["read"]}]
+  ]},
+  "expect": {
+    "fail": ["A3", "A10"],
+    "source_none": [],
+    "undeclared": [
+      {"from_subject": "G0", "to_subject": "G1", "via_object": "g0_window"}
+    ]
+  }
+}

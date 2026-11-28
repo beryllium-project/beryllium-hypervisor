@@ -1,0 +1,17 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "BAR0 in the served VS domain's root as well as the owner's (planning/mvp-m15-design.md, 5.1, NC-40; NC-2's second holder): a second registers record of BAR0, in G0's root. A9 fails: the unit's registers are in a root that is not its owner's. A8 fails: G0's grant of drive on the unit has no rule. Every other analysis passes. tools/policy-check.py --negative bar0-in-served-root, given io-service's platform description, passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "bar0-in-served-root",
+  "change": {"edits": [
+    ["add", ["units", 0, "registers"], {"domain": 0, "gpa": "0x40000000", "hpa": "0x40000000", "bytes": "0x4000", "rights": ["read", "write"]}]
+  ]},
+  "expect": {
+    "fail": ["A8", "A9"],
+    "source_none": [
+      {"subject": "G0", "object": "unit0", "class": "device", "permissions": ["drive"]}
+    ],
+    "undeclared": []
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The reach over state of I32 (planning/mvp-m15-design.md, 5.1, NC-14): the enforcing element's register page (host 0x3010000), which the platform description marks as state of I32. A10 fails: the owner's root does not map it (I31 (b), (c)). A8 fails: the reach's grant on that unlabeled extent has no rule. Every other analysis passes. tools/policy-check.py --negative reach-over-element-registers, given io-service's platform description, passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "reach-over-element-registers",
+  "change": {"edits": [
+    ["add", ["units", 0, "masters", 0, "reach"], {"gpa": "0x3010000", "hpa": "0x3010000", "bytes": "0x1000", "rights": ["read", "write"]}]
+  ]},
+  "expect": {
+    "fail": ["A8", "A10"],
+    "source_none": [
+      {"subject": "unit0", "object": "unlabeled 0x3010000+0x1000", "class": "memory", "permissions": ["read", "write"]}
+    ],
+    "undeclared": []
+  }
+}

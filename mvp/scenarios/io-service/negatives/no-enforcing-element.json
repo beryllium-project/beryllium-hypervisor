@@ -1,0 +1,16 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "No enforcing element for the function (planning/mvp-m15-design.md, 5.1, NC-25; R5.7's eighth variant): in the platform description, the function's master passes no element, and the element does not pass it. A12 fails: nothing confines the unit's master (I29). A11 fails: I30 (d) bars a unit with a master that passes no element. Its edits whose path begins with H change a copy of io-service's platform description (mvp/platform/io-service.description.json), and the scenario then records that copy's identity, so that the description it names is the one it is checked against. Every other analysis passes. tools/policy-check.py --negative no-enforcing-element, given io-service's platform description, passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "no-enforcing-element",
+  "change": {"edits": [
+    ["set", ["H", "devices", 21, "master", "passes"], []],
+    ["set", ["H", "elements", 0, "passes"], ["function-00:00.0"]]
+  ]},
+  "expect": {
+    "fail": ["A11", "A12"],
+    "source_none": [],
+    "undeclared": []
+  }
+}

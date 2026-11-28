@@ -1,0 +1,15 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The function's message route aimed at a file of the monitor's (planning/mvp-m15-design.md, 5.1, NC-30): hart 2's S-level interrupt file. A13 fails: the route does not end at a guest interrupt file (I33 (a), (b)). Every other analysis passes. tools/policy-check.py --negative route-to-s-level-file, given io-service's platform description, passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "route-to-s-level-file",
+  "change": {"edits": [
+    ["set", ["units", 0, "routes", 0, "file"], "file-h2-s"]
+  ]},
+  "expect": {
+    "fail": ["A13"],
+    "source_none": [],
+    "undeclared": []
+  }
+}

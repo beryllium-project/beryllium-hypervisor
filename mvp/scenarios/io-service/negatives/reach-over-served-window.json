@@ -1,0 +1,20 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The device's recorded reach widened over the served VS domain's memory (planning/mvp-m15-design.md, 5.1, NC-10): a second extent of the unit's master, the served VS domain's window (host 0x110000000, 64 MiB), at guest address 0x88000000. A10 fails: the owner's G-stage root does not map it (I31 (b)). A8 fails: the reach's grant of read and write on client_mem_t has no rule. Every other analysis passes. tools/policy-check.py --negative reach-over-served-window, given io-service's platform description, passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "reach-over-served-window",
+  "change": {"edits": [
+    ["add", ["units", 0, "masters", 0, "reach"], {"gpa": "0x88000000", "hpa": "0x110000000", "bytes": "0x4000000", "rights": ["read", "write"]}]
+  ]},
+  "expect": {
+    "fail": ["A8", "A10"],
+    "source_none": [
+      {"subject": "unit0", "object": "g0_window", "class": "memory", "permissions": ["read", "write"]}
+    ],
+    "undeclared": [
+      {"from_subject": "G0", "to_subject": "G1", "via_object": "g0_window"},
+      {"from_subject": "G1", "to_subject": "G0", "via_object": "g0_window"}
+    ]
+  }
+}

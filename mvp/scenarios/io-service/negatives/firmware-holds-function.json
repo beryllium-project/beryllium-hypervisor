@@ -1,0 +1,15 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "A second holder of the function (planning/mvp-m15-design.md, 5.1, NC-2): in the platform description, the firmware holds the function at run. A12 fails: the function has two holders at run, the firmware and its owner (I29). A11 fails: I30 (d) bars a unit with a holder at run. Its edits whose path begins with H change a copy of io-service's platform description (mvp/platform/io-service.description.json), and the scenario then records that copy's identity, so that the description it names is the one it is checked against. Every other analysis passes. tools/policy-check.py --negative firmware-holds-function, given io-service's platform description, passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "firmware-holds-function",
+  "change": {"edits": [
+    ["add", ["H", "devices", 21, "holders"], {"who": "firmware", "when": "run", "what": "a driver of its own, which writes the function's registers"}]
+  ]},
+  "expect": {
+    "fail": ["A11", "A12"],
+    "source_none": [],
+    "undeclared": []
+  }
+}

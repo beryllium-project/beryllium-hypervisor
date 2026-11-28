@@ -1,0 +1,15 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "An access grant that may change BAR0's base (planning/mvp-m15-design.md, 5.1, NC-39): the owner given an access to the function's configuration page that may change BAR0's base. A10 fails: the platform description marks that page as state of I32 (I34 (b)). Every other analysis passes. tools/policy-check.py --negative access-changes-bar0-base, given io-service's platform description, passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "access-changes-bar0-base",
+  "change": {"edits": [
+    ["add", ["units", 0, "accesses"], {"register": "function-00:02.0:configuration", "read": [], "change": ["bar0-base"]}]
+  ]},
+  "expect": {
+    "fail": ["A10"],
+    "source_none": [],
+    "undeclared": []
+  }
+}

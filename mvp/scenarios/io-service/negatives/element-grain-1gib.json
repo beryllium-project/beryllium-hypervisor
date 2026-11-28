@@ -1,0 +1,15 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The element's grain 1 GiB: in the platform description, element-0 enforces at 1 GiB. A12 fails: the unit's master's reach, the service's window, is not at that grain. A11 fails: the labeled memory that the reach meets is finer than the grain at which the element enforces (H07). Its edits whose path begins with H change a copy of io-service's platform description (mvp/platform/io-service.description.json), and the scenario then records that copy's identity, so that the description it names is the one it is checked against. Every other analysis passes. tools/policy-check.py --negative element-grain-1gib, given io-service's platform description, passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "element-grain-1gib",
+  "change": {"edits": [
+    ["set", ["H", "elements", 0, "grain"], 1073741824]
+  ]},
+  "expect": {
+    "fail": ["A11", "A12"],
+    "source_none": [],
+    "undeclared": []
+  }
+}

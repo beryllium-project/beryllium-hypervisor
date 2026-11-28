@@ -1,0 +1,15 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The served VS domain's type given drive on the unit (planning/mvp-m15-design.md, 5.1, NC-2; R5.7's second variant): the policy gains allow client_t dev_t : device { drive };, with no need set. A9 fails: two subject types hold a device permission on dev_t, so the unit has two owners. A4 fails: the rule has no need set. Every other analysis passes. tools/policy-check.py --negative served-type-drives-unit, given io-service's platform description, passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "served-type-drives-unit",
+  "change": {"edits": [
+    ["rule", "allow client_t dev_t : device { drive };"]
+  ]},
+  "expect": {
+    "fail": ["A4", "A9"],
+    "source_none": [],
+    "undeclared": []
+  }
+}
