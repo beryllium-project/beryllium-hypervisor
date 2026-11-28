@@ -46,7 +46,9 @@
 # carry each init's role (planning/mvp-m1-plan.md, Guest software), and
 # MVP_GUEST_DTB_G0_ANCHOR and MVP_GUEST_DTB_G1_ANCHOR the anchor
 # scenario's, the host's and the protected domain's (planning/
-# mvp-m2-plan.md, Scenarios and the harness).
+# mvp-m2-plan.md, Scenarios and the harness). MVP_GUEST_DTB_G0_IO_SERVICE,
+# MVP_GUEST_DTB_G1_IO_SERVICE, and MVP_GUEST_DTB_G1_IO_RAW are io-service's
+# (planning/mvp-m15-design.md, 4.3), the plain guest's alone.
 # MVP_GUEST_PINS is guest/pins.txt.
 #
 # beryllium-cheri: MVP_GUEST_FLAVOUR selects the guests
@@ -194,6 +196,19 @@ MVP_GUEST_DTB_G0_CAP_STORE ?= $(GUEST_BUILD)/mvp-guest-g0-cap-store.dtb
 MVP_GUEST_DTBS += $(MVP_GUEST_DTB_G0_CAP_STORE)
 MVP_GUEST_OUTPUTS += $(MVP_GUEST_STORE_MODULE)
 endif
+# io-service's three DTBs (tools/gen-dts.py's linux flavour DTBs;
+# planning/mvp-m15-design.md, 4.3), the plain guest's alone: the served VS
+# domain's (G0's base with its role), the I/O service VS domain's (G1's,
+# from guest/mvp-guest-io.dts.in and src/mvp-unit-layout.h), and the I/O
+# service VS domain's io-raw, for the test images that drive the function
+# from user space.
+ifeq ($(MVP_GUEST_FLAVOUR),linux)
+MVP_GUEST_DTB_G0_IO_SERVICE ?= $(GUEST_BUILD)/mvp-guest-g0-io-service.dtb
+MVP_GUEST_DTB_G1_IO_SERVICE ?= $(GUEST_BUILD)/mvp-guest-g1-io-service.dtb
+MVP_GUEST_DTB_G1_IO_RAW ?= $(GUEST_BUILD)/mvp-guest-g1-io-raw.dtb
+MVP_GUEST_DTBS += $(MVP_GUEST_DTB_G0_IO_SERVICE) \
+	$(MVP_GUEST_DTB_G1_IO_SERVICE) $(MVP_GUEST_DTB_G1_IO_RAW)
+endif
 ifneq ($(filter-out $(GUEST_BUILD)/%,$(MVP_GUEST_OUTPUTS)),)
 $(error guest.mk: override GUEST_BUILD, not the guest output names)
 endif
@@ -217,11 +232,11 @@ MVP_GUEST_PINS ?= $(MVP_GUEST_PINS_$(MVP_GUEST_FLAVOUR))
 MVP_LAYOUT_H ?= $(MVP_DIR)/src/mvp-layout.h
 MVP_GUEST_SOURCES = guest/mvp-init.c guest/mvp-io.c guest/mvp-io-args.h \
 	guest/mvp-guest-id.h guest/be/types.h \
-	guest/initramfs.list.in guest/mvp-guest.dts.in guest/mvp-kernel.config \
-	guest/device-kernel.config \
+	guest/initramfs.list.in guest/mvp-guest.dts.in guest/mvp-guest-io.dts.in \
+	guest/mvp-kernel.config guest/device-kernel.config \
 	guest/mgmt/be-mgmt.c guest/mgmt/Kbuild guest/pins.txt \
 	guest/busybox.config guest/keys/busybox.asc guest/keys/musl.asc \
-	src/mvp-layout.h src/mvp-sha256.h src/mvp-sha256.c \
+	src/mvp-layout.h src/mvp-unit-layout.h src/mvp-sha256.h src/mvp-sha256.c \
 	tools/build-guest.sh tools/gen-dts.py tools/guest-pins.py
 # beryllium-cheri: the CHERI Linux guest's own inputs.
 MVP_GUEST_CHERI_SOURCES = guest/cheri-kernel.config guest/cheri-ksyms.txt \

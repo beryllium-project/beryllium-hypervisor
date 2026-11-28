@@ -191,7 +191,9 @@ DTBS = (
 # capability-store module before its pattern write (planning/
 # cheri-enforcement-plan.md, CE-4).
 CAP_STORE_ARG = " rdinit=/init-cap-store"
-FLAVOUR_DTBS = {"linux": (),
+FLAVOUR_DTBS = {"linux": (("mvp-guest-g0-io-service.dtb", 0, "io-service"),
+                          ("mvp-guest-g1-io-service.dtb", 1, "io-service"),
+                          ("mvp-guest-g1-io-raw.dtb", 1, "io-raw")),
                 "cheri-linux": (("mvp-guest-g0-cap-store.dtb", 0,
                                  "cap-store"),)}
 # io-service (planning/mvp-m15-design.md, 4.3): its variants, the plain

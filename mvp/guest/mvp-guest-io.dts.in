@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 James Morris <jmorris@namei.org>
+//
+// The I/O service VS domain's device tree in io-service
+// (planning/mvp-m15-design.md, 4.3, 4.6, 4.7): guest/mvp-guest.dts.in's
+// tree, its hart's interrupt controller labelled, with two nodes at the
+// root's end. tools/gen-dts.py renders it for the io-service DTB of
+// BE_MVP_UNIT_OWNER_DOMAIN alone, with "ssaia" after "svade" and the
+// service's bootargs, from src/mvp-unit-layout.h's guest-physical
+// addresses (io_nodes()), and refuses it unless io_tree_check() holds.
+//
+// The interrupt file: the page that the IOMMU model's MSI page table
+// routes to the owner hart's guest interrupt file. Its parent is the
+// hart's external interrupt (9); it gives Linux identities 1 to 191, those
+// above being the monitor's (the function's INTx route among them); Linux
+// only maps its page. Linux's IMSIC driver needs Ssaia in the hart's
+// extensions, and riscv,num-ids.
+//
+// The PCI host: bus 0's configuration window, which the monitor emulates
+// from its copy; one range, BAR0's window in 32-bit memory space at one
+// address on both sides; the interrupt file as the function's MSI parent.
+// linux,pci-probe-only keeps Linux to BAR0 as the boot code placed it. No
+// interrupt-map: the function's INTx is the monitor's route, not Linux's.
+// No iommu-map: the guest sees no IOMMU, and its device addresses are its
+// guest-physical addresses, which the model's second stage maps.
+/dts-v1/;
+
+/ {
+	#address-cells = <2>;
+	#size-cells = <2>;
+	compatible = "beryllium,mvp-guest";
+	model = "Beryllium MVP guest";
+
+	chosen {
+		bootargs = "${BOOTARGS}";
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		timebase-frequency = <${TIMEBASE_HZ}>;
+
+		cpu@0 {
+			device_type = "cpu";
+			reg = <0>;
+			compatible = "riscv";
+			mmu-type = "riscv,sv39";
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = ${ISA_EXTENSIONS};
+
+			cpu0_intc: interrupt-controller {
+				compatible = "riscv,cpu-intc";
+				interrupt-controller;
+				#interrupt-cells = <1>;
+			};
+		};
+	};
+
+	memory@${MEMORY_UNIT} {
+		device_type = "memory";
+		reg = <${MEMORY_REG}>;
+	};
+
+	imsics: interrupt-controller@${IMSIC_UNIT} {
+		compatible = "riscv,imsics";
+		reg = <${IMSIC_REG}>;
+		interrupts-extended = <&cpu0_intc 9>;
+		interrupt-controller;
+		#interrupt-cells = <0>;
+		msi-controller;
+		#msi-cells = <0>;
+		riscv,num-ids = <191>;
+	};
+
+	pci@${PCI_UNIT} {
+		compatible = "pci-host-ecam-generic";
+		device_type = "pci";
+		reg = <${PCI_REG}>;
+		bus-range = <0x0 0x0>;
+		#address-cells = <3>;
+		#size-cells = <2>;
+		ranges = <${PCI_RANGES}>;
+		msi-parent = <&imsics>;
+		linux,pci-probe-only = <1>;
+	};
+};

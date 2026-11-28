@@ -15,9 +15,10 @@
 #   build-guest.sh [--no-cache] [--unpinned] MVP_DIR B6_DIR LINUX_SRC OUT
 #
 # MVP_DIR is mvp/, or a copy of the files the build reads (guest/, tools/,
-# src/mvp-layout.h, src/mvp-sha256.{h,c}), as kernel-repro uses. B6_DIR is
-# bringup/k3-b6, or a copy, for the two B6 files the MVP reuses unchanged:
-# the Kconfig fragment guest/b6-kernel.config and scripts/fetch-linux.sh.
+# src/mvp-layout.h, src/mvp-unit-layout.h, src/mvp-sha256.{h,c}), as
+# kernel-repro uses. B6_DIR is bringup/k3-b6, or a copy, for the two B6
+# files the MVP reuses unchanged: the Kconfig fragment
+# guest/b6-kernel.config and scripts/fetch-linux.sh.
 # LINUX_SRC is fetched and checked by fetch-linux.sh. OUT receives init,
 # busybox, musl-libc.a, Image, be-mgmt.ko, the DTBs and their sources, and
 # the record; OUT/sysroot holds the init's headers, and OUT/kbuild,
@@ -987,7 +988,10 @@ fi
 
 # 3. Every DTB that scripts/gen-dts.py names: one guest's DTS from the
 #    layout, compiled by the pinned tree's dtc to exactly BE_MVP_DTB_BYTES;
-#    any dtc warning fails.
+#    any dtc warning fails. gen-dts.py takes the I/O service VS domain's
+#    io-service tree from guest/mvp-guest-io.dts.in, beside the template,
+#    and io-service's addresses from src/mvp-unit-layout.h, beside the
+#    layout.
 dtb_bytes=$("$python" -B "$gen_dts" --layout "$layout" --query dtb-bytes)
 dtbs=$("$python" -B "$gen_dts" --layout "$layout" --query dtbs)
 while read -r name guest variant; do

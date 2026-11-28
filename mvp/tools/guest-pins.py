@@ -156,15 +156,29 @@ def load_gen_dts():
 
 GEN_DTS = load_gen_dts()
 DTB_FILES = {name: (guest, variant) for name, guest, variant in GEN_DTS.DTBS}
+# io-service's DTBs (planning/mvp-m15-design.md, 4.3) need
+# src/mvp-unit-layout.h beside the layout. dtc gives the I/O service VS
+# domain's tree two phandles, in the order of its references: the hart's
+# interrupt controller's (the file's parent), then the interrupt file's
+# (the PCI host's msi-parent).
+IO_DTBS = any(variant in GEN_DTS.IO_VARIANTS
+              for _, variant in DTB_FILES.values())
+INTC_PHANDLE, FILE_PHANDLE = 1, 2
 FILES = ("init", MODULE, BUSYBOX, MUSL_LIBC, "Image") + tuple(DTB_FILES)
 PAIR = ("mvp-guest-g0.dtb", "mvp-guest-g1.dtb")
 
 
-def parse_layout(text):
+def parse_layout(text, unit=None):
+    """The layout (TEXT), with src/mvp-unit-layout.h's constants (UNIT)
+    when io-service's DTBs are listed (GEN_DTS.with_unit())."""
     layout = GEN_DTS.parse_layout(text)
     for name in LAYOUT_NAMES:
         if name not in layout:
             raise Finding(f"BE_MVP_{name} is missing from the layout")
+    if IO_DTBS:
+        if unit is None:
+            raise Finding(f"{GEN_DTS.UNIT_LAYOUT} is not beside the layout")
+        layout = GEN_DTS.with_unit(layout, unit)
     return layout
 
 
@@ -685,12 +699,49 @@ def fdt_tree(data, size):
     return nodes
 
 
+def cells(text):
+    """A cell list's bytes, from the generator's cells (TEXT)."""
+    words = [int(cell, 16) for cell in text.split()]
+    return struct.pack(f">{len(words)}I", *words)
+
+
+def io_nodes(tree, values):
+    """TREE with the I/O service VS domain's two nodes, from the
+    generator's values (guest/mvp-guest-io.dts.in): the interrupt file
+    and the PCI host, and the phandles that dtc gives them."""
+    tree["/cpus/cpu@0/interrupt-controller"]["phandle"] = struct.pack(
+        ">I", INTC_PHANDLE)
+    tree["/interrupt-controller@" + values["IMSIC_UNIT"]] = {
+        "compatible": b"riscv,imsics\0",
+        "reg": cells(values["IMSIC_REG"]),
+        "interrupts-extended": struct.pack(">2I", INTC_PHANDLE, 9),
+        "interrupt-controller": b"",
+        "#interrupt-cells": struct.pack(">I", 0),
+        "msi-controller": b"",
+        "#msi-cells": struct.pack(">I", 0),
+        "riscv,num-ids": struct.pack(">I", GEN_DTS.IO_NUM_IDS),
+        "phandle": struct.pack(">I", FILE_PHANDLE)}
+    tree["/pci@" + values["PCI_UNIT"]] = {
+        "compatible": b"pci-host-ecam-generic\0",
+        "device_type": b"pci\0",
+        "reg": cells(values["PCI_REG"]),
+        "bus-range": struct.pack(">2I", 0, 0),
+        "#address-cells": struct.pack(">I", 3),
+        "#size-cells": struct.pack(">I", 2),
+        "ranges": cells(values["PCI_RANGES"]),
+        "msi-parent": struct.pack(">I", FILE_PHANDLE),
+        "linux,pci-probe-only": struct.pack(">I", 1)}
+    return tree
+
+
 def expected_tree(layout, guest, variant):
-    """The decoded tree tools/gen-dts.py renders for one guest's variant."""
+    """The decoded tree tools/gen-dts.py renders for one guest's variant;
+    for the I/O service VS domain's io-service DTB, whose values name its
+    two nodes, with those nodes (io_nodes())."""
     values = GEN_DTS.values(layout, guest, variant)
     reg = [int(cell, 16) for cell in values["MEMORY_REG"].split()]
     isa = re.findall(r'"([^"]*)"', values["ISA_EXTENSIONS"])
-    return {
+    tree = {
         "/": {"#address-cells": struct.pack(">I", 2),
               "#size-cells": struct.pack(">I", 2),
               "compatible": GEN_DTS.COMPATIBLE.encode() + b"\0",
@@ -714,6 +765,7 @@ def expected_tree(layout, guest, variant):
         "/memory@" + values["MEMORY_UNIT"]: {
             "device_type": b"memory\0", "reg": struct.pack(">4I", *reg)},
     }
+    return io_nodes(tree, values) if "IMSIC_UNIT" in values else tree
 
 
 def check_dtb(name, data, layout, guest, variant):
@@ -987,8 +1039,8 @@ def fake_outputs(layout):
     return outputs
 
 
-def self_test(layout_text):
-    layout = parse_layout(layout_text)
+def self_test(layout_text, unit=None):
+    layout = parse_layout(layout_text, unit)
     failures, cases = [], 0
 
     def expect_ok(name, action):
@@ -1234,6 +1286,67 @@ def self_test(layout_text):
         expect_finding(f"DTB {name}",
                        lambda d=data: check_dtb("dtb", d, layout, 0, "base"),
                        finding)
+    if IO_DTBS:
+        # io-service's trees: the I/O service VS domain's, with a node gone,
+        # a property changed or gone, or another of its trees; the served VS
+        # domain's base tree for its io-service DTB; io-raw's with the base
+        # memory node.
+        owner = layout["UNIT_OWNER_DOMAIN"]
+        served = 1 - owner
+        service = expected_tree(layout, owner, "io-service")
+        nodes = GEN_DTS.io_nodes(layout)
+        file_node = "/interrupt-controller@" + nodes["IMSIC_UNIT"]
+        pci_node = "/pci@" + nodes["PCI_UNIT"]
+        cpu = "/cpus/cpu@0"
+
+        def edited(tree, path, prop, value=None):
+            tree = {key: dict(props) for key, props in tree.items()}
+            if value is None:
+                del tree[path][prop]
+            else:
+                tree[path][prop] = value
+            return tree
+        raw = expected_tree(layout, owner, "io-raw")
+        base_memory = [key for key in expected_tree(layout, owner, "base")
+                       if key.startswith("/memory@")][0]
+        raw_base = {key: props for key, props in raw.items()
+                    if not key.startswith("/memory@")}
+        raw_base[base_memory] = expected_tree(layout, owner,
+                                              "base")[base_memory]
+        io_cases = [
+            ("no PCI host", owner, "io-service",
+             {key: props for key, props in service.items() if key != pci_node}),
+            ("no interrupt file", owner, "io-service",
+             {key: props for key, props in service.items()
+              if key != file_node}),
+            ("the monitor's identities too", owner, "io-service",
+             edited(service, file_node, "riscv,num-ids",
+                    struct.pack(">I", 255))),
+            ("the hart's controller as msi-parent", owner, "io-service",
+             edited(service, pci_node, "msi-parent",
+                    struct.pack(">I", INTC_PHANDLE))),
+            ("no linux,pci-probe-only", owner, "io-service",
+             edited(service, pci_node, "linux,pci-probe-only")),
+            ("an iommu-map", owner, "io-service",
+             edited(service, pci_node, "iommu-map", bytes(16))),
+            ("no ssaia", owner, "io-service",
+             edited(service, cpu, "riscv,isa-extensions",
+                    service[cpu]["riscv,isa-extensions"].replace(
+                        b"ssaia\0", b""))),
+            ("its base tree", owner, "io-service",
+             expected_tree(layout, owner, "base")),
+            ("its io-raw tree", owner, "io-service", raw),
+            ("the served VS domain's base tree", served, "io-service",
+             expected_tree(layout, served, "base")),
+            ("io-raw with the base memory node", owner, "io-raw", raw_base),
+        ]
+        expect_ok("I/O service DTB", lambda: check_dtb(
+            "dtb", fdt_blob(service, size), layout, owner, "io-service"))
+        for name, guest, variant, tree in io_cases:
+            expect_finding(f"io-service DTB {name}",
+                           lambda t=tree, g=guest, v=variant: check_dtb(
+                               "dtb", fdt_blob(t, size), layout, g, v),
+                           "differs")
     # D-5: a .config that sets no IMA or EVM symbol passes, names that only
     # begin like one among it; each planted setting is refused.
     config = ("CONFIG_DEVMEM=y\n# CONFIG_IMA is not set\n"
@@ -1294,9 +1407,10 @@ def main():
             return 0
         if not args.layout:
             parser.error("--layout is required")
-        layout = parse_layout(args.layout.read_text(encoding="ascii"))
+        unit = GEN_DTS.unit_text(args.layout) if IO_DTBS else None
+        layout = parse_layout(args.layout.read_text(encoding="ascii"), unit)
         if args.self_test:
-            return self_test(args.layout.read_text(encoding="ascii"))
+            return self_test(args.layout.read_text(encoding="ascii"), unit)
         if not args.dir:
             parser.error("--dir is required")
         gcc = gcc_version(args.gcc) if args.gcc else None
