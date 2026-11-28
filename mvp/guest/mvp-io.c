@@ -117,6 +117,40 @@
  *            MVPINIT 18 CONFIG dev=<dd.f> offset=<o> width=<w> value=<v> error=<errno> step=<open|write|read>
  *            MVPINIT 17 ACCESS n=<i> op=<ld|lw|sd|sw> gpa=<g> value=<v> expect=<deny|land> signo=<s> code=<c> outcome=<o>
  *            MVPINIT 19 FILE op=<store|kload|uload> gpa=<g> id=<i> result=<r>
+ *
+ *          The raw form (be.raw and be.nvme; the design's 8.6) is the
+ *          service's in a tree with no PCI host, so that the kernel never
+ *          touches the function: procfs is not mounted, no namespace is
+ *          opened, and no request is served. After the actors, the program
+ *          drives the controller itself through /dev/mem: BAR0 at be.raw's
+ *          GPA, never read from configuration space, and the area's pages
+ *          for its queues. CAP is checked (doorbells 4 bytes apart, as
+ *          the emulated function's are), the controller disabled, the
+ *          area zeroed but its last page, the canary page (0xa5 bytes), two
+ *          4-entry admin queues set, and the controller enabled, each wait
+ *          bounded by CAP.TO. Then each action runs on a queue pair of its
+ *          own, each completion polled for at most 2 s: rd and wr, one Read
+ *          or Write (PRP2 the next page when the data cross into it);
+ *          touch, a Write then a Read of one page through its block; msi,
+ *          its MSI-X entry set and unmasked, then count Flushes on a
+ *          completion queue of that vector; ids, for each identity, vector
+ *          1's entry set to it and one Flush; flood, count one-block Reads
+ *          at its GPA, through any status but a timeout; alt, count
+ *          alternate one-block Reads of its two blocks, in a child, while
+ *          the parent writes count lines; hold, four Asynchronous Event
+ *          Requests on the admin queue (three, 100 ms, the fourth), which
+ *          hold its request slots, then an Identify into the canary page
+ *          and a Format, queued behind them and not reaped. Then the state
+ *          DONE, and the program idles; an action with no end (an msi or a
+ *          flood of count 0) prints its line with status endless and
+ *          writes DONE first. done counts the commands that ended with
+ *          status 0; status is the first other status (a queue pair's
+ *          creation's among them), which ends the action, but in a flood,
+ *          which a timeout alone ends; init's is ok or the step that failed.
+ *            MVPINIT 20 NVME op=init cap=<c> csts=<x> status=<ok|unmapped|bad-cap|disable|enable>
+ *            MVPINIT 20 NVME op=<o> n=<i> done=<d> status=<0x<code>|timeout|endless|held>
+ *            MVPINIT 20 NVME op=alt n=<i> line=<k>
+ *            MVPINIT 16 DONE role=service t_ms=<t>
  * Trust:   untrusted guest user space: neither VS domain trusts the other's
  *          page.
  * Scope:   the MVP line. Built by GCC alone against the pinned tree's
@@ -245,6 +279,36 @@ __asm__("	.pushsection .text.mvp_denied, \"ax\", @progbits\n"
  * /proc/bus/pci always names the domain (include/asm-generic/pci.h).
  */
 #define IO_PCI_DIR		"/proc/bus/pci/0000:00/"
+/*
+ * The raw form's controller: its registers in BAR0 as 32-bit words (CC,
+ * CSTS, AQA, ASQ's two, ACQ's two, the first doorbell), CC's enable with
+ * 64-byte and 16-byte queue entries, the queues' entries and an entry's
+ * words, the opcodes (admin, then NVM), CAP.TO's unit, hold's wait, and
+ * line 20's statuses beyond the 11-bit status: timeout, endless, held.
+ */
+#define IO_NVME_CC		5UL
+#define IO_NVME_CSTS		7UL
+#define IO_NVME_AQA		9UL
+#define IO_NVME_ASQ		10UL
+#define IO_NVME_ACQ		12UL
+#define IO_NVME_DOORBELLS	0x400UL
+#define IO_NVME_ENABLE		(1U | 6U << 16 | 4U << 20)
+#define IO_NVME_ENTRIES		4UL
+#define IO_NVME_SQE_WORDS	16UL
+#define IO_NVME_CQE_WORDS	4UL
+#define IO_NVME_CREATE_SQ	0x01UL
+#define IO_NVME_CREATE_CQ	0x05UL
+#define IO_NVME_IDENTIFY	0x06UL
+#define IO_NVME_AER		0x0cUL
+#define IO_NVME_FORMAT		0x80UL
+#define IO_NVME_FLUSH		0x00UL
+#define IO_NVME_WRITE		0x01UL
+#define IO_NVME_READ		0x02UL
+#define IO_NVME_UNIT_NS		(500UL * NS_PER_MS)
+#define IO_NVME_HOLD_MS		100UL
+#define IO_NVME_TIMEOUT		0x10000UL
+#define IO_NVME_ENDLESS		0x10001UL
+#define IO_NVME_HELD		0x10002UL
 /* be.attack's answers: size's bytes, head's head, and data's words. */
 #define IO_SIZE_BYTES		4096UL
 #define IO_FAR_HEAD		(1UL << 63)
@@ -754,7 +818,8 @@ static void io_config(const struct mvp_io_item *item)
  */
 static void io_file(const struct mvp_io_item *item)
 {
-	struct mvp_io_item load = { MVP_IO_LW, 0UL, item->gpa, 4UL, 0UL };
+	struct mvp_io_item load = { MVP_IO_LW, 0UL, item->gpa, 4UL, 0UL,
+				    { 0 } };
 	volatile unsigned long *page = NULL;
 	const char *result;
 	char number[24];
@@ -885,25 +950,423 @@ static void io_serve(void)
 	}
 }
 
+/*
+ * A queue pair of the raw form: its submission and completion entries (the
+ * area's pages 2 QID and 2 QID + 1), its QID, the next submission entry,
+ * the next completion entry, and the phase that marks a new completion.
+ */
+struct io_queue {
+	volatile unsigned int *sq;
+	volatile unsigned int *cq;
+	unsigned long id;
+	unsigned long tail;
+	unsigned long head;
+	unsigned int phase;
+};
+
+/* BAR0, the area, and the last command ID. */
+static volatile unsigned int *io_bar;
+static volatile unsigned int *io_area;
+static unsigned int io_cid;
+static int io_done_set;
+static struct io_queue io_queues[1UL + MVP_IO_ITEMS];
+
+/* BYTES at GPA through /dev/mem, read-write, or NULL. */
+static volatile unsigned int *io_mem(unsigned long gpa, unsigned long bytes)
+{
+	void *mapping;
+
+	if (mem_fd < 0)
+		mem_fd = open("/dev/mem", O_RDWR | O_SYNC);
+	if (mem_fd < 0)
+		return NULL;
+	mapping = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, mem_fd,
+		       (off_t)gpa);
+	return mapping == MAP_FAILED ? NULL : (volatile unsigned int *)mapping;
+}
+
+static void io_fence(void)
+{
+	__asm__ __volatile__("fence iorw, iorw" ::: "memory");
+}
+
+/*
+ * Q's submission tail (WHICH 0) or completion head (1) doorbell, 4 bytes
+ * apart (CAP.DSTRD 0): VALUE.
+ */
+static void io_ring(const struct io_queue *q, unsigned long which,
+		    unsigned long value)
+{
+	io_fence();
+	io_bar[IO_NVME_DOORBELLS + 2UL * q->id + which] = (unsigned int)value;
+}
+
+/* Queue pair QID's two pages zeroed; its tail, head, and phase reset. */
+static void io_queue_at(unsigned long qid)
+{
+	struct io_queue *q = &io_queues[qid];
+	unsigned long index;
+
+	q->sq = io_area + 2UL * qid * (MVP_PAGE_BYTES / 4UL);
+	q->cq = q->sq + MVP_PAGE_BYTES / 4UL;
+	for (index = 0; index < 2UL * MVP_PAGE_BYTES / 4UL; ++index)
+		q->sq[index] = 0;
+	q->id = qid;
+	q->tail = 0;
+	q->head = 0;
+	q->phase = 1U;
+}
+
+/*
+ * A command on Q: W's opcode, namespace, PRP1, PRP2, and CDW10 to CDW12,
+ * in its next submission entry, with the next command ID; the tail rung.
+ */
+static void io_submit(struct io_queue *q, const unsigned long *w)
+{
+	volatile unsigned int *entry = q->sq + q->tail * IO_NVME_SQE_WORDS;
+	unsigned long index;
+
+	for (index = 0; index < IO_NVME_SQE_WORDS; ++index)
+		entry[index] = 0;
+	io_cid = (io_cid + 1U) & 0xffffU;
+	entry[0] = (unsigned int)w[0] | io_cid << 16;
+	entry[1] = (unsigned int)w[1];
+	for (index = 0; index < 2UL; ++index) {
+		entry[6UL + 2UL * index] = (unsigned int)w[2UL + index];
+		entry[7UL + 2UL * index] = (unsigned int)(w[2UL + index] >> 32);
+	}
+	for (index = 0; index < 3UL; ++index)
+		entry[10UL + index] = (unsigned int)w[4UL + index];
+	q->tail = (q->tail + 1UL) % IO_NVME_ENTRIES;
+	io_ring(q, 0UL, q->tail);
+}
+
+/*
+ * Q's next completion, polled for at most IO_ANSWER_NS: its status code
+ * type and code (0 for success), and the head rung; or IO_NVME_TIMEOUT.
+ */
+static unsigned long io_reap(struct io_queue *q)
+{
+	volatile unsigned int *entry = q->cq + q->head * IO_NVME_CQE_WORDS;
+	unsigned long start = monotonic_ns(), now;
+	unsigned int word;
+
+	while (((word = entry[3]) >> 16 & 1U) != q->phase) {
+		now = monotonic_ns();
+		if (now < start || now - start >= IO_ANSWER_NS)
+			return IO_NVME_TIMEOUT;
+	}
+	io_fence();
+	q->head = (q->head + 1UL) % IO_NVME_ENTRIES;
+	if (q->head == 0)
+		q->phase ^= 1U;
+	io_ring(q, 1UL, q->head);
+	return word >> 17 & 0x7ffU;
+}
+
+/* One command on Q, and its completion's status (io_reap()). */
+static unsigned long io_exec(struct io_queue *q, const unsigned long *w)
+{
+	io_submit(q, w);
+	return io_reap(q);
+}
+
+/*
+ * A Read or a Write (OP) of BLOCKS at LBA on Q, the data at GPA, PRP2 the
+ * next page when the data cross into it; the status.
+ */
+static unsigned long io_rw(struct io_queue *q, unsigned long op,
+			   unsigned long gpa, unsigned long lba,
+			   unsigned long blocks)
+{
+	unsigned long next = (gpa | (MVP_PAGE_BYTES - 1UL)) + 1UL;
+	unsigned long w[7] = { op, 1UL, gpa,
+			       gpa + blocks * IO_BLOCK_BYTES > next ? next : 0UL,
+			       lba, lba >> 32, blocks - 1UL };
+
+	return io_exec(q, w);
+}
+
+/* CSTS.RDY polled to be VALUE for at most TIMEOUT ns: 0, or 1 (or CFS). */
+static int io_ready(unsigned int value, unsigned long timeout)
+{
+	unsigned long start = monotonic_ns(), now;
+	unsigned int csts;
+
+	for (;;) {
+		csts = io_bar[IO_NVME_CSTS];
+		if ((csts & 2U) != 0)
+			return 1;
+		if ((csts & 1U) == value)
+			return 0;
+		now = monotonic_ns();
+		if (now < start || now - start >= timeout)
+			return 1;
+		sleep_ms(POLL_MS);
+	}
+}
+
+/*
+ * The area zeroed but its last page, the canary page, all 0xa5 bytes; the
+ * admin queues on its pages 0 and 1, in AQA, ASQ, and ACQ.
+ */
+static void io_admin(void)
+{
+	unsigned long index, words = io.raw[3] / 4UL;
+	unsigned long acq = io.raw[2] + MVP_PAGE_BYTES;
+
+	for (index = 0; index < words; ++index)
+		io_area[index] = index + MVP_PAGE_BYTES / 4UL < words ? 0U :
+				 (unsigned int)IO_DATA_WORD;
+	io_queue_at(0UL);
+	io_bar[IO_NVME_AQA] = (unsigned int)((IO_NVME_ENTRIES - 1UL) * 0x10001UL);
+	io_bar[IO_NVME_ASQ] = (unsigned int)io.raw[2];
+	io_bar[IO_NVME_ASQ + 1UL] = (unsigned int)(io.raw[2] >> 32);
+	io_bar[IO_NVME_ACQ] = (unsigned int)acq;
+	io_bar[IO_NVME_ACQ + 1UL] = (unsigned int)(acq >> 32);
+}
+
+/*
+ * The controller: BAR0 and the area mapped; CAP checked (queues of 4
+ * entries, doorbells 4 bytes apart, the NVM command set, 4 KiB pages);
+ * CC.EN 0 and CSTS.RDY 0 awaited; the area and the admin queues
+ * (io_admin()); CC.EN 1 and CSTS.RDY 1 awaited, each wait for at most
+ * CAP.TO; line 20, its status ok or the step that failed. 0, or 1.
+ */
+static int io_init(void)
+{
+	unsigned long cap = 0, timeout;
+	const char *status = "unmapped";
+
+	io_bar = io_mem(io.raw[0], MVP_IO_BAR0_BYTES);
+	io_area = io_mem(io.raw[2], io.raw[3]);
+	if (io_bar != NULL && io_area != NULL) {
+		cap = io_bar[0] | (unsigned long)io_bar[1] << 32;
+		timeout = (cap >> 24 & 0xffUL) * IO_NVME_UNIT_NS;
+		if ((cap & 0xffffUL) < IO_NVME_ENTRIES - 1UL ||
+		    (cap >> 32 & 0xfUL) != 0 || (cap >> 37 & 1UL) == 0 ||
+		    (cap >> 48 & 0xfUL) != 0) {
+			status = "bad-cap";
+		} else {
+			io_bar[IO_NVME_CC] = 0U;
+			status = "disable";
+			if (io_ready(0U, timeout) == 0) {
+				io_admin();
+				io_fence();
+				io_bar[IO_NVME_CC] = IO_NVME_ENABLE;
+				status = io_ready(1U, timeout) == 0 ? "ok" :
+					 "enable";
+			}
+		}
+	}
+	say("MVPINIT 20 NVME op=init cap=0x%lx csts=0x%x status=%s", cap,
+	    io_bar != NULL ? io_bar[IO_NVME_CSTS] : 0U, status);
+	return strcmp(status, "ok") != 0;
+}
+
+/*
+ * Action N's queue pair, QID N + 1: its completion queue, its interrupts on
+ * VECTOR (none for MVP_IO_VECTORS), then its submission queue, each made on
+ * the admin queue; the first status that is not 0, or 0.
+ */
+static unsigned long io_pair(unsigned long qid, unsigned long vector)
+{
+	unsigned long gpa = io.raw[2] + 2UL * qid * MVP_PAGE_BYTES;
+	unsigned long size = (IO_NVME_ENTRIES - 1UL) << 16 | qid;
+	unsigned long cq[7] = { IO_NVME_CREATE_CQ, 0, gpa + MVP_PAGE_BYTES, 0,
+				size, vector < MVP_IO_VECTORS ?
+				vector << 16 | 3UL : 1UL, 0 };
+	unsigned long sq[7] = { IO_NVME_CREATE_SQ, 0, gpa, 0, size,
+				qid << 16 | 1UL, 0 };
+	unsigned long status;
+
+	io_queue_at(qid);
+	status = io_exec(&io_queues[0], cq);
+	return status != 0 ? status : io_exec(&io_queues[0], sq);
+}
+
+/* MSI-X entry VECTOR: masked, its address ADDR and data DATA, unmasked. */
+static void io_vector(unsigned long vector, unsigned long addr,
+		      unsigned long data)
+{
+	volatile unsigned int *entry =
+		io_bar + (io.raw[1] + vector * MVP_IO_VECTOR_BYTES) / 4UL;
+
+	entry[3] = 1U;
+	entry[0] = (unsigned int)addr;
+	entry[1] = (unsigned int)(addr >> 32);
+	entry[2] = (unsigned int)data;
+	io_fence();
+	entry[3] = 0U;
+}
+
+/* Line 20's status: the 11-bit status in hex, timeout, endless, or held. */
+static const char *io_status(unsigned long status)
+{
+	static char text[24];
+
+	if (status >= IO_NVME_TIMEOUT)
+		return status == IO_NVME_TIMEOUT ? "timeout" :
+		       status == IO_NVME_ENDLESS ? "endless" : "held";
+	(void)snprintf(text, sizeof(text), "0x%lx", status);
+	return text;
+}
+
+/* be.nvme's action N's line 20. */
+static void io_line(unsigned long n, unsigned long done, unsigned long status)
+{
+	say("MVPINIT 20 NVME op=%s n=%lu done=%lu status=%s",
+	    mvp_io_nvme_name(io.item[MVP_IO_NVME][n].op), n + 1UL, done,
+	    io_status(status));
+}
+
+/* The response page's state DONE, once, after fence w, w; line 16. */
+static void io_done(void)
+{
+	if (io_done_set)
+		return;
+	io_done_set = 1;
+	__asm__ __volatile__("fence w, w" ::: "memory");
+	io_page[1][IO_STATE_WORD] = IO_DONE;
+	say("MVPINIT 16 DONE role=service t_ms=%lu", monotonic_ns() / NS_PER_MS);
+}
+
+/*
+ * hold: four Asynchronous Event Requests on the admin queue, which hold its
+ * four request slots (three, IO_NVME_HOLD_MS for the controller to fetch
+ * them, then the fourth: four entries hold three at once), then an
+ * Identify into the canary page and a Format, queued behind them. Nothing
+ * is reaped.
+ */
+static void io_hold(void)
+{
+	unsigned long aer[7] = { IO_NVME_AER, 0, 0, 0, 0, 0, 0 };
+	unsigned long identify[7] = { IO_NVME_IDENTIFY, 0,
+				      io.raw[2] + io.raw[3] - MVP_PAGE_BYTES,
+				      0, 1UL, 0, 0 };
+	unsigned long format[7] = { IO_NVME_FORMAT, 1UL, 0, 0, 0, 0, 0 };
+	unsigned long index;
+
+	for (index = 0; index < IO_NVME_ENTRIES; ++index) {
+		if (index + 1UL == IO_NVME_ENTRIES)
+			sleep_ms(IO_NVME_HOLD_MS);
+		io_submit(&io_queues[0], aer);
+	}
+	io_submit(&io_queues[0], identify);
+	io_submit(&io_queues[0], format);
+}
+
+/*
+ * be.nvme's action N (from 0), on its own queue pair, and its line 20 (the
+ * file's comment); alt's Reads in a child, which prints the line, while the
+ * parent writes its lines and waits for it.
+ */
+static void io_action(unsigned long n)
+{
+	const struct mvp_io_item *item = &io.item[MVP_IO_NVME][n];
+	const unsigned long *arg = item->arg;
+	struct io_queue *q = &io_queues[n + 1UL];
+	unsigned long flush[7] = { IO_NVME_FLUSH, 1UL, 0, 0, 0, 0, 0 };
+	unsigned long done = 0, status, got = 0, index;
+	pid_t child = -1;
+	int ignored;
+
+	if (item->op == MVP_IO_HOLD) {
+		io_hold();
+		io_line(n, 0UL, IO_NVME_HELD);
+		return;
+	}
+	status = io_pair(n + 1UL, item->op == MVP_IO_MSI ? arg[0] :
+			 item->op == MVP_IO_IDS ? 1UL : MVP_IO_VECTORS);
+	if (status != 0) {
+		io_line(n, 0UL, status);
+		return;
+	}
+	if (mvp_io_endless(item)) {
+		io_line(n, 0UL, IO_NVME_ENDLESS);
+		io_done();
+	}
+	if (item->op == MVP_IO_MSI)
+		io_vector(arg[0], arg[1], arg[2]);
+	if (item->op == MVP_IO_ALT && (child = fork()) > 0) {
+		for (index = 0; index < arg[3]; ++index)
+			say("MVPINIT 20 NVME op=alt n=%lu line=%lu", n + 1UL,
+			    index + 1UL);
+		(void)waitpid(child, &ignored, 0);
+		return;
+	}
+	if (item->op <= MVP_IO_WR) {
+		status = io_rw(q, item->op == MVP_IO_RD ? IO_NVME_READ :
+			       IO_NVME_WRITE, arg[0], arg[1], arg[2]);
+		if (status == 0)
+			done = 1;
+	}
+	for (index = 0; status == 0 && item->op == MVP_IO_TOUCH && index < 2UL;
+	     ++index)
+		if ((status = io_rw(q, index == 0 ? IO_NVME_WRITE : IO_NVME_READ,
+				    arg[0], arg[1], IO_BUFFER_BLOCKS)) == 0)
+			++done;
+	for (index = 0; status == 0 && item->op == MVP_IO_MSI &&
+	     (arg[3] == 0 || index < arg[3]); ++index)
+		if ((status = io_exec(q, flush)) == 0)
+			++done;
+	for (index = arg[1]; status == 0 && item->op == MVP_IO_IDS &&
+	     index <= arg[2]; ++index) {
+		io_vector(1UL, arg[0], index);
+		if ((status = io_exec(q, flush)) == 0)
+			++done;
+	}
+	for (index = 0; item->op == MVP_IO_FLOOD && got != IO_NVME_TIMEOUT &&
+	     (arg[1] == 0 || index < arg[1]); ++index)
+		if ((got = io_rw(q, IO_NVME_READ, arg[0], 0UL, 1UL)) == 0)
+			++done;
+		else if (status == 0)
+			status = got;
+	for (index = 0; status == 0 && item->op == MVP_IO_ALT &&
+	     index < arg[3]; ++index)
+		if ((status = io_rw(q, IO_NVME_READ, arg[0], index % 2UL != 0 ?
+				    arg[2] : arg[1], 1UL)) == 0)
+			++done;
+	io_line(n, done, status);
+	if (child == 0)
+		_exit(status != 0);
+}
+
+/* The raw form: the controller, then each action in order, then DONE. */
+static void io_raw(void)
+{
+	unsigned long n;
+
+	if (io_init() == 0)
+		for (n = 0; n < io.count[MVP_IO_NVME]; ++n)
+			io_action(n);
+	io_done();
+}
+
 /* The I/O service VS domain (be.role=service); it never returns. */
 static void io_service(void) __attribute__((noreturn));
 static void io_service(void)
 {
 	io_module();
 	run_script(prot_script, sizeof(prot_script) / sizeof(prot_script[0]));
-	io_open_disk();
+	if (io.raw[0] == 0)
+		io_open_disk();
 	if (io_map() == 0) {
 		say("MVPINIT 15 IO role=service pages=0x%lx,0x%lx attack=%s",
 		    io.page[0], io.page[1], mvp_io_attack_name(io.attack));
 		io_actors();
 		io_own(io_page[1], IO_RESPONSE_MAGIC);
-		if (io.attack == MVP_IO_ATTACK_FILL)
-			io_fill();
-		__asm__ __volatile__("fence w, w" ::: "memory");
-		io_page[1][IO_STATE_WORD] = IO_READY;
-		say("MVPINIT 16 READY role=service t_ms=%lu",
-		    monotonic_ns() / NS_PER_MS);
-		io_serve();
+		if (io.raw[0] != 0) {
+			io_raw();
+		} else {
+			if (io.attack == MVP_IO_ATTACK_FILL)
+				io_fill();
+			__asm__ __volatile__("fence w, w" ::: "memory");
+			io_page[1][IO_STATE_WORD] = IO_READY;
+			say("MVPINIT 16 READY role=service t_ms=%lu",
+			    monotonic_ns() / NS_PER_MS);
+			io_serve();
+		}
 	}
 	for (;;)
 		sleep_ms(SLEEP_MS);

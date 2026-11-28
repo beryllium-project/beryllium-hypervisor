@@ -25,11 +25,26 @@
  *          of the width, and a value that fits it; "be.file=" items of the
  *          interrupt file's page, the service's alone, each
  *          "store:<gpa>:<id>" (id at most 2047), "kload:<gpa>", or
- *          "uload:<gpa>", gpa a multiple of 4. Every number is in the GPA
- *          form. Each argument at most once; any other argument, a script
- *          for the service, or an attack for the served VS domain is
- *          malformed. A role other than these two is not this rule's: the
- *          init's own rules apply to it (mvp_io_role()).
+ *          "uload:<gpa>", gpa a multiple of 4. The raw form is the
+ *          service's alone, with no attack: "be.raw=<bar0>:<msix>:<area>:
+ *          <bytes>", BAR0's GPA (a nonzero multiple of its 16 KiB), its
+ *          MSI-X table's offset in BAR0 (a multiple of 16, the table's 65
+ *          entries inside BAR0), and the area that the program's queues use
+ *          (a nonzero 4 KiB multiple, at most 512 pages, and at least 3 and
+ *          2 more for each action: the admin queues' two pages, each
+ *          action's queue pair, and, last, a canary page); and "be.nvme=",
+ *          its actions, which need it: "rd:<gpa>:<lba>:<blocks>" and
+ *          "wr:..." (1 to 8 blocks), "touch:<gpa>:<lba>" (gpa a multiple of
+ *          4 KiB), "msi:<vector>:<addr>:<data>:<count>" (vector at most 64,
+ *          data of 32 bits), "ids:<addr>:<first>:<last>" (first at most
+ *          last, last at most 2047), "flood:<gpa>:<count>",
+ *          "alt:<gpa>:<lba-a>:<lba-b>:<count>" (count nonzero), and "hold";
+ *          every address a multiple of 4; hold, and an msi or a flood of
+ *          count 0 (no end), last alone. Every number is in the GPA form.
+ *          Each argument at most once; any other argument, a script for the
+ *          service, or an attack for the served VS domain is malformed. A
+ *          role other than these two is not this rule's: the init's own
+ *          rules apply to it (mvp_io_role()).
  * Trust:   untrusted guest user space. Pure C with no library call, so the
  *          nolibc init (guest/mvp-io.c) and its host test
  *          (guest/mvp-io-args-test.c) share it.
@@ -73,7 +88,8 @@
 #define MVP_IO_LAND		1
 #define MVP_IO_CFG		2
 #define MVP_IO_FILE		3
-#define MVP_IO_LISTS		4
+#define MVP_IO_NVME		4
+#define MVP_IO_LISTS		5
 #define MVP_IO_ITEMS		8UL
 #define MVP_IO_LD		0
 #define MVP_IO_LW		1
@@ -87,11 +103,32 @@
 /* A function's configuration space, and an interrupt file's identities. */
 #define MVP_IO_CONFIG_BYTES	0x1000UL
 #define MVP_IO_ID_MAX		2047UL
+/* be.nvme's actions, and the numbers that one takes at most. */
+#define MVP_IO_RD		0
+#define MVP_IO_WR		1
+#define MVP_IO_TOUCH		2
+#define MVP_IO_MSI		3
+#define MVP_IO_IDS		4
+#define MVP_IO_FLOOD		5
+#define MVP_IO_ALT		6
+#define MVP_IO_HOLD		7
+#define MVP_IO_NVME_OPS		8
+#define MVP_IO_NUMBERS		4UL
+/*
+ * be.raw's numbers, BAR0's bytes, its MSI-X table's entries and their
+ * bytes, the area's bounds, and a Read's or a Write's blocks at most.
+ */
+#define MVP_IO_RAW_NUMBERS	4UL
+#define MVP_IO_BAR0_BYTES	0x4000UL
+#define MVP_IO_VECTORS		65UL
+#define MVP_IO_VECTOR_BYTES	16UL
+#define MVP_IO_AREA_MAX		0x200000UL
+#define MVP_IO_BLOCKS_MAX	8UL
 
 /*
  * A test argument's item: its op (none for be.cfg's); be.cfg's device and
  * function, dd << 3 | f; its GPA, or be.cfg's offset; its width in bytes;
- * its value, or be.file's identity.
+ * its value, or be.file's identity; be.nvme's numbers, in order.
  */
 struct mvp_io_item {
 	int op;
@@ -99,6 +136,7 @@ struct mvp_io_item {
 	unsigned long gpa;
 	unsigned long width;
 	unsigned long value;
+	unsigned long arg[MVP_IO_NUMBERS];
 };
 
 struct mvp_io {
@@ -108,6 +146,7 @@ struct mvp_io {
 	int attack;
 	unsigned long count[MVP_IO_LISTS];
 	struct mvp_io_item item[MVP_IO_LISTS][MVP_IO_ITEMS];
+	unsigned long raw[MVP_IO_RAW_NUMBERS];
 };
 
 /* A script's name, or "?" for any other index. */
@@ -145,6 +184,22 @@ static inline const char *mvp_io_file_name(int op)
 		"store", "kload", "uload" };
 
 	return op >= 0 && op < MVP_IO_FILE_OPS ? names[op] : "?";
+}
+
+/* A be.nvme action's name, or "?". */
+static inline const char *mvp_io_nvme_name(int op)
+{
+	static const char *const names[MVP_IO_NVME_OPS] = {
+		"rd", "wr", "touch", "msi", "ids", "flood", "alt", "hold" };
+
+	return op >= 0 && op < MVP_IO_NVME_OPS ? names[op] : "?";
+}
+
+/* Whether ITEM is an action with no end: an msi or a flood of count 0. */
+static inline int mvp_io_endless(const struct mvp_io_item *item)
+{
+	return (item->op == MVP_IO_MSI && item->arg[3] == 0) ||
+	       (item->op == MVP_IO_FLOOD && item->arg[1] == 0);
 }
 
 /*
@@ -293,6 +348,44 @@ static inline const char *mvp_io_file(const char *text,
 }
 
 /*
+ * A be.nvme action at TEXT into ITEM: its name (none is the start of
+ * another), then each of its numbers after a colon, within the action's
+ * bounds; the text after it, or 0.
+ */
+static inline const char *mvp_io_nvme(const char *text,
+				      struct mvp_io_item *item)
+{
+	static const unsigned long numbers[MVP_IO_NVME_OPS] = {
+		3, 3, 2, 4, 3, 2, 4, 0 };
+	const unsigned long *arg = item->arg;
+	const char *rest = 0;
+	unsigned long index;
+
+	for (index = 0; index < MVP_IO_NUMBERS; ++index)
+		item->arg[index] = 0;
+	for (item->op = 0; item->op < MVP_IO_NVME_OPS; ++item->op)
+		if ((rest = mvp_after(text, mvp_io_nvme_name(item->op))) != 0)
+			break;
+	if (item->op == MVP_IO_NVME_OPS)
+		return 0;
+	for (index = 0; index < numbers[item->op]; ++index)
+		if (*rest != ':' ||
+		    (rest = mvp_gpa(rest + 1, &item->arg[index])) == 0)
+			return 0;
+	if (arg[item->op == MVP_IO_MSI ? 1 : 0] % 4UL != 0 ||
+	    (item->op <= MVP_IO_WR &&
+	     (arg[2] == 0 || arg[2] > MVP_IO_BLOCKS_MAX)) ||
+	    (item->op == MVP_IO_TOUCH && arg[0] % MVP_PAGE_BYTES != 0) ||
+	    (item->op == MVP_IO_MSI &&
+	     (arg[0] >= MVP_IO_VECTORS || arg[2] >> 32 != 0)) ||
+	    (item->op == MVP_IO_IDS &&
+	     (arg[1] > arg[2] || arg[2] > MVP_IO_ID_MAX)) ||
+	    (item->op == MVP_IO_ALT && arg[3] == 0))
+		return 0;
+	return rest;
+}
+
+/*
  * List LIST's items at TEXT into IO, after any that it holds; 1, or 0 for
  * any other form or more than MVP_IO_ITEMS.
  */
@@ -306,12 +399,31 @@ static inline int mvp_io_list(const char *text, int list, struct mvp_io *io)
 		item = &io->item[list][io->count[list]++];
 		text = list == MVP_IO_CFG ? mvp_io_cfg(text, item) :
 		       list == MVP_IO_FILE ? mvp_io_file(text, item) :
+		       list == MVP_IO_NVME ? mvp_io_nvme(text, item) :
 		       mvp_io_access(text, item);
 		if (text == 0 || *text == '\0')
 			return text != 0;
 		if (*text++ != ',')
 			return 0;
 	}
+}
+
+/* be.raw's value at TEXT into IO->raw; 1, or 0 for any other form. */
+static inline int mvp_io_raw(const char *text, struct mvp_io *io)
+{
+	unsigned long index, *raw = io->raw;
+
+	for (index = 0; index < MVP_IO_RAW_NUMBERS; ++index)
+		if ((index != 0 && *text++ != ':') ||
+		    (text = mvp_gpa(text, &raw[index])) == 0)
+			return 0;
+	return *text == '\0' && raw[0] != 0 &&
+	       raw[0] % MVP_IO_BAR0_BYTES == 0 &&
+	       raw[1] % MVP_IO_VECTOR_BYTES == 0 &&
+	       raw[1] <= MVP_IO_BAR0_BYTES -
+			 MVP_IO_VECTORS * MVP_IO_VECTOR_BYTES &&
+	       raw[2] != 0 && raw[2] % MVP_PAGE_BYTES == 0 &&
+	       raw[3] % MVP_PAGE_BYTES == 0 && raw[3] <= MVP_IO_AREA_MAX;
 }
 
 /*
@@ -322,7 +434,8 @@ static inline int mvp_io_list(const char *text, int list, struct mvp_io *io)
 static inline int mvp_io_args(int argc, char *const *argv, struct mvp_io *io)
 {
 	const char *role = 0, *pages = 0, *script = 0, *attack = 0, *rest;
-	const char *list[MVP_IO_LISTS] = { 0, 0, 0, 0 };
+	const char *list[MVP_IO_LISTS] = { 0, 0, 0, 0, 0 }, *raw = 0;
+	unsigned long item;
 	int arg_index, index;
 
 	io->role = MVP_IO_NONE;
@@ -332,6 +445,8 @@ static inline int mvp_io_args(int argc, char *const *argv, struct mvp_io *io)
 	io->attack = MVP_IO_ATTACK_NONE;
 	for (index = 0; index < MVP_IO_LISTS; ++index)
 		io->count[index] = 0;
+	for (item = 0; item < MVP_IO_RAW_NUMBERS; ++item)
+		io->raw[item] = 0;
 	if (argv == 0)
 		return MVP_IO_MALFORMED;
 	for (arg_index = 1; arg_index < argc; ++arg_index) {
@@ -358,6 +473,10 @@ static inline int mvp_io_args(int argc, char *const *argv, struct mvp_io *io)
 			slot = &list[MVP_IO_CFG];
 		else if ((rest = mvp_after(arg, "be.file=")) != 0)
 			slot = &list[MVP_IO_FILE];
+		else if ((rest = mvp_after(arg, "be.nvme=")) != 0)
+			slot = &list[MVP_IO_NVME];
+		else if ((rest = mvp_after(arg, "be.raw=")) != 0)
+			slot = &raw;
 		else
 			return MVP_IO_MALFORMED;
 		if (*slot != 0)
@@ -389,6 +508,17 @@ static inline int mvp_io_args(int argc, char *const *argv, struct mvp_io *io)
 		if (list[index] != 0 &&
 		    (!mvp_io_list(list[index], index, io) ||
 		     (index >= MVP_IO_CFG && io->role != MVP_IO_SERVICE)))
+			return MVP_IO_MALFORMED;
+	if (raw != 0 && (io->role != MVP_IO_SERVICE ||
+			 io->attack != MVP_IO_ATTACK_NONE || !mvp_io_raw(raw, io)))
+		return MVP_IO_MALFORMED;
+	if ((raw == 0 && io->count[MVP_IO_NVME] != 0) ||
+	    (raw != 0 && io->raw[3] < (3UL + 2UL * io->count[MVP_IO_NVME]) *
+				      MVP_PAGE_BYTES))
+		return MVP_IO_MALFORMED;
+	for (item = 0; item + 1UL < io->count[MVP_IO_NVME]; ++item)
+		if (io->item[MVP_IO_NVME][item].op == MVP_IO_HOLD ||
+		    mvp_io_endless(&io->item[MVP_IO_NVME][item]))
 			return MVP_IO_MALFORMED;
 	return MVP_IO_VALID;
 }

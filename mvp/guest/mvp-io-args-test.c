@@ -8,7 +8,8 @@
  *          script and attack, and each way an argument can be missing,
  *          repeated, out of its role, or malformed, with the parsed role,
  *          pages, script, attack, and test arguments' counts; and each
- *          test argument's list, valid and malformed, with its items.
+ *          test argument's list, valid and malformed, with its items; and
+ *          the raw form's be.raw and be.nvme, alone and in argv.
  *          Prints one line per failing case and a summary; exits 0 only if
  *          every case passes.
  * Trust:   test code; it runs on the build host, never in a guest.
@@ -34,6 +35,9 @@
 #define LAND MVP_IO_LAND
 #define CFG MVP_IO_CFG
 #define FILE_LIST MVP_IO_FILE
+#define NVME MVP_IO_NVME
+#define RAW "be.raw=0x40000000:0x2000:0x80000000:"
+#define RD1 "rd:0x1000:0x0:0x1"
 #define EIGHT "ld:0x1000,ld:0x2000,ld:0x3000,ld:0x4000,ld:0x5000,ld:0x6000," \
 	      "ld:0x7000,ld:0x8000"
 
@@ -194,6 +198,34 @@ static const struct args_case args_cases[] = {
 	  "be.land=ld:0x1004" }, MALFORMED, { 0 } },
 	{ "a list's key alone", 4, { "/init", SERVICE, PAGES, "be.act" },
 	  MALFORMED, { 0 } },
+	{ "be.nvme without be.raw", 4, { "/init", SERVICE, PAGES,
+	  "be.nvme=hold" }, MALFORMED, { 0 } },
+	{ "be.raw for the served", 4, { "/init", SERVED, PAGES, RAW "0x3000" },
+	  MALFORMED, { 0 } },
+	{ "be.raw with an attack", 5, { "/init", SERVICE, PAGES,
+	  "be.attack=seq", RAW "0x3000" }, MALFORMED, { 0 } },
+	{ "be.raw twice", 5, { "/init", SERVICE, PAGES, RAW "0x3000",
+	  RAW "0x3000" }, MALFORMED, { 0 } },
+	{ "be.nvme twice", 6, { "/init", SERVICE, PAGES, RAW "0x7000",
+	  "be.nvme=" RD1, "be.nvme=" RD1 }, MALFORMED, { 0 } },
+	{ "a malformed be.raw", 4, { "/init", SERVICE, PAGES,
+	  "be.raw=0x40000000:0x2000:0x80000000" }, MALFORMED, { 0 } },
+	{ "hold not last", 5, { "/init", SERVICE, PAGES, RAW "0x7000",
+	  "be.nvme=hold," RD1 }, MALFORMED, { 0 } },
+	{ "an endless msi not last", 5, { "/init", SERVICE, PAGES,
+	  RAW "0x7000", "be.nvme=msi:0x1:0x40010000:0x5:0x0,hold" },
+	  MALFORMED, { 0 } },
+	{ "an endless flood not last", 5, { "/init", SERVICE, PAGES,
+	  RAW "0x7000", "be.nvme=flood:0x1000:0x0," RD1 }, MALFORMED, { 0 } },
+	{ "an area too small for its actions", 5, { "/init", SERVICE, PAGES,
+	  RAW "0x4000", "be.nvme=hold" }, MALFORMED, { 0 } },
+	{ "an area too small for two actions", 5, { "/init", SERVICE, PAGES,
+	  RAW "0x6000", "be.nvme=" RD1 ",hold" }, MALFORMED, { 0 } },
+	{ "an area of no pages", 4, { "/init", SERVICE, PAGES, RAW "0x0" },
+	  MALFORMED, { 0 } },
+	{ "service after the raw forms", 3, { "/init", SERVICE, PAGES },
+	  VALID, { MVP_IO_SERVICE, REQ_RESP, MVP_IO_SCRIPT_MAIN,
+		   MVP_IO_ATTACK_NONE } },
 };
 
 /* Valid argv with test arguments: the role, and each list's count. */
@@ -208,14 +240,37 @@ struct count_case {
 static const struct count_case count_cases[] = {
 	{ "served, be.act and be.land", 5, { "/init", SERVED, PAGES,
 	  "be.act=sw:0x40000014:0x1,ld:0x30000000",
-	  "be.land=lw:0x84001000" }, MVP_IO_SERVED, { 2, 1, 0, 0 } },
+	  "be.land=lw:0x84001000" }, MVP_IO_SERVED, { 2, 1, 0, 0, 0 } },
 	{ "service, every list", 7, { "/init", SERVICE, PAGES,
 	  "be.cfg=00.0:0x4:2:0x0,01.0:0x10:4:0xffffffff",
 	  "be.act=lw:0x30008000", "be.land=ld:0x40000000",
 	  "be.file=store:0x40010000:0xfa,kload:0x40010000" }, MVP_IO_SERVICE,
-	  { 1, 1, 2, 2 } },
+	  { 1, 1, 2, 2, 0 } },
 	{ "service, no list", 3, { "/init", SERVICE, PAGES }, MVP_IO_SERVICE,
-	  { 0, 0, 0, 0 } },
+	  { 0, 0, 0, 0, 0 } },
+	{ "the raw form, no action", 4, { "/init", SERVICE, PAGES,
+	  RAW "0x3000" }, MVP_IO_SERVICE, { 0, 0, 0, 0, 0 } },
+	{ "the raw form, hold", 5, { "/init", SERVICE, PAGES, RAW "0x5000",
+	  "be.nvme=hold" }, MVP_IO_SERVICE, { 0, 0, 0, 0, 1 } },
+	{ "the raw form, an endless msi last", 5, { "/init", SERVICE, PAGES,
+	  RAW "0x7000", "be.nvme=" RD1 ",msi:0x1:0x40010000:0x5:0x0" },
+	  MVP_IO_SERVICE, { 0, 0, 0, 0, 2 } },
+	{ "the raw form, eight actions", 6, { "/init", SERVICE, PAGES,
+	  "be.land=sw:0x30008004:0x406", RAW "0x13000",
+	  "be.nvme=wr:0x80100000:0x10:0x8,rd:0x80101000:0x10:0x8,"
+	  "touch:0x80102000:0x20,flood:0x80103000:0x10,"
+	  "alt:0x80104000:0x10:0x11:0x5,msi:0x5:0x40010000:0x7:0x3,"
+	  "ids:0x40010000:0x1:0x10,hold" }, MVP_IO_SERVICE,
+	  { 0, 1, 0, 0, 8 } },
+};
+
+/* An item as a list case expects it (be.nvme's: struct nvme_case). */
+struct item_want {
+	int op;
+	unsigned long device;
+	unsigned long gpa;
+	unsigned long width;
+	unsigned long value;
 };
 
 struct list_case {
@@ -224,7 +279,7 @@ struct list_case {
 	const char *text;
 	int expected;
 	unsigned long count;
-	struct mvp_io_item item[4];
+	struct item_want item[4];
 };
 
 static const struct list_case list_cases[] = {
@@ -308,6 +363,102 @@ static const struct list_case list_cases[] = {
 	  { { 0 } } },
 };
 
+/* be.nvme's lists: the result, the count, and the first action. */
+struct nvme_case {
+	const char *name;
+	const char *text;
+	int expected;
+	unsigned long count;
+	int op;
+	unsigned long arg[MVP_IO_NUMBERS];
+};
+
+static const struct nvme_case nvme_cases[] = {
+	{ "rd", "rd:0x80001000:0x10:0x8", 1, 1, MVP_IO_RD,
+	  { 0x80001000UL, 0x10, 8, 0 } },
+	{ "wr across a page", "wr:0x80000e00:0x0:0x2", 1, 1, MVP_IO_WR,
+	  { 0x80000e00UL, 0, 2, 0 } },
+	{ "touch", "touch:0x80002000:0x20", 1, 1, MVP_IO_TOUCH,
+	  { 0x80002000UL, 0x20, 0, 0 } },
+	{ "msi, the last vector, no end", "msi:0x40:0x40010000:0xffffffff:0x0",
+	  1, 1, MVP_IO_MSI, { 0x40, 0x40010000UL, 0xffffffffUL, 0 } },
+	{ "ids, every identity", "ids:0x40010000:0x0:0x7ff", 1, 1, MVP_IO_IDS,
+	  { 0x40010000UL, 0, 0x7ff, 0 } },
+	{ "flood past 2^33, no end", "flood:0x200000000:0x0", 1, 1,
+	  MVP_IO_FLOOD, { 0x200000000UL, 0, 0, 0 } },
+	{ "alt", "alt:0x80003000:0x10:0x11:0x5", 1, 1, MVP_IO_ALT,
+	  { 0x80003000UL, 0x10, 0x11, 5 } },
+	{ "hold", "hold", 1, 1, MVP_IO_HOLD, { 0, 0, 0, 0 } },
+	{ "two actions", RD1 ",hold", 1, 2, MVP_IO_RD, { 0x1000UL, 0, 1, 0 } },
+	{ "eight actions", RD1 "," RD1 "," RD1 "," RD1 "," RD1 "," RD1 "," RD1
+	  "," RD1, 1, 8, MVP_IO_RD, { 0x1000UL, 0, 1, 0 } },
+	{ "nine actions", RD1 "," RD1 "," RD1 "," RD1 "," RD1 "," RD1 "," RD1
+	  "," RD1 "," RD1, 0, 0, 0, { 0 } },
+	{ "another action", "read:0x1000:0x0:0x1", 0, 0, 0, { 0 } },
+	{ "an action in upper case", "RD:0x1000:0x0:0x1", 0, 0, 0, { 0 } },
+	{ "a name without its colon", "rd0x1000:0x0:0x1", 0, 0, 0, { 0 } },
+	{ "a number missing", "rd:0x1000:0x0", 0, 0, 0, { 0 } },
+	{ "a number too many", "rd:0x1000:0x0:0x1:0x1", 0, 0, 0, { 0 } },
+	{ "hold with a number", "hold:0x1", 0, 0, 0, { 0 } },
+	{ "0 blocks", "rd:0x1000:0x0:0x0", 0, 0, 0, { 0 } },
+	{ "9 blocks", "wr:0x1000:0x0:0x9", 0, 0, 0, { 0 } },
+	{ "an address not a multiple of 4", "rd:0x1002:0x0:0x1", 0, 0, 0,
+	  { 0 } },
+	{ "touch not at a page", "touch:0x1004:0x0", 0, 0, 0, { 0 } },
+	{ "vector 65", "msi:0x41:0x40010000:0x1:0x1", 0, 0, 0, { 0 } },
+	{ "data past 32 bits", "msi:0x1:0x40010000:0x100000000:0x1", 0, 0, 0,
+	  { 0 } },
+	{ "an msi address not a multiple of 4", "msi:0x1:0x40010002:0x1:0x1",
+	  0, 0, 0, { 0 } },
+	{ "ids, first past last", "ids:0x40010000:0x5:0x4", 0, 0, 0, { 0 } },
+	{ "ids past 2047", "ids:0x40010000:0x0:0x800", 0, 0, 0, { 0 } },
+	{ "an ids address not a multiple of 4", "ids:0x40010001:0x1:0x2", 0, 0,
+	  0, { 0 } },
+	{ "a flood address not a multiple of 4", "flood:0x1001:0x1", 0, 0, 0,
+	  { 0 } },
+	{ "alt of count 0", "alt:0x1000:0x1:0x2:0x0", 0, 0, 0, { 0 } },
+	{ "an alt address not a multiple of 4", "alt:0x1003:0x1:0x2:0x1", 0, 0,
+	  0, { 0 } },
+	{ "a leading zero", "rd:0x01000:0x0:0x1", 0, 0, 0, { 0 } },
+	{ "an empty list", "", 0, 0, 0, { 0 } },
+	{ "a trailing comma", "hold,", 0, 0, 0, { 0 } },
+	{ "another separator", RD1 ";hold", 0, 0, 0, { 0 } },
+};
+
+/* be.raw's value: the result, and its numbers. */
+struct raw_case {
+	const char *name;
+	const char *text;
+	int expected;
+	unsigned long raw[MVP_IO_RAW_NUMBERS];
+};
+
+static const struct raw_case raw_cases[] = {
+	{ "the scenario's", "0x40000000:0x2000:0x80000000:0x200000", 1,
+	  { 0x40000000UL, 0x2000, 0x80000000UL, 0x200000 } },
+	{ "the last table offset", "0x4000:0x3bf0:0x1000:0x3000", 1,
+	  { 0x4000, 0x3bf0, 0x1000, 0x3000 } },
+	{ "BAR0 0", "0x0:0x2000:0x80000000:0x5000", 0, { 0 } },
+	{ "BAR0 not at 16 KiB", "0x40002000:0x2000:0x80000000:0x5000", 0,
+	  { 0 } },
+	{ "a table offset not a multiple of 16",
+	  "0x40000000:0x2008:0x80000000:0x5000", 0, { 0 } },
+	{ "a table past BAR0", "0x40000000:0x3c00:0x80000000:0x5000", 0,
+	  { 0 } },
+	{ "an area 0", "0x40000000:0x2000:0x0:0x5000", 0, { 0 } },
+	{ "an area not at a page", "0x40000000:0x2000:0x80000800:0x5000", 0,
+	  { 0 } },
+	{ "bytes not pages", "0x40000000:0x2000:0x80000000:0x5800", 0, { 0 } },
+	{ "bytes past 2 MiB", "0x40000000:0x2000:0x80000000:0x201000", 0,
+	  { 0 } },
+	{ "three numbers", "0x40000000:0x2000:0x80000000", 0, { 0 } },
+	{ "five numbers", "0x40000000:0x2000:0x80000000:0x5000:0x1", 0,
+	  { 0 } },
+	{ "another separator", "0x40000000,0x2000,0x80000000,0x5000", 0,
+	  { 0 } },
+	{ "a leading zero", "0x040000000:0x2000:0x80000000:0x5000", 0, { 0 } },
+};
+
 /*
  * Whether IO is the expected result: the role, pages, script, and attack,
  * with no test argument.
@@ -318,7 +469,8 @@ static int same_io(const struct mvp_io *got, const struct io_want *want)
 	       got->page[1] == want->page[1] && got->script == want->script &&
 	       got->attack == want->attack && got->count[ACT] == 0 &&
 	       got->count[LAND] == 0 && got->count[CFG] == 0 &&
-	       got->count[FILE_LIST] == 0;
+	       got->count[FILE_LIST] == 0 && got->count[NVME] == 0 &&
+	       got->raw[0] == 0;
 }
 
 /* Whether IO has the role and each list's count of TEST. */
@@ -328,7 +480,8 @@ static int same_counts(const struct mvp_io *got, const struct count_case *test)
 	       got->count[ACT] == test->count[ACT] &&
 	       got->count[LAND] == test->count[LAND] &&
 	       got->count[CFG] == test->count[CFG] &&
-	       got->count[FILE_LIST] == test->count[FILE_LIST];
+	       got->count[FILE_LIST] == test->count[FILE_LIST] &&
+	       got->count[NVME] == test->count[NVME];
 }
 
 /* Whether a valid list's items are the expected ones (the first four). */
@@ -338,7 +491,7 @@ static int same_items(const struct mvp_io *got, const struct list_case *want)
 
 	for (index = 0; index < want->count && index < 4UL; ++index) {
 		const struct mvp_io_item *a = &got->item[want->list][index];
-		const struct mvp_io_item *b = &want->item[index];
+		const struct item_want *b = &want->item[index];
 
 		if (a->op != b->op || a->device != b->device ||
 		    a->gpa != b->gpa || a->width != b->width ||
@@ -348,6 +501,18 @@ static int same_items(const struct mvp_io *got, const struct list_case *want)
 	return got->count[want->list] == want->count;
 }
 
+/* Whether a valid be.nvme list is the expected one: its count, its first. */
+static int same_nvme(const struct mvp_io *got, const struct nvme_case *want)
+{
+	const struct mvp_io_item *first = &got->item[NVME][0];
+	unsigned long index;
+
+	for (index = 0; index < MVP_IO_NUMBERS; ++index)
+		if (first->arg[index] != want->arg[index])
+			return 0;
+	return got->count[NVME] == want->count && first->op == want->op;
+}
+
 int main(void)
 {
 	unsigned long index, failures = 0;
@@ -355,6 +520,8 @@ int main(void)
 	unsigned long count = sizeof(args_cases) / sizeof(args_cases[0]);
 	unsigned long lists = sizeof(list_cases) / sizeof(list_cases[0]);
 	unsigned long counts = sizeof(count_cases) / sizeof(count_cases[0]);
+	unsigned long nvmes = sizeof(nvme_cases) / sizeof(nvme_cases[0]);
+	unsigned long raws = sizeof(raw_cases) / sizeof(raw_cases[0]);
 	static struct mvp_io io;
 
 	for (index = 0; index < roles; ++index) {
@@ -409,7 +576,35 @@ int main(void)
 			++failures;
 		}
 	}
-	if (mvp_io_script_name(MVP_IO_SCRIPTS)[0] != '?' ||
+	for (index = 0; index < nvmes; ++index) {
+		const struct nvme_case *test = &nvme_cases[index];
+		int got;
+
+		io.count[NVME] = 0;
+		got = mvp_io_list(test->text, NVME, &io);
+		if (got != test->expected ||
+		    (got == 1 && !same_nvme(&io, test))) {
+			printf("BE_MVP_IO_ARGS_TEST: FAIL be.nvme %s: got %d, "
+			       "expected %d\n", test->name, got, test->expected);
+			++failures;
+		}
+	}
+	for (index = 0; index < raws; ++index) {
+		const struct raw_case *test = &raw_cases[index];
+		int got = mvp_io_raw(test->text, &io);
+
+		if (got != test->expected ||
+		    (got == 1 && (io.raw[0] != test->raw[0] ||
+				  io.raw[1] != test->raw[1] ||
+				  io.raw[2] != test->raw[2] ||
+				  io.raw[3] != test->raw[3]))) {
+			printf("BE_MVP_IO_ARGS_TEST: FAIL be.raw %s: got %d, "
+			       "expected %d\n", test->name, got, test->expected);
+			++failures;
+		}
+	}
+	if (mvp_io_nvme_name(MVP_IO_NVME_OPS)[0] != '?' ||
+	    mvp_io_script_name(MVP_IO_SCRIPTS)[0] != '?' ||
 	    mvp_io_attack_name(-1)[0] != '?' ||
 	    mvp_io_access_name(MVP_IO_ACCESS_OPS)[0] != '?' ||
 	    mvp_io_file_name(-1)[0] != '?') {
@@ -417,6 +612,6 @@ int main(void)
 		++failures;
 	}
 	printf("BE_MVP_IO_ARGS_TEST: %s cases=%lu\n", failures ? "FAIL" : "PASS",
-	       roles + count + counts + lists + 3UL);
+	       roles + count + counts + lists + nvmes + raws + 3UL);
 	return failures ? 1 : 0;
 }
