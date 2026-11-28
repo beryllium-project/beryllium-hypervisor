@@ -207,8 +207,15 @@ MVP_PAYLOAD_LAYOUT := $(GEN)/mvp-payload-layout.h
 # planning/mvp-m2-plan.md, M2-1), generated in $(GEN)/anchor after its
 # policy check, with its authority report and the expected measurement,
 # is the scenario of the anchor images and their four runtime negatives,
-# which M2-2 and M2-3 build.
-MVP_SCENARIOS := two-guests te-poc anchor
+# which M2-2 and M2-3 build. M15's io-service (v4; planning/mvp-m15-design.md,
+# 4.3 to 4.13), the scenario of the first device path, joins for the plain
+# monitor alone (4.19), once the guest build lists its DTBs (guest.mk); its
+# generation takes its platform description (--platform, MVP_SCENARIO_PLATFORM)
+# and src/mvp-unit-layout.h, and writes the derived state of I32 beside its
+# header (mvp-unit-state.h, unit-state.json).
+MVP_SCENARIOS := two-guests te-poc anchor $(if $(filter cheri,$(MVP_MONITOR)),,\
+	$(if $(filter %/mvp-guest-g1-io-service.dtb,$(MVP_GUEST_DTBS)),io-service))
+MVP_SCENARIO_PLATFORM_io-service := $(MVP_DIR)/platform/io-service.description.json
 MVP_SCENARIO_NAME ?= two-guests
 ifeq ($(wildcard $(MVP_DIR)/scenarios/$(MVP_SCENARIO_NAME)/scenario.json),)
 $(error MVP_SCENARIO_NAME=$(MVP_SCENARIO_NAME) names no scenarios/*/scenario.json)
@@ -232,7 +239,8 @@ gen_scenario = $(PYTHON) -B $(MVP_DIR)/tools/gen-scenario.py \
 	--layout $(MVP_DIR)/src/mvp-layout.h \
 	--dts-tool $(MVP_DIR)/tools/gen-dts.py --policy-tool $(MVP_POLICY_CHECK) \
 	--guest $(GUEST_BUILD) $(MVP_VARIANT_ARGS) $(MVP_BOUNDARY_ARGS) \
-	--control-hart $(PARTITION_CONTROL_HART)
+	--control-hart $(PARTITION_CONTROL_HART) \
+	$(if $(MVP_SCENARIO_PLATFORM_$(1)),--platform $(MVP_SCENARIO_PLATFORM_$(1)))
 # Each scenario's header, MVP core profile (mvp-config.c, M6), and
 # expectations; the te-poc and anchor reports too.
 MVP_SCENARIO_H := $(MVP_SCENARIO_GEN_two-guests)/mvp-scenario.h
@@ -481,10 +489,14 @@ define mvp_scenario
 $(MVP_SCENARIO_GEN_$(1))/mvp-scenario.h \
 		$(MVP_SCENARIO_GEN_$(1))/mvp-config.c \
 		$(MVP_SCENARIO_GEN_$(1))/expect/SCENARIO.txt \
+		$(if $(MVP_SCENARIO_PLATFORM_$(1)),$(addprefix $(MVP_SCENARIO_GEN_$(1))/,mvp-unit-state.h unit-state.json)) \
 		$(if $(MVP_SCENARIO_POLICY_$(1)),$(MVP_SCENARIO_GEN_$(1))/authority-report.json) &: \
 		$(MVP_DIR)/scenarios/$(1)/scenario.json \
 		$(MVP_DIR)/tools/gen-scenario.py $(MVP_DIR)/tools/gen-dts.py \
 		$(MVP_DIR)/src/mvp-layout.h \
+		$(if $(MVP_SCENARIO_PLATFORM_$(1)),$(MVP_SCENARIO_PLATFORM_$(1)) \
+		$(MVP_DIR)/src/mvp-unit-layout.h \
+		$(wildcard $(MVP_DIR)/scenarios/$(1)/negatives/*)) \
 		$(if $(MVP_SCENARIO_POLICY_$(1)),$(MVP_SCENARIO_POLICY_$(1)) $(MVP_POLICY_CHECK)) \
 		$(MVP_SCENARIO_INPUTS) \
 		$(wildcard $(MVP_DIR)/scenarios/$(1)/sessions/*.json) \
@@ -1110,11 +1122,19 @@ PARTITION_IMAGES_te-poc := te-poc reader-write no-inject te-poc-shell
 PARTITION_IMAGES_anchor := $(filter-out $(PARTITION_PAIRED),anchor \
 	secret-shared response-writable wrong-measurement no-grant-check \
 	self-report-flip anchor-shell $(MVP_BREACH_VARIANTS))
-$(foreach s,$(PARTITION_SCENARIOS),$(eval \
+# M15-3c (planning/mvp-m15-design.md, 3.4): io-service's descriptor, with
+# its unit's registers in its owner's profile, is generated and checked
+# against its platform description beside the others'; its trees, tables,
+# and image checks join with its monitor.
+PARTITION_IMAGES_io-service := io-service
+PARTITION_DESCRIBED := $(PARTITION_SCENARIOS) io-service
+partition_platform_arg = $(if $(MVP_SCENARIO_PLATFORM_$(1)),\
+	--platform-description $(MVP_SCENARIO_PLATFORM_$(1)))
+$(foreach s,$(PARTITION_DESCRIBED),$(eval \
 	PARTITION_DIR_$(s) := $(GEN)/partition/$(s)))
-$(foreach s,$(PARTITION_SCENARIOS),$(eval \
+$(foreach s,$(PARTITION_DESCRIBED),$(eval \
 	PARTITION_AUTHORITY_$(s) := $(PARTITION_DIR_$(s))/authority-report.json))
-$(foreach s,$(PARTITION_SCENARIOS),$(eval PARTITION_OUTPUTS_$(s) := \
+$(foreach s,$(PARTITION_DESCRIBED),$(eval PARTITION_OUTPUTS_$(s) := \
 	$(PARTITION_AUTHORITY_$(s)) \
 	$(foreach i,$(PARTITION_IMAGES_$(s)),$(PARTITION_DIR_$(s))/$(i).json \
 	$(PARTITION_DIR_$(s))/$(i)-identity.h)))
@@ -1129,12 +1149,12 @@ $$(PARTITION_OUTPUTS_$(1)) &: $(MVP_DIR)/scenarios/$(1)/scenario.json \
 		$(foreach i,$(PARTITION_IMAGES_$(1)),--image $(i)) \
 		--out $$(PARTITION_DIR_$(1))
 endef
-$(foreach s,$(PARTITION_SCENARIOS),$(eval $(call partition_generate,$(s))))
-$(foreach s,$(PARTITION_SCENARIOS),$(PARTITION_OUTPUTS_$(s))): \
+$(foreach s,$(PARTITION_DESCRIBED),$(eval $(call partition_generate,$(s))))
+$(foreach s,$(PARTITION_DESCRIBED),$(PARTITION_OUTPUTS_$(s))): \
 	$(PARTITION_PAIRING)
 
 .PHONY: partition-descriptors
-partition-descriptors: $(foreach s,$(PARTITION_SCENARIOS),\
+partition-descriptors: $(foreach s,$(PARTITION_DESCRIBED),\
 	$(PARTITION_OUTPUTS_$(s)))
 
 PARTITION_BASE_DIR := $(MVP_DIR)/partition/base
@@ -1231,11 +1251,42 @@ partition-base-check: $(foreach m,$(PARTITION_MODES),\
 		--dtc $(MVP_TOOL_dtc_command) \
 		--scratch $(PARTITION_BASE_CHECK)/check-$(m);)
 
+# M15-3c (planning/mvp-m15-design.md, 3.4): io-service's base trees, dumped
+# from its machine as tools/gen-platform.py argv gives each row's options
+# (the system IOMMU model and the NVMe function, on a scratch drive), so
+# that its trees and its runs use one machine.
+PARTITION_ROW_plain := k3-like
+PARTITION_ROW_smepmp := k3-like-smepmp
+PARTITION_BASE_IO_plain := $(PARTITION_BASE_DIR)/k3-like-iommu-pmp.dts
+PARTITION_BASE_IO_smepmp := $(PARTITION_BASE_DIR)/k3-like-iommu-smepmp.dts
+PARTITION_WARN_IO_plain := $(PARTITION_BASE_DIR)/k3-like-iommu-pmp.warnings.json
+PARTITION_WARN_IO_smepmp := $(PARTITION_BASE_DIR)/k3-like-iommu-smepmp.warnings.json
+PARTITION_BASE_CHECK_IO := $(BUILD)/partition/base-check-io
+.PHONY: partition-base-check-io
+partition-base-check-io: $(foreach m,$(PARTITION_MODES),\
+	$(PARTITION_BASE_IO_$(m)) $(PARTITION_WARN_IO_$(m))) firmware image
+	rm -rf -- $(PARTITION_BASE_CHECK_IO)
+	mkdir -m 700 -p -- $(PARTITION_BASE_CHECK_IO)
+	truncate -s 1M $(PARTITION_BASE_CHECK_IO)/drive.img
+	set -e -o pipefail; $(foreach m,$(PARTITION_MODES),$(MVP_TOOL_qemu_command) \
+		$$($(GEN_PLATFORM) argv --machine $(PLATFORM_DIR)/io-service.json \
+		--table $(PLATFORM_TABLE) --row $(PARTITION_ROW_$(m)) \
+		--disk $(abspath $(PARTITION_BASE_CHECK_IO)/drive.img)) \
+		-machine 'dumpdtb=$(abspath $(PARTITION_BASE_CHECK_IO)/$(m).dtb)' \
+		-bios $(FIRMWARE_BIN) -kernel $(MVP_BOOT_ELF_gcc) -display none \
+		-serial none -no-reboot -no-shutdown; \
+		$(PYTHON) -I -B $(PARTITION_BACKEND) --check-base \
+		--raw-dtb $(PARTITION_BASE_CHECK_IO)/$(m).dtb \
+		--base-dts $(PARTITION_BASE_IO_$(m)) \
+		--base-warnings $(PARTITION_WARN_IO_$(m)) \
+		--dtc $(MVP_TOOL_dtc_command) \
+		--scratch $(PARTITION_BASE_CHECK_IO)/check-$(m);)
+
 .PHONY: partition-descriptor-tools-check
 partition-descriptor-tools-check: partition-descriptors
 	rm -rf -- $(RECORDS)/partition-tools
 	mkdir -m 700 -p -- $(RECORDS)/partition-tools
-	set -e -o pipefail; $(foreach s,$(PARTITION_SCENARIOS),$(PYTHON) -I -B \
+	set -e -o pipefail; $(foreach s,$(PARTITION_DESCRIBED),$(PYTHON) -I -B \
 		$(PARTITION_GEN) --self-test \
 		--scenario $(MVP_DIR)/scenarios/$(s)/scenario.json \
 		--layout $(MVP_DIR)/src/mvp-layout.h \
@@ -1246,11 +1297,12 @@ partition-descriptor-tools-check: partition-descriptors
 		--dtc $(MVP_TOOL_dtc_command) \
 		--scratch $(BUILD)/partition-backend-self-test | \
 		tee $(RECORDS)/partition-tools/backend.txt
-	set -e -o pipefail; $(foreach s,$(PARTITION_SCENARIOS),$(PYTHON) -I -B \
+	set -e -o pipefail; $(foreach s,$(PARTITION_DESCRIBED),$(PYTHON) -I -B \
 		$(PARTITION_CHECK) --self-test \
 		--descriptor $(PARTITION_DIR_$(s))/$(s).json \
 		--scenario $(MVP_DIR)/scenarios/$(s)/scenario.json \
-		--layout $(MVP_DIR)/src/mvp-layout.h | \
+		--layout $(MVP_DIR)/src/mvp-layout.h \
+		$(call partition_platform_arg,$(s)) | \
 		tee $(RECORDS)/partition-tools/checker-$(s).txt;)
 	set -e -o pipefail; $(foreach s,te-poc anchor,$(PYTHON) -I -B \
 		$(PARTITION_CHECK) --mutation-test \
@@ -1299,7 +1351,8 @@ PARTITION_CHECK_RECORDS := $(foreach s,$(PARTITION_SCENARIOS),\
 	$(foreach t,gcc clang,$(call partition_record,$(m),$(t),$(s),$(i))))))
 
 .PHONY: partition-check
-partition-check: partition-base-check partition-backend image variants \
+partition-check: partition-base-check partition-base-check-io \
+		partition-backend image variants \
 		$(TE_POC_REPORT) $(ANCHOR_REPORT) $(PARTITION_IMAGE_ELFS) \
 		$(PARTITION_CHECK_RECORDS)
 	set -e -o pipefail; $(foreach s,$(PARTITION_SCENARIOS),$(foreach i,$(PARTITION_IMAGES_$(s)),\
@@ -1984,6 +2037,13 @@ lint:
 MVP_POLICY_SCENARIO := $(MVP_DIR)/scenarios/te-poc
 MVP_POLICY_NEGATIVES := undeclared-flow grant-without-rule
 ANCHOR_POLICY_NEGATIVES := grant-without-rule secret-flow
+# M15: io-service's seeded defects (scenarios/io-service/negatives/), each
+# checked, and refused by the generator, with its platform description;
+# one that edits the description edits a copy of it.
+IO_POLICY_NEGATIVES := $(if $(filter io-service,$(MVP_SCENARIOS)),\
+	$(sort $(basename $(notdir $(wildcard \
+	$(MVP_DIR)/scenarios/io-service/negatives/*.json)))))
+IO_POLICY_ARGS := --platform $(MVP_SCENARIO_PLATFORM_io-service)
 
 # One scenario's policy check and build-time negatives: $(1) scenario,
 # $(2) its negatives, $(3) the negatives' record prefix, $(4) further
@@ -2025,11 +2085,13 @@ $(PYTHON) -B $(MVP_POLICY_CHECK) --scenario $(MVP_DIR)/scenarios/$(1) \
 	done
 endef
 
-policy-negatives: $(TE_POC_REPORT) $(ANCHOR_REPORT)
+policy-negatives: $(TE_POC_REPORT) $(ANCHOR_REPORT) \
+		$(if $(IO_POLICY_NEGATIVES),$(MVP_SCENARIO_GEN_io-service)/authority-report.json)
 	mkdir -p $(RECORDS)/policy
 	$(call policy_negatives,te-poc,$(MVP_POLICY_NEGATIVES),,)
 	$(call policy_negatives,anchor,$(ANCHOR_POLICY_NEGATIVES),anchor-,)
-	@echo "BE_MVP_POLICY_NEGATIVES: PASS negatives=$(words $(MVP_POLICY_NEGATIVES) $(ANCHOR_POLICY_NEGATIVES))"
+	$(if $(IO_POLICY_NEGATIVES),$(call policy_negatives,io-service,$(IO_POLICY_NEGATIVES),io-service-,$(IO_POLICY_ARGS)))
+	@echo "BE_MVP_POLICY_NEGATIVES: PASS negatives=$(words $(MVP_POLICY_NEGATIVES) $(ANCHOR_POLICY_NEGATIVES) $(IO_POLICY_NEGATIVES))"
 
 # Every off-board check but kernel-repro, the U-Boot rehearsal, the
 # evaluator, and the board (plan, "Scenarios and the harness"): the lock

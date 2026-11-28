@@ -1990,15 +1990,25 @@ def v4_cases(value, identity, scenario, layout, unit_layout):
 
 
 def self_test(descriptor_path, scenario_path, layout_path, scratch,
-              mutations=False, dtc=None, backend=None, control="confined"):
+              mutations=False, dtc=None, backend=None, control="confined",
+              platform=None):
     descriptor, data = read_json(descriptor_path, True)
     scenario, _ = read_json(scenario_path)
     layout = parse_layout(layout_path)
     identity = hashlib.sha256(data).hexdigest()
     extent_ranges, profiles, domains, _ = descriptor_check(
         descriptor, identity, scenario, layout)
-    cases = 1 + v4_cases(descriptor, identity, scenario, layout, pathlib.Path(
-        layout_path).with_name(UNIT_LAYOUT).read_text(encoding="utf-8"))
+    unit_layout = pathlib.Path(layout_path).with_name(UNIT_LAYOUT).read_text(
+        encoding="utf-8")
+    # A v4 scenario's own descriptor against its platform description
+    # (PLATFORM); the fixture's v4 cases on every other scenario.
+    require((scenario.get("schema") == V4) == bool(platform),
+            "a v4 scenario, and no other, takes --platform-description")
+    if platform:
+        platform_check(scenario, read_json(platform)[0], unit_layout,
+                       extent_ranges, profiles, domains)
+    cases = 1 + (1 if platform else v4_cases(
+        descriptor, identity, scenario, layout, unit_layout))
 
     def refused(name, prefix, mutate):
         nonlocal cases
@@ -2410,7 +2420,7 @@ def main(argv):
                     "self-tests require descriptor, scenario, and layout")
             self_test(args.descriptor, args.scenario, args.layout,
                       args.scratch, args.mutation_test, args.dtc, args.backend,
-                      args.control_hart)
+                      args.control_hart, args.platform_description)
         else:
             require(all(checked), "check arguments are missing")
             actual_check(args)

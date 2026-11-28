@@ -183,9 +183,11 @@ sys.dont_write_bytecode = True
 SCHEMA = "be-mvp-scenario-v1"
 SCHEMA_V2 = "be-mvp-scenario-v2"
 SCHEMA_V3 = "be-mvp-scenario-v3"
+SCHEMA_V4 = "be-mvp-scenario-v4"
 EXPECT_SCHEMA = "be-mvp-expect-v1"
 EXPECT_SCHEMA_V2 = "be-mvp-expect-v2"
 EXPECT_SCHEMA_V3 = "be-mvp-expect-v3"
+EXPECT_SCHEMA_V4 = "be-mvp-expect-v4"
 TERMINAL_REGEX = "BE_MVP:14 SHUTDOWN|BE_MVP:FAIL|BE_K3_B3: FAIL"
 DOMAINS = 2
 # Each schema's fields (Q10: the generator refuses unknown fields); v2
@@ -213,6 +215,14 @@ FIELDS[3] = {"top": FIELDS[2]["top"] - {"channels", "probes"} | {
     "pages", "grants", "secret", "measurement"},
     "domain": FIELDS[2]["domain"], "window": FIELDS[2]["window"],
     "expect": FIELDS[2]["expect"] | {"mgmt", "requests"}}
+# v4 (planning/mvp-m15-design.md, 4.3 to 4.13; tools/policy-check.py's
+# be-mvp-scenario-v4): v3's fields without the secret and the measurement,
+# with the units, the other masters, and the platform description's record;
+# its expect holds no requests.
+FIELDS[4] = {"top": FIELDS[3]["top"] - {"secret", "measurement"} | {
+    "units", "other_masters", "platform_description"},
+    "domain": FIELDS[3]["domain"], "window": FIELDS[3]["window"],
+    "expect": FIELDS[3]["expect"] - {"requests"}}
 SECTIONS = {"platform": {"harts", "control_hart", "timebase_hz"},
             "rings": {"inbound_bytes", "outbound_bytes"},
             "limits": {"exit_ceiling", "run_budget_ticks", "hart_start_ticks",
@@ -748,10 +758,10 @@ def known(value, fields, label):
 
 def version_of(scenario):
     require(isinstance(scenario, dict), "the scenario is not an object")
-    version = {SCHEMA: 1, SCHEMA_V2: 2, SCHEMA_V3: 3}.get(
+    version = {SCHEMA: 1, SCHEMA_V2: 2, SCHEMA_V3: 3, SCHEMA_V4: 4}.get(
         scenario.get("schema"))
-    require(version is not None,
-            f"schema is not {SCHEMA}, {SCHEMA_V2}, or {SCHEMA_V3}")
+    require(version is not None, f"schema is not {SCHEMA}, {SCHEMA_V2}, "
+            f"{SCHEMA_V3}, or {SCHEMA_V4}")
     return version
 
 
@@ -861,9 +871,9 @@ def check(scenario, layout, dts):
         require(first[key] != second[key],
                 f"both domains share their {key}")
     expect = known(scenario.get("expect", {}), fields["expect"], "expect")
-    # A v3 scenario's domain lines are its roles' (check_v3()).
+    # A v3 or v4 scenario's domain lines are its roles' (check_v3()).
     for key in ("domain_lines", "rejected", "exit_classes")[
-            1 if version == 3 else 0:]:
+            1 if version >= 3 else 0:]:
         require(isinstance(expect.get(key), list) and expect[key] and
                 all(isinstance(item, str) and item for item in expect[key]),
                 f"expect.{key} is not a list of text")
@@ -879,7 +889,7 @@ def check(scenario, layout, dts):
             "interval, K = 8)")
     names = set()
     variant_keys = {1: VARIANT_KEYS, 2: VARIANT_KEYS_V2,
-                    3: VARIANT_KEYS_V3}[version]
+                    3: VARIANT_KEYS_V3, 4: VARIANT_KEYS_V3}[version]
     for variant in scenario.get("variants", []):
         require(isinstance(variant, dict) and set(variant) <= variant_keys,
                 f"variant {variant!r} has unknown keys")
@@ -1640,12 +1650,42 @@ def policy_input(scenario_path, scenario, policy, negative=None):
     return scenario, policy_bytes
 
 
-def policy_check(policy, scenario, policy_bytes, layout):
+def v4_input(scenario_path, scenario, policy, platform, negative=None):
+    """A v4 scenario's policy and platform description and, for NEGATIVE,
+    those of that build-time negative image: tools/policy-check.py's
+    negative_applied(), whose edit of the description edits a copy of it."""
+    scenario, policy_bytes = policy_input(scenario_path, scenario, policy)
+    if negative is not None:
+        scenario, policy_bytes, platform, _ = policy.negative_applied(
+            pathlib.Path(scenario_path).parent, negative, scenario,
+            policy_bytes, platform)
+    return scenario, policy_bytes, platform
+
+
+def unit_layout(layout, layout_path, dts):
+    """LAYOUT with src/mvp-unit-layout.h's UNIT_ constants, as
+    tools/gen-dts.py reads and checks them for io-service's trees."""
+    try:
+        return dts.with_unit(layout, dts.unit_text(layout_path))
+    except (dts.LayoutError, OSError) as error:
+        raise ScenarioError(f"mvp-unit-layout.h: {error}") from None
+
+
+def platform_of(policy, path, version):
+    """--platform's description, parsed: a v4 scenario's, and none other's
+    (tools/policy-check.py's load_platform())."""
+    require((path is None) == (version != 4), "--platform names a v4 "
+            "scenario's platform description, and no other scenario takes one")
+    return None if path is None else policy.load_platform(
+        pathlib.Path(path).read_bytes())
+
+
+def policy_check(policy, scenario, policy_bytes, layout, platform=None):
     """tools/policy-check.py's analyses, before anything else: the
     authority report, or why the configuration must not be sealed (security
     model v1, Part 4), in which case nothing is written."""
     try:
-        report = policy.analyze(scenario, policy_bytes, layout)
+        report = policy.analyze(scenario, policy_bytes, layout, platform)
     except (ValueError, KeyError, TypeError, AttributeError) as error:
         raise ScenarioError(f"the policy check refuses the scenario: "
                             f"{error}") from None
@@ -2075,9 +2115,370 @@ def check_v3(scenario, layout, dts, binding, report, policy):
                        for index in range(DOMAINS)]}
 
 
-def seal(scenario, policy_bytes, layout, dts, policy):
-    """For a v2 or v3 scenario the policy check first, then every rule:
-    the binding, and what a v2 or v3 scenario adds (None for v1)."""
+# v4's roles (planning/mvp-m15-design.md, 4.11): the served VS domain and
+# the I/O service VS domain, the unit's owner.
+V4_ROLES = ("served", "service")
+
+
+def check_v4(scenario, layout, dts, binding, report, policy, platform):
+    """M15's rules (planning/mvp-m15-design.md, 4.3 to 4.13), after the
+    policy check: check_v3()'s for the served and the I/O service VS
+    domain, without a secret, a measurement, requests, or denials; the
+    accepted exits with the unit's two; the report's one unit against
+    mvp-unit-layout.h; and the state of I32 derived (unit_state())."""
+    expect, domains = scenario["expect"], scenario["domains"]
+    roles = [domain.get("role") for domain in domains]
+    owner = layout["UNIT_OWNER_DOMAIN"]
+    served = 1 - owner
+    require(roles == list(V4_ROLES) and roles[owner] == V4_ROLES[1],
+            "the domains' roles are not served and service, the service the "
+            "unit's owner (mvp-unit-layout.h)")
+    flags = {(grant["subject"], grant["object"]): int(
+        grant["derived"]["flags"], 16) for grant in report["grants"]
+        if grant["derived"]}
+    pages = []
+    for page in scenario["pages"]:
+        ends = {end: page[end] for end in ("writer", "reader") if end in page}
+        rights = [PAGE_RIGHTS["channel"].get(next(
+            (end for end, at in ends.items() if at == index), ""), [])
+            for index in range(DOMAINS)]
+        require(page["kind"] == "channel" and page["rights"] == rights,
+                f"pages[{page['index']}] is not a channel page with the "
+                f"rights {rights}, which the page check admits")
+        hpa = number(page["hpa"], "a page's hpa")
+        pages.append(dict(ends, index=page["index"], name=page["name"],
+                          kind="channel", gpa=number(page["gpa"], "a gpa"),
+                          hpa=hpa, bytes=number(page["bytes"], "bytes"),
+                          rights=rights, leaves=[pte(hpa, flags[(
+                              domains[index]["name"], page["name"])])
+                              if rights[index] else None
+                              for index in range(DOMAINS)]))
+    require([page.get("writer") for page in pages] == [served, owner],
+            "the pages are not the served VS domain's request page and the "
+            "I/O service VS domain's response page")
+    lines = expect.get("domain_lines")
+    require(isinstance(lines, dict) and sorted(lines) == sorted(V4_ROLES)
+            and all(isinstance(own, list) and all(
+                isinstance(text, str) and text for text in own) and
+                own.count(BOOTARGS_TEMPLATE) == 1 and
+                sum("<bootargs>" in text for text in own) == 1 and
+                sum(text.startswith("MVPINIT 02 ") for text in own) == 1
+                for own in lines.values()), "expect.domain_lines is not "
+            f"each role's text, with one {BOOTARGS_TEMPLATE!r} and one "
+            "MVPINIT 02 line")
+    for domain, bound in zip(domains, binding):
+        label = f"domains[{bound['index']}]"
+        require(domain["window"].get("rights") == WINDOW_RIGHTS and
+                domain.get("deny") == [], f"{label}'s window rights are not "
+                "read write execute, or it declares a denied access")
+        require(domain.get("bootargs") == dts.values(
+            layout, bound["index"], scenario["name"])["BOOTARGS"],
+            f"{label}.bootargs differs from tools/gen-dts.py's, which the "
+            "pinned DTBs carry")
+    denials = {str(index): [] for index in range(DOMAINS)}
+    require(expect.get("denials") == denials, "expect.denials is not none "
+            "for each VS domain")
+    exits = expect["exit_classes"] + ["denial", "mgmt", "unit_config",
+                                      "unit_file"]
+    require(scenario.get("accepted_exits") == exits, "accepted_exits is not "
+            "M0's exit classes plus denial, mgmt, unit_config, and unit_file")
+    grants = [dict(grant) for grant in scenario["grants"]]
+    mgmt, _ = management(grants, expect.get("mgmt"))
+    local = sum(call.get("count", 1) for call in expect["mgmt"][str(served)]
+                if call["fid"] not in MGMT_FIDS)
+    require(expect["counters"].get("refused") == {"exact": local},
+            f"expect.counters.refused is not exactly the served VS domain's "
+            f"{local} calls answered on its own hart")
+    require([(entry["fid_name"], entry["target"]) for entry in mgmt[str(
+        served)] if entry["result"] == SBI_SUCCESS] == [
+        ("pause", owner), ("terminate", owner)] and not any(
+        entry["result"] == SBI_SUCCESS for entry in mgmt[str(owner)]),
+        "the served VS domain's granted calls are not a pause and then a "
+        "termination of the I/O service VS domain, or the latter's is granted")
+    managed = [{key: grant[key] for key in ("subject", "object",
+                                            "permissions", "source")}
+               for grant in report["grants"] if grant["class"] == "domain"]
+    require(expect.get("report") == {"grants": len(report["grants"]),
+                                     "flows": report["flows"],
+                                     "management": managed},
+            "expect.report is not the authority report's grants, flows, "
+            "and management grants")
+    # The unit's records as the boot code takes them: BAR0 at the layout's
+    # address, GPA equal to HPA, read and write (V R W U A D), in its
+    # owner's root; its master's reach the owner's whole window; its
+    # routes at one file of the owner's hart. The layout's assertions keep
+    # BAR0, the window, and the file's page apart.
+    unit, window = (report["units"] + [{}])[0], binding[owner]
+    bar = f"{layout['UNIT_BAR_GPA']:#x}"
+    leaf = sum(policy.FLAGS[right] for right in ("map", "read", "write"))
+    require(len(report["units"]) == 1 and unit["owner_index"] == owner and
+            unit["registers"] == [{"base": bar, "gpa": bar, "size": f"{layout[
+                'UNIT_BAR_BYTES']:#x}", "rights": ["read", "write"], "root":
+                f"G{owner}", "flags": f"{leaf:#x}"}], "the report does not "
+            "hold one unit, its owner mvp-unit-layout.h's, whose one "
+            "register record is BAR0 at the layout's address, read and write")
+    require([[(item["gpa"], item["base"], item["size"], item["rights"])
+              for item in master["reach"]] for master in unit["masters"]] ==
+            [[(f"{window['gpa']:#x}", f"{window['hpa']:#x}",
+               f"{window['bytes']:#x}", ["read", "write"])]],
+            "the unit's one master's reach is not its owner's whole window")
+    require(len({route["file"] for route in unit["routes"]}) == 1 and all(
+        route["hart"] == window["hart"] for route in unit["routes"]),
+        "the unit's routes do not end at one interrupt file of its owner's "
+        "hart")
+    return {"pages": pages, "roles": roles, "host": served, "prot": owner,
+            "denials": denials, "accepted_exits": exits, "report": report,
+            "config": report["identity"]["configuration_identity"],
+            "secret_page": None, "mgmt": mgmt, "calls": expect["mgmt"],
+            "requests": [], "grants": grants, "unchecked": None,
+            "level0": [layout[f"G{index}_LEVEL0_HPA"]
+                       for index in range(DOMAINS)],
+            "units": report["units"], "unit": unit_state(
+                layout, unit, platform, policy)}
+
+
+# The kinds' own facts, which the platform description leaves out (its
+# 5.2) and the scenario never holds (M15-R16), that unit_state() reads: the
+# RISC-V IOMMU 1.0 element's registers; the capabilities that the boot
+# code requires (version 1.0, Sv39x4, MSI_FLAT, the debug interface); its
+# directory's mode (one level), its contexts' and queue entries' sizes,
+# second-stage mode (Sv39x4), and MSI mode (flat); its commands' first
+# doublewords (the second is zero): IODIR.INVAL_DDT (DV and the device's
+# identity at bit 40 for one device), IOTINVAL.GVMA of every address and
+# GSCID, IOFENCE.C; its queues' control bits; and its debug interface's
+# GO_BUSY and FAULT. The PCI kind's header words, its writable bits
+# (COMMAND's, the cache line, the interrupt line, MSI-X's enable and mask,
+# PMCSR's, DevCtl's but its function reset, DevCtl2's end-end prefix
+# blocking), its memory decode, a 64-bit memory BAR's type, Express's
+# function-reset capability, and an MSI-X entry's vector control. The NVMe
+# kind's CSTS and its RDY. The AIA's APLIC registers (domaincfg IE and
+# MSI delivery, which reads back with bit 31; a level-high source; setip,
+# setie, and the number registers) and an IMSIC file's indirect registers.
+IOMMU_REGISTERS = {"CAPABILITIES": 0x0, "DDTP": 0x10, "CQB": 0x18,
+                   "CQH": 0x20, "CQT": 0x24, "FQB": 0x28, "FQH": 0x30,
+                   "FQT": 0x34, "CQCSR": 0x48, "FQCSR": 0x4c,
+                   "TR_IOVA": 0x258, "TR_CTL": 0x260, "TR_RESPONSE": 0x268}
+IOMMU_REQUIRED = 0x10 | 1 << 17 | 1 << 22 | 1 << 31
+IOMMU_ONE_LEVEL, IOMMU_SV39X4, IOMMU_FLAT, IOMMU_GSCID = 2, 8, 1, 1
+IOMMU_DC_BYTES, IOMMU_CQ_ENTRY, IOMMU_FQ_ENTRY = 64, 16, 32
+IOMMU_COMMANDS = {"CMD_INVAL_DDT": 0x3, "CMD_INVAL_DEVICE": 0x3 | 1 << 33,
+                  "CMD_INVAL_GVMA": 0x81, "CMD_FENCE": 0x2}
+IOMMU_BITS = {"DDTP_BUSY": 1 << 4, "QUEUE_ENABLE": 1, "QUEUE_ON": 1 << 16,
+              "QUEUE_BUSY": 1 << 17, "CQCSR_ERRORS": 0x700,
+              "FQCSR_ERRORS": 0x300, "TC_VALID": 1, "TR_GO_BUSY": 1,
+              "TR_FAULT": 1}
+PCI_WRITABLE = {0x4: 0x547, 0xc: 0xff, 0x3c: 0xff}
+PCI_MEMORY_DECODE, PCI_BAR_MEMORY_64, PCI_FLR_CAPABLE = 0x2, 0x4, 1 << 28
+PCI_CAP = {"msix": 0x11, "pm": 0x01, "express": 0x10}
+NVME_CSTS = {"CSTS_OFFSET": 0x1c, "CSTS_READY": 0x1}
+APLIC = {"DOMAINCFG": 0x104, "DOMAINCFG_READ": 0x80000104, "SOURCECFG": 6,
+         "SETIENUM": 0x1edc, "CLRIENUM": 0x1fdc, "CLRIPNUM": 0x1ddc}
+IMSIC = {"EIDELIVERY": 0x70, "EITHRESHOLD": 0x72, "EIP0": 0x80,
+         "EIE0": 0xc0}
+UNIT_STATE_SCHEMA = "be-mvp-unit-state-v1"
+UNIT_STATE_FILES = ("mvp-unit-state.h", "unit-state.json")
+# The steps' ids in each hart's order (planning/mvp-m15-design.md, 4.8;
+# mvp-unit-layout.h's BE_MVP_UNIT_STEP_*), the owner's LEAF once a leaf.
+HART0_STEPS = ("DDTP_OFF", "IDENTITY", "BAR_SIZE", "RESET", "BAR_PLACED",
+               "COPY", "HOST_COPY", "DECODE", "MODEL", "TABLES", "QUEUES",
+               "DDTP", "INVALIDATED", "SOURCES_OFF", "SOURCE_ROUTED")
+OWNER_STEPS = ("CHECKED", "FILE", "FILE_CLEARED", "PENDING", "VALID",
+               "ENABLED", "FENCED", "LEAF", "MSI", "ARMED", "DECIDED",
+               "MASTER")
+
+
+def unit_state(layout, unit, platform, policy):
+    """The state of I32 that io-service's boot code installs and checks
+    (planning/mvp-m15-design.md, 4.4, 4.8; section 5), {name: value or
+    [values]}: from the report's unit (the sealed records),
+    mvp-unit-layout.h, the platform description's facts, and the kinds'
+    own above; nothing is read from a machine."""
+    devices = {device["name"]: device for device in platform["devices"]}
+    files = {item["name"]: item for item in platform["interrupt_files"]}
+    function, element = devices[unit["devices"][0]], platform["elements"][0]
+    model = devices[element["device"]]
+    hosts = [name for name in element["passes"] if name != function["name"]]
+    require(len(unit["devices"]) == len(platform["elements"]) == len(
+        hosts) == 1 and function["master"]["passes"] == [model["name"]] and
+        devices[hosts[0]]["kind"] == function["kind"] == "pci-function",
+        "the unit is not one PCI function behind the one element, beside "
+        "one other function")
+
+    def page(device, name):
+        return int(next(item["base"] for item in device["registers"]
+                        if item["name"] == name), 16)
+
+    controls = {item["name"].rsplit(":", 1)[1]: (
+        item["extent"], int(item["offset"], 16),
+        sum(1 << bit for bit in item["bits"])) for item in function[
+            "controls"]}
+    caps = {int(item["id"], 16): int(item["offset"], 16)
+            for item in function["capabilities"]}
+    caps = {name: caps.get(ident) for name, ident in PCI_CAP.items()}
+    bars = [item for item in function["registers"] if "placed_by" in item]
+    bar = (bars + [{}])[0]
+    size, offset = int(bar.get("size", "0"), 16), int(bar.get(
+        "placed_by", {}).get("offset", "0"), 16)
+    parts = {item["name"]: int(item["offset"], 16)
+             for item in bar.get("layout", [])}
+    require(len(bars) == 1 and bar["type"] == "memory-64" and bar[
+        "placed_by"]["extent"] == "configuration" and 16 <= size == size & -size
+        and offset in range(0x10, 0x24, 4) and None not in caps.values() and
+        {"message-table", "pending-bits"} <= set(parts),
+        "the function is not one 64-bit memory BAR of a power-of-two size, "
+        "with its message table and pending bits, and MSI-X, PM, and "
+        "Express capabilities")
+    require({controls[name][0] for name in ("decode", "bus-master",
+                                            "wired-disable",
+                                            "function-reset")} ==
+            {"configuration"} and controls["controller-enable"][0] == "bar0"
+            and controls["decode"][1] == 0x4 and PCI_MEMORY_DECODE &
+            controls["decode"][2] and controls["message-enable"][1] ==
+            caps["msix"] + 2, "the function's controls are not at the PCI "
+            "kind's places, or its controller's enable not in BAR0")
+    wired = next(item for item in function["sources"]
+                 if item["kind"] == "wired")
+    vectors = next(item["vectors"] for item in function["sources"]
+                   if item["kind"] == "message")
+    route = next(item for item in unit["routes"]
+                 if item["source"] == wired["name"])
+    file = files[route["file"]]
+    reach = unit["masters"][0]["reach"][0]
+    gpa, hpa, extent = (int(reach[key], 16) for key in ("gpa", "base", "size"))
+    leaf = 1 << 21
+    require(not (gpa | hpa | extent) % leaf and gpa >> 30 == (
+        gpa + extent - 1) >> 30, "the reach is not whole 2 MiB leaves in "
+        "one gigabyte")
+    hpas = range(hpa, hpa + extent, leaf)
+    tables = {part: layout["UNIT_TABLES_HPA"] + layout[f"UNIT_{part}_OFFSET"]
+              for part in ("DDT", "MSI", "CQ", "ROOT", "LEVEL1", "FQ")}
+    device = int(function["identities"][model["name"]], 16)
+    bir = (offset - 0x10) // 4
+    identity = function["identity"]
+    command = PCI_MEMORY_DECODE | controls["wired-disable"][2]
+    control = controls["message-enable"][2] | vectors - 1
+    masks = {**PCI_WRITABLE, offset: ~(size - 1) & 0xfffffff0,
+             offset + 4: 0xffffffff, caps["msix"]: 0xc0000000,
+             caps["pm"] + 4: 0x0103, caps["express"] + 8: 0x7fff,
+             caps["express"] + 0x28: 0x8000}
+    source = wired["source"]
+    return dict(
+        ELEMENT_HPA=page(model, "registers"),
+        **{f"REG_{name}": at for name, at in IOMMU_REGISTERS.items()},
+        CAPABILITIES_MASK=0xff | IOMMU_REQUIRED, CAPABILITIES=IOMMU_REQUIRED,
+        DDTP=tables["DDT"] >> 12 << 10 | IOMMU_ONE_LEVEL,
+        CQB=tables["CQ"] >> 12 << 10 | (layout["UNIT_CQ_BYTES"] //
+                                        IOMMU_CQ_ENTRY).bit_length() - 2,
+        FQB=tables["FQ"] >> 12 << 10 | (layout["UNIT_FQ_BYTES"] //
+                                        IOMMU_FQ_ENTRY).bit_length() - 2,
+        **IOMMU_BITS, **dict(IOMMU_COMMANDS, CMD_INVAL_DEVICE=IOMMU_COMMANDS[
+            "CMD_INVAL_DEVICE"] | device << 40),
+        DEVICE_ID=device, DC_OFFSET=device * IOMMU_DC_BYTES,
+        DC=[0, IOMMU_SV39X4 << 60 | IOMMU_GSCID << 44 | tables["ROOT"] >> 12,
+            0, 0, IOMMU_FLAT << 60 | tables["MSI"] >> 12, 0,
+            layout["UNIT_FILE_GPA"] >> 12, 0],
+        MSI_PTE=int(file["base"], 16) >> 12 << 10 | 0x7,
+        ROOT_INDEX=gpa >> 30, ROOT_ENTRY=pte(tables["LEVEL1"], 0x1),
+        LEVEL1_INDEX=gpa >> 21 & 0x1ff, REACH_GPA=gpa, LEAF_BYTES=leaf,
+        LEAVES=[pte(at, sum(policy.FLAGS[right] for right in (
+            "map",) + tuple(reach["rights"]))) for at in hpas],
+        RESPONSES=[pte(at, 0) for at in hpas],
+        TR_CTL=IOMMU_BITS["TR_GO_BUSY"] | device << 40,
+        FUNCTION_HPA=page(function, "configuration"),
+        HOST_HPA=page(devices[hosts[0]], "configuration"),
+        CHECKS=[[0x0, 0xffffffff, int(identity["device"], 16) << 16 |
+                 int(identity["vendor"], 16)],
+                [0x8, 0xffffff00, int(identity["class"], 16) << 8],
+                [offset, 0x7, PCI_BAR_MEMORY_64],
+                [caps["msix"], 0x7ff00ff, (vectors - 1) << 16 |
+                 PCI_CAP["msix"]],
+                [caps["msix"] + 4, 0xffffffff, parts["message-table"] | bir],
+                [caps["msix"] + 8, 0xffffffff, parts["pending-bits"] | bir],
+                [caps["pm"], 0xff, PCI_CAP["pm"]],
+                [caps["express"], 0xff, PCI_CAP["express"]],
+                [caps["express"] + 4, PCI_FLR_CAPABLE, PCI_FLR_CAPABLE]],
+        BAR_OFFSET=offset, BAR_SIZED=~(size - 1) & 0xfffffff0 |
+        PCI_BAR_MEMORY_64, BAR_SIZED_HIGH=0xffffffff,
+        BAR_CLEARED=PCI_BAR_MEMORY_64,
+        BAR_PLACED=layout["UNIT_BAR_GPA"] & 0xffffffff | PCI_BAR_MEMORY_64,
+        BAR_PLACED_HIGH=layout["UNIT_BAR_GPA"] >> 32,
+        COMMAND_OFFSET=controls["decode"][1], COMMAND=command,
+        COMMAND_MASTER=command | controls["bus-master"][2],
+        FLR_OFFSET=controls["function-reset"][1],
+        FLR=controls["function-reset"][2], MSIX_OFFSET=caps["msix"],
+        MSIX_ENABLE=controls["message-enable"][2] << 16,
+        MSIX_CONTROL=control, VECTORS=vectors,
+        TABLE_OFFSET=parts["message-table"], ENTRY_BYTES=16,
+        VECTOR_CONTROL=12, VECTOR_MASKED=1, PBA_OFFSET=parts["pending-bits"],
+        PBA_WORDS=(vectors + 31) // 32,
+        CC_OFFSET=controls["controller-enable"][1],
+        CC_ENABLE=controls["controller-enable"][2], **NVME_CSTS,
+        MASKS=[[at // 4, mask] for at, mask in sorted(masks.items())],
+        APLIC_HPA=page(devices[wired["delivered_by"]], "registers"),
+        **APLIC, SOURCE=source, SOURCECFG_OFFSET=4 * source,
+        TARGET_OFFSET=0x3000 + 4 * source, TARGET=file["hart"] << 18 |
+        file["guest"] << 12 | route["identity"],
+        SETIP_OFFSET=0x1c00 + 4 * (source // 32),
+        SETIE_OFFSET=0x1e00 + 4 * (source // 32), SOURCE_BIT=1 << source % 32,
+        INACTIVE=[4 * item["source"] for item in model["sources"]
+                  if item["kind"] == "wired"],
+        VGEIN=file["guest"], IDENTITIES=file["identities"], **IMSIC,
+        EI_REGISTERS=(file["identities"] + 64) // 64,
+        HART0_STEPS=[layout[f"UNIT_STEP_{name}"] for name in HART0_STEPS],
+        OWNER_STEPS=[layout[f"UNIT_STEP_{name}"] for name in OWNER_STEPS
+                     for _ in (hpas if name == "LEAF" else (0,))])
+
+
+def unit_files(name, digest, record, state):
+    """{file: text}: STATE as mvp-unit-state.h, a BE_MVP_I32_ literal or
+    initializer for each value, which the boot code installs and compares,
+    and as unit-state.json, each value in hex, for the offline check."""
+    def text(value):
+        return f"{value:#x}" if isinstance(value, int) else \
+            "{ " + ", ".join(map(text, value)) + " }"
+
+    def hexed(value):
+        return text(value) if isinstance(value, int) else list(map(hexed,
+                                                                    value))
+
+    lines = ["/* SPDX-License-Identifier: GPL-3.0-only */", "/*",
+             " * Generated by mvp/tools/gen-scenario.py; do not edit.",
+             f" * Scenario {name}, scenario.json sha256", f" * {digest};",
+             f" * platform description {record['name']}, sha256",
+             f" * {record['sha256']}:",
+             " * the state of I32 that the boot code installs and compares",
+             " * (planning/mvp-m15-design.md, 4.4 and 4.8), derived from the",
+             " * sealed records, the description, and the kinds' facts.",
+             " */", "", "#ifndef BE_MVP_UNIT_STATE_H",
+             "#define BE_MVP_UNIT_STATE_H", "",
+             '#include "mvp-unit-layout.h"', ""]
+    for key, value in state.items():
+        step = 0 if isinstance(value, int) else 1 if value and isinstance(
+            value[0], list) else 4
+        lines += [f"#define BE_MVP_I32_{key}\tBE_MVP_C({value:#x})"] if \
+            not step else [
+            f"#define BE_MVP_I32_{key}_COUNT\tBE_MVP_C({len(value)})",
+            f"#define BE_MVP_I32_{key}_INITIALIZER {{ \\"] + [
+            "\t" + ", ".join(map(text, value[at:at + step])) + ", \\"
+            for at in range(0, len(value), step)] + ["}"]
+    lines += ["", "#ifndef __ASSEMBLER__",
+              "_Static_assert(BE_MVP_I32_HART0_STEPS_COUNT <= "
+              "BE_MVP_UNIT_HART0_SLOTS &&",
+              "\t       BE_MVP_I32_OWNER_STEPS_COUNT <= BE_MVP_UNIT_OWNER_SLOTS,",
+              '\t       "the derived steps fit the record\'s slots");',
+              "#endif", "", "#endif"]
+    data = {"schema": UNIT_STATE_SCHEMA, "scenario": name,
+            "scenario_sha256": digest, "platform_description": record,
+            "values": {key: hexed(value) for key, value in state.items()}}
+    return {UNIT_STATE_FILES[0]: "\n".join(lines) + "\n",
+            UNIT_STATE_FILES[1]: json.dumps(data, indent=1, sort_keys=True) +
+            "\n"}
+
+
+def seal(scenario, policy_bytes, layout, dts, policy, platform=None):
+    """For a v2 to v4 scenario the policy check first (a v4 one's with its
+    platform description), then every rule: the binding, and what a v2 to
+    v4 scenario adds (None for v1)."""
     version = version_of(scenario)
     if version == 1:
         binding = check(scenario, layout, dts)
@@ -2085,11 +2486,12 @@ def seal(scenario, policy_bytes, layout, dts, policy):
         return binding, None
     require(policy is not None, "a v2 scenario needs --policy-tool, "
             "tools/policy-check.py")
-    report = policy_check(policy, scenario, policy_bytes, layout)
+    report = policy_check(policy, scenario, policy_bytes, layout, platform)
     binding = check(scenario, layout, dts)
     sealed = check_v2(scenario, layout, dts, binding, report, policy) \
         if version == 2 else check_v3(scenario, layout, dts, binding, report,
-                                      policy)
+                                      policy) if version == 3 else check_v4(
+        scenario, layout, dts, binding, report, policy, platform)
     # M7-4's console variants, after every rule of the scenario's own.
     check_console(scenario, binding, layout, dts, version)
     # The MVP core profile, which must be the report's (stop condition 11).
@@ -2601,14 +3003,15 @@ def pages_header(sealed):
             f"\t       {name}READER < BE_MVP_DOMAINS,",
             f"\t       \"page {page['index']} is Q1's page {page['index']}, "
             "of the scenario's domains\");"]
-    secret_page = sealed["secret_page"]["index"]
-    defines += initializer + [
-        "}",
-        f"#define BE_MVP_SCENARIO_SECRET_PAGE\tBE_MVP_C({secret_page})",
+    secret = sealed["secret_page"]
+    defines += initializer + ["}"] + ([
+        f"#define BE_MVP_SCENARIO_SECRET_PAGE\tBE_MVP_C({secret['index']})",
         "#define BE_MVP_SCENARIO_SECRET_HEX \\",
         f'\t"{sealed["secret"]}"'] + octet_lines(
         "BE_MVP_SCENARIO_SECRET", sealed["secret"]) + [
-        f"#define BE_MVP_SCENARIO_MEASURED_DOMAIN\tBE_MVP_C({sealed['prot']})",
+        f"#define BE_MVP_SCENARIO_MEASURED_DOMAIN\tBE_MVP_C({sealed['prot']})"]
+        if secret else [
+        "/* A v4 scenario's: no secret page and no measured domain. */"]) + [
         f"#define BE_MVP_SCENARIO_GRANTS\t\tBE_MVP_C({len(grants)})"]
     initializer = ["#define BE_MVP_SCENARIO_GRANT_INITIALIZER { \\"]
     for index, grant in enumerate(grants):
@@ -2640,7 +3043,7 @@ def pages_header(sealed):
         "_Static_assert(BE_MVP_SCENARIO_MEASURED_DOMAIN < BE_MVP_DOMAINS &&",
         "\t       BE_MVP_SCENARIO_SECRET_PAGE < BE_MVP_SCENARIO_PAGES,",
         '\t       "the measured domain and the secret page are the '
-        'scenario\'s");']
+        'scenario\'s");'] if secret else []
     return defines, asserts
 
 
@@ -2981,9 +3384,10 @@ def page_lines(sealed, binding):
                     f"hpa=0x{page['hpa']:x} bytes=0x{page['bytes']:x} "
                     "ticks=<T>"] if page["kind"] == "channel" else []
     secret = sealed["secret_page"]
-    return {"03": checked, "05": cleared + [
+    return {"03": checked, "05": cleared + ([
         f"BE_MVP:05 SECRET_PLACED page={secret['index']} "
-        f"hpa=0x{secret['hpa']:x} bytes=0x{SECRET_BYTES:x} ticks=<T>"]}
+        f"hpa=0x{secret['hpa']:x} bytes=0x{SECRET_BYTES:x} ticks=<T>"]
+        if secret else [])}
 
 
 def mgmt_lines(binding, mgmt):
@@ -3021,6 +3425,9 @@ def expectations_v3(scenario, binding, layout, digest, sealed, report_sha):
     name, expect, report = scenario["name"], scenario["expect"], sealed[
         "report"]
     host, prot = sealed["host"], sealed["prot"]
+    # A v4 scenario (check_v4()): no secret, measurement, or requests, and
+    # its domain lines are the scenario's own.
+    v4 = sealed["secret_page"] is None
     hart = [domain["hart"] for domain in binding]
     extra = page_lines(sealed, binding)
     # The host's DOMAIN_SHUTDOWN shows its refused calls (its FID 7,
@@ -3044,7 +3451,7 @@ def expectations_v3(scenario, binding, layout, digest, sealed, report_sha):
         own = lines[str(index)] = []
         for template in expect["domain_lines"][role]:
             own.append(template.replace("<bootargs>", domain["bootargs"]))
-            if template.startswith("MVPINIT 02 "):
+            if template.startswith("MVPINIT 02 ") and not v4:
                 own += role_lines_v3(role, index, sealed)
     mgmt = mgmt_lines(binding, sealed["mgmt"])
     paused = next(entry["seq"] for entry in mgmt[str(host)]
@@ -3084,19 +3491,28 @@ def expectations_v3(scenario, binding, layout, digest, sealed, report_sha):
             leaves=[None if leaf is None else f"{leaf:#x}"
                     for leaf in page["leaves"]]) for page in sealed["pages"]],
         "grants": sealed["grants"],
-        "secret_hex": sealed["secret"],
-        "secret": {"page": sealed["secret_page"]["index"],
-                   "hpa": f"{sealed['secret_page']['hpa']:#x}",
-                   "bytes": SECRET_BYTES},
-        "measurement": {"domain": prot, "hart": hart[prot]},
-        "requests": {"hmac": HMAC_TEXT, "requester": host, "server": prot,
-                     "messages": sealed["requests"],
-                     "unanswered_after_seq": paused},
         "mgmt": mgmt,
         "order": [entry["template"].split(" exits=")[0] for entry in
                   per_domain[str(prot)][1:] + per_domain[str(host)][1:]] + [
             "BE_MVP:13 RUN_COMPLETE"],
     }
+    if v4:
+        # The report's analyses, its units, and the unit's derived state
+        # (unit_state(), its file beside the expectations' directory).
+        common.update(schema=EXPECT_SCHEMA_V4, units=sealed["units"],
+                      unit_state=UNIT_STATE_FILES[1])
+        common["report"]["checks"] = [entry["analysis"]
+                                      for entry in report["checks"]]
+    else:
+        common.update({
+            "secret_hex": sealed["secret"],
+            "secret": {"page": sealed["secret_page"]["index"],
+                       "hpa": f"{sealed['secret_page']['hpa']:#x}",
+                       "bytes": SECRET_BYTES},
+            "measurement": {"domain": prot, "hart": hart[prot]},
+            "requests": {"hmac": HMAC_TEXT, "requester": host,
+                         "server": prot, "messages": sealed["requests"],
+                         "unanswered_after_seq": paused}})
     images = {name: dict(common, image=name, outcome={"pass": True},
                          toolchains=["gcc", "clang"],
                          control_lines=before,
@@ -4016,7 +4432,8 @@ def image_log(scenario, variant, probe, binding, layout, files, core, sealed,
     launch register, and the constant the image carries (wrong-measurement's
     one bit off, Q16); and the registers."""
     version = version_of(scenario)
-    sequence = "probe" if probe else f"v{version}"
+    # A v4 scenario's log is te-poc's sequence, v2: pages, no secret page.
+    sequence = "probe" if probe else f"v{2 if version == 4 else version}"
     run = run_class(variant, probe)
     grants = variant["console_input"] if variant and \
         "console_input" in variant else [domain["console_input"]
@@ -4346,7 +4763,7 @@ def scenario_logs(scenario, binding, layout, files, core_of, sealed, policy,
 
 def generate(scenario_path, layout_path, dts_path, out, policy_path=None,
              negative=None, guest=None, flavour="linux", boundary_images=(),
-             pairing=None, control=None):
+             pairing=None, control=None, platform_path=None):
     data = pathlib.Path(scenario_path).read_bytes()
     digest = hashlib.sha256(data).hexdigest()
     scenario = monitor_variants(flavour_lines(json.loads(data), flavour),
@@ -4361,12 +4778,18 @@ def generate(scenario_path, layout_path, dts_path, out, policy_path=None,
     # beryllium-cheri: the flavour's DTBs (cap-store's for the CHERI
     # Linux guest).
     dts.select_flavour(flavour)
-    if version >= 2:
+    platform = platform_of(policy, platform_path, version)
+    if version == 4:
+        layout = unit_layout(layout, layout_path, dts)
+        scenario, policy_bytes, platform = v4_input(
+            scenario_path, scenario, policy, platform, negative)
+    elif version >= 2:
         scenario, policy_bytes = policy_input(scenario_path, scenario,
                                               policy, negative)
     require(negative is None or version >= 2,
             "--negative names a v2 scenario's build-time negative image")
-    binding, sealed = seal(scenario, policy_bytes, layout, dts, policy)
+    binding, sealed = seal(scenario, policy_bytes, layout, dts, policy,
+                           platform)
     # A build-time negative never yields a header: the check above stops it.
     require(negative is None, f"the negative image {negative} passes the "
             "policy check")
@@ -4441,6 +4864,13 @@ def generate(scenario_path, layout_path, dts_path, out, policy_path=None,
                log_header(scenario, logs, [probe["name"] for probe in
                                            scenario.get("probes", [])])),
         encoding="utf-8")
+    # A v4 scenario's derived state of I32 (unit_state()).
+    for file, text in unit_files(scenario["name"], digest, scenario[
+            "platform_description"], sealed["unit"]).items() if \
+            version == 4 else ():
+        (out / file).write_text(text, encoding="utf-8")
+        listing.append(f"unit {file} sha256="
+                       f"{hashlib.sha256(text.encode()).hexdigest()}")
     listing += [f"session {image['console_input']['session']['file']} "
                 f"sha256={image['console_input']['session']['sha256']} "
                 f"image={name}" for name, image in sorted(images.items())
@@ -4483,7 +4913,9 @@ PROFILE_RUNS = {
                  # M11-8's on the control hart.
                  "two-guests-off", "te-poc-off", "anchor-off", "breach-g0",
                  "breach-g1", "breach-g0-off", "breach-g1-off", "breach-c",
-                 "breach-c-off"),
+                 "breach-c-off",
+                 # M15's io-service (planning/mvp-m15-design.md, 4.13).
+                 "io-service"),
     "pre-measurement": ("payload", "no-sstc", "firmware-version",
                         "reader-write", "secret-shared",
                         "response-writable",
@@ -4678,7 +5110,7 @@ def log_self_test(scenario, scenario_path, binding, sealed, layout, files,
 
 
 def self_test(scenario_path, layout_path, dts_path, policy_path=None,
-              guest=None, flavour="linux"):
+              guest=None, flavour="linux", platform_path=None):
     """Each mutation of the scenario must be refused for its own reason."""
     data = pathlib.Path(scenario_path).read_bytes()
     scenario = monitor_variants(flavour_lines(json.loads(data), flavour),
@@ -4692,6 +5124,10 @@ def self_test(scenario_path, layout_path, dts_path, policy_path=None,
             "tools/policy-check.py")
     policy = load_tool(policy_path, "mvp_policy_check")
     files = guest_files(guest, dts, layout)
+    platform = platform_of(policy, platform_path, version_of(scenario))
+    if version_of(scenario) == 4:
+        return self_test_v4(scenario_path, scenario, unit_layout(
+            layout, layout_path, dts), dts, policy, platform)
     if version_of(scenario) >= 2:
         if version_of(scenario) == 3:
             return self_test_v3(scenario_path, scenario, layout, dts,
@@ -5539,6 +5975,143 @@ def self_test_v3(scenario_path, scenario, layout, dts, policy, files,
     return 0 if not failed else 1
 
 
+def self_test_v4(scenario_path, scenario, layout, dts, policy, platform):
+    """A v4 scenario: each mutation of the scenario, of mvp-unit-layout.h's
+    values, or of a copy of the platform description (which the scenario
+    then names) refused for its own reason, each build-time negative image
+    among them; and the state of I32 derived, against the values that
+    planning/mvp-m15-design.md and the IOMMU, PCI, and AIA specifications
+    give, rendered."""
+    _, policy_bytes, _ = v4_input(scenario_path, scenario, policy, platform)
+    _, sealed = seal(scenario, policy_bytes, layout, dts, policy, platform)
+
+    def device(h, name, key, index=None):
+        found = next(item for item in h["devices"] if item["name"] == name)
+        return found[key] if index is None else found[key][index]
+
+    def control(h, name):
+        return next(item for item in device(h, "function-00:02.0", "controls")
+                    if item["name"].endswith(name))
+
+    calls = scenario["expect"]["mgmt"]
+    cases = [
+        ("a secret", lambda s, l, h: s.update(secret={}), "['secret']"),
+        ("requests", lambda s, l, h: s["expect"].update(requests=[]),
+         "expect has unknown fields ['requests']"),
+        ("swapped roles", lambda s, l, h: [d.update(role=r) for d, r in zip(
+            s["domains"], V4_ROLES[::-1])], "roles are not served and"),
+        ("VS domain 0 the owner", lambda s, l, h: l.update(
+            UNIT_OWNER_DOMAIN=0), "roles are not served and service"),
+        ("a response page that the served VS domain cannot read",
+         lambda s, l, h: s["pages"][1]["rights"].__setitem__(0, []),
+         "is not a channel page with the rights"),
+        ("a denied access", lambda s, l, h: s["domains"][0].update(deny=[
+            {"access": "load", "gpa": "0x84002000"}]), "a denied access"),
+        ("bootargs", lambda s, l, h: s["domains"][1].update(bootargs=s[
+            "domains"][1]["bootargs"] + " be.raw=1"), "bootargs differs"),
+        ("no file exit", lambda s, l, h: s["accepted_exits"].remove(
+            "unit_file"), "accepted_exits is not"),
+        ("the termination before the pause", lambda s, l, h: s["expect"][
+            "mgmt"].update({"0": calls["0"][::-1]}), "gets -10 from hart 0"),
+        ("the report's management grants", lambda s, l, h: s["expect"][
+            "report"].update(management=[]), "expect.report"),
+        ("the description's identity not the scenario's", lambda s, l, h: s[
+            "platform_description"].update(sha256="0" * 64),
+         "platform_description is not"),
+        ("BAR0 elsewhere in mvp-unit-layout.h", lambda s, l, h: l.update(
+            UNIT_BAR_GPA=0x40004000), "BAR0 at the layout's address"),
+        ("BAR0 a 32-bit BAR", lambda s, l, h: device(
+            h, "function-00:02.0", "registers", 1).update(type="memory-32"),
+         "one 64-bit memory BAR"),
+        ("no message table in BAR0", lambda s, l, h: device(
+            h, "function-00:02.0", "registers", 1)["layout"].pop(1),
+         "with its message table and pending bits"),
+        ("the function reset in BAR0", lambda s, l, h: control(
+            h, ":function-reset").update(extent="bar0"),
+         "controls are not at the PCI kind's places"),
+        ("the controller's enable in configuration", lambda s, l, h: control(
+            h, ":controller-enable").update(extent="configuration"),
+         "controls are not at the PCI kind's places")]
+    failed = []
+    negatives = sorted(path.stem for path in (pathlib.Path(
+        scenario_path).parent / "negatives").glob("*.json"))
+    for name, mutate, expected in cases + [
+            (f"negative {negative}", negative, "the policy check fails, "
+             "so no header") for negative in negatives]:
+        data, values, h = copy.deepcopy(scenario), dict(layout), \
+            copy.deepcopy(platform)
+        try:
+            if isinstance(mutate, str):
+                data, text, h = v4_input(scenario_path, data, policy, h,
+                                         mutate)
+            else:
+                mutate(data, values, h)
+                if h != platform:
+                    data["platform_description"]["sha256"] = \
+                        policy.digest(h)
+                text = policy_bytes
+            seal(data, text, values, dts, policy, h)
+        except ScenarioError as error:
+            if expected not in str(error):
+                failed.append(f"{name}: refused for another reason: {error}")
+            continue
+        failed.append(f"{name}: accepted")
+    # The derivation, against the design's values (section 2, 4.4 to 4.8):
+    # the tables at 0x118100000, the reach G1's window onto 0x114000000.
+    state = sealed["unit"]
+    wanted = {"DDTP": 0x46040402, "CQB": 0x46040c07, "FQB": 0x46044009,
+              "CMD_INVAL_DEVICE": 0x100200000003, "DC_OFFSET": 0x400,
+              "DC": [0, 0x8000100000118104, 0, 0, 0x1000000000118102, 0,
+                     0x40010, 0],
+              "MSI_PTE": 0xa004407, "ROOT_INDEX": 2,
+              "ROOT_ENTRY": 0x46042001, "LEVEL1_INDEX": 0,
+              "LEAVES": [0x450000d7 + at * 0x80000 for at in range(32)],
+              "RESPONSES": [0x45000000 + at * 0x80000 for at in range(32)],
+              "TR_CTL": 0x100000000001, "CAPABILITIES": 0x80420010,
+              "CAPABILITIES_MASK": 0x804200ff, "COMMAND": 0x402,
+              "COMMAND_MASTER": 0x406, "BAR_SIZED": 0xffffc004,
+              "BAR_PLACED": 0x40000004, "FLR_OFFSET": 0x88, "FLR": 0x8000,
+              "MSIX_ENABLE": 0x80000000, "MSIX_CONTROL": 0x8040,
+              "VECTORS": 65, "PBA_WORDS": 3, "CC_OFFSET": 0x14,
+              "CHECKS": [[0, 0xffffffff, 0x101b36], [8, 0xffffff00,
+                                                     0x1080200],
+                         [0x10, 7, 4], [0x40, 0x7ff00ff, 0x400011],
+                         [0x44, 0xffffffff, 0x2000],
+                         [0x48, 0xffffffff, 0x3000], [0x60, 0xff, 1],
+                         [0x80, 0xff, 0x10], [0x84, 1 << 28, 1 << 28]],
+              "MASKS": [[1, 0x547], [3, 0xff], [4, 0xffffc000],
+                        [5, 0xffffffff], [0xf, 0xff], [0x10, 0xc0000000],
+                        [0x19, 0x103], [0x22, 0x7fff], [0x2a, 0x8000]],
+              "APLIC_HPA": 0xd000000, "SOURCECFG_OFFSET": 0x88,
+              "TARGET_OFFSET": 0x3088, "TARGET": 0x810ff,
+              "SETIE_OFFSET": 0x1e04, "SOURCE_BIT": 4,
+              "INACTIVE": [0x90, 0x94, 0x98, 0x9c], "VGEIN": 1,
+              "EI_REGISTERS": 4, "ELEMENT_HPA": 0x3010000,
+              "FUNCTION_HPA": 0x30010000, "HOST_HPA": 0x30000000,
+              "HART0_STEPS": list(range(1, 16)),
+              "OWNER_STEPS": list(range(0x20, 0x27)) + [0x27] * 32 + list(
+                  range(0x28, 0x2c))}
+    files = unit_files(scenario["name"], "0" * 64, scenario[
+        "platform_description"], state)
+    checks = [(f"the derived {key}", state[key] == value)
+              for key, value in wanted.items()] + [
+        ("the header's literal and initializer", "#define BE_MVP_I32_MSI_PTE"
+         "\tBE_MVP_C(0xa004407)\n" in files[UNIT_STATE_FILES[0]] and
+         "#define BE_MVP_I32_INACTIVE_INITIALIZER { \\\n\t0x90, 0x94, 0x98, "
+         "0x9c, \\\n}\n" in files[UNIT_STATE_FILES[0]]),
+        ("the record's values in hex", json.loads(files[UNIT_STATE_FILES[
+            1]])["values"]["TARGET"] == "0x810ff"),
+        ("no copy mask writes BAR0's type", all(
+            mask & 0xf == 0 for word, mask in state["MASKS"]
+            if word == state["BAR_OFFSET"] // 4))]
+    failed += [f"{name}: wrong" for name, ok in checks if not ok]
+    for failure in failed:
+        print(f"FAIL {failure}")
+    print(f"BE_MVP_SCENARIO_SELF_TEST: {'PASS' if not failed else 'FAIL'} "
+          f"cases={len(cases) + len(negatives) + len(checks)}")
+    return 0 if not failed else 1
+
+
 def main(argv):
     parser = argparse.ArgumentParser(
         description=__doc__,
@@ -5562,6 +6135,9 @@ def main(argv):
     parser.add_argument("--pairing")
     # M11-8: the trees' step (mvp/Makefile's PARTITION_CONTROL_HART).
     parser.add_argument("--control-hart", choices=CONTROL_STEPS)
+    # M15: a v4 scenario's platform description (tools/policy-check.py's
+    # --platform).
+    parser.add_argument("--platform")
     args = parser.parse_args(argv[1:])
     global MONITOR
     MONITOR = args.monitor
@@ -5577,13 +6153,13 @@ def main(argv):
         if args.self_test:
             return self_test(args.scenario, args.layout, args.dts_tool,
                              args.policy_tool, args.guest,
-                             args.guest_flavour)
+                             args.guest_flavour, args.platform)
         if not args.out:
             parser.error("--out is required")
         generate(args.scenario, args.layout, args.dts_tool, args.out,
                  args.policy_tool, args.negative, args.guest,
                  args.guest_flavour, args.boundary_image, args.pairing,
-                 args.control_hart)
+                 args.control_hart, args.platform)
     except (ScenarioError, OSError, ValueError, KeyError, TypeError,
             AttributeError, IndexError) as error:
         print(f"BE_MVP_SCENARIO: FAIL {error}")

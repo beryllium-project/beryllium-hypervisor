@@ -223,6 +223,16 @@
       "0": [],
       "1": []
     },
+    "report": {
+      "grants": 15,
+      "flows": [
+        {"from_subject": "G0", "to_subject": "G1", "via_object": "request_page", "declared": "yes"},
+        {"from_subject": "G1", "to_subject": "G0", "via_object": "response_page", "declared": "yes"}
+      ],
+      "management": [
+        {"subject": "G0", "object": "G1", "permissions": ["pause", "terminate"], "source": "allow client_t svc_t : domain { pause terminate };"}
+      ]
+    },
     "mgmt": {
       "0": [
         {"fid": 0, "target": 1, "result": 0},
