@@ -249,7 +249,7 @@ MVP_GUEST_HOST_CC_clang ?= clang --ld-path=/usr/bin/ld
 MVP_GUEST_ID_TEST = $(GUEST_BUILD)/host/mvp-guest-id-test
 # The I/O roles' argument rules (guest/mvp-io-args.h), host-tested the same
 # way with the same flags.
-MVP_GUEST_IO_ARGS_TEST_PASS := BE_MVP_IO_ARGS_TEST: PASS cases=63
+MVP_GUEST_IO_ARGS_TEST_PASS := BE_MVP_IO_ARGS_TEST: PASS cases=121
 MVP_GUEST_IO_ARGS_TEST = $(GUEST_BUILD)/host/mvp-io-args-test
 
 # The reference boot: OpenSBI's next stage, placed between QEMU's OpenSBI at

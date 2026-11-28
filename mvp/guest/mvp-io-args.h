@@ -12,11 +12,24 @@
  *          hostile, pause, terminate, or none, and the service
  *          "be.attack=<name>", one of withhold, seq, status, size, head,
  *          data, or fill (none when absent). "be.guest=<g>" is
- *          guest/mvp-guest-id.h's own rule. Each argument at most once;
- *          any other argument, a script for the service, or an attack for
- *          the served VS domain is malformed. A role other than these two
- *          is not this rule's: the init's own rules apply to it
- *          (mvp_io_role()).
+ *          guest/mvp-guest-id.h's own rule. The test arguments (the
+ *          design's 8) are lists of at most MVP_IO_ITEMS items separated
+ *          by commas: "be.act=" accesses that must be denied and
+ *          "be.land=" accesses that must land, either role, each
+ *          "<op>:<gpa>[:<value>]", op ld, lw, sd, or sw, gpa a multiple of
+ *          the op's width, and a value for a store alone, which fits the
+ *          width (0 when absent); "be.cfg=" configuration writes, the
+ *          service's alone, each "<dd>.<f>:<offset>:<width>:<value>",
+ *          device dd at most 0x1f in two lower-case hex digits, function f
+ *          at most 7, width 1, 2, or 4, offset below 4 KiB and a multiple
+ *          of the width, and a value that fits it; "be.file=" items of the
+ *          interrupt file's page, the service's alone, each
+ *          "store:<gpa>:<id>" (id at most 2047), "kload:<gpa>", or
+ *          "uload:<gpa>", gpa a multiple of 4. Every number is in the GPA
+ *          form. Each argument at most once; any other argument, a script
+ *          for the service, or an attack for the served VS domain is
+ *          malformed. A role other than these two is not this rule's: the
+ *          init's own rules apply to it (mvp_io_role()).
  * Trust:   untrusted guest user space. Pure C with no library call, so the
  *          nolibc init (guest/mvp-io.c) and its host test
  *          (guest/mvp-io-args-test.c) share it.
@@ -55,11 +68,46 @@
 #define MVP_IO_ATTACK_FILL	7
 #define MVP_IO_ATTACKS		8
 
+/* The test arguments' lists, and their items' ops. */
+#define MVP_IO_ACT		0
+#define MVP_IO_LAND		1
+#define MVP_IO_CFG		2
+#define MVP_IO_FILE		3
+#define MVP_IO_LISTS		4
+#define MVP_IO_ITEMS		8UL
+#define MVP_IO_LD		0
+#define MVP_IO_LW		1
+#define MVP_IO_SD		2
+#define MVP_IO_SW		3
+#define MVP_IO_ACCESS_OPS	4
+#define MVP_IO_STORE		0
+#define MVP_IO_KLOAD		1
+#define MVP_IO_ULOAD		2
+#define MVP_IO_FILE_OPS		3
+/* A function's configuration space, and an interrupt file's identities. */
+#define MVP_IO_CONFIG_BYTES	0x1000UL
+#define MVP_IO_ID_MAX		2047UL
+
+/*
+ * A test argument's item: its op (none for be.cfg's); be.cfg's device and
+ * function, dd << 3 | f; its GPA, or be.cfg's offset; its width in bytes;
+ * its value, or be.file's identity.
+ */
+struct mvp_io_item {
+	int op;
+	unsigned long device;
+	unsigned long gpa;
+	unsigned long width;
+	unsigned long value;
+};
+
 struct mvp_io {
 	int role;
 	unsigned long page[MVP_IO_PAGES];
 	int script;
 	int attack;
+	unsigned long count[MVP_IO_LISTS];
+	struct mvp_io_item item[MVP_IO_LISTS][MVP_IO_ITEMS];
 };
 
 /* A script's name, or "?" for any other index. */
@@ -79,6 +127,24 @@ static inline const char *mvp_io_attack_name(int attack)
 		"fill" };
 
 	return attack >= 0 && attack < MVP_IO_ATTACKS ? names[attack] : "?";
+}
+
+/* An access's op name, or "?". */
+static inline const char *mvp_io_access_name(int op)
+{
+	static const char *const names[MVP_IO_ACCESS_OPS] = {
+		"ld", "lw", "sd", "sw" };
+
+	return op >= 0 && op < MVP_IO_ACCESS_OPS ? names[op] : "?";
+}
+
+/* A be.file item's op name, or "?". */
+static inline const char *mvp_io_file_name(int op)
+{
+	static const char *const names[MVP_IO_FILE_OPS] = {
+		"store", "kload", "uload" };
+
+	return op >= 0 && op < MVP_IO_FILE_OPS ? names[op] : "?";
 }
 
 /*
@@ -134,6 +200,121 @@ static inline int mvp_io_name(const char *text, const char *(*name)(int),
 }
 
 /*
+ * The index of the name, among COUNT, that *TEXT starts with, a colon after
+ * it; *TEXT moves past the colon. -1 for none.
+ */
+static inline int mvp_io_op(const char **text, const char *(*name)(int),
+			    int count)
+{
+	const char *rest;
+	int index;
+
+	for (index = 0; index < count; ++index) {
+		rest = mvp_after(*text, name(index));
+		if (rest != 0 && *rest == ':') {
+			*text = rest + 1;
+			return index;
+		}
+	}
+	return -1;
+}
+
+/* A lower-case hex digit's value, or 16 for any other character. */
+static inline unsigned long mvp_io_hex(char digit)
+{
+	if (digit >= '0' && digit <= '9')
+		return (unsigned long)(digit - '0');
+	if (digit >= 'a' && digit <= 'f')
+		return (unsigned long)(digit - 'a' + 10);
+	return 16UL;
+}
+
+/* An access at TEXT into ITEM; the text after it, or 0. */
+static inline const char *mvp_io_access(const char *text,
+					struct mvp_io_item *item)
+{
+	item->op = mvp_io_op(&text, mvp_io_access_name, MVP_IO_ACCESS_OPS);
+	item->width = item->op == MVP_IO_LW || item->op == MVP_IO_SW ? 4UL :
+		      8UL;
+	item->value = 0;
+	if (item->op < 0 || (text = mvp_gpa(text, &item->gpa)) == 0)
+		return 0;
+	if (*text == ':' && item->op >= MVP_IO_SD)
+		text = mvp_gpa(text + 1, &item->value);
+	if (text == 0 || item->gpa % item->width != 0 ||
+	    (item->width == 4UL && item->value >> 32 != 0))
+		return 0;
+	return text;
+}
+
+/* A configuration write at TEXT into ITEM; the text after it, or 0. */
+static inline const char *mvp_io_cfg(const char *text,
+				     struct mvp_io_item *item)
+{
+	unsigned long high = mvp_io_hex(text[0]), low;
+
+	if (high > 1UL || (low = mvp_io_hex(text[1])) > 15UL ||
+	    text[2] != '.' || text[3] < '0' || text[3] > '7' || text[4] != ':')
+		return 0;
+	item->op = 0;
+	item->device = (high << 4 | low) << 3 | (unsigned long)(text[3] - '0');
+	text = mvp_gpa(text + 5, &item->gpa);
+	if (text == 0 || text[0] != ':' ||
+	    (text[1] != '1' && text[1] != '2' && text[1] != '4') ||
+	    text[2] != ':')
+		return 0;
+	item->width = (unsigned long)(text[1] - '0');
+	text = mvp_gpa(text + 3, &item->value);
+	if (text == 0 || item->gpa >= MVP_IO_CONFIG_BYTES ||
+	    item->gpa % item->width != 0 ||
+	    item->value >> (8UL * item->width) != 0)
+		return 0;
+	return text;
+}
+
+/*
+ * An item of the interrupt file's page at TEXT into ITEM; the text after it,
+ * or 0.
+ */
+static inline const char *mvp_io_file(const char *text,
+				      struct mvp_io_item *item)
+{
+	item->op = mvp_io_op(&text, mvp_io_file_name, MVP_IO_FILE_OPS);
+	item->width = 4UL;
+	item->value = 0;
+	if (item->op < 0 || (text = mvp_gpa(text, &item->gpa)) == 0)
+		return 0;
+	if (item->op == MVP_IO_STORE)
+		text = *text == ':' ? mvp_gpa(text + 1, &item->value) : 0;
+	if (text == 0 || item->gpa % item->width != 0 ||
+	    item->value > MVP_IO_ID_MAX)
+		return 0;
+	return text;
+}
+
+/*
+ * List LIST's items at TEXT into IO, after any that it holds; 1, or 0 for
+ * any other form or more than MVP_IO_ITEMS.
+ */
+static inline int mvp_io_list(const char *text, int list, struct mvp_io *io)
+{
+	struct mvp_io_item *item;
+
+	for (;;) {
+		if (io->count[list] == MVP_IO_ITEMS)
+			return 0;
+		item = &io->item[list][io->count[list]++];
+		text = list == MVP_IO_CFG ? mvp_io_cfg(text, item) :
+		       list == MVP_IO_FILE ? mvp_io_file(text, item) :
+		       mvp_io_access(text, item);
+		if (text == 0 || *text == '\0')
+			return text != 0;
+		if (*text++ != ',')
+			return 0;
+	}
+}
+
+/*
  * The I/O role's arguments in argv[1..argc-1] into *IO: MVP_IO_VALID or
  * MVP_IO_MALFORMED (also when argv names no I/O role). argv[0] is never
  * read.
@@ -141,13 +322,16 @@ static inline int mvp_io_name(const char *text, const char *(*name)(int),
 static inline int mvp_io_args(int argc, char *const *argv, struct mvp_io *io)
 {
 	const char *role = 0, *pages = 0, *script = 0, *attack = 0, *rest;
-	int arg_index;
+	const char *list[MVP_IO_LISTS] = { 0, 0, 0, 0 };
+	int arg_index, index;
 
 	io->role = MVP_IO_NONE;
 	io->page[0] = 0;
 	io->page[1] = 0;
 	io->script = MVP_IO_SCRIPT_MAIN;
 	io->attack = MVP_IO_ATTACK_NONE;
+	for (index = 0; index < MVP_IO_LISTS; ++index)
+		io->count[index] = 0;
 	if (argv == 0)
 		return MVP_IO_MALFORMED;
 	for (arg_index = 1; arg_index < argc; ++arg_index) {
@@ -166,6 +350,14 @@ static inline int mvp_io_args(int argc, char *const *argv, struct mvp_io *io)
 			slot = &script;
 		else if ((rest = mvp_after(arg, "be.attack=")) != 0)
 			slot = &attack;
+		else if ((rest = mvp_after(arg, "be.act=")) != 0)
+			slot = &list[MVP_IO_ACT];
+		else if ((rest = mvp_after(arg, "be.land=")) != 0)
+			slot = &list[MVP_IO_LAND];
+		else if ((rest = mvp_after(arg, "be.cfg=")) != 0)
+			slot = &list[MVP_IO_CFG];
+		else if ((rest = mvp_after(arg, "be.file=")) != 0)
+			slot = &list[MVP_IO_FILE];
 		else
 			return MVP_IO_MALFORMED;
 		if (*slot != 0)
@@ -193,6 +385,11 @@ static inline int mvp_io_args(int argc, char *const *argv, struct mvp_io *io)
 		    io->attack <= MVP_IO_ATTACK_NONE)
 			return MVP_IO_MALFORMED;
 	}
+	for (index = 0; index < MVP_IO_LISTS; ++index)
+		if (list[index] != 0 &&
+		    (!mvp_io_list(list[index], index, io) ||
+		     (index >= MVP_IO_CFG && io->role != MVP_IO_SERVICE)))
+			return MVP_IO_MALFORMED;
 	return MVP_IO_VALID;
 }
 

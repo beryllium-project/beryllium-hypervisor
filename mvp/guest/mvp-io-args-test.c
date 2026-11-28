@@ -7,8 +7,10 @@
  *          role, the served VS domain's and the service's argv with each
  *          script and attack, and each way an argument can be missing,
  *          repeated, out of its role, or malformed, with the parsed role,
- *          pages, script, and attack. Prints one line per failing case
- *          and a summary; exits 0 only if every case passes.
+ *          pages, script, attack, and test arguments' counts; and each
+ *          test argument's list, valid and malformed, with its items.
+ *          Prints one line per failing case and a summary; exits 0 only if
+ *          every case passes.
  * Trust:   test code; it runs on the build host, never in a guest.
  * Scope:   the MVP line. guest.mk builds and runs it with the host GCC and
  *          Clang (guest-self-test) and requires identical output.
@@ -28,6 +30,12 @@
 #define VALID MVP_IO_VALID
 #define MALFORMED MVP_IO_MALFORMED
 #define REQ_RESP { 0x84000000UL, 0x84001000UL }
+#define ACT MVP_IO_ACT
+#define LAND MVP_IO_LAND
+#define CFG MVP_IO_CFG
+#define FILE_LIST MVP_IO_FILE
+#define EIGHT "ld:0x1000,ld:0x2000,ld:0x3000,ld:0x4000,ld:0x5000,ld:0x6000," \
+	      "ld:0x7000,ld:0x8000"
 
 struct role_case {
 	const char *name;
@@ -54,12 +62,20 @@ static const struct role_case role_cases[] = {
 	{ "null argument", 3, { "/init", 0, SERVED }, MVP_IO_NONE },
 };
 
+/* The role, pages, script, and attack that a valid argv gives. */
+struct io_want {
+	int role;
+	unsigned long page[MVP_IO_PAGES];
+	int script;
+	int attack;
+};
+
 struct args_case {
 	const char *name;
 	int argc;
 	char *argv[MAX_ARGS];
 	int expected;
-	struct mvp_io io;
+	struct io_want io;
 };
 
 static const struct args_case args_cases[] = {
@@ -168,14 +184,168 @@ static const struct args_case args_cases[] = {
 	{ "null argument", 4, { "/init", SERVED, 0, PAGES }, MALFORMED,
 	  { 0 } },
 	{ "argv[0] is never read", 2, { SERVED, PAGES }, MALFORMED, { 0 } },
+	{ "be.cfg for the served", 4, { "/init", SERVED, PAGES,
+	  "be.cfg=00.0:0x4:2:0x0" }, MALFORMED, { 0 } },
+	{ "be.file for the served", 4, { "/init", SERVED, PAGES,
+	  "be.file=uload:0x40010000" }, MALFORMED, { 0 } },
+	{ "be.act twice", 5, { "/init", SERVED, PAGES, "be.act=ld:0x1000",
+	  "be.act=ld:0x2000" }, MALFORMED, { 0 } },
+	{ "a malformed list", 4, { "/init", SERVICE, PAGES,
+	  "be.land=ld:0x1004" }, MALFORMED, { 0 } },
+	{ "a list's key alone", 4, { "/init", SERVICE, PAGES, "be.act" },
+	  MALFORMED, { 0 } },
 };
 
-/* Whether IO is the expected result: the role, pages, script, and attack. */
-static int same_io(const struct mvp_io *got, const struct mvp_io *want)
+/* Valid argv with test arguments: the role, and each list's count. */
+struct count_case {
+	const char *name;
+	int argc;
+	char *argv[MAX_ARGS];
+	int role;
+	unsigned long count[MVP_IO_LISTS];
+};
+
+static const struct count_case count_cases[] = {
+	{ "served, be.act and be.land", 5, { "/init", SERVED, PAGES,
+	  "be.act=sw:0x40000014:0x1,ld:0x30000000",
+	  "be.land=lw:0x84001000" }, MVP_IO_SERVED, { 2, 1, 0, 0 } },
+	{ "service, every list", 7, { "/init", SERVICE, PAGES,
+	  "be.cfg=00.0:0x4:2:0x0,01.0:0x10:4:0xffffffff",
+	  "be.act=lw:0x30008000", "be.land=ld:0x40000000",
+	  "be.file=store:0x40010000:0xfa,kload:0x40010000" }, MVP_IO_SERVICE,
+	  { 1, 1, 2, 2 } },
+	{ "service, no list", 3, { "/init", SERVICE, PAGES }, MVP_IO_SERVICE,
+	  { 0, 0, 0, 0 } },
+};
+
+struct list_case {
+	const char *name;
+	int list;
+	const char *text;
+	int expected;
+	unsigned long count;
+	struct mvp_io_item item[4];
+};
+
+static const struct list_case list_cases[] = {
+	{ "ld", ACT, "ld:0x84002000", 1, 1,
+	  { { MVP_IO_LD, 0, 0x84002000UL, 8, 0 } } },
+	{ "lw", LAND, "lw:0x30000004", 1, 1,
+	  { { MVP_IO_LW, 0, 0x30000004UL, 4, 0 } } },
+	{ "sd with a value", ACT, "sd:0x40000000:0x1", 1, 1,
+	  { { MVP_IO_SD, 0, 0x40000000UL, 8, 1 } } },
+	{ "sd without one", ACT, "sd:0x40000000", 1, 1,
+	  { { MVP_IO_SD, 0, 0x40000000UL, 8, 0 } } },
+	{ "sw's largest value", ACT, "sw:0x40000014:0xffffffff", 1, 1,
+	  { { MVP_IO_SW, 0, 0x40000014UL, 4, 0xffffffffUL } } },
+	{ "sd's largest value", ACT, "sd:0x0:0xffffffffffffffff", 1, 1,
+	  { { MVP_IO_SD, 0, 0, 8, ~0UL } } },
+	{ "three accesses", LAND, "ld:0x1000,sw:0x2004:0x5,lw:0x3008", 1, 3,
+	  { { MVP_IO_LD, 0, 0x1000UL, 8, 0 }, { MVP_IO_SW, 0, 0x2004UL, 4, 5 },
+	    { MVP_IO_LW, 0, 0x3008UL, 4, 0 } } },
+	{ "eight accesses", ACT, EIGHT, 1, 8,
+	  { { MVP_IO_LD, 0, 0x1000UL, 8, 0 }, { MVP_IO_LD, 0, 0x2000UL, 8, 0 },
+	    { MVP_IO_LD, 0, 0x3000UL, 8, 0 },
+	    { MVP_IO_LD, 0, 0x4000UL, 8, 0 } } },
+	{ "nine accesses", ACT, EIGHT ",ld:0x9000", 0, 0, { { 0 } } },
+	{ "a load with a value", ACT, "ld:0x1000:0x1", 0, 0, { { 0 } } },
+	{ "sw's value too wide", ACT, "sw:0x1000:0x100000000", 0, 0,
+	  { { 0 } } },
+	{ "ld not 8-byte aligned", ACT, "ld:0x1004", 0, 0, { { 0 } } },
+	{ "lw not 4-byte aligned", LAND, "lw:0x1002", 0, 0, { { 0 } } },
+	{ "sd not 8-byte aligned", ACT, "sd:0x1004:0x1", 0, 0, { { 0 } } },
+	{ "another op", ACT, "lh:0x1000", 0, 0, { { 0 } } },
+	{ "an op in upper case", ACT, "LD:0x1000", 0, 0, { { 0 } } },
+	{ "no colon", ACT, "ld0x1000", 0, 0, { { 0 } } },
+	{ "another op separator", ACT, "ld=0x1000", 0, 0, { { 0 } } },
+	{ "an op alone", ACT, "ld:", 0, 0, { { 0 } } },
+	{ "a store's empty value", ACT, "sd:0x1000:", 0, 0, { { 0 } } },
+	{ "a leading zero", ACT, "ld:0x01000", 0, 0, { { 0 } } },
+	{ "an empty list", ACT, "", 0, 0, { { 0 } } },
+	{ "a trailing comma", ACT, "ld:0x1000,", 0, 0, { { 0 } } },
+	{ "another separator", ACT, "ld:0x1000;ld:0x2000", 0, 0, { { 0 } } },
+	{ "be.cfg's word", CFG, "00.0:0x4:2:0x0", 1, 1,
+	  { { 0, 0, 0x4UL, 2, 0 } } },
+	{ "be.cfg's widest", CFG, "01.0:0x10:4:0xffffffff", 1, 1,
+	  { { 0, 8, 0x10UL, 4, 0xffffffffUL } } },
+	{ "be.cfg's last function and offset", CFG, "1f.7:0xffc:4:0x1", 1, 1,
+	  { { 0, 0xff, 0xffcUL, 4, 1 } } },
+	{ "be.cfg's byte", CFG, "00.1:0x3:1:0xff,01.0:0x6:2:0xffff", 1, 2,
+	  { { 0, 1, 0x3UL, 1, 0xffUL }, { 0, 8, 0x6UL, 2, 0xffffUL } } },
+	{ "device 0x20", CFG, "20.0:0x4:2:0x0", 0, 0, { { 0 } } },
+	{ "function 8", CFG, "00.8:0x4:2:0x0", 0, 0, { { 0 } } },
+	{ "a device in upper case", CFG, "0A.0:0x4:2:0x0", 0, 0, { { 0 } } },
+	{ "a device of one digit", CFG, "0.0:0x4:2:0x0", 0, 0, { { 0 } } },
+	{ "another device separator", CFG, "00:0:0x4:2:0x0", 0, 0,
+	  { { 0 } } },
+	{ "width 3", CFG, "00.0:0x6:3:0x0", 0, 0, { { 0 } } },
+	{ "width 8", CFG, "00.0:0x8:8:0x0", 0, 0, { { 0 } } },
+	{ "offset 4 KiB", CFG, "00.0:0x1000:4:0x0", 0, 0, { { 0 } } },
+	{ "an offset not aligned", CFG, "00.0:0x5:2:0x0", 0, 0, { { 0 } } },
+	{ "a value too wide", CFG, "00.0:0x4:2:0x10000", 0, 0, { { 0 } } },
+	{ "a byte too wide", CFG, "00.0:0x4:1:0x100", 0, 0, { { 0 } } },
+	{ "no value", CFG, "00.0:0x4:2", 0, 0, { { 0 } } },
+	{ "a device alone", CFG, "00.0", 0, 0, { { 0 } } },
+	{ "store", FILE_LIST, "store:0x40010000:0x5", 1, 1,
+	  { { MVP_IO_STORE, 0, 0x40010000UL, 4, 5 } } },
+	{ "the last identity", FILE_LIST, "store:0x40010004:0x7ff", 1, 1,
+	  { { MVP_IO_STORE, 0, 0x40010004UL, 4, 2047 } } },
+	{ "the file's three", FILE_LIST,
+	  "store:0x40010000:0xfa,uload:0x40010000,kload:0x40010000", 1, 3,
+	  { { MVP_IO_STORE, 0, 0x40010000UL, 4, 0xfa },
+	    { MVP_IO_ULOAD, 0, 0x40010000UL, 4, 0 },
+	    { MVP_IO_KLOAD, 0, 0x40010000UL, 4, 0 } } },
+	{ "identity 2048", FILE_LIST, "store:0x40010000:0x800", 0, 0,
+	  { { 0 } } },
+	{ "a store without an identity", FILE_LIST, "store:0x40010000", 0, 0,
+	  { { 0 } } },
+	{ "a load with an identity", FILE_LIST, "kload:0x40010000:0x1", 0, 0,
+	  { { 0 } } },
+	{ "a file GPA not aligned", FILE_LIST, "uload:0x40010002", 0, 0,
+	  { { 0 } } },
+	{ "another file op", FILE_LIST, "load:0x40010000", 0, 0, { { 0 } } },
+	{ "an access op in be.file", FILE_LIST, "lw:0x40010000", 0, 0,
+	  { { 0 } } },
+};
+
+/*
+ * Whether IO is the expected result: the role, pages, script, and attack,
+ * with no test argument.
+ */
+static int same_io(const struct mvp_io *got, const struct io_want *want)
 {
 	return got->role == want->role && got->page[0] == want->page[0] &&
 	       got->page[1] == want->page[1] && got->script == want->script &&
-	       got->attack == want->attack;
+	       got->attack == want->attack && got->count[ACT] == 0 &&
+	       got->count[LAND] == 0 && got->count[CFG] == 0 &&
+	       got->count[FILE_LIST] == 0;
+}
+
+/* Whether IO has the role and each list's count of TEST. */
+static int same_counts(const struct mvp_io *got, const struct count_case *test)
+{
+	return got->role == test->role &&
+	       got->count[ACT] == test->count[ACT] &&
+	       got->count[LAND] == test->count[LAND] &&
+	       got->count[CFG] == test->count[CFG] &&
+	       got->count[FILE_LIST] == test->count[FILE_LIST];
+}
+
+/* Whether a valid list's items are the expected ones (the first four). */
+static int same_items(const struct mvp_io *got, const struct list_case *want)
+{
+	unsigned long index;
+
+	for (index = 0; index < want->count && index < 4UL; ++index) {
+		const struct mvp_io_item *a = &got->item[want->list][index];
+		const struct mvp_io_item *b = &want->item[index];
+
+		if (a->op != b->op || a->device != b->device ||
+		    a->gpa != b->gpa || a->width != b->width ||
+		    a->value != b->value)
+			return 0;
+	}
+	return got->count[want->list] == want->count;
 }
 
 int main(void)
@@ -183,7 +353,9 @@ int main(void)
 	unsigned long index, failures = 0;
 	unsigned long roles = sizeof(role_cases) / sizeof(role_cases[0]);
 	unsigned long count = sizeof(args_cases) / sizeof(args_cases[0]);
-	struct mvp_io io;
+	unsigned long lists = sizeof(list_cases) / sizeof(list_cases[0]);
+	unsigned long counts = sizeof(count_cases) / sizeof(count_cases[0]);
+	static struct mvp_io io;
 
 	for (index = 0; index < roles; ++index) {
 		const struct role_case *test = &role_cases[index];
@@ -214,12 +386,37 @@ int main(void)
 		printf("BE_MVP_IO_ARGS_TEST: FAIL args null argv\n");
 		++failures;
 	}
+	for (index = 0; index < counts; ++index) {
+		const struct count_case *test = &count_cases[index];
+
+		if (mvp_io_args(test->argc, test->argv, &io) != VALID ||
+		    !same_counts(&io, test)) {
+			printf("BE_MVP_IO_ARGS_TEST: FAIL counts %s\n",
+			       test->name);
+			++failures;
+		}
+	}
+	for (index = 0; index < lists; ++index) {
+		const struct list_case *test = &list_cases[index];
+		int got;
+
+		io.count[test->list] = 0;
+		got = mvp_io_list(test->text, test->list, &io);
+		if (got != test->expected ||
+		    (got == 1 && !same_items(&io, test))) {
+			printf("BE_MVP_IO_ARGS_TEST: FAIL list %s: got %d, "
+			       "expected %d\n", test->name, got, test->expected);
+			++failures;
+		}
+	}
 	if (mvp_io_script_name(MVP_IO_SCRIPTS)[0] != '?' ||
-	    mvp_io_attack_name(-1)[0] != '?') {
+	    mvp_io_attack_name(-1)[0] != '?' ||
+	    mvp_io_access_name(MVP_IO_ACCESS_OPS)[0] != '?' ||
+	    mvp_io_file_name(-1)[0] != '?') {
 		printf("BE_MVP_IO_ARGS_TEST: FAIL names out of range\n");
 		++failures;
 	}
 	printf("BE_MVP_IO_ARGS_TEST: %s cases=%lu\n", failures ? "FAIL" : "PASS",
-	       roles + count + 3UL);
+	       roles + count + counts + lists + 3UL);
 	return failures ? 1 : 0;
 }

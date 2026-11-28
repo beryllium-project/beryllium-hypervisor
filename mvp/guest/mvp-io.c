@@ -86,13 +86,37 @@
  *            MVPINIT 16 REQUEST n=<n> op=<read|write> block=<b> result=<timeout|bad-head>
  *          The scripts: main, the four requests (write and read block 1,
  *          then block 2), steps 1 to 4, pause of VS domain 1, a request
- *          that must time out, terminate of VS domain 1, and steps 5 to 8;
- *          shutdown, the four requests and steps 1 to 8; hostile, the four
- *          requests, none of them ok, and steps 1 to 8; pause and
- *          terminate, steps 1 to 4, the call, and steps 5 to 8; none, steps
- *          1 to 8. RESULT pass needs lines 01 and 02 as the init's, valid
+ *          that must time out, terminate of VS domain 1, the actors (below),
+ *          and steps 5 to 8; shutdown, the four requests, the actors, and
+ *          steps 1 to 8; hostile, the four requests, none of them ok, the
+ *          actors, and steps 1 to 8; pause and terminate, steps 1 to 4, the
+ *          call, the actors, and steps 5 to 8; none, the actors and steps 1
+ *          to 8. RESULT pass needs lines 01 and 02 as the init's, valid
  *          arguments, the module, the device, both pages, each request and
- *          call as the script expects it, and M0's steps and sleep.
+ *          call as the script expects it, each access as its list expects
+ *          it, and M0's steps and sleep.
+ *
+ *          The actors (the design's 8; mvp-io-args.h's test arguments), in
+ *          one forked child with the init's handler (the kernel prints
+ *          "unhandled signal" for pid 1), the service's after its line 15
+ *          and before READY, the served VS domain's at its script's place:
+ *          be.cfg's writes, each through /proc/bus/pci/0000:00/<dd>.<f>
+ *          (the kernel's configuration accessors) and read back there;
+ *          be.act's and be.land's accesses, each one labelled 4-byte
+ *          instruction at the /dev/mem mapping of its GPA (read-write for a
+ *          store), denied when the handler saw exactly one SIGSEGV,
+ *          SEGV_ACCERR, at the label, landed when no signal came, unmapped,
+ *          or other; then be.file's items: store, the identity's count of
+ *          bytes in a pipe and FIONREAD at the page (the kernel's
+ *          put_user(): one VS-mode store of the identity), kload, FIONBIO
+ *          at it (get_user(): one VS-mode load), uload, one VU-mode lw, as
+ *          an access. <v> is the value stored, or loaded (0 when denied); a
+ *          file item's <r> is the ioctl's result, 0 or a negative errno,
+ *          uload's outcome, unmapped, or no-pipe.
+ *            MVPINIT 18 CONFIG dev=<dd.f> offset=<o> width=<w> value=<v> read=<x>
+ *            MVPINIT 18 CONFIG dev=<dd.f> offset=<o> width=<w> value=<v> error=<errno> step=<open|write|read>
+ *            MVPINIT 17 ACCESS n=<i> op=<ld|lw|sd|sw> gpa=<g> value=<v> expect=<deny|land> signo=<s> code=<c> outcome=<o>
+ *            MVPINIT 19 FILE op=<store|kload|uload> gpa=<g> id=<i> result=<r>
  * Trust:   untrusted guest user space: neither VS domain trusts the other's
  *          page.
  * Scope:   the MVP line. Built by GCC alone against the pinned tree's
@@ -137,6 +161,48 @@ int mvp_init_main(int argc, char **argv);
 
 #include "mvp-io-args.h"
 
+/*
+ * be.act's and be.land's lw, and sd and sw of a value, as the init's
+ * mvp_load (their ld): each one 4-byte instruction at a global label,
+ * assembled without the compressed extension; a faulting load leaves the
+ * fallback.
+ */
+extern const char mvp_io_lw_insn[];
+extern const char mvp_io_sd_insn[];
+extern const char mvp_io_sw_insn[];
+unsigned long mvp_io_lw(const volatile void *address, unsigned long fallback);
+void mvp_io_sd(volatile void *address, unsigned long value);
+void mvp_io_sw(volatile void *address, unsigned long value);
+__asm__("	.pushsection .text.mvp_denied, \"ax\", @progbits\n"
+	"	.option push\n"
+	"	.option norvc\n"
+	"	.balign 4\n"
+	"	.globl mvp_io_lw, mvp_io_lw_insn\n"
+	"	.type mvp_io_lw, @function\n"
+	"mvp_io_lw:\n"
+	"	mv t1, a1\n"
+	"mvp_io_lw_insn:\n"
+	"	lw t1, 0(a0)\n"
+	"	mv a0, t1\n"
+	"	ret\n"
+	"	.size mvp_io_lw, . - mvp_io_lw\n"
+	"	.globl mvp_io_sd, mvp_io_sd_insn\n"
+	"	.type mvp_io_sd, @function\n"
+	"mvp_io_sd:\n"
+	"mvp_io_sd_insn:\n"
+	"	sd a1, 0(a0)\n"
+	"	ret\n"
+	"	.size mvp_io_sd, . - mvp_io_sd\n"
+	"	.globl mvp_io_sw, mvp_io_sw_insn\n"
+	"	.type mvp_io_sw, @function\n"
+	"mvp_io_sw:\n"
+	"mvp_io_sw_insn:\n"
+	"	sw a1, 0(a0)\n"
+	"	ret\n"
+	"	.size mvp_io_sw, . - mvp_io_sw\n"
+	"	.option pop\n"
+	"	.popsection\n");
+
 /* The protocol's words, pages, slots, and records (4.11). */
 #define IO_REQUEST_MAGIC	0x4245494f52455131UL
 #define IO_RESPONSE_MAGIC	0x4245494f52535031UL
@@ -174,6 +240,11 @@ int mvp_init_main(int argc, char **argv);
 /* The service's buffer (fill writes 4 KiB at a time) and its lines. */
 #define IO_BUFFER_BLOCKS	(MVP_PAGE_BYTES / IO_BLOCK_BYTES)
 #define IO_SERVE_LINES		64UL
+/*
+ * be.cfg's functions' configuration files, on bus 0 of domain 0: RISC-V's
+ * /proc/bus/pci always names the domain (include/asm-generic/pci.h).
+ */
+#define IO_PCI_DIR		"/proc/bus/pci/0000:00/"
 /* be.attack's answers: size's bytes, head's head, and data's words. */
 #define IO_SIZE_BYTES		4096UL
 #define IO_FAR_HEAD		(1UL << 63)
@@ -199,6 +270,7 @@ _Static_assert(IO_BLKGETSIZE64 == 0x80081272UL,
 #define IO_STEP_REQUEST		0UL
 #define IO_STEP_CALL		1UL
 #define IO_STEP_STEPS		2UL
+#define IO_STEP_ACTORS		3UL
 #define IO_EXPECT_OK		0L
 #define IO_EXPECT_TIMEOUT	1L
 #define IO_EXPECT_NOT_OK	2L
@@ -234,32 +306,38 @@ static const struct io_step io_main_script[] = {
 	{ IO_STEP_CALL, MGMT_FID_PAUSE, 1UL, SBI_SUCCESS },
 	{ IO_STEP_REQUEST, IO_OP_READ, 1UL, IO_EXPECT_TIMEOUT },
 	{ IO_STEP_CALL, MGMT_FID_TERMINATE, 1UL, SBI_SUCCESS },
+	{ IO_STEP_ACTORS, 0UL, 0UL, 0L },
 	{ IO_STEP_STEPS, 5UL, STEPS, 0L },
 };
 
 static const struct io_step io_shutdown_script[] = {
 	IO_REQUESTS(IO_EXPECT_OK),
+	{ IO_STEP_ACTORS, 0UL, 0UL, 0L },
 	{ IO_STEP_STEPS, 1UL, STEPS, 0L },
 };
 
 static const struct io_step io_hostile_script[] = {
 	IO_REQUESTS(IO_EXPECT_NOT_OK),
+	{ IO_STEP_ACTORS, 0UL, 0UL, 0L },
 	{ IO_STEP_STEPS, 1UL, STEPS, 0L },
 };
 
 static const struct io_step io_pause_script[] = {
 	{ IO_STEP_STEPS, 1UL, 4UL, 0L },
 	{ IO_STEP_CALL, MGMT_FID_PAUSE, 1UL, SBI_SUCCESS },
+	{ IO_STEP_ACTORS, 0UL, 0UL, 0L },
 	{ IO_STEP_STEPS, 5UL, STEPS, 0L },
 };
 
 static const struct io_step io_terminate_script[] = {
 	{ IO_STEP_STEPS, 1UL, 4UL, 0L },
 	{ IO_STEP_CALL, MGMT_FID_TERMINATE, 1UL, SBI_SUCCESS },
+	{ IO_STEP_ACTORS, 0UL, 0UL, 0L },
 	{ IO_STEP_STEPS, 5UL, STEPS, 0L },
 };
 
 static const struct io_step io_none_script[] = {
+	{ IO_STEP_ACTORS, 0UL, 0UL, 0L },
 	{ IO_STEP_STEPS, 1UL, STEPS, 0L },
 };
 
@@ -556,6 +634,191 @@ static void io_fill(void)
 	say("MVPINIT 16 FILL blocks=%lu status=%lu", block, status);
 }
 
+/* An access op's labelled instruction. */
+static unsigned long io_label(int op)
+{
+	return (unsigned long)(op == MVP_IO_LD ? mvp_load_insn :
+			       op == MVP_IO_LW ? mvp_io_lw_insn :
+			       op == MVP_IO_SD ? mvp_io_sd_insn :
+			       mvp_io_sw_insn);
+}
+
+/*
+ * In the child, with the handler installed: ITEM's access (an access op)
+ * at the /dev/mem mapping of its GPA's page, read-write for a store and
+ * read-only for a load. Its outcome: denied when the handler saw exactly
+ * one SIGSEGV, SEGV_ACCERR, at the label (the accepted denial path's
+ * injected access fault), landed when no signal came, unmapped when the
+ * page could not be mapped, or other. *VALUE is the value loaded (0 when
+ * the load is denied) or stored.
+ */
+static const char *io_attempt(const struct mvp_io_item *item,
+			      unsigned long *value)
+{
+	int store = item->op == MVP_IO_SD || item->op == MVP_IO_SW;
+	unsigned long label = io_label(item->op);
+	volatile unsigned long *page = map_page(item->gpa, store ?
+						PROT_READ | PROT_WRITE :
+						PROT_READ);
+	volatile char *at;
+
+	*value = store ? item->value : 0UL;
+	seen_count = 0;
+	seen_signo = 0;
+	seen_code = 0;
+	seen_addr = 0;
+	seen_pc = 0;
+	if (page == NULL)
+		return "unmapped";
+	at = (volatile char *)page + (item->gpa & (MVP_PAGE_BYTES - 1UL));
+	armed_pc = label;
+	if (item->op == MVP_IO_LD)
+		*value = mvp_load((volatile unsigned long *)(void *)at, 0UL);
+	else if (item->op == MVP_IO_LW)
+		*value = mvp_io_lw(at, 0UL) & 0xffffffffUL;
+	else if (item->op == MVP_IO_SD)
+		mvp_io_sd(at, item->value);
+	else
+		mvp_io_sw(at, item->value);
+	armed_pc = 0;
+	if (seen_count == 0UL)
+		return "landed";
+	return seen_count == 1UL && seen_signo == SIGSEGV &&
+	       seen_code == SEGV_ACCERR && seen_addr == label &&
+	       seen_pc == label ? "denied" : "other";
+}
+
+/*
+ * In the child: list LIST's (be.act's or be.land's) access INDEX, then its
+ * line 17; 1 when its outcome is not the list's, denied or landed.
+ */
+static unsigned long io_access(int list, unsigned long index)
+{
+	const struct mvp_io_item *item = &io.item[list][index];
+	unsigned long value;
+	const char *outcome = io_attempt(item, &value);
+
+	say("MVPINIT 17 ACCESS n=%lu op=%s gpa=0x%lx value=0x%lx expect=%s "
+	    "signo=%d code=%d outcome=%s", index + 1UL,
+	    mvp_io_access_name(item->op), item->gpa, value,
+	    list == MVP_IO_ACT ? "deny" : "land", seen_signo, seen_code,
+	    outcome);
+	return strcmp(outcome, list == MVP_IO_ACT ? "denied" : "landed") != 0 ?
+	       1UL : 0UL;
+}
+
+/*
+ * be.cfg's write ITEM through /proc/bus/pci/0000:00/<dd>.<f>, by the kernel's
+ * configuration accessors (VS-mode accesses of the window), then its read
+ * back there; line 18.
+ */
+static void io_config(const struct mvp_io_item *item)
+{
+	char path[sizeof(IO_PCI_DIR "00.0")];
+	const char *name = path + sizeof(IO_PCI_DIR) - 1UL, *step = "open";
+	unsigned long got = 0;
+	long done;
+	int fd;
+
+	(void)snprintf(path, sizeof(path), "%s%02lx.%lu", IO_PCI_DIR,
+		       item->device >> 3, item->device & 7UL);
+	fd = open(path, O_RDWR);
+	done = fd < 0 ? -(long)errno :
+	       _syscall(__NR_pwrite64, fd, &item->value, item->width,
+			item->gpa);
+	if (done == (long)item->width) {
+		step = "read";
+		done = _syscall(__NR_pread64, fd, &got, item->width, item->gpa);
+	} else if (fd >= 0) {
+		step = "write";
+	}
+	if (fd >= 0)
+		(void)close(fd);
+	if (done == (long)item->width)
+		say("MVPINIT 18 CONFIG dev=%s offset=0x%lx width=%lu "
+		    "value=0x%lx read=0x%lx", name, item->gpa, item->width,
+		    item->value, got);
+	else
+		say("MVPINIT 18 CONFIG dev=%s offset=0x%lx width=%lu "
+		    "value=0x%lx error=%ld step=%s", name, item->gpa,
+		    item->width, item->value, done < 0 ? -done : 0L, step);
+}
+
+/*
+ * be.file's item ITEM at the /dev/mem mapping of its GPA: store, the
+ * identity's count of bytes in a pipe and FIONREAD at it, whose
+ * put_user() is one 4-byte VS-mode store of the identity; kload, FIONBIO
+ * at it, whose get_user() is one 4-byte VS-mode load; uload, one VU-mode
+ * lw (io_attempt()). Line 19: the ioctl's result (0 or a negative errno),
+ * uload's outcome, unmapped, or no-pipe.
+ */
+static void io_file(const struct mvp_io_item *item)
+{
+	struct mvp_io_item load = { MVP_IO_LW, 0UL, item->gpa, 4UL, 0UL };
+	volatile unsigned long *page = NULL;
+	const char *result;
+	char number[24];
+	unsigned long value;
+	int ends[2];
+	long done = -(long)EIO;
+
+	if (item->op == MVP_IO_ULOAD) {
+		result = io_attempt(&load, &value);
+	} else if ((page = map_page(item->gpa, PROT_READ | PROT_WRITE)) ==
+		   NULL) {
+		result = "unmapped";
+	} else if (pipe(ends) != 0) {
+		result = "no-pipe";
+	} else {
+		if (write(ends[1], io_buffer, item->value) ==
+		    (ssize_t)item->value)
+			done = _syscall(__NR_ioctl, ends[0],
+					item->op == MVP_IO_STORE ? FIONREAD :
+					FIONBIO, (volatile char *)page +
+					(item->gpa & (MVP_PAGE_BYTES - 1UL)));
+		(void)close(ends[0]);
+		(void)close(ends[1]);
+		(void)snprintf(number, sizeof(number), "%ld", done);
+		result = number;
+	}
+	say("MVPINIT 19 FILE op=%s gpa=0x%lx id=%lu result=%s",
+	    mvp_io_file_name(item->op), item->gpa, item->value, result);
+}
+
+/*
+ * The test arguments' actors, in one forked child with the init's handler
+ * (planning/mvp-m15-design.md, 8): be.cfg's writes, be.act's and
+ * be.land's accesses, and be.file's items, in that order. The run fails
+ * unless each access's outcome was its list's and the child exited 0.
+ */
+static void io_actors(void)
+{
+	unsigned long failures = 0, index;
+	int list, status;
+	pid_t child;
+
+	if (io.count[MVP_IO_ACT] + io.count[MVP_IO_LAND] +
+	    io.count[MVP_IO_CFG] + io.count[MVP_IO_FILE] == 0UL)
+		return;
+	child = fork();
+	if (child == 0) {
+		if (set_segv((__sighandler_t)(void (*)(void))on_segv,
+			     SA_SIGINFO) != 0)
+			_exit(1);
+		for (index = 0; index < io.count[MVP_IO_CFG]; ++index)
+			io_config(&io.item[MVP_IO_CFG][index]);
+		for (list = MVP_IO_ACT; list <= MVP_IO_LAND; ++list)
+			for (index = 0; index < io.count[list]; ++index)
+				failures += io_access(list, index);
+		for (index = 0; index < io.count[MVP_IO_FILE]; ++index)
+			io_file(&io.item[MVP_IO_FILE][index]);
+		_exit(failures != 0UL);
+	}
+	if (child < 0 || waitpid(child, &status, 0) != child ||
+	    !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+		failed = 1;
+}
+
 /*
  * The service's answer to request N: the record's fields and data read
  * once into private copies and checked; the device's transfer through
@@ -632,6 +895,7 @@ static void io_service(void)
 	if (io_map() == 0) {
 		say("MVPINIT 15 IO role=service pages=0x%lx,0x%lx attack=%s",
 		    io.page[0], io.page[1], mvp_io_attack_name(io.attack));
+		io_actors();
 		io_own(io_page[1], IO_RESPONSE_MAGIC);
 		if (io.attack == MVP_IO_ATTACK_FILL)
 			io_fill();
@@ -763,6 +1027,8 @@ static void io_run(const struct io_step *steps, unsigned long count)
 						 1UL, entry->expected };
 
 			call_step(&call);
+		} else if (entry->kind == IO_STEP_ACTORS) {
+			io_actors();
 		} else if (io_page[0] == NULL || io_page[1] == NULL) {
 			failed = 1;
 		} else {
