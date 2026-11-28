@@ -1069,3 +1069,313 @@ int be_mvp_gstage_translate(const struct be_mvp_gstage_map *map, be_u64 gpa,
 	*hpa = map->hpa_base + offset;
 	return 1;
 }
+
+#if defined(BE_MVP_IO_SERVICE)
+/*
+ * io-service (planning/mvp-m15-design.md, section 8, item 3): BAR0's leaves
+ * in the owner's root, under a second root entry, for BAR0's gigabyte,
+ * whose level-1 and level-0 pages are the pool's two spare pages. Only the
+ * owner's root is built and walked by these two functions; every other
+ * root keeps the rules above. The builder and the walker share the byte
+ * loader and the unit's rules alone.
+ */
+#include "mvp-unit.h"
+
+#define UNIT_LEAF		(BE_MVP_PTE_V | BE_MVP_PTE_R | BE_MVP_PTE_W | \
+				 BE_MVP_PTE_U | BE_MVP_PTE_A | BE_MVP_PTE_D)
+
+_Static_assert(BE_MVP_UNIT_GSTAGE_L1_OFFSET == BE_MVP_GSTAGE_SPARE_OFFSET &&
+	       BE_MVP_UNIT_GSTAGE_L0_OFFSET ==
+	       BE_MVP_GSTAGE_SPARE_OFFSET + BE_MVP_GSTAGE_PAGE_BYTES &&
+	       BE_MVP_UNIT_GSTAGE_L0_OFFSET + BE_MVP_GSTAGE_PAGE_BYTES ==
+	       BE_MVP_GSTAGE_POOL_BYTES && UNIT_LEAF == BE_U64_C(0xd7),
+	       "BAR0's two pages are the pool's spare pages, and its leaves "
+	       "read and write with U, A, and D, never execute");
+
+/*
+ * The unit's rules (struct be_mvp_unit_extent), which the builder and the
+ * walker both apply: 4 KiB pages inside one 2 MiB region, in a gigabyte
+ * other than the window's, below 2^41 and 2^56, over neither the window
+ * nor the pool.
+ */
+static enum be_mvp_gstage_error
+unit_rule(const struct be_mvp_gstage_desc *desc,
+	  const struct be_mvp_unit_extent *unit)
+{
+	if (unit->bytes == 0U ||
+	    ((unit->gpa | unit->hpa | unit->bytes) &
+	     (BE_MVP_GSTAGE_PAGE_BYTES - 1U)) != 0U ||
+	    unit->gpa >= BE_MVP_GSTAGE_GPA_LIMIT ||
+	    unit->bytes > BE_MVP_GSTAGE_LEAF_BYTES -
+			  (unit->gpa & (BE_MVP_GSTAGE_LEAF_BYTES - 1U)) ||
+	    (unit->gpa >> GIB_SHIFT) == (desc->gpa_base >> GIB_SHIFT) ||
+	    unit->hpa >= BE_MVP_GSTAGE_PA_LIMIT ||
+	    unit->bytes > BE_MVP_GSTAGE_PA_LIMIT - unit->hpa ||
+	    overlaps(desc->hpa_base, desc->size, unit->hpa, unit->bytes) ||
+	    overlaps(desc->pool_pa, BE_MVP_GSTAGE_POOL_BYTES, unit->hpa,
+		     unit->bytes))
+		return BE_MVP_GSTAGE_PAGE;
+	return BE_MVP_GSTAGE_OK;
+}
+
+enum be_mvp_gstage_error
+be_mvp_gstage_build_unit(const struct be_mvp_gstage_desc *desc,
+			 const struct be_mvp_unit_extent *unit, be_u8 *pool,
+			 be_u64 pool_size)
+{
+	enum be_mvp_gstage_error error;
+	be_u64 first;
+	be_u64 index;
+
+	if (pool == (be_u8 *)0)
+		return BE_MVP_GSTAGE_NULL;
+	if (pool_size != BE_MVP_GSTAGE_POOL_BYTES)
+		return BE_MVP_GSTAGE_POOL;
+	if (desc == (const struct be_mvp_gstage_desc *)0 ||
+	    unit == (const struct be_mvp_unit_extent *)0)
+		error = BE_MVP_GSTAGE_NULL;
+	else
+		error = build_check(desc);
+	if (error == BE_MVP_GSTAGE_OK)
+		error = unit_rule(desc, unit);
+	/* The root entry of BAR0's gigabyte and both spare pages, zero. */
+	if (error == BE_MVP_GSTAGE_OK &&
+	    load_le64(pool + (unit->gpa >> GIB_SHIFT) * PTE_BYTES) != 0U)
+		error = BE_MVP_GSTAGE_ROOT;
+	for (index = BE_MVP_UNIT_GSTAGE_L1_OFFSET;
+	     error == BE_MVP_GSTAGE_OK && index < BE_MVP_GSTAGE_POOL_BYTES;
+	     ++index)
+		if (pool[index] != 0U)
+			error = BE_MVP_GSTAGE_SPARE;
+	if (error != BE_MVP_GSTAGE_OK) {
+		for (index = 0U; index < BE_MVP_GSTAGE_POOL_BYTES; ++index)
+			pool[index] = 0U;
+		return error;
+	}
+	store_le64(pool + (unit->gpa >> GIB_SHIFT) * PTE_BYTES,
+		   BE_MVP_PTE_V |
+			   (((desc->pool_pa + BE_MVP_UNIT_GSTAGE_L1_OFFSET) >>
+			     PAGE_SHIFT) << BE_MVP_PTE_PPN_SHIFT));
+	store_le64(pool + BE_MVP_UNIT_GSTAGE_L1_OFFSET +
+			   ((unit->gpa >> LEAF_SHIFT) & L1_INDEX_MASK) *
+				   PTE_BYTES,
+		   BE_MVP_PTE_V |
+			   (((desc->pool_pa + BE_MVP_UNIT_GSTAGE_L0_OFFSET) >>
+			     PAGE_SHIFT) << BE_MVP_PTE_PPN_SHIFT));
+	first = (unit->gpa >> PAGE_SHIFT) & L0_INDEX_MASK;
+	for (index = 0U; index < unit->bytes >> PAGE_SHIFT; ++index)
+		store_le64(pool + BE_MVP_UNIT_GSTAGE_L0_OFFSET +
+				   (first + index) * PTE_BYTES,
+			   UNIT_LEAF | (((unit->hpa >> PAGE_SHIFT) + index)
+					<< BE_MVP_PTE_PPN_SHIFT));
+	return BE_MVP_GSTAGE_OK;
+}
+
+/*
+ * Walker: exactly two root entries, each a pointer: one at @unit_slot onto
+ * the first spare page, and one onto this pool's level-1 page, whose index
+ * goes to @slot.
+ */
+static enum be_mvp_gstage_error
+walk_root_unit(const be_u8 *pool, be_u64 pool_pa, be_u64 unit_slot,
+	       be_u64 *slot)
+{
+	be_u64 window_ppn = (pool_pa + BE_MVP_GSTAGE_L1_OFFSET) >> PAGE_SHIFT;
+	be_u64 unit_ppn = (pool_pa + BE_MVP_UNIT_GSTAGE_L1_OFFSET) >> PAGE_SHIFT;
+	be_u64 found = NO_ENTRY;
+	be_u64 unit_found = 0U;
+	be_u64 index;
+
+	for (index = 0U; index < BE_MVP_GSTAGE_ROOT_ENTRIES; ++index) {
+		be_u64 pte = load_le64(pool + index * PTE_BYTES);
+		be_u64 ppn = (pte >> BE_MVP_PTE_PPN_SHIFT) & BE_MVP_PTE_PPN_MASK;
+
+		if (pte == 0U)
+			continue;
+		if ((pte & BE_MVP_PTE_V) == 0U ||
+		    (pte & POINTER_FORBIDDEN) != 0U ||
+		    (pte & PTE_HIGH_MASK) != 0U)
+			return BE_MVP_GSTAGE_ROOT;
+		if (index == unit_slot && ppn == unit_ppn) {
+			unit_found = 1U;
+			continue;
+		}
+		if (found != NO_ENTRY || ppn != window_ppn)
+			return BE_MVP_GSTAGE_ROOT;
+		found = index;
+	}
+	if (found == NO_ENTRY || unit_found == 0U)
+		return BE_MVP_GSTAGE_ROOT;
+	*slot = found;
+	return BE_MVP_GSTAGE_OK;
+}
+
+/*
+ * Walker: the first spare page holds exactly the one pointer, at @unit's
+ * level-1 index, onto the second; the second exactly @unit's leaves,
+ * V R W U A D, at its level-0 indices, onto its pages in order. Each
+ * expected entry is derived here from @unit, not from the builder's code.
+ */
+static enum be_mvp_gstage_error
+walk_unit_pages(const be_u8 *pool, be_u64 pool_pa,
+		const struct be_mvp_unit_extent *unit)
+{
+	be_u64 pointer_index = (unit->gpa >> LEAF_SHIFT) & L1_INDEX_MASK;
+	be_u64 first = (unit->gpa >> PAGE_SHIFT) & L0_INDEX_MASK;
+	be_u64 count = unit->bytes >> PAGE_SHIFT;
+	be_u64 entry;
+
+	for (entry = 0U; entry < BE_MVP_GSTAGE_L1_ENTRIES; ++entry) {
+		be_u64 want = 0U;
+
+		if (entry == pointer_index)
+			want = BE_MVP_PTE_V |
+			       (((pool_pa + BE_MVP_UNIT_GSTAGE_L0_OFFSET) >>
+				 PAGE_SHIFT) << BE_MVP_PTE_PPN_SHIFT);
+		if (load_le64(pool + BE_MVP_UNIT_GSTAGE_L1_OFFSET +
+			      entry * PTE_BYTES) != want)
+			return BE_MVP_GSTAGE_L1;
+	}
+	for (entry = 0U; entry < BE_MVP_GSTAGE_L0_ENTRIES; ++entry) {
+		be_u64 want = 0U;
+
+		if (entry >= first && entry - first < count)
+			want = BE_MVP_PTE_V | BE_MVP_PTE_R | BE_MVP_PTE_W |
+			       BE_MVP_PTE_U | BE_MVP_PTE_A | BE_MVP_PTE_D |
+			       (((unit->hpa >> PAGE_SHIFT) + (entry - first))
+				<< BE_MVP_PTE_PPN_SHIFT);
+		if (load_le64(pool + BE_MVP_UNIT_GSTAGE_L0_OFFSET +
+			      entry * PTE_BYTES) != want)
+			return BE_MVP_GSTAGE_L0;
+	}
+	return BE_MVP_GSTAGE_OK;
+}
+
+/*
+ * Walker, after the level-1 and level-0 pages: the level-0 page zero when no
+ * pointer named it (@pointed 0), the two spare pages being the unit's; the
+ * window derived from the level-1 run equal to @desc's; then the map, as
+ * walk_window() gives it.
+ */
+static enum be_mvp_gstage_error
+walk_window_unit(const struct be_mvp_gstage_desc *desc, const be_u8 *pool,
+		 be_u64 slot, be_u64 first, be_u64 leaves, be_u64 hpa_base,
+		 int pointed, struct be_mvp_gstage_map *map)
+{
+	be_u64 gpa_base = (slot << GIB_SHIFT) | (first << LEAF_SHIFT);
+	be_u64 size = leaves << LEAF_SHIFT;
+	be_u64 index;
+
+	for (index = BE_MVP_GSTAGE_L0_OFFSET;
+	     !pointed && index < BE_MVP_GSTAGE_SPARE_OFFSET; ++index)
+		if (pool[index] != 0U)
+			return BE_MVP_GSTAGE_SPARE;
+	if (gpa_base != desc->gpa_base || hpa_base != desc->hpa_base ||
+	    size != desc->size || hpa_base >= BE_MVP_GSTAGE_PA_LIMIT ||
+	    size > BE_MVP_GSTAGE_PA_LIMIT - hpa_base ||
+	    overlaps(desc->pool_pa, BE_MVP_GSTAGE_POOL_BYTES, hpa_base, size))
+		return BE_MVP_GSTAGE_MISMATCH;
+	map->hgatp = BE_MVP_GSTAGE_HGATP_SV39X4 |
+		     (desc->vmid << BE_MVP_GSTAGE_VMID_SHIFT) |
+		     (desc->pool_pa >> PAGE_SHIFT);
+	map->gpa_base = gpa_base;
+	map->hpa_base = hpa_base;
+	map->size = size;
+	map->leaves = leaves;
+	map->pool_pa = desc->pool_pa;
+	map->vmid = desc->vmid;
+	map->hart = desc->hart;
+	return BE_MVP_GSTAGE_OK;
+}
+
+enum be_mvp_gstage_error
+be_mvp_gstage_walk_unit(const struct be_mvp_gstage_desc *desc,
+			const struct be_mvp_gstage_page *pages, be_u64 count,
+			const struct be_mvp_unit_extent *unit,
+			const be_u8 *pool, be_u64 pool_size,
+			struct be_mvp_gstage_map *map,
+			struct be_mvp_gstage_leaves *leaves)
+{
+	enum be_mvp_gstage_error error;
+	be_u64 ptes[BE_MVP_PAGES_MAX];
+	be_u64 slot = 0U;
+	be_u64 first = 0U;
+	be_u64 run = 0U;
+	be_u64 hpa_base = 0U;
+	be_u64 pointer = NO_ENTRY;
+	be_u64 index;
+
+	if (map != (struct be_mvp_gstage_map *)0)
+		*map = (struct be_mvp_gstage_map){ 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+						   0U };
+	for (index = 0U; index < BE_MVP_PAGES_MAX; ++index) {
+		ptes[index] = 0U;
+		if (leaves != (struct be_mvp_gstage_leaves *)0)
+			leaves->page[index] = (struct be_mvp_gstage_leaf){
+				0U, 0U, 0U, 0U, 0U };
+	}
+	if (map == (struct be_mvp_gstage_map *)0 ||
+	    leaves == (struct be_mvp_gstage_leaves *)0 ||
+	    desc == (const struct be_mvp_gstage_desc *)0 ||
+	    pages == (const struct be_mvp_gstage_page *)0 ||
+	    unit == (const struct be_mvp_unit_extent *)0 ||
+	    pool == (const be_u8 *)0)
+		return BE_MVP_GSTAGE_NULL;
+	if (pool_size != BE_MVP_GSTAGE_POOL_BYTES ||
+	    !pool_placement_valid(desc->pool_pa))
+		return BE_MVP_GSTAGE_POOL;
+	if (desc->vmid >= BE_MVP_GSTAGE_VMID_LIMIT)
+		return BE_MVP_GSTAGE_DESC;
+	error = pages_rule(desc, pages, count);
+	if (error != BE_MVP_GSTAGE_OK)
+		return error;
+	error = unit_rule(desc, unit);
+	if (error != BE_MVP_GSTAGE_OK)
+		return error;
+	/* No declared page on the unit's host pages. */
+	for (index = 0U; index < count; ++index)
+		if (overlaps(unit->hpa, unit->bytes, pages[index].hpa,
+			     pages[index].bytes))
+			return BE_MVP_GSTAGE_PAGE;
+	error = walk_root_unit(pool, desc->pool_pa, unit->gpa >> GIB_SHIFT,
+			       &slot);
+	if (error != BE_MVP_GSTAGE_OK)
+		return error;
+	/* The one window pointer accepted: the pages' slot's, onto this pool. */
+	index = (pages[0].gpa >> LEAF_SHIFT) & L1_INDEX_MASK;
+	if ((pages[0].gpa >> GIB_SHIFT) == slot &&
+	    load_le64(pool + BE_MVP_GSTAGE_L1_OFFSET + index * PTE_BYTES) ==
+		    level0_pointer(desc->pool_pa))
+		pointer = index;
+	error = walk_l1(pool, pointer, &first, &run, &hpa_base);
+	if (error != BE_MVP_GSTAGE_OK)
+		return error;
+	if (pointer != NO_ENTRY) {
+		error = walk_l0_pages(pool, pages, count, ptes);
+		if (error != BE_MVP_GSTAGE_OK)
+			return error;
+	}
+	error = walk_unit_pages(pool, desc->pool_pa, unit);
+	if (error != BE_MVP_GSTAGE_OK)
+		return error;
+	error = walk_window_unit(desc, pool, slot, first, run, hpa_base,
+				 pointer != NO_ENTRY, map);
+	if (error != BE_MVP_GSTAGE_OK)
+		return error;
+	for (index = 0U; index < count; ++index) {
+		struct be_mvp_gstage_leaf *leaf = &leaves->page[index];
+
+		if (ptes[index] == 0U)
+			continue;
+		leaf->gpa = (slot << GIB_SHIFT) | (pointer << LEAF_SHIFT) |
+			    (((pages[index].gpa >> PAGE_SHIFT) & L0_INDEX_MASK)
+			     << PAGE_SHIFT);
+		leaf->hpa = ((ptes[index] >> BE_MVP_PTE_PPN_SHIFT) &
+			     BE_MVP_PTE_PPN_MASK) << PAGE_SHIFT;
+		leaf->bytes = BE_MVP_GSTAGE_PAGE_BYTES;
+		leaf->pte = ptes[index];
+		leaf->l0_pa = desc->pool_pa + BE_MVP_GSTAGE_L0_OFFSET;
+	}
+	return BE_MVP_GSTAGE_OK;
+}
+#endif

@@ -386,6 +386,26 @@ HOST_SOURCES_log := src/mvp-log.c src/mvp-sha256.c src/mvp-sbi.c \
 HOST_SOURCES_probe := src/mvp-sbi.c src/mvp-ring.c src/mvp-gstage.c
 HOST_INPUTS_probe := $(addprefix $(MVP_DIR)/src/,mvp-probe.c mvp-probe.h \
 	mvp-executor.h mvp-platform.h) $(MVP_SCENARIO_H)
+# io-service's tests (M15; planning/mvp-m15-design.md, section 8, item 3),
+# built with its define, for the plain monitor alone (the device path is
+# off for the CHERI variant): the unit test (BAR0's leaves in the owner's
+# root, the exits' decode, the configuration copies, the file's
+# identities), and gstage-test.c again, whose counts stay the same.
+ifneq ($(MVP_MONITOR),cheri)
+HOST_TESTS += unit gstage-io
+endif
+HOST_PREFIX_unit := BE_MVP_UNIT_CHECK
+HOST_PREFIX_gstage-io := BE_MVP_GSTAGE_CHECK
+HOST_SCENARIOS_unit := 15
+HOST_ASSERTIONS_unit := 13135
+HOST_SCENARIOS_gstage-io := $(HOST_SCENARIOS_gstage)
+HOST_ASSERTIONS_gstage-io := $(HOST_ASSERTIONS_gstage)
+HOST_SOURCES_unit := src/mvp-gstage.c src/mvp-unit-exit.c
+HOST_SOURCES_gstage-io := src/mvp-gstage.c
+HOST_INPUTS_unit := $(addprefix $(MVP_DIR)/src/,mvp-unit.h mvp-unit-layout.h)
+HOST_INPUTS_gstage-io := $(MVP_DIR)/tests/gstage-test.c $(HOST_INPUTS_unit)
+$(foreach t,$(TOOLCHAINS),$(BUILD)/host/$(t)/unit-test \
+	$(BUILD)/host/$(t)/gstage-io-test): HOST_FLAGS += -DBE_MVP_IO_SERVICE
 # The config test (M6): the MVP port's widened R1 validator and state
 # machine on each scenario's generated configuration (mvp-config.c, which
 # it includes), and mvp-core.c's identity and G-stage inputs.

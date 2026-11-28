@@ -1,0 +1,235 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/*
+ * Copyright (C) 2026 James Morris <jmorris@namei.org>
+ *
+ * Purpose: io-service's unit in the monitor (planning/mvp-m15-design.md,
+ *          4.6 to 4.9, and section 8, item 3): BAR0's leaves in the owner's
+ *          G-stage root, their builder and walker (mvp-gstage.c); and the
+ *          owner's exits that the unit adds (mvp-unit-exit.c): the decode
+ *          of a trapped access from the saved record alone, the
+ *          configuration window's answer from the copies, and the identity
+ *          that a store to the interrupt file's page raises. "The owner" is
+ *          the unit's owner (Revision 5), the I/O service VS domain.
+ * Trust:   restricted C declarations. The builder and walker write and read
+ *          pool bytes only; the exits' functions read the saved record and
+ *          the copies and write the frame and the unit's copy, with no CSR,
+ *          fence, or I/O.
+ * Scope:   io-service's monitors (BE_MVP_IO_SERVICE) and the host tests.
+ */
+
+#ifndef BE_MVP_UNIT_H
+#define BE_MVP_UNIT_H
+
+#include <be/types.h>
+
+#include "mvp.h"
+#include "mvp-gstage.h"
+#include "mvp-unit-layout.h"
+
+/**
+ * struct be_mvp_unit_extent - the unit's registers in its owner's root, as
+ *                             the sealed records give them
+ * @gpa: 4 KiB-aligned guest-physical base, below 2^41, in a gigabyte other
+ *       than the window's
+ * @hpa: 4 KiB-aligned host-physical base, below 2^56, over neither the
+ *       window nor the pool
+ * @bytes: a nonzero multiple of 4 KiB, inside one 2 MiB region
+ */
+struct be_mvp_unit_extent {
+	be_u64 gpa;
+	be_u64 hpa;
+	be_u64 bytes;
+};
+
+/**
+ * be_mvp_gstage_build_unit - add the unit's leaves to a built root
+ * @desc: the root's window
+ * @unit: the unit's registers
+ * @pool: the pool that be_mvp_gstage_build_pages() built for @desc
+ * @pool_size: exactly %BE_MVP_GSTAGE_POOL_BYTES
+ *
+ * Writes the root entry of @unit's gigabyte as a pointer to the pool's
+ * first spare page, that page's entry for @unit's 2 MiB region as a
+ * pointer to the second, and in it one leaf for each 4 KiB page of @unit,
+ * V R W U A D (0xd7), never X, onto @unit's host pages in order. It
+ * refuses a unit that breaks a rule of &struct be_mvp_unit_extent, or a
+ * pool whose spare pages or whose root entry for @unit's gigabyte are not
+ * zero; a refusal scrubs the whole pool.
+ *
+ * Return: %BE_MVP_GSTAGE_OK, or the refusal: %BE_MVP_GSTAGE_NULL,
+ *         %BE_MVP_GSTAGE_POOL, %BE_MVP_GSTAGE_DESC, %BE_MVP_GSTAGE_PAGE (the
+ *         unit's rules), %BE_MVP_GSTAGE_ROOT (the root entry of @unit's
+ *         gigabyte not zero), or %BE_MVP_GSTAGE_SPARE (a spare page not
+ *         zero).
+ */
+enum be_mvp_gstage_error
+be_mvp_gstage_build_unit(const struct be_mvp_gstage_desc *desc,
+			 const struct be_mvp_unit_extent *unit, be_u8 *pool,
+			 be_u64 pool_size);
+
+/**
+ * be_mvp_gstage_walk_unit - parse every pool byte of a root that holds the
+ *                           unit's leaves
+ * @desc: the window the walk must find
+ * @pages: the declared pages, in page order
+ * @count: how many, 1 to %BE_MVP_PAGES_MAX
+ * @unit: the unit's registers
+ * @pool: pool bytes
+ * @pool_size: exactly %BE_MVP_GSTAGE_POOL_BYTES
+ * @map: zeroed first; filled only on success
+ * @leaves: zeroed first; filled only on success, as
+ *          be_mvp_gstage_walk_pages() fills them
+ *
+ * The root holds exactly two entries, each a pointer: one to the pool's
+ * level-1 page, whose run and pages be_mvp_gstage_walk_pages()'s rules
+ * walk; and one, at @unit's gigabyte, to the first spare page. That page
+ * holds exactly one entry, a pointer to the second spare page at @unit's
+ * 2 MiB region; and the second holds exactly @unit's leaves, V R W U A D,
+ * at @unit's level-0 indices, onto @unit's host pages, and zero elsewhere.
+ * A level-0 page that no pointer names is zero.
+ *
+ * Return: %BE_MVP_GSTAGE_OK or the first error found.
+ */
+enum be_mvp_gstage_error
+be_mvp_gstage_walk_unit(const struct be_mvp_gstage_desc *desc,
+			const struct be_mvp_gstage_page *pages, be_u64 count,
+			const struct be_mvp_unit_extent *unit,
+			const be_u8 *pool, be_u64 pool_size,
+			struct be_mvp_gstage_map *map,
+			struct be_mvp_gstage_leaves *leaves);
+
+/* What a trapped access is: none of the unit's, a configuration access,
+ * or a store to the interrupt file's page. */
+#define BE_MVP_UNIT_ACCESS_NONE		BE_U64_C(0)
+#define BE_MVP_UNIT_ACCESS_CONFIG	BE_U64_C(1)
+#define BE_MVP_UNIT_ACCESS_FILE		BE_U64_C(2)
+
+/* A configuration access's function: the unit's, 00:00.0, or none. */
+#define BE_MVP_UNIT_TARGET_UNIT		BE_U64_C(0)
+#define BE_MVP_UNIT_TARGET_HOST		BE_U64_C(1)
+#define BE_MVP_UNIT_TARGET_ABSENT	BE_U64_C(2)
+
+/* What be_mvp_unit_config() did. */
+#define BE_MVP_UNIT_READ		BE_U64_C(1)
+#define BE_MVP_UNIT_WRITTEN		BE_U64_C(2)
+#define BE_MVP_UNIT_DROPPED		BE_U64_C(3)
+
+/* The configuration words of one function's page. */
+#define BE_MVP_UNIT_CONFIG_WORDS	1024U
+
+/**
+ * struct be_mvp_unit_window - where the owner's guest finds the unit
+ * @config_gpa: its configuration window, 1 MiB-aligned
+ * @config_bytes: the window's size, a multiple of 4 KiB
+ * @unit_page: the unit's function's page in the window (its BDF)
+ * @host_page: 00:00.0's page in the window
+ * @file_gpa: its interrupt file's page, outside the window
+ */
+struct be_mvp_unit_window {
+	be_u64 config_gpa;
+	be_u64 config_bytes;
+	be_u64 unit_page;
+	be_u64 host_page;
+	be_u64 file_gpa;
+};
+
+/**
+ * struct be_mvp_unit_mask - one writable word of the unit's copy
+ * @word: the word's index in the function's page, below 1,024
+ * @mask: the bits that the guest's writes change in the copy
+ *
+ * A word that no mask names is read-only: the guest's writes to it are
+ * dropped.
+ */
+struct be_mvp_unit_mask {
+	be_u32 word;
+	be_u32 mask;
+};
+
+/**
+ * struct be_mvp_unit_access - one decoded access
+ * @kind: %BE_MVP_UNIT_ACCESS_CONFIG or %BE_MVP_UNIT_ACCESS_FILE
+ * @target: a configuration access's function
+ * @store: 1 for a store, 0 for a load
+ * @width: the access's bytes: 1, 2, or 4
+ * @sign: 1 for a load that sign-extends
+ * @reg: a load's rd, or a store's rs2: 0 to 31
+ * @length: the instruction's bytes: 4, or 2 for a compressed one
+ * @offset: the byte's offset in the function's page, or in the file's
+ */
+struct be_mvp_unit_access {
+	be_u64 kind;
+	be_u64 target;
+	be_u64 store;
+	be_u64 width;
+	be_u64 sign;
+	be_u64 reg;
+	be_u64 length;
+	be_u64 offset;
+};
+
+/**
+ * be_mvp_unit_decode - the unit's part of one exit, from the saved record
+ *                      alone
+ * @record: the exit as the vector saved it
+ * @window: the guest's configuration window and interrupt file
+ * @access: zeroed first; filled for a configuration access or a file store
+ *
+ * A configuration access is a guest-page fault (scause 21 or 23) from VS
+ * mode (hstatus SPV 1, SPVP 1, GVA 1) whose htval is below 2^39, whose
+ * htinst is a transformed load (lb, lh, lw, lbu, lhu, lwu) or store (sb,
+ * sh, sw) from a 32-bit or a compressed instruction, with its address
+ * offset and immediate fields zero, naturally aligned, at a GPA,
+ * (htval << 2) | (stval & 3), inside @window's configuration window. A
+ * file store is such a store's sw, at the file's seteipnum_le (offset 0)
+ * or seteipnum_be (offset 4). Anything else, every access from VU mode and
+ * an htinst of zero among it, is none of the unit's: the accepted exit
+ * path takes it unchanged.
+ *
+ * Return: %BE_MVP_UNIT_ACCESS_NONE, %BE_MVP_UNIT_ACCESS_CONFIG, or
+ *         %BE_MVP_UNIT_ACCESS_FILE.
+ */
+be_u64 be_mvp_unit_decode(const struct be_mvp_exit *record,
+			  const struct be_mvp_unit_window *window,
+			  struct be_mvp_unit_access *access);
+
+/**
+ * be_mvp_unit_config - answer one configuration access
+ * @access: a decoded configuration access
+ * @frame: the saved frame: a load's rd is written (never x0), and sepc
+ *         advances past the instruction
+ * @copy: the unit's copy, %BE_MVP_UNIT_CONFIG_WORDS words
+ * @host: 00:00.0's read-only copy, %BE_MVP_UNIT_CONFIG_WORDS words
+ * @masks: the unit's writable words
+ * @count: how many
+ *
+ * A load reads its bytes from the unit's copy, from 00:00.0's, or, for an
+ * absent function, all ones, zero- or sign-extended as its width says. A
+ * store to the unit's function merges its bytes into the copy under the
+ * word's mask, so that a BAR's size reads back as the function's would; a
+ * store to 00:00.0 or to an absent function is dropped. Nothing outside
+ * @frame and @copy is written.
+ *
+ * Return: %BE_MVP_UNIT_READ, %BE_MVP_UNIT_WRITTEN, or %BE_MVP_UNIT_DROPPED;
+ *         0 for an access that is not a configuration access.
+ */
+be_u64 be_mvp_unit_config(const struct be_mvp_unit_access *access,
+			  struct be_r4_frame *frame, be_u32 *copy,
+			  const be_u32 *host,
+			  const struct be_mvp_unit_mask *masks, be_u64 count);
+
+/**
+ * be_mvp_unit_file_identity - the identity that a decoded file store raises
+ * @access: a decoded file store
+ * @frame: the saved frame, whose rs2 holds the stored value; sepc advances
+ *         past the instruction when the identity is served
+ *
+ * The stored word's low 32 bits, byte-swapped for seteipnum_be.
+ *
+ * Return: the identity, 1 to 255; or 0, and nothing written, for any other
+ *         value or access.
+ */
+be_u64 be_mvp_unit_file_identity(const struct be_mvp_unit_access *access,
+				 struct be_r4_frame *frame);
+
+#endif
