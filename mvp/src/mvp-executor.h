@@ -264,6 +264,16 @@ void be_mvp_exec_fence_rw_rw(void);
 /** be_mvp_exec_fence_i - be_mvp_arch_fence_i(): the image's one fence.i. */
 void be_mvp_exec_fence_i(void);
 
+#if defined(BE_MVP_IO_SERVICE)
+/**
+ * be_mvp_exec_fence_w_o - be_mvp_arch_fence_w_o(): fence w, o, in
+ *                         io-service's image alone (M15): the unit's tables
+ *                         and commands in memory before the register write
+ *                         that hands them to the model
+ */
+void be_mvp_exec_fence_w_o(void);
+#endif
+
 /**
  * be_mvp_exec_wait - be_mvp_arch_wait()
  * @pending: the sip bits that end the wait

@@ -74,7 +74,14 @@
  *          prints the block and fails measurement, an overflow or a page
  *          that cannot close prints it and fails log, and no domain hart
  *          starts. The registers are printed again before the run's
- *          terminal line.
+ *          terminal line. Since M15 (planning/mvp-m15-design.md, 4.2 to
+ *          4.8), io-service's image (BE_MVP_IO_SERVICE) reads the model's
+ *          ddtp Off before the roots and the measurement, gives its unit
+ *          owner's root BAR0's leaves, installs the state of I32 after the
+ *          measurement and before the barrier (mvp-unit.c), starts the
+ *          owner's hart first, polls its arming word, decides go or
+ *          abandon, and starts the other VS-domain hart on go alone; its
+ *          terminal path undoes the unit's state while hart 0 holds it.
  * Trust:   privileged restricted-C orchestration. Every CSR access, the
  *          fences, the HS wfi, and the SRET tail stay in assembly; every
  *          hgatp write and hfence.gvma stays in the accepted R3 functions,
@@ -93,6 +100,12 @@
  *          hart's code names them, nor the sealed grants, the management
  *          state, or the console input's routing; hart 0 alone writes the
  *          page and the registers, and only before the barrier (I19).
+ *          In io-service's image, hart 0 also writes, before the barrier,
+ *          the model's page, the function's configuration page and BAR0,
+ *          the S-level APLIC, the tables' extent, and the two copies in
+ *          the owner hart's mailbox; between its starts and its confine
+ *          it reads the owner's arming word and writes its decision word,
+ *          and nothing else that a VS-domain hart writes or reads.
  * Scope:   two Linux domains, each on its own hart under static ownership,
  *          hart 0 the control hart (planning/mvp-m0-plan.md). R4/R5 are not
  *          linked, nor, since M6, the fixed profile, the accepted R2
@@ -133,6 +146,19 @@
 #endif
 #include "mvp-boundary.h"
 #include "mvp-partition-identity.h"
+#endif
+/*
+ * io-service's image (M15; planning/mvp-m15-design.md, 4.4 and 4.8): hart
+ * 0's part of the unit's handoff (mvp-unit.c) and the derived state of I32
+ * (mvp-unit-state.h, beside the scenario's header). Its boundary is on:
+ * the owner hart's own confine follows its part of the handoff.
+ */
+#if defined(BE_MVP_IO_SERVICE)
+#if !defined(BE_MVP_BOUNDARY)
+#error "io-service's image is built with the boundary"
+#endif
+#include "mvp-unit.h"
+#include "mvp-unit-state.h"
 #endif
 
 /*
@@ -337,14 +363,17 @@ static const be_u64 be_mvp_hgatps[BE_MVP_DOMAINS] = {
 _Static_assert(BE_MVP_SCENARIO_PAGES >= 1 &&
 	       BE_MVP_SCENARIO_PAGES <= BE_MVP_PAGES_MAX,
 	       "the scenario declares one to three pages");
+#if !defined(BE_MVP_IO_SERVICE)
 /*
  * The secret page ends the measured domain's launch records, stream 3
  * (mvp/docs/log-profile.md, 2.7 and 3.1): the measured domain is domain 1.
+ * (io-service's two pages are channel pages: it has no secret page, M15.)
  */
 _Static_assert(BE_MVP_SCENARIO_SECRET_PAGE < BE_MVP_SCENARIO_PAGES &&
 	       BE_MVP_SCENARIO_MEASURED_DOMAIN == 1U,
 	       "the secret page is a declared page and the measured domain "
 	       "domain 1");
+#endif
 /*
  * The sealed pages; and the secret hart 0 writes into the secret page,
  * the rest of the page zero. The image checker finds both, and the
@@ -356,7 +385,7 @@ static const struct be_mvp_gstage_page be_mvp_pages[BE_MVP_SCENARIO_PAGES] =
 /* A breach image's hook names the secret's source (M11-7, finding F-4;
  * mvp-breach.h declares it). */
 const be_u8 be_mvp_secret[BE_MVP_SECRET_BYTES] = BE_MVP_SCENARIO_SECRET;
-#else
+#elif !defined(BE_MVP_IO_SERVICE)
 static const be_u8 be_mvp_secret[BE_MVP_SECRET_BYTES] =
 	BE_MVP_SCENARIO_SECRET;
 #endif
@@ -389,6 +418,11 @@ static const struct be_mvp_log_constants be_mvp_log_constants = {
 #if defined(BE_MVP_PROBE_IMAGE)
 #define BE_MVP_RUN_LOG_SEQUENCE		4U
 #define BE_MVP_RUN_LOG_POLICY		0
+#elif defined(BE_MVP_IO_SERVICE)
+/* io-service's pages hold no secret, so each domain's launch records are
+ * its kernel and its device tree: the channel scenario's sequence (M15). */
+#define BE_MVP_RUN_LOG_SEQUENCE		2U
+#define BE_MVP_RUN_LOG_POLICY		1
 #elif BE_MVP_RUN_PAGES
 #define BE_MVP_RUN_LOG_SEQUENCE		3U
 #define BE_MVP_RUN_LOG_POLICY		1
@@ -505,6 +539,12 @@ static be_u32 be_mvp_terminal_entered MVP_CONTROL_BSS;
  * prints once confined (M11-8). */
 static be_u64 be_mvp_start_ticks[BE_MVP_DOMAINS] MVP_CONTROL_BSS;
 #endif
+#if defined(BE_MVP_IO_SERVICE)
+/* What hart 0 keeps of the unit (mvp-unit.h; M15): its flag, set while
+ * hart 0 holds the unit's state, which its terminal path then undoes; the
+ * queue's state; ddtp as first read; and the arming that it abandoned. */
+static struct be_mvp_unit_hart0 be_mvp_unit MVP_CONTROL_BSS;
+#endif
 
 /* The MVP's boot (planning/mvp-m6-plan.md, D-3, Q2): the accepted boot
  * check, then the sealed configuration, its identity's first eight bytes
@@ -576,8 +616,10 @@ static const char marker_page_secret[] = "BE_MVP:03 PAGE_CHECKED page=%d "
 	"reader_pte=%x config=";
 static const char marker_page_cleared[] =
 	"BE_MVP:05 PAGE_CLEARED page=%d hpa=%x bytes=%x ticks=%x";
+#if !defined(BE_MVP_IO_SERVICE)
 static const char marker_secret_placed[] =
 	"BE_MVP:05 SECRET_PLACED page=%d hpa=%x bytes=%x ticks=%x";
+#endif
 static const char marker_detail_page[] = "BE_MVP:DETAIL page=%d domain=%d "
 	"hart=%d walked=%x declared=%x";
 #endif
@@ -710,6 +752,18 @@ static const char marker_detail_confine[] =
 #else
 static const char marker_detail_start[] = "BE_MVP:DETAIL domain=%d hart=%d "
 	"result=%i status=%i ticks=%x";
+#endif
+#if defined(BE_MVP_IO_SERVICE)
+/*
+ * io-service's DETAIL lines (planning/mvp-m15-design.md, 4.8; class boot):
+ * a failed step of hart 0's part of the handoff, with its id, its
+ * read-back, and the derived value; and the owner's arming abandoned, with
+ * the word that hart 0 read last and the ticks of its wait.
+ */
+static const char marker_detail_unit_step[] =
+	"BE_MVP:DETAIL unit step=%d value=%x wanted=%x";
+static const char marker_detail_unit_arming[] =
+	"BE_MVP:DETAIL unit arming=%x ticks=%d";
 #endif
 static const char marker_detail_waited[] =
 	"BE_MVP:DETAIL domain=%d hart=%d ticks=%x";
@@ -913,6 +967,62 @@ static void log_terminal(void)
 	be_mvp_log_terminal.length = 0U;
 }
 
+#if defined(BE_MVP_IO_SERVICE)
+/* The model's command queue's entries: its 4 KiB of 16-byte commands. */
+#define UNIT_CQ_ENTRIES	(BE_MVP_UNIT_CQ_BYTES / 16U)
+
+/*
+ * Hart 0's undoing of the unit's state (planning/mvp-m15-design.md, 4.8,
+ * "Each failure fails closed"), before its FAIL line, while it holds that
+ * state: ddtp written 0 (Off) and read until not busy; then, once the
+ * command queue is on, IODIR.INVAL_DDT for every device and IOFENCE.C at
+ * the queue's tail, fence w, o, the new tail, and the head read until it
+ * reaches it; each wait within the bound; then the flag cleared. Called
+ * only from terminal(), behind the flag's test: the one function of the
+ * control role that the unit adds (the image checker's rule U6). The flag
+ * is clear from the owner's start on, so a confined hart 0, whose profile
+ * holds neither the model's page nor the tables' extent, never runs it.
+ */
+static void unit_unwind(void) __attribute__((noinline));
+static void unit_unwind(void)
+{
+	volatile be_u64 *ddtp = (volatile be_u64 *)(void *)
+		(BE_MVP_I32_ELEMENT_HPA + BE_MVP_I32_REG_DDTP);
+	volatile be_u32 *cqt = (volatile be_u32 *)(void *)
+		(BE_MVP_I32_ELEMENT_HPA + BE_MVP_I32_REG_CQT);
+	volatile be_u32 *cqh = (volatile be_u32 *)(void *)
+		(BE_MVP_I32_ELEMENT_HPA + BE_MVP_I32_REG_CQH);
+	volatile be_u64 *queue = (volatile be_u64 *)(void *)
+		(BE_MVP_UNIT_TABLES_HPA + BE_MVP_UNIT_CQ_OFFSET);
+	be_u64 start = be_mvp_exec_read_time();
+	be_u64 tail, fence, end, value;
+
+	*ddtp = 0U;
+	do
+		value = *ddtp;
+	while ((value & BE_MVP_I32_DDTP_BUSY) != 0U &&
+	       be_mvp_exec_read_time() - start < BE_MVP_UNIT_WAIT_TICKS);
+	if (be_mvp_unit.queue != 0U) {
+		tail = *cqt & (UNIT_CQ_ENTRIES - 1U);
+		fence = (tail + 1U) & (UNIT_CQ_ENTRIES - 1U);
+		end = (fence + 1U) & (UNIT_CQ_ENTRIES - 1U);
+		queue[2U * tail] = BE_MVP_I32_CMD_INVAL_DDT;
+		queue[2U * tail + 1U] = 0U;
+		queue[2U * fence] = BE_MVP_I32_CMD_FENCE;
+		queue[2U * fence + 1U] = 0U;
+		be_mvp_exec_fence_w_o();
+		*cqt = (be_u32)end;
+		start = be_mvp_exec_read_time();
+		do
+			value = *cqh;
+		while (value != end &&
+		       be_mvp_exec_read_time() - start <
+		       BE_MVP_UNIT_WAIT_TICKS);
+	}
+	be_mvp_unit.flag = 0U;
+}
+#endif
+
 /*
  * The single terminal path: report, request the accepted SRST shutdown
  * once, and halt. A failure while already terminal halts at once. A
@@ -927,6 +1037,20 @@ static void terminal(enum be_mvp_class failure, int request_reset)
 	if (be_mvp_terminal_entered != 0U)
 		be_mvp_exec_halt();
 	be_mvp_terminal_entered = 1U;
+#if defined(BE_MVP_IO_SERVICE)
+	/* io-service (4.8): the unit's state undone first while hart 0 holds
+	 * it; an abandoned arming's DETAIL. */
+	if (be_mvp_unit.flag != 0U)
+		unit_unwind();
+	if (be_mvp_unit.abandoned != 0U) {
+		be_u64 values[2] = { be_mvp_unit.arming, be_mvp_unit.ticks };
+
+		be_mvp_line_reset(&be_mvp_detail);
+		be_mvp_line_format(&be_mvp_detail, marker_detail_unit_arming,
+				   values);
+		be_mvp_line_text(&be_mvp_detail, marker_newline);
+	}
+#endif
 	log_terminal();
 	be_mvp_line_reset(&be_mvp_line);
 	be_mvp_line_text(&be_mvp_line, marker_failure);
@@ -999,6 +1123,19 @@ static void boot_fail(void)
 {
 	be_mvp_runtime_terminal(BE_MVP_CLASS_BOOT);
 }
+
+#if defined(BE_MVP_IO_SERVICE)
+/* A failed step of hart 0's part of the handoff (4.8): its DETAIL, class
+ * boot; the terminal path undoes the unit's state first. */
+static void unit_failed(const struct be_mvp_unit_failure *failure)
+	__attribute__((noreturn, noinline));
+static void unit_failed(const struct be_mvp_unit_failure *failure)
+{
+	be_u64 values[3] = { failure->step, failure->value, failure->wanted };
+
+	fail_detail(BE_MVP_CLASS_BOOT, marker_detail_unit_step, values);
+}
+#endif
 
 /*
  * The MVP region (Plan revision M0-A.1) holds every MVP static. The accepted
@@ -1460,6 +1597,41 @@ static void check_pages(void)
 }
 #endif
 
+#if defined(BE_MVP_IO_SERVICE)
+/*
+ * io-service's walk of one root (planning/mvp-m15-design.md, 4.2): its
+ * unit owner's root gains BAR0's leaves in its pool's two spare pages, at
+ * BAR0's address, which is both its GPA and its HPA, and is then walked
+ * whole with them; the other root is walked as every root with pages is,
+ * whose rules refuse any other root entry.
+ */
+static enum be_mvp_gstage_error walk_root(be_u32 domain,
+					  const struct be_mvp_gstage_desc *desc,
+					  be_u8 *pool)
+{
+	static const struct be_mvp_unit_extent unit = {
+		BE_MVP_UNIT_BAR_GPA, BE_MVP_UNIT_BAR_GPA, BE_MVP_UNIT_BAR_BYTES,
+	};
+	enum be_mvp_gstage_error error;
+
+	if (domain != BE_MVP_UNIT_OWNER_DOMAIN)
+		return be_mvp_gstage_walk_pages(desc, be_mvp_sealed_pages,
+						BE_MVP_SCENARIO_PAGES, pool,
+						BE_MVP_GUEST_POOL_BYTES,
+						&be_mvp_maps[domain],
+						&be_mvp_page_leaves[domain]);
+	error = be_mvp_gstage_build_unit(desc, &unit, pool,
+					 BE_MVP_GUEST_POOL_BYTES);
+	if (error != BE_MVP_GSTAGE_OK)
+		return error;
+	return be_mvp_gstage_walk_unit(desc, be_mvp_sealed_pages,
+				       BE_MVP_SCENARIO_PAGES, &unit, pool,
+				       BE_MVP_GUEST_POOL_BYTES,
+				       &be_mvp_maps[domain],
+				       &be_mvp_page_leaves[domain]);
+}
+#endif
+
 /*
  * Both MVP roots: build each in its own half of the NOLOAD pool from its
  * derived root alone (planning/mvp-m6-plan.md, D-2), its window and its
@@ -1499,12 +1671,16 @@ static void build_gstage(void)
 					      BE_MVP_SCENARIO_PAGES, domain,
 					      pool, BE_MVP_GUEST_POOL_BYTES) !=
 			    BE_MVP_GSTAGE_OK ||
+#if defined(BE_MVP_IO_SERVICE)
+		    walk_root(domain, desc, pool) != BE_MVP_GSTAGE_OK ||
+#else
 		    be_mvp_gstage_walk_pages(desc, be_mvp_sealed_pages,
 					     BE_MVP_SCENARIO_PAGES, pool,
 					     BE_MVP_GUEST_POOL_BYTES,
 					     &be_mvp_maps[domain],
 					     &be_mvp_page_leaves[domain]) !=
 			    BE_MVP_GSTAGE_OK ||
+#endif
 #else
 		struct be_mvp_gstage_root_page page = channel_page(domain);
 		be_u64 values[8];
@@ -1611,7 +1787,42 @@ static void clear_channel(void)
 }
 #endif
 
-#if BE_MVP_RUN_PAGES
+#if BE_MVP_RUN_PAGES && defined(BE_MVP_IO_SERVICE)
+/*
+ * io-service's pages (M15), after both windows (BE_MVP:05): each a channel
+ * page, zeroed through its HS backing and read back (PAGE_CLEARED). A v4
+ * scenario declares no secret page, and a page of another kind fails boot.
+ */
+static void place_pages(void)
+{
+	be_u64 index;
+
+	for (index = 0U; index < BE_MVP_SCENARIO_PAGES; ++index) {
+		const struct be_mvp_gstage_page *page =
+			&be_mvp_sealed_pages[index];
+		volatile be_u8 *bytes = (volatile be_u8 *)(void *)page->hpa;
+		be_u64 start = be_mvp_exec_read_time();
+		be_u64 residue = 0U;
+		be_u64 values[4];
+		be_u64 offset;
+
+		if (page->kind != BE_MVP_PAGE_CHANNEL ||
+		    page->bytes != BE_MVP_GSTAGE_PAGE_BYTES)
+			boot_fail();
+		for (offset = 0U; offset < page->bytes; ++offset)
+			bytes[offset] = 0U;
+		for (offset = 0U; offset < page->bytes; ++offset)
+			residue |= bytes[offset];
+		if (residue != 0U)
+			boot_fail();
+		values[0] = index;
+		values[1] = page->hpa;
+		values[2] = page->bytes;
+		values[3] = be_mvp_exec_read_time() - start;
+		emit(marker_page_cleared, values);
+	}
+}
+#elif BE_MVP_RUN_PAGES
 /*
  * Each declared page through its HS backing, after both windows
  * (BE_MVP:05), each read back: a channel page zeroed (PAGE_CLEARED), so
@@ -1897,7 +2108,7 @@ static void log_launch(be_u32 domain)
 	record.base = plan->dtb_target;
 	record.length = plan->dtb_bytes;
 	values[2] += log_record(&record);
-#if BE_MVP_RUN_PAGES
+#if BE_MVP_RUN_PAGES && !defined(BE_MVP_IO_SERVICE)
 	if (domain == BE_MVP_SCENARIO_MEASURED_DOMAIN) {
 		const struct be_mvp_gstage_page *secret =
 			&be_mvp_sealed_pages[BE_MVP_SCENARIO_SECRET_PAGE];
@@ -2218,7 +2429,20 @@ static void start_failed(be_u32 domain, be_u64 hart, long result)
 	be_u64 values[4] = { domain, hart, (be_u64)result,
 			     be_mvp_start_ticks[domain] };
 
+#if defined(BE_MVP_IO_SERVICE)
+	/* io-service starts its unit's owner first (4.8): the owner's line
+	 * when the other start is refused, none when its own is. */
+	if (domain != BE_MVP_UNIT_OWNER_DOMAIN) {
+		be_u64 owner[4] = {
+			be_mvp_bindings[BE_MVP_UNIT_OWNER_DOMAIN].hart,
+			BE_MVP_UNIT_OWNER_DOMAIN, 0U,
+			be_mvp_start_ticks[BE_MVP_UNIT_OWNER_DOMAIN] };
+
+		emit(marker_started, owner);
+	}
+#else
 	emit_started(domain);
+#endif
 	fail_detail(BE_MVP_CLASS_HART_START, marker_detail_start, values);
 }
 
@@ -2235,6 +2459,84 @@ static void start_failed(be_u32 domain, be_u64 hart, long result)
  * reads a ring unconfined.
  */
 static void start_harts(void) __attribute__((noreturn, noinline));
+#if defined(BE_MVP_IO_SERVICE)
+/*
+ * io-service's starts (planning/mvp-m15-design.md, 4.8, "The start
+ * order"): the unit's owner first, at io-service's own entry, which runs
+ * the owner's part of the handoff and then joins the confining stub;
+ * hart 0's unit flag cleared as soon as that start has succeeded, since
+ * the owner's boot code may then write the unit's state, and a refused
+ * start fails with the flag still set, so that the terminal path undoes
+ * it. Then the poll: one load of the owner's arming word in the tables'
+ * extent each turn, and the time, with no firmware call, until the word
+ * reads ARMED or FAILED or the bound passes. Then hart 0's decision, one
+ * store of its decision word: GO, and the other VS-domain hart started and
+ * hart 0 confined as in every boundary-on image; or ABANDON, with the word
+ * and the ticks kept for the DETAIL, the flag set again on FAILED (the
+ * owner's last write of the unit's state is then behind it), and the run
+ * ended at hart 0's terminal path, which undoes the state when the flag
+ * is set and otherwise writes none of it.
+ */
+static void start_harts(void)
+{
+	volatile be_u64 *arming = (volatile be_u64 *)(void *)
+		(BE_MVP_UNIT_TABLES_HPA + BE_MVP_UNIT_RECORD_OFFSET +
+		 BE_MVP_UNIT_ARMING_WORD);
+	volatile be_u64 *decision = (volatile be_u64 *)(void *)
+		(BE_MVP_UNIT_TABLES_HPA + BE_MVP_UNIT_RECORD_OFFSET +
+		 BE_MVP_UNIT_DECISION_WORD);
+	be_u64 owner = be_mvp_bindings[BE_MVP_UNIT_OWNER_DOMAIN].hart;
+	be_u64 other = be_mvp_bindings[0].hart;
+	be_u64 begin = be_mvp_exec_read_time();
+	be_u64 ticks = 0U;
+	be_u64 values[1];
+	be_u64 word;
+	long result;
+
+	result = be_mvp_exec_hart_start(owner,
+					symbol_address(be_mvp_unit_entry),
+					be_mvp_block_hpa(
+						BE_MVP_UNIT_OWNER_DOMAIN));
+	be_mvp_start_ticks[BE_MVP_UNIT_OWNER_DOMAIN] =
+		be_mvp_exec_read_time() - begin;
+	if (result != BE_MVP_SBI_SUCCESS)
+		start_failed(BE_MVP_UNIT_OWNER_DOMAIN, owner, result);
+	be_mvp_unit.flag = 0U;
+	if (!be_mvp_control_started(&be_mvp_ctl, BE_MVP_UNIT_OWNER_DOMAIN,
+				    owner))
+		be_mvp_runtime_terminal(BE_MVP_CLASS_EXCEPTION);
+	begin = be_mvp_exec_read_time();
+	word = *arming;
+	while (word != BE_MVP_UNIT_ARMED && word != BE_MVP_UNIT_FAILED &&
+	       ticks < BE_MVP_UNIT_ARMING_TICKS) {
+		ticks = be_mvp_exec_read_time() - begin;
+		word = *arming;
+	}
+	if (word != BE_MVP_UNIT_ARMED) {
+		*decision = BE_MVP_UNIT_ABANDON;
+		be_mvp_unit.arming = word;
+		be_mvp_unit.ticks = ticks;
+		be_mvp_unit.abandoned = 1U;
+		if (word == BE_MVP_UNIT_FAILED)
+			be_mvp_unit.flag = 1U;
+		be_mvp_runtime_terminal(BE_MVP_CLASS_BOOT);
+	}
+	*decision = BE_MVP_UNIT_GO;
+	begin = be_mvp_exec_read_time();
+	result = be_mvp_exec_hart_start(other,
+					symbol_address(be_mvp_confine_entry),
+					be_mvp_block_hpa(0U));
+	be_mvp_start_ticks[0] = be_mvp_exec_read_time() - begin;
+	if (result != BE_MVP_SBI_SUCCESS)
+		start_failed(0U, other, result);
+	if (!be_mvp_control_started(&be_mvp_ctl, 0U, other))
+		be_mvp_runtime_terminal(BE_MVP_CLASS_EXCEPTION);
+	result = be_mvp_exec_confine();
+	emit_started(BE_MVP_RUN_DOMAINS);
+	values[0] = (be_u64)result;
+	fail_detail(BE_MVP_CLASS_BOUNDARY, marker_detail_confine, values);
+}
+#else
 static void start_harts(void)
 {
 	be_u64 values[1];
@@ -2260,6 +2562,7 @@ static void start_harts(void)
 	values[0] = (be_u64)result;
 	fail_detail(BE_MVP_CLASS_BOUNDARY, marker_detail_confine, values);
 }
+#endif
 #else
 /*
  * Each domain hart, once: hart_start at the hart entry with its block, then
@@ -3129,6 +3432,9 @@ void be_mvp_runtime_main(be_u64 hart_id, be_u64 firmware_pointer)
 {
 	struct be_r3_boot_contract boot = { 0 };
 	be_u32 domain;
+#if defined(BE_MVP_IO_SERVICE)
+	struct be_mvp_unit_failure unit_failure = { 0U, 0U, 0U };
+#endif
 
 	clear_mvp_bss();
 	build_image_layout(&be_mvp_layout);
@@ -3157,6 +3463,11 @@ void be_mvp_runtime_main(be_u64 hart_id, be_u64 firmware_pointer)
 	scenario_line();
 	probe_firmware();
 	probe_sstc();
+#if defined(BE_MVP_IO_SERVICE)
+	/* The model's ddtp read Off, before the roots and the measurement. */
+	if (be_mvp_unit_quiesced(&be_mvp_unit, &unit_failure))
+		unit_failed(&unit_failure);
+#endif
 	build_gstage();
 #if defined(BE_MVP_PROBE_IMAGE)
 	/*
@@ -3185,6 +3496,11 @@ void be_mvp_runtime_main(be_u64 hart_id, be_u64 firmware_pointer)
 #endif
 	measure_log();
 	be_mvp_exec_fence_rw_rw();
+#if defined(BE_MVP_IO_SERVICE)
+	/* Hart 0's part of the handoff, after the measurement (mvp-unit.c). */
+	if (be_mvp_unit_install(&be_mvp_unit, &unit_failure))
+		unit_failed(&unit_failure);
+#endif
 	publish_blocks();
 #if !defined(BE_MVP_PROBE_IMAGE)
 	arm_input();

@@ -3,18 +3,24 @@
  * Copyright (C) 2026 James Morris <jmorris@namei.org>
  *
  * Purpose: io-service's unit in the monitor (planning/mvp-m15-design.md,
- *          4.6 to 4.9, and section 8, item 3): BAR0's leaves in the owner's
- *          G-stage root, their builder and walker (mvp-gstage.c); and the
+ *          4.4 to 4.9, and section 8, item 3): BAR0's leaves in the owner's
+ *          G-stage root, their builder and walker (mvp-gstage.c); the
  *          owner's exits that the unit adds (mvp-unit-exit.c): the decode
  *          of a trapped access from the saved record alone, the
  *          configuration window's answer from the copies, and the identity
- *          that a store to the interrupt file's page raises. "The owner" is
- *          the unit's owner (Revision 5), the I/O service VS domain.
+ *          that a store to the interrupt file's page raises; and hart 0's
+ *          part of the handoff (mvp-unit.c): the model's ddtp read Off and
+ *          the installation of the state of I32. "The owner" is the unit's
+ *          owner (Revision 5), the I/O service VS domain.
  * Trust:   restricted C declarations. The builder and walker write and read
  *          pool bytes only; the exits' functions read the saved record and
  *          the copies and write the frame and the unit's copy, with no CSR,
- *          fence, or I/O.
- * Scope:   io-service's monitors (BE_MVP_IO_SERVICE) and the host tests.
+ *          fence, or I/O. Hart 0's part is boot code: it writes and reads
+ *          the model's page, the function's, the S-level APLIC's, the
+ *          tables' extent, and the two copies, before any VS-domain hart
+ *          starts.
+ * Scope:   io-service's monitors (BE_MVP_IO_SERVICE) and the host tests;
+ *          hart 0's part in the monitors alone.
  */
 
 #ifndef BE_MVP_UNIT_H
@@ -231,5 +237,100 @@ be_u64 be_mvp_unit_config(const struct be_mvp_unit_access *access,
  */
 be_u64 be_mvp_unit_file_identity(const struct be_mvp_unit_access *access,
 				 struct be_r4_frame *frame);
+
+/*
+ * Hart 0's part of the handoff (planning/mvp-m15-design.md, 4.8): boot
+ * code (mvp-unit.c), run before any VS-domain hart starts.
+ */
+
+/**
+ * struct be_mvp_unit_check - one configuration dword read at the
+ *                            installation and compared, no pointer followed
+ * @offset: its offset in the function's page
+ * @mask: the bits compared
+ * @value: the derived value of those bits
+ */
+struct be_mvp_unit_check {
+	be_u32 offset;
+	be_u32 mask;
+	be_u32 value;
+};
+
+/**
+ * struct be_mvp_unit_hart0 - what hart 0 keeps of the unit, in its own
+ *                            control data
+ * @flag: 1 while hart 0 holds the unit's state: from the installation's
+ *        first write to the owner's start, and again once the arming word
+ *        reads FAILED; hart 0's terminal path then undoes the state
+ * @queue: 1 once the model's command queue is on: the undoing then
+ *         invalidates the directory and fences
+ * @ddtp: ddtp as read before the launch measurement
+ * @ddtp_time: when it was read
+ * @abandoned: 1 once hart 0 has written ABANDON
+ * @arming: the arming word that hart 0 read last
+ * @ticks: the ticks of hart 0's wait for it
+ */
+struct be_mvp_unit_hart0 {
+	be_u64 flag;
+	be_u64 queue;
+	be_u64 ddtp;
+	be_u64 ddtp_time;
+	be_u64 abandoned;
+	be_u64 arming;
+	be_u64 ticks;
+};
+
+/**
+ * struct be_mvp_unit_failure - the step of hart 0's part that failed
+ * @step: its id
+ * @value: the read-back that failed
+ * @wanted: the derived value that it was compared with
+ */
+struct be_mvp_unit_failure {
+	be_u64 step;
+	be_u64 value;
+	be_u64 wanted;
+};
+
+/**
+ * be_mvp_unit_quiesced - the model's ddtp read Off, before the launch
+ *                        measurement
+ * @hart0: hart 0's unit state: the value read and its time are kept for the
+ *         record
+ * @failure: filled when the step fails
+ *
+ * Off is its mode field 0 and its busy bit 0. Any other value is a
+ * failure: something ran before. ddtp is then written 0 (Off); the command
+ * queue is not yet set up, so no invalidation follows.
+ *
+ * Return: 0, or 1 when the step failed.
+ */
+int be_mvp_unit_quiesced(struct be_mvp_unit_hart0 *hart0,
+			 struct be_mvp_unit_failure *failure);
+
+/**
+ * be_mvp_unit_install - hart 0's installation of the state of I32
+ * @hart0: hart 0's unit state: its flag is set at the first write, and its
+ *         queue word once the command queue is on
+ * @failure: filled when a step fails
+ *
+ * After the launch measurement and before the barrier: the tables' extent
+ * zeroed, the record's header and each step of hart 0's part in it, each
+ * with its time, result, and read-back; the function checked, sized, reset,
+ * placed, and copied; 00:00.0 copied; MSI-X on with every vector masked and
+ * the function decoding, INTx disabled, bus mastering off; the model's
+ * capabilities, tables (the function's context invalid), queues, and ddtp;
+ * the directory and the second stage invalidated and a fence waited on;
+ * the APLIC's sources set; then the step count. Every value written and
+ * compared is mvp-unit-state.h's.
+ *
+ * Return: 0, or 1 when a step failed; the terminal path then undoes.
+ */
+int be_mvp_unit_install(struct be_mvp_unit_hart0 *hart0,
+			struct be_mvp_unit_failure *failure);
+
+/* The owner's entry (mvp-hartentry.S), at which hart 0 starts the owner's
+ * hart. */
+extern be_u8 be_mvp_unit_entry[];
 
 #endif

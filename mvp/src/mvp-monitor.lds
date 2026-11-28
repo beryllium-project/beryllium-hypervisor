@@ -110,6 +110,7 @@ SECTIONS
 			.text.be_mvp_exec_fence_w_w .text.be_mvp_exec_fence_w_w.*
 			.text.be_mvp_exec_fence_r_r .text.be_mvp_exec_fence_r_r.*
 			.text.be_mvp_exec_fence_r_w .text.be_mvp_exec_fence_r_w.*
+			.text.be_mvp_exec_fence_w_o .text.be_mvp_exec_fence_w_o.*
 			.text.be_mvp_exec_wait .text.be_mvp_exec_wait.*
 			.text.be_mvp_exec_halt .text.be_mvp_exec_halt.*
 			.text.be_mvp_fw_call .text.be_mvp_fw_call.*)
@@ -168,12 +169,14 @@ SECTIONS
 			       *mvp-hart.o *mvp-ring.o *mvp-gstage.o
 			       *mvp-payload.o *mvp-probe.o *mvp-sha256.o
 			       *mvp-core.o *mvp-executor.o *mvp-input.o
-			       *mvp-log.o *mvp-config.o *mvp-breach.o) .rodata
+			       *mvp-log.o *mvp-config.o *mvp-breach.o
+			       *mvp-unit.o *mvp-unit-exit.o) .rodata
 		  EXCLUDE_FILE(*mvp-runtime.o *mvp-hartmain.o *mvp-sbi.o
 			       *mvp-hart.o *mvp-ring.o *mvp-gstage.o
 			       *mvp-payload.o *mvp-probe.o *mvp-sha256.o
 			       *mvp-core.o *mvp-executor.o *mvp-input.o
-			       *mvp-log.o *mvp-config.o *mvp-breach.o) .rodata.*)
+			       *mvp-log.o *mvp-config.o *mvp-breach.o
+			       *mvp-unit.o *mvp-unit-exit.o) .rodata.*)
 		. = ABSOLUTE(0x10200f000);
 		__be_monitor_rodata_end = .;
 	} :monitor_ro
@@ -353,6 +356,7 @@ SECTIONS
 			.text.step .text.step.*
 			.text.symbol_address .text.symbol_address.*
 			.text.terminal .text.terminal.*
+			.text.unit_unwind .text.unit_unwind.*
 			.text.visit .text.visit.*
 			.text.wait_control_tick .text.wait_control_tick.*
 			.text.wait_ready .text.wait_ready.*
@@ -458,6 +462,7 @@ SECTIONS
 			.rodata.marker_srst .rodata.marker_started
 			.rodata.marker_target_state
 			.rodata.marker_terminated_ticks .rodata.marker_tick
+			.rodata.marker_detail_unit_arming
 			.rodata.mvp.control
 			.rodata.values_entered .rodata.values_paused
 			.rodata.values_pong .rodata.values_ready

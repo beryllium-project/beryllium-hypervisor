@@ -374,6 +374,10 @@ def layout_constants(path=LAYOUT_H):
 
 LAYOUT = layout_constants()
 BASE = LAYOUT["MONITOR_HPA"]
+# M15 (planning/mvp-m15-design.md, 4.1): io-service's own layout, the
+# tables' extent and the handoff's record among it, which its rules read.
+UNIT_LAYOUT_H = MVP_DIR / "src" / "mvp-unit-layout.h"
+UNIT_LAYOUT = layout_constants(UNIT_LAYOUT_H)
 MVP_H = MVP_DIR / "src" / "mvp.h"
 
 
@@ -492,6 +496,9 @@ MVP_C_OBJECTS = ("mvp-runtime.o", "mvp-hartmain.o", "mvp-sbi.o",
                  "mvp-hart.o", "mvp-ring.o", "mvp-gstage.o", "mvp-payload.o",
                  "mvp-probe.o", "mvp-sha256.o", "mvp-core.o",
                  "mvp-executor.o", "mvp-input.o", "mvp-log.o")
+# M15: the objects that io-service's image alone links (hart 0's part of
+# the handoff, boot code), in the MVP region's boot extents.
+UNIT_OBJECTS = ("mvp-unit.o",)
 ROLE_EXTENTS = (
     ("monitor boot", LAYOUT["MONITOR_BOOT_TEXT_HPA"],
      LAYOUT["MONITOR_BOOT_TEXT_HPA"] + LAYOUT["MONITOR_BOOT_TEXT_BYTES"],
@@ -536,11 +543,11 @@ ROLE_EXTENTS = (
       "mvp-breach-arch.o"}),
     ("MVP boot", LAYOUT["MVP_BOOT_TEXT_HPA"],
      LAYOUT["MVP_BOOT_TEXT_HPA"] + LAYOUT["MVP_BOOT_TEXT_BYTES"],
-     set(MVP_C_OBJECTS) | {"mvp-trap.o", "mvp-hartentry.o",
-                           "mvp-probe-arch.o"}),
+     set(MVP_C_OBJECTS) | set(UNIT_OBJECTS) |
+     {"mvp-trap.o", "mvp-hartentry.o", "mvp-probe-arch.o"}),
     ("MVP boot read-only", LAYOUT["MVP_BOOT_RODATA_HPA"],
      LAYOUT["MVP_BOOT_RODATA_HPA"] + LAYOUT["MVP_BOOT_RODATA_BYTES"],
-     set(MVP_C_OBJECTS)),
+     set(MVP_C_OBJECTS) | set(UNIT_OBJECTS)),
     ("MVP writable", LAYOUT["MVP_BOOT_DATA_HPA"],
      LAYOUT["REGION_HPA"] + LAYOUT["REGION_BYTES"],
      set(MVP_C_OBJECTS)),
@@ -693,6 +700,17 @@ START_HARTS = "start_harts"
 START_FAILED = "start_failed"
 WAIT_READY = "wait_ready"
 EXEC_HART_START = "be_mvp_exec_hart_start"
+# M15 (planning/mvp-m15-design.md, 4.3.1, 4.4, 4.11): io-service's rules'
+# names: hart 0's undoing of the unit's state, the one control-text
+# function that the unit adds; the terminal path, its one caller; hart 0's
+# unit state, whose first word is its flag; and the shared executor
+# functions that the undoing alone may reach.
+UNIT_UNWIND = "unit_unwind"
+UNIT_TERMINAL = "terminal"
+UNIT_STATE_SYMBOL = "be_mvp_unit"
+UNIT_UNWIND_CALLS = ("be_mvp_exec_read_time", "be_mvp_exec_fence_w_o")
+# The assembly helper that io-service's image adds: its device fence.
+UNIT_ASSEMBLY = ("be_mvp_arch_fence_w_o",)
 BOUNDARY_SYMBOLS = (MVP_CONFINE_ENTRY, EXEC_CONFINE, EXEC_IDENTITY,
                     MVP_PARTITION_IDENTITY, CONTROL_ENTRY, CONTROL_CONFINED)
 # What the code a confined VS-domain hart runs never reaches (D-8): any
@@ -843,6 +861,16 @@ REGION_CHECK_OWNERS = (MVP_MAIN, "clear_mvp_bss")
 START_TAIL_HELPERS = ("be_mvp_exec_read_time", "be_mvp_block_hpa",
                       "be_mvp_control_started")
 START_TAIL_ENDS = (START_FAILED, MVP_TERMINAL)
+# The functions that start_harts calls and that do not return, which end a
+# path of U2's tracker as START_TAIL_ENDS end C7's: those two and the
+# failure with one DETAIL line, after hart 0's confine.
+UNIT_POLL_ENDS = START_TAIL_ENDS + ("fail_detail",)
+# U2: an access of start_harts through hart 0's stack pointer lies within a
+# frame's reach above it (a 12-bit immediate's), inside hart 0's own stack
+# and the control extents beside it.
+UNIT_STACK_REACH = 0x800
+# sd ra, -8(sp): U2's mutation of a store below hart 0's stack pointer.
+SD_RA_BELOW_SP = 0xFE113C23
 RING_PREFIX = "be_mvp_ring_"
 CONTROL_FIRMWARE = ("be_mvp_fw_call", "be_r3_arch_sbi_call")
 CONTROL_FIRMWARE_CALLERS = ("be_r3_platform_write", "be_r3_platform_reset",
@@ -1241,10 +1269,21 @@ VARIANTS = ("payload",) + DTB_VARIANTS + MONITOR_VARIANTS + ("shim-rule",) + \
 # A v2 or v3 scenario's own DTB pair, named for it (tools/gen-dts.py):
 # te-poc's and anchor's; guest/pins.txt must pin te-poc's, and anchor's
 # once its scenario is checked.
-SCENARIO_DTB_VARIANTS = ("te-poc", "anchor")
+SCENARIO_DTB_VARIANTS = ("te-poc", "anchor", "io-service")
 PINNED_SCENARIO_DTBS = ("te-poc",)
-# A scenario with pages names this expectation schema.
+# A scenario with pages names this expectation schema; a scenario with a
+# unit (M15's io-service: pages with no secret page) the next.
 EXPECT_PAGES = "be-mvp-expect-v3"
+EXPECT_UNIT = "be-mvp-expect-v4"
+# M15 (planning/mvp-m15-design.md, 4.3): the I/O service VS domain's tree's
+# additions (unit_dt()): its ISA list's extension, its interrupt file's
+# identities (Linux takes a count of the form 64k - 1; those above are the
+# monitor's), the file's parent interrupt (the supervisor external one),
+# the hart controller that it names, and BAR0's range's space (32-bit
+# memory, not prefetchable).
+UNIT_DT_ISA, UNIT_DT_IDS, UNIT_DT_EXTERNAL = "ssaia", 191, 9
+UNIT_DT_HART = "/cpus/cpu@0/interrupt-controller"
+UNIT_DT_MEMORY = 0x2000000
 # The channel record's words (struct be_mvp_gstage_channel) and the rights
 # a grant's permissions give (mvp-gstage.h, BE_MVP_GSTAGE_RIGHT_*).
 CHANNEL_WORDS = ("gpa", "hpa", "bytes", "writer_domain", "reader_domain",
@@ -3722,10 +3761,12 @@ def map_entries(map_text):
     return entries
 
 
-def check_placement(symbols, map_text, probe, extra_assembly):
+def check_placement(symbols, map_text, probe, extra_assembly, unit=False):
     """M11-3's role layout: MVP inputs lie in the monitor role extents or
     the MVP region, accepted inputs never enter the MVP region, and the
-    generated configuration alone occupies .monitor.input."""
+    generated configuration alone occupies .monitor.input; io-service's
+    objects (UNIT_OBJECTS, M15) in its image (UNIT) alone."""
+    objects = MVP_C_OBJECTS + (UNIT_OBJECTS if unit else ())
     code = (symbols["__be_monitor_code_start"],
             symbols["__be_monitor_code_end"])
     data = (symbols["__be_monitor_data_start"],
@@ -3734,7 +3775,8 @@ def check_placement(symbols, map_text, probe, extra_assembly):
     region = (symbols["__be_mvp_region_start"],
               symbols["__be_mvp_region_end"])
     config = (symbols["__be_input_start"], symbols["__be_input_end"])
-    for name in MVP_ASSEMBLY + extra_assembly:
+    for name in MVP_ASSEMBLY + extra_assembly + \
+            (UNIT_ASSEMBLY if unit else ()):
         value = symbols.get(name)
         require(value is not None and
                 (code[0] <= value < code[1] or text[0] <= value < text[1]),
@@ -3775,7 +3817,7 @@ def check_placement(symbols, map_text, probe, extra_assembly):
             require(inside, f"{name}'s {section} at 0x{address:x} lies "
                     "outside the executable role extents")
             continue
-        if name not in MVP_C_OBJECTS:
+        if name not in objects:
             require(not region[0] <= address < region[1],
                     f"{name}'s {section} at 0x{address:x} lies in the MVP "
                     f"region")
@@ -3786,8 +3828,8 @@ def check_placement(symbols, map_text, probe, extra_assembly):
     # The probe images place no payload and, running no control loop and
     # serving no console read, keep none of console input's code (M7); the
     # MVP image links no probe.
-    wanted = set(MVP_C_OBJECTS) - ({"mvp-payload.o", "mvp-input.o"} if probe
-                                   else {"mvp-probe.o"})
+    wanted = set(objects) - ({"mvp-payload.o", "mvp-input.o"} if probe
+                             else {"mvp-probe.o"})
     require(seen == wanted,
             f"the link map places {sorted(seen)} in the MVP region, not "
             f"{sorted(wanted)}")
@@ -3941,7 +3983,10 @@ class Scenario:
         self.expect = expect
         self.report = report
         self.name = expect["scenario"] if expect else "two-guests"
-        self.pages = bool(expect) and expect.get("schema") == EXPECT_PAGES
+        # M15: a v4 scenario's pages are channel pages, with no secret.
+        self.unit = bool(expect) and expect.get("schema") == EXPECT_UNIT
+        self.pages = bool(expect) and \
+            expect.get("schema") in (EXPECT_PAGES, EXPECT_UNIT)
         # A v2 scenario stages its own DTB pair, with its roles' bootargs.
         self.dtb_variant = self.name if self.name in SCENARIO_DTB_VARIANTS \
             else None
@@ -4133,7 +4178,12 @@ def check_page_record(elf, flat, base, scenario):
     of every page (M2-3); the configuration identity the report's; and
     where the secret lies. Returns no channel record, and the pages."""
     symbols = elf.symbols
-    for name in PAGE_SYMBOLS + (MVP_IDENTITY_SYMBOL,):
+    # M15: a v4 scenario declares no secret page, so links no secret.
+    page_symbols = tuple(name for name in PAGE_SYMBOLS
+                         if not scenario.unit or name != MVP_SECRET_SYMBOL)
+    require(not scenario.unit or MVP_SECRET_SYMBOL not in symbols,
+            f"{MVP_SECRET_SYMBOL} is linked in an image with no secret page")
+    for name in page_symbols + (MVP_IDENTITY_SYMBOL,):
         require(symbols.get(name) is not None, f"symbol {name} is missing")
     require(MVP_CHANNEL_SYMBOL not in symbols,
             f"{MVP_CHANNEL_SYMBOL} is linked in an image with pages")
@@ -4180,6 +4230,8 @@ def check_page_record(elf, flat, base, scenario):
                 f"the report's")
     for name, wanted_size in ((MVP_SECRET_SYMBOL, SECRET_BYTES),
                               (MVP_IDENTITY_SYMBOL, IDENTITY_BYTES)):
+        if name not in page_symbols + (MVP_IDENTITY_SYMBOL,):
+            continue
         require(inside_section(elf, ".mvp.rodata", symbols[name],
                                wanted_size) and
                 symbol_size(elf, name) == wanted_size,
@@ -4244,8 +4296,8 @@ def check_log_record(elf, flat, base, probe, scenario, pages):
                  raw[32:64].hex(), "policy": raw[64:96].hex(),
                  "launch": [raw[96:128].hex(), raw[128:160].hex()],
                  "count": count, "sequence": sequence, "r2": r2}
-    wanted = 4 if probe else 3 if scenario.pages else \
-        2 if scenario.report is not None else 1
+    wanted = 4 if probe else 2 if scenario.unit else \
+        3 if scenario.pages else 2 if scenario.report is not None else 1
     require(sequence == wanted,
             f"the linked log sequence {sequence} is not the image's {wanted}")
     require(r2 in (0, 1) and count == LOG_COUNTS[sequence] +
@@ -4266,7 +4318,7 @@ def check_log_record(elf, flat, base, probe, scenario, pages):
     require(not probe or constants["launch"] == [zero, zero],
             "a probe image's linked launch registers are not zero")
     constants["secret"] = None
-    if pages:
+    if pages and not scenario.unit:
         page = [page for page in pages if page["kind"] == PAGE_SECRET][0]
         secret = symbols[MVP_SECRET_SYMBOL] - base
         constants["secret"] = (page["reader"], bytes(
@@ -4499,10 +4551,22 @@ def check_profiles(constants, scenario):
             page_rights[channel["reader_domain"]].append(
                 ("declared channel", channel["hpa"], channel["bytes"],
                  f"page-{channel['reader_rights']}"))
+    # M15: a unit's registers, read and write, in its owner's profile.
+    if scenario.unit:
+        for unit in scenario.report["units"]:
+            for register in unit["registers"]:
+                require(register["rights"] == ["read", "write"],
+                        f"{unit['name']}'s registers are not read and "
+                        f"write: {register['rights']}")
+                page_rights[unit["owner_index"]].append(
+                    ("unit registers", int(register["base"], 16),
+                     int(register["size"], 16), "rw"))
 
     expected = {"two-guests": (6, 6), "te-poc": (7, 7),
-                "anchor": (8, 9)}[scenario.name]
-    domains = (1, 0) if scenario.name == "anchor" else (0, 1)
+                "anchor": (8, 9), "io-service": (8, 9)}[scenario.name]
+    # The nine-entry profile first: anchor's protected VS domain's, and
+    # io-service's owner's (M15).
+    domains = (1, 0) if scenario.name in ("anchor", "io-service") else (0, 1)
     for domain in domains:
         root = constants[f"G{domain}_ROOT_HPA"]
         entries = [
@@ -4638,7 +4702,7 @@ def check_monitor(toolchain, elf_data, flat, base, layout, map_text=None,
         require(pages or name not in symbols,
                 f"{name} is linked in an image without pages")
     check_placement(symbols, map_text, profile if probe else None,
-                    hgatp_extra)
+                    hgatp_extra, scenario.unit)
     code_start = symbols["__be_monitor_code_start"]
     code_end = symbols["__be_monitor_code_end"]
     require(code_end <= MONITOR_TEXT_LIMIT, "monitor text overflow")
@@ -4670,6 +4734,15 @@ def check_monitor(toolchain, elf_data, flat, base, layout, map_text=None,
         BREACH[image][1] if breach else None)
     if boundary:
         check_partition_identity(elf, flat, base, symbols, image)
+    # M15: io-service's own rules, after the code's (U2, U6).
+    require(scenario.unit == (UNIT_UNWIND in symbols),
+            f"{UNIT_UNWIND} is "
+            f"{'missing from' if scenario.unit else 'linked in'} the image "
+            f"of scenario {scenario.name}")
+    if scenario.unit:
+        require(boundary, f"io-service's image {image} is not boundary-on")
+        check_unit_poll(elf, flat, base, symbols)
+        check_unit_unwind(elf, flat, base, symbols)
     check_guests(elf, flat, base, variant, expect)
     if pages:
         channel, pages = check_page_record(elf, flat, base, scenario)
@@ -4808,16 +4881,82 @@ def parse_fdt(blob):
     return reserved, nodes
 
 
-def check_dt_pair(first, second):
-    """The two guests' DTBs: equal but for /chosen/bootargs."""
+def check_dt_pair(first, second, unit=False):
+    """The two guests' DTBs: equal but for /chosen/bootargs, the unit's
+    owner's (UNIT) without its additions (unit_dt())."""
     _, nodes = parse_fdt(first)
     _, other = parse_fdt(second)
+    if unit:
+        trees = [nodes, other]
+        owner = UNIT_LAYOUT["UNIT_OWNER_DOMAIN"]
+        trees[owner] = unit_dt(trees[owner])
+        nodes, other = trees
     require(nodes["/chosen"]["bootargs"] != other["/chosen"]["bootargs"],
             "the guests' DTBs have equal bootargs")
     for tree in (nodes, other):
         del tree["/chosen"]["bootargs"]
     require(nodes == other,
             "the guests' DTBs differ in more than /chosen/bootargs")
+
+
+def unit_dt(nodes):
+    """The I/O service VS domain's tree (planning/mvp-m15-design.md, 4.3;
+    tools/gen-dts.py's io rule, over the blob): NODES, parse_fdt()'s,
+    without its additions, each judged: an riscv,imsics node for its
+    interrupt file's page, an MSI controller, its parent the hart's
+    external interrupt, with UNIT_DT_IDS identities; a
+    pci-host-ecam-generic node over the configuration window (bus 0),
+    BAR0's range, its MSIs the file's, kept to BAR0 as placed
+    (linux,pci-probe-only), with no iommu-map or interrupt-map; the hart
+    controller's phandle, which the file's parent names; and ssaia after
+    svade. Their other properties are the template's, which the pins
+    bind. The base contract then judges what is left."""
+    nodes = {path: dict(properties) for path, properties in nodes.items()}
+
+    def pair(value):
+        return value >> 32, value & 0xFFFFFFFF
+    file_gpa, file_bytes = UNIT_LAYOUT["UNIT_FILE_GPA"], \
+        UNIT_LAYOUT["UNIT_FILE_BYTES"]
+    window, bar = UNIT_LAYOUT["UNIT_CONFIG_GPA"], UNIT_LAYOUT["UNIT_BAR_GPA"]
+    paths = (f"/interrupt-controller@{file_gpa:x}", f"/pci@{window:x}")
+    require(all(path in nodes for path in paths),
+            f"the I/O service tree lacks {paths[0]} or {paths[1]}")
+    imsic, pci = (nodes.pop(path) for path in paths)
+    hart = nodes.get(UNIT_DT_HART, {}).pop("phandle", None)
+    phandle = imsic.get("phandle")
+    require(hart is not None and phandle is not None and
+            len(hart) == len(phandle) == 4 and hart != phandle,
+            "the I/O service tree's hart controller and interrupt file have "
+            "no phandles of their own")
+    for what, good in (
+            ("interrupt file",
+             imsic.get("compatible") == strings("riscv,imsics") and
+             imsic.get("msi-controller") == b"" and
+             imsic.get("reg") == cells(*pair(file_gpa), *pair(file_bytes))
+             and imsic.get("interrupts-extended") ==
+             hart + cells(UNIT_DT_EXTERNAL) and
+             imsic.get("riscv,num-ids") == cells(UNIT_DT_IDS)),
+            ("PCI host",
+             pci.get("compatible") == strings("pci-host-ecam-generic") and
+             pci.get("device_type") == strings("pci") and
+             pci.get("reg") == cells(*pair(window), *pair(
+                 UNIT_LAYOUT["UNIT_CONFIG_BYTES"])) and
+             pci.get("ranges") == cells(UNIT_DT_MEMORY, *pair(bar),
+                                        *pair(bar), *pair(
+                                            UNIT_LAYOUT["UNIT_BAR_BYTES"]))
+             and pci.get("msi-parent") == phandle and
+             pci.get("linux,pci-probe-only") == cells(1) and
+             not {"iommu-map", "interrupt-map"} & set(pci))):
+        require(good, f"the I/O service tree's {what} node is not design "
+                f"4.3's")
+    cpu = nodes.get("/cpus/cpu@0", {})
+    isa = list(ISA_EXTENSIONS)
+    isa.insert(isa.index("svade") + 1, UNIT_DT_ISA)
+    require(cpu.get("riscv,isa-extensions") == strings(*isa),
+            f"the I/O service tree's ISA list is not the guest's with "
+            f"{UNIT_DT_ISA} after svade")
+    cpu["riscv,isa-extensions"] = strings(*ISA_EXTENSIONS)
+    return nodes
 
 
 def strings(*values):
@@ -4889,10 +5028,15 @@ def dt_contract(guest, variant=None, scenario_bootargs=None):
     }
 
 
-def check_dt(blob, guest, variant=None, scenario_bootargs=None):
-    """The DT contract: these nodes and properties exactly, no reserve."""
+def check_dt(blob, guest, variant=None, scenario_bootargs=None,
+             unit=False):
+    """The DT contract: these nodes and properties exactly, no reserve; in
+    a scenario with a unit (UNIT), its owner's tree without its additions,
+    which unit_dt() judges."""
     reserved, nodes = parse_fdt(blob)
     require(not reserved, f"DTB reserves memory: {reserved}")
+    if unit and guest == UNIT_LAYOUT["UNIT_OWNER_DOMAIN"]:
+        nodes = unit_dt(nodes)
     wanted = dt_contract(guest, variant, scenario_bootargs)
     require(set(nodes) == set(wanted),
             f"DTB nodes {sorted(nodes)} != {sorted(wanted)}")
@@ -5149,10 +5293,10 @@ def check_boot(data, text_offset, flat, pins, kernel_expect, variant=None,
     require(not any(gap), "bytes between the kernel and the DTBs")
     for guest, dtb in enumerate(dtbs):
         dt_variant, bootargs, name = dtb_plan(guest, variant, scenario)
-        check_dt(dtb, guest, dt_variant, bootargs)
+        check_dt(dtb, guest, dt_variant, bootargs, scenario.unit)
         require(name in files, f"no pin for {name}")
         require(sha256(dtb) == files[name][0], f"DTB differs from {name}")
-    check_dt_pair(*dtbs)
+    check_dt_pair(*dtbs, scenario.unit)
     if variant == "payload":
         require(kernel[KERNEL_MAGIC2_AT] == 0 and
                 kernel[:KERNEL_MAGIC2_AT] ==
@@ -6591,8 +6735,9 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
          struct.pack("<Q", WINDOWS[0] - STAGING + PAGE),
          "overlaps the staged image"),
         ("equal bootargs", guest_id_at, b"0", "bootargs"),
+        # M15: the unit's owner's tree holds nodes that G0's has not.
         ("G1's DTB in G0's slot", dtb0_offset, dtb1[:DTB_BYTES],
-         "bootargs"),
+         "DTB nodes" if scenario.unit else "bootargs"),
         ("text_offset", 8, struct.pack("<Q", 0x200000), "text_offset"),
         ("descriptor destination", 0x48, struct.pack("<Q", WINDOWS[1]),
          "descriptor destination"),
@@ -6616,6 +6761,8 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
         ("the shim-rule variant's FAIL line in another image", spare,
          SHIM_FAIL_TEMPLATE, "outside that variant"),
     ]
+    if scenario.unit:
+        boot += unit_dt_mutations(boot_img, dtb0_offset)
     layouts = [
         ("a block offset moved in the layout",
          {"BLOCK_INBOUND_OFFSET": LAYOUT["BLOCK_INBOUND_OFFSET"] + 0x1000},
@@ -6638,12 +6785,14 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
         ("the staged image on the MVP region",
          {"STAGING_HPA": REGION + 0x8000}, "overlaps the MVP region"),
     ]
-    if scenario.name == "anchor":
+    # M15: io-service's owner's profile holds nine entries, as anchor's
+    # protected VS domain's does.
+    if scenario.name in ("anchor", "io-service"):
         layouts.append(
             ("a tenth protected VS-domain-hart profile entry",
              {"MONITOR_DOMAIN_TEXT_HPA":
               LAYOUT["MONITOR_DOMAIN_TEXT_HPA"] + 0x2000},
-             "anchor G1 profile uses 10 entries, more than 9"))
+             f"{scenario.name} G1 profile uses 10 entries, more than 9"))
     # The denial path (planning/mvp-m1-plan.md, "Tests and evidence"): the
     # injection helper's writers, call sites, and readback, the vector's
     # vsstatus, and the channel page among the extents; then, in an image
@@ -6699,20 +6848,30 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
             f"<{len(PAGE_WORDS)}Q", flat,
             pages - BASE + 8 * index * len(PAGE_WORDS))))
             for index in range(count)]
-        secret_page = [index for index, page in enumerate(linked)
-                       if page["kind"] == PAGE_SECRET][0]
-        other = 1 - linked[secret_page]["reader"]
-        monitor.append(
-            ("the secret page readable by its other domain",
-             pages + 8 * (secret_page * len(PAGE_WORDS) +
-                          PAGE_WORDS.index(f"rights{other}")),
-             quad(RIGHTS["read"]), f"the linked page {secret_page}"))
-        elfs += [
-            ("the secret in the MVP region's data",
-             *symbol_value(elf, MVP_SECRET_SYMBOL,
-                           elf.sections[".mvp.data"][3]),
-             f"{MVP_SECRET_SYMBOL} at"),
-        ]
+        if not scenario.unit:
+            secret_page = [index for index, page in enumerate(linked)
+                           if page["kind"] == PAGE_SECRET][0]
+            other = 1 - linked[secret_page]["reader"]
+            monitor.append(
+                ("the secret page readable by its other domain",
+                 pages + 8 * (secret_page * len(PAGE_WORDS) +
+                              PAGE_WORDS.index(f"rights{other}")),
+                 quad(RIGHTS["read"]), f"the linked page {secret_page}"))
+            elfs += [
+                ("the secret in the MVP region's data",
+                 *symbol_value(elf, MVP_SECRET_SYMBOL,
+                               elf.sections[".mvp.data"][3]),
+                 f"{MVP_SECRET_SYMBOL} at"),
+            ]
+        else:
+            # M15: a v4 scenario's pages are channel pages alone: the
+            # first writable by its reader.
+            reader = linked[0]["reader"]
+            monitor.append(
+                ("a channel page writable by its reader",
+                 pages + 8 * PAGE_WORDS.index(f"rights{reader}"),
+                 quad(RIGHTS["read"] | RIGHTS["write"]),
+                 "the linked page 0"))
         layouts.append(("the channel page not the shared pages' first",
                         {"CHANNEL_HPA": SHARED_PAGES + PAGE},
                         "is not the shared pages' first page"))
@@ -6860,6 +7019,8 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
          {"INPUT_RING_BYTES": 0x1800},
          "INPUT_RING_BYTES 0x1800 is not a power of two"),
     ]
+    if scenario.unit:
+        monitor += unit_mutations(elf, flat, symbols)
     if on:
         monitor += boundary_mutations(elf, flat, symbols, dispatch_slot,
                                       boot_slot)
@@ -7409,6 +7570,526 @@ def check_start_tail(nodes, symbols):
                 f"call or a ring (C7)")
 
 
+# ------------------------------------------------- io-service's rules
+def compressed_kind(word):
+    """A compressed instruction's quadrant and funct3, as decode() keys
+    them."""
+    return (word & 3) << 3 | (word >> 13) & 7
+
+
+def tracked_step(state, pc, size, word):
+    """One instruction's effect on the tracker's registers (STATE, register
+    number to ("const", n), ("stack", n), or ("loaded", address, bytes)):
+    (access, register), the access, if it loads or stores, as (kind, base
+    register, offset, bytes), and the register that a load or an atomic
+    writes, which the caller sets once it has the access's address; else
+    (None, None). Every other write that it does not model leaves its
+    register unknown."""
+    def value(register):
+        if register == 0:
+            return ("const", 0)
+        if register == 2:
+            return ("stack", 0)
+        return state.get(register)
+
+    def plus(item, number):
+        if item and item[0] in ("const", "stack"):
+            return (item[0], (item[1] + number) & MASK64)
+        return None
+
+    def put(register, item):
+        if register in (0, 2):
+            return
+        if item is None:
+            state.pop(register, None)
+        else:
+            state[register] = item
+
+    def field(high, low):
+        return (word >> low) & ((1 << (high - low + 1)) - 1)
+
+    widths = {0: 1, 1: 2, 2: 4, 3: 8, 4: 1, 5: 2, 6: 4}
+    if size == 4:
+        opcode, rd = word & 0x7F, field(11, 7)
+        funct3, rs1, rs2 = field(14, 12), field(19, 15), field(24, 20)
+        imm = signed(word >> 20, 12)
+        if opcode == 0x37:
+            put(rd, ("const", signed(word & 0xFFFFF000, 32) & MASK64))
+        elif opcode == 0x17:
+            put(rd, ("const", (pc + signed(word & 0xFFFFF000, 32)) &
+                     MASK64))
+        elif opcode == 0x13 and funct3 == 0:
+            put(rd, plus(value(rs1), imm))
+        elif opcode == 0x13 and funct3 == 1 and word >> 26 == 0:
+            item = value(rs1)
+            put(rd, ("const", (item[1] << field(25, 20)) & MASK64)
+                if item and item[0] == "const" else None)
+        elif opcode == 0x1B and funct3 == 0:
+            item = value(rs1)
+            put(rd, ("const", signed((item[1] + imm) & 0xFFFFFFFF, 32) &
+                     MASK64) if item and item[0] == "const" else None)
+        elif opcode == 0x33 and funct3 == 0 and word >> 25 == 0:
+            left, right = value(rs1), value(rs2)
+            put(rd, plus(left, right[1]) if right and right[0] == "const"
+                else plus(right, left[1]) if left and left[0] == "const"
+                else None)
+        elif opcode == 0x03:
+            return ("load", rs1, imm, widths.get(funct3, 0)), rd
+        elif opcode == 0x23:
+            return ("store", rs1, signed(field(31, 25) << 5 |
+                                         field(11, 7), 12),
+                    widths.get(funct3, 0)), None
+        elif opcode == 0x2F:
+            return ("atomic", rs1, 0, 8 if funct3 == 3 else 4), rd
+        elif opcode in (0x63, 0x0F) or (opcode == 0x73 and funct3 == 0):
+            pass
+        else:
+            put(rd, None)
+        return None, None
+    kind = compressed_kind(word)
+    rd, rs2 = field(11, 7), field(6, 2)
+    rdc, rs1c = 8 + field(4, 2), 8 + field(9, 7)
+    scaled4 = field(12, 10) << 3 | field(6, 6) << 2 | field(5, 5) << 6
+    scaled8 = field(12, 10) << 3 | field(6, 5) << 6
+    imm6 = signed(field(12, 12) << 5 | rs2, 6)
+    if kind == 0:
+        put(rdc, ("stack", field(10, 7) << 6 | field(12, 11) << 4 |
+                  field(5, 5) << 3 | field(6, 6) << 2))
+    elif kind in (2, 3):
+        return ("load", rs1c, scaled4 if kind == 2 else scaled8,
+                4 if kind == 2 else 8), rdc
+    elif kind in (6, 7):
+        return ("store", rs1c, scaled4 if kind == 6 else scaled8,
+                4 if kind == 6 else 8), None
+    elif kind == 8:
+        put(rd, plus(value(rd), imm6))
+    elif kind == 9:
+        item = value(rd)
+        put(rd, ("const", signed((item[1] + imm6) & 0xFFFFFFFF, 32) &
+                 MASK64) if item and item[0] == "const" else None)
+    elif kind == 10:
+        put(rd, ("const", imm6 & MASK64))
+    elif kind == 11 and rd != 2:
+        put(rd, ("const", (imm6 << 12) & MASK64))
+    elif kind == 16:
+        item = value(rd)
+        put(rd, ("const", (item[1] << (field(12, 12) << 5 | rs2)) & MASK64)
+            if item and item[0] == "const" else None)
+    elif kind in (18, 19):
+        return ("load", 2, field(12, 12) << 5 | field(6, 4) << 2 |
+                field(3, 2) << 6 if kind == 18 else
+                field(12, 12) << 5 | field(6, 5) << 3 | field(4, 2) << 6,
+                4 if kind == 18 else 8), rd
+    elif kind in (22, 23):
+        return ("store", 2, field(12, 9) << 2 | field(8, 7) << 6
+                if kind == 22 else field(12, 10) << 3 | field(9, 7) << 6,
+                4 if kind == 22 else 8), None
+    elif kind == 20 and rs2 and not field(12, 12):
+        put(rd, value(rs2))
+    elif kind == 20 and rs2:
+        left, right = value(rd), value(rs2)
+        put(rd, plus(left, right[1]) if right and right[0] == "const"
+            else plus(right, left[1]) if left and left[0] == "const"
+            else None)
+    elif kind == 12:
+        put(rs1c, None)
+    elif kind not in (13, 14, 15, 20):
+        put(rd, None)
+    return None, None
+
+
+def tracked_accesses(decoded, owner, ends=frozenset()):
+    """Each load and store of a function with its address, by the value
+    that its base register holds along every path to a fixed point (a call
+    of one of ENDS, functions that do not return, ending its path):
+    [(pc, "load" or "store", address, bytes)], the address ("stack", n)
+    for n bytes from hart 0's stack pointer (sp, and sp plus a constant;
+    sp's own adjustments are not followed) and None where nothing is
+    known; and for each conditional branch, the values of the registers it
+    compares: {pc: (left, right)}. A register holds a constant made by lui,
+    auipc, li, addi, addiw, slli, add, their compressed forms, and moves, an
+    address on the stack, or ("loaded", address, bytes) after a load whose
+    address is known; where paths join a register keeps a value only if
+    every path brings the same one; a call clobbers the caller-saved
+    registers; any other write leaves its register unknown."""
+    insns = [(pc, size, word, decode(word, size, pc))
+             for pc, size, word in decoded]
+    at = {pc: index for index, (pc, _, _, _) in enumerate(insns)}
+    calls = {pc: target for pc, target, link in references(decoded, owner)
+             if link == 1}
+
+    def successors(index):
+        insn = insns[index][3]
+        target = insn.get("branch", insn.get("jump"))
+        following = [index + 1] if index + 1 < len(insns) else []
+        if insn.get("branch") is not None:
+            return following + ([at[target]] if target in at else [])
+        if insn.get("call"):
+            return [] if calls.get(insns[index][0]) in ends else following
+        if insn.get("stop"):
+            return [at[target]] if target in at else []
+        return following
+
+    def run(state, index):
+        pc, size, word, insn = insns[index]
+        require(not insn.get("unknown"),
+                f"{owner} has an instruction at 0x{pc:x} that the tracker "
+                f"cannot decode")
+        access, written = tracked_step(state, pc, size, word)
+        address = None
+        if access is not None:
+            kind, base, offset, width = access
+            item = ("stack", 0) if base == 2 else \
+                ("const", 0) if base == 0 else state.get(base)
+            if item and item[0] == "stack":
+                address = ("stack", signed((item[1] + offset) & MASK64, 64))
+            elif item and item[0] == "const":
+                address = (item[1] + offset) & MASK64
+            if written not in (None, 0, 2):
+                if kind == "load" and isinstance(address, int):
+                    state[written] = ("loaded", address, width)
+                else:
+                    state.pop(written, None)
+        if insn.get("call"):
+            for register in CALLER_SAVED:
+                state.pop(register, None)
+        if insn.get("unknown"):
+            state.clear()
+        return access, address
+
+    entry = [None] * len(insns)
+    for root in range(len(insns)):
+        if entry[root] is not None:
+            continue
+        entry[root] = {}
+        work = [root]
+        while work:
+            index = work.pop()
+            state = dict(entry[index])
+            run(state, index)
+            for following in successors(index):
+                if entry[following] is None:
+                    merged = dict(state)
+                else:
+                    merged = {register: item for register, item in
+                              entry[following].items()
+                              if state.get(register) == item}
+                if merged != entry[following]:
+                    entry[following] = merged
+                    work.append(following)
+    found, branches = [], {}
+    for index, (pc, size, word, insn) in enumerate(insns):
+        state = dict(entry[index])
+        if insn.get("branch") is not None:
+            if size == 4:
+                left, right = (word >> 15) & 0x1F, (word >> 20) & 0x1F
+            else:
+                left, right = 8 + ((word >> 7) & 7), 0
+            branches[pc] = tuple(("const", 0) if register == 0 else
+                                 state.get(register)
+                                 for register in (left, right))
+        access, address = run(state, index)
+        if access is not None:
+            found.append((pc, access[0], address, access[3]))
+    require(all(width for _, _, _, width in found),
+            f"{owner} has an access whose width the tracker cannot read")
+    return found, branches
+
+
+def unit_poll_ends(symbols):
+    """The addresses of UNIT_POLL_ENDS that the image links."""
+    return frozenset(symbols[name] for name in UNIT_POLL_ENDS
+                     if name in symbols)
+
+
+def check_unit_poll(elf, flat, base, symbols):
+    """Rule U2 (M15; planning/mvp-m15-design.md, 4.4 and 4.8): in an
+    io-service image, every load and store of start_harts, by the address
+    that the tracker gives (tracked_accesses()): hart 0's stack, within
+    UNIT_STACK_REACH above its stack pointer; its control data; for a
+    load, a constant of the image (the shared and the control constants,
+    and the MVP region's read-only data); or, in the tables' extent, a
+    load of the owner's arming word or a store of hart
+    0's decision word, each a doubleword, and at least one of each. So
+    between its starts and its own confine hart 0 reads one word that a
+    VS-domain hart writes and writes one that such a hart reads, and no
+    other; an access whose address the tracker does not know is refused,
+    and C7 judges the calls on those paths. A call of UNIT_POLL_ENDS ends a
+    path, as START_TAIL_ENDS end C7's: those functions do not return."""
+    value, size = function_start(elf, START_HARTS)
+    decoded = instructions(flat, value, value + size, base)
+    tables = UNIT_LAYOUT["UNIT_TABLES_HPA"]
+    extent = (tables, tables + UNIT_LAYOUT["UNIT_TABLES_BYTES"])
+    arming = tables + UNIT_LAYOUT["UNIT_RECORD_OFFSET"] + \
+        UNIT_LAYOUT["UNIT_ARMING_WORD"]
+    decision = tables + UNIT_LAYOUT["UNIT_RECORD_OFFSET"] + \
+        UNIT_LAYOUT["UNIT_DECISION_WORD"]
+    data = (symbols["__be_control_data_start"],
+            symbols["__be_control_data_end"])
+    constants = [(symbols[low], symbols[high]) for low, high in (
+        ("__be_monitor_shared_constants_start",
+         "__be_monitor_shared_constants_end"),
+        ("__be_mvp_control_constants_start",
+         "__be_mvp_control_constants_end"),
+        ("__be_mvp_rodata_start", "__be_mvp_rodata_end"))]
+    loads = stores = 0
+    found, _ = tracked_accesses(decoded, START_HARTS, unit_poll_ends(symbols))
+    for pc, kind, address, width in found:
+        require(address is not None,
+                f"{START_HARTS} {kind}s at 0x{pc:x} through a base that "
+                f"the tracker does not know (U2)")
+        if isinstance(address, tuple):
+            require(0 <= address[1] and address[1] + width <=
+                    UNIT_STACK_REACH,
+                    f"{START_HARTS} {kind}s {address[1]} bytes from hart "
+                    f"0's stack pointer at 0x{pc:x}, not within "
+                    f"0x{UNIT_STACK_REACH:x} above it (U2)")
+            continue
+        end = address + width
+        if address < extent[1] and extent[0] < end:
+            if kind == "load" and address == arming and width == 8:
+                loads += 1
+                continue
+            if kind == "store" and address == decision and width == 8:
+                stores += 1
+                continue
+            raise ImageError(
+                f"{START_HARTS} {kind}s 0x{address:x}+{width} at 0x{pc:x} "
+                f"in the tables' extent, which is not a load of the "
+                f"owner's arming word or a store of hart 0's decision "
+                f"word (U2)")
+        if data[0] <= address and end <= data[1]:
+            continue
+        require(kind == "load" and any(low <= address and end <= high
+                                       for low, high in constants),
+                f"{START_HARTS} {kind}s 0x{address:x}+{width} at 0x{pc:x}, "
+                f"outside hart 0's stack and control data"
+                f"{' and the image constants' if kind == 'load' else ''} "
+                f"(U2)")
+    require(loads >= 1 and stores >= 1,
+            f"{START_HARTS} loads the owner's arming word at {loads} sites "
+            f"and stores hart 0's decision word at {stores}, not at least "
+            f"one each (U2)")
+
+
+def check_unit_unwind(elf, flat, base, symbols):
+    """Rule U6 (M15; planning/mvp-m15-design.md, 4.3.1 and 4.11): in an
+    io-service image, unit_unwind, hart 0's undoing of the unit's state,
+    lies in the MVP control text, and every call out of it is to the
+    shared executor's time read or device fence (UNIT_UNWIND_CALLS): the
+    one control-text function that the unit adds, which reaches no other;
+    and it is called at one site, in terminal(), the call pair preceded by
+    a branch on zero around it, whose register holds the word loaded from
+    hart 0's unit flag, be_mvp_unit's first doubleword, and entered by no
+    other jump or branch. Its addresses, the model's page and the tables'
+    extent, are constants that lui forms, which the reach rules do not
+    see: after hart 0's confinement its containment rests on hart 0's
+    profile, which holds neither."""
+    control = (symbols["__be_mvp_control_text_start"],
+               symbols["__be_mvp_control_text_end"])
+    shared = (LAYOUT["MONITOR_SHARED_TEXT_HPA"],
+              LAYOUT["MONITOR_SHARED_TEXT_HPA"] +
+              LAYOUT["MONITOR_SHARED_TEXT_BYTES"])
+    start, size = function_start(elf, UNIT_UNWIND)
+    require(control[0] <= start and start + size <= control[1],
+            f"{UNIT_UNWIND} at 0x{start:x} is not in the MVP control text "
+            f"(U6)")
+    allowed = {symbols[name] for name in UNIT_UNWIND_CALLS}
+    for name in UNIT_UNWIND_CALLS:
+        require(shared[0] <= symbols[name] < shared[1],
+                f"{name} at 0x{symbols[name]:x} is not in the monitor "
+                f"shared text (U6)")
+    decoded = instructions(flat, start, start + size, base)
+    for pc, target, link in references(decoded, UNIT_UNWIND):
+        if link is None or start <= target < start + size:
+            continue
+        require(target in allowed,
+                f"{UNIT_UNWIND} calls 0x{target:x} at 0x{pc:x}, not "
+                f"{' or '.join(UNIT_UNWIND_CALLS)} (U6)")
+    sites = []
+    code = ((symbols["__be_monitor_code_start"],
+             symbols["__be_monitor_code_end"]),
+            (symbols["__be_mvp_text_start"], symbols["__be_mvp_text_end"]))
+    for low, high in code:
+        for value, length, names in function_map(elf, low, high):
+            owner = names[0] if len(names) == 1 else "/".join(names)
+            for pc, target, link in references(
+                    instructions(flat, value, value + length, base), owner):
+                if target == symbols[UNIT_UNWIND]:
+                    sites.append((owner, pc, link))
+    require(len(sites) == 1 and sites[0][0] == UNIT_TERMINAL and
+            sites[0][2] == 1,
+            f"{UNIT_UNWIND} is called at {[(o, hex(pc)) for o, pc, _ in sites]}"
+            f", not at one call in {UNIT_TERMINAL} (U6)")
+    call = sites[0][1]
+    value, length = function_start(elf, UNIT_TERMINAL)
+    decoded = instructions(flat, value, value + length, base)
+    pcs = [pc for pc, _, _ in decoded]
+    index = pcs.index(call)
+    require(index >= 2 and decoded[index - 1][1] == 4 and
+            decoded[index - 1][2] & 0x7F == 0x17,
+            f"{UNIT_TERMINAL}'s call of {UNIT_UNWIND} at 0x{call:x} is not "
+            f"an auipc and jalr pair (U6)")
+    pair, after = decoded[index - 1][0], call + decoded[index][1]
+    branch_pc, branch_size, branch_word = decoded[index - 2]
+    insn = decode(branch_word, branch_size, branch_pc)
+    zero = (branch_size == 4 and branch_word & 0x707F == 0x63 and
+            ((branch_word >> 15) & 0x1F == 0 or
+             (branch_word >> 20) & 0x1F == 0)) or \
+        (branch_size == 2 and compressed_kind(branch_word) == 14)
+    require(zero and insn.get("branch") == after,
+            f"{UNIT_TERMINAL}'s call of {UNIT_UNWIND} at 0x{call:x} is not "
+            f"behind a branch on zero to 0x{after:x} (U6)")
+    _, branches = tracked_accesses(decoded, UNIT_TERMINAL)
+    flag = ("loaded", symbols[UNIT_STATE_SYMBOL], 8)
+    require(flag in branches[branch_pc],
+            f"{UNIT_TERMINAL}'s branch at 0x{branch_pc:x} around the call "
+            f"of {UNIT_UNWIND} does not test the doubleword loaded from "
+            f"{UNIT_STATE_SYMBOL} (U6)")
+    for pc, size, word in decoded:
+        target = decode(word, size, pc)
+        target = target.get("branch", target.get("jump"))
+        require(target not in (pair, call),
+                f"{UNIT_TERMINAL}'s jump or branch at 0x{pc:x} enters the "
+                f"call of {UNIT_UNWIND} past its flag's test (U6)")
+
+
+def moved_access(word, size, delta):
+    """A load's or a store's encoding with its offset moved by DELTA: a
+    32-bit one, or c.lw, c.ld, c.sw, or c.sd."""
+    if size == 4 and word & 0x7F == 0x03:
+        offset = signed(word >> 20, 12) + delta
+        require(-2048 <= offset < 2048, f"offset {offset} out of range")
+        return word & 0xFFFFF | (offset & 0xFFF) << 20
+    if size == 4 and word & 0x7F == 0x23:
+        offset = signed((word >> 25) << 5 | (word >> 7) & 0x1F, 12) + delta
+        require(-2048 <= offset < 2048, f"offset {offset} out of range")
+        offset &= 0xFFF
+        return word & 0x01FFF07F | (offset >> 5) << 25 | (offset & 0x1F) << 7
+    kind = compressed_kind(word) if size == 2 else None
+    if kind in (3, 7):
+        offset = ((word >> 10) & 7) << 3 | ((word >> 5) & 3) << 6
+        offset += delta
+        require(0 <= offset < 256 and offset % 8 == 0,
+                f"offset {offset} out of range")
+        return word & ~(7 << 10 | 3 << 5) & 0xFFFF | \
+            ((offset >> 3) & 7) << 10 | ((offset >> 6) & 3) << 5
+    if kind in (2, 6):
+        offset = ((word >> 10) & 7) << 3 | ((word >> 6) & 1) << 2 | \
+            ((word >> 5) & 1) << 6
+        offset += delta
+        require(0 <= offset < 128 and offset % 4 == 0,
+                f"offset {offset} out of range")
+        return word & ~(7 << 10 | 3 << 5) & 0xFFFF | \
+            ((offset >> 3) & 7) << 10 | ((offset >> 2) & 1) << 6 | \
+            ((offset >> 6) & 1) << 5
+    raise ImageError(f"0x{word:x} is not a load or store that a mutation "
+                     f"can move")
+
+
+def unit_dt_mutations(boot_img, dtb0_offset):
+    """unit_dt()'s defects in the unit's owner's tree in an io-service boot
+    image, each a boot mutation (name, offset, bytes, the rule's message):
+    the interrupt file's page a page higher; BAR0's range twice its size;
+    and smaia in ssaia's place."""
+    at = dtb0_offset + DTB_BYTES * UNIT_LAYOUT["UNIT_OWNER_DOMAIN"]
+    tree = boot_img[at:at + DTB_BYTES]
+    file_gpa, bar = UNIT_LAYOUT["UNIT_FILE_GPA"], UNIT_LAYOUT["UNIT_BAR_GPA"]
+    size = UNIT_LAYOUT["UNIT_BAR_BYTES"]
+    found = {}
+    for key, value in (
+            ("file", cells(0, file_gpa, 0, UNIT_LAYOUT["UNIT_FILE_BYTES"])),
+            ("ranges", cells(UNIT_DT_MEMORY, 0, bar, 0, bar, 0, size)),
+            ("isa", strings(UNIT_DT_ISA))):
+        require(tree.count(value) == 1,
+                f"the I/O service tree holds its {key} value "
+                f"{tree.count(value)} times, not once")
+        found[key] = at + tree.index(value)
+    return [
+        ("the interrupt file's page a page higher", found["file"] + 4,
+         cells(file_gpa + PAGE), "interrupt file node is not design 4.3's"),
+        ("BAR0's range twice its size", found["ranges"] + 24,
+         cells(2 * size), "PCI host node is not design 4.3's"),
+        ("smaia in ssaia's place", found["isa"], b"smaia",
+         "ISA list is not the guest's"),
+    ]
+
+
+def unit_mutations(elf, flat, symbols):
+    """Rules U2's and U6's defects in an io-service monitor, each a
+    monitor mutation (name, address, bytes, the rule's message): the
+    poll's load of the arming word moved to the next word of the record;
+    hart 0's first store of its decision word moved onto the arming word;
+    a store below hart 0's stack pointer (the first two compressed
+    instructions from its first stack access made one store of ra at
+    -8(sp)); a second call of the undoing (terminal()'s call of the line reset
+    retargeted to it); its call without the flag's test (the branch around
+    it a no-op); and a second control-text function in the undoing (its
+    first call of the time read retargeted to the terminal registers'
+    line, a control-text function; not its call of the device fence, which
+    only boot code would then reach, C10's refusal)."""
+    def encoded(size, word):
+        return struct.pack("<I" if size == 4 else "<H", word)
+
+    value, size = function_start(elf, START_HARTS)
+    decoded = instructions(flat, value, value + size, BASE)
+    at = {pc: (width, word) for pc, width, word in decoded}
+    tables = UNIT_LAYOUT["UNIT_TABLES_HPA"] + \
+        UNIT_LAYOUT["UNIT_RECORD_OFFSET"]
+    arming = tables + UNIT_LAYOUT["UNIT_ARMING_WORD"]
+    decision = tables + UNIT_LAYOUT["UNIT_DECISION_WORD"]
+    found, _ = tracked_accesses(decoded, START_HARTS, unit_poll_ends(symbols))
+    load = [pc for pc, kind, address, _ in found
+            if kind == "load" and address == arming][0]
+    store = [pc for pc, kind, address, _ in found
+             if kind == "store" and address == decision][0]
+    below = [pc for pc, _, address, _ in found
+             if isinstance(address, tuple) and at[pc][0] == 2 and
+             at.get(pc + 2, (0,))[0] == 2][0]
+    mutations = [
+        ("hart 0 stores below its stack pointer", below,
+         struct.pack("<I", SD_RA_BELOW_SP),
+         "-8 bytes from hart 0's stack pointer"),
+        ("the poll loads the record's next word", load,
+         encoded(at[load][0], moved_access(at[load][1], at[load][0], 8)),
+         "in the tables' extent, which is not a load of the owner's "
+         "arming word"),
+        ("hart 0 stores its decision on the arming word", store,
+         encoded(at[store][0],
+                 moved_access(at[store][1], at[store][0],
+                              arming - decision)),
+         "in the tables' extent, which is not a load of the owner's "
+         "arming word"),
+    ]
+    value, size = function_start(elf, UNIT_TERMINAL)
+    decoded = instructions(flat, value, value + size, BASE)
+    calls = [(pc, target) for pc, target, link in
+             references(decoded, UNIT_TERMINAL) if link == 1]
+    unwind = [pc for pc, target in calls
+              if target == symbols[UNIT_UNWIND]][0]
+    reset = [pc for pc, target in calls
+             if target == symbols["be_mvp_line_reset"] and pc > unwind][0]
+    pcs = [pc for pc, _, _ in decoded]
+    branch_pc, branch_size, _ = decoded[pcs.index(unwind) - 2]
+    mutations += [
+        ("a second call of the undoing", reset - 4,
+         call_pair(reset - 4, symbols[UNIT_UNWIND]), "is called at"),
+        ("the undoing called without the flag's test", branch_pc,
+         struct.pack("<I", NOP) if branch_size == 4 else
+         struct.pack("<H", C_NOP),
+         "is not behind a branch on zero"),
+    ]
+    value, size = function_start(elf, UNIT_UNWIND)
+    decoded = instructions(flat, value, value + size, BASE)
+    read = [pc for pc, target, link in references(decoded, UNIT_UNWIND)
+            if link == 1 and target == symbols["be_mvp_exec_read_time"]][0]
+    mutations.append(
+        ("a second control-text function in the undoing", read - 4,
+         call_pair(read - 4, symbols["log_terminal"]),
+         f"not {' or '.join(UNIT_UNWIND_CALLS)} (U6)"))
+    return mutations
+
+
 def check_boundary_code(functions, decoded_all, found, symbols, nodes=None,
                         control=None):
     """Rules 1 to 4 of a boundary-on image (planning/mvp-m11-plan.md, D-6
@@ -7908,12 +8589,12 @@ def main(argv):
         for guest, dtb in enumerate(dtbs):
             check_dt(dtb, guest, scenario.dtb_variant,
                      scenario.bootargs[guest] if scenario.dtb_variant
-                     else None)
+                     else None, scenario.unit)
             pinned = dtb_name(guest, scenario.dtb_variant)
             require(pinned in pins[0], f"no pin for {pinned}")
             require(sha256(dtb) == pins[0][pinned][0],
                     f"the --dtb{guest} file differs from its pin")
-        check_dt_pair(*dtbs)
+        check_dt_pair(*dtbs, scenario.unit)
         if expect is not None:
             for guest, dtb in enumerate(dtbs):
                 require(parse_fdt(dtb)[1]["/chosen"]["bootargs"] ==

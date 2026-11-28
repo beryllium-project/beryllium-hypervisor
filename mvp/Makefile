@@ -620,7 +620,8 @@ boundary_identity = $(if $(filter on,$(MVP_BOUNDARY)),\
 boundary_shim = $(if $(call boundary_identity,$(1),$(2)),-DBE_MVP_BOUNDARY)
 MVP_RUNTIME_HEADERS := $(MVP_HEADERS) $(MVP_DIR)/src/mvp-platform.h \
 	$(MVP_DIR)/src/mvp-probe.h $(MVP_DIR)/src/mvp-executor.h \
-	$(MVP_DIR)/src/mvp-breach.h $(MVP_PAYLOAD_LAYOUT)
+	$(MVP_DIR)/src/mvp-breach.h $(MVP_PAYLOAD_LAYOUT) \
+	$(MVP_DIR)/src/mvp-unit.h $(MVP_DIR)/src/mvp-unit-layout.h
 monitor_objects = $(addprefix $(BUILD)/$(1)/obj/,$(PORT_C:.c=.o) \
 	$(PORT_ASM:.S=.o)) $(addprefix $(BUILD)/$(1)/obj/mvp/,$(MVP_C:.c=.o) \
 	$(MVP_ASM:.S=.o)) $(BUILD)/$(1)/obj/b1/b1-handoff.o
@@ -1097,6 +1098,38 @@ off_spec = --variant $(2):$(call off_dir,$(1),$(2))/be-mvp.elf:$(call \
 	off_dir,$(1),$(2))/be-mvp.bin:$(call off_dir,$(1),$(2))/be-mvp-boot.elf:$(call \
 	off_dir,$(1),$(2))/be-mvp-boot.img
 
+# --- io-service (M15)
+# io-service's monitor (planning/mvp-m15-design.md, 4.2 to 4.10, and
+# section 8, item 3), for each toolchain, once the scenario is built
+# (MVP_SCENARIOS): BE_MVP_IO_SERVICE, its scenario's header and the derived
+# state of I32 beside it (mvp-unit-state.h), hart 0's part of the handoff
+# (mvp-unit.o), and its own root builder (mvp-gstage.c) and trap assembly
+# (mvp-trap.S) rebuilt with the define; and its boot image, with its VS
+# domains' trees (guest.mk). It has no image variant: its seeded defects
+# are its policy's, which the generator refuses before any header
+# (scenarios/io-service/negatives/).
+ifneq ($(filter io-service,$(MVP_SCENARIOS)),)
+IO_SERVICE_GEN := $(MVP_SCENARIO_GEN_io-service)
+IO_SERVICE_SCENARIO_H := $(IO_SERVICE_GEN)/mvp-scenario.h
+IO_SERVICE_EXPECT := $(IO_SERVICE_GEN)/expect/SCENARIO.txt
+IO_SERVICE_EXPECT_DIR := $(IO_SERVICE_GEN)/expect
+IO_SERVICE_REPORT := $(IO_SERVICE_GEN)/authority-report.json
+IO_SERVICE_FLAGS := -iquote $(IO_SERVICE_GEN) -DBE_MVP_IO_SERVICE
+IO_SERVICE_DTB0 := $(MVP_GUEST_DTB_G0_IO_SERVICE)
+IO_SERVICE_DTB1 := $(MVP_GUEST_DTB_G1_IO_SERVICE)
+$(foreach t,$(TOOLCHAINS),$(eval IO_SERVICE_DIR_$(t) := $(BUILD)/$(t)/io-service))
+$(foreach t,$(TOOLCHAINS),$(eval IO_SERVICE_ELF_$(t) := $(IO_SERVICE_DIR_$(t))/be-mvp.elf))
+$(foreach t,$(TOOLCHAINS),$(eval IO_SERVICE_BIN_$(t) := $(IO_SERVICE_DIR_$(t))/be-mvp.bin))
+$(foreach t,$(TOOLCHAINS),$(eval IO_SERVICE_BOOT_ELF_$(t) := $(IO_SERVICE_DIR_$(t))/be-mvp-boot.elf))
+$(foreach t,$(TOOLCHAINS),$(eval IO_SERVICE_BOOT_IMG_$(t) := $(IO_SERVICE_DIR_$(t))/be-mvp-boot.img))
+$(foreach t,$(TOOLCHAINS),$(eval $(call mvp_monitor_object,$(IO_SERVICE_DIR_$(t)),$(t),$(IO_SERVICE_FLAGS),mvp-unit.c,$(IO_SERVICE_SCENARIO_H))))
+$(foreach t,$(TOOLCHAINS),$(eval $(call mvp_monitor,$(IO_SERVICE_DIR_$(t)),$(t),$(IO_SERVICE_FLAGS),$(IO_SERVICE_DIR_$(t))/obj/mvp/mvp-unit.o,$(IO_SERVICE_SCENARIO_H),mvp-gstage.c,mvp-trap.S,$(call boundary_identity,io-service,io-service))))
+$(foreach t,$(TOOLCHAINS),$(eval $(call mvp_boot,$(IO_SERVICE_DIR_$(t)),$(t),$(BOOT_TEXT_OFFSET),$(IO_SERVICE_BIN_$(t)),$(MVP_GUEST_IMAGE),$(IO_SERVICE_DTB0),$(IO_SERVICE_DTB1),$(call boundary_shim,io-service,io-service))))
+IO_SERVICE_IMAGES = $(foreach t,$(IMAGE_TOOLCHAINS),$(IO_SERVICE_ELF_$(t)) \
+	$(IO_SERVICE_BIN_$(t)) $(IO_SERVICE_BOOT_ELF_$(t)) \
+	$(IO_SERVICE_BOOT_IMG_$(t)))
+endif
+
 # ------------------------------------------------ partition descriptor
 # M11-5: one descriptor per boundary-on scenario image, generated only from
 # scenario.json and mvp-layout.h. The policy authority report is an
@@ -1104,7 +1137,8 @@ off_spec = --variant $(2):$(call off_dir,$(1),$(2))/be-mvp.elf:$(call \
 PARTITION_GEN := $(MVP_DIR)/tools/gen-partition.py
 PARTITION_BACKEND := $(MVP_DIR)/tools/partition-backend.py
 PARTITION_CHECK := $(MVP_DIR)/tests/check-partition.py
-PARTITION_SCENARIOS := two-guests te-poc anchor
+PARTITION_SCENARIOS := two-guests te-poc anchor \
+	$(filter io-service,$(MVP_SCENARIOS))
 # M11-7: a run image paired with another (scenarios/pairing.txt) has no
 # descriptor of its own; it runs under its pair's. The tree realizes step 2
 # (PARTITION_CONTROL_HART, M11-8): hart 0 confines itself into be_control
@@ -1125,9 +1159,11 @@ PARTITION_IMAGES_anchor := $(filter-out $(PARTITION_PAIRED),anchor \
 # M15-3c (planning/mvp-m15-design.md, 3.4): io-service's descriptor, with
 # its unit's registers in its owner's profile, is generated and checked
 # against its platform description beside the others'; its trees, tables,
-# and image checks join with its monitor.
+# and image checks join with its monitor (M15-3d), among
+# PARTITION_SCENARIOS once the scenario is built.
 PARTITION_IMAGES_io-service := io-service
-PARTITION_DESCRIBED := $(PARTITION_SCENARIOS) io-service
+PARTITION_DESCRIBED := $(PARTITION_SCENARIOS) \
+	$(filter-out $(PARTITION_SCENARIOS),io-service)
 partition_platform_arg = $(if $(MVP_SCENARIO_PLATFORM_$(1)),\
 	--platform-description $(MVP_SCENARIO_PLATFORM_$(1)))
 $(foreach s,$(PARTITION_DESCRIBED),$(eval \
@@ -1163,6 +1199,19 @@ PARTITION_BASE_plain := $(PARTITION_BASE_DIR)/k3-like-pmp.dts
 PARTITION_BASE_smepmp := $(PARTITION_BASE_DIR)/k3-like-smepmp.dts
 PARTITION_WARN_plain := $(PARTITION_BASE_DIR)/k3-like-pmp.warnings.json
 PARTITION_WARN_smepmp := $(PARTITION_BASE_DIR)/k3-like-smepmp.warnings.json
+# M15-3c: io-service's base trees, from its machine with the IOMMU model and
+# the NVMe function (partition-base-check-io, below). $(1) scenario, $(2)
+# mode: the base tree, and its warnings, of the scenario's trees.
+PARTITION_ROW_plain := k3-like
+PARTITION_ROW_smepmp := k3-like-smepmp
+PARTITION_BASE_IO_plain := $(PARTITION_BASE_DIR)/k3-like-iommu-pmp.dts
+PARTITION_BASE_IO_smepmp := $(PARTITION_BASE_DIR)/k3-like-iommu-smepmp.dts
+PARTITION_WARN_IO_plain := $(PARTITION_BASE_DIR)/k3-like-iommu-pmp.warnings.json
+PARTITION_WARN_IO_smepmp := $(PARTITION_BASE_DIR)/k3-like-iommu-smepmp.warnings.json
+partition_base = $(if $(filter io-service,$(1)),$(PARTITION_BASE_IO_$(2)),\
+	$(PARTITION_BASE_$(2)))
+partition_warn = $(if $(filter io-service,$(1)),$(PARTITION_WARN_IO_$(2)),\
+	$(PARTITION_WARN_$(2)))
 partition_descriptor = $(PARTITION_DIR_$(1))/$(2).json
 partition_backend_dir = $(BUILD)/partition/$(1)/$(2)/$(3)
 partition_backend_dts = $(call partition_backend_dir,$(1),$(2),$(3))/$(2).dts
@@ -1174,13 +1223,13 @@ $(call partition_backend_dts,$(1),$(2),$(3)) \
 $(call partition_backend_dtb,$(1),$(2),$(3)) \
 $(call partition_backend_pmp,$(1),$(2),$(3)) &: \
 		$(call partition_descriptor,$(1),$(2)) \
-		$$(PARTITION_BASE_$(3)) $$(PARTITION_WARN_$(3)) \
+		$(call partition_base,$(1),$(3)) $(call partition_warn,$(1),$(3)) \
 		$(FIRMWARE_ELF) $(PARTITION_BACKEND) $(MVP_BOUNDARY_STAMP)
 	rm -rf -- $(call partition_backend_dir,$(1),$(2),$(3))
 	$$(PYTHON) -I -B $(PARTITION_BACKEND) \
 		--descriptor $(call partition_descriptor,$(1),$(2)) \
-		--base-dts $$(PARTITION_BASE_$(3)) \
-		--base-warnings $$(PARTITION_WARN_$(3)) \
+		--base-dts $(call partition_base,$(1),$(3)) \
+		--base-warnings $(call partition_warn,$(1),$(3)) \
 		--firmware-elf $(FIRMWARE_ELF) \
 		--dtc $$(MVP_TOOL_dtc_command) \
 		--nm $$(MVP_TOOL_cross_nm_command) \
@@ -1211,15 +1260,18 @@ partition_elf_anchor = $(if $(filter anchor,$(2)),$(ANCHOR_ELF_$(1)),\
 	$(if $(filter anchor-shell,$(2)),\
 	$(call shell_dir,$(1),anchor)/be-mvp.elf,\
 	$(BUILD)/variants/$(1)/$(2)/be-mvp.elf))
+partition_elf_io-service = $(IO_SERVICE_ELF_$(1))
 partition_elf = $(call partition_elf_$(1),$(2),$(3))
 PARTITION_IMAGE_ELFS := $(foreach s,$(PARTITION_SCENARIOS),\
 	$(foreach i,$(PARTITION_IMAGES_$(s)),$(foreach t,gcc clang,\
 	$(call partition_elf,$(s),$(t),$(i)))))
 partition_policy_arg = $(if $(filter te-poc,$(1)),--authority-report \
 	$(TE_POC_REPORT),$(if $(filter anchor,$(1)),--authority-report \
-	$(ANCHOR_REPORT)))
+	$(ANCHOR_REPORT),$(if $(filter io-service,$(1)),--authority-report \
+	$(IO_SERVICE_REPORT))))
 partition_policy_dep = $(if $(filter te-poc,$(1)),$(TE_POC_REPORT),\
-	$(if $(filter anchor,$(1)),$(ANCHOR_REPORT)))
+	$(if $(filter anchor,$(1)),$(ANCHOR_REPORT),\
+	$(if $(filter io-service,$(1)),$(IO_SERVICE_REPORT))))
 partition_record = $(RECORDS)/partition/$(1)/$(2)/$(3)/$(4).json
 
 # These are the exact k3-like options of every boundary-on run. The oracle's
@@ -1255,12 +1307,6 @@ partition-base-check: $(foreach m,$(PARTITION_MODES),\
 # from its machine as tools/gen-platform.py argv gives each row's options
 # (the system IOMMU model and the NVMe function, on a scratch drive), so
 # that its trees and its runs use one machine.
-PARTITION_ROW_plain := k3-like
-PARTITION_ROW_smepmp := k3-like-smepmp
-PARTITION_BASE_IO_plain := $(PARTITION_BASE_DIR)/k3-like-iommu-pmp.dts
-PARTITION_BASE_IO_smepmp := $(PARTITION_BASE_DIR)/k3-like-iommu-smepmp.dts
-PARTITION_WARN_IO_plain := $(PARTITION_BASE_DIR)/k3-like-iommu-pmp.warnings.json
-PARTITION_WARN_IO_smepmp := $(PARTITION_BASE_DIR)/k3-like-iommu-smepmp.warnings.json
 PARTITION_BASE_CHECK_IO := $(BUILD)/partition/base-check-io
 .PHONY: partition-base-check-io
 partition-base-check-io: $(foreach m,$(PARTITION_MODES),\
@@ -1323,8 +1369,9 @@ $(call partition_record,$(3),$(4),$(1),$(2)): \
 		$(MVP_DIR)/scenarios/$(1)/scenario.json $(MVP_DIR)/src/mvp-layout.h \
 		$(call partition_policy_dep,$(1)) \
 		$(call partition_backend_dtb,$(1),$(2),$(3)) \
-		$(PARTITION_BASE_$(3)) \
+		$(call partition_base,$(1),$(3)) \
 		$(call partition_backend_pmp,$(1),$(2),$(3)) \
+		$(MVP_SCENARIO_PLATFORM_$(1)) \
 		$(FIRMWARE_ELF) $(call partition_elf,$(1),$(4),$(2)) $(PARTITION_CHECK) \
 		$(MVP_BOUNDARY_STAMP)
 	mkdir -m 700 -p -- $$(@D)
@@ -1334,8 +1381,9 @@ $(call partition_record,$(3),$(4),$(1),$(2)): \
 		--partition-authority $$(PARTITION_AUTHORITY_$(1)) \
 		--scenario $(MVP_DIR)/scenarios/$(1)/scenario.json \
 		--layout $(MVP_DIR)/src/mvp-layout.h $(call partition_policy_arg,$(1)) \
+		$(call partition_platform_arg,$(1)) \
 		--dtb $(call partition_backend_dtb,$(1),$(2),$(3)) \
-		--base-dts $$(PARTITION_BASE_$(3)) \
+		--base-dts $(call partition_base,$(1),$(3)) \
 		--tables $(call partition_backend_pmp,$(1),$(2),$(3)) \
 		--firmware-elf $(FIRMWARE_ELF) \
 		--image-elf $(call partition_elf,$(1),$(4),$(2)) \
@@ -1359,7 +1407,7 @@ partition-check: partition-base-check partition-base-check-io \
 	$(foreach m,$(PARTITION_MODES),cmp \
 		$(call partition_record,$(m),gcc,$(s),$(i)) \
 		$(call partition_record,$(m),clang,$(s),$(i));)))
-	@echo "BE_MVP_PARTITION_CHECK: PASS scenarios=3 modes=2"
+	@echo "BE_MVP_PARTITION_CHECK: PASS scenarios=$(words $(PARTITION_SCENARIOS)) modes=2"
 # M11-7: tests/run-qemu.sh, tests/session-typist.py, and
 # tests/uboot-rehearsal.sh admit a boundary-on run's tree only by the
 # checker's record of it (tests/check-boundary.py gate); the board tools'
@@ -1559,7 +1607,7 @@ $(BUILD)/variants/payload/Image: $(MVP_GUEST_IMAGE) $(MVP_DIR)/tools/gen-payload
 image: $(foreach t,$(IMAGE_TOOLCHAINS),$(MVP_ELF_$(t)) $(MVP_BIN_$(t)) \
 	$(MVP_BOOT_ELF_$(t)) $(MVP_BOOT_IMG_$(t)) $(TE_POC_ELF_$(t)) \
 	$(TE_POC_BIN_$(t)) $(TE_POC_BOOT_ELF_$(t)) $(TE_POC_BOOT_IMG_$(t))) \
-	$(ANCHOR_IMAGES)
+	$(ANCHOR_IMAGES) $(IO_SERVICE_IMAGES)
 
 # The QEMU-only copies of the scenario images, which the U-Boot rehearsal
 # boots (planning/mvp-m5-plan.md, "The U-Boot rehearsal in QEMU (M5-3)");
@@ -1615,6 +1663,30 @@ image-check: image port-check $(MVP_EXPECT) $(TE_POC_EXPECT) $(ANCHOR_EXPECT)
 	set -o pipefail; { $(foreach t,$(IMAGE_TOOLCHAINS),$(IMAGE_CHECK) \
 		$(ANCHOR_CHECK_ARGS) --mutation-test $(call anchor_spec,$(t)) &&) \
 		true; } 2>&1 | tee -a $(RECORDS)/image-check.txt
+
+# M15-3d: io-service's images, with its trees (its owner's additions,
+# planning/mvp-m15-design.md, 4.3), its expectation, and its authority
+# report (its pages and its unit), and its monitor's own rules (the poll's
+# accesses, U2; hart 0's undoing, U6), once it is built.
+ifneq ($(filter io-service,$(MVP_SCENARIOS)),)
+IO_SERVICE_CHECK_ARGS = --pins $(MVP_GUEST_PINS) --kernel $(MVP_GUEST_IMAGE) \
+	--dtb0 $(IO_SERVICE_DTB0) --dtb1 $(IO_SERVICE_DTB1) \
+	--expect $(IO_SERVICE_EXPECT_DIR)/io-service.json \
+	--report $(IO_SERVICE_REPORT)
+io_service_spec = $(1):$(IO_SERVICE_ELF_$(1)):$(IO_SERVICE_BIN_$(1)):$(IO_SERVICE_BOOT_ELF_$(1)):$(IO_SERVICE_BOOT_IMG_$(1))
+.PHONY: io-service-image-check
+io-service-image-check: image port-check $(IO_SERVICE_EXPECT)
+	mkdir -p $(RECORDS)
+	set -o pipefail; $(IMAGE_CHECK) --base $(MVP_BASE) \
+		$(IO_SERVICE_CHECK_ARGS) \
+		$(foreach t,$(IMAGE_TOOLCHAINS),--image $(call io_service_spec,$(t))) \
+		2>&1 | tee $(RECORDS)/image-check-io-service.txt
+	set -o pipefail; { $(foreach t,$(IMAGE_TOOLCHAINS),$(IMAGE_CHECK) \
+		$(IO_SERVICE_CHECK_ARGS) --mutation-test \
+		$(call io_service_spec,$(t)) &&) \
+		true; } 2>&1 | tee -a $(RECORDS)/image-check-io-service.txt
+image-check: io-service-image-check
+endif
 
 # Each variant differs from its toolchain's image only in its one change; a
 # monitor variant's monitor passes the MVP profile itself, as does a DTB

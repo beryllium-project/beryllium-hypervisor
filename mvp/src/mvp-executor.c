@@ -13,7 +13,8 @@
  *          switch's only into the two VMID probe images, the domain
  *          commit extension's two only into a boundary-on image (M11-7),
  *          and the hostile-monitor hook's four only into a breach image
- *          (M11-7), each the one caller of its helper, whose prototype is
+ *          (M11-7), and the device fence only into io-service's image
+ *          (M15), each the one caller of its helper, whose prototype is
  *          here alone; so each image links the helper calls it linked
  *          before.
  * Scope:   the MVP line, built for each monitor with its scenario and
@@ -36,6 +37,9 @@ void be_mvp_breach_arch_translate(be_u64 satp, be_u64 hgatp, be_u64 vsatp);
 void be_mvp_breach_arch_attempt(const struct be_mvp_breach_attempt *row,
 				struct be_mvp_breach_slot *slot, be_u64 frame);
 void be_mvp_breach_arch_leave(const struct be_mvp_breach_saved *saved);
+#endif
+#if defined(BE_MVP_IO_SERVICE)
+void be_mvp_arch_fence_w_o(void);
 #endif
 
 long be_mvp_fw_call(be_u64 eid, be_u64 fid, be_u64 argument0,
@@ -214,6 +218,13 @@ void be_mvp_exec_fence_i(void)
 {
 	be_mvp_arch_fence_i();
 }
+
+#if defined(BE_MVP_IO_SERVICE)
+void be_mvp_exec_fence_w_o(void)
+{
+	be_mvp_arch_fence_w_o();
+}
+#endif
 
 be_u64 be_mvp_exec_wait(be_u64 pending)
 {

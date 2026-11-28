@@ -6,7 +6,8 @@
  *          entry), the VS-domain-hart arm helpers, the SBI TIME vstimecmp
  *          write, the HS tick's stimecmp write, the denial's injection
  *          helper, hart 0's budget and wait helpers, the SSIP clear, the
- *          time read, the ring and placement fences, and the terminal park.
+ *          time read, the ring and placement fences, and the terminal park;
+ *          in io-service's image alone (M15), its device fence.
  * Trust:   sole MVP CSR boundary after the accepted R3 reset. The vector
  *          saves the accepted 320-byte struct be_r4_frame, then hstatus,
  *          htinst, vsatp, time, and vsstatus, to the saved page at the
@@ -590,6 +591,22 @@ be_mvp_arch_fence_r_w:
 	fence	r, w
 	ret
 	.size be_mvp_arch_fence_r_w, . - be_mvp_arch_fence_r_w
+
+#if defined(BE_MVP_IO_SERVICE)
+	/*
+	 * io-service's device fence (M15; planning/mvp-m15-design.md, 4.8):
+	 * hart 0's and the owner's boot code's writes of the unit's tables and
+	 * commands in memory, before the register write that hands them to
+	 * the model.
+	 */
+	.align 2
+	.globl be_mvp_arch_fence_w_o
+	.type be_mvp_arch_fence_w_o, @function
+be_mvp_arch_fence_w_o:
+	fence	w, o
+	ret
+	.size be_mvp_arch_fence_w_o, . - be_mvp_arch_fence_w_o
+#endif
 
 	/*
 	 * Placement fence: hart 0's data fence after the last guest byte of
