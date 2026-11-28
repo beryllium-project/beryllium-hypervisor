@@ -853,3 +853,6 @@ platform-machine-test:
 		$(PLATFORM_DIR)/io-service.json --qemu $(QEMU) --description \
 		$(PLATFORM_DESCRIPTION_io-service) --scratch $(PLATFORM_SEEDS) \
 		2>&1 | tee $(RECORDS)/platform/machine-test.txt
+# check runs all three through tools-check, before the evidence bundle,
+# which copies their records (records/platform/).
+tools-check: platform-generator-check platform-check platform-machine-test

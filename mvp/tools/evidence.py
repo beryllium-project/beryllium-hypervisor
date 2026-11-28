@@ -1175,6 +1175,11 @@ def development(build, out, home):
         if record.is_file():
             writer.copy(f"records/{record.relative_to(build / 'records')}",
                         record)
+    # M15-3a's records (records/platform/), where check made them: the
+    # platform description's generator check, its check against the
+    # running machine, and the check's mutation and machine tests.
+    for record in sorted((build / "records" / "platform").glob("*.txt")):
+        writer.copy(f"records/platform/{record.name}", record)
     writer.copy("qemu/summary.txt", suite / "summary.txt")
     writer.copy("qemu/attempts.tsv", suite / "attempts.tsv")
     plans = {}
@@ -3258,6 +3263,25 @@ def self_test(scratch):
          (refused(references, build) or ""))
     shutil.rmtree(build / "k3")
     shutil.rmtree(build / "records" / "k3")
+
+    # M15-3a: the platform description's records join the bundle where
+    # check made them, and a build without them bundles none.
+    case("a build without the platform description's records bundles none",
+         not (first / "records" / "platform").exists())
+    (build / "records" / "platform").mkdir()
+    (build / "records" / "platform" / "check-io-service.txt").write_text(
+        "BE_MVP_PLATFORM_CHECK: PASS\n", encoding="ascii")
+    stdout, sys.stdout = sys.stdout, quiet
+    try:
+        development(build, scratch / "bundle-platform", home)
+    finally:
+        sys.stdout = stdout
+    joined = (scratch / "bundle-platform" / "records" / "platform" /
+              "check-io-service.txt")
+    case("the platform description's records join the bundle",
+         joined.is_file() and
+         joined.read_bytes() == b"BE_MVP_PLATFORM_CHECK: PASS\n")
+    shutil.rmtree(build / "records" / "platform")
 
     campaign = scratch / "campaign" / "20261024T000000Z"
     campaign.mkdir(parents=True)
