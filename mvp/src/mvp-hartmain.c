@@ -19,7 +19,10 @@
  *          it (Q10 as revised by Plan revision M1-B); since M7, a granted
  *          DBCN read served from the hart's input ring through its stage
  *          (planning/mvp-m7-plan.md, D-1), and a paused or terminated
- *          domain's partial line flushed before it parks (Q9).
+ *          domain's partial line flushed before it parks (Q9); in
+ *          io-service's image (M15), on its unit's owner's hart, the
+ *          failure of bus mastering's read-back that the owner's part of
+ *          the handoff noted, before READY.
  * Trust:   privileged restricted-C orchestration on a domain hart. Every CSR
  *          access, fence, and the SRET tail stay in assembly; the hart's one
  *          hgatp write and hfence.gvma are the accepted R3 install
@@ -48,6 +51,16 @@
 #include "mvp-sbi.h"
 #if defined(BE_MVP_PROBE_IMAGE)
 #include "mvp-probe.h"
+#endif
+#if defined(BE_MVP_IO_SERVICE)
+#include "mvp-unit.h"
+#include "mvp-unit-state.h"
+
+/* io-service (M15): the owner's unit state after the hart's own page. */
+_Static_assert(sizeof(struct be_mvp_hart_page) <= BE_MVP_UNIT_STATE_OFFSET &&
+	       sizeof(struct be_mvp_unit_owner) <= BE_MVP_UNIT_STATE_BYTES,
+	       "the hart's own page ends before the owner's unit state, "
+	       "which fits its bytes");
 #endif
 
 #if !defined(BE_MVP_BOUNDARY)
@@ -705,6 +718,22 @@ void be_mvp_hart_main(be_u64 hart_id, be_u64 block)
 		register_fail(page, BE_MVP_CLASS_CONTROLS,
 			      BE_MVP_REGISTER_VCSR + index, vcsr[index],
 			      readback[index]);
+#if defined(BE_MVP_IO_SERVICE)
+	/* io-service (planning/mvp-m15-design.md, 4.8): on the owner's hart,
+	 * bus mastering's read-back that the handoff found failed, and so
+	 * turned off again, fails the hart before its READY. */
+	if (published->desc.domain == BE_MVP_UNIT_OWNER_DOMAIN) {
+		const struct be_mvp_unit_owner *unit =
+			(const struct be_mvp_unit_owner *)(void *)(block +
+				BE_MVP_BLOCK_STATE_OFFSET +
+				BE_MVP_UNIT_STATE_OFFSET);
+
+		if (unit->master_failed != 0U)
+			register_fail(page, BE_MVP_CLASS_CONTROLS,
+				      BE_MVP_REGISTER_UNIT_COMMAND,
+				      BE_MVP_I32_COMMAND_MASTER, unit->master);
+	}
+#endif
 	be_mvp_exec_fence_i();
 
 #if defined(BE_MVP_PROBE_IMAGE)

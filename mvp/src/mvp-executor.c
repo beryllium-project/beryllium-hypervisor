@@ -13,7 +13,8 @@
  *          switch's only into the two VMID probe images, the domain
  *          commit extension's two only into a boundary-on image (M11-7),
  *          and the hostile-monitor hook's four only into a breach image
- *          (M11-7), and the device fence only into io-service's image
+ *          (M11-7), and the device fence and the owner's VGEIN write and
+ *          guest interrupt file access only into io-service's image
  *          (M15), each the one caller of its helper, whose prototype is
  *          here alone; so each image links the helper calls it linked
  *          before.
@@ -40,6 +41,8 @@ void be_mvp_breach_arch_leave(const struct be_mvp_breach_saved *saved);
 #endif
 #if defined(BE_MVP_IO_SERVICE)
 void be_mvp_arch_fence_w_o(void);
+be_u64 be_mvp_arch_unit_vgein(void);
+be_u64 be_mvp_arch_unit_file(be_u64 select, be_u64 set, be_u64 clear);
 #endif
 
 long be_mvp_fw_call(be_u64 eid, be_u64 fid, be_u64 argument0,
@@ -223,6 +226,16 @@ void be_mvp_exec_fence_i(void)
 void be_mvp_exec_fence_w_o(void)
 {
 	be_mvp_arch_fence_w_o();
+}
+
+be_u64 be_mvp_exec_unit_vgein(void)
+{
+	return be_mvp_arch_unit_vgein();
+}
+
+be_u64 be_mvp_exec_unit_file(be_u64 select, be_u64 set, be_u64 clear)
+{
+	return be_mvp_arch_unit_file(select, set, clear);
 }
 #endif
 

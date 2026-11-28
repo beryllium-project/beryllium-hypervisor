@@ -7,7 +7,8 @@
  *          write, the HS tick's stimecmp write, the denial's injection
  *          helper, hart 0's budget and wait helpers, the SSIP clear, the
  *          time read, the ring and placement fences, and the terminal park;
- *          in io-service's image alone (M15), its device fence.
+ *          in io-service's image alone (M15), its device fence, the owner's
+ *          hart's VGEIN write, and its guest interrupt file's access.
  * Trust:   sole MVP CSR boundary after the accepted R3 reset. The vector
  *          saves the accepted 320-byte struct be_r4_frame, then hstatus,
  *          htinst, vsatp, time, and vsstatus, to the saved page at the
@@ -1010,3 +1011,52 @@ be_mvp_arch_resume:
 	li	a1, MVP_CLASS_RESUME
 	tail	be_mvp_hart_terminal
 	.size be_mvp_arch_resume, . - be_mvp_arch_resume
+
+#if defined(BE_MVP_IO_SERVICE)
+	/*
+	 * io-service's helpers for the owner's part of the handoff (M15;
+	 * planning/mvp-m15-design.md, 4.5 and 4.8), boot text, as their one
+	 * caller is: hstatus.VGEIN (bits 17:12) cleared and then set to the
+	 * hart's guest interrupt file, 1 (mvp-unit.c asserts the derived
+	 * value), and read back; and one register of that file, through
+	 * vsiselect and vsireg, Ssaia's VS-level indirect access, which
+	 * reaches the file that VGEIN selects.
+	 */
+	.equ MVP_HSTATUS_VGEIN, 0x3f000
+	.equ MVP_HSTATUS_VGEIN_FILE, 0x1000
+	.equ MVP_CSR_VSISELECT, 0x250
+	.equ MVP_CSR_VSIREG, 0x251
+
+	.section .text.mvp.boot, "ax"
+	.align 2
+	.globl be_mvp_arch_unit_vgein
+	.type be_mvp_arch_unit_vgein, @function
+be_mvp_arch_unit_vgein:
+	.option push
+	.option arch, +h
+	li	t0, MVP_HSTATUS_VGEIN
+	csrc	hstatus, t0
+	li	t0, MVP_HSTATUS_VGEIN_FILE
+	csrs	hstatus, t0
+	csrr	a0, hstatus
+	.option pop
+	ret
+	.size be_mvp_arch_unit_vgein, . - be_mvp_arch_unit_vgein
+
+	/*
+	 * vsiselect = a0; then the selected register's bits a1 set and its
+	 * bits a2 cleared, each by one CSRRS or CSRRC, which changes those
+	 * bits alone, so that an identity that a message makes pending
+	 * meanwhile is not lost; then the register read back into a0.
+	 */
+	.align 2
+	.globl be_mvp_arch_unit_file
+	.type be_mvp_arch_unit_file, @function
+be_mvp_arch_unit_file:
+	csrw	MVP_CSR_VSISELECT, a0
+	csrs	MVP_CSR_VSIREG, a1
+	csrc	MVP_CSR_VSIREG, a2
+	csrr	a0, MVP_CSR_VSIREG
+	ret
+	.size be_mvp_arch_unit_file, . - be_mvp_arch_unit_file
+#endif

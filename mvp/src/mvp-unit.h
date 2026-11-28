@@ -8,19 +8,24 @@
  *          owner's exits that the unit adds (mvp-unit-exit.c): the decode
  *          of a trapped access from the saved record alone, the
  *          configuration window's answer from the copies, and the identity
- *          that a store to the interrupt file's page raises; and hart 0's
- *          part of the handoff (mvp-unit.c): the model's ddtp read Off and
- *          the installation of the state of I32. "The owner" is the unit's
- *          owner (Revision 5), the I/O service VS domain.
+ *          that a store to the interrupt file's page raises; and the two
+ *          parts of the handoff (mvp-unit.c): hart 0's, the model's ddtp
+ *          read Off and the installation of the state of I32, and the
+ *          owner's, from the clearing of its hart's guest interrupt file to
+ *          bus mastering on. "The owner" is the unit's owner (Revision 5),
+ *          the I/O service VS domain.
  * Trust:   restricted C declarations. The builder and walker write and read
  *          pool bytes only; the exits' functions read the saved record and
  *          the copies and write the frame and the unit's copy, with no CSR,
  *          fence, or I/O. Hart 0's part is boot code: it writes and reads
  *          the model's page, the function's, the S-level APLIC's, the
  *          tables' extent, and the two copies, before any VS-domain hart
- *          starts.
+ *          starts. The owner's part is boot code on the owner's hart,
+ *          before its confinement: it writes and reads the same pages but
+ *          the copies, its hart's guest interrupt file, and its own unit
+ *          state.
  * Scope:   io-service's monitors (BE_MVP_IO_SERVICE) and the host tests;
- *          hart 0's part in the monitors alone.
+ *          the handoff's two parts in the monitors alone.
  */
 
 #ifndef BE_MVP_UNIT_H
@@ -328,6 +333,60 @@ int be_mvp_unit_quiesced(struct be_mvp_unit_hart0 *hart0,
  */
 int be_mvp_unit_install(struct be_mvp_unit_hart0 *hart0,
 			struct be_mvp_unit_failure *failure);
+
+/*
+ * The owner's part of the handoff (planning/mvp-m15-design.md, 4.8): boot
+ * code (mvp-unit.c) on the owner's hart, from io-service's entry, before
+ * the hart's confinement.
+ */
+
+/**
+ * struct be_mvp_unit_owner - the owner's unit state, in its block's state
+ *                            page at %BE_MVP_UNIT_STATE_OFFSET, after the
+ *                            hart's own page, which only the owner's hart
+ *                            writes and no reach includes
+ * @master: COMMAND's low half as read back once the handoff had turned bus
+ *          mastering on
+ * @master_failed: 1 when that read-back was not
+ *                 %BE_MVP_I32_COMMAND_MASTER: the handoff then turned bus
+ *                 mastering off again, and the hart's main fails before
+ *                 its READY
+ */
+struct be_mvp_unit_owner {
+	be_u64 master;
+	be_u64 master_failed;
+};
+
+/**
+ * be_mvp_unit_handoff - the owner's part of the handoff
+ *
+ * Run once, by io-service's entry (be_mvp_unit_entry), on the owner's hart
+ * as hart 0 started it, on its block's trusted stack, before its
+ * confinement. Each step into the record's slots of the owner's, with its
+ * time, its result, and its read-back, in 4.8's order: the record as hart
+ * 0 left it; hstatus.VGEIN 1, read back; the hart's guest interrupt file
+ * cleared, delivery off and every identity disabled and not pending, each
+ * register read back; the function's wired source not pending; the
+ * function's device context made valid; that source enabled; the
+ * directory invalidated for the function and a fence waited on; each leaf
+ * of the reach read back through the model's debug interface, and the MSI
+ * page table's entry from memory; then the arming word ARMED, and the
+ * decision word polled, with no bound, until it reads GO or ABANDON. On
+ * GO: bus mastering on, read back; on a mismatch, off again and the
+ * failure noted in the owner's unit state. On ABANDON, and on a failure
+ * of a step before ARMED: the context made invalid again, the directory
+ * invalidated for the function and a fence waited on, the undoing
+ * recorded, and, after a failure, the arming word FAILED; bus mastering
+ * was never on. A second entry (the entry is also the hart's stvec, as the
+ * firmware leaves it), which finds the owner's first slot written, does
+ * nothing. Every wait but the decision's is bounded. It makes no firmware
+ * call and writes no CSR but hstatus.VGEIN, vsiselect, and vsireg.
+ *
+ * Return: 0 once bus mastering is on (or was turned off again on its
+ *         read-back's failure), for the entry to join the confining stub;
+ *         1 to park.
+ */
+int be_mvp_unit_handoff(void);
 
 /* The owner's entry (mvp-hartentry.S), at which hart 0 starts the owner's
  * hart. */

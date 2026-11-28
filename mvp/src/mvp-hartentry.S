@@ -32,6 +32,11 @@
  * be_control), which no instruction names. It reads no argument and no
  * register: it sets sp to hart 0's own stack top, from the link, and calls
  * the C side, which does not return.
+ *
+ * In io-service's image (M15; planning/mvp-m15-design.md, 4.8) hart 0
+ * starts the unit's owner's hart at be_mvp_unit_entry instead, which checks
+ * a1 and sets sp as the stub does, runs the owner's part of the handoff,
+ * and then joins the stub with the same a1, or parks.
  */
 
 #include "mvp-layout.h"
@@ -117,4 +122,38 @@ be_mvp_control_entry:
 	li	a0, MVP_CLASS_EXCEPTION
 	tail	be_mvp_runtime_terminal
 	.size be_mvp_control_entry, . - be_mvp_control_entry
+#endif
+
+#if defined(BE_MVP_IO_SERVICE)
+#if !defined(BE_MVP_BOUNDARY)
+#error "io-service's image is built with the physical boundary"
+#endif
+	/*
+	 * io-service's owner's entry (M15; planning/mvp-m15-design.md, 4.8,
+	 * "The start order"), where hart 0 starts the unit's owner's hart, in
+	 * the boot OpenSBI domain, with a1 its block: a1 must be exactly the
+	 * owner's block, VS domain 1's (G1's), else the hart parks without a
+	 * stack; sp is the block's trusted-stack top, as the stub sets it;
+	 * then the owner's part of the handoff (mvp-unit.c), boot code, which
+	 * returns 0 once bus mastering is on and nonzero to park. On 0, a1 is
+	 * the block again and the hart joins the confining stub, whose rule
+	 * stays as it is. This entry is also the hart's stvec, as the firmware
+	 * leaves it: the handoff parks on a second entry.
+	 */
+	.section .text.mvp.unit, "ax"
+	.align 4
+	.globl be_mvp_unit_entry
+	.type be_mvp_unit_entry, @function
+be_mvp_unit_entry:
+	li	t0, BE_MVP_G1_BLOCK_HPA
+	bne	a1, t0, 1f
+	li	t2, BE_MVP_BLOCK_STACK_TOP_OFFSET
+	add	sp, a1, t2
+	call	be_mvp_unit_handoff
+	bnez	a0, 1f
+	li	a1, BE_MVP_G1_BLOCK_HPA
+	tail	be_mvp_confine_entry
+1:
+	tail	be_mvp_arch_park
+	.size be_mvp_unit_entry, . - be_mvp_unit_entry
 #endif

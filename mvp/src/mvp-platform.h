@@ -94,6 +94,22 @@ struct be_mvp_hart_page {
 #define BE_MVP_REGISTER_HENVCFG		0U
 #define BE_MVP_REGISTER_HGATP		1U
 #define BE_MVP_REGISTER_VCSR		2U
+#if defined(BE_MVP_IO_SERVICE)
+/*
+ * io-service's registers (M15; planning/mvp-m15-design.md, 4.6 and 4.9),
+ * above the VCSR range, each named by be_mvp_detail_line(): the unit's
+ * CSTS after its stop; its COMMAND once the owner's part of the handoff
+ * had turned bus mastering on; and the owner's hart's route's hstatus,
+ * hideleg, and hstateen0.
+ */
+#define BE_MVP_REGISTER_UNIT	(BE_MVP_REGISTER_VCSR + BE_MVP_VCSR_COUNT)
+#define BE_MVP_REGISTER_UNIT_CSTS	(BE_MVP_REGISTER_UNIT + 0U)
+#define BE_MVP_REGISTER_UNIT_COMMAND	(BE_MVP_REGISTER_UNIT + 1U)
+#define BE_MVP_REGISTER_UNIT_HSTATUS	(BE_MVP_REGISTER_UNIT + 2U)
+#define BE_MVP_REGISTER_UNIT_HIDELEG	(BE_MVP_REGISTER_UNIT + 3U)
+#define BE_MVP_REGISTER_UNIT_HSTATEEN0	(BE_MVP_REGISTER_UNIT + 4U)
+#define BE_MVP_REGISTER_UNIT_COUNT	5U
+#endif
 
 /**
  * be_mvp_runtime_main - accepted R3 prelude, then hart 0's run

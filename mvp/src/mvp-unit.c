@@ -14,6 +14,14 @@
  *          with every vector masked and the function decoding, the model's
  *          capabilities, its tables, its queues, ddtp, the directory and
  *          the second stage invalidated, and the S-level APLIC's sources.
+ *          Then the owner's part, run on the owner's hart from io-service's
+ *          entry, before its confinement: the record as hart 0 left it
+ *          checked, its hart's guest interrupt file cleared, the function's
+ *          wired source not pending, its context made valid and that
+ *          source enabled, the directory invalidated for it, each leaf of
+ *          the reach and the MSI page table's entry read back, the arming,
+ *          the wait for hart 0's decision, and bus mastering on; or the
+ *          undoing.
  * Trust:   boot code on hart 0, before the barrier. It writes the
  *          function's configuration page and BAR0, the model's registers,
  *          the tables' extent, the APLIC's source registers, and the two
@@ -24,7 +32,15 @@
  *          the derived values (ddtp's mode field; the low half of a
  *          configuration dword is COMMAND; a command is two words; the
  *          APLIC's domaincfg is its first word) are the kinds' own, as the
- *          generator's are.
+ *          generator's are. The owner's part is boot code on the owner's
+ *          hart, under the same rules, but for its one unbounded wait, the
+ *          decision's, which hart 0's bound ends: it writes the model's
+ *          registers and the tables' extent but hart 0's part of the
+ *          record, the APLIC's enable and pending registers for the
+ *          function's source, COMMAND, its own unit state, and, through
+ *          the executor, hstatus.VGEIN and its hart's guest interrupt file
+ *          (hstatus.VGEIN, bits 17:12, and the file's registers are the
+ *          kinds' own too).
  * Scope:   io-service's monitors (BE_MVP_IO_SERVICE) alone.
  */
 #include "mvp-unit.h"
@@ -48,6 +64,14 @@
 #define DOMAINCFG_OFFSET BE_U64_C(0)
 /* ddtp's mode field: Off is 0. */
 #define DDTP_MODE	BE_U64_C(0xf)
+/* hstatus.VGEIN, bits 17:12: the guest interrupt file of the hart's VS
+ * mode. */
+#define VGEIN_SHIFT	12U
+#define VGEIN_MASK	(BE_U64_C(0x3f) << VGEIN_SHIFT)
+/* Every bit of a guest interrupt file's register, which the owner clears. */
+#define ALL_BITS	(~BE_U64_C(0))
+/* The model's command queue's entries. */
+#define CQ_ENTRIES	(BE_MVP_UNIT_CQ_BYTES / (8U * COMMAND_WORDS))
 
 static const struct be_mvp_unit_check be_mvp_unit_checks[] =
 	BE_MVP_I32_CHECKS_INITIALIZER;
@@ -55,6 +79,38 @@ static const be_u64 be_mvp_unit_context[] = BE_MVP_I32_DC_INITIALIZER;
 static const be_u64 be_mvp_unit_leaves[] = BE_MVP_I32_LEAVES_INITIALIZER;
 static const be_u64 be_mvp_unit_inactive[] =
 	BE_MVP_I32_INACTIVE_INITIALIZER;
+/*
+ * The owner's part's tables: the record's words that it reads first, each
+ * with its value (the header, hart 0's count, and the arming and decision
+ * words still none); hart 0's steps' ids; the guest interrupt file's
+ * registers that it clears, in order (delivery, the threshold, then each
+ * eip and each eie register, RV64's even ones, which hold the file's
+ * identities); and each leaf's debug response.
+ */
+static const be_u64 be_mvp_unit_header[][2] = {
+	{ BE_MVP_UNIT_MAGIC_WORD, BE_MVP_UNIT_RECORD_MAGIC },
+	{ BE_MVP_UNIT_VERSION_WORD, BE_MVP_UNIT_RECORD_VERSION },
+	{ BE_MVP_UNIT_HART0_COUNT_WORD, BE_MVP_I32_HART0_STEPS_COUNT },
+	{ BE_MVP_UNIT_ARMING_WORD, BE_MVP_UNIT_NONE },
+	{ BE_MVP_UNIT_DECISION_WORD, BE_MVP_UNIT_NONE },
+};
+static const be_u64 be_mvp_unit_hart0_steps[] =
+	BE_MVP_I32_HART0_STEPS_INITIALIZER;
+static const be_u64 be_mvp_unit_file_registers[] = {
+	BE_MVP_I32_EIDELIVERY, BE_MVP_I32_EITHRESHOLD,
+	BE_MVP_I32_EIP0, BE_MVP_I32_EIP0 + 2U, BE_MVP_I32_EIP0 + 4U,
+	BE_MVP_I32_EIP0 + 6U,
+	BE_MVP_I32_EIE0, BE_MVP_I32_EIE0 + 2U, BE_MVP_I32_EIE0 + 4U,
+	BE_MVP_I32_EIE0 + 6U,
+};
+static const be_u64 be_mvp_unit_responses[] =
+	BE_MVP_I32_RESPONSES_INITIALIZER;
+
+#define HEADER_WORDS \
+	(sizeof(be_mvp_unit_header) / sizeof(be_mvp_unit_header[0]))
+#define FILE_REGISTERS \
+	(sizeof(be_mvp_unit_file_registers) / \
+	 sizeof(be_mvp_unit_file_registers[0]))
 
 _Static_assert(sizeof(be_mvp_unit_checks) / sizeof(be_mvp_unit_checks[0]) ==
 	       BE_MVP_I32_CHECKS_COUNT &&
@@ -67,6 +123,27 @@ _Static_assert(sizeof(be_mvp_unit_checks) / sizeof(be_mvp_unit_checks[0]) ==
 	       "the derived tables are whole");
 _Static_assert(BE_MVP_I32_HART0_STEPS_COUNT == 15U,
 	       "hart 0's part records the derivation's fifteen steps");
+_Static_assert(sizeof(be_mvp_unit_hart0_steps) /
+	       sizeof(be_mvp_unit_hart0_steps[0]) ==
+	       BE_MVP_I32_HART0_STEPS_COUNT &&
+	       sizeof(be_mvp_unit_responses) /
+	       sizeof(be_mvp_unit_responses[0]) ==
+	       BE_MVP_I32_RESPONSES_COUNT &&
+	       BE_MVP_I32_RESPONSES_COUNT == BE_MVP_I32_LEAVES_COUNT &&
+	       BE_MVP_I32_OWNER_STEPS_COUNT ==
+	       7U + BE_MVP_I32_RESPONSES_COUNT + 4U,
+	       "the owner's part records the derivation's steps: seven, one "
+	       "for each leaf, then the MSI entry, the arming, the decision, "
+	       "and bus mastering");
+_Static_assert(BE_MVP_I32_EI_REGISTERS == 4U &&
+	       FILE_REGISTERS == 2U + 2U * BE_MVP_I32_EI_REGISTERS &&
+	       BE_MVP_I32_IDENTITIES < 64U * BE_MVP_I32_EI_REGISTERS,
+	       "the file's eip and eie registers hold its identities");
+_Static_assert(BE_MVP_I32_VGEIN == 1U,
+	       "the owner's hart's guest interrupt file is the one that "
+	       "mvp-trap.S's VGEIN helper selects");
+_Static_assert((CQ_ENTRIES & (CQ_ENTRIES - 1U)) == 0U,
+	       "the command queue's index wraps by a mask");
 _Static_assert((BE_MVP_I32_BAR_PLACED & ~BE_MVP_C(0xf)) ==
 	       (BE_MVP_UNIT_BAR_GPA & BE_MVP_C(0xffffffff)) &&
 	       BE_MVP_I32_BAR_PLACED_HIGH == BE_MVP_UNIT_BAR_GPA >> 32,
@@ -123,10 +200,12 @@ static be_u64 unit_wait64(be_u64 address, be_u64 mask, be_u64 wanted)
 	return value;
 }
 
-/* Where hart 0's part writes its record, and how far it has come. */
+/* Where a part of the handoff writes its record: its slots (hart 0's or
+ * the owner's), how far it has come, and its failure. */
 struct installer {
 	struct be_mvp_unit_failure *failure;
 	be_u64 steps;
+	be_u64 slots;
 };
 
 static be_u64 unit_record(be_u64 offset)
@@ -135,7 +214,7 @@ static be_u64 unit_record(be_u64 offset)
 }
 
 /*
- * One step into the record's next slot of hart 0's: its id, TIME, its
+ * One step into the record's next slot of the part's: its id, TIME, its
  * RESULT (BE_MVP_UNIT_PASS, or the 1-based number of the check that
  * failed), and the read-back VALUE; a failed step also names WANTED, the
  * derived value. Returns 1 when the step failed.
@@ -143,7 +222,7 @@ static be_u64 unit_record(be_u64 offset)
 static int unit_step_at(struct installer *in, be_u64 id, be_u64 time,
 			be_u64 result, be_u64 value, be_u64 wanted)
 {
-	be_u64 slot = unit_record(BE_MVP_UNIT_HART0_STEPS +
+	be_u64 slot = unit_record(in->slots +
 				  in->steps * BE_MVP_UNIT_STEP_BYTES);
 
 	unit_write64(slot, id);
@@ -556,7 +635,7 @@ static int unit_source_routed(struct installer *in)
 int be_mvp_unit_install(struct be_mvp_unit_hart0 *hart0,
 			struct be_mvp_unit_failure *failure)
 {
-	struct installer in = { failure, 0U };
+	struct installer in = { failure, 0U, BE_MVP_UNIT_HART0_STEPS };
 	be_u64 offset;
 
 	hart0->flag = 1U;
@@ -577,5 +656,304 @@ int be_mvp_unit_install(struct be_mvp_unit_hart0 *hart0,
 		return 1;
 	unit_write64(unit_record(BE_MVP_UNIT_HART0_COUNT_WORD), in.steps);
 	be_mvp_exec_fence_w_w();
+	return 0;
+}
+
+/*
+ * The owner's part (4.8), on the owner's hart, from io-service's entry,
+ * before its confinement.
+ */
+
+/* The owner's unit state, in its block's state page (mvp-unit-layout.h:
+ * the owner is VS domain 1, whose block is G1's). */
+static struct be_mvp_unit_owner *unit_owner(void)
+{
+	return (struct be_mvp_unit_owner *)(void *)(BE_MVP_G1_BLOCK_HPA +
+		BE_MVP_BLOCK_STATE_OFFSET + BE_MVP_UNIT_STATE_OFFSET);
+}
+
+/*
+ * The record as hart 0 left it before the owner's start: the header, hart
+ * 0's count, and the arming and decision words still none (checks 1 to
+ * 5); then each of hart 0's steps the derived one (check 6 + 2n, step n's
+ * id) and passed (7 + 2n, its result).
+ */
+static int owner_checked(struct installer *in)
+{
+	be_u64 index;
+	be_u64 value;
+
+	for (index = 0U; index < HEADER_WORDS; ++index) {
+		value = unit_read64(unit_record(be_mvp_unit_header[index][0]));
+		if (value != be_mvp_unit_header[index][1])
+			return unit_step(in, BE_MVP_UNIT_STEP_CHECKED,
+					 index + 1U, value,
+					 be_mvp_unit_header[index][1]);
+	}
+	for (index = 0U; index < BE_MVP_I32_HART0_STEPS_COUNT; ++index) {
+		be_u64 slot = unit_record(BE_MVP_UNIT_HART0_STEPS +
+					  index * BE_MVP_UNIT_STEP_BYTES);
+
+		value = unit_read64(slot);
+		if (value != be_mvp_unit_hart0_steps[index])
+			return unit_step(in, BE_MVP_UNIT_STEP_CHECKED,
+					 HEADER_WORDS + 1U + 2U * index, value,
+					 be_mvp_unit_hart0_steps[index]);
+		value = unit_read64(slot + 16U);
+		if (value != BE_MVP_UNIT_PASS)
+			return unit_step(in, BE_MVP_UNIT_STEP_CHECKED,
+					 HEADER_WORDS + 2U + 2U * index, value,
+					 BE_MVP_UNIT_PASS);
+	}
+	return unit_step(in, BE_MVP_UNIT_STEP_CHECKED, BE_MVP_UNIT_PASS,
+			 BE_MVP_I32_HART0_STEPS_COUNT, 0U);
+}
+
+/* hstatus.VGEIN set to the hart's guest interrupt file and read back: the
+ * file exists. */
+static int owner_file(struct installer *in)
+{
+	be_u64 value = be_mvp_exec_unit_vgein();
+
+	return unit_step(in, BE_MVP_UNIT_STEP_FILE,
+			 (value & VGEIN_MASK) !=
+			 BE_MVP_I32_VGEIN << VGEIN_SHIFT ? 1U :
+			 BE_MVP_UNIT_PASS, value,
+			 BE_MVP_I32_VGEIN << VGEIN_SHIFT);
+}
+
+/* The file cleared through vsiselect and vsireg: each register's every bit
+ * cleared, in order, and read back 0 (check n, the nth register). */
+static int owner_file_cleared(struct installer *in)
+{
+	be_u64 index;
+
+	for (index = 0U; index < FILE_REGISTERS; ++index) {
+		be_u64 value = be_mvp_exec_unit_file(
+			be_mvp_unit_file_registers[index], 0U, ALL_BITS);
+
+		if (value != 0U)
+			return unit_step(in, BE_MVP_UNIT_STEP_FILE_CLEARED,
+					 index + 1U, value, 0U);
+	}
+	return unit_step(in, BE_MVP_UNIT_STEP_FILE_CLEARED, BE_MVP_UNIT_PASS,
+			 0U, 0U);
+}
+
+/* The function's wired source's pending bit cleared again, and read 0. */
+static int owner_pending(struct installer *in)
+{
+	be_u64 value;
+
+	unit_write32(unit_aplic(BE_MVP_I32_CLRIPNUM), BE_MVP_I32_SOURCE);
+	value = unit_read32(unit_aplic(BE_MVP_I32_SETIP_OFFSET));
+	return unit_step(in, BE_MVP_UNIT_STEP_PENDING,
+			 (value & BE_MVP_I32_SOURCE_BIT) != 0U ? 1U :
+			 BE_MVP_UNIT_PASS, value, 0U);
+}
+
+/* The function's device context made valid in memory and read back; then
+ * fence w, o, before the APLIC's next write. */
+static int owner_valid(struct installer *in)
+{
+	be_u64 context = unit_tables(BE_MVP_UNIT_DDT_OFFSET +
+				     BE_MVP_I32_DC_OFFSET);
+	be_u64 wanted = be_mvp_unit_context[0] | BE_MVP_I32_TC_VALID;
+	be_u64 value;
+
+	unit_write64(context, wanted);
+	value = unit_read64(context);
+	be_mvp_exec_fence_w_o();
+	return unit_step(in, BE_MVP_UNIT_STEP_VALID,
+			 value != wanted ? 1U : BE_MVP_UNIT_PASS, value,
+			 wanted);
+}
+
+/* The function's wired source enabled, and read enabled. */
+static int owner_enabled(struct installer *in)
+{
+	be_u64 value;
+
+	unit_write32(unit_aplic(BE_MVP_I32_SETIENUM), BE_MVP_I32_SOURCE);
+	value = unit_read32(unit_aplic(BE_MVP_I32_SETIE_OFFSET));
+	return unit_step(in, BE_MVP_UNIT_STEP_ENABLED,
+			 (value & BE_MVP_I32_SOURCE_BIT) !=
+			 BE_MVP_I32_SOURCE_BIT ? 1U : BE_MVP_UNIT_PASS, value,
+			 BE_MVP_I32_SOURCE_BIT);
+}
+
+/* One command into the queue's entry at INDEX. */
+static void unit_command(be_u64 index, be_u64 command)
+{
+	be_u64 entry = unit_tables(BE_MVP_UNIT_CQ_OFFSET +
+				   8U * COMMAND_WORDS * index);
+
+	unit_write64(entry, command);
+	unit_write64(entry + 8U, 0U);
+}
+
+/*
+ * IODIR.INVAL_DDT for the function's device and IOFENCE.C at the queue's
+ * tail, as the model's tail register gives it, taken within the queue;
+ * fence w, o; the new tail; and the head waited on until it reaches it.
+ * Returns 0; 1 when the head did not reach the tail within the bound; or 2
+ * when an error bit of the queue is set. *VALUE is the last head or CQCSR
+ * read.
+ */
+static be_u64 unit_invalidate_device(be_u64 *value)
+{
+	be_u64 tail = unit_read32(unit_element(BE_MVP_I32_REG_CQT)) &
+		(CQ_ENTRIES - 1U);
+	be_u64 fence = (tail + 1U) & (CQ_ENTRIES - 1U);
+	be_u64 end = (fence + 1U) & (CQ_ENTRIES - 1U);
+
+	unit_command(tail, BE_MVP_I32_CMD_INVAL_DEVICE);
+	unit_command(fence, BE_MVP_I32_CMD_FENCE);
+	be_mvp_exec_fence_w_o();
+	unit_write32(unit_element(BE_MVP_I32_REG_CQT), end);
+	*value = unit_wait32(unit_element(BE_MVP_I32_REG_CQH), 0xffffffffU,
+			     end);
+	if (*value != end)
+		return 1U;
+	*value = unit_read32(unit_element(BE_MVP_I32_REG_CQCSR));
+	return (*value & BE_MVP_I32_CQCSR_ERRORS) != 0U ? 2U : 0U;
+}
+
+/* The directory invalidated for the function, and a fence waited on: the
+ * context's validity in force. */
+static int owner_fenced(struct installer *in)
+{
+	be_u64 value;
+	be_u64 result = unit_invalidate_device(&value);
+
+	return unit_step(in, BE_MVP_UNIT_STEP_FENCED, result, value, 0U);
+}
+
+/*
+ * Each leaf of the reach through the model's debug interface, one step for
+ * each: its guest-physical address requested for the function's device,
+ * the request waited on until done (check 1), and the response the
+ * derived one, with no fault and the leaf's host page (check 2).
+ */
+static int owner_leaves(struct installer *in)
+{
+	be_u64 control = unit_element(BE_MVP_I32_REG_TR_CTL);
+	be_u64 index;
+
+	for (index = 0U; index < BE_MVP_I32_RESPONSES_COUNT; ++index) {
+		be_u64 wanted = be_mvp_unit_responses[index];
+		be_u64 value;
+
+		unit_write64(unit_element(BE_MVP_I32_REG_TR_IOVA),
+			     BE_MVP_I32_REACH_GPA +
+			     index * BE_MVP_I32_LEAF_BYTES);
+		unit_write64(control, BE_MVP_I32_TR_CTL);
+		value = unit_wait64(control, BE_MVP_I32_TR_GO_BUSY, 0U);
+		if ((value & BE_MVP_I32_TR_GO_BUSY) != 0U)
+			return unit_step(in, BE_MVP_UNIT_STEP_LEAF, 1U, value,
+					 0U);
+		value = unit_read64(unit_element(BE_MVP_I32_REG_TR_RESPONSE));
+		if (unit_step(in, BE_MVP_UNIT_STEP_LEAF,
+			      value != wanted ? 2U : BE_MVP_UNIT_PASS, value,
+			      wanted))
+			return 1;
+	}
+	return 0;
+}
+
+/* The MSI page table's entry, read from memory: the debug interface
+ * answers an MSI address with itself (F-66). */
+static int owner_msi(struct installer *in)
+{
+	be_u64 value = unit_read64(unit_tables(BE_MVP_UNIT_MSI_OFFSET));
+
+	return unit_step(in, BE_MVP_UNIT_STEP_MSI,
+			 value != BE_MVP_I32_MSI_PTE ? 1U : BE_MVP_UNIT_PASS,
+			 value, BE_MVP_I32_MSI_PTE);
+}
+
+/* The owner's count of its steps, then fence w, w, before any later word
+ * of the record. */
+static void owner_count(const struct installer *in)
+{
+	unit_write64(unit_record(BE_MVP_UNIT_OWNER_COUNT_WORD), in->steps);
+	be_mvp_exec_fence_w_w();
+}
+
+/*
+ * The undoing (4.8, "Each failure fails closed"): the function's context
+ * invalid again in memory, then the directory invalidated for the function
+ * and a fence waited on, whose fence w, o orders the context's write
+ * before the queue's tail; recorded, with the count.
+ */
+static void owner_undo(struct installer *in)
+{
+	be_u64 value;
+	be_u64 result;
+
+	unit_write64(unit_tables(BE_MVP_UNIT_DDT_OFFSET +
+				 BE_MVP_I32_DC_OFFSET),
+		     be_mvp_unit_context[0]);
+	result = unit_invalidate_device(&value);
+	(void)unit_step(in, BE_MVP_UNIT_STEP_UNDONE, result, value, 0U);
+	owner_count(in);
+}
+
+/* Bus mastering on, read back; on a mismatch, off again and the failure
+ * noted for the hart's main; recorded, with the count. */
+static void owner_master(struct installer *in)
+{
+	struct be_mvp_unit_owner *owner = unit_owner();
+	be_u64 command = unit_function(BE_MVP_I32_COMMAND_OFFSET);
+	be_u64 value;
+
+	unit_write32(command, BE_MVP_I32_COMMAND_MASTER);
+	value = unit_read32(command) & COMMAND_MASK;
+	owner->master = value;
+	owner->master_failed = 0U;
+	if (value != BE_MVP_I32_COMMAND_MASTER) {
+		unit_write32(command, BE_MVP_I32_COMMAND);
+		owner->master_failed = 1U;
+	}
+	(void)unit_step(in, BE_MVP_UNIT_STEP_MASTER,
+			value != BE_MVP_I32_COMMAND_MASTER ? 1U :
+			BE_MVP_UNIT_PASS, value, BE_MVP_I32_COMMAND_MASTER);
+	owner_count(in);
+}
+
+int be_mvp_unit_handoff(void)
+{
+	struct be_mvp_unit_failure failure;
+	struct installer in = { &failure, 0U, BE_MVP_UNIT_OWNER_STEPS };
+	be_u64 word;
+
+	/* A second entry: the first step writes the first slot. */
+	if (unit_read64(unit_record(BE_MVP_UNIT_OWNER_STEPS)) != 0U)
+		return 1;
+	if (owner_checked(&in) || owner_file(&in) ||
+	    owner_file_cleared(&in) || owner_pending(&in) ||
+	    owner_valid(&in) || owner_enabled(&in) || owner_fenced(&in) ||
+	    owner_leaves(&in) || owner_msi(&in)) {
+		owner_undo(&in);
+		unit_write64(unit_record(BE_MVP_UNIT_ARMING_WORD),
+			     BE_MVP_UNIT_FAILED);
+		return 1;
+	}
+	(void)unit_step(&in, BE_MVP_UNIT_STEP_ARMED, BE_MVP_UNIT_PASS,
+			BE_MVP_UNIT_ARMED, 0U);
+	be_mvp_exec_fence_w_w();
+	unit_write64(unit_record(BE_MVP_UNIT_ARMING_WORD), BE_MVP_UNIT_ARMED);
+	/* Hart 0's decision, with no bound of the owner's: hart 0's bound
+	 * ensures that the word is written (4.8). */
+	do
+		word = unit_read64(unit_record(BE_MVP_UNIT_DECISION_WORD));
+	while (word != BE_MVP_UNIT_GO && word != BE_MVP_UNIT_ABANDON);
+	(void)unit_step(&in, BE_MVP_UNIT_STEP_DECIDED, BE_MVP_UNIT_PASS, word,
+			0U);
+	if (word != BE_MVP_UNIT_GO) {
+		owner_undo(&in);
+		return 1;
+	}
+	owner_master(&in);
 	return 0;
 }

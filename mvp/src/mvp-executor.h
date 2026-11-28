@@ -272,6 +272,28 @@ void be_mvp_exec_fence_i(void);
  *                         that hands them to the model
  */
 void be_mvp_exec_fence_w_o(void);
+
+/**
+ * be_mvp_exec_unit_vgein - be_mvp_arch_unit_vgein(), in io-service's image
+ *                          alone (M15): hstatus.VGEIN set to the owner's
+ *                          hart's guest interrupt file, by the owner's part
+ *                          of the handoff
+ *
+ * Return: hstatus as read back.
+ */
+be_u64 be_mvp_exec_unit_vgein(void);
+
+/**
+ * be_mvp_exec_unit_file - be_mvp_arch_unit_file(), in io-service's image
+ *                         alone (M15): one register of the guest interrupt
+ *                         file that hstatus.VGEIN selects
+ * @select: the register's vsiselect number
+ * @set: the bits set, by one CSRRS
+ * @clear: the bits then cleared, by one CSRRC
+ *
+ * Return: the register as read back.
+ */
+be_u64 be_mvp_exec_unit_file(be_u64 select, be_u64 set, be_u64 clear);
 #endif
 
 /**

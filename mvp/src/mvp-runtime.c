@@ -780,6 +780,15 @@ static const char marker_detail_register[] = " register=";
 static const char marker_detail_values[] = " wanted=%x readback=%x";
 static const char marker_register_henvcfg[] = "henvcfg";
 static const char marker_register_hgatp[] = "hgatp";
+#if defined(BE_MVP_IO_SERVICE)
+/* io-service's register names (M15; mvp-platform.h), in their order: an
+ * array of names, indexed, so that no table of addresses or of jumps is
+ * made. */
+static const char marker_register_unit[BE_MVP_REGISTER_UNIT_COUNT][16] = {
+	"unit-csts", "unit-command", "unit-hstatus", "unit-hideleg",
+	"unit-hstateen0",
+};
+#endif
 static const char marker_srst[] = "BE_MVP:SRST_RETURNED\n";
 static const char marker_newline[] = "\n";
 static const char marker_minus[] MVP_SHARED_RODATA = "-";
@@ -904,6 +913,13 @@ void be_mvp_detail_line(struct be_mvp_line *line, enum be_mvp_class failure,
 			be_mvp_line_text(line, marker_register_henvcfg);
 		else if (detail[0] == BE_MVP_REGISTER_HGATP)
 			be_mvp_line_text(line, marker_register_hgatp);
+#if defined(BE_MVP_IO_SERVICE)
+		else if (detail[0] >= BE_MVP_REGISTER_UNIT &&
+			 detail[0] - BE_MVP_REGISTER_UNIT <
+			 BE_MVP_REGISTER_UNIT_COUNT)
+			be_mvp_line_text(line, marker_register_unit[
+				detail[0] - BE_MVP_REGISTER_UNIT]);
+#endif
 		else
 			be_mvp_line_text(line, be_mvp_vcsr_name(
 				(be_u32)(detail[0] - BE_MVP_REGISTER_VCSR)));

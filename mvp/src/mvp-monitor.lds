@@ -147,6 +147,7 @@ SECTIONS
 			.rodata.marker_detail_exit
 			.rodata.marker_register_henvcfg
 			.rodata.marker_register_hgatp
+			.rodata.marker_register_unit
 			.rodata.marker_newline)
 		*mvp-sbi.o(.rodata .rodata.*)
 		__be_monitor_shared_constants_end = .;

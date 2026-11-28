@@ -709,8 +709,28 @@ UNIT_UNWIND = "unit_unwind"
 UNIT_TERMINAL = "terminal"
 UNIT_STATE_SYMBOL = "be_mvp_unit"
 UNIT_UNWIND_CALLS = ("be_mvp_exec_read_time", "be_mvp_exec_fence_w_o")
-# The assembly helper that io-service's image adds: its device fence.
-UNIT_ASSEMBLY = ("be_mvp_arch_fence_w_o",)
+# The owner's entry, where hart 0 starts the unit's owner's hart, and the
+# owner's part of the handoff that it calls (U1, 4.8); the two helpers of
+# that part, boot text, the one writing hstatus.VGEIN and the one reaching
+# the hart's guest interrupt file through vsiselect and vsireg (U4).
+UNIT_ENTRY = "be_mvp_unit_entry"
+UNIT_HANDOFF = "be_mvp_unit_handoff"
+UNIT_VGEIN = "be_mvp_arch_unit_vgein"
+UNIT_FILE = "be_mvp_arch_unit_file"
+# The assembly helpers that io-service's image adds: its device fence and
+# the owner's two.
+UNIT_ASSEMBLY = ("be_mvp_arch_fence_w_o", UNIT_VGEIN, UNIT_FILE)
+# The privileged helpers that the owner's part may reach: the time read,
+# the two fences, and its own two.
+UNIT_HANDOFF_HELPERS = ("be_mvp_arch_read_time", "be_mvp_arch_fence_w_o",
+                        "be_mvp_arch_fence_w_w", UNIT_VGEIN, UNIT_FILE)
+# U4: the CSRs that only the owner's file helper accesses, read or
+# written, in an io-service image; every other image accesses neither
+# (FORBIDDEN_CSRS). The VGEIN helper's two writes: VGEIN (hstatus bits
+# 17:12) cleared, then set to the owner's hart's guest interrupt file, 1
+# (mvp-unit.c asserts the derived value).
+UNIT_CSR_ACCESS = {"vsiselect": {UNIT_FILE}, "vsireg": {UNIT_FILE}}
+HSTATUS_VGEIN, UNIT_VGEIN_FILE = 0x3F000, 0x1000
 BOUNDARY_SYMBOLS = (MVP_CONFINE_ENTRY, EXEC_CONFINE, EXEC_IDENTITY,
                     MVP_PARTITION_IDENTITY, CONTROL_ENTRY, CONTROL_CONFINED)
 # What the code a confined VS-domain hart runs never reaches (D-8): any
@@ -871,6 +891,11 @@ UNIT_POLL_ENDS = START_TAIL_ENDS + ("fail_detail",)
 UNIT_STACK_REACH = 0x800
 # sd ra, -8(sp): U2's mutation of a store below hart 0's stack pointer.
 SD_RA_BELOW_SP = 0xFE113C23
+# U1: the owner's entry's test of the handoff's answer, bne a0, zero (its
+# offset apart); and slli t0, t0, 2 and slli t0, a1, 2, mutations' words.
+BNE_A0_ZERO = 0x00051063
+SLLI_T0_2 = 0x00229293
+SLLI_T0_A1_2 = 0x00259293
 RING_PREFIX = "be_mvp_ring_"
 CONTROL_FIRMWARE = ("be_mvp_fw_call", "be_r3_arch_sbi_call")
 CONTROL_FIRMWARE_CALLERS = ("be_r3_platform_write", "be_r3_platform_reset",
@@ -930,15 +955,18 @@ CSR_NAMES = {
     0x151: "sireg", 0x180: "satp",
     0x200: "vsstatus", 0x204: "vsie", 0x205: "vstvec", 0x240: "vsscratch",
     0x241: "vsepc", 0x242: "vscause", 0x243: "vstval", 0x244: "vsip",
-    0x24D: "vstimecmp", 0x280: "vsatp",
+    0x24D: "vstimecmp", 0x250: "vsiselect", 0x251: "vsireg", 0x280: "vsatp",
     0x600: "hstatus", 0x602: "hedeleg", 0x603: "hideleg", 0x604: "hie",
     0x605: "htimedelta", 0x606: "hcounteren", 0x607: "hgeie",
     0x608: "hvien", 0x609: "hvictl", 0x60A: "henvcfg", 0x60C: "hstateen0",
     0x643: "htval", 0x644: "hip", 0x645: "hvip", 0x646: "hviprio1",
     0x647: "hviprio2", 0x64A: "htinst", 0x680: "hgatp", 0xC01: "time",
 }
-# Never accessed, read or written: the DT contract avoids what they gate.
-FORBIDDEN_CSRS = {"hstateen0", "hvictl", "hvien", "hviprio1", "hviprio2"}
+# Never accessed, read or written: the DT contract avoids what they gate;
+# and (M15) Ssaia's VS-level indirect access, but by an io-service image's
+# file helper (UNIT_CSR_ACCESS).
+FORBIDDEN_CSRS = {"hstateen0", "hvictl", "hvien", "hviprio1", "hviprio2",
+                  "vsiselect", "vsireg"}
 # The per-domain CSR set, in the arm helper's word order (mvp.h).
 VCSRS = ("vsstatus", "vsie", "vstvec", "vsscratch", "vsepc", "vscause",
          "vstval", "vsatp", "vstimecmp", "scounteren", "senvcfg")
@@ -2171,10 +2199,20 @@ def check_tick_deadline(name, decoded):
             f"{name} does not write time + 0x{LAYOUT['TICK_TICKS']:x}")
 
 
-def check_helpers(elf, flat, base, symbols, profile):
-    """The values the MVP's helpers write, and what they read back."""
+def check_helpers(elf, flat, base, symbols, profile, unit=False):
+    """The values the MVP's helpers write, and what they read back; in an
+    io-service image (UNIT; M15, U4), the owner's two helpers too."""
     helper_writes = dict(HELPER_WRITES)
     helper_reads = dict(HELPER_READS)
+    if unit:
+        helper_writes[UNIT_VGEIN] = [
+            ("hstatus", "c", ("const", HSTATUS_VGEIN)),
+            ("hstatus", "s", ("const", UNIT_VGEIN_FILE))]
+        helper_reads[UNIT_VGEIN] = ["hstatus"] * 3
+        helper_writes[UNIT_FILE] = [("vsiselect", "w", ARG_A0),
+                                    ("vsireg", "s", ARG_A1),
+                                    ("vsireg", "c", ARG_A2)]
+        helper_reads[UNIT_FILE] = ["vsireg"] * 3
     if profile == "mvp":
         helper_writes[MVP_ARM] = [
             (csr, operation,
@@ -2266,7 +2304,8 @@ def check_helpers(elf, flat, base, symbols, profile):
 
 def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
                        inject_sites=0, boundary=False, breach_map=None,
-                       scenario_kind=(False, False), breach_role=None):
+                       scenario_kind=(False, False), breach_role=None,
+                       unit=False):
     """The ecall/sret/fence/CSR rules over the monitor's code: the accepted
     code extent and the MVP region's text, each [start, end); the injection
     helper with inject_sites call sites (1 in an image that accepts
@@ -2275,7 +2314,8 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
     placement (check_role_constants(), SCENARIO_KIND its scenario's
     (management, pages)); and in a breach image (M11-7, BREACH_MAP its link map) its
     hook's sites, writers, instructions, and calls (check_breach_code(), by
-    its BREACH_ROLE, M11-8)."""
+    its BREACH_ROLE, M11-8). In an io-service image (UNIT; M15), the
+    owner's entry (U1) and the owner's helpers' CSRs and writes (U4)."""
     require(not boundary or profile == "mvp",
             f"a boundary-on image of profile {profile}: only an MVP "
             f"scenario image has the control role whose rules the "
@@ -2298,6 +2338,12 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
             expected_sites[kind].update(owners)
         for name, owners in BREACH_WRITERS.items():
             csr_writers[name] = csr_writers[name] | owners
+    # M15 (U4): the owner's VGEIN helper writes hstatus too, and only its
+    # file helper accesses vsiselect and vsireg.
+    exempt = UNIT_CSR_ACCESS if unit else {}
+    if unit:
+        csr_writers["hstatus"] = csr_writers["hstatus"] | {UNIT_VGEIN}
+        csr_writers.update(UNIT_CSR_ACCESS)
     sites = {kind: {} for kind in INSTRUCTION_SITES}
     writers = {}
     kinds = {}
@@ -2319,7 +2365,7 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
         functions += extent
         decoded_all += scan_functions(elf, flat, base, code_start, code_end,
                                       extent, sites, writers, csr_writers,
-                                      constant_ranges, kinds)
+                                      constant_ranges, kinds, exempt)
     if boundary:
         # M11-8: the control hart's confined entry's seven words first, so
         # that a defect in them is reported as C2's or C14's, not as a rule
@@ -2329,7 +2375,7 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
         check_breach_kinds(kinds)
     check_sites(sites, writers, csr_writers, expected_sites)
     found = check_references(functions, decoded_all, symbols, install_extra,
-                             install_callers, inject_sites, boundary)
+                             install_callers, inject_sites, boundary, unit)
     nodes = role_nodes(functions, decoded_all)
     check_domain_reach(elf, functions, found, symbols, profile)
     _, domain = check_role_reach(
@@ -2345,7 +2391,7 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
     # reported as theirs.
     if boundary:
         check_boundary_code(functions, decoded_all, found, symbols, nodes,
-                            control)
+                            control, unit)
         # M11-8: the constants and placement rules, after the code's.
         check_role_constants(elf, flat, nodes, control, domain, symbols,
                              scenario_kind)
@@ -2364,7 +2410,7 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
         by_name[MVP_RESUME], symbols, resume[0], resume[0] + resume[1],
         profile)
     check_hart_entry(by_name[MVP_ENTRY], symbols)
-    check_helpers(elf, flat, base, symbols, profile)
+    check_helpers(elf, flat, base, symbols, profile, unit)
     if hgatp_extra:
         require([word for _, _, word in by_name[PROBE_SWITCH]] ==
                 list(PROBE_SWITCH_WORDS),
@@ -2391,9 +2437,11 @@ def breach_kind(word, width):
 
 
 def scan_functions(elf, flat, base, code_start, code_end, functions, sites,
-                   writers, csr_writers, constants=(), kinds=None):
+                   writers, csr_writers, constants=(), kinds=None,
+                   exempt=None):
     """One code extent's instruction words, sites, and CSR writers; and,
-    into KINDS, each function's breach_kind() words."""
+    into KINDS, each function's breach_kind() words. A forbidden CSR may
+    be accessed by the functions that EXEMPT names for it alone."""
     cursor = code_start
     decoded_all = []
     for value, size, names in functions:
@@ -2420,7 +2468,8 @@ def scan_functions(elf, flat, base, code_start, code_end, functions, sites,
                     f"{owner}")
             if kind == "csr":
                 name = CSR_NAMES.get(word >> 20)
-                require(name not in FORBIDDEN_CSRS,
+                require(name not in FORBIDDEN_CSRS or
+                        owner in (exempt or {}).get(name, ()),
                         f"{owner} accesses {name} at 0x{pc:x}")
                 csr = csr_write(word)
                 if csr is None:
@@ -2451,11 +2500,14 @@ def check_sites(sites, writers, csr_writers, expected_sites=None):
 
 
 def check_references(functions, decoded_all, symbols, install_extra,
-                     install_callers, inject_sites=0, boundary=False):
+                     install_callers, inject_sites=0, boundary=False,
+                     unit=False):
     """Pool names, the ecall site's callers, R3 call sites, the injection
     helper's call sites, be_reset's targets, the executor's seam
     (planning/mvp-m6-plan.md, D-5), and the firmware console read's one
-    target (planning/mvp-m7-plan.md, D-1), over all code."""
+    target (planning/mvp-m7-plan.md, D-1), over all code. In a boundary-on
+    image the stub, and in an io-service image (UNIT; M15) the owner's
+    entry, may name the park outside the executor."""
     # Pool addresses, the ecall site's callers, R3 call sites, be_reset.
     # The MVP pool ends where the hart region starts, which the vector,
     # the resume tail, and the hart entry name: its end is not its own.
@@ -2504,7 +2556,8 @@ def check_references(functions, decoded_all, symbols, install_extra,
             if target in helpers and owner in region and \
                     not owner.startswith(EXECUTOR_PREFIX) and \
                     owner != MVP_FW_CALL and owner not in MVP_ASSEMBLY and \
-                    not (boundary and owner == MVP_CONFINE_ENTRY):
+                    not (boundary and owner == MVP_CONFINE_ENTRY) and \
+                    not (unit and owner == UNIT_ENTRY):
                 seam.append((owner, helpers[target], hex(pc)))
             if target == symbols[R3_ENTER] or \
                     target == symbols.get(R3_ARM, -1):
@@ -4725,20 +4778,23 @@ def check_monitor(toolchain, elf_data, flat, base, layout, map_text=None,
                 f"{name} differs from B2's")
     # The management objects' placement, before the code's rules (M11-8).
     check_mgmt_placement(elf, scenario)
+    # M15: io-service's own symbols exactly in its images, before the
+    # code's rules, which take its entry and helpers (U1, U4).
+    for name in (UNIT_UNWIND, UNIT_ENTRY, UNIT_HANDOFF):
+        require(scenario.unit == (name in symbols),
+                f"{name} is "
+                f"{'missing from' if scenario.unit else 'linked in'} the "
+                f"image of scenario {scenario.name}")
     functions, words = check_instructions(
         elf, flat, base, ((code_start, code_end),
                           (symbols["__be_mvp_text_start"],
                            symbols["__be_mvp_text_end"])), symbols, profile,
         1 if scenario.accepts_denial(variant) else 0, boundary,
         map_text if breach else None, (scenario.mgmt, scenario.pages),
-        BREACH[image][1] if breach else None)
+        BREACH[image][1] if breach else None, scenario.unit)
     if boundary:
         check_partition_identity(elf, flat, base, symbols, image)
     # M15: io-service's own rules, after the code's (U2, U6).
-    require(scenario.unit == (UNIT_UNWIND in symbols),
-            f"{UNIT_UNWIND} is "
-            f"{'missing from' if scenario.unit else 'linked in'} the image "
-            f"of scenario {scenario.name}")
     if scenario.unit:
         require(boundary, f"io-service's image {image} is not boundary-on")
         check_unit_poll(elf, flat, base, symbols)
@@ -7021,6 +7077,7 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
     ]
     if scenario.unit:
         monitor += unit_mutations(elf, flat, symbols)
+        monitor += unit_entry_mutations(elf, flat, symbols)
     if on:
         monitor += boundary_mutations(elf, flat, symbols, dispatch_slot,
                                       boot_slot)
@@ -8090,8 +8147,204 @@ def unit_mutations(elf, flat, symbols):
     return mutations
 
 
+def unit_entry_mutations(elf, flat, symbols):
+    """Rules U1's and U4's defects in an io-service monitor, each a monitor
+    mutation (name, address, bytes, the rule's message). U1: the owner's
+    entry comparing a1 with VS domain 0's block; its block test inverted
+    (beq); its block test on a2; a1 written before its block test; its
+    stack top a page lower; its load of the block; its a0 test a no-op;
+    its a1 left as the handoff left it; its tail of the stub retargeted to
+    the park (the stub's sites' rule); its call retargeted to hart 0's
+    installation; hart 0 starting the owner at the stub (the entry's
+    sites' rule); and the handoff calling the firmware. U4: the handoff
+    reading vsireg; the handoff writing hstatus; the VGEIN helper
+    selecting file 2; and the file helper writing vsireg whole."""
+    def lui(register, upper):
+        return upper << 12 | register << 7 | 0x37
+
+    def word(value):
+        return struct.pack("<I", value)
+
+    decoded = function_words(elf, flat, UNIT_ENTRY, BASE)
+    pcs = [pc for pc, _, _ in decoded]
+    words = [value for _, _, value in decoded]
+    branch = next(index for index, value in enumerate(words)
+                  if value & 0x7F == 0x63)
+    found = [(pc, target, link) for pc, target, link in
+             references(decoded, UNIT_ENTRY) if link is not None]
+    call, stub, _ = (pc for pc, _, _ in found)
+    stack = next(index for index, value in enumerate(words)
+                 if value & 0xFE00707F == 0x33 and (value >> 7) & 0x1F == 2)
+    reload = [pc for pc in pcs if pcs.index(call) + 1 < pcs.index(pc) <
+              pcs.index(stub) - 1]
+    other = BLOCKS[1 - UNIT_LAYOUT["UNIT_OWNER_DOMAIN"]]
+    require(other & 0x3FFF == 0 and other >> 2 < 1 << 31 and branch >= 2,
+            "VS domain 0's block is not formed by lui t0 and slli t0, t0, 2 "
+            "in the words before the entry's first branch")
+    compare = word(lui(5, other >> 14)) + word(SLLI_T0_2) + \
+        word(NOP) * (branch - 2)
+    owner = BLOCKS[UNIT_LAYOUT["UNIT_OWNER_DOMAIN"]]
+    bne = words[branch]
+    require(owner & 0x3FFF == 0 and owner >> 2 < 1 << 31 and
+            (bne >> 15) & 0x1F == 11,
+            "the owner's block is not formed by lui and slli by 2 before "
+            "the entry's first branch, a test of a1")
+    # a1 the block's upper part, then t0 = a1 << 2, the block.
+    written = word(lui(11, owner >> 14)) + word(SLLI_T0_A1_2) + \
+        word(NOP) * (branch - 2)
+    value, size = function_start(elf, START_HARTS)
+    start = [pc for pc, target, link in
+             references(instructions(flat, value, value + size, BASE),
+                        START_HARTS)
+             if target == symbols[UNIT_ENTRY] and link is None]
+    require(len(start) == 1 and struct.unpack_from(
+        "<I", flat, start[0] - 4 - BASE)[0] & 0xFFF == 11 << 7 | 0x17,
+            f"{START_HARTS} does not form {UNIT_ENTRY} by auipc a1 and addi")
+    vgein_call = call_site(elf, flat, "be_mvp_exec_unit_vgein")
+    handoff = function_words(elf, flat, UNIT_HANDOFF, BASE)
+    slot = next(pc for pc, width, _ in handoff if width == 4)
+    vgein = function_words(elf, flat, UNIT_VGEIN, BASE)
+    file_ = function_words(elf, flat, UNIT_FILE, BASE)
+    return [
+        ("the owner's entry compares a1 with VS domain 0's block",
+         pcs[0], compare, "does not compare a1 with exactly the owner's "
+         "block"),
+        ("the owner's entry's block test inverted", pcs[branch],
+         word(bne & ~(7 << 12)), "first branch is not bne between a1"),
+        ("the owner's entry's block test on a2", pcs[branch],
+         word(bne & ~(0x1F << 15) | 12 << 15),
+         "first branch is not bne between a1"),
+        ("the owner's entry writes a1 before its block test", pcs[0],
+         written, "first branch is not bne between a1"),
+        ("the owner's entry's stack top a page lower", pcs[stack - 1],
+         word(lui(7, 1)), "does not set sp to a1 plus the block's stack"),
+        ("the owner's entry loads its block", pcs[stack - 1],
+         word(11 << 15 | 3 << 12 | 7 << 7 | 0x03),
+         f"{UNIT_ENTRY} accesses memory or a CSR"),
+        ("the owner's entry ignores the handoff's answer",
+         pcs[pcs.index(call) + 1], word(NOP),
+         "does not branch, on its block and then on a0"),
+        ("the owner's entry keeps the handoff's a1", reload[0],
+         word(NOP) * len(reload),
+         "does not give a1 the owner's block"),
+        ("the owner's entry tails the park, not the stub", stub - 4,
+         tail_pair(stub - 4, symbols[MVP_PARK]),
+         "and once by the owner entry tail"),
+        ("the owner's entry calls hart 0's installation", call - 4,
+         call_pair(call - 4, symbols["be_mvp_unit_install"]),
+         f"does not call {UNIT_HANDOFF}"),
+        ("hart 0 starts the owner at the stub", start[0] - 4,
+         pool_reference(start[0] - 4, symbols[MVP_CONFINE_ENTRY], 11),
+         f"{MVP_CONFINE_ENTRY} is named at"),
+        ("the owner's part calls the firmware", vgein_call,
+         call_pair(vgein_call, symbols[MVP_FW_CALL]),
+         "which the owner's part may not (U1)"),
+        ("the owner's part reads vsireg", slot,
+         word(0x251 << 20 | 2 << 12 | 10 << 7 | 0x73),
+         f"{UNIT_HANDOFF} accesses vsireg"),
+        ("the owner's part writes hstatus", slot,
+         word(0x600 << 20 | 10 << 15 | 1 << 12 | 0x73),
+         "hstatus written by"),
+        ("the VGEIN helper selects guest interrupt file 2", vgein[2][0],
+         word(lui(5, 2)), f"{UNIT_VGEIN}: hstatus written as"),
+        ("the file helper writes vsireg whole", file_[1][0],
+         word(0x251 << 20 | 11 << 15 | 1 << 12 | 0x73),
+         f"{UNIT_FILE}: vsireg written as"),
+    ]
+
+
+def check_unit_entry(by_name, nodes, symbols):
+    """Rule U1 (planning/mvp-m15-design.md, 4.8; section 8, item 3): in an
+    io-service image, the owner's entry, where hart 0 starts the unit's
+    owner's hart, lies in MVP boot text past the park page and holds no
+    compressed instruction and no memory or CSR access; it compares a1
+    with exactly the owner's block, once, by its first branch, a bne
+    between a1, unwritten since hart 0 passed it, and the register that
+    holds the block; sets sp to a1 plus the block's stack top; calls the
+    owner's part of the handoff; branches on a0, as on the block, to the
+    park's tail, its only two branches; gives a1 the owner's block again;
+    and tails the stub and then the park, its only targets, in that order
+    (the stub's own rule, check_hart_entry(), stays as it is). The owner's
+    part reaches no firmware call, no ring function, none of the control
+    hart's confined code, and of the privileged helpers
+    UNIT_HANDOFF_HELPERS alone."""
+    entry = symbols[UNIT_ENTRY]
+    boot = LAYOUT["MVP_BOOT_TEXT_HPA"]
+    require(boot + LAYOUT["PARK_BYTES"] <= entry <
+            boot + LAYOUT["MVP_BOOT_TEXT_BYTES"],
+            f"{UNIT_ENTRY} at 0x{entry:x} is not in MVP boot text past the "
+            f"park page (U1)")
+    decoded = by_name[UNIT_ENTRY]
+    require(all(size == 4 for _, size, _ in decoded),
+            f"{UNIT_ENTRY} holds a compressed instruction (U1)")
+    pcs = [pc for pc, _, _ in decoded]
+    words = [word for _, _, word in decoded]
+    require(not any(word & 0x7F in (0x03, 0x23, 0x2F) or
+                    system_kind(word) is not None for word in words),
+            f"{UNIT_ENTRY} accesses memory or a CSR (U1)")
+    owner = BLOCKS[UNIT_LAYOUT["UNIT_OWNER_DOMAIN"]]
+    branches = [index for index, word in enumerate(words)
+                if word & 0x7F == 0x63]
+    compared = [value for index in branches
+                for value in (materialized(words, index,
+                                           (words[index] >> 15) & 0x1F),
+                              materialized(words, index,
+                                           (words[index] >> 20) & 0x1F))
+                if value is not None]
+    require(compared.count(owner) == 1 and
+            not any(block in compared for block in BLOCKS
+                    if block != owner),
+            f"{UNIT_ENTRY} does not compare a1 with exactly the owner's "
+            f"block 0x{owner:x}, once (U1)")
+    first = words[branches[0]] if branches else 0
+    operands = ((first >> 15) & 0x1F, (first >> 20) & 0x1F)
+    require(bool(branches) and (first >> 12) & 7 == 1 and 11 in operands
+            and materialized(words, branches[0],
+                             operands[operands.index(11) ^ 1]) == owner
+            and nearest_writer(words, branches[0], 11) is None,
+            f"{UNIT_ENTRY}'s first branch is not bne between a1, as hart 0 "
+            f"passed it, and the owner's block 0x{owner:x} (U1)")
+    stack = [index for index, word in enumerate(words)
+             if word & 0xFE00707F == 0x33 and (word >> 7) & 0x1F == 2]
+    require(len(stack) == 1 and (words[stack[0]] >> 15) & 0x1F == 11 and
+            materialized(words, stack[0], (words[stack[0]] >> 20) & 0x1F)
+            == LAYOUT["BLOCK_STACK_TOP_OFFSET"],
+            f"{UNIT_ENTRY} does not set sp to a1 plus the block's stack "
+            f"top (U1)")
+    found = [(pc, target, link) for pc, target, link in
+             references(decoded, UNIT_ENTRY) if link is not None]
+    require([(target, link) for _, target, link in found] ==
+            [(symbols[UNIT_HANDOFF], 1), (symbols[MVP_CONFINE_ENTRY], 0),
+             (symbols[MVP_PARK], 0)],
+            f"{UNIT_ENTRY} does not call {UNIT_HANDOFF}, then tail "
+            f"{MVP_CONFINE_ENTRY}, else {MVP_PARK} (U1)")
+    call, stub, park = (pc for pc, _, _ in found)
+    after = pcs.index(call) + 1
+    require(len(branches) == 2 and branches[1] == after and
+            words[after] & 0x01FFF07F == BNE_A0_ZERO and
+            all(decode(words[index], 4, pcs[index])["branch"] == park - 4
+                for index in branches),
+            f"{UNIT_ENTRY} does not branch, on its block and then on a0 "
+            f"after the call, to its park's tail alone (U1)")
+    require(materialized(words, pcs.index(stub) - 1, 11) == owner,
+            f"{UNIT_ENTRY} does not give a1 the owner's block 0x{owner:x} "
+            f"before it tails {MVP_CONFINE_ENTRY} (U1)")
+    require(nodes is not None, f"{UNIT_HANDOFF}'s reach needs the graph")
+    owner_at = node_owner(nodes)
+    reached, _ = closure(nodes, owner_at, [owner_at(symbols[UNIT_HANDOFF])])
+    for index in sorted(reached):
+        for name in nodes[index][2].split("/"):
+            require(name not in CONTROL_FIRMWARE and
+                    name not in CONTROL_ONLY and
+                    not name.startswith(RING_PREFIX) and
+                    (not name.startswith(PRIVILEGED_PREFIXES) or
+                     name in UNIT_HANDOFF_HELPERS),
+                    f"{UNIT_HANDOFF} reaches {name}, which the owner's "
+                    f"part may not (U1)")
+
+
 def check_boundary_code(functions, decoded_all, found, symbols, nodes=None,
-                        control=None):
+                        control=None, unit=False):
     """Rules 1 to 4 of a boundary-on image (planning/mvp-m11-plan.md, D-6
     and D-8): the stub, in MVP boot text past the park page, checks its
     block and sets sp as the hart entry does, then calls the executor's
@@ -8108,7 +8361,10 @@ def check_boundary_code(functions, decoded_all, found, symbols, nodes=None,
     called twice, by the stub and by start_harts (C6), with no firmware
     call and no ring read on any path from a start to it (C7); and the
     control roots' firmware calls through the console write, the reset, and
-    the console read alone (C13)."""
+    the console read alone (C13). In an io-service image (UNIT; M15), hart
+    0's start names the owner's entry, once, where it starts the unit's
+    owner's hart (U1, check_unit_entry()), and the stub for the other VS
+    domain's hart; and the owner's entry tails the stub."""
     by_name = dict(decoded_all)
     stub = symbols[MVP_CONFINE_ENTRY]
     boot = LAYOUT["MVP_BOOT_TEXT_HPA"]
@@ -8120,7 +8376,8 @@ def check_boundary_code(functions, decoded_all, found, symbols, nodes=None,
                      EXEC_CONFINE)
     sites = {name: [] for name in (EXEC_CONFINE, EXEC_IDENTITY,
                                    MVP_CONFINE_ENTRY, MVP_ENTRY,
-                                   CONTROL_ENTRY)}
+                                   CONTROL_ENTRY) + ((UNIT_ENTRY,) if unit
+                                                     else ())}
     for owner, references_ in found.items():
         for pc, target, link in references_:
             for name in sites:
@@ -8162,11 +8419,21 @@ def check_boundary_code(functions, decoded_all, found, symbols, nodes=None,
     require(not sites[MVP_ENTRY],
             f"{MVP_ENTRY}'s address is formed at {sites[MVP_ENTRY]} in a "
             f"boundary-on image")
-    require(len(sites[MVP_CONFINE_ENTRY]) == 1 and
-            sites[MVP_CONFINE_ENTRY][0][0] in BOUNDARY_START_OWNERS and
-            sites[MVP_CONFINE_ENTRY][0][2] is None,
+    named = [site for site in sites[MVP_CONFINE_ENTRY]
+             if not (unit and site[0] == UNIT_ENTRY and site[2] == 0)]
+    require(len(named) == 1 and named[0][0] in BOUNDARY_START_OWNERS and
+            named[0][2] is None and
+            len(sites[MVP_CONFINE_ENTRY]) == len(named) + (1 if unit else 0),
             f"{MVP_CONFINE_ENTRY} is named at {sites[MVP_CONFINE_ENTRY]}, "
-            f"expected once, by hart 0's start")
+            f"expected once, by hart 0's start"
+            f"{', and once by the owner entry tail' if unit else ''}")
+    if unit:
+        require(len(sites[UNIT_ENTRY]) == 1 and
+                sites[UNIT_ENTRY][0][0] in BOUNDARY_START_OWNERS and
+                sites[UNIT_ENTRY][0][2] is None,
+                f"{UNIT_ENTRY} is named at {sites[UNIT_ENTRY]}, expected "
+                f"once, by hart 0's start (U1)")
+        check_unit_entry(by_name, nodes, symbols)
     _, reached, parent = reachable_functions(
         functions, found, symbols, DOMAIN_ROOTS, "VS-domain-hart",
         skip=lambda source, target: MVP_VECTOR in source.split("/") and
