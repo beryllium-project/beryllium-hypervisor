@@ -133,7 +133,7 @@ CLOSED = {"level": ("m", "s", "guest"), "who": ("firmware", "boot-chain"),
           "when": ("boot", "run"), "requests": ("read", "write", "message"),
           "reset": ("bounded", "unbounded", "not-established")}
 RELATIONS = ("pages", "sources", "identities", "media", "behind", "through",
-             "acts")
+             "moves", "acts")
 FORMS = (("type", re.compile(r"type\s+(\w+)\s*;", re.A)),
          ("class", re.compile(r"class\s+(\w+)\s*\{([\w\s]*)\}", re.A)),
          ("allow", re.compile(r"allow\s+(\w+)\s+(\w+)\s*:\s*(\w+)\s*"
@@ -522,11 +522,13 @@ def structure(sealed, layout):
 
 def platform_view(h):
     """The platform description (R5.1; be-mvp-platform-description-v1) as
-    the analyses read it, keyed by its names, which it gives: interrupt
-    files; devices with their holders, registers, sources, controls, and
-    masters; elements; relations; and what it leaves not established.
-    Refused if what they read is malformed or names what it has not; the
-    rest is the description's own check's."""
+    the analyses read it, keyed by the names that it gives: interrupt
+    files; devices with their holders, registers, windows, sources,
+    controls, and masters; elements; relations; and what it leaves not
+    established. Refused only where its form is broken: a field that the
+    analyses read is malformed, a closed list's value is not one of its
+    own, or a name names nothing or two things. Every value that the form
+    can hold is taken, so that the analyses judge it."""
     def fail(condition, what):
         require(condition, f"platform description: {what}")
 
@@ -537,16 +539,19 @@ def platform_view(h):
                     value) <= set(within))
 
     fail(isinstance(h, dict) and h.get("schema") == PLATFORM_SCHEMA and
-         isinstance(h.get("machine"), str) and isinstance(h.get(
-             "relations"), dict) and set(h["relations"]) == set(RELATIONS)
-         and all(isinstance(h.get(key), list) for key in (
+         isinstance(h.get("machine"), str) and
+         isinstance(h.get("relations"), dict) and
+         set(h["relations"]) == set(RELATIONS) and
+         all(isinstance(entries, list) and all(
+             isinstance(entry, dict) for entry in entries)
+             for entries in h["relations"].values()) and
+         all(isinstance(h.get(key), list) for key in (
              "interrupt_files", "devices", "elements", "not_established")),
          f"not a {PLATFORM_SCHEMA} description")
     view = {"name": h["machine"], "identity": digest(h), "grain": number(
         h.get("page"), "its page"), "files": {}, "devices": {},
-        "registers": {}, "controls": {}, "sources": collections.defaultdict(
-            set), "masters": {}, "elements": {}, "relations": [],
-        "unsettled": []}
+        "registers": {}, "windows": {}, "controls": {}, "sources": {},
+        "masters": {}, "elements": {}, "relations": [], "unsettled": []}
     for f in h["interrupt_files"]:
         fail(isinstance(f, dict) and isinstance(f.get("name"), str) and
              f["name"] not in view["files"] and type(f.get("hart")) is int
@@ -556,28 +561,39 @@ def platform_view(h):
             hart=f["hart"], level=f["level"], base=number(
                 f.get("base"), "a file's base"), size=number(
                 f.get("size"), "a file's size"))
+    sources = {}
     for d in h["devices"]:
         name = d.get("name") if isinstance(d, dict) else None
         fail(isinstance(name, str) and name not in view["devices"] and
              str(d.get("kind")) in DEVICE_KINDS and
-             isinstance(d.get("boot_source"), bool) and
+             isinstance(d.get("boot_source"), dict) and
+             isinstance(d["boot_source"].get("is"), bool) and
              isinstance(d.get("identities"), dict) and
              all(isinstance(d.get(key), list) for key in (
-                 "registers", "sources", "controls", "holders")) and
-             all(isinstance(x, dict) and x.get("who") in CLOSED["who"] and
-                 x.get("when") in CLOSED["when"] for x in d["holders"]) and
+                 "registers", "windows", "sources", "controls", "holders"))
+             and all(isinstance(x, dict) and x.get("who") in CLOSED["who"]
+                     and x.get("when") in CLOSED["when"]
+                     for x in d["holders"]) and
              (d.get("master") is None or isinstance(d["master"], dict)),
              f"the device {name!r} is malformed")
         view["devices"][name] = dict(
-            kind=d["kind"], boot=d["boot_source"], identities=d["identities"],
+            kind=d["kind"], boot=d["boot_source"]["is"],
+            identities=d["identities"],
             holders=[(x["who"], x["when"]) for x in d["holders"]])
+        for w in d["windows"]:
+            key = f"{name}:{w.get('name')}" if isinstance(w, dict) else None
+            fail(isinstance(w, dict) and isinstance(w.get("name"), str) and
+                 key not in view["windows"], f"the window {key!r} is "
+                 "malformed")
+            view["windows"][key] = (number(w.get("base"), "a window's base"),
+                                    number(w.get("size"), "a window's size"))
         for r in d["registers"]:
             placed = isinstance(r, dict) and "placed_by" in r
             key = f"{name}:{r.get('name')}" if isinstance(r, dict) else None
             fail(isinstance(r, dict) and isinstance(r.get("name"), str) and
                  key not in view["registers"] and
                  isinstance(r.get("state_of_i32"), bool) and (
-                     isinstance(r.get("windows"), list) and r["windows"] != []
+                     listed(r.get("windows")) and r["windows"] != []
                      if placed else "base" in r),
                  f"the register {key!r} is malformed")
             view["registers"][key] = dict(
@@ -585,19 +601,27 @@ def platform_view(h):
                     r.get("size"), "a register's size"), base=None if placed
                 else number(r["base"], "a register's base"),
                 windows=r["windows"] if placed else [])
+        # A source that two devices can raise is under each, by one name
+        # and with every field equal; a device lists it once.
         for s in d["sources"]:
             fail(isinstance(s, dict) and isinstance(s.get("name"), str) and
-                 s["name"] and s.get("kind") in ("wired", "message"),
-                 f"a source of {name} is malformed")
-            view["sources"][s["name"]].add(name)
+                 s["name"] and s.get("kind") in ("wired", "message") and
+                 sources.get(s["name"], s) == s and
+                 name not in view["sources"].get(s["name"], ()),
+                 f"the source {s.get('name')!r} of {name} is malformed, "
+                 "listed twice, or another source's name")
+            sources[s["name"]] = s
+            view["sources"].setdefault(s["name"], set()).add(name)
         for c in d["controls"]:
             fail(isinstance(c, dict) and isinstance(c.get("name"), str) and
                  c["name"] not in view["controls"] and
-                 isinstance(c.get("extent"), str) and
-                 listed(c.get("affects")) and c["affects"],
-                 f"a control of {name} is malformed")
+                 f"{name}:{c.get('extent')}" in view["registers"] and
+                 listed(c.get("affects")) and c["affects"] != [],
+                 f"a control of {name} is malformed, or is in no register "
+                 "of it")
             view["controls"][c["name"]] = dict(
-                device=name, register=c["extent"], affects=set(c["affects"]))
+                device=name, register=f"{name}:{c['extent']}",
+                affects=set(c["affects"]))
         m = d.get("master")
         fail(m is None or listed(m.get("requests"), CLOSED["requests"]) and
              listed(m.get("passes")) and m.get("reset") in CLOSED["reset"]
@@ -624,50 +648,49 @@ def platform_view(h):
             device=e["device"], passes=set(e["passes"]),
             not_passed=set(e["does_not_pass"]), applies=set(e["applies"]),
             grain=number(e.get("grain"), "an element's grain"))
-    # A control's extent is a register of its device, or a register that
-    # the description names whole, DEVICE:REGISTER; a window, an extent or
-    # a fixed register named whole.
     for key, c in view["controls"].items():
-        c["register"] = next((ref for ref in (
-            f"{c['device']}:{c['register']}", c["register"])
-            if ref in registers), None)
-        fail(c["register"] and c["affects"] <= set(devices),
-             f"the control {key} is in no register, or affects a device, "
-             "of the description")
+        fail(c["affects"] <= set(devices) and key not in view["sources"],
+             f"the control {key} affects a device that the description has "
+             "not, or is a source's name")
     for key, r in registers.items():
-        found = [registers.get(w) if isinstance(w, str) else w
-                 for w in r["windows"]]
-        fail(all(isinstance(w, dict) and None not in (w.get("base"), w.get(
-            "size")) for w in found), f"a window of {key} is neither an "
-             "extent nor a fixed register of the description")
-        r["windows"] = [(number(w["base"], "a window's base"), number(
-            w["size"], "a window's size")) for w in found]
+        fail(set(r["windows"]) <= set(view["windows"]),
+             f"a window of {key} is none of the description's")
+        r["windows"] = [view["windows"][w] for w in r["windows"]]
     fail(all(set(m["passes"]) <= set(view["elements"])
              for m in view["masters"].values()) and
          all(set(d["identities"]) <= set(view["elements"])
              for d in devices.values()),
          "a master passes, or a device has an identity at, an element "
          "that the description has not")
-    for kind in RELATIONS:
-        entries = h["relations"][kind]
-        for entry in entries if isinstance(entries, list) else [None]:
-            fail(isinstance(entry, dict) and
-                 listed(entry.get("devices"), devices) and entry["devices"]
-                 and (kind != "sources" or
-                      str(entry.get("source")) in view["sources"]) and
-                 (kind != "through" or isinstance(entry.get("by"), str)),
-                 f"a relation of {kind} is malformed or names what the "
-                 "description has not")
-            view["relations"].append(dict(
-                kind=kind, devices=set(entry["devices"]),
-                source=entry.get("source"), by=entry.get("by")))
+    # Shared pages, sources, and identities are derived from the devices
+    # (A11), as the description's own generator derives them; through
+    # names a device, a source of it, and what that source passes; acts, a
+    # control and what it affects; media, behind, and moves, their devices.
+    def through(e):
+        return isinstance(e.get("device"), str) and str(e.get(
+            "source")) in view["sources"] and e["device"] in view[
+                "sources"][e["source"]] and listed(e.get("passes"), devices)
+
+    def act(e):
+        return str(e.get("control")) in view["controls"] and listed(e.get(
+            "affects"), devices)
+
+    def joined(e):
+        return listed(e.get("devices"), devices) and e["devices"] != []
+
+    form = {"through": through, "acts": act, "media": joined,
+            "behind": joined, "moves": joined}
+    for kind, test in form.items():
+        for entry in h["relations"][kind]:
+            fail(test(entry), f"a relation of {kind} is malformed or names "
+                 "what the description has not")
+            view["relations"].append(dict(entry, kind=kind))
     for entry in h["not_established"]:
         fail(isinstance(entry, dict) and isinstance(entry.get("id"), str) and
              ("devices" not in entry or listed(entry["devices"], devices)),
              "a fact that it leaves not established is malformed")
         view["unsettled"].append((entry["id"], set(entry.get(
             "devices", devices))))
-    view["sources"] = dict(view["sources"])
     return view
 
 
@@ -1587,6 +1610,8 @@ CLIENT_RULES = ("allow client_t client_mem_t : memory { read write execute "
                 "allow client_t rx_t         : channel { receive };\n")
 REGISTERS = {"gpa": "0x40000000", "hpa": "0x40000000", "bytes": "0x1000",
              "rights": ["read", "write"]}
+WIRED = {"name": "aplic-s:5", "kind": "wired", "source": 5,
+         "enters": "aplic-m", "delivered_by": "aplic-s"}
 # Its ten variants (R5.7): (variant, failing analyses, edits); an edit
 # whose path begins with "H" is the platform description's. need[3] is
 # svc_t's channel need.
@@ -1620,10 +1645,10 @@ VARIANTS_4 = (
       ("add", ("H", "devices"), {
           "name": "fwdev", "kind": "uart", "registers": [{
               "name": "registers", "base": "0x40000800", "size": "0x800",
-              "state_of_i32": False}], "sources": [], "identities": {},
-          "controls": [], "boot_source": False, "master": None, "holders": [
-              {"who": "firmware", "when": "run", "what": "its console"}]}),
-      ("add", ("H", "relations", "pages"), {"devices": ["dev0", "fwdev"]})]),
+              "state_of_i32": False}], "windows": [], "sources": [],
+          "identities": {}, "controls": [], "boot_source": {"is": False},
+          "master": None, "holders": [
+              {"who": "firmware", "when": "run", "what": "its console"}]})]),
     ("8", "no enforcing element", ["A11", "A12"],
      [("set", ("H", "devices", 0, "master", "passes"), []),
       ("set", ("H", "elements", 0, "passes"), [])]),
@@ -1632,7 +1657,7 @@ VARIANTS_4 = (
     ("10", "an access that may change the register with the reset",
      ["A10"], [("add", ("units", 0, "accesses"), {
          "register": "rstc:registers", "read": [],
-         "change": ["dev0:reset"]})]))
+         "change": ["rstc:dev0-reset"]})]))
 # Its other defects, each built to break one rule with a unit: (case,
 # failing analyses, edits); labeling objects[3] is pool_page's, need[8]
 # dev_t's.
@@ -1696,7 +1721,24 @@ UNIT_CASES = (
     # it as it runs changes no verdict.
     ("the reset's register held by the firmware at run", [],
      [("add", ("H", "devices", 1, "holders"), {
-         "who": "firmware", "when": "run", "what": "the reset"})]))
+         "who": "firmware", "when": "run", "what": "the reset"})]),
+    # Values that the description's form holds, judged by the analyses:
+    # a boot source, a source that two devices raise, and each reset bound.
+    ("the device a boot source", ["A11"],
+     [("set", ("H", "devices", 0, "boot_source", "is"), True)]),
+    ("a routed source that another device raises too", ["A11"],
+     [("add", ("H", "devices", 0, "sources"), WIRED),
+      ("add", ("H", "devices", 1, "sources"), WIRED),
+      ("add", ("H", "relations", "sources"), {
+          "source": WIRED["name"], "devices": ["dev0", "rstc"]}),
+      ("add", ("units", 0, "routes"), {"source": WIRED["name"],
+                                       "file": "file-h2-g1"})]),
+    ("a reset that bounds nothing, the limit naming no owner", ["A12"],
+     [("set", ("H", "devices", 0, "master", "reset"), "unbounded")]),
+    ("a reset bound not established, the limit naming the owner", [],
+     [("set", ("H", "devices", 0, "master", "reset"), "not-established"),
+      ("add", ("H", "not_established"), {"id": "reset-bound", "what": "it"}),
+      ("set", ("units", 0, "limit_names_owner"), True)]))
 # Each malformed record or description, refused with no report: (case,
 # edits, its reason).
 REFUSALS_4 = (
@@ -1726,7 +1768,7 @@ REFUSALS_4 = (
     ("a route to no file", [("set", ("units", 0, "routes", 0, "file"), "")],
      "names nothing"),
     ("an act named twice", [("add", ("units", 0, "acts", "clear"),
-                             "dev0:reset")], "acts are not names"),
+                             "rstc:dev0-reset")], "acts are not names"),
     ("a secret page in v4", [("set", ("pages", 1, "kind"), "secret")],
      "is not a channel or private page"),
     ("registers not in pages", [("set", ("units", 0, "registers", 0,
@@ -1779,20 +1821,33 @@ REFUSALS_4 = (
         "H", "devices", 0, "registers"), {
             "name": "bar", "size": "0x1000", "placed_by": {}, "windows": [],
             "state_of_i32": False})], "the register 'dev0:bar'"),
-    ("a window that is no extent", [("add", (
+    ("a placed register in a window that it has not", [("add", (
         "H", "devices", 0, "registers"), {
             "name": "bar", "size": "0x1000", "placed_by": {},
             "windows": ["e0:none"], "state_of_i32": False})],
-     "a window of dev0:bar"),
+     "a window of dev0:bar is none"),
+    ("a boot source that is no truth value", [("set", (
+        "H", "devices", 0, "boot_source"), {"is": "no"})],
+     "the device 'dev0'"),
+    ("a source listed twice by its device", [("add", (
+        "H", "devices", 0, "sources"), {"name": "dev0:message",
+                                        "kind": "message", "vectors": 1})],
+     "the source 'dev0:message' of dev0"),
+    ("one name for two sources", [("add", ("H", "devices", 1, "sources"), {
+        "name": "dev0:message", "kind": "message", "vectors": 2})],
+     "the source 'dev0:message' of rstc"),
+    ("a control named as a source", [("set", (
+        "H", "devices", 1, "controls", 0, "name"), "dev0:message")],
+     "is a source's name"),
     ("a source of no kind of the list", [("set", (
         "H", "devices", 0, "sources", 0, "kind"), "level")],
-     "a source of dev0"),
-    ("a control in no register", [("set", (
-        "H", "devices", 0, "controls", 0, "extent"), "rstc:none")],
-     "the control dev0:reset"),
+     "the source 'dev0:message' of dev0"),
+    ("a control in no register of its device", [("set", (
+        "H", "devices", 1, "controls", 0, "extent"), "none")],
+     "a control of rstc"),
     ("a control of a device that it has not", [("set", (
-        "H", "devices", 0, "controls", 0, "affects"), ["dev9"])],
-     "the control dev0:reset"),
+        "H", "devices", 1, "controls", 0, "affects"), ["dev9"])],
+     "the control rstc:dev0-reset affects"),
     ("a request of no kind of the list", [("add", (
         "H", "devices", 0, "master", "requests"), "fetch")],
      "the master dev0"),
@@ -1805,12 +1860,24 @@ REFUSALS_4 = (
     ("a master passing an element that it has not", [("set", (
         "H", "devices", 0, "master", "passes"), ["e9"])],
      "an element that the description has not"),
-    ("a relation of a device that it has not", [("add", (
-        "H", "relations", "pages"), {"devices": ["dev0", "dev9"]})],
-     "a relation of pages"),
-    ("a relation of sources without its source", [("add", (
-        "H", "relations", "sources"), {"devices": ["dev0", "rstc"]})],
-     "a relation of sources"),
+    ("a relation that is no object", [("add", ("H", "relations", "pages"),
+                                       "dev0")],
+     f"not a {PLATFORM_SCHEMA} description"),
+    ("a medium of a device that it has not", [("add", (
+        "H", "relations", "media"), {"devices": ["dev0", "dev9"]})],
+     "a relation of media"),
+    ("a source passing what its device does not raise", [("add", (
+        "H", "relations", "through"), {"device": "rstc", "source":
+                                       "dev0:message", "passes": ["e0"]})],
+     "a relation of through"),
+    ("a source passing by a device that is no name", [("add", (
+        "H", "relations", "through"), {"device": ["dev0"], "source":
+                                       "dev0:message", "passes": ["e0"]})],
+     "a relation of through"),
+    ("an act of a control that it has not", [("add", (
+        "H", "relations", "acts"), {"control": "rstc:none",
+                                    "affects": ["dev0"]})],
+     "a relation of acts"),
     ("a fact not established without its id", [("add", (
         "H", "not_established"), {"what": "it"})],
      "not established is malformed"))

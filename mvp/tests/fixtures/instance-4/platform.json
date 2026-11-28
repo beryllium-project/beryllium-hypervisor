@@ -5,7 +5,7 @@
   "inputs": {},
   "page": 4096,
   "harts": [0, 1, 2],
-  "memory": [{"name": "ram", "kind": "ram", "base": "0x80000000", "size": "0x200000000"}],
+  "memory": [{"name": "ram", "kind": "ram", "base": "0x80000000", "size": "0x200000000", "holders": []}],
   "interrupt_files": [
     {"name": "file-h1-g1", "hart": 1, "level": "guest", "guest": 1, "base": "0x28009000", "size": "0x1000", "identities": 255, "holders": []},
     {"name": "file-h2-g1", "hart": 2, "level": "guest", "guest": 1, "base": "0x28011000", "size": "0x1000", "identities": 255, "holders": []}
@@ -13,22 +13,26 @@
   "devices": [
     {"name": "dev0", "kind": "pci-function",
      "registers": [{"name": "registers", "base": "0x40000000", "size": "0x1000", "state_of_i32": false, "holds": "the device's registers, and nothing else: no control and no state of I32"}],
-     "identity": {"vendor": "0x0", "device": "0x0", "class": "0x0"}, "capabilities": [],
+     "windows": [], "identity": {"vendor": "0x0000", "device": "0x0000", "class": "0x000000"}, "capabilities": [],
      "sources": [{"name": "dev0:message", "kind": "message", "vectors": 1}],
-     "identities": {"e0": "0x8"},
-     "controls": [{"name": "dev0:reset", "extent": "rstc:registers", "offset": "0x0", "bits": [0], "affects": ["dev0"]}],
-     "persistent_state": null, "boot_source": false, "with": "no stage of the boot chain reads it", "holders": [],
-     "master": {"requests": ["read", "write", "message"], "passes": ["e0"], "identities": ["0x8"], "picks_identity": false, "translated": false, "fetch_marked": false, "coherent": true, "owner_can_change_coherence": false, "after_reset": "issues no request until it is started again", "reset": "bounded"}},
+     "identities": {"e0": "0x0008"}, "controls": [], "persistent_state": null,
+     "boot_source": {"is": false, "why": "no stage of the boot chain reads it"}, "holders": [],
+     "master": {"requests": ["read", "write", "message"], "passes": ["e0"], "identities": ["0x0008"], "picks_identity": false, "translated": false, "fetch_marked": false, "coherent": true, "owner_can_change_coherence": false, "reach": null, "after_reset": "a system reset stops it", "reset": "bounded"}},
     {"name": "rstc", "kind": "reset-device",
      "registers": [{"name": "registers", "base": "0x40001000", "size": "0x1000", "state_of_i32": false, "holds": "the reset of dev0, which changes no other device's state"}],
-     "sources": [], "identities": {}, "controls": [], "persistent_state": null, "boot_source": false, "with": "no stage of the boot chain reads it", "holders": [], "master": null},
+     "windows": [], "identity": null, "capabilities": [], "sources": [], "identities": {},
+     "controls": [{"name": "rstc:dev0-reset", "extent": "registers", "offset": "0x0", "bits": [0], "affects": ["dev0"]}],
+     "persistent_state": null, "boot_source": {"is": false, "why": "no stage of the boot chain reads it"}, "holders": [], "master": null},
     {"name": "e0", "kind": "element",
      "registers": [{"name": "registers", "base": "0x40002000", "size": "0x1000", "state_of_i32": true, "holds": "the element's state"}],
-     "sources": [], "identities": {}, "controls": [], "persistent_state": null, "boot_source": false, "with": "no stage of the boot chain reads it", "holders": [], "master": null}
+     "windows": [], "identity": null, "capabilities": [], "sources": [], "identities": {}, "controls": [], "persistent_state": null,
+     "boot_source": {"is": false, "why": "no stage of the boot chain reads it"}, "holders": [], "master": null}
   ],
   "elements": [
-    {"name": "e0", "device": "e0", "passes": ["dev0"], "how": "every request of dev0, under its one identity, to every address", "identity": null, "grain": "0x1000", "does_not_pass": [], "absent_ways_past": [], "writes": "nothing of its own accord", "after_reset": "refuses every request until it is given its state", "state": ["e0:registers"], "applies": ["read", "write", "message"]}
+    {"name": "e0", "device": "e0", "passes": ["dev0"], "applies": ["read", "write", "message"], "how": "every request of dev0, under its one identity, to every address", "identity": "the device's one identity", "grain": 4096, "does_not_pass": [], "absent_ways_past": [], "writes": "nothing of its own accord", "after_reset": "it refuses every request until it is given its state", "state": ["registers"]}
   ],
-  "relations": {"pages": [], "sources": [], "identities": [], "media": [], "behind": [], "through": [], "acts": []},
+  "relations": {"pages": [], "sources": [], "identities": [], "media": [], "behind": [], "moves": [],
+                "through": [{"device": "dev0", "source": "dev0:message", "passes": ["e0"]}],
+                "acts": [{"control": "rstc:dev0-reset", "affects": ["dev0"]}]},
   "not_established": []
 }

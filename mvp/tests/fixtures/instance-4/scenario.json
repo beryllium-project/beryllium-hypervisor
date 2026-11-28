@@ -55,13 +55,13 @@
      "registers": [{"domain": 1, "gpa": "0x40000000", "hpa": "0x40000000", "bytes": "0x1000", "rights": ["read", "write"]}],
      "masters": [{"master": "dev0", "reach": [{"gpa": "0x84001000", "hpa": "0x118001000", "bytes": "0x1000", "rights": ["read", "write"]}], "registers": []}],
      "routes": [{"source": "dev0:message", "file": "file-h2-g1"}],
-     "controls": [{"permission": "reset", "control": "dev0:reset"}],
+     "controls": [{"permission": "reset", "control": "rstc:dev0-reset"}],
      "accesses": [],
-     "acts": {"quiesce": ["dev0:reset"], "clear": ["dev0:reset"], "restart": ["dev0:reset"]},
+     "acts": {"quiesce": ["rstc:dev0-reset"], "clear": ["rstc:dev0-reset"], "restart": ["rstc:dev0-reset"]},
      "limit_names_owner": false}
   ],
   "other_masters": [],
-  "platform_description": {"name": "instance-4", "sha256": "6ce72d1c1e1c96b6a686dffdb52da2485f60af1cd290ecc0001c68e8c0bce2dd"},
+  "platform_description": {"name": "instance-4", "sha256": "de024b79ebdaf523c3e109f14d45907937ccafceecde013ef432d8cceed99336"},
   "domains": [
     {"index": 0, "name": "G0", "hart": 1, "vmid": 1, "root": "0x102020000", "block": "0x102060000", "window": {"gpa": "0x80000000", "hpa": "0x110000000", "bytes": "0x4000000", "rights": ["read", "write", "execute"]}, "console_input": false},
     {"index": 1, "name": "G1", "hart": 2, "vmid": 2, "root": "0x102030000", "block": "0x102064000", "window": {"gpa": "0x80000000", "hpa": "0x114000000", "bytes": "0x4000000", "rights": ["read", "write", "execute"]}, "console_input": false}
