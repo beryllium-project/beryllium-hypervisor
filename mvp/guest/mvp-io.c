@@ -54,10 +54,12 @@
  *            MVPINIT 15 IO role=<served|service> error=<errno> step=<step>
  *          SERVE is printed for the first 64 numbers alone. <t> is the
  *          CLOCK_MONOTONIC milliseconds at READY, the time from the
- *          kernel's start. be.attack: withhold, READY and no answer; seq,
- *          each answer's seq one more than the request's; status, each
- *          answer's status EIO; size, each answer's bytes 4096 and its
- *          head 2^63; data, a read's data all 0xa5 bytes; fill, above.
+ *          kernel's start. be.attack, each with one fault: withhold,
+ *          READY and no answer; seq, each answer's seq one more than the
+ *          request's; status, each answer's status EIO; size, each
+ *          answer's bytes 4096; head, each answer right but the head
+ *          2^63; data, each answer's data, a read's or a write's, all
+ *          0xa5 bytes; fill, above.
  *
  *          The served VS domain (be.role=served): lines 01 and 02; the
  *          module and its device; the request page mapped read-write and
@@ -66,18 +68,22 @@
  *          was not, and it runs on either way); then be.script's steps:
  *          requests, management calls (line 10, as anchor's host makes
  *          them), and M0's steps; then line 04 and the power-off, which
- *          ends the run. Request n is written to the request page and its
- *          answer polled for, 1 ms apart, for at most 2 s of CLOCK_MONOTONIC
- *          time; the answer is ok when its seq, op, block, status 0, bytes
- *          (512 for a read, 0 for a write), and a read's data are what they
- *          must be, else the first of them that is not (bad-seq, bad-op,
- *          bad-block, bad-status, bad-bytes, bad-data), or timeout; a late
+ *          ends the run. Request n is written to the request page and the
+ *          response head polled for, 1 ms apart, for at most 2 s of
+ *          CLOCK_MONOTONIC time, until it is at least n (else timeout). A
+ *          head past n is bad-head, and slot n is not read: an honest
+ *          service answers only the numbers posted, in order, and a late
+ *          answer raises the head to n at most. Else the answer is ok when
+ *          its seq, op, block, status 0, bytes (512 for a read, 0 for a
+ *          write), and data (the block's for a read, zero for a write) are
+ *          what they must be, else the first of them that is not (bad-seq,
+ *          bad-op, bad-block, bad-status, bad-bytes, bad-data); a late
  *          answer is never read. <x> is the 64-bit FNV-1a of the request's
  *          or the answer's data.
  *            MVPINIT 15 IO role=served pages=<q>,<r> script=<s>
  *            MVPINIT 16 READY role=served state=<ready|done|none> polls=<n> t_ms=<t>
  *            MVPINIT 16 REQUEST n=<n> op=<read|write> block=<b> result=<r> digest=<x>
- *            MVPINIT 16 REQUEST n=<n> op=<read|write> block=<b> result=timeout
+ *            MVPINIT 16 REQUEST n=<n> op=<read|write> block=<b> result=<timeout|bad-head>
  *          The scripts: main, the four requests (write and read block 1,
  *          then block 2), steps 1 to 4, pause of VS domain 1, a request
  *          that must time out, terminate of VS domain 1, and steps 5 to 8;
@@ -168,9 +174,9 @@ int mvp_init_main(int argc, char **argv);
 /* The service's buffer (fill writes 4 KiB at a time) and its lines. */
 #define IO_BUFFER_BLOCKS	(MVP_PAGE_BYTES / IO_BLOCK_BYTES)
 #define IO_SERVE_LINES		64UL
-/* be.attack's answers: size's bytes and head, and data's bytes. */
+/* be.attack's answers: size's bytes, head's head, and data's words. */
 #define IO_SIZE_BYTES		4096UL
-#define IO_SIZE_HEAD		(1UL << 63)
+#define IO_FAR_HEAD		(1UL << 63)
 #define IO_DATA_WORD		0xa5a5a5a5a5a5a5a5UL
 
 _Static_assert(IO_HEADER_WORDS + IO_SLOTS * IO_SLOT_WORDS == CHANNEL_WORDS,
@@ -183,12 +189,13 @@ _Static_assert(IO_BLKGETSIZE64 == 0x80081272UL,
 /* A request's results; a script's step kinds and requests' expectations. */
 #define IO_OK			0
 #define IO_TIMEOUT		1
-#define IO_BAD_SEQ		2
-#define IO_BAD_OP		3
-#define IO_BAD_BLOCK		4
-#define IO_BAD_STATUS		5
-#define IO_BAD_BYTES		6
-#define IO_BAD_DATA		7
+#define IO_BAD_HEAD		2
+#define IO_BAD_SEQ		3
+#define IO_BAD_OP		4
+#define IO_BAD_BLOCK		5
+#define IO_BAD_STATUS		6
+#define IO_BAD_BYTES		7
+#define IO_BAD_DATA		8
 #define IO_STEP_REQUEST		0UL
 #define IO_STEP_CALL		1UL
 #define IO_STEP_STEPS		2UL
@@ -196,9 +203,12 @@ _Static_assert(IO_BLKGETSIZE64 == 0x80081272UL,
 #define IO_EXPECT_TIMEOUT	1L
 #define IO_EXPECT_NOT_OK	2L
 
-static const char *const io_results[] = { "ok", "timeout", "bad-seq",
-					  "bad-op", "bad-block", "bad-status",
-					  "bad-bytes", "bad-data" };
+static const char *const io_results[] = { "ok", "timeout", "bad-head",
+					  "bad-seq", "bad-op", "bad-block",
+					  "bad-status", "bad-bytes",
+					  "bad-data" };
+/* A write's answer carries no data: its words must be zero. */
+static const unsigned long io_zero_block[IO_BLOCK_WORDS];
 
 /*
  * One step of the served VS domain's script: a request (op, block, and
@@ -579,12 +589,12 @@ static void io_answer(unsigned long n)
 		out[index] = 0;
 	for (index = 0; index < IO_BLOCK_WORDS; ++index) {
 		word = status == 0 && op == IO_OP_READ ? io_buffer[index] : 0UL;
-		out[IO_DATA + index] = io.attack == MVP_IO_ATTACK_DATA &&
-				       op == IO_OP_READ ? IO_DATA_WORD : word;
+		out[IO_DATA + index] = io.attack == MVP_IO_ATTACK_DATA ?
+				       IO_DATA_WORD : word;
 	}
 	__asm__ __volatile__("fence w, w" ::: "memory");
-	io_page[1][IO_HEAD_WORD] = io.attack == MVP_IO_ATTACK_SIZE ?
-				   IO_SIZE_HEAD : n;
+	io_page[1][IO_HEAD_WORD] = io.attack == MVP_IO_ATTACK_HEAD ?
+				   IO_FAR_HEAD : n;
 	if (n <= IO_SERVE_LINES)
 		say("MVPINIT 16 SERVE n=%lu op=%s block=%lu status=%lu", n,
 		    io_op_name(op), block, status);
@@ -664,16 +674,18 @@ static void io_wait(void)
 
 /*
  * The served VS domain's request N: OP on BLOCK, written to slot n of the
- * request page, fence w, w, and the head; then the answer's head, polled
- * 1 ms apart for at most IO_ANSWER_NS, and, once it has reached N, fence
- * r, r and slot n of the response page, each field and the data read once
- * into private copies and judged; line 16. The result (IO_OK and after).
+ * request page, fence w, w, and the head; then the answer's head, read
+ * once a poll, 1 ms apart, for at most IO_ANSWER_NS: a head past N is
+ * bad-head and the slot is not read; a head of N, fence r, r and slot n
+ * of the response page, each field and the data read once into private
+ * copies and judged; line 16. The result (IO_OK and after).
  */
 static int io_request(unsigned long n, unsigned long op, unsigned long block)
 {
 	volatile unsigned long *slot = io_slot(io_page[0], n);
 	unsigned long data[IO_BLOCK_WORDS], copy[IO_BLOCK_WORDS];
-	unsigned long index, start, now, seq, got_op, got_block, bytes, status;
+	unsigned long index, start, now, head, seq, got_op, got_block, bytes;
+	unsigned long status;
 	int result;
 
 	io_pattern(block, data);
@@ -688,14 +700,17 @@ static int io_request(unsigned long n, unsigned long op, unsigned long block)
 	__asm__ __volatile__("fence w, w" ::: "memory");
 	io_page[0][IO_HEAD_WORD] = n;
 	start = monotonic_ns();
-	while (io_page[1][IO_HEAD_WORD] < n) {
+	while ((head = io_page[1][IO_HEAD_WORD]) < n) {
 		now = monotonic_ns();
-		if (now < start || now - start >= IO_ANSWER_NS) {
-			say("MVPINIT 16 REQUEST n=%lu op=%s block=%lu "
-			    "result=timeout", n, io_op_name(op), block);
-			return IO_TIMEOUT;
-		}
+		if (now < start || now - start >= IO_ANSWER_NS)
+			break;
 		sleep_ms(POLL_MS);
+	}
+	if (head != n) {
+		result = head < n ? IO_TIMEOUT : IO_BAD_HEAD;
+		say("MVPINIT 16 REQUEST n=%lu op=%s block=%lu result=%s", n,
+		    io_op_name(op), block, io_results[result]);
+		return result;
 	}
 	__asm__ __volatile__("fence r, r" ::: "memory");
 	slot = io_slot(io_page[1], n);
@@ -716,7 +731,8 @@ static int io_request(unsigned long n, unsigned long op, unsigned long block)
 		result = IO_BAD_STATUS;
 	else if (bytes != (op == IO_OP_READ ? IO_BLOCK_BYTES : 0UL))
 		result = IO_BAD_BYTES;
-	else if (op == IO_OP_READ && memcmp(copy, data, sizeof(data)) != 0)
+	else if (memcmp(copy, op == IO_OP_READ ? data : io_zero_block,
+			sizeof(copy)) != 0)
 		result = IO_BAD_DATA;
 	else
 		result = IO_OK;

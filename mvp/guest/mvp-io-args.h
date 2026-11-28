@@ -10,12 +10,13 @@
  *          guest/mvp-guest-id.h; the served VS domain also takes
  *          "be.script=<name>", one of main (the default), shutdown,
  *          hostile, pause, terminate, or none, and the service
- *          "be.attack=<name>", one of withhold, seq, status, size, data, or
- *          fill (none when absent). "be.guest=<g>" is guest/mvp-guest-id.h's
- *          own rule. Each argument at most once; any other argument, a
- *          script for the service, or an attack for the served VS domain is
- *          malformed. A role other than these two is not this rule's: the
- *          init's own rules apply to it (mvp_io_role()).
+ *          "be.attack=<name>", one of withhold, seq, status, size, head,
+ *          data, or fill (none when absent). "be.guest=<g>" is
+ *          guest/mvp-guest-id.h's own rule. Each argument at most once;
+ *          any other argument, a script for the service, or an attack for
+ *          the served VS domain is malformed. A role other than these two
+ *          is not this rule's: the init's own rules apply to it
+ *          (mvp_io_role()).
  * Trust:   untrusted guest user space. Pure C with no library call, so the
  *          nolibc init (guest/mvp-io.c) and its host test
  *          (guest/mvp-io-args-test.c) share it.
@@ -49,9 +50,10 @@
 #define MVP_IO_ATTACK_SEQ	2
 #define MVP_IO_ATTACK_STATUS	3
 #define MVP_IO_ATTACK_SIZE	4
-#define MVP_IO_ATTACK_DATA	5
-#define MVP_IO_ATTACK_FILL	6
-#define MVP_IO_ATTACKS		7
+#define MVP_IO_ATTACK_HEAD	5
+#define MVP_IO_ATTACK_DATA	6
+#define MVP_IO_ATTACK_FILL	7
+#define MVP_IO_ATTACKS		8
 
 struct mvp_io {
 	int role;
@@ -73,7 +75,8 @@ static inline const char *mvp_io_script_name(int script)
 static inline const char *mvp_io_attack_name(int attack)
 {
 	static const char *const names[MVP_IO_ATTACKS] = {
-		"none", "withhold", "seq", "status", "size", "data", "fill" };
+		"none", "withhold", "seq", "status", "size", "head", "data",
+		"fill" };
 
 	return attack >= 0 && attack < MVP_IO_ATTACKS ? names[attack] : "?";
 }
