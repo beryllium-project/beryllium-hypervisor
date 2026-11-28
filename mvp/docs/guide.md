@@ -36,8 +36,9 @@ from the derived mappings, starts the domain harts through SBI HSM,
 publishes a boot barrier, drains each domain's ring, and alone writes the
 console. Harts 1 and 2 each run one
 domain, a Linux guest in its own 64 MiB G-stage window. Harts 3 to 7 are
-never started. The MVP ships exactly three scenarios, each a directory under
-`mvp/scenarios/`:
+never started. MVP 1.0 ships exactly three scenarios, each a directory under
+`mvp/scenarios/` (M15 adds a fourth, `io-service`, under emulation: section
+12):
 
 | Scenario | What it runs |
 | --- | --- |
@@ -2487,6 +2488,325 @@ PMP grain, and APLIC sources that the board's description gives, and
 that the sittings'
 steps run in order and stop where they must, on stand-ins. A board run
 is diagnostic evidence for one board, never hardware validation.
+
+## 12. The first device path, under emulation (M15)
+
+This section is about work after MVP 1.0 and M11: the first range of
+M15, MVP 2.0's step (3), in which one VS domain is given a device. The
+[M15 plan](../../planning/mvp-m15-plan.md) bounds it, and its
+[design](../../planning/mvp-m15-design.md) answers the plan's questions
+against Revision 5 of
+[security model v1](../../planning/security-model-v1.md), the device and
+DMA object model; the design's section 1 is its short form. What exists
+is the build's first five work packages (the design's 7.1, M15-3a to
+M15-3e): the platform description, the policy checker's device class
+and analyses, the scenario `io-service`, the monitor's part, and the
+guest's. Everything below is emulation, on QEMU's `virt` machine with
+its system IOMMU model and one NVMe function. Nothing runs on the
+board; the CHERI variant has no device path, since its emulator has no
+IOMMU model; and neither the [release's claim](claim.md) nor the
+[boundary's](claim-boundary.md) changes. The design's 4.17 fixes the
+words of M15's own claim, which come with M15's result.
+
+### What `io-service` is
+
+`io-service` (`mvp/scenarios/io-service/`) runs under the boundary, as
+every scenario image does (section 10). Hart 0 is the control hart. G0,
+the **served VS domain** (type `client_t`), runs on hart 1, and G1, the
+**I/O service VS domain** (type `svc_t`), on hart 2. One assignment
+unit, `unit0`, the NVMe function at `00:02.0`, is given to G1 for the
+whole boot: G1 is **the unit's owner**. Both VS domains boot the same
+plain Image, which has PCI and Linux's NVMe driver; only G1's device
+tree names a PCI host, so only G1's kernel finds the function and
+drives it. Every request and every message of the function passes
+QEMU's system IOMMU model, whose state the monitor's boot code installs
+before the function is exposed, and which no confined hart's physical
+access profile includes. G1 serves G0 through the two declared pages
+that `anchor` has too: the request page, which G0 writes and G1 reads
+(GPA `0x8400_0000`), and the response page, which G1 writes and G0
+reads (`0x8400_1000`), each a ring of seven slots, carrying 512-byte
+reads and writes of the function's one namespace, a disk of 1 MiB. The
+management grant lets G0 pause or terminate G1.
+
+The unit's records, and what the monitor makes of each
+(`mvp/src/mvp-unit-layout.h` places them):
+
+| Record | Where | What it gives |
+| --- | --- | --- |
+| BAR0 | G1's G-stage root and hart 2's profile; GPA `0x4000_0000`, 16 KiB, read and write | The function's registers, doorbells, and MSI-X table, which G1's driver uses |
+| The recorded reach | The IOMMU model's second stage for the function | G1's whole window, read and write: the memory that the function's requests can reach |
+| The routes | The IOMMU model's MSI page table, and the S-level APLIC | The function's MSI-X messages, and its wired interrupt (the APLIC's source 34, at identity 255), into hart 2's guest interrupt file 1 |
+| The configuration window | GPA `0x3000_0000`, in neither the G-stage root nor the profile | Each access traps to the monitor on hart 2, which answers it from a copy that hart 0 took |
+| The interrupt file's page | GPA `0x4001_0000`, in neither | A 4-byte store of an identity traps to the monitor, which makes that identity pending in the file |
+
+G1's tree gives the function no IOMMU: its device addresses are G1's
+guest-physical addresses, which the model's second stage maps. When G1
+stops (paused or terminated by G0, at its own shutdown, or at its
+hart's failure), the monitor on hart 2 stops the function first: its
+controller disabled, its ready bit polled until it clears, within a
+bound, and every MSI-X vector masked. A stop that does not see the
+ready bit clear fails the hart.
+
+### The platform description
+
+The device analyses read a record of the machine, the **platform
+description** (the design's 4.13; Revision 5's R5.8), schema
+`be-mvp-platform-description-v1`. Three files make it, and a fourth
+checks it:
+
+- `mvp/platform/io-service.json` declares the machine: QEMU's `virt`
+  with `iommu-sys=on`, eight harts, 8 GiB, and one `nvme` function at
+  `00:02.0` behind one raw drive, in two rows, `k3-like` and
+  `k3-like-smepmp`, which differ in the CPU alone.
+- `mvp/platform/qemu-virt.json` is a table of the `virt` machine at
+  QEMU's pinned tag, `v10.2.2`: each device that the machine's options
+  create, the PCI host and its windows, the IOMMU model, the interrupt
+  files, and the models of a PCI function, every entry with the lines
+  that it rests on (in QEMU's source at that tag, the pinned firmware's
+  source, and the project's own records, the design's facts among
+  them).
+- `mvp/tools/gen-platform.py` composes the description from the two,
+  offline, after validating both whole: an option, a property, or a
+  model that the table does not describe is refused, never described.
+  The description, `mvp/platform/io-service.description.json`, is
+  committed. It lists 22 devices, each with its registers and windows,
+  its sources, its identity at the IOMMU model, its controls and what
+  each affects, and what outside the configuration holds it, and when;
+  6 masters, each with the requests that it issues, what passes them,
+  and whether a system reset bounds it; the IOMMU model; 72 interrupt
+  files; the relations that join devices; and one fact not established,
+  whether a system reset bounds the function's requests, so the
+  configuration's limit names the unit's owner. Its identity is the
+  SHA-256 of its canonical compact form (`gen-platform.py identity`),
+  `e451516f…`; the scenario records it, and the manifest identity binds
+  it.
+- `mvp/tests/check-platform.py` checks the description against the
+  running machine, a source that the generator does not use; it reads
+  neither the generator nor the table. Its `read` starts the declared
+  machine for one row, paused at reset with no firmware, and reads it
+  over a private QMP channel: the device tree that QEMU built, its tree
+  of device models (`info qtree`), its memory map (`info mtree -f`), its
+  PCI functions (`query-pci`), and each function's configuration page.
+  Its `check` parses every line by a rule of its own, derives the
+  machine from the reads alone, refuses each way past the IOMMU model
+  that the design's F-7 lists, requires the two rows' derivations to be
+  equal, and compares the description with the derivation, name by
+  name. Its record lists what the reads cannot show, such as the kinds
+  of request that a master issues and what a reset leaves a master
+  doing.
+
+The four targets have no wrapper command; `make -C mvp` runs each, from
+a clean environment, as the wrapper runs make (section 2):
+
+```sh
+make -C mvp platform-description      # a fresh description of each declared machine, under build/mvp/platform/
+make -C mvp platform-generator-check  # the generator's self-test; each committed description a fresh one, byte for byte
+make -C mvp platform-check            # both rows of each machine read; each description checked; the mutation test
+make -C mvp platform-machine-test     # six machines, each with one way past the IOMMU model
+```
+
+`check` runs the last three in `tools-check`, with their records under
+`build/mvp/records/platform/`. The mutation test has 90 cases: the
+unseeded inputs, which pass, and seeded defects of the description or of
+a row's reads, each refused by its own finding. The machine test adds,
+to `io-service`'s machine, one of six ways past the IOMMU model (a
+second NVMe function with a controller memory buffer, one with a
+persistent memory region, the host bridge's bypass, the PCI form of the
+IOMMU model, a virtio block function without `iommu_platform`, and a root
+port with a function behind it), and each machine is refused by that
+way's finding. The second declared machine,
+`mvp/platform/io-service-edu.json`, is `io-service`'s with QEMU's `edu`
+device at `00:03.0`, a second PCI function whose requests pass the IOMMU
+model under an identity of its own: the machine of one of M15's
+negative cases (the design's 5.1, NC-17). `platform-check` checks its
+description against its own reads.
+
+### The device class and A9 to A13
+
+A `be-mvp-scenario-v4` scenario names its platform description, and
+`mvp/tools/policy-check.py` reads it (`--platform`): the scenario must
+record the description's name and identity, and every device, master,
+source, interrupt file, control, and register that a record names must
+be the description's. The policy gains Revision 5's class `device {
+drive interrupt reset }` (R5.6). A unit is labeled once, as a device
+object, by a type that labels it alone, and is a subject where it has a
+master. In `io-service`'s policy, `allow svc_t dev_t : device { drive
+interrupt };` is G1's hold on the unit, and `allow dev_t svc_mem_t :
+memory { read write };` is the function's reach. A1 to A8 take the
+units (section 6), and five analyses follow them (R5.7):
+
+- **A9, one owner.** At most one subject type has a device permission
+  on a unit's type, and exactly one if that type is a rule's source; it
+  is the type of the VS domain to which the manifest assigns the unit,
+  and the unit's registers are in that VS domain's G-stage root alone.
+- **A10, the reach within the owner, and within memory.** A unit's
+  memory rules are its owner's, and its recorded reach is mapped in its
+  owner's G-stage root with its rights. No labeled memory meets a
+  register, a window, or an interrupt file of the description; each
+  page of a unit's registers holds that unit's registers alone, none of
+  them state of I32; and an access grant's register, and a control
+  grant's control, are the unit's own.
+- **A11, units closed, and assignable.** Each unit's devices are closed
+  under what joins devices: shared register pages, the identities and
+  routed sources that devices share, and the description's relations.
+  No device is in two units; nothing in a unit is one that I30 (d) bars
+  (a holder at run, a boot source, a master that passes no enforcing
+  element, or a fact not established but the reset bound, which A12
+  takes); and each labeled memory object that a reach meets is at its
+  elements' grain.
+- **A12, every device and every master accounted for.** Each device has
+  at most one holder at run, the owner counted. Each master of a unit
+  passes enforcing elements that it cannot pass under another identity
+  and that apply its reach, at their grain, to every kind of request
+  that it issues; and a reset bounds it, or the limit names its owner.
+  Every other master has one record of its kind.
+- **A13, routes ending at the owner.** Each source that a unit's
+  devices raise has one route, and each route is of such a source, to a
+  guest interrupt file on the owner's hart, and the owner's type holds
+  `interrupt`; no two routes share a file and an identity.
+
+The report is `be-mvp-authority-report-v3`: v2's, with the platform
+identity, the units, and the other masters
+(`build/mvp/gen/io-service/authority-report.json`). Instance 4 of
+Revision 5, with its platform description, is a fixture
+(`mvp/tests/fixtures/instance-4/`): the checker's self-test requires it
+to pass all thirteen analyses, and its mutation test requires each of
+its ten failing variants to fail exactly the analyses that it lists.
+`io-service`'s 22 seeded defects (`mvp/scenarios/io-service/negatives/`)
+are build-time negatives in `te-poc`'s and `anchor`'s form:
+`policy-negatives` requires each to fail exactly the analyses that it
+declares, and the generator to refuse it. Five of them change a copy of
+the platform description, whose identity the scenario then records.
+
+### The handoff, in brief
+
+The design's 4.8 has it in full, and `mvp/src/mvp-unit.c` holds most of
+its code, built into `io-service`'s images alone (`BE_MVP_IO_SERVICE`).
+It follows Revision 5's order: the unit quiesced, cleared, confined and
+routed, then exposed, once.
+
+1. **Hart 0, before its G-stage roots are built**, reads the IOMMU
+   model's `ddtp`, which must be off and not busy, else the boot fails.
+2. **Hart 0, after the launch measurement and before the barrier**,
+   zeroes the tables' extent (in RAM, in no physical access profile),
+   begins the handoff's record there, and installs the state of I32 that
+   `mvp/tools/gen-scenario.py` derived from the report's unit, the
+   layout, and the description
+   (`build/mvp/gen/io-service/mvp-unit-state.h`, with `unit-state.json`
+   beside it), with the function's context invalid: the function's
+   identity, BAR0 placed, the configuration copies in the owner hart's
+   mailbox, MSI-X on with every vector masked, bus mastering off, the
+   model's tables, queues, and `ddtp`, the invalidations, and the
+   APLIC's sources. Each step is recorded with its time, its result,
+   and its read-back, and compared with the derived value.
+3. **Hart 0 starts the owner's hart first**, at the owner's entry,
+   `be_mvp_unit_entry`, and polls the arming word in the record, with no
+   firmware call, until it reads armed or failed, or its bound passes.
+4. **The owner's hart, before its confinement**
+   (`be_mvp_unit_handoff()`), checks the record as hart 0 left it,
+   clears its hart's guest interrupt file, makes the function's context
+   valid, enables the function's wired source, invalidates the model's
+   directory for it, reads each leaf of the reach back through the
+   model's debug interface against the derived response, and writes the
+   arming word.
+5. **Hart 0 decides, once:** go, after which it starts the other
+   VS-domain hart and confines itself, as in every image under the
+   boundary; or abandon, after a failed or a late arming, which ends the
+   run.
+6. **On go, the owner's hart turns bus mastering on**, reads it back,
+   and joins the confine stub. Once confined, it sets the route
+   (`hstatus.VGEIN`, `hideleg`'s VS external interrupt, and `hstateen0`)
+   and reads it back before its READY, and its resume tail checks the
+   route on every resume.
+
+Each failure fails closed. A step of hart 0's that differs ends the run
+in its boot code (`BE_MVP:DETAIL unit step=… value=… wanted=…`, then
+`BE_MVP:FAIL boot`), and hart 0 turns the model off again on its
+terminal path. An abandoned arming ends the run with `BE_MVP:DETAIL
+unit arming=… ticks=…`, and the owner's hart undoes its own part, before
+it writes a failed arming or when it reads that decision. A
+bus-mastering read-back that differs fails the owner's hart before its
+READY. No M-mode code is added: the firmware is M11's.
+
+### Build, check, and run it
+
+`./mvp/mvp check` builds and checks `io-service` with everything else,
+for the plain monitor; the CHERI variant's build lists no `io-service`.
+Its stages, in `check`'s order:
+
+- `lint` runs the policy checker's self-test and mutation test, with
+  Instance 4, `io-service`'s check, and its defects among them;
+- `policy-negatives` checks `io-service`'s policy against its
+  description, records its report
+  (`build/mvp/records/policy/io-service.json`), which must equal the
+  generator's byte for byte, and then its 22 seeded defects;
+- `guest-pin-check` builds the plain guest with its device fragment, its
+  init, and `io-service`'s three device trees, and checks each output
+  against its pin, with the I/O roles' argument rule's host test among
+  its self-tests;
+- `host-test` runs `unit` and `gstage-io`, with GCC and Clang;
+- `image-check` checks `io-service`'s images (`io-service-image-check`),
+  with rules of its own, U1 to U6, among them the owner's entry, hart 0's
+  loads and stores between its starts and its own confinement, and the
+  CSRs that only the owner's helpers touch;
+- `partition-check` dumps QEMU's base trees of its machine again and
+  compares them with `mvp/partition/base/k3-like-iommu-pmp.dts` and
+  `k3-like-iommu-smepmp.dts` (`partition-base-check-io`), and checks its
+  descriptor, trees, and tables against its platform description: the
+  unit's registers in hart 2's profile alone, and no profile meeting the
+  description's fixed registers, its interrupt files, or the tables'
+  extent;
+- `tools-check` runs the platform description's three checks, and the
+  capture checker's tests on `io-service`'s run
+  (`mvp/tests/fixtures/qemu-io-service-gcc-m15.log`);
+- `qemu-test` runs its three rows; and `evidence` bundles its images,
+  partition outputs, and scenario, with `records/platform/`.
+
+Its outputs are under `build/mvp/gen/io-service/` (the header, the
+derived state of I32, the authority report, and the expectations) and
+`build/mvp/<toolchain>/io-service/` (the monitor and boot images).
+`./mvp/mvp qemu` (section 3) runs `io-service`'s rows with every other
+run.
+
+The runs are `io-service/gcc/k3-like`, `io-service/clang/k3-like`, and
+`io-service/gcc/k3-like-smepmp`. Each attempt boots the machine that
+`gen-platform.py argv` gives for its row, whose twelve tokens the
+harness checks before use, with a new disk of 1 MiB of zeros beside its
+capture (`<toolchain>-io-service-<row>.<attempt>.drive.img`, kept), and
+keeps the files that section 3 lists. The capture checker judges each
+VS domain's lines against the expectation, whose lines come from
+`guest/mvp-io.c`'s main script: the served VS domain's four requests (a
+write and a read of block 1, then of block 2), each answered `ok` with
+its block's digest; its pause of the service, after which its fifth
+request times out; its termination of the service; M0's steps; and
+`RESULT pass`; and the service's two refused management calls, its
+namespace (2048 blocks of 512 bytes), its READY, and its four answers.
+The boundary checker judges harts 0 to 2 confined, as in section 10,
+with BAR0 in hart 2's profile.
+
+### What this does not show yet
+
+A passing run means that each step of the handoff passed its
+read-back, since the code ends the run at any step that does not; that G1's kernel drove the
+function, and G1 served G0's requests, with the state of I32 installed;
+and that the harts were confined. Its judges read the console,
+the PMP registers, and M-mode's records. Nothing yet reads the handoff's
+record, the IOMMU model's state, the function's registers, or the disk's
+image after a run, and no request, message, or attack is aimed outside
+the unit's records. Those are M15-3f's: the negative cases of the
+design's 5.1, each with its class there; the I/O roles' test actors
+(`be.act=`, `be.land=`, `be.cfg=`, and `be.file=`) and the raw NVMe test
+driver (`be.raw=` and `be.nvme=`, under the `io-raw` tree, in which the
+kernel never touches the function), which `guest/mvp-io.c` already
+holds; the hostile-monitor images on the owner's hart; the controls that
+show that each test can fail; and the witness's reads outside the
+machine. M15-3g re-runs the proofs at the design's 7.2 points and the
+gates; M15-4 adds the claim's words and the result.
+
+It is emulation: the IOMMU model, the NVMe function, the PCI host, and
+the interrupt controllers are QEMU's, and the IOMMU model's behaviour is
+trusted, not shown. The board has no device path, and the CHERI variant
+none.
 
 This guide documents responsible-human accepted MVP 1.0 release
 candidate 4, exact commit `d70a8535` (`RC4`, accepted 2026-11-05), over

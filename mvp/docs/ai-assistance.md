@@ -1243,3 +1243,53 @@ None had the board.
 
 No AI system accepted a result, re-set a limit, added a
 `Signed-off-by`, or pushed.
+
+## 24. After the release: M15-3, the build's first range
+
+This section covers the first range of M15-3, the build of the first
+device path (M15-3a to M15-3e), on 2026-11-27 and 2026-11-28, in the
+owner session that wrote M15's design (section 23), on
+`claude-opus-5.5`, on the workstation.
+Every sub-agent ran on `claude-opus-5.5`, each in a clone of its own
+whose pushes were disabled, under a brief that let it read the public
+tree and the sources that it named. None had the board.
+
+- **The four packages' code.** Four sub-agents wrote it, one for each
+  kind: the platform description and its check (M15-3a); the policy
+  checker's `device` class and its analyses (M15-3b); io-service's
+  records and the monitor's handoff, route, exits, and stop (M15-3c
+  and M15-3d); and the guest's fragment and programs (M15-3e). Each
+  wrote a design first, which the owner session answered, then parts.
+  The owner session read every line of each part, accepted it or asked
+  for changes, and only then let it run its heavy checks, one at a
+  time. Where one package needed another's work before it landed, the
+  owner session passed it over as a diff, which the landing drops.
+- **A host's memory.** Once, on 2026-11-28, a scratch tool of a
+  sub-agent ran out of the host's memory, and the session restarted;
+  from then on every command of the work ran under a memory cap.
+- **The re-proof points.** The owner session ran `./be model-check` at
+  the ends of M15-3b, M15-3c, and M15-3d, and `./mvp/mvp verify` with
+  every suite at M15-3d's end, and read their records.
+- **The landing.** The owner session composed this range from the
+  sub-agents' commits: it folded the steps that finished one another,
+  ordered the commits so that each builds, wrote the claim ledger's
+  notes and the commit messages, from the sub-agents' own where they
+  had written them, and the open items and the evidence page. A
+  further sub-agent drafted the README's and the guide's words, which
+  the owner session read and edited.
+- **The held results.** Nothing of them is in this range, and no
+  sub-agent had them (the M15 plan's rule 16).
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| The platform description and its check | A sub-agent; every part read by the owner session | M15-3a |
+| The policy checker's class and analyses | A sub-agent; every part read by the owner session | M15-3b |
+| io-service's records and the monitor's path | A sub-agent; every part read by the owner session | M15-3c and M15-3d |
+| The guest's fragment and programs | A sub-agent; every part read by the owner session | M15-3e |
+| The range's composition, the ledger's notes, the messages, the open items, the evidence page, and this section | The owner session | M15-3 |
+| The README's and the guide's words | A sub-agent's draft, read and edited by the owner session | M15-3 |
+| Three soft limits re-set | The responsible human | His word of 2026-11-28 |
+| Every sign-off, and every push to the public repository | The responsible human alone | Each his own act |
+
+No AI system accepted a result, re-set a limit, added a
+`Signed-off-by`, or pushed.
