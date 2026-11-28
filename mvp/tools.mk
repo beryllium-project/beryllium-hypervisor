@@ -819,3 +819,37 @@ platform-generator-check:
 		--machine $(PLATFORM_DIR)/$(m).json --table $(PLATFORM_TABLE) \
 		--description $(PLATFORM_DESCRIPTION_$(m)) &&) true; } 2>&1 | \
 		tee $(RECORDS)/platform/generator.txt
+
+# The check of io-service's committed description against its machine
+# (tests/check-platform.py): platform-check reads both rows from machines
+# paused at reset, checks them, and runs the check's mutation test on those
+# reads; platform-machine-test starts six seeded machines, each refused by
+# its own way past the element.
+CHECK_PLATFORM := $(PYTHON) -I -B $(MVP_DIR)/tests/check-platform.py
+PLATFORM_ROWS := k3-like k3-like-smepmp
+PLATFORM_READS := $(BUILD)/platform-reads
+PLATFORM_SEEDS := $(BUILD)/platform-seeds
+PLATFORM_READ_ARGS := $(foreach r,$(PLATFORM_ROWS),--reads $(PLATFORM_READS)/$(r))
+.PHONY: platform-check platform-machine-test
+platform-check:
+	rm -rf -- $(PLATFORM_READS)
+	mkdir -p -m 0700 $(PLATFORM_READS) $(PLATFORM_READS)/mutations
+	mkdir -p $(RECORDS)/platform
+	set -e; $(foreach r,$(PLATFORM_ROWS),$(CHECK_PLATFORM) read \
+		--machine $(PLATFORM_DIR)/io-service.json --row $(r) \
+		--qemu $(QEMU) --out $(PLATFORM_READS)/$(r);)
+	set -o pipefail; $(CHECK_PLATFORM) check --description \
+		$(PLATFORM_DESCRIPTION_io-service) $(PLATFORM_READ_ARGS) 2>&1 | \
+		tee $(RECORDS)/platform/check-io-service.txt
+	set -o pipefail; $(CHECK_PLATFORM) --mutation-test --description \
+		$(PLATFORM_DESCRIPTION_io-service) $(PLATFORM_READ_ARGS) \
+		--scratch $(PLATFORM_READS)/mutations 2>&1 | \
+		tee $(RECORDS)/platform/mutation-test.txt
+platform-machine-test:
+	rm -rf -- $(PLATFORM_SEEDS)
+	mkdir -p -m 0700 $(PLATFORM_SEEDS)
+	mkdir -p $(RECORDS)/platform
+	set -o pipefail; $(CHECK_PLATFORM) --machine-test --machine \
+		$(PLATFORM_DIR)/io-service.json --qemu $(QEMU) --description \
+		$(PLATFORM_DESCRIPTION_io-service) --scratch $(PLATFORM_SEEDS) \
+		2>&1 | tee $(RECORDS)/platform/machine-test.txt
