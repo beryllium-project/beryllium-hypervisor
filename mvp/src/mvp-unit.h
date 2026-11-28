@@ -351,11 +351,42 @@ int be_mvp_unit_install(struct be_mvp_unit_hart0 *hart0,
  *                 %BE_MVP_I32_COMMAND_MASTER: the handoff then turned bus
  *                 mastering off again, and the hart's main fails before
  *                 its READY
+ * @configs: the configuration accesses that the owner's hart answered,
+ *           indexed by be_mvp_unit_config()'s answer less one: reads,
+ *           writes into the copy, and dropped writes
+ * @files: the stores to the interrupt file's page that it served
+ * @stop: the unit's stop (4.9): %BE_MVP_UNIT_STOP_NONE until it starts,
+ *        then %BE_MVP_UNIT_STOP_STARTED, %BE_MVP_UNIT_STOP_DONE, or
+ *        %BE_MVP_UNIT_STOP_FAILED; it runs once
+ * @stop_ticks: the stop's wait for CSTS.RDY 0, in ticks of time
+ * @csts: CSTS as the stop last read it
  */
 struct be_mvp_unit_owner {
 	be_u64 master;
 	be_u64 master_failed;
+	be_u64 configs[3];
+	be_u64 files;
+	be_u64 stop;
+	be_u64 stop_ticks;
+	be_u64 csts;
 };
+
+#define BE_MVP_UNIT_STOP_NONE		BE_U64_C(0)
+#define BE_MVP_UNIT_STOP_STARTED	BE_U64_C(1)
+#define BE_MVP_UNIT_STOP_DONE		BE_U64_C(2)
+#define BE_MVP_UNIT_STOP_FAILED		BE_U64_C(3)
+
+/*
+ * The route's controls (4.6), which mvp-trap.S's route helper writes on
+ * the owner's hart and its resume tail checks: hstatus.VGEIN, bits 17:12,
+ * the hart's guest interrupt file; hideleg's VS timer and VS external
+ * interrupts; and hstateen0's CSRIND, AIA, and IMSIC bits (60 to 58).
+ */
+#define BE_MVP_UNIT_VGEIN_MASK		BE_U64_C(0x3f000)
+#define BE_MVP_UNIT_VGEIN_SHIFT		12U
+#define BE_MVP_UNIT_HIDELEG		BE_U64_C(0x440)
+#define BE_MVP_UNIT_HSTATEEN0		BE_U64_C(0x1c00000000000000)
+#define BE_MVP_UNIT_ROUTE_WORDS		3U
 
 /**
  * be_mvp_unit_handoff - the owner's part of the handoff

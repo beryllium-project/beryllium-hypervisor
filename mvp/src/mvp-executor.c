@@ -43,6 +43,8 @@ void be_mvp_breach_arch_leave(const struct be_mvp_breach_saved *saved);
 void be_mvp_arch_fence_w_o(void);
 be_u64 be_mvp_arch_unit_vgein(void);
 be_u64 be_mvp_arch_unit_file(be_u64 select, be_u64 set, be_u64 clear);
+void be_mvp_arch_unit_route(be_u64 *readback);
+void be_mvp_arch_fence_io(void);
 #endif
 
 long be_mvp_fw_call(be_u64 eid, be_u64 fid, be_u64 argument0,
@@ -236,6 +238,16 @@ be_u64 be_mvp_exec_unit_vgein(void)
 be_u64 be_mvp_exec_unit_file(be_u64 select, be_u64 set, be_u64 clear)
 {
 	return be_mvp_arch_unit_file(select, set, clear);
+}
+
+void be_mvp_exec_unit_route(be_u64 *readback)
+{
+	be_mvp_arch_unit_route(readback);
+}
+
+void be_mvp_exec_fence_io(void)
+{
+	be_mvp_arch_fence_io();
 }
 #endif
 

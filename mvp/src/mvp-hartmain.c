@@ -20,9 +20,15 @@
  *          DBCN read served from the hart's input ring through its stage
  *          (planning/mvp-m7-plan.md, D-1), and a paused or terminated
  *          domain's partial line flushed before it parks (Q9); in
- *          io-service's image (M15), on its unit's owner's hart, the
- *          failure of bus mastering's read-back that the owner's part of
- *          the handoff noted, before READY.
+ *          io-service's image (M15; planning/mvp-m15-design.md, 4.6 to
+ *          4.10), on its unit's owner's hart: the failure of bus
+ *          mastering's read-back that the owner's part of the handoff
+ *          noted, before READY; the route (hstatus.VGEIN, hideleg's VSEI,
+ *          hstateen0), read back before the first entry; the configuration
+ *          exits, answered from hart 0's copies, and the interrupt file's
+ *          identity stores; and the unit's stop (the controller disabled,
+ *          the vectors masked) at a pause, a termination, a shutdown, and
+ *          the hart's own failure, once.
  * Trust:   privileged restricted-C orchestration on a domain hart. Every CSR
  *          access, fence, and the SRET tail stay in assembly; the hart's one
  *          hgatp write and hfence.gvma are the accepted R3 install
@@ -31,7 +37,12 @@
  *          (mvp-executor.c; planning/mvp-m6-plan.md, D-5) and performs none
  *          itself. Its fast path reads and writes only its own block: its
  *          state page, its saved page, the outbound ring it writes, and the
- *          inbound and input rings it reads; it takes no lock and no atomic
+ *          inbound and input rings it reads (io-service's owner's hart also
+ *          its unit state at its state page's end; the two configuration
+ *          copies in its own mailbox, which hart 0 took: the unit's, which
+ *          it reads and writes under its write masks, and 00:00.0's, which
+ *          it only reads; and its unit's controller registers in BAR0, which
+ *          it writes only to stop the unit); it takes no lock and no atomic
  *          read-modify-write, only fences. Guest bytes are read, and since
  *          M7 written, only through a translation the SBI core derived from
  *          its domain's walked window for the guest's whole range. It names
@@ -183,6 +194,10 @@ static void fallback_write(const struct be_mvp_line *line)
  * FAIL, which stays as published, and ends parked or trapping in HS mode
  * the same way.
  */
+#if defined(BE_MVP_IO_SERVICE)
+static void unit_stop(struct be_mvp_hart_page *page);
+#endif
+
 static void hart_fail(struct be_mvp_hart_page *page, enum be_mvp_class failure,
 		      const be_u64 *detail, be_u64 words)
 	__attribute__((noreturn));
@@ -196,6 +211,10 @@ static void hart_fail(struct be_mvp_hart_page *page, enum be_mvp_class failure,
 	struct be_mvp_line line;
 #endif
 
+#if defined(BE_MVP_IO_SERVICE)
+	/* io-service (4.9): the unit stopped before the FAIL record. */
+	unit_stop(page);
+#endif
 	failure = be_mvp_fail(state, failure);
 	(void)be_mvp_console_flush(state, &page->outbound,
 				   be_mvp_exec_read_time());
@@ -271,6 +290,142 @@ static void exit_fail(struct be_mvp_hart_page *page,
 
 	hart_fail(page, failure, detail, BE_MVP_DETAIL_EXIT_WORDS);
 }
+
+#if defined(BE_MVP_IO_SERVICE)
+/* io-service (planning/mvp-m15-design.md, 4.6 to 4.9): the owner's unit
+ * state, after the hart's own page in its block's state page. */
+static struct be_mvp_unit_owner *unit_owner(struct be_mvp_hart_page *page)
+{
+	return (struct be_mvp_unit_owner *)(void *)((be_u64)(void *)page +
+						    BE_MVP_UNIT_STATE_OFFSET);
+}
+
+/*
+ * The unit's stop (4.9), on its owner's hart alone, once: the controller
+ * disabled (CC.EN 0), CSTS.RDY waited on until 0 within the stop's bound,
+ * and every MSI-X vector masked, the register writes fenced; its result,
+ * its ticks, and CSTS in the owner's unit state. A stop that does not see
+ * RDY 0 fails the hart as controls, register unit-csts (F-38).
+ */
+static void unit_stop(struct be_mvp_hart_page *page)
+{
+	struct be_mvp_unit_owner *unit = unit_owner(page);
+	volatile be_u32 *bar = (volatile be_u32 *)(void *)BE_MVP_UNIT_BAR_GPA;
+	be_u64 start;
+	be_u64 index;
+
+	if (page->published->desc.domain != BE_MVP_UNIT_OWNER_DOMAIN ||
+	    unit->stop != BE_MVP_UNIT_STOP_NONE)
+		return;
+	unit->stop = BE_MVP_UNIT_STOP_STARTED;
+	bar[BE_MVP_I32_CC_OFFSET / 4U] &= ~(be_u32)BE_MVP_I32_CC_ENABLE;
+	be_mvp_exec_fence_io();
+	start = be_mvp_exec_read_time();
+	do
+		unit->csts = bar[BE_MVP_I32_CSTS_OFFSET / 4U];
+	while ((unit->csts & BE_MVP_I32_CSTS_READY) != 0U &&
+	       be_mvp_exec_read_time() - start < BE_MVP_UNIT_STOP_TICKS);
+	unit->stop_ticks = be_mvp_exec_read_time() - start;
+	for (index = 0U; index < BE_MVP_I32_VECTORS; ++index)
+		bar[(BE_MVP_I32_TABLE_OFFSET + index * BE_MVP_I32_ENTRY_BYTES +
+		     BE_MVP_I32_VECTOR_CONTROL) / 4U] =
+			(be_u32)BE_MVP_I32_VECTOR_MASKED;
+	be_mvp_exec_fence_io();
+	if ((unit->csts & BE_MVP_I32_CSTS_READY) != 0U) {
+		unit->stop = BE_MVP_UNIT_STOP_FAILED;
+		register_fail(page, BE_MVP_CLASS_CONTROLS,
+			      BE_MVP_REGISTER_UNIT_CSTS, 0U, unit->csts);
+	}
+	unit->stop = BE_MVP_UNIT_STOP_DONE;
+}
+
+/*
+ * The inbound records read once more through a copy of the reader's view,
+ * which takes them with its own cursor alone (8 item 4): a PAUSE or a
+ * TERMINATE among them stops the unit before they are served.
+ */
+static void unit_peek(struct be_mvp_hart_page *page)
+{
+	struct be_mvp_ring view = page->inbound;
+	struct be_mvp_record record;
+
+	if (page->published->desc.domain != BE_MVP_UNIT_OWNER_DOMAIN)
+		return;
+	while (be_mvp_ring_take(&view, &record) == BE_MVP_RING_RECORD)
+		if (record.type == BE_MVP_RECORD_PAUSE ||
+		    record.type == BE_MVP_RECORD_TERMINATE)
+			unit_stop(page);
+}
+
+/* The route (4.6), on the owner's hart before its READY: set, each control
+ * read back, a mismatch a failure of the hart as controls. */
+static void unit_route(struct be_mvp_hart_page *page)
+{
+	be_u64 readback[BE_MVP_UNIT_ROUTE_WORDS];
+	be_u64 vgein = BE_MVP_I32_VGEIN << BE_MVP_UNIT_VGEIN_SHIFT;
+
+	be_mvp_exec_unit_route(readback);
+	if ((readback[0] & BE_MVP_UNIT_VGEIN_MASK) != vgein)
+		register_fail(page, BE_MVP_CLASS_CONTROLS,
+			      BE_MVP_REGISTER_UNIT_HSTATUS, vgein,
+			      readback[0] & BE_MVP_UNIT_VGEIN_MASK);
+	if (readback[1] != BE_MVP_UNIT_HIDELEG)
+		register_fail(page, BE_MVP_CLASS_CONTROLS,
+			      BE_MVP_REGISTER_UNIT_HIDELEG, BE_MVP_UNIT_HIDELEG,
+			      readback[1]);
+	if (readback[2] != BE_MVP_UNIT_HSTATEEN0)
+		register_fail(page, BE_MVP_CLASS_CONTROLS,
+			      BE_MVP_REGISTER_UNIT_HSTATEEN0,
+			      BE_MVP_UNIT_HSTATEEN0, readback[2]);
+}
+
+/*
+ * The owner's hart's own exits (4.7, 4.8), from its saved record alone: a
+ * configuration access answered from the unit's copy and 00:00.0's, and a
+ * store to the interrupt file's page served as its identity's pending bit
+ * in the hart's guest interrupt file, each counted in the owner's unit
+ * state. Return: 1 when served; 0 for any other exit, which the accepted
+ * path then takes unchanged.
+ */
+static int unit_exit(struct be_mvp_hart_page *page,
+		     struct be_mvp_exit *record)
+{
+	static const struct be_mvp_unit_window window = {
+		BE_MVP_UNIT_CONFIG_GPA, BE_MVP_UNIT_CONFIG_BYTES,
+		BE_MVP_I32_DEVICE_ID, 0U, BE_MVP_UNIT_FILE_GPA,
+	};
+	static const struct be_mvp_unit_mask masks[] =
+		BE_MVP_I32_MASKS_INITIALIZER;
+	struct be_mvp_unit_owner *unit = unit_owner(page);
+	struct be_mvp_unit_access access;
+	be_u64 copy = BE_MVP_G1_HART_MAILBOX_HPA + BE_MVP_UNIT_COPY_OFFSET;
+	be_u64 host = BE_MVP_G1_HART_MAILBOX_HPA + BE_MVP_UNIT_HOST_COPY_OFFSET;
+	be_u64 answer;
+
+	switch (be_mvp_unit_decode(record, &window, &access)) {
+	case BE_MVP_UNIT_ACCESS_CONFIG:
+		answer = be_mvp_unit_config(&access, &record->frame,
+					    (be_u32 *)(void *)copy,
+					    (const be_u32 *)(void *)host, masks,
+					    sizeof(masks) / sizeof(masks[0]));
+		if (answer == 0U)
+			return 0;
+		unit->configs[answer - 1U] += 1U;
+		return 1;
+	case BE_MVP_UNIT_ACCESS_FILE:
+		answer = be_mvp_unit_file_identity(&access, &record->frame);
+		if (answer == 0U)
+			return 0;
+		(void)be_mvp_exec_unit_file(BE_MVP_I32_EIP0 +
+					    2U * (answer / 64U),
+					    BE_U64_C(1) << (answer % 64U), 0U);
+		unit->files += 1U;
+		return 1;
+	default:
+		return 0;
+	}
+}
+#endif
 
 #if !defined(BE_MVP_PROBE_IMAGE) && BE_MVP_RUN_ACCEPT_MGMT
 static void wait_tick(struct be_mvp_hart_page *page,
@@ -389,6 +544,9 @@ static void wait_serve(struct be_mvp_hart_page *page,
 	/* Reader: the head, then the records it admits; the receipt is
 	 * read after both. */
 	be_mvp_exec_fence_r_r();
+#if defined(BE_MVP_IO_SERVICE)
+	unit_peek(page);
+#endif
 	received = be_mvp_exec_read_time();
 	answered = be_mvp_exec_read_time();
 	served = be_mvp_wait_serve(&page->page.state, &page->inbound,
@@ -439,6 +597,9 @@ static void tick(struct be_mvp_hart_page *page,
 	(void)be_mvp_ring_acquire(&page->inbound);
 	/* Reader: the head, then the records it admits. */
 	be_mvp_exec_fence_r_r();
+#if defined(BE_MVP_IO_SERVICE)
+	unit_peek(page);
+#endif
 	now = be_mvp_exec_read_time();
 	if (!be_mvp_ipi_serve(&page->page.state, &page->inbound,
 			      &page->outbound, record, now, &posted))
@@ -461,10 +622,16 @@ static void stopped(struct be_mvp_hart_page *page,
 static void stopped(struct be_mvp_hart_page *page,
 		    const struct be_mvp_exit *record)
 {
-	be_u64 now = be_mvp_exec_read_time();
-	be_u64 flushed = be_mvp_console_flush(&page->page.state,
-					      &page->outbound, now);
+	be_u64 now;
+	be_u64 flushed;
 
+#if defined(BE_MVP_IO_SERVICE)
+	/* io-service (4.9): the unit stopped before the SHUTDOWN record. */
+	unit_stop(page);
+#endif
+	now = be_mvp_exec_read_time();
+	flushed = be_mvp_console_flush(&page->page.state, &page->outbound,
+				       now);
 	if (flushed == BE_MVP_CONSOLE_INVALID ||
 	    flushed == BE_MVP_CONSOLE_FULL ||
 	    !be_mvp_post_shutdown(&page->page.state, &page->outbound,
@@ -578,6 +745,15 @@ void be_mvp_dispatch(struct be_mvp_exit *record)
 		be_mvp_breach_hook((be_u64)(void *)record -
 				   BE_MVP_BLOCK_SAVED_OFFSET,
 				   page->page.state.counts.exits);
+#endif
+#if defined(BE_MVP_IO_SERVICE)
+	/* io-service (4.7, 4.8): the owner's hart's configuration accesses
+	 * and file stores, answered and resumed here; every other exit takes
+	 * the accepted path unchanged. */
+	if (page->published->desc.domain == BE_MVP_UNIT_OWNER_DOMAIN &&
+	    unit_exit(page, record))
+		be_mvp_exec_resume(record, page->published->desc.hgatp,
+				   page->page.controls.hedeleg);
 #endif
 	switch (be_mvp_handle_exit(&page->page.state, &page->published->map,
 				   &page->published->leaves, record, &result)) {
@@ -719,9 +895,10 @@ void be_mvp_hart_main(be_u64 hart_id, be_u64 block)
 			      BE_MVP_REGISTER_VCSR + index, vcsr[index],
 			      readback[index]);
 #if defined(BE_MVP_IO_SERVICE)
-	/* io-service (planning/mvp-m15-design.md, 4.8): on the owner's hart,
-	 * bus mastering's read-back that the handoff found failed, and so
-	 * turned off again, fails the hart before its READY. */
+	/* io-service (planning/mvp-m15-design.md, 4.6, 4.8): on the owner's
+	 * hart, bus mastering's read-back that the handoff found failed, and
+	 * so turned off again, fails the hart before its READY; then the
+	 * route, set and read back (unit_route()). */
 	if (published->desc.domain == BE_MVP_UNIT_OWNER_DOMAIN) {
 		const struct be_mvp_unit_owner *unit =
 			(const struct be_mvp_unit_owner *)(void *)(block +
@@ -732,6 +909,7 @@ void be_mvp_hart_main(be_u64 hart_id, be_u64 block)
 			register_fail(page, BE_MVP_CLASS_CONTROLS,
 				      BE_MVP_REGISTER_UNIT_COMMAND,
 				      BE_MVP_I32_COMMAND_MASTER, unit->master);
+		unit_route(page);
 	}
 #endif
 	be_mvp_exec_fence_i();

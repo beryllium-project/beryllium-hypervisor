@@ -496,9 +496,11 @@ MVP_C_OBJECTS = ("mvp-runtime.o", "mvp-hartmain.o", "mvp-sbi.o",
                  "mvp-hart.o", "mvp-ring.o", "mvp-gstage.o", "mvp-payload.o",
                  "mvp-probe.o", "mvp-sha256.o", "mvp-core.o",
                  "mvp-executor.o", "mvp-input.o", "mvp-log.o")
-# M15: the objects that io-service's image alone links (hart 0's part of
-# the handoff, boot code), in the MVP region's boot extents.
+# M15: the objects that io-service's image alone links: the handoff, boot
+# code, in the MVP region's boot extents; and the owner's hart's exits, in
+# the MVP VS-domain-hart extent.
 UNIT_OBJECTS = ("mvp-unit.o",)
+UNIT_DOMAIN_OBJECTS = ("mvp-unit-exit.o",)
 ROLE_EXTENTS = (
     ("monitor boot", LAYOUT["MONITOR_BOOT_TEXT_HPA"],
      LAYOUT["MONITOR_BOOT_TEXT_HPA"] + LAYOUT["MONITOR_BOOT_TEXT_BYTES"],
@@ -540,7 +542,7 @@ ROLE_EXTENTS = (
      {"mvp-hartentry.o", "mvp-trap.o", "mvp-hartmain.o", "mvp-sbi.o",
       "mvp-gstage.o", "mvp-input.o", "mvp-hart.o", "mvp-executor.o",
       "mvp-probe.o", "mvp-probe-arch.o", "mvp-breach.o",
-      "mvp-breach-arch.o"}),
+      "mvp-breach-arch.o"} | set(UNIT_DOMAIN_OBJECTS)),
     ("MVP boot", LAYOUT["MVP_BOOT_TEXT_HPA"],
      LAYOUT["MVP_BOOT_TEXT_HPA"] + LAYOUT["MVP_BOOT_TEXT_BYTES"],
      set(MVP_C_OBJECTS) | set(UNIT_OBJECTS) |
@@ -717,20 +719,32 @@ UNIT_ENTRY = "be_mvp_unit_entry"
 UNIT_HANDOFF = "be_mvp_unit_handoff"
 UNIT_VGEIN = "be_mvp_arch_unit_vgein"
 UNIT_FILE = "be_mvp_arch_unit_file"
+# After the confinement (4.6 to 4.9): the owner's hart's route, which its
+# main sets before READY and reads back, and its stop's I/O fence.
+UNIT_ROUTE = "be_mvp_arch_unit_route"
+UNIT_FENCE_IO = "be_mvp_arch_fence_io"
 # The assembly helpers that io-service's image adds: its device fence and
-# the owner's two.
-UNIT_ASSEMBLY = ("be_mvp_arch_fence_w_o", UNIT_VGEIN, UNIT_FILE)
+# the owner's four, and the stop's fence.
+UNIT_ASSEMBLY = ("be_mvp_arch_fence_w_o", UNIT_VGEIN, UNIT_FILE, UNIT_ROUTE,
+                 UNIT_FENCE_IO)
 # The privileged helpers that the owner's part may reach: the time read,
 # the two fences, and its own two.
 UNIT_HANDOFF_HELPERS = ("be_mvp_arch_read_time", "be_mvp_arch_fence_w_o",
                         "be_mvp_arch_fence_w_w", UNIT_VGEIN, UNIT_FILE)
 # U4: the CSRs that only the owner's file helper accesses, read or
-# written, in an io-service image; every other image accesses neither
-# (FORBIDDEN_CSRS). The VGEIN helper's two writes: VGEIN (hstatus bits
-# 17:12) cleared, then set to the owner's hart's guest interrupt file, 1
-# (mvp-unit.c asserts the derived value).
-UNIT_CSR_ACCESS = {"vsiselect": {UNIT_FILE}, "vsireg": {UNIT_FILE}}
+# written, in an io-service image, and hstateen0, which only its route
+# writes and only the route and the resume tail read; every other image
+# accesses none of them (FORBIDDEN_CSRS). The VGEIN helper's two writes:
+# VGEIN (hstatus bits 17:12) cleared, then set to the owner's hart's guest
+# interrupt file, 1 (mvp-unit.c asserts the derived value); the route's
+# the same two, hideleg's VS external interrupt set, and hstateen0's CSRIND,
+# AIA, and IMSIC bits written.
+UNIT_CSR_ACCESS = {"vsiselect": {UNIT_FILE}, "vsireg": {UNIT_FILE},
+                   "hstateen0": {UNIT_ROUTE, MVP_RESUME}}
+UNIT_CSR_WRITERS = {"vsiselect": {UNIT_FILE}, "vsireg": {UNIT_FILE},
+                    "hstateen0": {UNIT_ROUTE}}
 HSTATUS_VGEIN, UNIT_VGEIN_FILE = 0x3F000, 0x1000
+HIDELEG_VSEI, UNIT_HSTATEEN0 = 0x400, 0x1C00000000000000
 BOUNDARY_SYMBOLS = (MVP_CONFINE_ENTRY, EXEC_CONFINE, EXEC_IDENTITY,
                     MVP_PARTITION_IDENTITY, CONTROL_ENTRY, CONTROL_CONFINED)
 # What the code a confined VS-domain hart runs never reaches (D-8): any
@@ -896,6 +910,26 @@ SD_RA_BELOW_SP = 0xFE113C23
 BNE_A0_ZERO = 0x00051063
 SLLI_T0_2 = 0x00229293
 SLLI_T0_A1_2 = 0x00259293
+# U5: the unit's exits and the path that serves each: a configuration
+# access, and a store to the interrupt file's page.
+UNIT_EXIT_PATHS = {"unit_config": "be_mvp_unit_config",
+                   "unit_file": "be_mvp_unit_file_identity"}
+# U3: the resume tail's words that its rule finds by value (offsets apart):
+# li t3, n (addi t3, zero, n); bnez t3; beq t0, t1; bne t0, t1; bnez t0;
+# csrr t0, hstatus; csrr t0, hie; and t0, t0, t1.
+LI_T3 = 0x00000E13
+BNEZ_T3 = 0x000E1063
+BEQ_T0_T1 = 0x00628063
+BNE_T0_T1 = 0x00629063
+BNEZ_T0 = 0x00029063
+CSRR_T0_HSTATUS = 0x600022F3
+CSRR_T0_HIE = 0x604022F3
+AND_T0_T0_T1 = 0x0062F2B3
+# U3's and U4's mutations: the owner's resume's li t1, 0x440; the route's
+# li t0, 0x400 and slli t0, t0, 58 (hstateen0 is 7 << 58).
+LI_T1_HIDELEG = 0x44000313
+LI_T0_VSEI = 0x40000293
+SLLI_T0_58 = 0x03A29293
 RING_PREFIX = "be_mvp_ring_"
 CONTROL_FIRMWARE = ("be_mvp_fw_call", "be_r3_arch_sbi_call")
 CONTROL_FIRMWARE_CALLERS = ("be_r3_platform_write", "be_r3_platform_reset",
@@ -963,8 +997,9 @@ CSR_NAMES = {
     0x647: "hviprio2", 0x64A: "htinst", 0x680: "hgatp", 0xC01: "time",
 }
 # Never accessed, read or written: the DT contract avoids what they gate;
-# and (M15) Ssaia's VS-level indirect access, but by an io-service image's
-# file helper (UNIT_CSR_ACCESS).
+# and (M15) Ssaia's VS-level indirect access. In an io-service image alone
+# (UNIT_CSR_ACCESS), its file helper accesses vsiselect and vsireg, and its
+# route and the resume tail hstateen0.
 FORBIDDEN_CSRS = {"hstateen0", "hvictl", "hvien", "hviprio1", "hviprio2",
                   "vsiselect", "vsireg"}
 # The per-domain CSR set, in the arm helper's word order (mvp.h).
@@ -2213,6 +2248,11 @@ def check_helpers(elf, flat, base, symbols, profile, unit=False):
                                     ("vsireg", "s", ARG_A1),
                                     ("vsireg", "c", ARG_A2)]
         helper_reads[UNIT_FILE] = ["vsireg"] * 3
+        helper_writes[UNIT_ROUTE] = [
+            ("hstatus", "c", ("const", HSTATUS_VGEIN)),
+            ("hstatus", "s", ("const", UNIT_VGEIN_FILE)),
+            ("hideleg", "s", ("const", HIDELEG_VSEI)),
+            ("hstateen0", "w", ("const", UNIT_HSTATEEN0))]
     if profile == "mvp":
         helper_writes[MVP_ARM] = [
             (csr, operation,
@@ -2254,6 +2294,20 @@ def check_helpers(elf, flat, base, symbols, profile, unit=False):
                     not stores,
                     f"{name} reads {reads} or stores {stores}, expected "
                     f"{helper_reads[name]} only")
+        if name == UNIT_ROUTE:
+            # Its CSRRC and CSRRS read what they change: three reads, then
+            # the three read-backs after its last write.
+            require([csr for _, csr in reads] ==
+                    ["hstatus", "hstatus", "hideleg", "hstatus", "hideleg",
+                     "hstateen0"] and
+                    max(index for index, _, _, _ in writes) <
+                    min(index for index, _ in reads[3:]) and
+                    slots == {0: "hstatus", 8: "hideleg", 16: "hstateen0"}
+                    and len(stores) == 3,
+                    f"{name} reads back {sorted(slots.items())} (reads "
+                    f"{[csr for _, csr in reads]}), expected hstatus, "
+                    f"hideleg, and hstateen0 after its writes, into a0's "
+                    f"first three words")
         if name == MVP_INJECT:
             inject_slots = {offset: value[1] for _, base_value, offset, value
                             in stores if base_value == ARG_A4 and value and
@@ -2338,12 +2392,16 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
             expected_sites[kind].update(owners)
         for name, owners in BREACH_WRITERS.items():
             csr_writers[name] = csr_writers[name] | owners
-    # M15 (U4): the owner's VGEIN helper writes hstatus too, and only its
-    # file helper accesses vsiselect and vsireg.
+    # M15 (U4): the owner's VGEIN helper and its route write hstatus too,
+    # the route hideleg too; only its file helper accesses vsiselect and
+    # vsireg, and only the route writes hstateen0, which the resume tail
+    # also reads.
     exempt = UNIT_CSR_ACCESS if unit else {}
     if unit:
-        csr_writers["hstatus"] = csr_writers["hstatus"] | {UNIT_VGEIN}
-        csr_writers.update(UNIT_CSR_ACCESS)
+        csr_writers["hstatus"] = csr_writers["hstatus"] | {UNIT_VGEIN,
+                                                           UNIT_ROUTE}
+        csr_writers["hideleg"] = csr_writers["hideleg"] | {UNIT_ROUTE}
+        csr_writers.update(UNIT_CSR_WRITERS)
     sites = {kind: {} for kind in INSTRUCTION_SITES}
     writers = {}
     kinds = {}
@@ -2406,9 +2464,12 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
         by_name[MVP_VECTOR], symbols)
     resume = [(value, size) for value, size, names in functions
               if MVP_RESUME in names][0]
-    (check_resume_cheri if cheri else check_resume)(
-        by_name[MVP_RESUME], symbols, resume[0], resume[0] + resume[1],
-        profile)
+    if cheri:
+        check_resume_cheri(by_name[MVP_RESUME], symbols, resume[0],
+                           resume[0] + resume[1], profile)
+    else:
+        check_resume(by_name[MVP_RESUME], symbols, resume[0],
+                     resume[0] + resume[1], profile, unit)
     check_hart_entry(by_name[MVP_ENTRY], symbols)
     check_helpers(elf, flat, base, symbols, profile, unit)
     if hgatp_extra:
@@ -3548,8 +3609,10 @@ def resume_checks(symbols, profile):
     }
 
 
-def check_resume(decoded, symbols, start, end, profile):
-    """Call free; sepc and the GPRs; one SRET; the plan's checks."""
+def check_resume(decoded, symbols, start, end, profile, unit=False):
+    """Call free; sepc and the GPRs; one SRET; the plan's checks; in an
+    io-service image (UNIT; M15), the accepted checks on the tail's own
+    path, and the owner's branch by U3 (check_unit_resume())."""
     require(all(size == 4 for _, size, _ in decoded),
             "resume tail holds a compressed instruction")
     words = [word for _, _, word in decoded]
@@ -3587,7 +3650,8 @@ def check_resume(decoded, symbols, start, end, profile):
     last_load = max(index for index, fields in enumerate(loads) if fields)
     require(len(srets) == 1 and srets[0] == last_load + 1,
             "resume tail does not end its GPR restore in its one SRET")
-    writes, reads, checks, _ = track(decoded, (29, 30, 31))
+    owner = unit_resume_owner(decoded) if unit else len(decoded)
+    writes, reads, checks, _ = track(decoded[:owner], (29, 30, 31))
     actual_writes = [(csr, operation, value)
                      for _, csr, operation, value in writes]
     require(actual_writes ==
@@ -3606,6 +3670,92 @@ def check_resume(decoded, symbols, start, end, profile):
     require("vsatp" not in {csr for _, csr in reads},
             "resume tail reads vsatp, which the guest owns")
     check_block_arithmetic(decoded, symbols, MVP_RESUME)
+    if unit:
+        check_unit_resume(decoded, owner)
+
+
+def unit_resume_owner(decoded):
+    """U3: the index where the resume tail's owner's block starts, the one
+    branch on t3 (bnez), which lies after the tail's own end, its jump to
+    the terminal path."""
+    words = [word for _, _, word in decoded]
+    pcs = [pc for pc, _, _ in decoded]
+    tests = [index for index, word in enumerate(words)
+             if word & 0x01FFF07F == BNEZ_T3]
+    exits = [index for index, word in enumerate(words) if word & 0x7F == 0x67]
+    require(len(tests) == 1 and exits,
+            "resume tail does not branch once on t3 to the owner's block "
+            "(U3)")
+    target = decode(words[tests[0]], 4, pcs[tests[0]])["branch"]
+    require(target in pcs and pcs.index(target) > max(exits),
+            "resume tail's owner's block does not follow its own end (U3)")
+    return pcs.index(target)
+
+
+def check_unit_resume(decoded, owner):
+    """Rule U3 (planning/mvp-m15-design.md, 4.6): in an io-service image
+    the resume tail's record check sets t3 0 before its test of VS domain
+    0's saved page and t3 1 after its test of the owner's, so that t3 is 1
+    for the owner's record alone; once hstatus is read and masked, its one
+    branch on t3 leads past the tail's end to the owner's block, which
+    checks hstatus SPV and VGEIN 1, hedeleg as armed, hideleg VS timer and
+    VS external, hie within VSTIE and VSEIE, and hstateen0 the route's,
+    each failing to the tail's own terminal branch, and then jumps back to
+    the check that follows hie's on the tail's path, whose checks
+    check_resume() requires as accepted."""
+    words = [word for _, _, word in decoded]
+    pcs = [pc for pc, _, _ in decoded]
+    marks = [(index, signed(word >> 20, 12)) for index, word in
+             enumerate(words) if word & 0xFFFFF == LI_T3]
+    domain = UNIT_LAYOUT["UNIT_OWNER_DOMAIN"]
+    saved = LAYOUT["BLOCK_SAVED_OFFSET"]
+    ok = len(marks) == 2 and [value for _, value in marks] == [0, 1]
+    if ok:
+        (zero, _), (one, _) = marks
+        after, before = words[zero + 1], words[one - 1]
+        ok = after & 0x01FFF07F == BEQ_T0_T1 and \
+            materialized(words, zero + 1, 6) == \
+            BLOCKS[1 - domain] + saved and \
+            decode(after, 4, pcs[zero + 1])["branch"] == pcs[one + 1] and \
+            before & 0x01FFF07F == BNE_T0_T1 and \
+            materialized(words, one - 1, 6) == BLOCKS[domain] + saved
+    require(ok, "resume tail's record check does not set t3 to 1 for the "
+            "owner's saved page alone (U3)")
+    test = next(index for index, word in enumerate(words)
+                if word & 0x01FFF07F == BNEZ_T3)
+    read = [index for index in range(test) if words[index] == CSRR_T0_HSTATUS]
+    hie = [index for index in range(test, owner)
+           if words[index] == CSRR_T0_HIE]
+    require(len(read) == 1 and words[test - 1] == AND_T0_T0_T1 and
+            len(hie) == 1 and words[hie[0] + 2] & 0x01FFF07F == BNEZ_T0,
+            "resume tail does not test t3 right after masking hstatus, "
+            "before its accepted checks (U3)")
+    bad = decode(words[test + 2], 4, pcs[test + 2])["branch"]
+    branches = [index for index in range(owner, len(words))
+                if words[index] & 0x7F == 0x63]
+    require(branches and
+            all(decode(words[index], 4, pcs[index])["branch"] == bad
+                for index in branches) and
+            words[-1] & 0xFFF == 0x06F and
+            decode(words[-1], 4, pcs[-1])["jump"] == pcs[hie[0] + 3] and
+            not any(word & 0x7F in (0x03, 0x23, 0x67, 0x6F)
+                    for word in words[owner:-1]),
+            "resume tail's owner's block does not fail to the tail's "
+            "terminal branch alone and then rejoin it after hie's check "
+            "(U3)")
+    _, _, checks, _ = track(decoded[:3] + decoded[read[0]:test] +
+                            decoded[owner:], (29, 30, 31))
+    found = {check[1:] for check in checks}
+    wanted = {("eq", "hstatus", 0x73F380 & ~HSTATUS_SPVP,
+               0x80 | UNIT_VGEIN_FILE),
+              ("eq", "hedeleg", MASK64, "arg:a2"),
+              ("eq", "hideleg", MASK64, 0x40 | HIDELEG_VSEI),
+              ("eq", "hie", MASK64 & ~(0x40 | HIDELEG_VSEI), 0),
+              ("eq", "hstateen0", MASK64, UNIT_HSTATEEN0)}
+    require(len(checks) == len(found) and found == wanted,
+            f"resume tail's owner's checks differ: missing "
+            f"{sorted(map(str, wanted - found))}, extra "
+            f"{sorted(map(str, found - wanted))} (U3)")
 
 
 def check_resume_cheri(decoded, symbols, start, end, profile):
@@ -3818,8 +3968,10 @@ def check_placement(symbols, map_text, probe, extra_assembly, unit=False):
     """M11-3's role layout: MVP inputs lie in the monitor role extents or
     the MVP region, accepted inputs never enter the MVP region, and the
     generated configuration alone occupies .monitor.input; io-service's
-    objects (UNIT_OBJECTS, M15) in its image (UNIT) alone."""
-    objects = MVP_C_OBJECTS + (UNIT_OBJECTS if unit else ())
+    objects (UNIT_OBJECTS and UNIT_DOMAIN_OBJECTS, M15) in its image
+    (UNIT) alone."""
+    objects = MVP_C_OBJECTS + (UNIT_OBJECTS + UNIT_DOMAIN_OBJECTS if unit
+                               else ())
     code = (symbols["__be_monitor_code_start"],
             symbols["__be_monitor_code_end"])
     data = (symbols["__be_monitor_data_start"],
@@ -4051,6 +4203,9 @@ class Scenario:
         # Only a v3 expectation names the management extension (M2).
         self.mgmt = bool(expect) and \
             "mgmt" in expect.get("accepted_exits", [])
+        # M15 (U5): the unit's exits that a v4 expectation names.
+        self.unit_exits = {name for name in (expect or {}).get(
+            "accepted_exits", []) if name in UNIT_EXIT_PATHS}
         require(self.dtb_variant is None or report is not None,
                 f"scenario {self.name} needs its authority report (--report)")
         require(report is None or self.dtb_variant is not None,
@@ -4779,12 +4934,20 @@ def check_monitor(toolchain, elf_data, flat, base, layout, map_text=None,
     # The management objects' placement, before the code's rules (M11-8).
     check_mgmt_placement(elf, scenario)
     # M15: io-service's own symbols exactly in its images, before the
-    # code's rules, which take its entry and helpers (U1, U4).
-    for name in (UNIT_UNWIND, UNIT_ENTRY, UNIT_HANDOFF):
+    # code's rules, which take its entry and helpers (U1, U4); and each
+    # path of the unit's exits exactly where the scenario's accepted exits
+    # name it (U5).
+    for name in (UNIT_UNWIND, UNIT_ENTRY, UNIT_HANDOFF, UNIT_ROUTE):
         require(scenario.unit == (name in symbols),
                 f"{name} is "
                 f"{'missing from' if scenario.unit else 'linked in'} the "
                 f"image of scenario {scenario.name}")
+    for exit_name, path in UNIT_EXIT_PATHS.items():
+        named = exit_name in scenario.unit_exits
+        require(named == (path in symbols),
+                f"{path} is {'missing from' if named else 'linked in'} the "
+                f"image of scenario {scenario.name}, whose accepted exits "
+                f"{'name' if named else 'do not name'} {exit_name} (U5)")
     functions, words = check_instructions(
         elf, flat, base, ((code_start, code_end),
                           (symbols["__be_mvp_text_start"],
@@ -7078,6 +7241,15 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
     if scenario.unit:
         monitor += unit_mutations(elf, flat, symbols)
         monitor += unit_entry_mutations(elf, flat, symbols)
+        monitor += unit_resume_mutations(elf, flat)
+        # U5: the file store's path absent from an image whose scenario
+        # accepts it (its name in the symbol table changed by a byte).
+        strtab = elf.sections[".strtab"]
+        named = b"\0" + UNIT_EXIT_PATHS["unit_file"].encode() + b"\0"
+        at = elf_data.index(named, strtab[4], strtab[4] + strtab[5]) + \
+            len(named) - 2
+        elfs.append(("the file store's path not linked where it is accepted",
+                     at, b"X", "is missing from the image of scenario"))
     if on:
         monitor += boundary_mutations(elf, flat, symbols, dispatch_slot,
                                       boot_slot)
@@ -8250,6 +8422,63 @@ def unit_entry_mutations(elf, flat, symbols):
         ("the file helper writes vsireg whole", file_[1][0],
          word(0x251 << 20 | 11 << 15 | 1 << 12 | 0x73),
          f"{UNIT_FILE}: vsireg written as"),
+    ]
+
+
+def unit_resume_mutations(elf, flat):
+    """Rules U3's and U4's defects after the confinement in an io-service
+    monitor, each a monitor mutation (name, address, bytes, the rule's
+    message): the resume tail's record check marking VS domain 0's record
+    as the owner's; its owner's block allowing hideleg's VS timer alone,
+    not checking hstateen0, or rejoining the tail after hvip's check; the
+    tail without its branch to that block; and the route leaving hideleg's
+    VS external interrupt off or writing another hstateen0."""
+    def word(value):
+        return struct.pack("<I", value)
+
+    def jal(pc, target):
+        offset = target - pc
+        return word(((offset >> 20) & 1) << 31 | ((offset >> 1) & 0x3FF) << 21
+                    | ((offset >> 11) & 1) << 20 | ((offset >> 12) & 0xFF) << 12
+                    | 0x6F)
+
+    decoded = function_words(elf, flat, MVP_RESUME, BASE)
+    pcs = [pc for pc, _, _ in decoded]
+    words = [value for _, _, value in decoded]
+    owner = unit_resume_owner(decoded)
+    marks = [index for index, value in enumerate(words)
+             if value & 0xFFFFF == LI_T3]
+    hideleg = [index for index in range(owner, len(words))
+               if words[index] == LI_T1_HIDELEG]
+    hie = next(index for index, value in enumerate(words)
+               if value == CSRR_T0_HIE)
+    route = function_words(elf, flat, UNIT_ROUTE, BASE)
+    vsei = [pc for pc, _, value in route if value == LI_T0_VSEI]
+    shift = [pc for pc, _, value in route if value == SLLI_T0_58]
+    require(len(marks) == 2 and len(hideleg) == 1 and len(vsei) == 1 and
+            len(shift) == 1,
+            "the resume tail's marks, its owner's hideleg value, or the "
+            "route's values are not where U3's and U4's mutations expect")
+    test = next(index for index, value in enumerate(words)
+                if value & 0x01FFF07F == BNEZ_T3)
+    return [
+        ("the resume tail marks VS domain 0's record as the owner's",
+         pcs[marks[0]], word(words[marks[0]] | 1 << 20),
+         "does not set t3 to 1 for the owner's saved page alone"),
+        ("the owner's resume allows hideleg's VS timer alone",
+         pcs[hideleg[0]], word(LI_T1_HIDELEG & 0xFFFFF | 0x40 << 20),
+         "resume tail's owner's checks differ"),
+        ("the owner's resume does not check hstateen0", pcs[-2], word(NOP),
+         "resume tail's owner's checks differ"),
+        ("the owner's resume rejoins the tail after hvip's check", pcs[-1],
+         jal(pcs[-1], pcs[hie + 6]), "and then rejoin it after hie's check"),
+        ("the resume tail does not branch to the owner's block", pcs[test],
+         word(NOP), "does not branch once on t3"),
+        ("the route leaves hideleg's VS external interrupt off", vsei[0],
+         word(LI_T0_VSEI & 0xFFFFF), f"{UNIT_ROUTE}: hideleg written as"),
+        ("the route writes another hstateen0", shift[0],
+         word(SLLI_T0_58 & ~(0x3F << 20) | 57 << 20),
+         f"{UNIT_ROUTE}: hstateen0 written as"),
     ]
 
 

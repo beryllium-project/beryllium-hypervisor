@@ -491,6 +491,8 @@ SECTIONS
 		*mvp-trap.o(.text.mvp.domain)
 		*mvp-probe-arch.o(.text.mvp.probe)
 		*mvp-hartmain.o(.text .text.*)
+		/* M15: io-service's exits, which its owner's hart alone runs. */
+		*mvp-unit-exit.o(.text .text.*)
 		/* M11-8: what a VS-domain hart reaches, by exact name. */
 		*mvp-sbi.o(
 			.text.accepts_input .text.accepts_input.*
@@ -566,7 +568,11 @@ SECTIONS
 			.text.be_mvp_exec_resume .text.be_mvp_exec_resume.*
 			.text.be_mvp_exec_set_timer .text.be_mvp_exec_set_timer.*
 			.text.be_mvp_exec_switch_hgatp
-			.text.be_mvp_exec_switch_hgatp.*)
+			.text.be_mvp_exec_switch_hgatp.*
+			.text.be_mvp_exec_unit_file .text.be_mvp_exec_unit_file.*
+			.text.be_mvp_exec_unit_route
+			.text.be_mvp_exec_unit_route.*
+			.text.be_mvp_exec_fence_io .text.be_mvp_exec_fence_io.*)
 		*mvp-probe.o(
 			.text.set_phase .text.set_phase.*
 			.text.receipt .text.receipt.*
@@ -579,6 +585,7 @@ SECTIONS
 		*mvp-breach-arch.o(.text.mvp.breach)
 		__be_mvp_domain_constants_start = .;
 		*mvp-hartmain.o(.rodata .rodata.*)
+		*mvp-unit-exit.o(.rodata .rodata.*)
 		*mvp-breach.o(.rodata .rodata.*)
 		. = ALIGN(4);
 		__be_mvp_domain_constants_end = .;

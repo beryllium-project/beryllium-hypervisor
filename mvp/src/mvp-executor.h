@@ -294,6 +294,22 @@ be_u64 be_mvp_exec_unit_vgein(void);
  * Return: the register as read back.
  */
 be_u64 be_mvp_exec_unit_file(be_u64 select, be_u64 set, be_u64 clear);
+
+/**
+ * be_mvp_exec_unit_route - be_mvp_arch_unit_route(), in io-service's image
+ *                          alone (M15): the route's controls set on the
+ *                          owner's hart before its READY (hstatus.VGEIN,
+ *                          hideleg's VS external interrupt, hstateen0)
+ * @readback: hstatus, hideleg, and hstateen0 as read back, in that order
+ */
+void be_mvp_exec_unit_route(be_u64 *readback);
+
+/**
+ * be_mvp_exec_fence_io - be_mvp_arch_fence_io(): fence iorw, iorw, in
+ *                        io-service's image alone (M15): the unit's stop's
+ *                        register writes in order with its reads
+ */
+void be_mvp_exec_fence_io(void);
 #endif
 
 /**

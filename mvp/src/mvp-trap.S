@@ -8,7 +8,9 @@
  *          helper, hart 0's budget and wait helpers, the SSIP clear, the
  *          time read, the ring and placement fences, and the terminal park;
  *          in io-service's image alone (M15), its device fence, the owner's
- *          hart's VGEIN write, and its guest interrupt file's access.
+ *          hart's VGEIN write, its guest interrupt file's access, its
+ *          route, its I/O fence, and the resume tail's branch for that
+ *          hart, which also checks the route and hstateen0.
  * Trust:   sole MVP CSR boundary after the accepted R3 reset. The vector
  *          saves the accepted 320-byte struct be_r4_frame, then hstatus,
  *          htinst, vsatp, time, and vsstatus, to the saved page at the
@@ -29,7 +31,8 @@
  *          its HS timer tick while V=1 and fails any other interrupt; hart
  *          0 waits on its timer and observes an unexpected IPI to fail it;
  *          probe images retain their IPI path. There is no hvip injection;
- *          hstateen0, hvictl, hvien, and hviprio* are never accessed.
+ *          hstateen0, hvictl, hvien, and hviprio* are never accessed (but
+ *          hstateen0 by io-service's route and resume tail).
  *
  * beryllium-cheri: two monitor variants assemble from this file
  * (planning/cheri-platform.md). Without BE_MVP_CHERI it is the RISC-V
@@ -63,6 +66,24 @@
 	/* At a resume SPVP is the guest's own; only SPV is fixed. */
 	.equ MVP_HSTATUS_RESUME_MASK, 0x000000000073f280
 	.equ MVP_HSTATUS_RESUME_CONTROLS, 0x0000000000000080
+#if defined(BE_MVP_IO_SERVICE)
+	/*
+	 * io-service (M15; planning/mvp-m15-design.md, 4.5 and 4.6): the
+	 * route's controls on the unit's owner's hart, as mvp-unit.h names
+	 * them: hstatus.VGEIN (bits 17:12) and the hart's guest interrupt
+	 * file, 1 (mvp-unit.c asserts the derived value); hideleg's VS
+	 * external interrupt and hie's enable of it; hstateen0's CSRIND, AIA,
+	 * and IMSIC bits; and the CSRs by number.
+	 */
+	.equ MVP_HSTATUS_VGEIN, 0x3f000
+	.equ MVP_HSTATUS_VGEIN_FILE, 0x1000
+	.equ MVP_HIDELEG_VSEI, 0x400
+	.equ MVP_HIE_VSEIE, 0x400
+	.equ MVP_HSTATEEN0_ROUTE, 0x1c00000000000000
+	.equ MVP_CSR_VSISELECT, 0x250
+	.equ MVP_CSR_VSIREG, 0x251
+	.equ MVP_CSR_HSTATEEN0, 0x60c
+#endif
 	/* BE_R3_SSTATUS_CONTROL_MASK plus VS; non-control WARL fields may read
 	 * nonzero. */
 	.equ MVP_SSTATUS_CONTROL_MASK, 0x00000000000de722
@@ -874,9 +895,16 @@ be_mvp_arch_resume:
 	csrr	t0, sscratch
 	bne	t6, t0, .Lmvp_resume_bad
 	li	t1, BE_MVP_G0_BLOCK_HPA + BE_MVP_BLOCK_SAVED_OFFSET
+#if defined(BE_MVP_IO_SERVICE)
+	/* io-service (4.6): t3 1 for the unit's owner's record, G1's. */
+	li	t3, 0
+#endif
 	beq	t0, t1, .Lmvp_resume_record_ok
 	li	t1, BE_MVP_G1_BLOCK_HPA + BE_MVP_BLOCK_SAVED_OFFSET
 	bne	t0, t1, .Lmvp_resume_bad
+#if defined(BE_MVP_IO_SERVICE)
+	li	t3, 1
+#endif
 .Lmvp_resume_record_ok:
 	csrr	t0, satp
 	bnez	t0, .Lmvp_resume_bad
@@ -906,6 +934,9 @@ be_mvp_arch_resume:
 	csrr	t0, hstatus
 	li	t1, MVP_HSTATUS_RESUME_MASK
 	and	t0, t0, t1
+#if defined(BE_MVP_IO_SERVICE)
+	bnez	t3, .Lmvp_resume_owner
+#endif
 	li	t1, MVP_HSTATUS_RESUME_CONTROLS
 	bne	t0, t1, .Lmvp_resume_bad
 	/* hedeleg is WARL: it must still read as armed and checked. */
@@ -918,6 +949,9 @@ be_mvp_arch_resume:
 	csrr	t0, hie
 	andi	t0, t0, ~MVP_HIE_VSTIE
 	bnez	t0, .Lmvp_resume_bad
+#if defined(BE_MVP_IO_SERVICE)
+.Lmvp_resume_common:
+#endif
 	/* hvip: no VS interrupt is injected; only those bits are tested. */
 	csrr	t0, hvip
 	andi	t0, t0, MVP_HVIP_VS_BITS
@@ -1010,23 +1044,41 @@ be_mvp_arch_resume:
 	mv	a0, t6
 	li	a1, MVP_CLASS_RESUME
 	tail	be_mvp_hart_terminal
+#if defined(BE_MVP_IO_SERVICE)
+	/*
+	 * io-service (4.6): the unit's owner's hart, whose route its main
+	 * set: hstatus SPV and VGEIN 1; hedeleg as every hart's; hideleg VS
+	 * timer and VS external; hie within VSTIE and VSEIE; and hstateen0
+	 * the route's. Then the checks that every hart's resume makes.
+	 */
+.Lmvp_resume_owner:
+	.option push
+	.option arch, +h
+	li	t1, MVP_HSTATUS_RESUME_CONTROLS | MVP_HSTATUS_VGEIN_FILE
+	bne	t0, t1, .Lmvp_resume_bad
+	csrr	t0, hedeleg
+	bne	t0, t4, .Lmvp_resume_bad
+	csrr	t0, hideleg
+	li	t1, MVP_HIDELEG_VSTI | MVP_HIDELEG_VSEI
+	bne	t0, t1, .Lmvp_resume_bad
+	csrr	t0, hie
+	andi	t0, t0, ~(MVP_HIE_VSTIE | MVP_HIE_VSEIE)
+	bnez	t0, .Lmvp_resume_bad
+	csrr	t0, MVP_CSR_HSTATEEN0
+	li	t1, MVP_HSTATEEN0_ROUTE
+	bne	t0, t1, .Lmvp_resume_bad
+	.option pop
+	j	.Lmvp_resume_common
+#endif
 	.size be_mvp_arch_resume, . - be_mvp_arch_resume
 
 #if defined(BE_MVP_IO_SERVICE)
 	/*
-	 * io-service's helpers for the owner's part of the handoff (M15;
-	 * planning/mvp-m15-design.md, 4.5 and 4.8), boot text, as their one
-	 * caller is: hstatus.VGEIN (bits 17:12) cleared and then set to the
-	 * hart's guest interrupt file, 1 (mvp-unit.c asserts the derived
-	 * value), and read back; and one register of that file, through
-	 * vsiselect and vsireg, Ssaia's VS-level indirect access, which
-	 * reaches the file that VGEIN selects.
+	 * io-service's helper for the owner's part of the handoff (M15;
+	 * planning/mvp-m15-design.md, 4.5 and 4.8), boot text, as its one
+	 * caller is: hstatus.VGEIN cleared and then set to the hart's guest
+	 * interrupt file, and read back.
 	 */
-	.equ MVP_HSTATUS_VGEIN, 0x3f000
-	.equ MVP_HSTATUS_VGEIN_FILE, 0x1000
-	.equ MVP_CSR_VSISELECT, 0x250
-	.equ MVP_CSR_VSIREG, 0x251
-
 	.section .text.mvp.boot, "ax"
 	.align 2
 	.globl be_mvp_arch_unit_vgein
@@ -1044,11 +1096,16 @@ be_mvp_arch_unit_vgein:
 	.size be_mvp_arch_unit_vgein, . - be_mvp_arch_unit_vgein
 
 	/*
-	 * vsiselect = a0; then the selected register's bits a1 set and its
+	 * The owner's hart's helpers after its confinement (4.6 to 4.9), in
+	 * the VS-domain role's text. One register of the guest interrupt file
+	 * that VGEIN selects, through vsiselect and vsireg, Ssaia's VS-level
+	 * indirect access, for the handoff's clearing and the file page's
+	 * emulation: vsiselect = a0; then the register's bits a1 set and its
 	 * bits a2 cleared, each by one CSRRS or CSRRC, which changes those
 	 * bits alone, so that an identity that a message makes pending
 	 * meanwhile is not lost; then the register read back into a0.
 	 */
+	.section .text.mvp.domain, "ax"
 	.align 2
 	.globl be_mvp_arch_unit_file
 	.type be_mvp_arch_unit_file, @function
@@ -1059,4 +1116,44 @@ be_mvp_arch_unit_file:
 	csrr	a0, MVP_CSR_VSIREG
 	ret
 	.size be_mvp_arch_unit_file, . - be_mvp_arch_unit_file
+
+	/*
+	 * The route (4.6), set by the owner's hart's main before its READY:
+	 * hstatus.VGEIN the hart's guest interrupt file, hideleg's VS external
+	 * interrupt, and hstateen0, so that the guest reaches its file and
+	 * takes its interrupts; then hstatus, hideleg, and hstateen0 read back
+	 * into a0[0], a0[1], and a0[2].
+	 */
+	.align 2
+	.globl be_mvp_arch_unit_route
+	.type be_mvp_arch_unit_route, @function
+be_mvp_arch_unit_route:
+	.option push
+	.option arch, +h
+	li	t0, MVP_HSTATUS_VGEIN
+	csrc	hstatus, t0
+	li	t0, MVP_HSTATUS_VGEIN_FILE
+	csrs	hstatus, t0
+	li	t0, MVP_HIDELEG_VSEI
+	csrs	hideleg, t0
+	li	t0, MVP_HSTATEEN0_ROUTE
+	csrw	MVP_CSR_HSTATEEN0, t0
+	csrr	t0, hstatus
+	sd	t0, 0(a0)
+	csrr	t0, hideleg
+	sd	t0, 8(a0)
+	csrr	t0, MVP_CSR_HSTATEEN0
+	sd	t0, 16(a0)
+	.option pop
+	ret
+	.size be_mvp_arch_unit_route, . - be_mvp_arch_unit_route
+
+	/* The unit's stop's fence: its register writes and reads in order. */
+	.align 2
+	.globl be_mvp_arch_fence_io
+	.type be_mvp_arch_fence_io, @function
+be_mvp_arch_fence_io:
+	fence	iorw, iorw
+	ret
+	.size be_mvp_arch_fence_io, . - be_mvp_arch_fence_io
 #endif

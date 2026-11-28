@@ -15,13 +15,13 @@
  *          capabilities, its tables, its queues, ddtp, the directory and
  *          the second stage invalidated, and the S-level APLIC's sources.
  *          Then the owner's part, run on the owner's hart from io-service's
- *          entry, before its confinement: the record as hart 0 left it
- *          checked, its hart's guest interrupt file cleared, the function's
- *          wired source not pending, its context made valid and that
- *          source enabled, the directory invalidated for it, each leaf of
- *          the reach and the MSI page table's entry read back, the arming,
- *          the wait for hart 0's decision, and bus mastering on; or the
- *          undoing.
+ *          entry, before its confinement: its unit state cleared, the record
+ *          as hart 0 left it checked, its hart's guest interrupt file
+ *          cleared, the function's wired source not pending, its context
+ *          made valid and that source enabled, the directory invalidated for
+ *          it, each leaf of the reach and the MSI page table's entry read
+ *          back, the arming, the wait for hart 0's decision, and bus
+ *          mastering on; or the undoing.
  * Trust:   boot code on hart 0, before the barrier. It writes the
  *          function's configuration page and BAR0, the model's registers,
  *          the tables' extent, the APLIC's source registers, and the two
@@ -672,6 +672,25 @@ static struct be_mvp_unit_owner *unit_owner(void)
 		BE_MVP_BLOCK_STATE_OFFSET + BE_MVP_UNIT_STATE_OFFSET);
 }
 
+_Static_assert(BE_MVP_UNIT_STOP_NONE == 0U &&
+	       sizeof(struct be_mvp_unit_owner) % 8U == 0U,
+	       "the owner's unit state is cleared a word at a time, its "
+	       "stop's state NONE");
+
+/* Every word of the owner's unit state zero, the stop's state NONE among
+ * them (4.9), before the first step: the hart region is NOLOAD, so the
+ * image gives these words no value of their own, and the state never
+ * rests on what the region held. */
+static void owner_cleared(void)
+{
+	be_u64 state = (be_u64)(void *)unit_owner();
+	be_u64 offset;
+
+	for (offset = 0U; offset < sizeof(struct be_mvp_unit_owner);
+	     offset += 8U)
+		unit_write64(state + offset, 0U);
+}
+
 /*
  * The record as hart 0 left it before the owner's start: the header, hart
  * 0's count, and the arming and decision words still none (checks 1 to
@@ -930,6 +949,7 @@ int be_mvp_unit_handoff(void)
 	/* A second entry: the first step writes the first slot. */
 	if (unit_read64(unit_record(BE_MVP_UNIT_OWNER_STEPS)) != 0U)
 		return 1;
+	owner_cleared();
 	if (owner_checked(&in) || owner_file(&in) ||
 	    owner_file_cleared(&in) || owner_pending(&in) ||
 	    owner_valid(&in) || owner_enabled(&in) || owner_fenced(&in) ||

@@ -1102,12 +1102,12 @@ off_spec = --variant $(2):$(call off_dir,$(1),$(2))/be-mvp.elf:$(call \
 # io-service's monitor (planning/mvp-m15-design.md, 4.2 to 4.10, and
 # section 8, item 3), for each toolchain, once the scenario is built
 # (MVP_SCENARIOS): BE_MVP_IO_SERVICE, its scenario's header and the derived
-# state of I32 beside it (mvp-unit-state.h), hart 0's part of the handoff
-# (mvp-unit.o), and its own root builder (mvp-gstage.c) and trap assembly
-# (mvp-trap.S) rebuilt with the define; and its boot image, with its VS
-# domains' trees (guest.mk). It has no image variant: its seeded defects
-# are its policy's, which the generator refuses before any header
-# (scenarios/io-service/negatives/).
+# state of I32 beside it (mvp-unit-state.h), the handoff (mvp-unit.o) and
+# the owner's hart's exits (mvp-unit-exit.o), and its own root builder
+# (mvp-gstage.c) and trap assembly (mvp-trap.S) rebuilt with the define;
+# and its boot image, with its VS domains' trees (guest.mk). It has no
+# image variant: its seeded defects are its policy's, which the generator
+# refuses before any header (scenarios/io-service/negatives/).
 ifneq ($(filter io-service,$(MVP_SCENARIOS)),)
 IO_SERVICE_GEN := $(MVP_SCENARIO_GEN_io-service)
 IO_SERVICE_SCENARIO_H := $(IO_SERVICE_GEN)/mvp-scenario.h
@@ -1122,8 +1122,8 @@ $(foreach t,$(TOOLCHAINS),$(eval IO_SERVICE_ELF_$(t) := $(IO_SERVICE_DIR_$(t))/b
 $(foreach t,$(TOOLCHAINS),$(eval IO_SERVICE_BIN_$(t) := $(IO_SERVICE_DIR_$(t))/be-mvp.bin))
 $(foreach t,$(TOOLCHAINS),$(eval IO_SERVICE_BOOT_ELF_$(t) := $(IO_SERVICE_DIR_$(t))/be-mvp-boot.elf))
 $(foreach t,$(TOOLCHAINS),$(eval IO_SERVICE_BOOT_IMG_$(t) := $(IO_SERVICE_DIR_$(t))/be-mvp-boot.img))
-$(foreach t,$(TOOLCHAINS),$(eval $(call mvp_monitor_object,$(IO_SERVICE_DIR_$(t)),$(t),$(IO_SERVICE_FLAGS),mvp-unit.c,$(IO_SERVICE_SCENARIO_H))))
-$(foreach t,$(TOOLCHAINS),$(eval $(call mvp_monitor,$(IO_SERVICE_DIR_$(t)),$(t),$(IO_SERVICE_FLAGS),$(IO_SERVICE_DIR_$(t))/obj/mvp/mvp-unit.o,$(IO_SERVICE_SCENARIO_H),mvp-gstage.c,mvp-trap.S,$(call boundary_identity,io-service,io-service))))
+$(foreach t,$(TOOLCHAINS),$(foreach c,mvp-unit.c mvp-unit-exit.c,$(eval $(call mvp_monitor_object,$(IO_SERVICE_DIR_$(t)),$(t),$(IO_SERVICE_FLAGS),$(c),$(IO_SERVICE_SCENARIO_H)))))
+$(foreach t,$(TOOLCHAINS),$(eval $(call mvp_monitor,$(IO_SERVICE_DIR_$(t)),$(t),$(IO_SERVICE_FLAGS),$(IO_SERVICE_DIR_$(t))/obj/mvp/mvp-unit.o $(IO_SERVICE_DIR_$(t))/obj/mvp/mvp-unit-exit.o,$(IO_SERVICE_SCENARIO_H),mvp-gstage.c,mvp-trap.S,$(call boundary_identity,io-service,io-service))))
 $(foreach t,$(TOOLCHAINS),$(eval $(call mvp_boot,$(IO_SERVICE_DIR_$(t)),$(t),$(BOOT_TEXT_OFFSET),$(IO_SERVICE_BIN_$(t)),$(MVP_GUEST_IMAGE),$(IO_SERVICE_DTB0),$(IO_SERVICE_DTB1),$(call boundary_shim,io-service,io-service))))
 IO_SERVICE_IMAGES = $(foreach t,$(IMAGE_TOOLCHAINS),$(IO_SERVICE_ELF_$(t)) \
 	$(IO_SERVICE_BIN_$(t)) $(IO_SERVICE_BOOT_ELF_$(t)) \
