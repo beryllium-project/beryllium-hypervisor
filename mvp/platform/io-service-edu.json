@@ -1,0 +1,17 @@
+{
+ "schema": "be-mvp-machine-v1",
+ "name": "io-service-edu",
+ "purpose": "The machine of NC-17's test build (planning/mvp-m15-design.md, 5.1): io-service's machine with QEMU's edu device at 00:03.0 beside the NVMe function, a second PCI function, whose requests pass the enforcing element under an identity of its own, 0x0018. A row's options are -cpu with the row's CPU, then these; a run adds its own -bios, -kernel, -display, -serial, and -no-reboot.",
+ "options": [
+  "-machine", "virt,aia=aplic-imsic,aia-guests=7,iommu-sys=on",
+  "-smp", "8",
+  "-m", "8G",
+  "-drive", "if=none,id=be-unit0,format=raw,file=@DISK@",
+  "-device", "nvme,serial=be-unit0,drive=be-unit0,addr=02.0",
+  "-device", "edu,addr=03.0"
+ ],
+ "rows": {
+  "k3-like": "rv64,h=true,sstc=true,svadu=false,svade=true,sv48=off,sv57=off,smstateen=true",
+  "k3-like-smepmp": "rv64,h=true,sstc=true,svadu=false,svade=true,sv48=off,sv57=off,smstateen=true,smepmp=true"
+ }
+}

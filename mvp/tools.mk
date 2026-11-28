@@ -800,8 +800,10 @@ include $(addprefix $(MVP_DIR)/k3/,common.mk frame.mk firmware.mk tree.mk breach
 # to be a fresh generation, byte for byte.
 PLATFORM_DIR := $(MVP_DIR)/platform
 PLATFORM_TABLE := $(PLATFORM_DIR)/qemu-virt.json
-PLATFORM_MACHINES := io-service
+PLATFORM_MACHINES := io-service io-service-edu
 PLATFORM_DESCRIPTION_io-service := $(PLATFORM_DIR)/io-service.description.json
+PLATFORM_DESCRIPTION_io-service-edu := \
+	$(PLATFORM_DIR)/io-service-edu.description.json
 GEN_PLATFORM := $(PYTHON) -I -B $(MVP_DIR)/tools/gen-platform.py
 .PHONY: platform-description platform-generator-check
 platform-description:
@@ -820,29 +822,32 @@ platform-generator-check:
 		--description $(PLATFORM_DESCRIPTION_$(m)) &&) true; } 2>&1 | \
 		tee $(RECORDS)/platform/generator.txt
 
-# The check of io-service's committed description against its machine
-# (tests/check-platform.py): platform-check reads both rows from machines
-# paused at reset, checks them, and runs the check's mutation test on those
-# reads; platform-machine-test starts six seeded machines, each refused by
-# its own way past the element.
+# The check of each committed description against its machine
+# (tests/check-platform.py): platform-check reads both rows of each machine
+# paused at reset, checks them, and runs the check's mutation test on
+# io-service's reads; platform-machine-test starts six seeded machines of
+# io-service's, each refused by its own way past the element.
 CHECK_PLATFORM := $(PYTHON) -I -B $(MVP_DIR)/tests/check-platform.py
 PLATFORM_ROWS := k3-like k3-like-smepmp
 PLATFORM_READS := $(BUILD)/platform-reads
 PLATFORM_SEEDS := $(BUILD)/platform-seeds
-PLATFORM_READ_ARGS := $(foreach r,$(PLATFORM_ROWS),--reads $(PLATFORM_READS)/$(r))
+PLATFORM_READ_ARGS = $(foreach r,$(PLATFORM_ROWS),--reads $(PLATFORM_READS)/$(1)/$(r))
 .PHONY: platform-check platform-machine-test
 platform-check:
 	rm -rf -- $(PLATFORM_READS)
-	mkdir -p -m 0700 $(PLATFORM_READS) $(PLATFORM_READS)/mutations
+	mkdir -p -m 0700 $(PLATFORM_READS) $(PLATFORM_READS)/mutations \
+		$(addprefix $(PLATFORM_READS)/,$(PLATFORM_MACHINES))
 	mkdir -p $(RECORDS)/platform
-	set -e; $(foreach r,$(PLATFORM_ROWS),$(CHECK_PLATFORM) read \
-		--machine $(PLATFORM_DIR)/io-service.json --row $(r) \
-		--qemu $(QEMU) --out $(PLATFORM_READS)/$(r);)
-	set -o pipefail; $(CHECK_PLATFORM) check --description \
-		$(PLATFORM_DESCRIPTION_io-service) $(PLATFORM_READ_ARGS) 2>&1 | \
-		tee $(RECORDS)/platform/check-io-service.txt
+	set -e; $(foreach m,$(PLATFORM_MACHINES),$(foreach r,$(PLATFORM_ROWS),\
+		$(CHECK_PLATFORM) read --machine $(PLATFORM_DIR)/$(m).json \
+		--row $(r) --qemu $(QEMU) --out $(PLATFORM_READS)/$(m)/$(r);))
+	set -o pipefail; $(foreach m,$(PLATFORM_MACHINES),$(CHECK_PLATFORM) \
+		check --description $(PLATFORM_DESCRIPTION_$(m)) \
+		$(call PLATFORM_READ_ARGS,$(m)) 2>&1 | \
+		tee $(RECORDS)/platform/check-$(m).txt &&) true
 	set -o pipefail; $(CHECK_PLATFORM) --mutation-test --description \
-		$(PLATFORM_DESCRIPTION_io-service) $(PLATFORM_READ_ARGS) \
+		$(PLATFORM_DESCRIPTION_io-service) \
+		$(call PLATFORM_READ_ARGS,io-service) \
 		--scratch $(PLATFORM_READS)/mutations 2>&1 | \
 		tee $(RECORDS)/platform/mutation-test.txt
 platform-machine-test:
