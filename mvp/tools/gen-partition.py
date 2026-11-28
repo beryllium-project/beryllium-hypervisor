@@ -6,9 +6,16 @@
 Inputs are exactly scenario.json and mvp-layout.h. The policy authority
 report is deliberately not an input: the independent checker compares the
 scenario-derived declared pages with that report.
+
+A be-mvp-scenario-v4 scenario's units (planning/mvp-m15-design.md, 4.3)
+add, for each record of a unit's registers, an extent of content
+device-registers, named <unit>-registers-<n>, in its owner's profile with
+the record's rights, never execute; a devices row naming them; and its
+routes' sources, after own-timer, in its owner's hart's interrupts.
 """
 
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -23,6 +30,8 @@ SCHEMA = "be-partition-v1"
 AUTH_SCHEMA = "be-partition-authority-v1"
 RIGHTS = ("read", "write", "execute")
 NAME = re.compile(r"[a-z][a-z0-9-]{0,63}\Z")
+SOURCE = re.compile(r"[a-z][a-z0-9:.-]{0,63}\Z")
+V4 = "be-mvp-scenario-v4"
 HEX = re.compile(r"0x(?:0|[1-9a-f][0-9a-f]*)\Z")
 DEFINE = re.compile(
     r"#define\s+BE_MVP_([A-Z0-9_]+)\s+BE_MVP_C\((0x[0-9a-f]+|[0-9]+)\)\s*\Z"
@@ -285,7 +294,46 @@ def declared_pages(scenario, domains):
     return pages
 
 
-def extents(layout, domains, pages):
+def unit_rows(scenario, domains):
+    """A v4 scenario's units: each one's name, its owner's index and hart,
+    its registers' extents with their rights, and its routes' sources."""
+    if scenario.get("schema") != V4:
+        return []
+    units = scenario.get("units")
+    require(isinstance(units, list) and units, "scenario: v4 has no units")
+    out = []
+    for at, unit in enumerate(units):
+        label = f"units[{at}]"
+        require(isinstance(unit, dict) and isinstance(unit.get("name"), str)
+                and NAME.fullmatch(unit["name"]) and unit.get("owner") in
+                (0, 1) and isinstance(unit.get("registers"), list) and
+                isinstance(unit.get("routes"), list),
+                f"{label}: name, owner, registers, or routes")
+        registers = []
+        for index, row in enumerate(unit["registers"]):
+            where = f"{label}.registers[{index}]"
+            require(isinstance(row, dict) and row.get("domain") ==
+                    unit["owner"], f"{where} is not in its owner's root")
+            held = ordered_rights(row.get("rights"), f"{where}.rights")
+            require("execute" not in held, f"{where}: registers execute")
+            registers.append((extent(
+                f"{unit['name']}-registers-{index + 1}",
+                number(row.get("hpa"), f"{where}.hpa"),
+                number(row.get("bytes"), f"{where}.bytes"),
+                "device-registers"), held))
+        sources = [isinstance(row, dict) and row.get("source")
+                   for row in unit["routes"]]
+        require(all(isinstance(name, str) and SOURCE.fullmatch(name)
+                    for name in sources) and
+                len(set(sources)) == len(sources) and "own-timer" not in
+                sources, f"{label}: a route's source is malformed or twice")
+        out.append({"name": unit["name"], "index": unit["owner"],
+                    "hart": domains[unit["owner"]]["hart"],
+                    "registers": registers, "sources": sources})
+    return out
+
+
+def extents(layout, domains, pages, units=()):
     rows = [
         extent("monitor-control-code", layout["MONITOR_CONTROL_TEXT_HPA"],
                layout["MONITOR_CONTROL_TEXT_BYTES"], "monitor-control"),
@@ -356,6 +404,15 @@ def extents(layout, domains, pages):
     for page in pages:
         rows.append(extent(page["extent"], page["base"], page["size"],
                            "declared-page"))
+    for unit in units:
+        for row, _ in unit["registers"]:
+            base, size = int(row["base"], 16), int(row["size"], 16)
+            require(not any(base < int(other["base"], 16) +
+                            int(other["size"], 16) and
+                            int(other["base"], 16) < base + size
+                            for other in rows),
+                    f"extent {row['name']} meets another extent")
+            rows.append(row)
     require(len({row["name"] for row in rows}) == len(rows),
             "extent names are not unique")
     return sorted(rows, key=lambda row: (int(row["base"], 16),
@@ -366,7 +423,7 @@ def access(name, rights):
     return {"extent": name, "rights": list(rights)}
 
 
-def profile_rows(extent_rows, domains, pages):
+def profile_rows(extent_rows, domains, pages, units=()):
     address = {row["name"]: int(row["base"], 16) for row in extent_rows}
     rx, rw, r, rwx = ("read", "execute"), ("read", "write"), ("read",), \
         ("read", "write", "execute")
@@ -394,6 +451,8 @@ def profile_rows(extent_rows, domains, pages):
         ]
         rows += [access(page["extent"], page["rights"][index])
                  for page in pages if page["rights"][index]]
+        rows += [access(row["name"], held) for unit in units
+                 if unit["index"] == index for row, held in unit["registers"]]
         profiles.append({"name": f"g{index}", "hart": domains[index]["hart"],
                          "access": rows})
     for profile in profiles:
@@ -463,7 +522,7 @@ def descriptor(scenario, layout, image):
             "D-6/D-9 require control, G0, and G1 on harts 0, 1, and 2")
     require(scenario.get("schema") in ("be-mvp-scenario-v1",
                                        "be-mvp-scenario-v2",
-                                       "be-mvp-scenario-v3") and
+                                       "be-mvp-scenario-v3", V4) and
             isinstance(scenario.get("name"), str) and
             NAME.fullmatch(scenario["name"]),
             "scenario: unsupported schema or name")
@@ -473,8 +532,9 @@ def descriptor(scenario, layout, image):
         "scenario platform differs from the layout")
     domains = domain_rows(scenario, layout)
     pages = declared_pages(scenario, domains)
-    extent_rows = extents(layout, domains, pages)
-    profiles = profile_rows(extent_rows, domains, pages)
+    units = unit_rows(scenario, domains)
+    extent_rows = extents(layout, domains, pages, units)
+    profiles = profile_rows(extent_rows, domains, pages, units)
     extents_by_name = {row["name"]: row for row in extent_rows}
     counts = [combined_count(row, extents_by_name) for row in profiles]
     require(max(counts) <= 10, f"profile entry counts {counts} exceed ten")
@@ -528,10 +588,13 @@ def descriptor(scenario, layout, image):
         "schema": SCHEMA, "scenario": scenario["name"], "image": image,
         "harts": harts, "extents": extent_rows, "profiles": profiles,
         "shared": shared, "lifecycle": lifecycle, "calls": calls,
-        "interrupts": [{"hart": hart, "sources": ["own-timer"]
-                        if hart in used else []}
+        "interrupts": [{"hart": hart, "sources": ["own-timer"] + [
+            source for unit in units if unit["hart"] == hart
+            for source in unit["sources"]] if hart in used else []}
                        for hart in range(layout["HARTS"])],
-        "devices": [],
+        "devices": [{"unit": unit["name"], "hart": unit["hart"],
+                     "extents": [row["name"] for row, _ in unit["registers"]]}
+                    for unit in units],
     }
 
 
@@ -598,6 +661,48 @@ def generate(scenario_path, layout_path, images, output):
           f"{max(combined_count(row, {item['name']: item for item in descriptor(scenario, layout, scenario['name'])['extents']}) for row in descriptor(scenario, layout, scenario['name'])['profiles'])}")
 
 
+def v4_cases(scenario, layout):
+    """SCENARIO made a v4 one, with one unit of VS domain 1: BAR0's record
+    and two routes' sources; its descriptor holds them, and each
+    misbehaving copy of the unit is refused. Returns the cases' count."""
+    unit = {"name": "unit0", "owner": 1, "registers": [
+        {"domain": 1, "gpa": "0x40000000", "hpa": "0x40000000",
+         "bytes": "0x4000", "rights": ["read", "write"]}], "routes": [
+             {"source": "function-00:02.0:message"}, {"source": "aplic-s:34"}]}
+    good = dict(scenario, schema=V4, units=[unit])
+    value = descriptor(good, layout, scenario["name"])
+    hart = layout["DOMAIN1_HART"]
+    require(value["devices"] == [{"unit": "unit0", "hart": hart, "extents":
+                                  ["unit0-registers-1"]}] and
+            value["interrupts"][hart]["sources"] == [
+                "own-timer", "function-00:02.0:message", "aplic-s:34"] and
+            {"extent": "unit0-registers-1", "rights": ["read", "write"]} in
+            value["profiles"][2]["access"] and
+            {"name": "unit0-registers-1", "base": "0x40000000", "size":
+             "0x4000", "content": "device-registers"} in value["extents"],
+            "v4: the unit's extent, profile row, device, or sources differ")
+    window = next(row for row in scenario["domains"]
+                  if row["index"] == 1)["window"]["hpa"]
+    cases = (("in the other VS domain's root", "domain", 0),
+             ("executable", "rights", ["read", "write", "execute"]),
+             ("over its owner's window", "hpa", window),
+             ("off its alignment", "hpa", "0x40001000"),
+             ("a source twice", None, None), ("no unit", None, None))
+    for name, key, change in cases:
+        bad = copy.deepcopy(unit)
+        if key:
+            bad["registers"][0][key] = change
+        else:
+            bad["routes"].append({"source": "aplic-s:34"})
+        try:
+            descriptor(dict(good, units=[] if name == "no unit" else [bad]),
+                       layout, scenario["name"])
+        except Refused:
+            continue
+        raise Refused(f"v4: a unit's registers {name} were accepted")
+    return 1 + len(cases)
+
+
 def self_test(scenario_path, layout_path, scratch):
     scratch = pathlib.Path(scratch)
     if scratch.exists():
@@ -647,9 +752,10 @@ def self_test(scenario_path, layout_path, scratch):
         pass
     else:
         raise Refused("inactive layout constant was accepted")
+    cases = 4 + v4_cases(scenario, layout)
     shutil.rmtree(scratch)
     print(f"BE_MVP_PARTITION_GEN_SELF_TEST: PASS scenario={scenario['name']} "
-          "cases=4")
+          f"cases={cases}")
 
 
 def main(argv):

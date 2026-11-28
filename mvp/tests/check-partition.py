@@ -8,7 +8,19 @@ hart 0, which be_boot alone lists, and the tables no confined table for
 it; confined (M11-8, step 2), the default: be_control holds hart 0, and the
 tables its confined tables. The tables name their step ("control_hart",
 required), and the record names it and binds the tree's and tables'
-SHA-256."""
+SHA-256.
+
+A be-mvp-scenario-v4 scenario (planning/mvp-m15-design.md, 4.3): each
+record of a unit's registers is an extent of its own, in its owner's
+profile alone, never executable, meeting no other extent; the devices row
+and each owner's hart's interrupts (own-timer, then its unit's routes'
+sources) follow from the units. Its check needs its platform description
+(--platform-description), whose identity its record names: no profile
+extent meets a fixed register of the description's devices, an
+interrupt file, or the tables' extent of src/mvp-unit-layout.h, beside
+--layout; and each unit's record is a placed register of one of its
+devices, not state of I32, of that register's size, inside a window that
+the register names."""
 
 import argparse
 import contextlib
@@ -35,6 +47,10 @@ DEFINE = re.compile(
 ANY_DEFINE = re.compile(r"#define\s+BE_MVP_([A-Z0-9_]+)\b")
 DIRECTIVE = re.compile(r"#\s*(if|ifdef|ifndef|elif|else|endif)\b")
 PMP_A, PMP_R, PMP_W, PMP_X, PMP_L = 0x18, 1, 2, 4, 0x80
+V4, UNIT_LAYOUT = "be-mvp-scenario-v4", "mvp-unit-layout.h"
+PLATFORM_SCHEMA = "be-mvp-platform-description-v1"
+TABLES = re.compile(r"^#define\s+BE_MVP_UNIT_TABLES_(HPA|BYTES)\s+"
+                    r"BE_MVP_C\((0x[0-9a-f]+)\)\s*$", re.M)
 USED = {
     "HARTS", "CONTROL_HART", "DOMAIN0_HART", "DOMAIN1_HART",
     "MONITOR_CONTROL_TEXT_HPA", "MONITOR_CONTROL_TEXT_BYTES",
@@ -204,6 +220,29 @@ def scenario_view(scenario):
     return domains, pages
 
 
+def unit_view(scenario, domains):
+    """A v4 scenario's units: each one's name, devices, owner's hart, its
+    registers' extents {name: (base, size, rights)}, and its sources."""
+    if scenario.get("schema") != V4:
+        return []
+    units = []
+    for unit in scenario["units"]:
+        extents = {}
+        for index, row in enumerate(unit["registers"]):
+            held = rights(row["rights"], "unit register rights")
+            require(row["domain"] == unit["owner"] and
+                    "execute" not in held, f"unit {unit['name']}: registers "
+                    "outside its owner's root, or executable")
+            extents[f"{unit['name']}-registers-{index + 1}"] = (
+                num(row["hpa"], "register hpa"),
+                num(row["bytes"], "register bytes"), held)
+        units.append({"name": unit["name"], "devices": unit["devices"],
+                      "hart": domains[unit["owner"]]["hart"],
+                      "extents": extents, "sources": [
+                          row["source"] for row in unit["routes"]]})
+    return units
+
+
 def ranges(layout, scenario):
     domains, pages = scenario_view(scenario)
     out = {
@@ -250,6 +289,8 @@ def ranges(layout, scenario):
                       num(domains[1]["window"]["bytes"], "g1 bytes")),
     }
     out.update({page["extent"]: (page["base"], page["size"]) for page in pages})
+    out.update({name: row[:2] for unit in unit_view(scenario, domains)
+                for name, row in unit["extents"].items()})
     control_gap = layout["DIAGNOSTIC_HPA"] + layout["DIAGNOSTIC_BYTES"]
     control_tail = layout["CONTROL_STACK_HPA"] + layout["CONTROL_STACK_BYTES"]
     out["control-padding"] = (control_gap,
@@ -299,6 +340,9 @@ def expected_profiles(layout, scenario):
         for index, held in enumerate(page["rights"]):
             if held:
                 profiles[domains[index]["hart"]][page["extent"]] = held
+    for unit in unit_view(scenario, domains):
+        profiles[unit["hart"]].update({name: row[2] for name, row in
+                                       unit["extents"].items()})
     return profiles, domains, pages
 
 
@@ -354,11 +398,23 @@ def descriptor_check(value, identity, scenario, layout):
            for row in calls["control"]}
     require(got == wanted and calls["vs-domain"] == [] and
             calls["parked"] == [], "descriptor call lists differ")
-    require(value["devices"] == [] and
-            value["interrupts"] == [{"hart": hart, "sources":
-                                     ["own-timer"] if hart in used else []}
+    units = unit_view(scenario, domains)
+    sources = {hart: ["own-timer"] if hart in used else []
+               for hart in range(layout["HARTS"])}
+    for unit in units:
+        sources[unit["hart"]] += unit["sources"]
+    require(value["devices"] == [{"unit": unit["name"], "hart": unit["hart"],
+                                  "extents": list(unit["extents"])}
+                                 for unit in units] and
+            value["interrupts"] == [{"hart": hart, "sources": sources[hart]}
                                     for hart in range(layout["HARTS"])],
             "descriptor devices or interrupts differ")
+    for name in (name for unit in units for name in unit["extents"]):
+        base, size = got_ranges[name]
+        require(all(other == name or base + size <= start or
+                    start + length <= base
+                    for other, (start, length) in got_ranges.items()),
+                f"unit extent {name} meets another extent")
     # I23: every physical overlap of used-hart profiles is listed once.
     shared = {row["extent"]: row for row in value["shared"]}
     overlaps = {name for name in got_ranges
@@ -411,6 +467,53 @@ def authority_check(section, descriptor_file, identity, scenario_file,
             pathlib.PurePosixPath(rows[0]["file"]).name ==
             pathlib.Path(descriptor_file).name,
             "partition-authority descriptor differs")
+
+
+def platform_check(scenario, description, unit_layout, extent_ranges,
+                   profiles, domains):
+    """A v4 scenario's profiles against its platform description (the
+    module's docstring); UNIT_LAYOUT is src/mvp-unit-layout.h's text."""
+    require(description.get("schema") == PLATFORM_SCHEMA and
+            scenario["platform_description"]["sha256"] == hashlib.sha256(
+                json.dumps(description, sort_keys=True, separators=(
+                    ",", ":")).encode()).hexdigest(),
+            "the platform description is not the scenario's")
+    tables = TABLES.findall(unit_layout)
+    require(sorted(name for name, _ in tables) == ["BYTES", "HPA"],
+            "the tables' extent is not defined once")
+    tables = dict(tables)
+    devices = {row["name"]: row for row in description["devices"]}
+    windows = {f"{device['name']}:{row['name']}": (
+        num(row["base"], "window base"), num(row["size"], "window size"))
+               for device in description["devices"]
+               for row in device.get("windows", [])}
+    for unit in unit_view(scenario, domains):
+        require(all(name in devices for name in unit["devices"]),
+                f"unit {unit['name']}: a device is not the description's")
+        placed = [row for name in unit["devices"]
+                  for row in devices[name]["registers"]
+                  if "placed_by" in row and not row["state_of_i32"]]
+        for name, (base, size, _) in unit["extents"].items():
+            require(any(num(row["size"], "register size") == size and any(
+                windows[window][0] <= base and base + size <=
+                sum(windows[window]) for window in row["windows"])
+                        for row in placed), f"unit extent {name} is not a "
+                    "placed register of its devices inside its window")
+    forbidden = [(f"{device['name']}:{row['name']}", num(
+        row["base"], "register base"), num(row["size"], "register size"))
+                 for device in description["devices"]
+                 for row in device["registers"] if "base" in row]
+    forbidden += [(row["name"], num(row["base"], "file base"),
+                   num(row["size"], "file size"))
+                  for row in description["interrupt_files"]]
+    forbidden.append(("the tables' extent", int(tables["HPA"], 16),
+                      int(tables["BYTES"], 16)))
+    for hart, profile in profiles.items():
+        for name in profile:
+            base, size = extent_ranges[name]
+            for what, start, length in forbidden:
+                require(base + size <= start or start + length <= base,
+                        f"profile {hart} extent {name} meets {what}")
 
 
 def policy_check(report, pages, domains):
@@ -1689,6 +1792,13 @@ def actual_check(args, facts=None):
                     args.layout, descriptor["image"])
     policy = read_json(args.authority_report)[0] if args.authority_report else None
     policy_check(policy, pages, domains)
+    require((scenario.get("schema") == V4) == bool(args.platform_description),
+            "a v4 scenario's check, and only it, takes --platform-description")
+    if args.platform_description:
+        platform_check(scenario, read_json(args.platform_description)[0],
+                       pathlib.Path(args.layout).with_name(UNIT_LAYOUT)
+                       .read_text(encoding="utf-8"), extent_ranges, profiles,
+                       domains)
     fdt = fdt_parse(pathlib.Path(args.dtb).read_bytes())
     count = 8 if facts is None else facts["harts"]["count"]
     if facts is not None:
@@ -1754,6 +1864,131 @@ def off_check(args, facts):
           f"root_regions={len(sort_regions(roots))}")
 
 
+# The self-test's v4 unit (io-service's, design 4.3 to 4.7) and a platform
+# description of its own, in the form that platform_check() reads.
+UNIT_FIXTURE = {"name": "unit0", "owner": 1, "devices": ["function-00:02.0"],
+                "registers": [{"domain": 1, "gpa": "0x40000000",
+                               "hpa": "0x40000000", "bytes": "0x4000",
+                               "rights": ["read", "write"]}],
+                "routes": [{"source": "function-00:02.0:message"},
+                           {"source": "aplic-s:34"}]}
+PLATFORM_FIXTURE = {"schema": PLATFORM_SCHEMA, "devices": [
+    {"name": "host", "registers": [{"name": "ecam", "base": "0x30000000",
+                                    "size": "0x10000000", "state_of_i32": True}],
+     "windows": [{"name": "memory-32", "base": "0x40000000",
+                  "size": "0x40000000"}]},
+    {"name": "function-00:02.0", "registers": [
+        {"name": "bar0", "size": "0x4000", "placed_by": {
+            "extent": "host:ecam", "offset": 16}, "windows": ["host:memory-32"],
+         "state_of_i32": False}]}],
+    "interrupt_files": [{"name": "file-h2-g1", "base": "0x28011000",
+                         "size": "0x1000"}]}
+
+
+def v4_cases(value, identity, scenario, layout, unit_layout):
+    """SCENARIO and its descriptor VALUE made v4 ones, with UNIT_FIXTURE and
+    PLATFORM_FIXTURE: they pass, and each misbehaving copy is refused by
+    its own rule. Returns the cases' count."""
+    hart, other = layout["DOMAIN1_HART"], layout["DOMAIN0_HART"]
+
+    def check(edit_unit=None, edit_platform=None, after=None,
+              text=unit_layout):
+        unit, platform = copy.deepcopy(UNIT_FIXTURE), copy.deepcopy(
+            PLATFORM_FIXTURE)
+        for edit, item in ((edit_unit, unit), (edit_platform, platform)):
+            if edit:
+                edit(item)
+        row, name = unit["registers"][0], "unit0-registers-1"
+        good = dict(scenario, schema=V4, units=[unit], platform_description={
+            "name": "fixture", "sha256": hashlib.sha256(json.dumps(
+                platform, sort_keys=True, separators=(",", ":")).encode(
+                )).hexdigest()})
+        got = copy.deepcopy(value)
+        got["extents"].append({"name": name, "base": row["hpa"], "size":
+                               row["bytes"], "content": "device-registers"})
+        next(row for row in got["profiles"] if row["hart"] == hart)[
+            "access"].append({"extent": name, "rights": unit["registers"][0][
+                "rights"]})
+        got["devices"] = [{"unit": "unit0", "hart": hart, "extents": [name]}]
+        got["interrupts"][hart]["sources"] += [
+            row["source"] for row in unit["routes"]]
+        if after:
+            after(good, got)
+        found = descriptor_check(got, identity, good, layout)
+        platform_check(good, platform, text, *found[:3])
+
+    def moved(good, got):
+        for row in got["profiles"]:
+            if row["hart"] in (hart, other):
+                row["access"] = [access for access in row["access"]
+                                 if access["extent"] != "unit0-registers-1"]
+                row["access"] += [{"extent": "unit0-registers-1", "rights":
+                                   ["read", "write"]}] * (row["hart"] == other)
+
+    def bar(key, change):
+        return lambda unit: unit["registers"][0].update({key: change})
+
+    def h_bar(key, change):
+        return lambda platform: platform["devices"][1]["registers"][0].update(
+            {key: change})
+
+    def tables_at(address):
+        text, count = re.subn(r"(?m)^(#define\s+BE_MVP_UNIT_TABLES_HPA\s+)"
+                              r"BE_MVP_C\(0x[0-9a-f]+\)",
+                              rf"\g<1>BE_MVP_C({address})", unit_layout)
+        require(count == 1, "the tables' extent is not in the unit layout")
+        return text
+    check()
+    window = next(row for row in scenario["domains"]
+                  if row["index"] == 1)["window"]["hpa"]
+    extra = {"name": "extra", "base": hex(layout["G1_BLOCK_HPA"]),
+             "size": "0x1000", "state_of_i32": False}
+    cases = [
+        ("BAR0 in the other profile", "descriptor profiles differ",
+         {"after": moved}),
+        ("no devices row", "descriptor devices or interrupts differ",
+         {"after": lambda good, got: got.update(devices=[])}),
+        ("a route's source missing", "descriptor devices or interrupts "
+         "differ", {"after": lambda good, got: got["interrupts"][hart][
+             "sources"].pop()}),
+        ("registers in the other root", "unit unit0: registers outside",
+         {"edit_unit": bar("domain", 0)}),
+        ("executable registers", "unit unit0: registers outside",
+         {"edit_unit": bar("rights", ["read", "write", "execute"])}),
+        ("BAR0 over the window", "unit extent unit0-registers-1 meets",
+         {"edit_unit": bar("hpa", window)}),
+        ("another description", "the platform description is not",
+         {"after": lambda good, got: good["platform_description"].update(
+             sha256="0" * 64)}),
+        ("a register in a profile", f"profile {hart} extent g1-private meets "
+         "function-00:02.0:extra", {"edit_platform": lambda platform:
+                                    platform["devices"][1][
+                                        "registers"].append(extra)}),
+        ("an interrupt file in a profile", "profile 0 extent g0-hart-mailbox "
+         "meets file-x", {"edit_platform": lambda platform: platform[
+             "interrupt_files"].append({"name": "file-x", "base": hex(
+                 layout["G0_HART_MAILBOX_HPA"]), "size": "0x1000"})}),
+        ("the tables' extent in a profile", f"profile {hart} extent g1-window "
+         "meets the tables' extent", {"text": tables_at(hex(
+             layout["G1_HPA"]))}),
+        ("the tables' extent twice", "the tables' extent is not defined once",
+         {"text": unit_layout + "#define BE_MVP_UNIT_TABLES_HPA "
+          "BE_MVP_C(0x0)\n"}),
+        ("BAR0 outside its window", "unit extent unit0-registers-1 is not",
+         {"edit_platform": lambda platform: platform["devices"][0][
+             "windows"][0].update(base="0x80000000")}),
+        ("BAR0 of another size", "unit extent unit0-registers-1 is not",
+         {"edit_platform": h_bar("size", "0x8000")}),
+        ("BAR0 as state of I32", "unit extent unit0-registers-1 is not",
+         {"edit_platform": h_bar("state_of_i32", True)}),
+        ("a device not the description's", "unit unit0: a device is not",
+         {"edit_unit": lambda unit: unit.update(devices=["function-00:03.0"])}),
+    ]
+    for name, prefix, edits in cases:
+        expected_refusal(f"v4: {name}", prefix, lambda: check(**edits))
+    return 1 + len(cases)
+
+
 def self_test(descriptor_path, scenario_path, layout_path, scratch,
               mutations=False, dtc=None, backend=None, control="confined"):
     descriptor, data = read_json(descriptor_path, True)
@@ -1762,7 +1997,8 @@ def self_test(descriptor_path, scenario_path, layout_path, scratch,
     identity = hashlib.sha256(data).hexdigest()
     extent_ranges, profiles, domains, _ = descriptor_check(
         descriptor, identity, scenario, layout)
-    cases = 1
+    cases = 1 + v4_cases(descriptor, identity, scenario, layout, pathlib.Path(
+        layout_path).with_name(UNIT_LAYOUT).read_text(encoding="utf-8"))
 
     def refused(name, prefix, mutate):
         nonlocal cases
@@ -2140,6 +2376,7 @@ def main(argv):
     parser.add_argument("--platform", choices=("k3-like", "k3-com260"),
                         default="k3-like")
     parser.add_argument("--platform-file")
+    parser.add_argument("--platform-description")
     parser.add_argument("--root")
     parser.add_argument("--image")
     parser.add_argument("--off", action="store_true")

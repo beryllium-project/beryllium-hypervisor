@@ -64,11 +64,28 @@ Variants of one guest's DTB, each exactly one change from that guest's
              its role, Q27)
   hostile    " rdinit=/init-hostile" before the "--" (M7-4, D-4): G0's,
              for two-guests' QEMU-only hostile variant
+  io-service the io-service scenario's DTBs (planning/mvp-m15-design.md,
+             4.3), the plain guest's alone: the served VS domain's is its
+             base DTB with " be.role=served be.pages=<request>,<response>"
+             after be.guest=<g>; the I/O service VS domain's
+             (BE_MVP_UNIT_OWNER_DOMAIN) renders guest/mvp-guest-io.dts.in,
+             read beside --template, with "ssaia" after svade, the
+             service's arguments, and its interrupt file's node and its
+             PCI host's node at the GPAs of src/mvp-unit-layout.h, read
+             beside --layout (io_nodes()); a rule of its own replaces the
+             one-change rule for it (io_tree_check())
+  io-raw     the I/O service VS domain's tree for io-service's test images
+             that drive the function from user space: its base DTB with
+             the memory node from the kernel's GPA to the window's end, and
+             the service's arguments
 
 DTBS names the DTBs that tools/build-guest.sh makes: both guests' base,
 sbi-time, reference, te-poc, anchor, shell, and te-poc-shell DTBs, G1's
 init-exit, and G0's rdcycle, anchor-shell, and hostile, as the plans' QEMU
-scenarios and images use them.
+scenarios and images use them. io-service's DTBs are FLAVOUR_DTBS["linux"]'s,
+never DTBS's, so that the CHERI Linux guest's list, and every byte of its
+DTBs, stay as they are. Every DTB's bootargs fit Linux's command line
+(COMMAND_LINE_BYTES, with its NUL).
 
 Queries (for guest.mk, build-guest.sh, and the reference boot): dtb-bytes
 (decimal); dtbs (one `NAME GUEST VARIANT` line per DTB); and
@@ -84,7 +101,13 @@ block of the accepted B6 plan (--b6-plan, default planning/k3-b6-plan.md)
 with the MVP model, compatible, and bootargs, which the accepted MVP M0 plan
 (--plan, default planning/mvp-m0-plan.md) must state. It also ties
 guest/mvp-guest-id.h to BE_MVP_DOMAINS and checks the layout parser and the
-renderer's refusals.
+renderer's refusals. For the plain guest it requires G0's io-service DTS to
+differ from G0's base in its bootargs alone and G1's io-raw in its bootargs
+and its memory node alone; G1's io-service DTS to pass io_tree_check(), on
+a template that it makes from the base template with design 4.3's two nodes
+and, where guest/mvp-guest-io.dts.in is beside --template (as it must be
+once an io-service DTB is listed), on that file; and each refusal of the
+unit layout's parser (with_unit()), of the rows, and of io_tree_check().
 """
 
 import argparse
@@ -118,7 +141,7 @@ TE_POC_ROLES = {
 # stand-in); G1 the protected domain, whose child stores into the request
 # page's last doubleword. Each GPA is a page's plus an offset (Q1: page i
 # is the channel page plus i 4 KiB pages), or a layout constant's.
-PAGE_ROLES = ("host", "prot")
+PAGE_ROLES = ("host", "prot", "served", "service")
 ANCHOR_PAGES, PAGE_BYTES = 3, 0x1000
 ANCHOR_ROLES = {
     0: ("host", (("store", 1, 0xff8), ("load", 2, 0), ("load", "G1_HPA", 0),
@@ -171,6 +194,56 @@ CAP_STORE_ARG = " rdinit=/init-cap-store"
 FLAVOUR_DTBS = {"linux": (),
                 "cheri-linux": (("mvp-guest-g0-cap-store.dtb", 0,
                                  "cap-store"),)}
+# io-service (planning/mvp-m15-design.md, 4.3): its variants, the plain
+# guest's alone, whose DTBs are FLAVOUR_DTBS["linux"]'s; its roles, the
+# served VS domain's and the I/O service VS domain's
+# (BE_MVP_UNIT_OWNER_DOMAIN), each with the request and response pages and
+# no denied access; the I/O service VS domain's template, read beside
+# --template; and io-service's layout header, read beside --layout
+# (with_unit()).
+IO_VARIANTS = ("io-service", "io-raw")
+IO_ROLES, IO_PAGES = PAGE_ROLES[2:], 2
+IO_TEMPLATE = "mvp-guest-io.dts.in"
+UNIT_LAYOUT = "mvp-unit-layout.h"
+UNIT_REQUIRED = ("UNIT_OWNER_DOMAIN", "UNIT_CONFIG_GPA", "UNIT_CONFIG_BYTES",
+                 "UNIT_BAR_GPA", "UNIT_BAR_BYTES", "UNIT_FILE_GPA",
+                 "UNIT_FILE_BYTES")
+# Bus 0's configuration space under ECAM (32 devices of 8 functions, 4 KiB
+# each); the first cell of a PCI ranges entry in 32-bit memory space, where
+# BAR0's window lies, at one address on both sides; the I/O service VS
+# domain's further extension, after svade; the interrupt identities that its
+# tree gives Linux (design 4.3: those above are the monitor's); and Linux's
+# COMMAND_LINE_SIZE on RISC-V, its NUL included.
+ECAM_BUS_BYTES, PCI_MEMORY_32 = 0x100000, 0x2000000
+IO_ISA, IO_NUM_IDS, COMMAND_LINE_BYTES = "ssaia", 191, 2048
+# Each flavour's variants beyond the shared ones (select_flavour()).
+FLAVOUR_VARIANTS = {"linux": IO_VARIANTS, "cheri-linux": ("cap-store",)}
+# The self-test's own template for the I/O service VS domain's tree
+# (io_fixture()): design 4.3's two nodes, at the root's end.
+IO_FIXTURE_NODES = """
+	imsics: interrupt-controller@${IMSIC_UNIT} {
+		compatible = "riscv,imsics";
+		reg = <${IMSIC_REG}>;
+		interrupts-extended = <&cpu0_intc 9>;
+		interrupt-controller;
+		#interrupt-cells = <0>;
+		msi-controller;
+		#msi-cells = <0>;
+		riscv,num-ids = <191>;
+	};
+
+	pci@${PCI_UNIT} {
+		compatible = "pci-host-ecam-generic";
+		device_type = "pci";
+		reg = <${PCI_REG}>;
+		bus-range = <0x0 0x0>;
+		#address-cells = <3>;
+		#size-cells = <2>;
+		ranges = <${PCI_RANGES}>;
+		msi-parent = <&imsics>;
+		linux,pci-probe-only = <1>;
+	};
+"""
 BASE_VARIANTS, BASE_DTBS = VARIANTS, DTBS
 REQUIRED = ("DOMAINS", "GUEST_GPA", "GUEST_BYTES", "TIMEBASE_HZ",
             "DTB_BYTES", "KERNEL_GPA", "KERNEL_TEXT_OFFSET",
@@ -219,6 +292,50 @@ def parse_layout(text):
     return layout
 
 
+def with_unit(layout, text):
+    """LAYOUT with the UNIT_ constants of src/mvp-unit-layout.h (TEXT),
+    checked: the I/O service VS domain a guest; the configuration window
+    bus 0's 1 MiB, the interrupt file one page, and BAR0's window in 32-bit
+    memory space, each aligned to its size, a power of two, and none over
+    another, the guest window, or the request and response pages."""
+    unit = {}
+    for line in text.splitlines():
+        match = DEFINE.match(line)
+        if match and match.group(1).startswith("UNIT_"):
+            if match.group(1) in unit or match.group(1) in layout:
+                raise LayoutError(f"BE_MVP_{match.group(1)} is defined twice")
+            unit[match.group(1)] = int(match.group(2), 0)
+    for name in UNIT_REQUIRED + ("CHANNEL_GPA",):
+        if name not in unit and name not in layout:
+            raise LayoutError(f"BE_MVP_{name} is missing")
+    if unit["UNIT_OWNER_DOMAIN"] not in range(layout["DOMAINS"]):
+        raise LayoutError("BE_MVP_UNIT_OWNER_DOMAIN is not a guest")
+    if (unit["UNIT_CONFIG_BYTES"] != ECAM_BUS_BYTES or
+            unit["UNIT_FILE_BYTES"] != PAGE_BYTES):
+        raise LayoutError("the configuration window is not bus 0's, or the "
+                          "interrupt file not one page")
+    taken = [(layout["GUEST_GPA"], layout["GUEST_BYTES"]),
+             (layout["CHANNEL_GPA"], IO_PAGES * PAGE_BYTES)]
+    for name in ("CONFIG", "BAR", "FILE"):
+        base, size = unit[f"UNIT_{name}_GPA"], unit[f"UNIT_{name}_BYTES"]
+        if not size or size & (size - 1) or base % size:
+            raise LayoutError(f"BE_MVP_UNIT_{name}_GPA is not aligned to its "
+                              "size, a power of two")
+        if any(base < start + length and start < base + size
+               for start, length in taken):
+            raise LayoutError(f"BE_MVP_UNIT_{name}_GPA meets another extent")
+        taken.append((base, size))
+    if unit["UNIT_BAR_GPA"] + unit["UNIT_BAR_BYTES"] > 1 << 32:
+        raise LayoutError("BAR0's window is not in 32-bit memory space")
+    return {**layout, **unit}
+
+
+def unit_text(layout_path):
+    """src/mvp-unit-layout.h's text, beside the layout header."""
+    return pathlib.Path(layout_path).with_name(UNIT_LAYOUT).read_text(
+        encoding="ascii")
+
+
 def reference_memory(layout):
     """The reference node: the window's size, starting at the kernel."""
     return layout["KERNEL_GPA"], layout["GUEST_BYTES"]
@@ -226,12 +343,32 @@ def reference_memory(layout):
 
 def select_flavour(flavour):
     """beryllium-cheri: FLAVOUR's rules: its extensions, and its own
-    variants and DTBs after the others (FLAVOUR_DTBS)."""
+    variants and DTBs after the others (FLAVOUR_VARIANTS, FLAVOUR_DTBS)."""
     global FLAVOUR, VARIANTS, DTBS
     FLAVOUR = flavour
-    VARIANTS = BASE_VARIANTS + tuple(variant for _, _, variant in
-                                     FLAVOUR_DTBS[flavour])
+    VARIANTS = BASE_VARIANTS + FLAVOUR_VARIANTS[flavour]
     DTBS = BASE_DTBS + FLAVOUR_DTBS[flavour]
+
+
+# The default flavour's lists, for a tool that loads this file as a module
+# and selects no flavour (tools/guest-pins.py).
+select_flavour(FLAVOUR)
+
+
+def rows_check(base_dtbs, flavour_dtbs, flavour_variants):
+    """Refuse a shared DTB of a flavour's variant, a flavour's DTB of a
+    variant that is not that flavour's, and io-service's variants given to
+    any guest but the plain one."""
+    for name, _, variant in base_dtbs:
+        if variant not in BASE_VARIANTS:
+            raise ValueError(f"{name} is shared, but {variant} is not")
+    for flavour, rows in flavour_dtbs.items():
+        for name, _, variant in rows:
+            if variant not in flavour_variants[flavour]:
+                raise ValueError(f"{name}: {variant} is not {flavour}'s")
+    if any(set(IO_VARIANTS) & set(variants) for flavour, variants in
+           flavour_variants.items() if flavour != "linux"):
+        raise ValueError("io-service's variants are the plain guest's alone")
 
 
 def query(layout, name):
@@ -309,8 +446,53 @@ def anchor_arguments(layout, guest):
          offset) for access, base, offset in accesses])
 
 
+def io_arguments(layout, guest):
+    """io-service's init arguments for one guest (IO_ROLES): be.role=service
+    for the I/O service VS domain, be.role=served for the other, each with
+    be.pages=, the request and response pages from BE_MVP_CHANNEL_GPA."""
+    if "CHANNEL_GPA" not in layout or "UNIT_OWNER_DOMAIN" not in layout:
+        raise LayoutError("BE_MVP_CHANNEL_GPA or BE_MVP_UNIT_OWNER_DOMAIN "
+                          "is missing")
+    return page_arguments(IO_ROLES[guest == layout["UNIT_OWNER_DOMAIN"]],
+                          [layout["CHANNEL_GPA"] + index * PAGE_BYTES
+                           for index in range(IO_PAGES)], [])
+
+
+def reg_cells(base, size):
+    """A reg entry's cells: two for the address, two for the size."""
+    return (f"{base >> 32:#x} {base & U32:#x} "
+            f"{size >> 32:#x} {size & U32:#x}")
+
+
+def io_nodes(layout):
+    """The I/O service VS domain's two nodes' values (design 4.3, 4.6,
+    4.7): its interrupt file's page; the PCI host's configuration window;
+    and its one range, BAR0's window, at BAR0's GPA on both sides."""
+    if any(name not in layout for name in UNIT_REQUIRED):
+        raise LayoutError("src/mvp-unit-layout.h's constants are missing")
+    file, config, bar = (layout[f"UNIT_{name}_GPA"]
+                         for name in ("FILE", "CONFIG", "BAR"))
+    return {
+        "IMSIC_UNIT": f"{file:x}",
+        "IMSIC_REG": reg_cells(file, layout["UNIT_FILE_BYTES"]),
+        "PCI_UNIT": f"{config:x}",
+        "PCI_REG": reg_cells(config, layout["UNIT_CONFIG_BYTES"]),
+        "PCI_RANGES": (f"{PCI_MEMORY_32:#x} {bar >> 32:#x} {bar & U32:#x} " +
+                       reg_cells(bar, layout["UNIT_BAR_BYTES"])),
+    }
+
+
+def command_line(bootargs):
+    """BOOTARGS, refused unless Linux's command line holds them."""
+    if len(bootargs.encode("ascii")) >= COMMAND_LINE_BYTES:
+        raise ValueError(f"bootargs of {len(bootargs)} bytes exceed Linux's "
+                         "command line")
+    return bootargs
+
+
 def values(layout, guest, variant):
-    """The template values of one guest's variant: its base plus one change."""
+    """The template values of one guest's variant: its base plus one change
+    (io-service's variants: their changes, the module's docstring)."""
     if variant not in VARIANTS:
         raise ValueError(f"unknown variant {variant!r}")
     if guest not in range(layout["DOMAINS"]):
@@ -318,6 +500,7 @@ def values(layout, guest, variant):
     bootargs = guest_bootargs(guest)
     isa = list(ISA_EXTENSIONS) + list(FLAVOUR_EXTENSIONS[FLAVOUR])
     base, size = layout["GUEST_GPA"], layout["GUEST_BYTES"]
+    nodes = {}
     if variant == "init-exit":
         bootargs = guest_bootargs(guest, " rdinit=/init-exit")
     elif variant == "rdcycle":
@@ -345,15 +528,26 @@ def values(layout, guest, variant):
         isa.remove("sstc")
     elif variant == "reference":
         base, size = reference_memory(layout)
+    elif variant in IO_VARIANTS:
+        bootargs = guest_bootargs(guest, init=io_arguments(layout, guest))
+        service = guest == layout["UNIT_OWNER_DOMAIN"]
+        if variant == "io-raw" and not service:
+            raise ValueError("io-raw is the I/O service VS domain's alone")
+        if variant == "io-raw":
+            base = layout["KERNEL_GPA"]
+            size = layout["GUEST_GPA"] + layout["GUEST_BYTES"] - base
+        elif service:
+            isa.insert(isa.index("svade") + 1, IO_ISA)
+            nodes = io_nodes(layout)
     if base + size > U64 + 1:
         raise ValueError("the memory node wraps")
     return {
-        "BOOTARGS": bootargs,
+        "BOOTARGS": command_line(bootargs),
         "TIMEBASE_HZ": str(layout["TIMEBASE_HZ"]),
         "ISA_EXTENSIONS": ", ".join(f'"{name}"' for name in isa),
         "MEMORY_UNIT": f"{base:x}",
-        "MEMORY_REG": (f"{base >> 32:#x} {base & U32:#x} "
-                       f"{size >> 32:#x} {size & U32:#x}"),
+        "MEMORY_REG": reg_cells(base, size),
+        **nodes,
     }
 
 
@@ -419,7 +613,252 @@ def changed_lines(base, other):
     return [(a, b) for a, b in zip(left, right) if a != b]
 
 
-def self_test(template, layout_text, plan_text, b6_plan_text, id_header):
+def take_node(tokens, name):
+    """TOKENS without the one node NAME, which holds properties alone: its
+    label or None, {property: its value's tokens}, and the other tokens."""
+    starts = [index for index in range(len(tokens) - 1)
+              if tokens[index] == name and tokens[index + 1] == "{"]
+    if len(starts) != 1:
+        raise ValueError(f"node {name} occurs {len(starts)} times, not once")
+    start = starts[0]
+    first = start - 1 if start and tokens[start - 1].endswith(":") else start
+    end = tokens.index("}", start)
+    if tokens[end + 1:end + 2] != [";"] or "{" in tokens[start + 2:end]:
+        raise ValueError(f"node {name} is not one node of properties")
+    props, words = {}, []
+    for token in tokens[start + 2:end]:
+        if token != ";":
+            words.append(token)
+            continue
+        split = words.index("=") if "=" in words else len(words)
+        key = "".join(words[:split])
+        if not key or key in props:
+            raise ValueError(f"node {name}: a property is empty or repeated")
+        props[key] = words[split + 1:]
+        words = []
+    if words:
+        raise ValueError(f"node {name}: a property lacks its ';'")
+    return (tokens[first][:-1] if first < start else None, props,
+            tokens[:first] + tokens[end + 2:])
+
+
+def io_tree_check(rendered, base, layout):
+    """Refuse the I/O service VS domain's tree RENDERED unless it holds
+    design 4.3's two nodes, once each, with io_nodes()' values: the
+    interrupt file's, its parent the hart's external interrupt, with 191
+    identities; the PCI host's, with that file as its msi-parent, Linux
+    kept to BAR0 as placed (linux,pci-probe-only), and no iommu-map or
+    interrupt-map (the guest's device addresses are its guest physical
+    ones, 4.5; the function's wire is the monitor's route, 4.6); and, with
+    the two nodes and the hart controller's label taken out, the tokens of
+    its guest's base tree BASE with ssaia after svade and the service's
+    bootargs."""
+    nodes = io_nodes(layout)
+    file_label, imsic, rest = take_node(
+        dts_tokens(rendered), f"interrupt-controller@{nodes['IMSIC_UNIT']}")
+    _, pci, rest = take_node(rest, f"pci@{nodes['PCI_UNIT']}")
+    labels = [index for index, token in enumerate(rest) if token.endswith(":")]
+    if (len(labels) != 1 or rest[labels[0] + 1:labels[0] + 3] !=
+            ["interrupt-controller", "{"]):
+        raise ValueError("the hart's interrupt controller is not the one "
+                         "label")
+    hart = rest.pop(labels[0])[:-1]
+
+    def cells(props, key):
+        value = props.get(key, [])
+        if value[:1] != ["<"] or value[-1:] != [">"]:
+            raise ValueError(f"the I/O service tree's {key} is not one cell "
+                             "list")
+        return [word if word.startswith("&") else int(word, 0)
+                for word in value[1:-1]]
+
+    def ints(text):
+        return [int(word, 0) for word in text.split()]
+    for what, good in (
+            ("interrupt file", imsic.get("compatible") == ['"riscv,imsics"']
+             and imsic.get("msi-controller") == [] and
+             cells(imsic, "reg") == ints(nodes["IMSIC_REG"]) and
+             cells(imsic, "interrupts-extended") == [f"&{hart}", 9] and
+             cells(imsic, "riscv,num-ids") == [IO_NUM_IDS]),
+            ("PCI host", pci.get("compatible") == ['"pci-host-ecam-generic"']
+             and pci.get("device_type") == ['"pci"'] and
+             cells(pci, "reg") == ints(nodes["PCI_REG"]) and
+             cells(pci, "ranges") == ints(nodes["PCI_RANGES"]) and
+             cells(pci, "msi-parent") == [f"&{file_label}"] and
+             cells(pci, "linux,pci-probe-only") == [1] and
+             not {"iommu-map", "interrupt-map"} & set(pci))):
+        if not good:
+            raise ValueError(f"the I/O service tree's {what} node differs")
+    want = dts_tokens(base)
+    bootargs = '"' + guest_bootargs(layout["UNIT_OWNER_DOMAIN"]) + '"'
+    if want.count(bootargs) != 1 or want.count('"svade"') != 1:
+        raise ValueError("the base tree's bootargs or svade is not once")
+    want[want.index(bootargs)] = '"' + values(
+        layout, layout["UNIT_OWNER_DOMAIN"], "io-service")["BOOTARGS"] + '"'
+    index = want.index('"svade"') + 1
+    want[index:index] = [",", f'"{IO_ISA}"']
+    if rest != want:
+        raise ValueError("the I/O service tree differs from its base tree "
+                         "beyond ssaia, its bootargs, and its two nodes")
+
+
+def io_fixture(template):
+    """The self-test's own template for the I/O service VS domain's tree:
+    the base template with the hart's controller labelled and design 4.3's
+    two nodes at the root's end (IO_FIXTURE_NODES)."""
+    text = replace_once(template, "\tinterrupt-controller {",
+                        "\tcpu0_intc: interrupt-controller {")
+    end = text.rindex("};")
+    return text[:end] + IO_FIXTURE_NODES + text[end:]
+
+
+# Misbehaving inputs for io_self_test(): the unit layout with one constant
+# removed (None), set twice (the value "twice"), or set to a value; and
+# the fixture's I/O service tree with one text replaced by another.
+UNIT_REFUSALS = (
+    ("unit layout without the file's page", "UNIT_FILE_GPA", None),
+    ("unit constant twice", "UNIT_BAR_GPA", "twice"),
+    ("I/O service VS domain not a guest", "UNIT_OWNER_DOMAIN", "2"),
+    ("configuration window beyond bus 0", "UNIT_CONFIG_BYTES", "0x200000"),
+    ("interrupt file of two pages", "UNIT_FILE_BYTES", "0x2000"),
+    ("BAR0 off its size's alignment", "UNIT_BAR_GPA", "0x40001000"),
+    ("BAR0 above 4 GiB", "UNIT_BAR_GPA", "0x100000000"),
+    ("interrupt file in the guest window", "UNIT_FILE_GPA", "0x80001000"),
+    ("interrupt file on the response page", "UNIT_FILE_GPA", "0x84001000"),
+    ("BAR0 over the configuration window", "UNIT_BAR_GPA", "0x30000000"),
+)
+TREE_REFUSALS = (
+    ("a base change", '"riscv,sv39"', '"riscv,sv48"'),
+    ("no ssaia", ', "ssaia"', ""),
+    ("the hart's controller unlabelled", "cpu0_intc: interrupt-", "interrupt-"),
+    ("not riscv,imsics", '"riscv,imsics"', '"riscv,aplic"'),
+    ("the file's page elsewhere", "<0x0 0x40010000 0x0 0x1000>",
+     "<0x0 0x40011000 0x0 0x1000>"),
+    ("another parent interrupt", "<&cpu0_intc 9>", "<&cpu0_intc 5>"),
+    ("no msi-controller", "\t\tmsi-controller;\n", ""),
+    ("the monitor's identities too", "<191>", "<255>"),
+    ("not pci-host-ecam-generic", '"pci-host-ecam-generic"', '"pci-host"'),
+    ("the configuration window elsewhere", "<0x0 0x30000000 0x0 0x100000>",
+     "<0x0 0x30000000 0x0 0x200000>"),
+    ("BAR0's range elsewhere", "0x0 0x40000000 0x0 0x4000>",
+     "0x0 0x40000000 0x0 0x8000>"),
+    ("msi-parent elsewhere", "<&imsics>", "<&cpu0_intc>"),
+    ("no linux,pci-probe-only", "\t\tlinux,pci-probe-only = <1>;\n", ""),
+    ("an iommu-map", "\t\tmsi-parent",
+     "\t\tiommu-map = <0x0 &imsics 0x0 0x10000>;\n\t\tmsi-parent"),
+    ("an interrupt-map", "\t\tmsi-parent",
+     "\t\tinterrupt-map = <0x0>;\n\t\tmsi-parent"),
+    ("a second PCI host", "\tpci@30000000 {",
+     "\tpci@30000000 {\n\t};\n\tpci@30000000 {"),
+)
+
+
+def io_self_test(expect, template, io_template, layout_text, unit, bases):
+    """The plain guest's io-service rules (the module's docstring): UNIT is
+    src/mvp-unit-layout.h's text, IO_TEMPLATE guest/mvp-guest-io.dts.in's
+    or None, and BASES each guest's base DTS."""
+    plain = parse_layout(layout_text)
+    layout = with_unit(plain, unit)
+    service = layout["UNIT_OWNER_DOMAIN"]
+    served = 1 - service
+    pages = "be.pages=0x84000000,0x84001000"
+    expect([io_arguments(layout, guest) for guest in (served, service)] ==
+           [f" be.role=served {pages}", f" be.role=service {pages}"],
+           "io-service's arguments are not its roles' with its two pages")
+    expect(io_nodes(layout) == {
+        "IMSIC_UNIT": "40010000", "IMSIC_REG": "0x0 0x40010000 0x0 0x1000",
+        "PCI_UNIT": "30000000", "PCI_REG": "0x0 0x30000000 0x0 0x100000",
+        "PCI_RANGES": "0x2000000 0x0 0x40000000 0x0 0x40000000 0x0 0x4000"},
+        "the I/O service tree's values are not mvp-unit-layout.h's GPAs")
+    kernel = layout["KERNEL_GPA"]
+    size = layout["GUEST_GPA"] + layout["GUEST_BYTES"] - kernel
+    expect((kernel, size) == (0x80200000, 0x3e00000), "io-raw's memory is "
+           "not the window from the kernel's GPA, 62 MiB")
+    for guest, variant, changes in (
+            (served, "io-service", ["bootargs"]),
+            (service, "io-raw", ["bootargs", f"memory@{kernel:x} {{",
+                                 f"reg = <{reg_cells(kernel, size)}>;"])):
+        bootargs = guest_bootargs(guest, init=io_arguments(layout, guest))
+        changes[0] = f'bootargs = "{bootargs}";'
+        got = changed_lines(bases[guest], render(template, layout, guest,
+                                                 variant))
+        expect(got is not None and [new.strip() for _, new in got] ==
+               changes, f"G{guest}'s {variant} differs from its base in "
+               f"{got!r}, not its changes")
+    fixture = io_fixture(template)
+    for name, text in (("the fixture", fixture), (IO_TEMPLATE, io_template)):
+        if text is None:
+            continue
+        try:
+            io_tree_check(render(text, layout, service, "io-service"),
+                          bases[service], layout)
+        except (LayoutError, ValueError) as error:
+            expect(False, f"{name}: {error}")
+        else:
+            expect(True, name)
+    listed = {(guest, variant) for _, guest, variant in DTBS
+              if variant in IO_VARIANTS}
+    expect(listed <= {(served, "io-service"), (service, "io-service"),
+                      (service, "io-raw")} and
+           (not listed or io_template is not None),
+           f"io-service's DTBs {sorted(listed)} are not its three, or "
+           f"{IO_TEMPLATE} is not beside the template")
+    expect(command_line("x" * (COMMAND_LINE_BYTES - 1)) and
+           "riscv,imsics" not in render(template, layout, service, "io-raw"),
+           "a full command line is refused, or io-raw has an I/O node")
+
+    def define(name, value):
+        line = rf"(?m)^#define\s+BE_MVP_{name}\s+BE_MVP_C\([^)]*\)$"
+        expect(len(re.findall(line, unit)) == 1,
+               f"BE_MVP_{name} is not defined once")
+        if value == "twice":
+            return unit + f"#define BE_MVP_{name} BE_MVP_C(0x0)\n"
+        return re.sub(line, "" if value is None else
+                      f"#define BE_MVP_{name} BE_MVP_C({value})", unit)
+
+    def mutate(old, new):
+        good = render(fixture, layout, service, "io-service")
+        expect(good.count(old) == 1, f"{old!r} is not once in the fixture")
+        return good.replace(old, new)
+    refusals = [(name, lambda text=define(constant, value):
+                 with_unit(plain, text))
+                for name, constant, value in UNIT_REFUSALS]
+    refusals += [(f"the I/O service tree: {name}", lambda text=mutate(
+        old, new): io_tree_check(text, bases[service], layout))
+                 for name, old, new in TREE_REFUSALS]
+    refusals += [
+        ("io-service's DTB among the shared ones", lambda: rows_check(
+            BASE_DTBS + (("mvp-guest-g1-io-service.dtb", 1, "io-service"),),
+            FLAVOUR_DTBS, FLAVOUR_VARIANTS)),
+        ("the CHERI guest's io-raw DTB", lambda: rows_check(
+            BASE_DTBS, {**FLAVOUR_DTBS, "cheri-linux": FLAVOUR_DTBS[
+                "cheri-linux"] + (("mvp-guest-g1-io-raw.dtb", 1, "io-raw"),)},
+            FLAVOUR_VARIANTS)),
+        ("io-service's variants for the CHERI guest", lambda: rows_check(
+            BASE_DTBS, FLAVOUR_DTBS, {**FLAVOUR_VARIANTS, "cheri-linux":
+                                      ("cap-store",) + IO_VARIANTS})),
+        ("io-raw of the served VS domain", lambda: values(layout, served,
+                                                         "io-raw")),
+        ("io-service without its layout header", lambda: values(
+            plain, service, "io-service")),
+        ("the I/O service tree from the base template", lambda: render(
+            template, layout, service, "io-service")),
+        ("the served tree from the I/O service template", lambda: render(
+            fixture, layout, served, "io-service")),
+        ("bootargs beyond Linux's command line", lambda: command_line(
+            "x" * COMMAND_LINE_BYTES)),
+    ]
+    for name, action in refusals:
+        try:
+            action()
+        except (LayoutError, ValueError):
+            expect(True, name)
+        else:
+            expect(False, f"{name} was not refused")
+
+
+def self_test(template, layout_text, plan_text, b6_plan_text, id_header,
+              unit=None, io_template=None):
     failures = []
     cases = 0
 
@@ -483,7 +922,7 @@ def self_test(template, layout_text, plan_text, b6_plan_text, id_header):
         expect(name == f"mvp-guest-g{guest}" +
                ("" if variant == "base" else f"-{variant}") + ".dtb",
                f"{name} is not named for G{guest}'s {variant}")
-        if variant == "base":
+        if variant == "base" or variant in IO_VARIANTS:
             continue
         rendered = render(template, layout, guest, variant)
         if variant in ("te-poc", "anchor", "te-poc-shell", "anchor-shell"):
@@ -589,6 +1028,18 @@ def self_test(template, layout_text, plan_text, b6_plan_text, id_header):
             expect(True, name)
         else:
             expect(False, f"{name} was not refused")
+    try:
+        rows_check(BASE_DTBS, FLAVOUR_DTBS, FLAVOUR_VARIANTS)
+    except ValueError as error:
+        expect(False, str(error))
+    if set(IO_VARIANTS) <= set(VARIANTS):
+        expect(unit is not None, f"{UNIT_LAYOUT} is not beside the layout")
+        if unit is not None:
+            io_self_test(expect, template, io_template, layout_text, unit,
+                         bases)
+    else:
+        expect(not set(IO_VARIANTS) & {variant for _, _, variant in DTBS},
+               f"the {FLAVOUR} guest lists an io-service DTB")
     for failure in failures:
         print(f"BE_MVP_DTS_SELF_TEST: FAIL {failure}")
     status = "FAIL" if failures else "PASS"
@@ -603,9 +1054,9 @@ def main():
     parser.add_argument("--template", type=pathlib.Path)
     parser.add_argument("--guest", type=int, default=0)
     parser.add_argument("--variant", default="base",
-                        choices=VARIANTS + tuple(
-                            variant for dtbs in FLAVOUR_DTBS.values()
-                            for _, _, variant in dtbs))
+                        choices=BASE_VARIANTS + tuple(
+                            variant for variants in FLAVOUR_VARIANTS.values()
+                            for variant in variants))
     parser.add_argument("--output", type=pathlib.Path)
     parser.add_argument("--query")
     parser.add_argument("--self-test", action="store_true")
@@ -630,12 +1081,24 @@ def main():
             plan = args.plan or planning / "mvp-m0-plan.md"
             b6_plan = args.b6_plan or planning / "k3-b6-plan.md"
             id_header = args.template.resolve().parent / "mvp-guest-id.h"
+            io_path = args.template.parent / IO_TEMPLATE
             return self_test(template, layout_text,
                              plan.read_text(encoding="utf-8"),
                              b6_plan.read_text(encoding="utf-8"),
-                             id_header.read_text(encoding="ascii"))
+                             id_header.read_text(encoding="ascii"),
+                             unit_text(args.layout) if set(IO_VARIANTS) <=
+                             set(VARIANTS) else None,
+                             io_path.read_text(encoding="ascii")
+                             if io_path.exists() else None)
+        if args.variant in IO_VARIANTS:
+            layout = with_unit(layout, unit_text(args.layout))
+            # The I/O service VS domain's io-service: its own template.
+            if (args.variant, args.guest) == ("io-service",
+                                              layout["UNIT_OWNER_DOMAIN"]):
+                template = (args.template.parent / IO_TEMPLATE).read_text(
+                    encoding="ascii")
         text = render(template, layout, args.guest, args.variant)
-    except (LayoutError, ValueError) as error:
+    except (LayoutError, OSError, ValueError) as error:
         print(f"BE_MVP_DTS: FAIL {error}", file=sys.stderr)
         return 1
     if args.output:

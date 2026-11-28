@@ -2017,8 +2017,8 @@
         "evidence": [
           {
             "path": "mvp/tools/gen-partition.py",
-            "sha256": "56c320e4d32ec7a329fba4a9cecf2b1e809131b42ff3d48f60dd828c0776d736",
-            "note": "The descriptor's generator: from the scenario file and the layout header alone, one immutable descriptor for each image, with its identity (the SHA-256 of the descriptor file) and a detached partition-authority section."
+            "sha256": "564b03951508be1ce43c3c4644206d3c008a516ef6ff6e0904fc365b004d8741",
+            "note": "The descriptor's generator: from the scenario file and the layout header alone, one immutable descriptor for each image, with its identity (the SHA-256 of the descriptor file) and a detached partition-authority section. M15-3c: it also takes a be-mvp-scenario-v4 scenario: each record of a unit's registers is an extent of its owner's profile, never executable and meeting no other extent, which the descriptor's devices row names; every existing descriptor is byte for byte as it was."
           },
           {
             "path": "mvp/tools/partition-backend.py",
@@ -2027,8 +2027,8 @@
           },
           {
             "path": "mvp/tests/check-partition.py",
-            "sha256": "e5fcf51c732f7bcbb174db72d80f4fa3da56a1e59d4f2592d2237ebc400ea3ec",
-            "note": "The independent checker of a descriptor, its tree, and its tables against the scenario, the layout, the linked image, and the firmware, with its self-test and its mutations. Its record binds the tree and the tables by SHA-256: the run harness starts a run under the boundary only if that record passed for this tree and these tables, and a refused tree only as the negative that declares its refusal. Since M11-B it reads the test device's region by the same rule, by its own reading of the tree, with a mutation for each direction. It also has a board mode, for the board's trees, tables, and root regions (M11-B). M11-B4: its comments say things in plain words, in place of the working names of M11-B's parts; no rule changes. Since M11-B4 its board mode also requires the console of every board tree to be named intel,xscale-uart, then its published name, with three mutations. Since M11-B5 its board mode requires that heap-size, with the description's value, in a board tree with OpenSBI domains, refuses one anywhere else and in a tree without them, and takes the firmware's end from the tree's own heap-size as the firmware reads it, with eight board cases; a k3-like tree with a heap-size is refused, with one mutation."
+            "sha256": "7f058d42559d89f79665452343f9d3d268f82e4d6db8c3c9ffd58b44f14b53d8",
+            "note": "The independent checker of a descriptor, its tree, and its tables against the scenario, the layout, the linked image, and the firmware, with its self-test and its mutations. Its record binds the tree and the tables by SHA-256: the run harness starts a run under the boundary only if that record passed for this tree and these tables, and a refused tree only as the negative that declares its refusal. Since M11-B it reads the test device's region by the same rule, by its own reading of the tree, with a mutation for each direction. It also has a board mode, for the board's trees, tables, and root regions (M11-B). M11-B4: its comments say things in plain words, in place of the working names of M11-B's parts; no rule changes. Since M11-B4 its board mode also requires the console of every board tree to be named intel,xscale-uart, then its published name, with three mutations. Since M11-B5 its board mode requires that heap-size, with the description's value, in a board tree with OpenSBI domains, refuses one anywhere else and in a tree without them, and takes the firmware's end from the tree's own heap-size as the firmware reads it, with eight board cases; a k3-like tree with a heap-size is refused, with one mutation. M15-3c: it expects the same of a v4 scenario from the scenario alone, and, with --platform-description, keeps every profile clear of the description's fixed registers, its interrupt files, and the IOMMU tables' extent, and each unit's registers inside its window; its checks of the existing descriptors do not change."
           },
           {
             "path": "mvp/firmware/tests/fwtest.py",
@@ -2230,8 +2230,8 @@
           },
           {
             "path": "mvp/tests/check-partition.py",
-            "sha256": "e5fcf51c732f7bcbb174db72d80f4fa3da56a1e59d4f2592d2237ebc400ea3ec",
-            "note": "The independent checker, on the board's trees: each tree's OpenSBI domains, regions, and tables against the descriptor and the board's description, at the board gate, before a card image is made."
+            "sha256": "7f058d42559d89f79665452343f9d3d268f82e4d6db8c3c9ffd58b44f14b53d8",
+            "note": "The independent checker, on the board's trees: each tree's OpenSBI domains, regions, and tables against the descriptor and the board's description, at the board gate, before a card image is made. M15-3c: it expects the same of a v4 scenario from the scenario alone, and, with --platform-description, keeps every profile clear of the description's fixed registers, its interrupt files, and the IOMMU tables' extent, and each unit's registers inside its window; its checks of the existing descriptors do not change."
           }
         ]
       },
