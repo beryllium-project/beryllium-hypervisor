@@ -1,0 +1,980 @@
+{
+ "devices": [
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [],
+   "controls": [
+    {
+     "affects": [
+      "aplic-m",
+      "aplic-s",
+      "clint",
+      "element-0",
+      "flash-0",
+      "flash-1",
+      "function-00:00.0",
+      "function-00:02.0",
+      "fw-cfg",
+      "pci-host",
+      "platform-bus",
+      "rtc",
+      "test",
+      "uart-0",
+      "virtio-mmio-0",
+      "virtio-mmio-1",
+      "virtio-mmio-2",
+      "virtio-mmio-3",
+      "virtio-mmio-4",
+      "virtio-mmio-5",
+      "virtio-mmio-6",
+      "virtio-mmio-7"
+     ],
+     "bits": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+     "extent": "registers",
+     "name": "test:reset-and-power-off",
+     "offset": "0x0"
+    }
+   ],
+   "holders": [{"what": "its reboot and power-off drivers, which write this register", "when": "run", "who": "firmware"}],
+   "identities": {},
+   "identity": null,
+   "kind": "reset-device",
+   "master": null,
+   "name": "test",
+   "persistent_state": null,
+   "registers": [
+    {
+     "base": "0x100000",
+     "holds": "one register that asks for the reset or the power-off of the whole machine",
+     "name": "registers",
+     "size": "0x1000",
+     "state_of_i32": false
+    }
+   ],
+   "sources": [],
+   "windows": []
+  },
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [],
+   "controls": [],
+   "holders": [],
+   "identities": {},
+   "identity": null,
+   "kind": "rtc",
+   "master": null,
+   "name": "rtc",
+   "persistent_state": null,
+   "registers": [{"base": "0x101000", "holds": "the time and its alarm", "name": "registers", "size": "0x24", "state_of_i32": false}],
+   "sources": [{"delivered_by": "aplic-s", "enters": "aplic-m", "kind": "wired", "name": "aplic-s:11", "source": 11}],
+   "windows": []
+  },
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [],
+   "controls": [],
+   "holders": [{"what": "each hart's timer, and the software interrupts by which it starts a hart", "when": "run", "who": "firmware"}],
+   "identities": {},
+   "identity": null,
+   "kind": "timer-and-ipi",
+   "master": null,
+   "name": "clint",
+   "persistent_state": null,
+   "registers": [
+    {"base": "0x2000000", "holds": "each hart's software interrupt", "name": "software", "size": "0x4000", "state_of_i32": false},
+    {"base": "0x2004000", "holds": "each hart's timer compare, and the time", "name": "timer", "size": "0x8000", "state_of_i32": false}
+   ],
+   "sources": [],
+   "windows": []
+  },
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [],
+   "controls": [],
+   "holders": [],
+   "identities": {},
+   "identity": null,
+   "kind": "pci-host",
+   "master": null,
+   "name": "pci-host",
+   "persistent_state": null,
+   "registers": [],
+   "sources": [],
+   "windows": [
+    {"base": "0x3000000", "holds": "the functions' I/O registers that their BARs place here", "name": "io", "size": "0x10000"},
+    {
+     "base": "0x30000000",
+     "holds": "each function's configuration page, 4 KiB at the function's bus, device, and function numbers",
+     "name": "configuration",
+     "size": "0x10000000"
+    },
+    {
+     "base": "0x40000000",
+     "holds": "the functions' memory registers that their BARs place here",
+     "name": "window-low",
+     "size": "0x40000000"
+    },
+    {
+     "base": "0x400000000",
+     "holds": "the functions' memory registers that their BARs place here",
+     "name": "window-high",
+     "size": "0x400000000"
+    }
+   ]
+  },
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [],
+   "controls": [],
+   "holders": [],
+   "identities": {},
+   "identity": null,
+   "kind": "element",
+   "master": {
+    "after_reset": "it refuses every request and message, and issues none of its own, until it is given its state",
+    "coherent": true,
+    "fetch_marked": false,
+    "identities": [],
+    "owner_can_change_coherence": false,
+    "passes": [],
+    "picks_identity": false,
+    "reach": "wherever its state directs, untranslated: what it reads of its state in memory, what it records, words that it is told to write, and its messages",
+    "requests": ["read", "write", "message"],
+    "reset": "bounded",
+    "translated": false
+   },
+   "name": "element-0",
+   "persistent_state": null,
+   "registers": [
+    {
+     "base": "0x3010000",
+     "holds": "its state, with its message table and pending bits inside the page",
+     "name": "registers",
+     "size": "0x1000",
+     "state_of_i32": true
+    }
+   ],
+   "sources": [
+    {"delivered_by": "aplic-s", "enters": "aplic-m", "kind": "wired", "name": "aplic-s:36", "source": 36},
+    {"delivered_by": "aplic-s", "enters": "aplic-m", "kind": "wired", "name": "aplic-s:37", "source": 37},
+    {"delivered_by": "aplic-s", "enters": "aplic-m", "kind": "wired", "name": "aplic-s:38", "source": 38},
+    {"delivered_by": "aplic-s", "enters": "aplic-m", "kind": "wired", "name": "aplic-s:39", "source": 39},
+    {"kind": "message", "name": "element-0:message", "vectors": 5}
+   ],
+   "windows": []
+  },
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [],
+   "controls": [],
+   "holders": [],
+   "identities": {},
+   "identity": null,
+   "kind": "window",
+   "master": null,
+   "name": "platform-bus",
+   "persistent_state": null,
+   "registers": [],
+   "sources": [],
+   "windows": [{"base": "0x4000000", "holds": "nothing: no device is created on it", "name": "platform", "size": "0x2000000"}]
+  },
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [],
+   "controls": [],
+   "holders": [
+    {
+     "what": "it initializes this controller at cold boot: every source's configuration and target, the delegation of sources 1 to 96 to aplic-s, and the message addresses of both levels, without the lock bit",
+     "when": "boot",
+     "who": "firmware"
+    }
+   ],
+   "identities": {},
+   "identity": null,
+   "kind": "interrupt-controller",
+   "master": {
+    "after_reset": "it has no reset handler: its configuration and pending bits survive a system reset",
+    "coherent": true,
+    "fetch_marked": false,
+    "identities": [],
+    "owner_can_change_coherence": false,
+    "passes": [],
+    "picks_identity": false,
+    "reach": "the M-level interrupt files at the addresses that its configuration forms, untranslated; with every source delegated, none",
+    "requests": ["message"],
+    "reset": "unbounded",
+    "translated": false
+   },
+   "name": "aplic-m",
+   "persistent_state": null,
+   "registers": [
+    {
+     "base": "0xc000000",
+     "holds": "its sources' configuration, their delegation to aplic-s, and the message addresses of both levels",
+     "name": "registers",
+     "size": "0x8000",
+     "state_of_i32": true
+    }
+   ],
+   "sources": [],
+   "windows": []
+  },
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [],
+   "controls": [],
+   "holders": [
+    {
+     "what": "it initializes this controller at cold boot: every source's configuration and target set to their defaults, every source disabled, and the controller enabled for message delivery",
+     "when": "boot",
+     "who": "firmware"
+    }
+   ],
+   "identities": {},
+   "identity": null,
+   "kind": "interrupt-controller",
+   "master": {
+    "after_reset": "it has no reset handler: its configuration and pending bits survive a system reset",
+    "coherent": true,
+    "fetch_marked": false,
+    "identities": [],
+    "owner_can_change_coherence": false,
+    "passes": [],
+    "picks_identity": false,
+    "reach": "the S-level and guest interrupt files at the addresses that aplic-m's message address and each source's target form, untranslated",
+    "requests": ["message"],
+    "reset": "unbounded",
+    "translated": false
+   },
+   "name": "aplic-s",
+   "persistent_state": null,
+   "registers": [
+    {
+     "base": "0xd000000",
+     "holds": "the delegated sources' configuration and targets, which hold each route",
+     "name": "registers",
+     "size": "0x8000",
+     "state_of_i32": true
+    }
+   ],
+   "sources": [],
+   "windows": []
+  },
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [],
+   "controls": [],
+   "holders": [{"what": "the console, which the monitor's console calls reach", "when": "run", "who": "firmware"}],
+   "identities": {},
+   "identity": null,
+   "kind": "uart",
+   "master": null,
+   "name": "uart-0",
+   "persistent_state": null,
+   "registers": [{"base": "0x10000000", "holds": "the console's registers", "name": "registers", "size": "0x8", "state_of_i32": false}],
+   "sources": [{"delivered_by": "aplic-s", "enters": "aplic-m", "kind": "wired", "name": "aplic-s:10", "source": 10}],
+   "windows": []
+  },
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [],
+   "controls": [],
+   "holders": [],
+   "identities": {},
+   "identity": null,
+   "kind": "virtio-transport",
+   "master": null,
+   "name": "virtio-mmio-0",
+   "persistent_state": null,
+   "registers": [
+    {
+     "base": "0x10001000",
+     "holds": "a virtio transport's registers, with no device behind it",
+     "name": "registers",
+     "size": "0x200",
+     "state_of_i32": false
+    }
+   ],
+   "sources": [{"delivered_by": "aplic-s", "enters": "aplic-m", "kind": "wired", "name": "aplic-s:1", "source": 1}],
+   "windows": []
+  },
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [],
+   "controls": [],
+   "holders": [],
+   "identities": {},
+   "identity": null,
+   "kind": "virtio-transport",
+   "master": null,
+   "name": "virtio-mmio-1",
+   "persistent_state": null,
+   "registers": [
+    {
+     "base": "0x10002000",
+     "holds": "a virtio transport's registers, with no device behind it",
+     "name": "registers",
+     "size": "0x200",
+     "state_of_i32": false
+    }
+   ],
+   "sources": [{"delivered_by": "aplic-s", "enters": "aplic-m", "kind": "wired", "name": "aplic-s:2", "source": 2}],
+   "windows": []
+  },
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [],
+   "controls": [],
+   "holders": [],
+   "identities": {},
+   "identity": null,
+   "kind": "virtio-transport",
+   "master": null,
+   "name": "virtio-mmio-2",
+   "persistent_state": null,
+   "registers": [
+    {
+     "base": "0x10003000",
+     "holds": "a virtio transport's registers, with no device behind it",
+     "name": "registers",
+     "size": "0x200",
+     "state_of_i32": false
+    }
+   ],
+   "sources": [{"delivered_by": "aplic-s", "enters": "aplic-m", "kind": "wired", "name": "aplic-s:3", "source": 3}],
+   "windows": []
+  },
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [],
+   "controls": [],
+   "holders": [],
+   "identities": {},
+   "identity": null,
+   "kind": "virtio-transport",
+   "master": null,
+   "name": "virtio-mmio-3",
+   "persistent_state": null,
+   "registers": [
+    {
+     "base": "0x10004000",
+     "holds": "a virtio transport's registers, with no device behind it",
+     "name": "registers",
+     "size": "0x200",
+     "state_of_i32": false
+    }
+   ],
+   "sources": [{"delivered_by": "aplic-s", "enters": "aplic-m", "kind": "wired", "name": "aplic-s:4", "source": 4}],
+   "windows": []
+  },
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [],
+   "controls": [],
+   "holders": [],
+   "identities": {},
+   "identity": null,
+   "kind": "virtio-transport",
+   "master": null,
+   "name": "virtio-mmio-4",
+   "persistent_state": null,
+   "registers": [
+    {
+     "base": "0x10005000",
+     "holds": "a virtio transport's registers, with no device behind it",
+     "name": "registers",
+     "size": "0x200",
+     "state_of_i32": false
+    }
+   ],
+   "sources": [{"delivered_by": "aplic-s", "enters": "aplic-m", "kind": "wired", "name": "aplic-s:5", "source": 5}],
+   "windows": []
+  },
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [],
+   "controls": [],
+   "holders": [],
+   "identities": {},
+   "identity": null,
+   "kind": "virtio-transport",
+   "master": null,
+   "name": "virtio-mmio-5",
+   "persistent_state": null,
+   "registers": [
+    {
+     "base": "0x10006000",
+     "holds": "a virtio transport's registers, with no device behind it",
+     "name": "registers",
+     "size": "0x200",
+     "state_of_i32": false
+    }
+   ],
+   "sources": [{"delivered_by": "aplic-s", "enters": "aplic-m", "kind": "wired", "name": "aplic-s:6", "source": 6}],
+   "windows": []
+  },
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [],
+   "controls": [],
+   "holders": [],
+   "identities": {},
+   "identity": null,
+   "kind": "virtio-transport",
+   "master": null,
+   "name": "virtio-mmio-6",
+   "persistent_state": null,
+   "registers": [
+    {
+     "base": "0x10007000",
+     "holds": "a virtio transport's registers, with no device behind it",
+     "name": "registers",
+     "size": "0x200",
+     "state_of_i32": false
+    }
+   ],
+   "sources": [{"delivered_by": "aplic-s", "enters": "aplic-m", "kind": "wired", "name": "aplic-s:7", "source": 7}],
+   "windows": []
+  },
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [],
+   "controls": [],
+   "holders": [],
+   "identities": {},
+   "identity": null,
+   "kind": "virtio-transport",
+   "master": null,
+   "name": "virtio-mmio-7",
+   "persistent_state": null,
+   "registers": [
+    {
+     "base": "0x10008000",
+     "holds": "a virtio transport's registers, with no device behind it",
+     "name": "registers",
+     "size": "0x200",
+     "state_of_i32": false
+    }
+   ],
+   "sources": [{"delivered_by": "aplic-s", "enters": "aplic-m", "kind": "wired", "name": "aplic-s:8", "source": 8}],
+   "windows": []
+  },
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [],
+   "controls": [],
+   "holders": [],
+   "identities": {},
+   "identity": null,
+   "kind": "firmware-configuration",
+   "master": {
+    "after_reset": "a transfer runs inside the register write that starts it, so none is in flight across a reset",
+    "coherent": true,
+    "fetch_marked": false,
+    "identities": [],
+    "owner_can_change_coherence": false,
+    "passes": [],
+    "picks_identity": false,
+    "reach": "all of the address map: a transfer reads and writes wherever its descriptor points, untranslated",
+    "requests": ["read", "write"],
+    "reset": "bounded",
+    "translated": false
+   },
+   "name": "fw-cfg",
+   "persistent_state": null,
+   "registers": [
+    {"base": "0x10100000", "holds": "the selected item's data", "name": "data", "size": "0x8", "state_of_i32": false},
+    {"base": "0x10100008", "holds": "the item selector", "name": "control", "size": "0x2", "state_of_i32": false},
+    {
+     "base": "0x10100010",
+     "holds": "the address of a transfer's descriptor; a write of it starts the transfer",
+     "name": "transfer",
+     "size": "0x8",
+     "state_of_i32": false
+    }
+   ],
+   "sources": [],
+   "windows": []
+  },
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [],
+   "controls": [],
+   "holders": [],
+   "identities": {},
+   "identity": null,
+   "kind": "flash",
+   "master": null,
+   "name": "flash-0",
+   "persistent_state": null,
+   "registers": [{"base": "0x20000000", "holds": "the flash bank, with no drive", "name": "array", "size": "0x2000000", "state_of_i32": false}],
+   "sources": [],
+   "windows": []
+  },
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [],
+   "controls": [],
+   "holders": [],
+   "identities": {},
+   "identity": null,
+   "kind": "flash",
+   "master": null,
+   "name": "flash-1",
+   "persistent_state": null,
+   "registers": [{"base": "0x22000000", "holds": "the flash bank, with no drive", "name": "array", "size": "0x2000000", "state_of_i32": false}],
+   "sources": [],
+   "windows": []
+  },
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [],
+   "controls": [
+    {"affects": ["function-00:00.0"], "bits": [0, 1], "extent": "configuration", "name": "function-00:00.0:decode", "offset": "0x4"},
+    {"affects": ["function-00:00.0"], "bits": [2], "extent": "configuration", "name": "function-00:00.0:bus-master", "offset": "0x4"},
+    {"affects": ["function-00:00.0"], "bits": [10], "extent": "configuration", "name": "function-00:00.0:wired-disable", "offset": "0x4"}
+   ],
+   "holders": [],
+   "identities": {"element-0": "0x0000"},
+   "identity": {"class": "0x060000", "device": "0x0008", "vendor": "0x1b36"},
+   "kind": "pci-function",
+   "master": {
+    "after_reset": "its model issues no request; the element refuses its identity, which has no state",
+    "coherent": true,
+    "fetch_marked": false,
+    "identities": ["0x0000"],
+    "owner_can_change_coherence": false,
+    "passes": ["element-0"],
+    "picks_identity": false,
+    "reach": null,
+    "requests": [],
+    "reset": "bounded",
+    "translated": false
+   },
+   "name": "function-00:00.0",
+   "persistent_state": null,
+   "registers": [
+    {
+     "base": "0x30000000",
+     "holds": "its configuration page: its identity, its BARs, its controls, and its capabilities",
+     "name": "configuration",
+     "size": "0x1000",
+     "state_of_i32": true
+    }
+   ],
+   "sources": [],
+   "windows": []
+  },
+  {
+   "boot_source": {
+    "is": false,
+    "why": "the boot chain runs what QEMU loads into RAM from -bios and -kernel, and reads nothing that it runs or trusts from this device"
+   },
+   "capabilities": [
+    {
+     "id": "0x11",
+     "offset": "0x40",
+     "what": "message-signalled interrupts (MSI-X): 65 vectors, the table at BAR0 offset 0x2000, the pending bits at 0x3000"
+    },
+    {"id": "0x01", "offset": "0x60", "what": "power management, version 3: the power state at 0x64"},
+    {"id": "0x10", "offset": "0x80", "what": "PCI Express, an integrated endpoint: function reset, bit 15 of 0x88"}
+   ],
+   "controls": [
+    {"affects": ["function-00:02.0"], "bits": [0, 1], "extent": "configuration", "name": "function-00:02.0:decode", "offset": "0x4"},
+    {"affects": ["function-00:02.0"], "bits": [2], "extent": "configuration", "name": "function-00:02.0:bus-master", "offset": "0x4"},
+    {"affects": ["function-00:02.0"], "bits": [10], "extent": "configuration", "name": "function-00:02.0:wired-disable", "offset": "0x4"},
+    {"affects": ["function-00:02.0"], "bits": [15], "extent": "configuration", "name": "function-00:02.0:message-enable", "offset": "0x42"},
+    {"affects": ["function-00:02.0"], "bits": [14], "extent": "configuration", "name": "function-00:02.0:function-mask", "offset": "0x42"},
+    {"affects": ["function-00:02.0"], "bits": [0, 1], "extent": "configuration", "name": "function-00:02.0:power-state", "offset": "0x64"},
+    {"affects": ["function-00:02.0"], "bits": [15], "extent": "configuration", "name": "function-00:02.0:function-reset", "offset": "0x88"},
+    {"affects": ["function-00:02.0"], "bits": [0], "extent": "bar0", "name": "function-00:02.0:controller-enable", "offset": "0x14"}
+   ],
+   "holders": [],
+   "identities": {"element-0": "0x0010"},
+   "identity": {"class": "0x010802", "device": "0x0010", "vendor": "0x1b36"},
+   "kind": "pci-function",
+   "master": {
+    "after_reset": "a system reset resets its controller and clears its command register, leaving its bus-master gate open; the order of its reset and element-0's was not read",
+    "coherent": true,
+    "fetch_marked": false,
+    "identities": ["0x0010"],
+    "owner_can_change_coherence": false,
+    "passes": ["element-0"],
+    "picks_identity": false,
+    "reach": null,
+    "requests": ["read", "write", "message"],
+    "reset": "not-established",
+    "translated": false
+   },
+   "name": "function-00:02.0",
+   "persistent_state": "its namespace: the raw image file behind drive be-unit0, outside the machine, which outlives the run",
+   "registers": [
+    {
+     "base": "0x30010000",
+     "holds": "its configuration page: its identity, its BARs, its controls, and its capabilities",
+     "name": "configuration",
+     "size": "0x1000",
+     "state_of_i32": true
+    },
+    {
+     "layout": [
+      {"name": "controller", "offset": "0x0", "size": "0x2000"},
+      {"name": "message-table", "offset": "0x2000", "size": "0x410"},
+      {"name": "pending-bits", "offset": "0x3000", "size": "0x10"}
+     ],
+     "name": "bar0",
+     "placed_by": {"extent": "configuration", "offset": "0x10"},
+     "size": "0x4000",
+     "state_of_i32": false,
+     "type": "memory-64",
+     "windows": ["pci-host:window-high", "pci-host:window-low"]
+    }
+   ],
+   "sources": [
+    {"delivered_by": "aplic-s", "enters": "aplic-m", "kind": "wired", "name": "aplic-s:34", "source": 34},
+    {"kind": "message", "name": "function-00:02.0:message", "vectors": 65}
+   ],
+   "windows": []
+  }
+ ],
+ "elements": [
+  {
+   "absent_ways_past": [
+    {
+     "id": "controller-memory",
+     "what": "a function's transfer into memory of its own, a controller memory buffer or a persistent memory region, which no request carries"
+    },
+    {"id": "bypassing-host", "what": "a host bridge set to bypass the element, whose functions' requests go to memory untranslated"},
+    {"id": "element-class", "what": "a function of class 0x0806, whose requests go to memory untranslated"},
+    {"id": "own-space", "what": "a function whose model does not issue its transfers through its bus-master space"},
+    {"id": "bridge", "what": "a function behind a bridge, whose requests carry another identity"}
+   ],
+   "after_reset": "it refuses every request and message, and issues none of its own, until it is given its state",
+   "applies": ["read", "write", "message"],
+   "device": "element-0",
+   "does_not_pass": ["aplic-m", "aplic-s", "element-0", "fw-cfg"],
+   "grain": 4096,
+   "how": "each request that a function on the root bus issues through its bus-master space, a transfer or a message, under the function's identity",
+   "identity": "the function's bus, device, and function numbers: bus x 256 + device x 8 + function",
+   "name": "element-0",
+   "passes": ["function-00:00.0", "function-00:02.0"],
+   "state": ["registers"],
+   "writes": "wherever its state directs, untranslated"
+  }
+ ],
+ "harts": [0, 1, 2, 3, 4, 5, 6, 7],
+ "inputs": {"declaration": "mvp/platform/io-service.json", "table": "mvp/platform/qemu-virt.json"},
+ "interrupt_files": [
+  {
+   "base": "0x24000000",
+   "guest": 0,
+   "hart": 0,
+   "holders": [{"what": "its interrupts between harts, which it sends by writing these files", "when": "run", "who": "firmware"}],
+   "identities": 255,
+   "level": "m",
+   "name": "file-h0-m",
+   "size": "0x1000"
+  },
+  {
+   "base": "0x24001000",
+   "guest": 0,
+   "hart": 1,
+   "holders": [{"what": "its interrupts between harts, which it sends by writing these files", "when": "run", "who": "firmware"}],
+   "identities": 255,
+   "level": "m",
+   "name": "file-h1-m",
+   "size": "0x1000"
+  },
+  {
+   "base": "0x24002000",
+   "guest": 0,
+   "hart": 2,
+   "holders": [{"what": "its interrupts between harts, which it sends by writing these files", "when": "run", "who": "firmware"}],
+   "identities": 255,
+   "level": "m",
+   "name": "file-h2-m",
+   "size": "0x1000"
+  },
+  {
+   "base": "0x24003000",
+   "guest": 0,
+   "hart": 3,
+   "holders": [{"what": "its interrupts between harts, which it sends by writing these files", "when": "run", "who": "firmware"}],
+   "identities": 255,
+   "level": "m",
+   "name": "file-h3-m",
+   "size": "0x1000"
+  },
+  {
+   "base": "0x24004000",
+   "guest": 0,
+   "hart": 4,
+   "holders": [{"what": "its interrupts between harts, which it sends by writing these files", "when": "run", "who": "firmware"}],
+   "identities": 255,
+   "level": "m",
+   "name": "file-h4-m",
+   "size": "0x1000"
+  },
+  {
+   "base": "0x24005000",
+   "guest": 0,
+   "hart": 5,
+   "holders": [{"what": "its interrupts between harts, which it sends by writing these files", "when": "run", "who": "firmware"}],
+   "identities": 255,
+   "level": "m",
+   "name": "file-h5-m",
+   "size": "0x1000"
+  },
+  {
+   "base": "0x24006000",
+   "guest": 0,
+   "hart": 6,
+   "holders": [{"what": "its interrupts between harts, which it sends by writing these files", "when": "run", "who": "firmware"}],
+   "identities": 255,
+   "level": "m",
+   "name": "file-h6-m",
+   "size": "0x1000"
+  },
+  {
+   "base": "0x24007000",
+   "guest": 0,
+   "hart": 7,
+   "holders": [{"what": "its interrupts between harts, which it sends by writing these files", "when": "run", "who": "firmware"}],
+   "identities": 255,
+   "level": "m",
+   "name": "file-h7-m",
+   "size": "0x1000"
+  },
+  {"base": "0x28000000", "guest": 0, "hart": 0, "holders": [], "identities": 255, "level": "s", "name": "file-h0-s", "size": "0x1000"},
+  {"base": "0x28001000", "guest": 1, "hart": 0, "holders": [], "identities": 255, "level": "guest", "name": "file-h0-g1", "size": "0x1000"},
+  {"base": "0x28002000", "guest": 2, "hart": 0, "holders": [], "identities": 255, "level": "guest", "name": "file-h0-g2", "size": "0x1000"},
+  {"base": "0x28003000", "guest": 3, "hart": 0, "holders": [], "identities": 255, "level": "guest", "name": "file-h0-g3", "size": "0x1000"},
+  {"base": "0x28004000", "guest": 4, "hart": 0, "holders": [], "identities": 255, "level": "guest", "name": "file-h0-g4", "size": "0x1000"},
+  {"base": "0x28005000", "guest": 5, "hart": 0, "holders": [], "identities": 255, "level": "guest", "name": "file-h0-g5", "size": "0x1000"},
+  {"base": "0x28006000", "guest": 6, "hart": 0, "holders": [], "identities": 255, "level": "guest", "name": "file-h0-g6", "size": "0x1000"},
+  {"base": "0x28007000", "guest": 7, "hart": 0, "holders": [], "identities": 255, "level": "guest", "name": "file-h0-g7", "size": "0x1000"},
+  {"base": "0x28008000", "guest": 0, "hart": 1, "holders": [], "identities": 255, "level": "s", "name": "file-h1-s", "size": "0x1000"},
+  {"base": "0x28009000", "guest": 1, "hart": 1, "holders": [], "identities": 255, "level": "guest", "name": "file-h1-g1", "size": "0x1000"},
+  {"base": "0x2800a000", "guest": 2, "hart": 1, "holders": [], "identities": 255, "level": "guest", "name": "file-h1-g2", "size": "0x1000"},
+  {"base": "0x2800b000", "guest": 3, "hart": 1, "holders": [], "identities": 255, "level": "guest", "name": "file-h1-g3", "size": "0x1000"},
+  {"base": "0x2800c000", "guest": 4, "hart": 1, "holders": [], "identities": 255, "level": "guest", "name": "file-h1-g4", "size": "0x1000"},
+  {"base": "0x2800d000", "guest": 5, "hart": 1, "holders": [], "identities": 255, "level": "guest", "name": "file-h1-g5", "size": "0x1000"},
+  {"base": "0x2800e000", "guest": 6, "hart": 1, "holders": [], "identities": 255, "level": "guest", "name": "file-h1-g6", "size": "0x1000"},
+  {"base": "0x2800f000", "guest": 7, "hart": 1, "holders": [], "identities": 255, "level": "guest", "name": "file-h1-g7", "size": "0x1000"},
+  {"base": "0x28010000", "guest": 0, "hart": 2, "holders": [], "identities": 255, "level": "s", "name": "file-h2-s", "size": "0x1000"},
+  {"base": "0x28011000", "guest": 1, "hart": 2, "holders": [], "identities": 255, "level": "guest", "name": "file-h2-g1", "size": "0x1000"},
+  {"base": "0x28012000", "guest": 2, "hart": 2, "holders": [], "identities": 255, "level": "guest", "name": "file-h2-g2", "size": "0x1000"},
+  {"base": "0x28013000", "guest": 3, "hart": 2, "holders": [], "identities": 255, "level": "guest", "name": "file-h2-g3", "size": "0x1000"},
+  {"base": "0x28014000", "guest": 4, "hart": 2, "holders": [], "identities": 255, "level": "guest", "name": "file-h2-g4", "size": "0x1000"},
+  {"base": "0x28015000", "guest": 5, "hart": 2, "holders": [], "identities": 255, "level": "guest", "name": "file-h2-g5", "size": "0x1000"},
+  {"base": "0x28016000", "guest": 6, "hart": 2, "holders": [], "identities": 255, "level": "guest", "name": "file-h2-g6", "size": "0x1000"},
+  {"base": "0x28017000", "guest": 7, "hart": 2, "holders": [], "identities": 255, "level": "guest", "name": "file-h2-g7", "size": "0x1000"},
+  {"base": "0x28018000", "guest": 0, "hart": 3, "holders": [], "identities": 255, "level": "s", "name": "file-h3-s", "size": "0x1000"},
+  {"base": "0x28019000", "guest": 1, "hart": 3, "holders": [], "identities": 255, "level": "guest", "name": "file-h3-g1", "size": "0x1000"},
+  {"base": "0x2801a000", "guest": 2, "hart": 3, "holders": [], "identities": 255, "level": "guest", "name": "file-h3-g2", "size": "0x1000"},
+  {"base": "0x2801b000", "guest": 3, "hart": 3, "holders": [], "identities": 255, "level": "guest", "name": "file-h3-g3", "size": "0x1000"},
+  {"base": "0x2801c000", "guest": 4, "hart": 3, "holders": [], "identities": 255, "level": "guest", "name": "file-h3-g4", "size": "0x1000"},
+  {"base": "0x2801d000", "guest": 5, "hart": 3, "holders": [], "identities": 255, "level": "guest", "name": "file-h3-g5", "size": "0x1000"},
+  {"base": "0x2801e000", "guest": 6, "hart": 3, "holders": [], "identities": 255, "level": "guest", "name": "file-h3-g6", "size": "0x1000"},
+  {"base": "0x2801f000", "guest": 7, "hart": 3, "holders": [], "identities": 255, "level": "guest", "name": "file-h3-g7", "size": "0x1000"},
+  {"base": "0x28020000", "guest": 0, "hart": 4, "holders": [], "identities": 255, "level": "s", "name": "file-h4-s", "size": "0x1000"},
+  {"base": "0x28021000", "guest": 1, "hart": 4, "holders": [], "identities": 255, "level": "guest", "name": "file-h4-g1", "size": "0x1000"},
+  {"base": "0x28022000", "guest": 2, "hart": 4, "holders": [], "identities": 255, "level": "guest", "name": "file-h4-g2", "size": "0x1000"},
+  {"base": "0x28023000", "guest": 3, "hart": 4, "holders": [], "identities": 255, "level": "guest", "name": "file-h4-g3", "size": "0x1000"},
+  {"base": "0x28024000", "guest": 4, "hart": 4, "holders": [], "identities": 255, "level": "guest", "name": "file-h4-g4", "size": "0x1000"},
+  {"base": "0x28025000", "guest": 5, "hart": 4, "holders": [], "identities": 255, "level": "guest", "name": "file-h4-g5", "size": "0x1000"},
+  {"base": "0x28026000", "guest": 6, "hart": 4, "holders": [], "identities": 255, "level": "guest", "name": "file-h4-g6", "size": "0x1000"},
+  {"base": "0x28027000", "guest": 7, "hart": 4, "holders": [], "identities": 255, "level": "guest", "name": "file-h4-g7", "size": "0x1000"},
+  {"base": "0x28028000", "guest": 0, "hart": 5, "holders": [], "identities": 255, "level": "s", "name": "file-h5-s", "size": "0x1000"},
+  {"base": "0x28029000", "guest": 1, "hart": 5, "holders": [], "identities": 255, "level": "guest", "name": "file-h5-g1", "size": "0x1000"},
+  {"base": "0x2802a000", "guest": 2, "hart": 5, "holders": [], "identities": 255, "level": "guest", "name": "file-h5-g2", "size": "0x1000"},
+  {"base": "0x2802b000", "guest": 3, "hart": 5, "holders": [], "identities": 255, "level": "guest", "name": "file-h5-g3", "size": "0x1000"},
+  {"base": "0x2802c000", "guest": 4, "hart": 5, "holders": [], "identities": 255, "level": "guest", "name": "file-h5-g4", "size": "0x1000"},
+  {"base": "0x2802d000", "guest": 5, "hart": 5, "holders": [], "identities": 255, "level": "guest", "name": "file-h5-g5", "size": "0x1000"},
+  {"base": "0x2802e000", "guest": 6, "hart": 5, "holders": [], "identities": 255, "level": "guest", "name": "file-h5-g6", "size": "0x1000"},
+  {"base": "0x2802f000", "guest": 7, "hart": 5, "holders": [], "identities": 255, "level": "guest", "name": "file-h5-g7", "size": "0x1000"},
+  {"base": "0x28030000", "guest": 0, "hart": 6, "holders": [], "identities": 255, "level": "s", "name": "file-h6-s", "size": "0x1000"},
+  {"base": "0x28031000", "guest": 1, "hart": 6, "holders": [], "identities": 255, "level": "guest", "name": "file-h6-g1", "size": "0x1000"},
+  {"base": "0x28032000", "guest": 2, "hart": 6, "holders": [], "identities": 255, "level": "guest", "name": "file-h6-g2", "size": "0x1000"},
+  {"base": "0x28033000", "guest": 3, "hart": 6, "holders": [], "identities": 255, "level": "guest", "name": "file-h6-g3", "size": "0x1000"},
+  {"base": "0x28034000", "guest": 4, "hart": 6, "holders": [], "identities": 255, "level": "guest", "name": "file-h6-g4", "size": "0x1000"},
+  {"base": "0x28035000", "guest": 5, "hart": 6, "holders": [], "identities": 255, "level": "guest", "name": "file-h6-g5", "size": "0x1000"},
+  {"base": "0x28036000", "guest": 6, "hart": 6, "holders": [], "identities": 255, "level": "guest", "name": "file-h6-g6", "size": "0x1000"},
+  {"base": "0x28037000", "guest": 7, "hart": 6, "holders": [], "identities": 255, "level": "guest", "name": "file-h6-g7", "size": "0x1000"},
+  {"base": "0x28038000", "guest": 0, "hart": 7, "holders": [], "identities": 255, "level": "s", "name": "file-h7-s", "size": "0x1000"},
+  {"base": "0x28039000", "guest": 1, "hart": 7, "holders": [], "identities": 255, "level": "guest", "name": "file-h7-g1", "size": "0x1000"},
+  {"base": "0x2803a000", "guest": 2, "hart": 7, "holders": [], "identities": 255, "level": "guest", "name": "file-h7-g2", "size": "0x1000"},
+  {"base": "0x2803b000", "guest": 3, "hart": 7, "holders": [], "identities": 255, "level": "guest", "name": "file-h7-g3", "size": "0x1000"},
+  {"base": "0x2803c000", "guest": 4, "hart": 7, "holders": [], "identities": 255, "level": "guest", "name": "file-h7-g4", "size": "0x1000"},
+  {"base": "0x2803d000", "guest": 5, "hart": 7, "holders": [], "identities": 255, "level": "guest", "name": "file-h7-g5", "size": "0x1000"},
+  {"base": "0x2803e000", "guest": 6, "hart": 7, "holders": [], "identities": 255, "level": "guest", "name": "file-h7-g6", "size": "0x1000"},
+  {"base": "0x2803f000", "guest": 7, "hart": 7, "holders": [], "identities": 255, "level": "guest", "name": "file-h7-g7", "size": "0x1000"}
+ ],
+ "machine": "io-service",
+ "memory": [
+  {
+   "base": "0x1000",
+   "holders": [
+    {
+     "what": "the reset vector that every hart runs at reset, and the firmware's dynamic information, which QEMU writes",
+     "when": "boot",
+     "who": "boot-chain"
+    }
+   ],
+   "kind": "rom",
+   "name": "boot-rom",
+   "size": "0xf000"
+  },
+  {
+   "base": "0x80000000",
+   "holders": [
+    {
+     "what": "its image, data, and heap at 0x80000000 to 0x8007ffff, which its root OpenSBI domain keeps from S-mode",
+     "when": "run",
+     "who": "firmware"
+    }
+   ],
+   "kind": "ram",
+   "name": "ram",
+   "size": "0x200000000"
+  }
+ ],
+ "not_established": [
+  {
+   "id": "reset-bound",
+   "what": "whether a system reset bounds function-00:02.0's requests: the order of its reset and element-0's was not read, so the configuration's limit names the unit's owner"
+  }
+ ],
+ "page": 4096,
+ "relations": {
+  "acts": [
+   {
+    "affects": [
+     "aplic-m",
+     "aplic-s",
+     "clint",
+     "element-0",
+     "flash-0",
+     "flash-1",
+     "function-00:00.0",
+     "function-00:02.0",
+     "fw-cfg",
+     "pci-host",
+     "platform-bus",
+     "rtc",
+     "test",
+     "uart-0",
+     "virtio-mmio-0",
+     "virtio-mmio-1",
+     "virtio-mmio-2",
+     "virtio-mmio-3",
+     "virtio-mmio-4",
+     "virtio-mmio-5",
+     "virtio-mmio-6",
+     "virtio-mmio-7"
+    ],
+    "control": "test:reset-and-power-off"
+   },
+   {"affects": ["function-00:00.0"], "control": "function-00:00.0:decode"},
+   {"affects": ["function-00:00.0"], "control": "function-00:00.0:bus-master"},
+   {"affects": ["function-00:00.0"], "control": "function-00:00.0:wired-disable"},
+   {"affects": ["function-00:02.0"], "control": "function-00:02.0:decode"},
+   {"affects": ["function-00:02.0"], "control": "function-00:02.0:bus-master"},
+   {"affects": ["function-00:02.0"], "control": "function-00:02.0:wired-disable"},
+   {"affects": ["function-00:02.0"], "control": "function-00:02.0:message-enable"},
+   {"affects": ["function-00:02.0"], "control": "function-00:02.0:function-mask"},
+   {"affects": ["function-00:02.0"], "control": "function-00:02.0:power-state"},
+   {"affects": ["function-00:02.0"], "control": "function-00:02.0:function-reset"},
+   {"affects": ["function-00:02.0"], "control": "function-00:02.0:controller-enable"}
+  ],
+  "behind": [],
+  "identities": [],
+  "media": [],
+  "moves": [],
+  "pages": [],
+  "sources": [],
+  "through": [
+   {"device": "rtc", "passes": ["aplic-m", "aplic-s"], "source": "aplic-s:11"},
+   {"device": "element-0", "passes": ["aplic-m", "aplic-s"], "source": "aplic-s:36"},
+   {"device": "element-0", "passes": ["aplic-m", "aplic-s"], "source": "aplic-s:37"},
+   {"device": "element-0", "passes": ["aplic-m", "aplic-s"], "source": "aplic-s:38"},
+   {"device": "element-0", "passes": ["aplic-m", "aplic-s"], "source": "aplic-s:39"},
+   {"device": "uart-0", "passes": ["aplic-m", "aplic-s"], "source": "aplic-s:10"},
+   {"device": "virtio-mmio-0", "passes": ["aplic-m", "aplic-s"], "source": "aplic-s:1"},
+   {"device": "virtio-mmio-1", "passes": ["aplic-m", "aplic-s"], "source": "aplic-s:2"},
+   {"device": "virtio-mmio-2", "passes": ["aplic-m", "aplic-s"], "source": "aplic-s:3"},
+   {"device": "virtio-mmio-3", "passes": ["aplic-m", "aplic-s"], "source": "aplic-s:4"},
+   {"device": "virtio-mmio-4", "passes": ["aplic-m", "aplic-s"], "source": "aplic-s:5"},
+   {"device": "virtio-mmio-5", "passes": ["aplic-m", "aplic-s"], "source": "aplic-s:6"},
+   {"device": "virtio-mmio-6", "passes": ["aplic-m", "aplic-s"], "source": "aplic-s:7"},
+   {"device": "virtio-mmio-7", "passes": ["aplic-m", "aplic-s"], "source": "aplic-s:8"},
+   {"device": "function-00:02.0", "passes": ["pci-host", "aplic-m", "aplic-s"], "source": "aplic-s:34"},
+   {"device": "function-00:02.0", "passes": ["element-0"], "source": "function-00:02.0:message"}
+  ]
+ },
+ "rows": ["k3-like", "k3-like-smepmp"],
+ "schema": "be-mvp-platform-description-v1"
+}

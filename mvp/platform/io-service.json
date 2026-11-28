@@ -1,0 +1,16 @@
+{
+ "schema": "be-mvp-machine-v1",
+ "name": "io-service",
+ "purpose": "The machine of io-service's runs (planning/mvp-m15-design.md, 4.1): QEMU's virt machine with its system enforcing element on, eight harts, 8 GiB, and one NVMe function at 00:02.0 behind one raw drive. A row's options are -cpu with the row's CPU, then these; a run adds its own -bios, -kernel, -display, -serial, and -no-reboot.",
+ "options": [
+  "-machine", "virt,aia=aplic-imsic,aia-guests=7,iommu-sys=on",
+  "-smp", "8",
+  "-m", "8G",
+  "-drive", "if=none,id=be-unit0,format=raw,file=@DISK@",
+  "-device", "nvme,serial=be-unit0,drive=be-unit0,addr=02.0"
+ ],
+ "rows": {
+  "k3-like": "rv64,h=true,sstc=true,svadu=false,svade=true,sv48=off,sv57=off,smstateen=true",
+  "k3-like-smepmp": "rv64,h=true,sstc=true,svadu=false,svade=true,sv48=off,sv57=off,smstateen=true,smepmp=true"
+ }
+}

@@ -788,3 +788,34 @@ k3-m13-run-check: k3-m13-images
 # here: tools/make-control.py --fragments reads it for mvp/mvp and the Make
 # controls, and tools/k3-frame.py refuses any .mk under k3/ it does not name.
 include $(addprefix $(MVP_DIR)/k3/,common.mk frame.mk firmware.mk tree.mk breach.mk form.mk card.mk session.mk)
+
+# M15-3a (planning/mvp-m15-design.md, 4.13): the platform description of
+# io-service's machine, platform/io-service.description.json, which
+# tools/gen-platform.py generates offline from the machine's declaration
+# (platform/io-service.json) and the table of QEMU's virt machine at the
+# pinned tag (platform/qemu-virt.json), and which is committed: its identity
+# is the SHA-256 of its canonical compact form (gen-platform.py identity).
+# platform-description makes a fresh one under build/; the generator check
+# runs the generator's self-test, then requires each committed description
+# to be a fresh generation, byte for byte.
+PLATFORM_DIR := $(MVP_DIR)/platform
+PLATFORM_TABLE := $(PLATFORM_DIR)/qemu-virt.json
+PLATFORM_MACHINES := io-service
+PLATFORM_DESCRIPTION_io-service := $(PLATFORM_DIR)/io-service.description.json
+GEN_PLATFORM := $(PYTHON) -I -B $(MVP_DIR)/tools/gen-platform.py
+.PHONY: platform-description platform-generator-check
+platform-description:
+	rm -rf -- $(BUILD)/platform
+	mkdir -p -m 0700 $(BUILD)/platform
+	set -e; $(foreach m,$(PLATFORM_MACHINES),$(GEN_PLATFORM) generate \
+		--machine $(PLATFORM_DIR)/$(m).json --table $(PLATFORM_TABLE) \
+		--out $(BUILD)/platform/$(m);)
+platform-generator-check:
+	mkdir -p $(RECORDS)/platform
+	set -o pipefail; { $(GEN_PLATFORM) --self-test \
+		--machine $(PLATFORM_DIR)/io-service.json --table $(PLATFORM_TABLE) \
+		--scratch $(TMPDIR)/gen-platform-self-test && \
+		$(foreach m,$(PLATFORM_MACHINES),$(GEN_PLATFORM) fresh \
+		--machine $(PLATFORM_DIR)/$(m).json --table $(PLATFORM_TABLE) \
+		--description $(PLATFORM_DESCRIPTION_$(m)) &&) true; } 2>&1 | \
+		tee $(RECORDS)/platform/generator.txt
