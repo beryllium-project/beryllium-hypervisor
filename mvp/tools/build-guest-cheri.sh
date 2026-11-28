@@ -16,11 +16,13 @@
 #     own CHERI faults (planning/cheri-enforcement-plan.md, CE-3);
 #   - BusyBox: the CHERI Alliance BusyBox (1.36.1, as guest/pins.txt's
 #     BusyBox source) with guest/busybox.config, static against that musl;
-#   - the kernel: CHERI Alliance Linux (v7.1), configured as
-#     tools/build-guest.sh configures v7.2 (tinyconfig, B6's fragment, then
-#     guest/mvp-kernel.config) and then guest/cheri-kernel.config, built
-#     with the CHERI Alliance LLVM: a purecap kernel with the purecap user
-#     ABI, with the initramfs embedded;
+#   - the kernel: CHERI Alliance Linux (v7.1), configured from tinyconfig,
+#     B6's fragment, then guest/mvp-kernel.config, as tools/build-guest.sh
+#     configures v7.2 before the plain guest's own
+#     guest/device-kernel.config, which this build does not read, and then
+#     guest/cheri-kernel.config, built with the CHERI Alliance LLVM: a
+#     purecap kernel with the purecap user ABI, with the initramfs
+#     embedded;
 #   - the management module, built out of tree against that kernel, and
 #     CE-4's capability-store module (guest/cheri/be-cheri-store.c),
 #     which this initramfs alone holds, with /init-cap-store, a link to

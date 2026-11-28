@@ -52,25 +52,33 @@
 # relative source paths, so two builds are the same byte for byte.
 #
 # The kernel's .config (planning/mvp-m1-plan.md, Guest software, Q2, Q16;
-# planning/mvp-m2-plan.md, Q16; mvp/README.md, open item 130): tinyconfig,
-# B6's fragment unchanged and merged first, then the MVP's own
-# guest/mvp-kernel.config (M1's CONFIG_DEVMEM=y and CONFIG_STRICT_DEVMEM=y,
-# M2's CONFIG_MODULES=y, which replaces B6's "# CONFIG_MODULES is not set",
-# and, since 2026-11-06, CONFIG_PROC_FS=y, for the procfs /init-shell
-# mounts); every value of both fragments must be in the final .config,
-# B6's but for the symbols the MVP's sets. The .config delta check also
-# configures, never builds, B6's fragment alone in OUT/kconfig-b6, M1's
-# .config, B6's fragment and the MVP's without M2's and the /proc lines, in
-# OUT/kconfig-m1, and M2's, B6's fragment and the MVP's without the /proc
-# line, in OUT/kconfig-m2, all from the same tree, and requires each step
-# to differ, by symbol, in exactly its declared lines: M1's .config from
-# B6's alone in CONFIG_DEVMEM=y, CONFIG_STRICT_DEVMEM=y, and
-# IO_STRICT_DEVMEM's "is not set" line, which STRICT_DEVMEM makes visible;
-# M2's from M1's in the lines CONFIG_MODULES=y makes visible; and the final
-# .config from M2's in the lines CONFIG_PROC_FS=y makes visible.
-# guest/mvp-kernel.config's comment lists the last two steps' lines, as
-# config_delta_m2 and config_delta_proc below do. Any other line is stop
-# condition 5, printed.
+# planning/mvp-m2-plan.md, Q16; mvp/README.md, open item 130;
+# planning/mvp-m15-design.md, 4.3): tinyconfig, B6's fragment unchanged and
+# merged first, then the MVP's own guest/mvp-kernel.config (M1's
+# CONFIG_DEVMEM=y and CONFIG_STRICT_DEVMEM=y, M2's CONFIG_MODULES=y, which
+# replaces B6's "# CONFIG_MODULES is not set", and, since 2026-11-06,
+# CONFIG_PROC_FS=y, for the procfs /init-shell mounts), then, since M15,
+# guest/device-kernel.config (CONFIG_PCI=y, CONFIG_PCI_HOST_GENERIC=y,
+# CONFIG_BLOCK=y, which replaces B6's "# CONFIG_BLOCK is not set", and
+# CONFIG_BLK_DEV_NVME=y, for the I/O service VS domain's NVMe function),
+# which tools/build-guest-cheri.sh does not read; every value of the three
+# fragments must be in the final .config, B6's but for the symbols that the
+# later two set. The .config delta check also configures, never builds,
+# B6's fragment alone in OUT/kconfig-b6, M1's .config, B6's fragment and
+# the MVP's without M2's and the /proc lines, in OUT/kconfig-m1, M2's, B6's
+# fragment and the MVP's without the /proc line, in OUT/kconfig-m2, and the
+# /proc step's, B6's fragment and the MVP's, in OUT/kconfig-proc, all from
+# the same tree, and requires each step to differ, by symbol, in exactly
+# its declared lines: M1's .config from B6's alone in CONFIG_DEVMEM=y,
+# CONFIG_STRICT_DEVMEM=y, and IO_STRICT_DEVMEM's "is not set" line, which
+# STRICT_DEVMEM makes visible; M2's from M1's in the lines CONFIG_MODULES=y
+# makes visible; the /proc step's from M2's in the lines CONFIG_PROC_FS=y
+# makes visible; and the final .config from the /proc step's in the lines
+# that the device fragment's four make visible. guest/mvp-kernel.config's
+# comment lists the M2 and /proc steps' lines, as config_delta_m2 and
+# config_delta_proc below do, and guest/device-kernel.config's the last
+# step's, as config_delta_device does. Any other line is stop condition 5,
+# printed.
 # Kbuild's RUSTC, BINDGEN, and PAHOLE (Makefile:549-554@v7.2) name paths
 # under /dev/null, which no host can execute, so Kconfig's probes record
 # CONFIG_RUSTC_VERSION=0 and CONFIG_PAHOLE_VERSION=0 on every host, which is
@@ -89,7 +97,7 @@
 #
 # The kernel build is skipped when OUT/Image and OUT/be-mgmt.ko already
 # match their pins and OUT/kernel-inputs.txt records the same inputs: the
-# Linux commit and tag object, both fragments, the list, the init, the
+# Linux commit and tag object, the three fragments, the list, the init, the
 # BusyBox binary, the module's source and Kbuild file, this script, and the
 # cross tools. --no-cache always builds. --unpinned skips every pin
 # comparison and prints the new outputs' pin lines instead, for a
@@ -167,6 +175,7 @@ gen_dts=$mvp/tools/gen-dts.py
 pin_tool=$mvp/tools/guest-pins.py
 fragment=$b6/guest/b6-kernel.config
 mvp_fragment=$mvp/guest/mvp-kernel.config
+device_fragment=$mvp/guest/device-kernel.config
 fetch_linux=$b6/scripts/fetch-linux.sh
 module_src=$mvp/guest/mgmt
 module_out=$out/mgmt
@@ -190,11 +199,13 @@ kbuild_tools=(RUSTC=/dev/null/rustc BINDGEN=/dev/null/bindgen
 mvp_m2_lines=('CONFIG_MODULES=y')
 mvp_proc_lines=('CONFIG_PROC_FS=y')
 # The only lines, by symbol, in which M1's .config may differ from B6's
-# fragment's alone, M2's from M1's, and the final .config from M2's, each in
-# sort(1)'s C order (stop condition 5 of planning/mvp-m1-plan.md and of
-# planning/mvp-m2-plan.md, whose rule the /proc step keeps); the second
-# list, measured at M2-4, and the third, measured on 2026-11-06, are also
-# guest/mvp-kernel.config's.
+# fragment's alone, M2's from M1's, the /proc step's from M2's, and the
+# final .config from the /proc step's, each in sort(1)'s C order (stop
+# condition 5 of planning/mvp-m1-plan.md and of planning/mvp-m2-plan.md,
+# whose rule the /proc and device steps keep); the second list, measured at
+# M2-4, and the third, measured on 2026-11-06, are also
+# guest/mvp-kernel.config's, and the fourth, measured on 2026-11-27,
+# guest/device-kernel.config's.
 config_delta_m1=('# CONFIG_IO_STRICT_DEVMEM is not set'
 	'CONFIG_DEVMEM=y' 'CONFIG_STRICT_DEVMEM=y')
 config_delta_m2=('# CONFIG_MODULE_ALLOW_MISSING_NAMESPACE_IMPORTS is not set'
@@ -223,6 +234,109 @@ config_delta_proc=('# CONFIG_CHECKPOINT_RESTORE is not set'
 	'# CONFIG_PROC_SYSCTL is not set'
 	'# CONFIG_SCHEDSTATS is not set'
 	'CONFIG_PROC_FS=y')
+config_delta_device=('# CONFIG_ATA is not set'
+	'# CONFIG_BCM_VK is not set'
+	'# CONFIG_BLK_DEV is not set'
+	'# CONFIG_BLK_DEV_BSGLIB is not set'
+	'# CONFIG_BLK_DEV_INTEGRITY is not set'
+	'# CONFIG_BLK_DEV_WRITE_MOUNTED is not set'
+	'# CONFIG_BLK_DEV_ZONED is not set'
+	'# CONFIG_BLK_ERROR_INJECTION is not set'
+	'# CONFIG_BLK_INLINE_ENCRYPTION is not set'
+	'# CONFIG_BLK_WBT is not set'
+	'# CONFIG_BLOCK_LEGACY_AUTOLOAD is not set'
+	'# CONFIG_BTRFS_FS is not set'
+	'# CONFIG_CB710_CORE is not set'
+	'# CONFIG_CXL_BUS is not set'
+	'# CONFIG_DW_XDATA_PCIE is not set'
+	'# CONFIG_EXFAT_FS is not set'
+	'# CONFIG_EXT2_FS is not set'
+	'# CONFIG_EXT4_FS is not set'
+	'# CONFIG_F2FS_FS is not set'
+	'# CONFIG_FIREWIRE is not set'
+	'# CONFIG_FIREWIRE_NOSY is not set'
+	'# CONFIG_FUSION is not set'
+	'# CONFIG_GENWQE is not set'
+	'# CONFIG_GFS2_FS is not set'
+	'# CONFIG_HP_ILO is not set'
+	'# CONFIG_IOSCHED_BFQ is not set'
+	'# CONFIG_ISO9660_FS is not set'
+	'# CONFIG_JFS_FS is not set'
+	'# CONFIG_LPC_ICH is not set'
+	'# CONFIG_LPC_SCH is not set'
+	'# CONFIG_MD is not set'
+	'# CONFIG_MFD_JANZ_CMODIO is not set'
+	'# CONFIG_MFD_RDC321X is not set'
+	'# CONFIG_MFD_VX855 is not set'
+	'# CONFIG_MISC_ALCOR_PCI is not set'
+	'# CONFIG_MISC_RP1 is not set'
+	'# CONFIG_MISC_RTSX_PCI is not set'
+	'# CONFIG_MQ_IOSCHED_DEADLINE is not set'
+	'# CONFIG_MQ_IOSCHED_KYBER is not set'
+	'# CONFIG_MSDOS_FS is not set'
+	'# CONFIG_NILFS2_FS is not set'
+	'# CONFIG_NOZOMI is not set'
+	'# CONFIG_NTB is not set'
+	'# CONFIG_NTFS3_FS is not set'
+	'# CONFIG_NTFS_FS is not set'
+	'# CONFIG_NVME_FC is not set'
+	'# CONFIG_NVME_HOST_AUTH is not set'
+	'# CONFIG_NVME_MULTIPATH is not set'
+	'# CONFIG_NVME_TARGET is not set'
+	'# CONFIG_NVME_VERBOSE_ERRORS is not set'
+	'# CONFIG_PARTITION_ADVANCED is not set'
+	'# CONFIG_PCIEASPM is not set'
+	'# CONFIG_PCIEPORTBUS is not set'
+	'# CONFIG_PCIE_CADENCE_PLAT_HOST is not set'
+	'# CONFIG_PCIE_DW_PLAT_HOST is not set'
+	'# CONFIG_PCIE_MICROCHIP_HOST is not set'
+	'# CONFIG_PCIE_PTM is not set'
+	'# CONFIG_PCIE_TPH is not set'
+	'# CONFIG_PCIE_XILINX is not set'
+	'# CONFIG_PCI_DEBUG is not set'
+	'# CONFIG_PCI_DOE is not set'
+	'# CONFIG_PCI_DYNAMIC_OF_NODES is not set'
+	'# CONFIG_PCI_ENDPOINT is not set'
+	'# CONFIG_PCI_ENDPOINT_TEST is not set'
+	'# CONFIG_PCI_FTPCI100 is not set'
+	'# CONFIG_PCI_IOV is not set'
+	'# CONFIG_PCI_MESON is not set'
+	'# CONFIG_PCI_PASID is not set'
+	'# CONFIG_PCI_PRI is not set'
+	'# CONFIG_PCI_PWRCTRL_GENERIC is not set'
+	'# CONFIG_PCI_QUIRKS is not set'
+	'# CONFIG_PCI_STUB is not set'
+	'# CONFIG_PCI_SW_SWITCHTEC is not set'
+	'# CONFIG_PCI_TSM is not set'
+	'# CONFIG_PHANTOM is not set'
+	'# CONFIG_RAID_ATTRS is not set'
+	'# CONFIG_RAPIDIO is not set'
+	'# CONFIG_SCSI is not set'
+	'# CONFIG_SERIAL_JSM is not set'
+	'# CONFIG_SERIAL_RP2 is not set'
+	'# CONFIG_SWAP is not set'
+	'# CONFIG_TARGET_CORE is not set'
+	'# CONFIG_TIFM_CORE is not set'
+	'# CONFIG_UDF_FS is not set'
+	'# CONFIG_USB4 is not set'
+	'# CONFIG_VFAT_FS is not set'
+	'# CONFIG_VGA_ARB is not set'
+	'# CONFIG_XFS_FS is not set'
+	'CONFIG_BLK_DEV_NVME=y'
+	'CONFIG_BLOCK=y'
+	'CONFIG_EFI_PARTITION=y'
+	'CONFIG_FS_IOMAP=y'
+	'CONFIG_MSDOS_PARTITION=y'
+	'CONFIG_NVME_CORE=y'
+	'CONFIG_PCI=y'
+	'CONFIG_PCI_DOMAINS=y'
+	'CONFIG_PCI_DOMAINS_GENERIC=y'
+	'CONFIG_PCI_ECAM=y'
+	'CONFIG_PCI_HOST_COMMON=y'
+	'CONFIG_PCI_HOST_GENERIC=y'
+	'CONFIG_PCI_MSI=y'
+	'CONFIG_SBITMAP=y'
+	'CONFIG_SCSI_MOD=y')
 
 # B3's pinned Fedora 44 base-repository RPMs, the three a kernel build
 # needs, with the same NEVRA and SHA-256 (bringup/k3-b3/tests/
@@ -273,14 +387,15 @@ fragment_sets() {
 }
 
 # Each requested value must be in the final .config; "is not set" also
-# holds for a symbol whose dependencies leave it out. A symbol that
-# fragment $4, when given, also sets is that fragment's to check. The record
-# lines are KEY=<values checked> and, for $4's symbols, KEY with _checked
-# replaced by _overridden, =<symbols>.
+# holds for a symbol whose dependencies leave it out. A symbol that a later
+# fragment, $4 and after, also sets is that fragment's to check. The record
+# lines are KEY=<values checked> and, for the later fragments' symbols, KEY
+# with _checked replaced by _overridden, =<symbols>.
 check_config() {
-	local fragment=$1 config=$2 key=$3 over=${4:-} line name count=0
+	local fragment=$1 config=$2 key=$3 line name over count=0
 	local overridden=()
 
+	shift 3
 	while IFS= read -r line; do
 		case $line in
 		CONFIG_*=*) name=${line%%=*} ;;
@@ -290,10 +405,12 @@ check_config() {
 			;;
 		*) continue ;;
 		esac
-		if [ -n "$over" ] && fragment_sets "$over" "$name"; then
-			overridden+=("$name")
-			continue
-		fi
+		for over in "$@"; do
+			if fragment_sets "$over" "$name"; then
+				overridden+=("$name")
+				continue 2
+			fi
+		done
 		case $line in
 		CONFIG_*=*)
 			grep -Fqx -- "$line" "$config" ||
@@ -438,6 +555,7 @@ kernel_inputs() {
 		"$LINUX_TAG_OBJECT"
 	printf 'fragment_sha256=%s\n' "$(sha "$fragment")"
 	printf 'mvp_fragment_sha256=%s\n' "$(sha "$mvp_fragment")"
+	printf 'device_fragment_sha256=%s\n' "$(sha "$device_fragment")"
 	printf 'initramfs_list_sha256=%s\n' "$(sha "$mvp/guest/initramfs.list.in")"
 	printf 'init_sha256=%s\n' "$(sha "$out/init")"
 	printf 'busybox_sha256=%s\n' "$(sha "$out/busybox")"
@@ -488,9 +606,10 @@ build_kernel() {
 	render "$fragment" @B6_INITRAMFS_LIST@ "$out/initramfs.list" \
 		"$out/b6-kernel.config"
 	# M1's fragment: the MVP's without M2's and the /proc lines, each of
-	# which it holds once; M2's: the MVP's without the /proc lines; and the
+	# which it holds once; M2's: the MVP's without the /proc lines; the
 	# M2 and /proc delta lists its comment pins, in that order, which must
-	# be the check's.
+	# be the check's; and the device step's list, which the device
+	# fragment's comment pins.
 	cp -- "$mvp_fragment" "$out/m1-kernel.config"
 	cp -- "$mvp_fragment" "$out/m2-kernel.config"
 	for line in "${mvp_m2_lines[@]}" "${mvp_proc_lines[@]}"; do
@@ -508,21 +627,31 @@ build_kernel() {
 	[ "$(sed -n 's/^#   //p' -- "$mvp_fragment")" = "$(printf '%s\n' \
 		"${config_delta_m2[@]}" "${config_delta_proc[@]}")" ] ||
 		die "guest/mvp-kernel.config's pinned deltas are not the check's"
+	[ "$(sed -n 's/^#   //p' -- "$device_fragment")" = "$(printf '%s\n' \
+		"${config_delta_device[@]}")" ] ||
+		die "guest/device-kernel.config's pinned delta is not the check's"
 
-	# B6's fragment alone, M1's .config, and M2's, configured only, for the
-	# .config delta check; then the guest's own .config, with the MVP's
-	# fragment after B6's.
+	# B6's fragment alone, M1's .config, M2's, and the /proc step's,
+	# configured only, for the .config delta check; then the guest's own
+	# .config, with the MVP's fragment after B6's and the device fragment
+	# last.
 	configure "$out/kconfig-b6" "$out/kconfig-b6.log" "$out/b6-kernel.config"
 	configure "$out/kconfig-m1" "$out/kconfig-m1.log" "$out/b6-kernel.config" \
 		"$out/m1-kernel.config"
 	configure "$out/kconfig-m2" "$out/kconfig-m2.log" "$out/b6-kernel.config" \
 		"$out/m2-kernel.config"
+	configure "$out/kconfig-proc" "$out/kconfig-proc.log" \
+		"$out/b6-kernel.config" "$mvp_fragment"
 	configure "$obj" "$out/merge-config.log" "$out/b6-kernel.config" \
-		"$mvp_fragment"
-	check_config "$out/b6-kernel.config" "$obj/.config" \
-		config_values_checked "$mvp_fragment" >>"$out/kernel-record.txt"
-	check_config "$mvp_fragment" "$obj/.config" mvp_config_values_checked \
-		>>"$out/kernel-record.txt"
+		"$mvp_fragment" "$device_fragment"
+	{
+		check_config "$out/b6-kernel.config" "$obj/.config" \
+			config_values_checked "$mvp_fragment" "$device_fragment"
+		check_config "$mvp_fragment" "$obj/.config" \
+			mvp_config_values_checked
+		check_config "$device_fragment" "$obj/.config" \
+			device_config_values_checked
+	} >>"$out/kernel-record.txt"
 	check_delta "$out/kconfig-b6/.config" "$out/kconfig-m1/.config" \
 		"$out/config-delta.txt" "M1's .config differs from B6's" \
 		"fragment's alone beyond the declared lines (stop 5 of" \
@@ -531,10 +660,15 @@ build_kernel() {
 		"$out/config-delta-m2.txt" "M2's .config differs from M1's" \
 		"beyond the lines CONFIG_MODULES=y makes visible (stop 5 of" \
 		"planning/mvp-m2-plan.md)" -- "${config_delta_m2[@]}"
-	check_delta "$out/kconfig-m2/.config" "$obj/.config" \
-		"$out/config-delta-proc.txt" "the final .config differs from M2's" \
-		"beyond the lines CONFIG_PROC_FS=y makes visible (mvp/README.md," \
-		"open item 130)" -- "${config_delta_proc[@]}"
+	check_delta "$out/kconfig-m2/.config" "$out/kconfig-proc/.config" \
+		"$out/config-delta-proc.txt" "the /proc step's .config differs" \
+		"from M2's beyond the lines CONFIG_PROC_FS=y makes visible" \
+		"(mvp/README.md, open item 130)" -- "${config_delta_proc[@]}"
+	check_delta "$out/kconfig-proc/.config" "$obj/.config" \
+		"$out/config-delta-device.txt" "the final .config differs from" \
+		"the /proc step's beyond the lines guest/device-kernel.config's" \
+		"four make visible (planning/mvp-m15-design.md, 4.3)" -- \
+		"${config_delta_device[@]}"
 	for line in CONFIG_RUSTC_VERSION=0 CONFIG_PAHOLE_VERSION=0; do
 		grep -qx -- "$line" "$obj/.config" ||
 			die "the .config lacks $line: a host probe found a tool (Q16)"
@@ -546,6 +680,8 @@ build_kernel() {
 			"$(paste -sd';' -- "$out/config-delta-m2.txt")"
 		printf 'config_delta_proc=%s\n' \
 			"$(paste -sd';' -- "$out/config-delta-proc.txt")"
+		printf 'config_delta_device=%s\n' \
+			"$(paste -sd';' -- "$out/config-delta-device.txt")"
 		grep -E '^CONFIG_(RUSTC|RUSTC_LLVM|PAHOLE)_VERSION=' -- "$obj/.config"
 	} >>"$out/kernel-record.txt"
 

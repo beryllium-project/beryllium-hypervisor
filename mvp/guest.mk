@@ -22,8 +22,9 @@
 # guest/b6-kernel.config and scripts/fetch-linux.sh. M1 merges its own
 # fragment, guest/mvp-kernel.config, after B6's (planning/mvp-m1-plan.md,
 # Guest software), with M2's CONFIG_MODULES=y (planning/mvp-m2-plan.md,
-# Q16). The Linux commit, tag, and tag object are the tool lock's pins
-# (tools/lock/tool-lock.conf).
+# Q16), and M15 the plain guest's guest/device-kernel.config after it
+# (planning/mvp-m15-design.md, 4.3). The Linux commit, tag, and tag object
+# are the tool lock's pins (tools/lock/tool-lock.conf).
 # LINUX_GIT may name a local mirror, as a path or a URL. MVP_RPM_CACHE may
 # name a directory holding B3's pinned m4, bison, and flex RPMs, searched
 # before `dnf download`. FIRMWARE_BIN is M11's pinned firmware base.
@@ -216,6 +217,7 @@ MVP_GUEST_PINS ?= $(MVP_GUEST_PINS_$(MVP_GUEST_FLAVOUR))
 MVP_LAYOUT_H ?= $(MVP_DIR)/src/mvp-layout.h
 MVP_GUEST_SOURCES = guest/mvp-init.c guest/mvp-guest-id.h guest/be/types.h \
 	guest/initramfs.list.in guest/mvp-guest.dts.in guest/mvp-kernel.config \
+	guest/device-kernel.config \
 	guest/mgmt/be-mgmt.c guest/mgmt/Kbuild guest/pins.txt \
 	guest/busybox.config guest/keys/busybox.asc guest/keys/musl.asc \
 	src/mvp-layout.h src/mvp-sha256.h src/mvp-sha256.c \

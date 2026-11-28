@@ -179,8 +179,8 @@ def components(known):
          "`mvp/src/mvp-sha256.c`, `mvp/guest/mvp-guest.dts.in` with "
          "`mvp/tools/gen-dts.py`, `mvp/guest/initramfs.list.in`, the kernel "
          "configurations (`bringup/k3-b6/guest/b6-kernel.config`, "
-         "`mvp/guest/mvp-kernel.config`), `mvp/guest/busybox.config`, and "
-         "`mvp/tools/build-guest.sh`",
+         "`mvp/guest/mvp-kernel.config`, `mvp/guest/device-kernel.config`), "
+         "`mvp/guest/busybox.config`, and `mvp/tools/build-guest.sh`",
          f"{none}: built under `build/mvp/guest`"),
         ("The management module (this repository)", "be-mgmt", None,
          ("be-mgmt.ko",),
