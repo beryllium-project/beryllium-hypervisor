@@ -47,13 +47,18 @@ with their recorded reach, its routes, its control and access grants,
 and its acts), every other master's kind, and the platform description
 that it names (--platform FILE, be-mvp-platform-description-v1), whose
 identity, digest() of it, the scenario records, so that the manifest
-identity binds it. The class device { drive interrupt reset }: a unit is
+identity binds it; the description's loader refuses an object that
+repeats a key. The class device { drive interrupt reset }: a unit is
 labeled once, as a device object, by a type that labels it alone, and is
 a subject if it has a master; A3, A5, A6, and the flows read a unit's
 type, as a source, as its owner's; A8 takes the unit's grants (derived
-null), which the report's units section places. Its report is
-be-mvp-authority-report-v3: v2's, with platform_identity, the units, and
-the other masters.
+null), which the report's units section places. A v4 scenario's check
+runs A9 to A13 (R5.7) too: one owner (A9); the reach within the owner,
+and within memory (A10); units closed, and assignable (A11); every
+device and every master accounted for (A12); routes ending at the owner
+(A13). Its report is be-mvp-authority-report-v3: v2's, with
+platform_identity, the units, and the other masters. --mutation-test
+adds Revision 5's ten failing variants of Instance 4.
 Identities: SHA-256 of the policy's bytes; of the ASCII of json.dumps(
 {"channels": C, "domains": D, "objects": O}, sort_keys=True, separators=
 (",", ":")) (manifest; v3's domains, grants, measurement, objects, pages,
@@ -143,6 +148,7 @@ NAME = re.compile(r"(?!(?:type|class|allow)\Z)[A-Za-z_][A-Za-z0-9_]*\Z")
 FLAGS = {"map": 0x51, "read": 0x02, "write": 0x84, "execute": 0x08}
 RIGHTS = ("read", "write", "execute")
 ANALYSES = [f"A{n}" for n in range(1, 9)]
+ANALYSES_V4 = [f"A{n}" for n in range(1, 14)]
 # Q1's channel page, which src/mvp-layout.h's BE_MVP_CHANNEL_* must be.
 CHANNEL = {"CHANNEL_GPA": 0x84000000, "CHANNEL_HPA": 0x118000000,
            "CHANNEL_BYTES": 0x1000}
@@ -176,6 +182,15 @@ def number(value, label, error=Refused):
     return value if type(value) is int else int(value, 0)
 
 
+def positive(value, label):
+    """number(), above zero: a size, a page, or a grain of a platform
+    description (an extent of no bytes, or a grain that divides nothing,
+    breaks its form)."""
+    value = number(value, label)
+    require(value > 0, f"{label} is zero")
+    return value
+
+
 def digest(value):
     """The SHA-256 of bytes, or of a value's canonical JSON."""
     return hashlib.sha256(value if isinstance(value, bytes) else json.dumps(
@@ -195,6 +210,18 @@ def read_layout(path):
         require(name not in values, f"BE_MVP_{name} is defined twice")
         values[name] = int(value, 0)
     return values
+
+
+def load_platform(data):
+    """A platform description's text, parsed; Refused if an object in it
+    repeats a key, as the description's own loader refuses it."""
+    def unique(pairs):
+        keys = [key for key, _ in pairs]
+        require(len(set(keys)) == len(keys), "platform description: an "
+                f"object repeats a key: {sorted(keys)}")
+        return dict(pairs)
+
+    return json.loads(data, object_pairs_hook=unique)
 
 
 def load(directory):
@@ -548,7 +575,7 @@ def platform_view(h):
          all(isinstance(h.get(key), list) for key in (
              "interrupt_files", "devices", "elements", "not_established")),
          f"not a {PLATFORM_SCHEMA} description")
-    view = {"name": h["machine"], "identity": digest(h), "grain": number(
+    view = {"name": h["machine"], "identity": digest(h), "grain": positive(
         h.get("page"), "its page"), "files": {}, "devices": {},
         "registers": {}, "windows": {}, "controls": {}, "sources": {},
         "masters": {}, "elements": {}, "relations": [], "unsettled": []}
@@ -559,7 +586,7 @@ def platform_view(h):
              f"the interrupt file {f!r} is malformed")
         view["files"][f["name"]] = dict(
             hart=f["hart"], level=f["level"], base=number(
-                f.get("base"), "a file's base"), size=number(
+                f.get("base"), "a file's base"), size=positive(
                 f.get("size"), "a file's size"))
     sources = {}
     for d in h["devices"]:
@@ -586,7 +613,8 @@ def platform_view(h):
                  key not in view["windows"], f"the window {key!r} is "
                  "malformed")
             view["windows"][key] = (number(w.get("base"), "a window's base"),
-                                    number(w.get("size"), "a window's size"))
+                                    positive(w.get("size"),
+                                             "a window's size"))
         for r in d["registers"]:
             placed = isinstance(r, dict) and "placed_by" in r
             key = f"{name}:{r.get('name')}" if isinstance(r, dict) else None
@@ -597,7 +625,7 @@ def platform_view(h):
                      if placed else "base" in r),
                  f"the register {key!r} is malformed")
             view["registers"][key] = dict(
-                device=name, state=r["state_of_i32"], size=number(
+                device=name, state=r["state_of_i32"], size=positive(
                     r.get("size"), "a register's size"), base=None if placed
                 else number(r["base"], "a register's base"),
                 windows=r["windows"] if placed else [])
@@ -647,7 +675,7 @@ def platform_view(h):
         view["elements"][e["name"]] = dict(
             device=e["device"], passes=set(e["passes"]),
             not_passed=set(e["does_not_pass"]), applies=set(e["applies"]),
-            grain=number(e.get("grain"), "an element's grain"))
+            grain=positive(e.get("grain"), "an element's grain"))
     for key, c in view["controls"].items():
         fail(c["affects"] <= set(devices) and key not in view["sources"],
              f"the control {key} affects a device that the description has "
@@ -676,7 +704,8 @@ def platform_view(h):
             "affects"), devices)
 
     def joined(e):
-        return listed(e.get("devices"), devices) and e["devices"] != []
+        return listed(e.get("devices"), devices) and len(
+            e["devices"]) > 1 and e["devices"] == sorted(e["devices"])
 
     form = {"through": through, "acts": act, "media": joined,
             "behind": joined, "moves": joined}
@@ -1089,6 +1118,355 @@ def a8(granted):
                    f"{len(granted)} grants, each allowed by its rule")
 
 
+def a9(policy, subjects, types, sealed):
+    """One owner (R5.7): at most one subject type has a device permission
+    on a unit's type, exactly one if that type is a rule's source; it is
+    the type of the VS domain that M assigns the unit to (so a VS
+    domain's); and the unit's registers are in that domain's root alone.
+    Its routes, reaches, and grants are the unit's records, its owner's."""
+    found = []
+    for u in sealed["units"]:
+        kind, owner = types[u["name"]], u["owner_name"]
+        held = sorted({rule.source for rule in policy.rules
+                       if rule.cls == "device" and rule.target == kind})
+        if len(held) > 1:
+            found.append(f"{', '.join(held)} each hold a device permission "
+                         f"on {kind}: two owners")
+        if len(held) == 1 and held != [subjects[owner]]:
+            found.append(f"{u['name']} is assigned to {owner}, of "
+                         f"{subjects[owner]}, and {held[0]} holds the "
+                         f"device permissions on {kind}")
+        if not held and any(rule.source == kind for rule in policy.rules):
+            found.append(f"{kind} is a rule's source, and no subject type "
+                         "holds a device permission on it: a reach with no "
+                         "owner")
+        found += [f"{u['name']}'s registers at {r['gpa']:#x} are in "
+                  f"{sealed['domains'][r['domain']]['name']}'s root, not its "
+                  "owner's" for r in u["registers"]
+                  if r["domain"] != u["owner"]]
+    return verdict(found, "; ".join(
+        f"{u['name']}: {subjects[u['owner_name']]} alone has a device "
+        f"permission on {types[u['name']]}, and its registers are in "
+        f"{u['owner_name']}'s root alone" for u in sealed["units"]))
+
+
+def covers(start, end, pieces):
+    """Whether the intervals PIECES cover [START, END)."""
+    for low, high in sorted(pieces):
+        if low > start:
+            break
+        start = max(start, high)
+    return start >= end
+
+
+def a10(policy, objects, sealed, view, owner_of):
+    """Reach within the owner, and within memory (R5.7): a unit's memory
+    rules are its owner's; its reach is mapped in its owner's root with
+    its rights; no labeled memory meets a register, a window, or an
+    interrupt file of H (so no memory grant, and no reach that the
+    owner's root maps, does); each page of a unit's registers in a root
+    holds its registers alone, none of them state of I32, or is the
+    placement of one of them in its window, at a multiple of its size,
+    and holds no other unit's registers as M places them; a
+    master's reached registers lie in those pages; and an access grant's
+    register, and a control grant's control, are the unit's own."""
+    found, memory = [], collections.defaultdict(set)
+    for rule in policy.rules:
+        if rule.cls == "memory":
+            memory[(rule.source, rule.target)] |= set(rule.perms)
+    for rule in policy.rules:
+        if rule.cls == "memory" and rule.source in owner_of:
+            owner = owner_of[rule.source]
+            missing = [perm for perm in rule.perms
+                       if perm not in memory[(owner, rule.target)]]
+            if missing:
+                found.append(f"{rule.text}: {owner} has no "
+                             f"{' '.join(missing)} on {rule.target} (I31 (b))")
+    held = [(r["base"], r["size"], f"the register {key}", r)
+            for key, r in view["registers"].items() if r["base"] is not None]
+    held += [(base, size, f"the window {key}", None)
+             for key, (base, size) in view["windows"].items()]
+    held += [(f["base"], f["size"], f"the interrupt file {name}", None)
+             for name, f in view["files"].items()]
+
+    def meeting(base, size):
+        return [item for item in held
+                if item[0] < base + size and base < item[0] + item[1]]
+
+    for o in objects:
+        if o["cls"] == "memory":
+            found += [f"{o['name']} meets {what} (I31 (c))"
+                      for _, _, what, _ in meeting(o["base"], o["size"])]
+    grain, records = view["grain"], [
+        (r["base"], r["size"], u["name"]) for u in sealed["units"]
+        for r in u["registers"]]
+    for u in sealed["units"]:
+        name, owner, devices = u["name"], u["owner_name"], set(u["devices"])
+        root = [(d["gpa"], d["base"], d["size"], set(d["rights"]))
+                for d in sealed["domains"] if d["name"] == owner] + [
+            (p["gpa"], p["base"], p["size"], set(p["rights"][owner]))
+            for p in sealed["pages"] if owner in p["rights"]]
+        for m in u["masters"]:
+            for e in m["reach"]:
+                end = e["gpa"] + e["size"]
+                if not covers(e["gpa"], end, [
+                        (max(gpa, e["gpa"]), min(gpa + size, end))
+                        for gpa, base, size, rights in root
+                        if base - gpa == e["base"] - e["gpa"] and
+                        set(e["rights"]) <= rights]):
+                    found.append(f"{name}'s reach at {e['gpa']:#x} is not "
+                                 f"mapped in {owner}'s root with its rights "
+                                 "(I31 (b))")
+            for e in m["registers"]:
+                if not any(r["base"] <= e["base"] and e["base"] + e["size"]
+                           <= r["base"] + r["size"] for r in u["registers"]):
+                    found.append(f"{m['master']} reaches registers at "
+                                 f"{e['base']:#x} outside {name}'s registers "
+                                 "(I31 (e))")
+        for r in u["registers"]:
+            placed = [p for p in view["registers"].values()
+                      if p["device"] in devices and
+                      r["size"] == -(-p["size"] // grain) * grain and
+                      r["base"] % p["size"] == 0 and
+                      any(low <= r["base"] and r["base"] + r["size"] <=
+                          low + size for low, size in p["windows"])]
+            what = {"state of I32" for p in placed if p["state"]}
+            for page in range(r["base"], r["base"] + r["size"], grain):
+                there = meeting(page, grain)
+                for base, size, label, item in there:
+                    if item is None and not any((base, size) in p["windows"]
+                                                for p in placed) or \
+                            item and (item["device"] not in devices or
+                                      item["state"]):
+                        what.add(label)
+                if not placed and not any(item and item["device"] in devices
+                                          for _, _, _, item in there):
+                    what.add("no register of it")
+                what |= {f"the registers of {other}" for start, length, other
+                         in records if other != name and
+                         start < page + grain and page < start + length}
+            found += [f"{name}'s registers at {r['base']:#x} hold {label}, "
+                      "not its registers alone (I34 (a))"
+                      for label in sorted(what)]
+        for a in u["accesses"]:
+            register = view["registers"][a["register"]]
+            if register["device"] not in devices or register["state"]:
+                found.append(f"{name}'s access to {a['register']} is to a "
+                             "register that is not its own, or is state of "
+                             "I32 (I34 (b))")
+            controls = [c for c in a["change"] if c in view["controls"]]
+            if controls:
+                found.append(f"{name}'s access to {a['register']} may "
+                             f"change {', '.join(controls)}, a control "
+                             "(I34 (b))")
+        found += [f"{name}'s grant of {c['control']} is of a control that "
+                  "affects more than its devices (I34 (b))"
+                  for c in u["controls"]
+                  if not view["controls"][c["control"]]["affects"] <= devices]
+    return verdict(found, "each unit's memory rules within its owner's, its "
+                   "reach mapped in its owner's root with its rights; no "
+                   "labeled memory on a register, a window, or an interrupt "
+                   "file; each page of a unit's registers its own; its "
+                   "reached registers, accesses, and controls its own")
+
+
+def a11(sealed, view, objects):
+    """Units are closed, and can be assigned (R5.7; I30): each unit's
+    devices are closed under what joins devices (pages, of H's registers
+    and of the units' as M places them; identities and routed sources
+    that devices share, derived from H; H's media, behind,
+    moves, and through; the controls of the unit's acts); no device is in
+    two units; I30 (d) bars none (a holder at run, a boot source, a master
+    that passes no element, or a fact not established but the reset
+    bound, which A12 takes); and each labeled memory object that a reach
+    meets is at its elements' grain (H07)."""
+    found, grain, devices = [], view["grain"], view["devices"]
+    units = collections.Counter(d for u in sealed["units"]
+                                for d in u["devices"])
+    routed = {r["source"] for u in sealed["units"] for r in u["routes"]}
+    pages, claims = collections.defaultdict(set), collections.defaultdict(
+        set)
+    spans = [(r["base"], r["size"], {r["device"]})
+             for r in view["registers"].values() if r["base"] is not None]
+    spans += [(r["base"], r["size"], set(u["devices"]))
+              for u in sealed["units"] for r in u["registers"]]
+    for base, size, named in spans:
+        for page in range(base // grain, -(-(base + size) // grain)):
+            pages[page] |= named
+    for name, d in devices.items():
+        for element, identity in d["identities"].items():
+            claims[(element, json.dumps(identity))].add(name)
+
+    def acted(device):
+        # I30 (b): a holder at run, the owner of a unit's device among
+        # them, acts on a register that is not state of I32.
+        return (units[device] or any(when == "run" for _, when in devices[
+            device]["holders"])) and any(
+                r["device"] == device and not r["state"]
+                for r in view["registers"].values())
+
+    joins = [(group, "pages") for group in pages.values()]
+    joins += [(group, "identities") for group in claims.values()]
+    joins += [({name} | {other for other, d in devices.items()
+                         if element in d["identities"]}, "identities")
+              for name, m in view["masters"].items() if m["picks"]
+              for element in m["passes"]]
+    joins += [(raisers, "sources") for source, raisers in view[
+        "sources"].items() if source in routed]
+    joins += [(set(e["devices"]), e["kind"]) for e in view["relations"]
+              if e["kind"] in ("media", "behind", "moves")]
+    joins += [({e["device"], device}, "through") for e in view["relations"]
+              if e["kind"] == "through" and e["source"] in routed
+              for device in e["passes"] if acted(device)]
+    for u in sealed["units"]:
+        closure, every = set(u["devices"]), joins + [
+            (view["controls"][c]["affects"], "acts")
+            for c in sorted({c for act in u["acts"].values() for c in act})]
+        grown = True
+        while grown:
+            grown = False
+            for group, _ in every:
+                if group & closure and not group <= closure:
+                    closure |= group
+                    grown = True
+        extra = closure - set(u["devices"])
+        if extra:
+            why = sorted({why for group, why in every
+                          if group & extra and len(group) > 1})
+            found.append(f"{u['name']} is not closed: "
+                         f"{', '.join(sorted(extra))} join it by "
+                         f"{', '.join(why)} (I30)")
+        bars = [f"{d} is held at run" for d in sorted(closure)
+                if any(when == "run" for _, when in devices[d]["holders"])]
+        bars += [f"{d} is a boot source" for d in sorted(closure)
+                 if devices[d]["boot"]]
+        bars += [f"{d}'s master passes no element" for d in sorted(closure)
+                 if d in view["masters"] and not view["masters"][d]["passes"]]
+        bars += [f"{ident} is not established" for ident, group in view[
+            "unsettled"] if ident != "reset-bound" and group & closure]
+        if bars:
+            found.append(f"{u['name']} cannot be assigned (I30 (d)): "
+                         f"{'; '.join(bars)}")
+        for m in u["masters"]:
+            grains = {view["elements"][e]["grain"]
+                      for e in view["masters"][m["master"]]["passes"]}
+            found += [f"{o['name']}, which {u['name']}'s reach meets, is "
+                      "finer than the grain at which its elements enforce "
+                      "(H07)" for e in m["reach"] for o in cover(e, objects)
+                      if o["type"] is not None and any(
+                          o["base"] % g or o["size"] % g for g in grains)]
+    found += [f"{d} is in {units[d]} units" for d in sorted(units)
+              if units[d] > 1]
+    return verdict(found, "; ".join(
+        f"{u['name']}: closed over {', '.join(u['devices'])}, in one unit, "
+        "barred by nothing of I30 (d), and its reach at its elements' grain"
+        for u in sealed["units"]))
+
+
+def a12(sealed, view):
+    """Every device and every master is accounted for (R5.7; I29, I37):
+    each device of H has at most one holder at run, its owner counted;
+    each master of a unit passes elements that pass it, that it cannot
+    pass under another identity, that apply its reach to every kind of
+    request that it issues, at their grain, and a reset bounds it or the
+    limit names its owner; every other master has one record of its kind,
+    with H's reach unless quiesced."""
+    found = []
+    units = collections.Counter(d for u in sealed["units"]
+                                for d in u["devices"])
+    for name, d in sorted(view["devices"].items()):
+        run = [who for who, when in d["holders"] if when == "run"]
+        run += ["its owner"] * units[name]
+        if len(run) > 1:
+            found.append(f"{name} has {len(run)} holders at run: "
+                         f"{', '.join(run)}")
+    for u in sealed["units"]:
+        for record in u["masters"]:
+            name = record["master"]
+            m = view["masters"][name]
+            elements = [view["elements"][e] for e in m["passes"]]
+            kinds = set(m["requests"]) | {kind for kind, issued in (
+                ("translated", m["translated"]), ("fetch", m["fetch"]))
+                if issued}
+            unapplied = kinds - set().union(*(e["applies"] for e in elements))
+            grains = {e["grain"] for e in elements}
+            if not elements:
+                found.append(f"{name} passes no element: nothing confines "
+                             "it (I29)")
+            elif unapplied:
+                found.append(f"no element that {name} passes applies its "
+                             f"reach to {', '.join(sorted(unapplied))}")
+            found += [f"{e} does not pass {name}" for e in m["passes"]
+                      if name not in view["elements"][e]["passes"] or
+                      name in view["elements"][e]["not_passed"]]
+            if m["picks"]:
+                found.append(f"{name} picks its identity")
+            found += [f"{name}'s reach at {e['gpa']:#x} is finer than its "
+                      "elements' grain" for e in record["reach"]
+                      if any(e["gpa"] % g or e["base"] % g or e["size"] % g
+                             for g in grains)]
+            if m["reset"] != "bounded" and not u["limit"]:
+                found.append(f"{name}'s reset is {m['reset']}, and the limit "
+                             f"does not name {u['owner_name']} (I37 (c))")
+    records = collections.Counter(o["master"] for o in sealed["other_masters"])
+    found += [f"the other master {name} has {records[name]} records of its "
+              "kind, not one (I29)" for name in sorted(view["masters"])
+              if not units[name] and records[name] != 1]
+    for o in sealed["other_masters"]:
+        if units[o["master"]]:
+            found.append(f"{o['master']}, a unit's master, has an other "
+                         "master's record")
+        elif o["kind"] != "quiesced" and o["reach"] != view["masters"][
+                o["master"]]["reach"]:
+            found.append(f"{o['master']}'s recorded reach is not the "
+                         "description's")
+    return verdict(found, f"{len(view['devices'])} devices, each with at most "
+                   "one holder at run; each unit's master confined at its "
+                   "elements' grain, and bounded by a reset or named by the "
+                   f"limit; {len(sealed['other_masters'])} other masters, "
+                   "each of its recorded kind")
+
+
+def a13(policy, subjects, types, sealed, view, harts):
+    """Routes end at the owner (R5.7; I33): each source that a unit's
+    devices raise has one route, and each route is of such a source, to a
+    guest interrupt file on the owner's hart, the owner's type holding
+    interrupt; no two routes share a file and an identity. A file of one
+    VS domain's hart is no other's, so no route of another's unit ends at
+    it."""
+    found = []
+    for u in sealed["units"]:
+        name, owner = u["name"], u["owner_name"]
+        raised = sorted(s for s, raisers in view["sources"].items()
+                        if raisers & set(u["devices"]))
+        routes = collections.Counter(r["source"] for r in u["routes"])
+        found += [f"{name}'s source {s} has {routes[s]} routes, not one"
+                  for s in raised if routes[s] != 1]
+        found += [f"{name} routes {s}, which no device of it raises"
+                  for s in sorted(routes) if s not in raised]
+        found += [f"{name}'s route of {r['source']} ends at {r['file']}, not "
+                  f"a guest interrupt file of {owner}'s hart "
+                  f"{harts[u['owner']]} (I33 (a), (b))" for r in u["routes"]
+                  if view["files"][r["file"]]["level"] != "guest" or
+                  view["files"][r["file"]]["hart"] != harts[u["owner"]]]
+        if u["routes"] and not any(
+                rule.cls == "device" and "interrupt" in rule.perms and
+                (rule.source, rule.target) == (subjects[owner],
+                                               types[name])
+                for rule in policy.rules):
+            found.append(f"{subjects[owner]} has no interrupt on "
+                         f"{types[name]}")
+    ends = collections.Counter((r["file"], r["identity"])
+                               for u in sealed["units"] for r in u["routes"]
+                               if r["identity"] is not None)
+    found += [f"{count} routes end at {file} with the identity {identity}"
+              for (file, identity), count in sorted(ends.items())
+              if count > 1]
+    return verdict(found, "each source of a unit routed once, to a guest "
+                   "interrupt file on its owner's hart, its owner holding "
+                   "interrupt")
+
+
 def identities(scenario, policy_bytes):
     keys = {SCHEMA_V3: ("domains", "grants", "measurement", "objects",
                         "pages", "secret"),
@@ -1317,6 +1695,15 @@ def analyze(scenario, policy_bytes, layout, platform=None):
             "A4": a4(policy, scenario["need"]), "A5": a5(policy, owner_of),
             "A6": a6(policy, owner_of), "A7": a7(policy, subjects, sealed),
             "A8": a8(granted)}
+        if v4:
+            types = {o["name"]: o["type"] for o in objects
+                     if o["cls"] == "device"}
+            harts = [number(d["hart"], "a hart") for d in scenario["domains"]]
+            results.update(
+                A9=a9(policy, subjects, types, sealed),
+                A10=a10(policy, objects, sealed, view, owner_of),
+                A11=a11(sealed, view, objects), A12=a12(sealed, view),
+                A13=a13(policy, subjects, types, sealed, view, harts))
         report.update(
             grants=[grant for grant, _ in granted], policy={
                 "types": policy.types, "classes": [
@@ -1339,7 +1726,7 @@ def analyze(scenario, policy_bytes, layout, platform=None):
                          "detail": results[name][1]} if name in results else
                         {"analysis": name, "result": "not-run", "detail":
                          "A1 failed: nothing downstream is evaluated"}
-                        for name in ANALYSES]
+                        for name in (ANALYSES_V4 if v4 else ANALYSES)]
     return report
 
 
@@ -1472,8 +1859,10 @@ def edit(scenario, policy_bytes, edits):
         if kind == "drop":
             del node[first[-1]]
         else:
-            node[first[-1]] = node[first[-1]] + [rest[0]] if kind == "add" \
-                else rest[0]
+            # A copy: a later edit inside the value changes no other's.
+            value = copy.deepcopy(rest[0])
+            node[first[-1]] = node[first[-1]] + [value] if kind == "add" \
+                else value
     return data, text.encode("ascii")
 
 
@@ -1588,7 +1977,7 @@ INSTANCES = (
      tuple(row[1:] for row in MUTATIONS_V3)))
 # Instance 4 (R5.6, R5.7) in the MVP's form: its scenario, its policy
 # (R5.6's, verbatim), and its platform description; its grants (derived
-# values last), its declared flow, and its A1 and A5 to A7.
+# values last), its declared flow, and its A1, A5 to A7, and A9 to A13.
 INSTANCE_4 = MVP_DIR / "tests" / "fixtures" / "instance-4"
 INSTANCE_4_EXPECT = ((
     "G0 g0_window memory execute map read write 0x80000000 0x4000000 0xdf",
@@ -1604,7 +1993,18 @@ INSTANCE_4_EXPECT = ((
     "once", "rx_t: static, not revocable, single writer svc_t; svc_pool_t: "
     "reached by dev_t, not shared over owners", "F = D = {(svc_t, client_t)}"
     "; F+ = D+", "vacuous: no domain holds a domain permission and no "
-    "delegation exists"))
+    "delegation exists", "dev: svc_t alone has a device permission on dev_t, "
+    "and its registers are in G1's root alone", "each unit's memory rules "
+    "within its owner's, its reach mapped in its owner's root with its "
+    "rights; no labeled memory on a register, a window, or an interrupt "
+    "file; each page of a unit's registers its own; its reached registers, "
+    "accesses, and controls its own", "dev: closed over dev0, in one unit, "
+    "barred by nothing of I30 (d), and its reach at its elements' grain",
+    "3 devices, each with at most one holder at run; each unit's master "
+    "confined at its elements' grain, and bounded by a reset or named by the "
+    "limit; 0 other masters, each of its recorded kind", "each source of a "
+    "unit routed once, to a guest interrupt file on its owner's hart, its "
+    "owner holding interrupt"))
 CLIENT_RULES = ("allow client_t client_mem_t : memory { read write execute "
                 "map };\nallow client_t rx_t         : memory { read map };\n"
                 "allow client_t rx_t         : channel { receive };\n")
@@ -1612,6 +2012,58 @@ REGISTERS = {"gpa": "0x40000000", "hpa": "0x40000000", "bytes": "0x1000",
              "rights": ["read", "write"]}
 WIRED = {"name": "aplic-s:5", "kind": "wired", "source": 5,
          "enters": "aplic-m", "delivered_by": "aplic-s"}
+# Devices that the cases add to the description: one on the device's
+# interrupt path, another master, and a host whose window places the
+# device's registers (PLACED); a second unit, of the client's (SECOND).
+DEV1 = {"name": "dev1", "kind": "interrupt-controller", "registers": [{
+    "name": "registers", "base": "0x40003000", "size": "0x1000",
+    "state_of_i32": False}], "windows": [], "sources": [], "identities": {},
+    "controls": [], "boot_source": {"is": False}, "holders": [],
+    "master": None}
+DMA = dict(DEV1, name="dma0", kind="pci-function", registers=[], master={
+    "requests": ["read", "write"], "passes": [], "picks_identity": False,
+    "translated": False, "fetch_marked": False, "reset": "bounded",
+    "reach": "all of memory"})
+RUN = {"who": "firmware", "when": "run", "what": "it"}
+THROUGH = ("set", ("H", "relations", "through", 0, "passes"), ["dev1", "e0"])
+PLACED = [("add", ("H", "devices"), dict(DEV1, name="host", kind="pci-host",
+                                         registers=[], windows=[{
+                                             "name": "window",
+                                             "base": "0x50000000",
+                                             "size": "0x10000000"}])),
+          ("set", ("H", "devices", 0, "registers", 0), {
+              "name": "registers", "size": "0x1000", "placed_by": {},
+              "windows": ["host:window"], "state_of_i32": False}),
+          ("set", ("units", 0, "registers", 0, "hpa"), "0x50000000")]
+SECOND = [("swap", "type monitor_mem_t;", "type monitor_mem_t; type ctl_t;"),
+          ("rule", "allow client_t ctl_t : device { drive };"),
+          need("client_t", "ctl_t", "device", "drive"),
+          ("add", ("labeling", "objects"), {"name": "ctl", "class": "device",
+                                            "type": "ctl_t"})]
+CTL = {"name": "ctl", "owner": 0, "devices": ["dev1"], "registers": [dict(
+    REGISTERS, domain=0, gpa="0x40003000", hpa="0x40003000")],
+    "masters": [], "routes": [], "controls": [], "accesses": [],
+    "acts": {"quiesce": [], "clear": [], "restart": []},
+    "limit_names_owner": False}
+NOT_SET = {"id": "holders", "what": "it"}
+# The device's registers and the client's unit's, each a part of a page,
+# placed in one page of the host's window.
+SHARED = PLACED + [
+    ("set", ("H", "devices", 0, "registers", 0, "size"), "0x100"),
+    ("add", ("H", "devices"), dict(DEV1, registers=[dict(
+        PLACED[1][2], size="0x100")]))] + SECOND + [
+    ("add", ("units",), dict(CTL, registers=[dict(CTL["registers"][0],
+                                                  hpa="0x50000000")]))]
+COARSE = ("set", ("H", "elements", 0, "grain"), 8192)
+
+
+def window_reach(gpa, hpa, size):
+    """Edits that give the device, under the coarser grain, a reach of
+    the service's window, and the rule that allows it."""
+    return [COARSE, ("set", ("units", 0, "masters", 0, "reach"), [{
+        "gpa": gpa, "hpa": hpa, "bytes": size, "rights": ["read", "write"]}]),
+        ("rule", "allow dev_t svc_mem_t : memory { read write };"),
+        need("dev_t", "svc_mem_t", "memory", "read", "write")]
 # Its ten variants (R5.7): (variant, failing analyses, edits); an edit
 # whose path begins with "H" is the platform description's. need[3] is
 # svc_t's channel need.
@@ -1738,7 +2190,243 @@ UNIT_CASES = (
     ("a reset bound not established, the limit naming the owner", [],
      [("set", ("H", "devices", 0, "master", "reset"), "not-established"),
       ("add", ("H", "not_established"), {"id": "reset-bound", "what": "it"}),
-      ("set", ("units", 0, "limit_names_owner"), True)]))
+      ("set", ("units", 0, "limit_names_owner"), True)]),
+    # A9.
+    ("the device permissions the client's alone", ["A8", "A9", "A13"],
+     [("swap", "allow svc_t dev_t", "allow client_t dev_t"),
+      need("client_t", "dev_t", "device", "drive", "interrupt", "reset")]),
+    ("no device permission, and dev_t a rule's source", ["A8", "A9", "A13"],
+     [("swap", "allow svc_t dev_t           : device { drive interrupt "
+       "reset };\n", "")]),
+    # A10.
+    ("the reach's write beyond the root's", ["A10"],
+     [("set", ("pages", 1, "rights", 1), ["read"])]),
+    ("the reach on a frame that its GPA does not map", ["A8", "A10"],
+     [("set", ("units", 0, "masters", 0, "reach", 0, "hpa"),
+       "0x118000000")]),
+    ("a register on the declared page", ["A10"],
+     [("add", ("H", "devices", 0, "registers"), {
+         "name": "rx", "base": "0x118000000", "size": "0x1000",
+         "state_of_i32": False})]),
+    ("a window on the declared page", ["A10"],
+     [("add", ("H", "devices", 1, "windows"), {
+         "name": "rx", "base": "0x118000000", "size": "0x1000"})]),
+    ("an interrupt file on the declared page", ["A10"],
+     [("set", ("H", "interrupt_files", 0, "base"), "0x118000000")]),
+    ("state of I32 on the registers' page", ["A10"],
+     [("set", ("H", "devices", 0, "registers", 0, "state_of_i32"), True)]),
+    ("an interrupt file on the registers' page", ["A10"],
+     [("set", ("H", "interrupt_files", 0, "base"), "0x40000000")]),
+    ("a registers page with none of them", ["A10"],
+     [("set", ("units", 0, "registers", 0, "hpa"), "0x40003000")]),
+    ("a window on the registers' page", ["A10"],
+     [("add", ("H", "devices", 1, "windows"), {
+         "name": "bus", "base": "0x40000000", "size": "0x1000"})]),
+    ("the registers placed in their window", [], PLACED),
+    ("the registers placed outside their window", ["A10"], PLACED + [
+        ("set", ("units", 0, "registers", 0, "hpa"), "0x60000000")]),
+    ("the registers placed at no multiple of their size", ["A10"], PLACED + [
+        ("set", ("H", "devices", 0, "registers", 0, "size"), "0x2000"),
+        ("set", ("units", 0, "registers", 0, "bytes"), "0x2000"),
+        ("set", ("units", 0, "registers", 0, "hpa"), "0x50001000")]),
+    ("another unit's registers placed in the unit's page", ["A10", "A11"],
+     SHARED),
+    ("another unit's registers placed in the next page", [], SHARED[:-1] + [
+        ("add", ("units",), dict(CTL, registers=[dict(CTL["registers"][0],
+                                                      hpa="0x50001000")]))]),
+    ("the registers placed, state of I32", ["A10"], PLACED + [
+        ("set", ("H", "devices", 0, "registers", 0, "state_of_i32"), True)]),
+    ("the registers' record larger than the placed register", ["A10"],
+     PLACED + [("set", ("units", 0, "registers", 0, "bytes"), "0x2000")]),
+    ("another device's register placed in the window", ["A10"],
+     [PLACED[0], ("set", ("H", "devices", 1, "registers", 0), dict(
+         PLACED[1][2], name="registers")), PLACED[2]]),
+    ("a reached register within the unit's registers", [],
+     [("add", ("units", 0, "masters", 0, "registers"), {
+         key: REGISTERS[key] for key in ("hpa", "bytes", "rights")})]),
+    ("a reached register outside the unit's registers", ["A10"],
+     [("add", ("units", 0, "masters", 0, "registers"), {
+         "hpa": "0x40001000", "bytes": "0x1000", "rights": ["read"]})]),
+    ("an access to another device's register", ["A10"],
+     [("add", ("units", 0, "accesses"), {
+         "register": "rstc:registers", "read": ["status"], "change": []})]),
+    ("an access to the unit's state of I32", ["A10"],
+     [("add", ("H", "devices", 0, "registers"), {
+         "name": "configuration", "base": "0x40004000", "size": "0x1000",
+         "state_of_i32": True}),
+      ("add", ("units", 0, "accesses"), {
+          "register": "dev0:configuration", "read": [], "change": []})]),
+    ("an access that may change a control in the unit's register", ["A10"],
+     [("add", ("H", "devices", 0, "controls"), {
+         "name": "dev0:enable", "extent": "registers", "offset": "0x0",
+         "bits": [0], "affects": ["dev0"]}),
+      ("add", ("units", 0, "accesses"), {
+          "register": "dev0:registers", "read": [],
+          "change": ["dev0:enable"]})]),
+    ("a control grant of a control that affects another device", ["A10"],
+     [("add", ("H", "devices", 0, "controls"), {
+         "name": "dev0:all", "extent": "registers", "offset": "0x4",
+         "bits": [0], "affects": ["dev0", "e0"]}),
+      ("set", ("units", 0, "controls", 0, "control"), "dev0:all")]),
+    # A11: what joins devices, I30 (d)'s bars, two units, and the grain.
+    ("an act whose control affects another device", ["A11"],
+     [("add", ("H", "devices", 1, "controls"), {
+         "name": "rstc:all", "extent": "registers", "offset": "0x4",
+         "bits": [1], "affects": ["dev0", "e0"]}),
+      ("set", ("units", 0, "acts", "quiesce"), ["rstc:all"])]),
+    ("an identity that another device claims", ["A11"],
+     [("set", ("H", "devices", 1, "identities"), {"e0": "0x0008"})]),
+    ("another master that picks its identity at the element", ["A11"],
+     [("add", ("H", "devices"), dict(DMA, master=dict(
+         DMA["master"], passes=["e0"], picks_identity=True))),
+      ("add", ("other_masters",), {"master": "dma0", "kind": "quiesced",
+                                   "reach": None})]),
+    ("another master at the element, not picking its identity", [],
+     [("add", ("H", "devices"), dict(DMA, master=dict(
+         DMA["master"], passes=["e0"]))),
+      ("add", ("other_masters",), {"master": "dma0", "kind": "quiesced",
+                                   "reach": None})]),
+    ("another master that picks its identity where the device has none", [],
+     [("add", ("H", "devices"), dict(DMA, master=dict(
+         DMA["master"], passes=["e0"], picks_identity=True))),
+      ("set", ("H", "devices", 0, "identities"), {}),
+      ("add", ("other_masters",), {"master": "dma0", "kind": "quiesced",
+                                   "reach": None})]),
+    ("a medium that another device drives", ["A11"],
+     [("add", ("H", "relations", "media"), {"devices": ["dev0", "rstc"],
+                                            "what": "one bus"})]),
+    ("another device behind the device", ["A11"],
+     [("add", ("H", "relations", "behind"), {"devices": ["dev0", "rstc"],
+                                             "what": "it"})]),
+    ("another device that moves data for the device", ["A11"],
+     [("add", ("H", "relations", "moves"), {"devices": ["dev0", "rstc"],
+                                            "what": "it"})]),
+    ("an unrouted source that another device raises too", ["A13"],
+     [("add", ("H", "devices", 0, "sources"), WIRED),
+      ("add", ("H", "devices", 1, "sources"), WIRED)]),
+    ("the interrupt passing a device that nothing holds", [],
+     [("add", ("H", "devices"), DEV1), THROUGH]),
+    ("the interrupt passing a device that the firmware holds", ["A11"],
+     [("add", ("H", "devices"), dict(DEV1, holders=[RUN])), THROUGH]),
+    ("the interrupt passing a held device's state of I32 alone", [],
+     [("add", ("H", "devices"), dict(DEV1, holders=[RUN], registers=[dict(
+         DEV1["registers"][0], state_of_i32=True)])), THROUGH]),
+    ("the interrupt, unrouted, passing a held device", ["A13"],
+     [("add", ("H", "devices"), dict(DEV1, holders=[RUN])), THROUGH,
+      ("set", ("units", 0, "routes"), [])]),
+    ("the interrupt passing a unit of the client's", ["A11"],
+     [("add", ("H", "devices"), DEV1), THROUGH, ("add", ("units",), CTL)]
+     + SECOND),
+    ("the device held by the firmware at run", ["A11", "A12"],
+     [("add", ("H", "devices", 0, "holders"), RUN)]),
+    ("the device held by the boot chain at boot", [],
+     [("add", ("H", "devices", 0, "holders"), {
+         "who": "boot-chain", "when": "boot", "what": "it"})]),
+    ("a fact not established of the device", ["A11"],
+     [("add", ("H", "not_established"), dict(NOT_SET, devices=["dev0"]))]),
+    ("a fact not established of another device", [],
+     [("add", ("H", "not_established"), dict(NOT_SET, devices=["rstc"]))]),
+    ("a fact not established that names no device", ["A11"],
+     [("add", ("H", "not_established"), NOT_SET)]),
+    ("the device in two units", ["A11", "A12", "A13"],
+     [("add", ("units",), dict(CTL, devices=["dev0"], registers=[],
+                               masters=[{"master": "dev0", "reach": [],
+                                         "registers": []}]))] + SECOND),
+    ("the element's grain coarser than the pool", ["A11", "A12"],
+     [COARSE]),
+    ("a reach of two pages, each finer than the grain", ["A11"],
+     [COARSE,
+      ("set", ("units", 0, "masters", 0, "reach", 0), {
+          "gpa": "0x84000000", "hpa": "0x118000000", "bytes": "0x2000",
+          "rights": ["read", "write"]}),
+      ("rule", "allow dev_t rx_t : memory { read write };"),
+      need("dev_t", "rx_t", "memory", "read", "write")]),
+    ("a reach of unlabeled memory, finer than the grain", ["A8", "A10",
+                                                          "A12"],
+     [COARSE, ("set", ("units", 0, "masters", 0, "reach", 0), {
+         "gpa": "0x80000000", "hpa": "0x120000000", "bytes": "0x1000",
+         "rights": ["read", "write"]})]),
+    # The declared page starts on the coarser grain and ends inside it.
+    ("a reach of the declared page alone, finer than the grain",
+     ["A11", "A12"],
+     [COARSE, ("set", ("units", 0, "masters", 0, "reach"), [{
+         "gpa": "0x84000000", "hpa": "0x118000000", "bytes": "0x1000",
+         "rights": ["read", "write"]}]),
+      ("rule", "allow dev_t rx_t : memory { read write };"),
+      need("dev_t", "rx_t", "memory", "read", "write")]),
+    # A12.
+    ("a reach of the window, finer than the grain", ["A12"],
+     window_reach("0x80000000", "0x114000000", "0x1000")),
+    ("a reach whose GPA alone is finer than the grain", ["A10", "A12"],
+     window_reach("0x80001000", "0x114002000", "0x2000")),
+    ("a reach whose frame alone is finer than the grain", ["A10", "A12"],
+     window_reach("0x80002000", "0x114001000", "0x2000")),
+    ("another device with two holders at run", ["A12"],
+     [("add", ("H", "devices", 1, "holders"), RUN),
+      ("add", ("H", "devices", 1, "holders"), dict(RUN, who="boot-chain"))]),
+    ("an element that does not pass the device", ["A12"],
+     [("set", ("H", "elements", 0, "passes"), [])]),
+    ("an element that says it does not pass the device", ["A12"],
+     [("set", ("H", "elements", 0, "does_not_pass"), ["dev0"])]),
+    ("the master picking its identity", ["A12"],
+     [("set", ("H", "devices", 0, "master", "picks_identity"), True)]),
+    ("an element that applies the reach to no message", ["A12"],
+     [("set", ("H", "elements", 0, "applies"), ["read", "write"])]),
+    ("the master's translated requests", ["A12"],
+     [("set", ("H", "devices", 0, "master", "translated"), True)]),
+    ("the master's marked fetches", ["A12"],
+     [("set", ("H", "devices", 0, "master", "fetch_marked"), True)]),
+    ("a master that issues nothing and passes no element", ["A11", "A12"],
+     [("set", ("H", "devices", 0, "master", "requests"), []),
+      ("set", ("H", "devices", 0, "master", "passes"), [])]),
+    ("another master with no record", ["A12"],
+     [("add", ("H", "devices"), DMA)]),
+    ("another master in the limit, with its reach", [],
+     [("add", ("H", "devices"), DMA), ("add", ("other_masters",), {
+         "master": "dma0", "kind": "limit", "reach": "all of memory"})]),
+    ("another master recorded with another reach", ["A12"],
+     [("add", ("H", "devices"), DMA), ("add", ("other_masters",), {
+         "master": "dma0", "kind": "tcb", "reach": "less"})]),
+    ("another master recorded twice", ["A12"],
+     [("add", ("H", "devices"), DMA)] + [("add", ("other_masters",), {
+         "master": "dma0", "kind": "quiesced", "reach": None})] * 2),
+    ("the unit's master recorded as another", ["A12"],
+     [("add", ("other_masters",), {"master": "dev0", "kind": "quiesced",
+                                   "reach": None})]),
+    ("a reset bound not established, the limit naming no owner", ["A12"],
+     [("set", ("H", "devices", 0, "master", "reset"), "not-established"),
+      ("add", ("H", "not_established"), {"id": "reset-bound", "what": "it"})]),
+    # A13.
+    ("the route left out", ["A13"], [("set", ("units", 0, "routes"), [])]),
+    ("a second route of the source", ["A13"],
+     [("add", ("units", 0, "routes"), {"source": "dev0:message",
+                                       "file": "file-h2-g1"})]),
+    ("a route of another device's source", ["A13"],
+     [("add", ("H", "devices", 1, "sources"), {
+         "name": "rstc:message", "kind": "message", "vectors": 1}),
+      ("add", ("units", 0, "routes"), {"source": "rstc:message",
+                                       "file": "file-h2-g1"})]),
+    ("a route to the owner's hart's S-level file", ["A13"],
+     [("add", ("H", "interrupt_files"), {
+         "name": "file-h2-s", "hart": 2, "level": "s", "base": "0x28010000",
+         "size": "0x1000"}),
+      ("set", ("units", 0, "routes", 0, "file"), "file-h2-s")]),
+    ("two routes at one file with one identity", ["A13"],
+     [("add", ("H", "devices", 0, "sources"), WIRED),
+      ("set", ("units", 0, "routes", 0, "identity"), 7),
+      ("add", ("units", 0, "routes"), {"source": WIRED["name"],
+                                       "file": "file-h2-g1",
+                                       "identity": 7})]),
+    ("two routes at one file with no identity", [],
+     [("add", ("H", "devices", 0, "sources"), WIRED),
+      ("add", ("units", 0, "routes"), {"source": WIRED["name"],
+                                       "file": "file-h2-g1"})]),
+    ("a unit with no source, and no interrupt permission", [],
+     [("set", ("H", "devices", 0, "sources"), []),
+      ("set", ("H", "relations", "through"), []),
+      ("set", ("units", 0, "routes"), []),
+      ("swap", "device { drive interrupt reset };", "device { drive reset };"),
+      ("set", ("need", 4, "permissions"), ["drive", "reset"])]))
 # Each malformed record or description, refused with no report: (case,
 # edits, its reason).
 REFUSALS_4 = (
@@ -1807,6 +2495,17 @@ REFUSALS_4 = (
      f"not a {PLATFORM_SCHEMA} description"),
     ("a page that is no number", [("set", ("H", "page"), "4K")],
      "its page is not a number"),
+    ("a page of no bytes", [("set", ("H", "page"), 0)], "its page is zero"),
+    ("an element's grain of zero", [("set", ("H", "elements", 0, "grain"),
+                                     0)], "an element's grain is zero"),
+    ("a register of no bytes", [("set", ("H", "devices", 0, "registers", 0,
+                                         "size"), "0x0")],
+     "a register's size is zero"),
+    ("a window of no bytes", [("add", ("H", "devices", 1, "windows"), {
+        "name": "bus", "base": "0x50000000", "size": "0x0"})],
+     "a window's size is zero"),
+    ("an interrupt file of no bytes", [("set", (
+        "H", "interrupt_files", 0, "size"), "0x0")], "a file's size is zero"),
     ("a file at no level of the list", [("set", (
         "H", "interrupt_files", 0, "level"), "vs")], "the interrupt file"),
     ("a device of no kind of the list", [("set", (
@@ -1866,6 +2565,11 @@ REFUSALS_4 = (
     ("a medium of a device that it has not", [("add", (
         "H", "relations", "media"), {"devices": ["dev0", "dev9"]})],
      "a relation of media"),
+    ("a medium of one device", [("add", ("H", "relations", "media"), {
+        "devices": ["dev0"]})], "a relation of media"),
+    ("a medium whose devices are not sorted", [("add", (
+        "H", "relations", "media"), {"devices": ["rstc", "dev0"]})],
+     "a relation of media"),
     ("a source passing what its device does not raise", [("add", (
         "H", "relations", "through"), {"device": "rstc", "source":
                                        "dev0:message", "passes": ["e0"]})],
@@ -1901,12 +2605,17 @@ PARSER = (
 
 def mutation_test(layout_path):
     layout, wrong, rejected, total = read_layout(layout_path), [], 0, 0
-    for name, mutations in (("te-poc", MUTATIONS), ("anchor", MUTATIONS_V3)):
-        scenario, policy = load(MVP_DIR / "scenarios" / name)
+    for name, directory, mutations, described in (
+            ("te-poc", MVP_DIR / "scenarios" / "te-poc", MUTATIONS, False),
+            ("anchor", MVP_DIR / "scenarios" / "anchor", MUTATIONS_V3,
+             False), ("instance-4", INSTANCE_4, VARIANTS_4, True)):
+        scenario, policy = load(directory)
+        platform = load_platform((directory / "platform.json").read_bytes(
+        )) if described else None
         wrong += [f"{name}: {problem}" for problem in problems(analyze(
-            scenario, policy, layout))]
+            scenario, policy, layout, platform))]
         for row, case, wanted, edits in mutations:
-            got = failing(scenario, policy, layout, edits)
+            got = failing(scenario, policy, layout, edits, platform=platform)
             rejected += got == wanted
             print(f"ok {name} {row}: {case}: rejected by {','.join(got)}"
                   if got == wanted else f"BE_MVP_POLICY_MUTATIONS: FAIL "
@@ -2032,11 +2741,12 @@ def self_test(layout_path):
                                                        fromhex(label(
                                                            "kernel-image"))))
     # Instance 4 (R5.6, R5.7) in the MVP's form: verbatim, with its grants,
-    # its flow, A1 and A5 to A7 as R5.7 has them, and the report's units;
-    # each variant and other defect failing its own analyses, of those this
-    # checker runs; and each malformed record or description refused.
+    # its flow, all thirteen checks passing with their details, and the
+    # report's units; each variant failing R5.7's analyses (variant 4 A3
+    # as well), each other defect its own; and each malformed record or
+    # description refused.
     scenario, policy = load(INSTANCE_4)
-    platform = json.loads((INSTANCE_4 / "platform.json").read_bytes())
+    platform = load_platform((INSTANCE_4 / "platform.json").read_bytes())
     base = analyze(scenario, policy, layout, platform)
     present = [item["analysis"] for item in base["checks"]]
     block = re.search(r"^\*\*Instance 4: one unit.*?^```text\n(.*?)^```",
@@ -2055,10 +2765,11 @@ def self_test(layout_path):
         " ".join(f[key] for key in ("from_subject", "to_subject",
                                     "via_object", "declared"))
         for f in base["flows"]] == list(flowing))
-    check("instance-4: every check passes, A1 and A5 to A7 as R5.7 states",
-          not problems(base) and present == ANALYSES and all(
+    check("instance-4: all thirteen checks pass, with their details",
+          not problems(base) and present == ANALYSES_V4 and all(
               item["result"] == "pass" for item in base["checks"]) and tuple(
-              base["checks"][at]["detail"] for at in (0, 4, 5, 6)) == details)
+              base["checks"][at]["detail"] for at in (0, 4, 5, 6, 8, 9, 10,
+                                                      11, 12)) == details)
     unit = base["units"][0]
     check("instance-4: the report's identities and units", base[
         "schema"] == REPORT_SCHEMA_V3 and base["identity"][
@@ -2071,12 +2782,14 @@ def self_test(layout_path):
         item["name"] for item in base["subjects"]] == ["G0", "G1"] and
         "dev" not in [item["name"] for item in base["objects"]] and
         render(base) == render(analyze(scenario, policy, layout, platform)))
+    values = json.dumps(VARIANTS_4 + UNIT_CASES)
     for row, case, wanted, edits in VARIANTS_4 + tuple(
             ("", *row) for row in UNIT_CASES):
         got = failing(scenario, policy, layout, edits, platform=platform)
-        wanted = [name for name in wanted if name in present]
         check(f"instance-4 {row or 'defect'}: {case}: fails "
               f"{','.join(got)}, not {','.join(wanted)}", got == wanted)
+    check("instance-4: the edits change none of the cases' values",
+          json.dumps(VARIANTS_4 + UNIT_CASES) == values)
     # R5.6: the device's reach may include the declared page, which the
     # service writes; every check passes, and the flow stays svc_t ->
     # client_t, listed once.
@@ -2105,10 +2818,16 @@ def self_test(layout_path):
              "with its platform description"),
             ("a private page in v3", ("anchor", [("set", (
                 "pages", 2, "kind"), "private")], False),
-             "is not a channel or secret page")):
+             "is not a channel or secret page"),
+            ("a description that repeats a key", b'{"a": 1, "a": 1}',
+             "repeats a key"),
+            ("a description that repeats a key inside", b'{"a": [{"b": 1, '
+             b'"c": 2, "b": 3}]}', "repeats a key")):
         try:
             if edits is None:
                 analyze(scenario, policy, layout)
+            elif isinstance(edits, bytes):
+                load_platform(edits)
             elif edits[0] == "anchor":
                 failing(*anchor, layout, edits[1], platform=platform
                         if edits[2] else None)
@@ -2145,7 +2864,7 @@ def main(argv):
             scenario, policy, expect = negative(args.scenario, args.negative,
                                                 scenario, policy)
         report = analyze(scenario, policy, read_layout(layout), None if
-                         args.platform is None else json.loads(
+                         args.platform is None else load_platform(
                              pathlib.Path(args.platform).read_bytes()))
         pathlib.Path(args.report).write_bytes(render(report))
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
