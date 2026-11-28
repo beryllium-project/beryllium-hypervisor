@@ -175,7 +175,8 @@ def components(known):
          None, ("init",) + dtbs,
          "this repository, at the commit that holds this manifest",
          "GPL-3.0-only", "`LICENSES/GPL-3.0-only`, `COPYING`",
-         "this repository: `mvp/guest/mvp-init.c`, `mvp/guest/be/types.h`, "
+         "this repository: `mvp/guest/mvp-io.c`, `mvp/guest/mvp-io-args.h`, "
+         "`mvp/guest/mvp-init.c`, `mvp/guest/be/types.h`, "
          "`mvp/src/mvp-sha256.c`, `mvp/guest/mvp-guest.dts.in` with "
          "`mvp/tools/gen-dts.py`, `mvp/guest/initramfs.list.in`, the kernel "
          "configurations (`bringup/k3-b6/guest/b6-kernel.config`, "

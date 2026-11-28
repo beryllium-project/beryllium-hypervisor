@@ -353,7 +353,10 @@ rpms=(
 # whose file symbol would name the source; no -g, so no path is recorded.
 # -nostdinc leaves the -isystem sysroot (added at the build) as the only
 # system headers. Since M2 (planning/mvp-m2-plan.md, Q6) the monitor's
-# SHA-256 is compiled in, with guest/ and src/ on the include path.
+# SHA-256 is compiled in, with guest/ and src/ on the include path. Since
+# M15 (planning/mvp-m15-design.md, 4.11) the source is guest/mvp-io.c, which
+# includes guest/mvp-init.c unchanged, its main() renamed, and adds the I/O
+# service VS domain's and the served VS domain's roles beside it.
 init_flags=(-std=gnu11 -march=rv64imac_zicsr -mabi=lp64 -Os -ffreestanding
 	-fno-builtin -fno-pic -fno-stack-protector -fno-asynchronous-unwind-tables
 	-fno-unwind-tables -mno-relax -msmall-data-limit=0 -Wall -Wextra -Werror
@@ -361,7 +364,7 @@ init_flags=(-std=gnu11 -march=rv64imac_zicsr -mabi=lp64 -Os -ffreestanding
 	-Wstrict-prototypes -Wundef -nostdinc -nostdlib -static -no-pie -s
 	'-Wl,-e,_start' '-Wl,--build-id=none' '-Wl,--no-relax'
 	'-Wl,--fatal-warnings')
-init_sources=(guest/mvp-init.c src/mvp-sha256.c)
+init_sources=(guest/mvp-io.c src/mvp-sha256.c)
 
 sha() {
 	sha256sum -- "$1" | cut -d' ' -f1

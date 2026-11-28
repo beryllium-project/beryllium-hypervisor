@@ -215,7 +215,8 @@ MVP_GUEST_PINS_linux := $(MVP_DIR)/guest/pins.txt
 MVP_GUEST_PINS_cheri-linux := $(MVP_DIR)/guest/cheri-pins.txt
 MVP_GUEST_PINS ?= $(MVP_GUEST_PINS_$(MVP_GUEST_FLAVOUR))
 MVP_LAYOUT_H ?= $(MVP_DIR)/src/mvp-layout.h
-MVP_GUEST_SOURCES = guest/mvp-init.c guest/mvp-guest-id.h guest/be/types.h \
+MVP_GUEST_SOURCES = guest/mvp-init.c guest/mvp-io.c guest/mvp-io-args.h \
+	guest/mvp-guest-id.h guest/be/types.h \
 	guest/initramfs.list.in guest/mvp-guest.dts.in guest/mvp-kernel.config \
 	guest/device-kernel.config \
 	guest/mgmt/be-mgmt.c guest/mgmt/Kbuild guest/pins.txt \
@@ -246,6 +247,10 @@ MVP_GUEST_ID_TEST_FLAGS := -std=gnu11 -O2 -Wall -Wextra -Werror -Wconversion \
 MVP_GUEST_HOST_CC_gcc ?= gcc -B/usr/bin/
 MVP_GUEST_HOST_CC_clang ?= clang --ld-path=/usr/bin/ld
 MVP_GUEST_ID_TEST = $(GUEST_BUILD)/host/mvp-guest-id-test
+# The I/O roles' argument rules (guest/mvp-io-args.h), host-tested the same
+# way with the same flags.
+MVP_GUEST_IO_ARGS_TEST_PASS := BE_MVP_IO_ARGS_TEST: PASS cases=62
+MVP_GUEST_IO_ARGS_TEST = $(GUEST_BUILD)/host/mvp-io-args-test
 
 # The reference boot: OpenSBI's next stage, placed between QEMU's OpenSBI at
 # 0x8000_0000 and the kernel, as B6 does; both guests' reference DTBs load
@@ -318,6 +323,15 @@ guest-self-test:
 	cmp -- $(MVP_GUEST_ID_TEST)-gcc.txt $(MVP_GUEST_ID_TEST)-clang.txt
 	test "$$(cat -- $(MVP_GUEST_ID_TEST)-gcc.txt)" = '$(MVP_GUEST_ID_TEST_PASS)'
 	@echo "$(MVP_GUEST_ID_TEST_PASS) gcc=clang"
+	$(foreach cc,gcc clang,$(MVP_GUEST_HOST_CC_$(cc)) \
+		$(MVP_GUEST_ID_TEST_FLAGS) -o $(MVP_GUEST_IO_ARGS_TEST)-$(cc) \
+		$(MVP_DIR)/guest/mvp-io-args-test.c && \
+		$(MVP_GUEST_IO_ARGS_TEST)-$(cc) \
+		>$(MVP_GUEST_IO_ARGS_TEST)-$(cc).txt &&) true
+	cmp -- $(MVP_GUEST_IO_ARGS_TEST)-gcc.txt $(MVP_GUEST_IO_ARGS_TEST)-clang.txt
+	test "$$(cat -- $(MVP_GUEST_IO_ARGS_TEST)-gcc.txt)" = \
+		'$(MVP_GUEST_IO_ARGS_TEST_PASS)'
+	@echo "$(MVP_GUEST_IO_ARGS_TEST_PASS) gcc=clang"
 
 guest-pin-check: guest-self-test $(MVP_GUEST_OUTPUTS)
 	$(PYTHON) -B $(MVP_DIR)/tools/guest-pins.py --check \
