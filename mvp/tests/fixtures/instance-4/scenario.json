@@ -1,0 +1,69 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "Instance 4 of security model v1 (planning/security-model-v1.md, Revision 5, R5.6) in the MVP's form, for tools/policy-check.py's self-test: G0 the client (client_t) and G1 the service (svc_t), each on its own hart with its own window; one declared page, rx_page, which the service writes and the client reads; the service's pool, pool_page, a page that the service holds alone (the MVP maps each window with one set of rights, and the pool has the service's read, write, and map without execute); and one unit, dev, of one device, dev0, assigned to the service: its registers in the service's G-stage root, one route to a guest interrupt file of the service's hart, its master's recorded reach the pool, the grant of its reset, and that reset as the act that quiesces it, clears it, and makes it work again. platform.json is the instance's platform description.",
+  "trust": "Data only. tools/policy-check.py runs its analyses on policy.te with this labeling, these need sets, this manifest, and platform.json; no image is built from it.",
+  "scope": "M15. Types, labels, domain indices, hart IDs, VMIDs, GPAs, and device names are identifiers, not authority (S1 H03).",
+  "schema": "be-mvp-scenario-v4",
+  "name": "instance-4",
+  "policy": "policy.te",
+  "labeling": {
+    "subjects": [
+      {"name": "monitor", "type": "monitor_t"},
+      {"name": "G0", "domain_index": 0, "type": "client_t"},
+      {"name": "G1", "domain_index": 1, "type": "svc_t"}
+    ],
+    "objects": [
+      {"name": "g0_window", "class": "memory", "hpa": "0x110000000", "bytes": "0x4000000", "type": "client_mem_t"},
+      {"name": "g1_window", "class": "memory", "hpa": "0x114000000", "bytes": "0x4000000", "type": "svc_mem_t"},
+      {"name": "rx_page", "class": "memory", "hpa": "0x118000000", "bytes": "0x1000", "type": "rx_t"},
+      {"name": "pool_page", "class": "memory", "hpa": "0x118001000", "bytes": "0x1000", "type": "svc_pool_t"},
+      {"name": "rx", "class": "channel", "object": "rx_page", "type": "rx_t"},
+      {"name": "dev", "class": "device", "type": "dev_t"},
+      {"name": "accepted_image", "class": "memory", "hpa": "0x102000000", "bytes": "0x20000", "type": "monitor_mem_t"},
+      {"name": "pool", "class": "memory", "hpa": "0x102020000", "bytes": "0x20000", "type": "monitor_mem_t"},
+      {"name": "hart_region", "class": "memory", "hpa": "0x102040000", "bytes": "0x28000", "type": "monitor_mem_t"},
+      {"name": "mvp_region", "class": "memory", "hpa": "0x102068000", "bytes": "0x3c000", "type": "monitor_mem_t"},
+      {"name": "staging", "class": "memory", "hpa": "0x108000000", "bytes": "0x4a7000", "type": "monitor_mem_t"}
+    ]
+  },
+  "need": [
+    {"source": "svc_t", "target": "svc_mem_t", "class": "memory", "permissions": ["read", "write", "execute", "map"]},
+    {"source": "svc_t", "target": "svc_pool_t", "class": "memory", "permissions": ["read", "write", "map"]},
+    {"source": "svc_t", "target": "rx_t", "class": "memory", "permissions": ["read", "write", "map"]},
+    {"source": "svc_t", "target": "rx_t", "class": "channel", "permissions": ["send"]},
+    {"source": "svc_t", "target": "dev_t", "class": "device", "permissions": ["drive", "interrupt", "reset"]},
+    {"source": "client_t", "target": "client_mem_t", "class": "memory", "permissions": ["read", "write", "execute", "map"]},
+    {"source": "client_t", "target": "rx_t", "class": "memory", "permissions": ["read", "map"]},
+    {"source": "client_t", "target": "rx_t", "class": "channel", "permissions": ["receive"]},
+    {"source": "dev_t", "target": "svc_pool_t", "class": "memory", "permissions": ["read", "write"]}
+  ],
+  "objects": [
+    {"name": "accepted_image", "class": "memory", "hpa": "0x102000000", "bytes": "0x20000", "owner": "monitor"},
+    {"name": "pool", "class": "memory", "hpa": "0x102020000", "bytes": "0x20000", "owner": "monitor"},
+    {"name": "hart_region", "class": "memory", "hpa": "0x102040000", "bytes": "0x28000", "owner": "monitor"},
+    {"name": "mvp_region", "class": "memory", "hpa": "0x102068000", "bytes": "0x3c000", "owner": "monitor"},
+    {"name": "staging", "class": "memory", "hpa": "0x108000000", "bytes": "0x4a7000", "owner": "monitor"}
+  ],
+  "pages": [
+    {"index": 0, "name": "rx_page", "kind": "channel", "channel": "rx", "gpa": "0x84000000", "hpa": "0x118000000", "bytes": "0x1000", "writer": 1, "reader": 0, "rights": [["read"], ["read", "write"]]},
+    {"index": 1, "name": "pool_page", "kind": "private", "gpa": "0x84001000", "hpa": "0x118001000", "bytes": "0x1000", "reader": 1, "rights": [[], ["read", "write"]]}
+  ],
+  "grants": [],
+  "units": [
+    {"name": "dev", "owner": 1, "devices": ["dev0"],
+     "registers": [{"domain": 1, "gpa": "0x40000000", "hpa": "0x40000000", "bytes": "0x1000", "rights": ["read", "write"]}],
+     "masters": [{"master": "dev0", "reach": [{"gpa": "0x84001000", "hpa": "0x118001000", "bytes": "0x1000", "rights": ["read", "write"]}], "registers": []}],
+     "routes": [{"source": "dev0:message", "file": "file-h2-g1"}],
+     "controls": [{"permission": "reset", "control": "dev0:reset"}],
+     "accesses": [],
+     "acts": {"quiesce": ["dev0:reset"], "clear": ["dev0:reset"], "restart": ["dev0:reset"]},
+     "limit_names_owner": false}
+  ],
+  "other_masters": [],
+  "platform_description": {"name": "instance-4", "sha256": "6ce72d1c1e1c96b6a686dffdb52da2485f60af1cd290ecc0001c68e8c0bce2dd"},
+  "domains": [
+    {"index": 0, "name": "G0", "hart": 1, "vmid": 1, "root": "0x102020000", "block": "0x102060000", "window": {"gpa": "0x80000000", "hpa": "0x110000000", "bytes": "0x4000000", "rights": ["read", "write", "execute"]}, "console_input": false},
+    {"index": 1, "name": "G1", "hart": 2, "vmid": 2, "root": "0x102030000", "block": "0x102064000", "window": {"gpa": "0x80000000", "hpa": "0x114000000", "bytes": "0x4000000", "rights": ["read", "write", "execute"]}, "console_input": false}
+  ]
+}

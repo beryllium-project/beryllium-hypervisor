@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 James Morris <jmorris@namei.org>
+#
+# Instance 4 of security model v1 (planning/security-model-v1.md,
+# Revision 5, R5.6), verbatim: one unit of one device (dev_t), its owner,
+# a service VS domain (svc_t), and a client VS domain (client_t) that the
+# service serves through one declared page (rx_t); the device may reach
+# the service's pool (svc_pool_t) alone. tools/policy-check.py's self-test
+# reads it with scenario.json and platform.json beside it, the instance in
+# the MVP's form, and runs the analyses on it and on its ten variants
+# (R5.7). No image is built from it.
+
+type monitor_t;      type svc_t;        type client_t;
+type svc_mem_t;      type svc_pool_t;   type client_mem_t;
+type rx_t;           type dev_t;        type monitor_mem_t;
+
+class memory  { read write execute map }
+class channel { send receive }
+class device  { drive interrupt reset }
+
+allow svc_t svc_mem_t       : memory { read write execute map };
+allow svc_t svc_pool_t      : memory { read write map };
+allow svc_t rx_t            : memory { read write map };
+allow svc_t rx_t            : channel { send };
+allow svc_t dev_t           : device { drive interrupt reset };
+
+allow client_t client_mem_t : memory { read write execute map };
+allow client_t rx_t         : memory { read map };
+allow client_t rx_t         : channel { receive };
+
+allow dev_t svc_pool_t      : memory { read write };
