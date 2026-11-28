@@ -2195,6 +2195,20 @@ def check_v4(scenario, layout, dts, binding, report, policy, platform):
         entry["result"] == SBI_SUCCESS for entry in mgmt[str(owner)]),
         "the served VS domain's granted calls are not a pause and then a "
         "termination of the I/O service VS domain, or the latter's is granted")
+    # Each role's MVPINIT 10 lines are its management calls (expect.mgmt), in
+    # order, and its one line 15 with pages= names the scenario's two pages
+    # (the guest's lines, mvp/guest/mvp-io.c).
+    named = f"pages={pages[0]['gpa']:#x},{pages[1]['gpa']:#x} "
+    for index, role in enumerate(roles):
+        own = lines[role]
+        require([text for text in own if text.startswith("MVPINIT 10 ")] ==
+                [mgmt_report(call) for call in expect["mgmt"][str(index)]],
+                f"expect.domain_lines.{role}'s MVPINIT 10 lines are not its "
+                "management calls (expect.mgmt), in order")
+        require([named in text for text in own if text.startswith(
+            f"MVPINIT 15 IO role={role} pages=")] == [True],
+            f"expect.domain_lines.{role} has no one MVPINIT 15 line with "
+            "the scenario's pages")
     managed = [{key: grant[key] for key in ("subject", "object",
                                             "permissions", "source")}
                for grant in report["grants"] if grant["class"] == "domain"]
@@ -6015,6 +6029,14 @@ def self_test_v4(scenario_path, scenario, layout, dts, policy, platform):
             "mgmt"].update({"0": calls["0"][::-1]}), "gets -10 from hart 0"),
         ("the report's management grants", lambda s, l, h: s["expect"][
             "report"].update(management=[]), "expect.report"),
+        ("a management line that is not the call", lambda s, l, h: s[
+            "expect"]["domain_lines"]["served"].remove(mgmt_report(calls[
+                "0"][0])), "MVPINIT 10 lines are not its management calls"),
+        ("line 15's pages not the scenario's", lambda s, l, h: s["expect"][
+            "domain_lines"].update(service=[text.replace(
+                "pages=0x84000000", "pages=0x84002000") for text in s[
+                "expect"]["domain_lines"]["service"]]),
+         "has no one MVPINIT 15 line with the scenario's pages"),
         ("the description's identity not the scenario's", lambda s, l, h: s[
             "platform_description"].update(sha256="0" * 64),
          "platform_description is not"),

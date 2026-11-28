@@ -1874,6 +1874,13 @@ reference_specs = \
 ifeq ($(MVP_MONITOR):$(MVP_GUEST_FLAVOUR),cheri:cheri-linux)
 reference_specs += $(call reference_spec,cap-store-control,$(TE_POC_EXPECT_DIR)/cap-store-control.json,$(BUILD)/variants/$(1)/cap-store/be-mvp.elf,$(MVP_VARIANT_BOOT_IMG_$(1)_cap-store),$(TE_POC_DTB0_cap-store),$(MVP_GUEST_DTB_G1_TE_POC))
 endif
+# M15-3d: io-service's, where its monitor is built (MVP_SCENARIOS); its
+# runs (tests/run-qemu.sh's io-service rows) and the capture checker's
+# tests (tools.mk's capture-check) take its expectation.
+ifneq ($(filter io-service,$(MVP_SCENARIOS)),)
+reference_specs += $(call reference_spec,io-service,$(IO_SERVICE_EXPECT_DIR)/io-service.json,$(IO_SERVICE_ELF_$(1)),$(IO_SERVICE_BOOT_IMG_$(1)),$(IO_SERVICE_DTB0),$(IO_SERVICE_DTB1))
+references qemu-test capture-check: $(IO_SERVICE_EXPECT)
+endif
 # $(1) toolchain, $(2) extra arguments
 gen_references = $(GEN_REFERENCE) --toolchain $(1) --build-root $(BUILD) \
 	--out $(REFERENCES)/$(1) $(2) \

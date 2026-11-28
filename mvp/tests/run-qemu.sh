@@ -133,6 +133,19 @@
 # expectation check made under BUILD_DIR/k3/check/ is judged against its
 # reference there, under BUILD_DIR/k3/check/references/.
 #
+# M15-3d (planning/mvp-m15-design.md, 4.11): io-service's image
+# BUILD_DIR/TOOLCHAIN/io-service/be-mvp-boot.elf, where the build made its
+# expectation (BUILD_DIR/gen/io-service/expect/io-service.json), on
+# k3-like for each toolchain in BE_MVP_QEMU_TOOLCHAINS and on
+# k3-like-smepmp with GCC (runs io-service-ROW), boundary-on as above and
+# judged with its authority report (BUILD_DIR/gen/io-service/
+# authority-report.json). Its machine is the declaration's: the options of
+# mvp/platform/io-service.json for the row, as tools/gen-platform.py argv
+# gives them (the system IOMMU model and the NVMe function at 00:02.0),
+# each token checked before use; the run adds only its own options. The
+# function's disk is a new raw file of 1 MiB of zeros beside the attempt's
+# capture (OUT_DIR/TOOLCHAIN-NAME.ATTEMPT.drive.img, mode 0600), kept.
+#
 # QEMU's boot hart is a lottery (planning research 2). A boot hart that is
 # a domain hart of its run is refused, as Plan revision M0-A.2 declares:
 # the checker's REFUSED verdict, a precondition failing rather than an
@@ -197,8 +210,9 @@
 # RUN names a scenario (TOOLCHAIN/NAME), a variant (variant/TOOLCHAIN/NAME),
 # a probe image (probe/TOOLCHAIN/NAME), a te-poc run (te-poc/TOOLCHAIN/
 # MACHINE), a te-poc variant (te-poc/TOOLCHAIN/VARIANT), an anchor run
-# (anchor/TOOLCHAIN/MACHINE), or an anchor variant (anchor/TOOLCHAIN/
-# VARIANT); the default is every one. The
+# (anchor/TOOLCHAIN/MACHINE), an anchor variant (anchor/TOOLCHAIN/
+# VARIANT), or an io-service run (io-service/TOOLCHAIN/ROW); the default
+# is every one. The
 # last line is BE_MVP_QEMU: PASS or FAIL, with the numbers of runs,
 # attempts, and refused attempts; a line per toolchain gives its own.
 set -euo pipefail
@@ -217,6 +231,10 @@ here=$(cd -- "$(dirname -- "$0")" && pwd)
 checker=$here/check-capture.py
 oracle=$here/qemu_oracle.py
 boundary_checker=$here/check-boundary.py
+# M15-3d: io-service's machine declaration and its tool.
+gen_platform=$(dirname -- "$here")/tools/gen-platform.py
+platform_dir=$(dirname -- "$here")/platform
+platform_args=()
 lock=$(dirname -- "$here")/tools/lock/tool-lock.conf
 # M11-7: the layout and the boundary's header (the state word's offset),
 # the base firmware's ELF (its commit records), and the lock's nm.
@@ -227,6 +245,7 @@ nm_tool=$(sed -n 's/^MVP_TOOL_cross_nm_command=\(\/[^ ]*\)$/\1/p' -- "$lock")
 expect_dir=$build/gen/expect
 te_poc_dir=$build/gen/te-poc
 anchor_dir=$build/gen/anchor
+io_dir=$build/gen/io-service
 # The measured domain's kernel and DTB as built (anchor's measurement).
 measured="$build/guest/Image:$build/guest/mvp-guest-g1-anchor.dtb"
 qemu=${QEMU:-qemu-system-riscv64}
@@ -379,6 +398,11 @@ negative_runs=()
 		"boundary-control-two-narrow base"
 		"boundary-control-no-mailbox base")
 no_boundary_firmware=${BE_MVP_NO_BOUNDARY_FIRMWARE:-}
+# M15-3d: io-service's rows, each "row oracle-fields" (the plain monitor
+# only, where the build made its expectation).
+io_rows=()
+[ "$monitor" != riscv ] || [ ! -e "$io_dir/expect/io-service.json" ] ||
+	io_rows=("k3-like $oracle_k3" "k3-like-smepmp $oracle_smepmp")
 # M11-7: the breach rows, each "run image CPU oracle-fields" (the plain
 # monitor only): the boundary-on images in both PMP modes, and their -off
 # copies under QEMU's own tree (their expectations declare no boundary).
@@ -491,6 +515,15 @@ for toolchain in "${toolchains[@]}"; do
 		[ "$boundary" != smepmp ] || [ "$toolchain" = gcc ] || continue
 		wanted "anchor/$toolchain/$name" || continue
 		runs+=("$toolchain/anchor-$name $(row_elf "$toolchain" anchor "anchor${copy#.}") $machine $cpu $machine_class $pmp $menvcfg $mseccfg $boundary base $firmware_sbi $anchor_dir/expect/anchor${copy#.}.json $anchor_dir/authority-report.json $measured")
+	done
+done
+# M15-3d: io-service's machine is platform:ROW (boot()), its CPU the row's.
+for toolchain in "${toolchains[@]}"; do
+	for entry in "${io_rows[@]}"; do
+		read -r name machine_class pmp menvcfg mseccfg boundary <<<"$entry"
+		[ "$boundary" != smepmp ] || [ "$toolchain" = gcc ] || continue
+		wanted "io-service/$toolchain/$name" || continue
+		runs+=("$toolchain/io-service-$name $(row_elf "$toolchain" io-service io-service) platform:$name - $machine_class $pmp $menvcfg $mseccfg $boundary base $firmware_sbi $io_dir/expect/io-service.json $io_dir/authority-report.json -")
 	done
 done
 for toolchain in "${variant_toolchains[@]}"; do
@@ -650,6 +683,9 @@ for entry in "${runs[@]}"; do
 			missing+=("${elf%/*}/breach-words.json")
 	fi
 	[ "$report" = - ] || [ -r "$report" ] || missing+=("$report")
+	[[ $entry != *" platform:"* ]] ||
+		[ -r "$platform_dir/io-service.json" ] ||
+		missing+=("$platform_dir/io-service.json")
 	[ "$inputs" = - ] || [ -r "${inputs%%:*}" ] || missing+=("${inputs%%:*}")
 	[ "$inputs" = - ] || [ -r "${inputs#*:}" ] || missing+=("${inputs#*:}")
 done
@@ -703,6 +739,36 @@ pinned_role() {
 	esac
 }
 
+# M15-3d: io-service's machine for ROW into platform_args: tools/
+# gen-platform.py argv's tokens, one a line, each of the declaration's forms
+# (-cpu, -machine, -smp 8, -m 8G, -drive, -device, in that order, and no
+# other option), its disk a new 1 MiB raw file beside STEM's capture.
+platform_argv() {
+	local stem=$1 row=$2 disk text index=0
+	local forms=(-cpu - -machine - -smp 8 -m 8G -drive - -device -)
+
+	case $stem in
+	/*) disk=$stem.drive.img ;;
+	*) disk=$PWD/$stem.drive.img ;;
+	esac
+	(umask 077 && set -o noclobber && : >"$disk") || return 1
+	truncate -s 1M -- "$disk" || return 1
+	text=$("$python" -I -B "$gen_platform" argv \
+		--machine "$platform_dir/io-service.json" \
+		--table "$platform_dir/qemu-virt.json" --row "$row" \
+		--disk "$disk") || return 1
+	mapfile -t platform_args <<<"$text"
+	[ "${#platform_args[@]}" = "${#forms[@]}" ] || return 1
+	for text in "${platform_args[@]}"; do
+		if [ "${forms[index]}" = - ]; then
+			[[ $text =~ ^[A-Za-z0-9_.][A-Za-z0-9_.,=:/+-]*$ ]] || return 1
+		else
+			[ "$text" = "${forms[index]}" ] || return 1
+		fi
+		index=$((index + 1))
+	done
+}
+
 # One QEMU boot into STEM.console.log; its exit status in STEM.exit.txt.
 boot() {
 	local stem=$1 elf=$2 machine=$3 cpu=$4 firmware_role=$5 machine_class=$6
@@ -710,6 +776,7 @@ boot() {
 	local words=${12:--} halt=${13:--}
 	local console=$stem.console.log
 	local boundary_arg=() tree_arg=() halt_arg=()
+	local qemu_machine=(-machine "$machine" -cpu "$cpu" -smp 8 -m 8G)
 	local qemu_pid deadline terminal_at status
 
 	pinned_role "$firmware_role"
@@ -765,6 +832,13 @@ boot() {
 		;;
 	*) printf 'oracle boundary declaration %s is not off, plain, or smepmp\n' "$boundary" >&2; return 2 ;;
 	esac
+	case $machine in
+	platform:*)
+		platform_argv "$stem" "${machine#platform:}" ||
+			{ printf 'the declaration gives no machine for %s\n' "${machine#platform:}" >&2; return 2; }
+		qemu_machine=("${platform_args[@]}")
+		;;
+	esac
 	case $halt in
 	-) ;;
 	halt) halt_arg=(--halt-line "$halt_line" --halt-settle "$halt_settle") ;;
@@ -781,7 +855,7 @@ boot() {
 		--pmp "$pmp" --menvcfg "$menvcfg" --mseccfg "$mseccfg" \
 		--ram-base 0x80000000 --ram-size 0x200000000 \
 		--elf-word "boot-entry=$elf" -- \
-		"$qemu" -machine "$machine" -cpu "$cpu" -smp 8 -m 8G \
+		"$qemu" "${qemu_machine[@]}" \
 		-bios "$run_firmware" -kernel "$elf" "${tree_arg[@]}" \
 		-display none -serial "file:$console" -no-reboot || true
 }

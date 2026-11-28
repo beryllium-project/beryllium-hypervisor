@@ -183,7 +183,8 @@ K3_ENV = K3_KERNEL=$(MVP_GUEST_IMAGE) K3_PINS=$(MVP_GUEST_PINS) \
 # The capture checker on the fixtures (tests/fixtures/, B7's recorded
 # handoff): its self-test, then every seeded and named mutation, with the
 # three scenarios' expectations, te-poc's and anchor's reports, and
-# anchor's measured inputs.
+# anchor's measured inputs; and io-service's expectations and report
+# where the build makes them (M15-3d; the Makefile's IO_SERVICE_*).
 capture-check: $(MVP_EXPECT_STAMP) $(TE_POC_EXPECT_STAMP) \
 		$(ANCHOR_EXPECT_STAMP) $(MEASURED_INPUTS) references
 	mkdir -p $(BUILD)/capture
@@ -191,6 +192,8 @@ capture-check: $(MVP_EXPECT_STAMP) $(TE_POC_EXPECT_STAMP) \
 		$(CAPTURE_CHECK) --$$test --expect-dir $(MVP_EXPECT_DIR) \
 			--expect-dir $(TE_POC_EXPECT_DIR) --report $(TE_POC_REPORT) \
 			--expect-dir $(ANCHOR_EXPECT_DIR) --report $(ANCHOR_REPORT) \
+			$(if $(IO_SERVICE_EXPECT_DIR),--expect-dir \
+			$(IO_SERVICE_EXPECT_DIR) --report $(IO_SERVICE_REPORT)) \
 			$(MEASURED_ARGS) --build-root $(BUILD) \
 			--pins $(MVP_GUEST_PINS) > $(BUILD)/capture/$$test.txt || \
 			{ grep -v '^ok ' $(BUILD)/capture/$$test.txt; exit 1; }; \

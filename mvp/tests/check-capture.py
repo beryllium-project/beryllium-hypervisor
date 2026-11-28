@@ -442,6 +442,14 @@ that campaign (stop condition 6, Plan revision M2-A): hart 2's PONG
 answered with spv=0 inside its first management wait, which the rule
 above admits, so it passes, with the probe among its costs; moved out of
 that wait, or without that request's line, it fails.
+M15-3d: where the build makes io-service's expectations (--expect-dir,
+with its --report), the self-test and the mutations also judge its run
+(tests/fixtures/qemu-io-service-gcc-m15.log, GCC on k3-like under the
+platform declaration, made with the guest that had the I/O roles' actors
+and not yet the raw NVMe test driver), its log rendered for the
+current image: it passes, and each of its rules' smallest edits fails for
+its own finding (a v4 report's checks and units, the guests' I/O lines);
+a readback of the unit's in a DETAIL line is admitted in its run alone.
 
 The uboot fixtures: until the characterization (M5-6a) and the rehearsal
 (M5-3) record a boot from the Beryllium partition, U-Boot's lines are a
@@ -962,6 +970,12 @@ DETAIL_FORMS["boundary"] = re.compile(
     rf"BE_MVP:DETAIL boundary=([01]) (?:word=({DEC}) error=({SIGNED})|"
     rf"expected=([0-9a-f]{{64}})|confine=({SIGNED}))")
 CLASS_DETAIL["boundary"] = ("boundary",)
+# M15's io-service (planning/mvp-m15-design.md, 4.9, 4.10): a readback of
+# the unit's (src/mvp-runtime.c's register names), only where the
+# expectation holds the unit.
+DETAIL_FORMS["unit"] = re.compile(
+    rf"BE_MVP:DETAIL domain=({DEC}) hart=({DEC}) register=unit-(csts|command|"
+    rf"hstatus|hideleg|hstateen0) wanted=({HEX}) readback=({HEX})")
 
 
 def load_log_module():
@@ -2541,7 +2555,8 @@ def rule_texts(source, rules):
 def report_findings(expect, data):
     """The authority report (--report) itself: the expectation's, with its
     grants each allowed by a rule, its flows declared, and every check A1
-    to A8 pass; returns (findings, the parsed report or None)."""
+    to A8 pass (a v4 expectation's: the checks and the units that it names,
+    M15's A1 to A13); returns (findings, the parsed report or None)."""
     want = expect["report"]
     if data is None:
         return [f"the expectation names {want['file']}, but no --report was "
@@ -2562,7 +2577,8 @@ def report_findings(expect, data):
     if identity != want["configuration_identity"]:
         findings.append(f"the report's configuration identity {identity} is "
                         f"not the expectation's")
-    instance = "Instance 3's" if "management" in want else "Instance 2's"
+    instance = "Instance 4's" if "units" in expect else "Instance 3's" if \
+        "management" in want else "Instance 2's"
     if len(grants) != want["grants"]:
         findings.append(f"the report holds {len(grants)} grants, not "
                         f"{instance} {want['grants']}")
@@ -2575,9 +2591,13 @@ def report_findings(expect, data):
         findings.append(f"the report's flows {flows} are not the "
                         f"expectation's " + ("declared flows" if len(
                             want["flows"]) > 1 else "one declared flow"))
-    if sorted(checks) != ANALYSES or set(checks.values()) != {"pass"}:
-        findings.append(f"the report's checks {checks} are not A1 to A8, "
-                        f"each pass")
+    analyses = want.get("checks", ANALYSES)
+    if sorted(checks) != sorted(analyses) or \
+            set(checks.values()) != {"pass"}:
+        findings.append(f"the report's checks {checks} are not "
+                        f"{analyses[0]} to {analyses[-1]}, each pass")
+    if "units" in expect and report.get("units") != expect["units"]:
+        findings.append("the report's units are not the expectation's")
     if "management" in want:
         # M2: exactly the expectation's management grants, each a domain
         # rule's, with its permissions.
@@ -2735,7 +2755,9 @@ def pages_report_findings(state, expect, report):
         return findings + [f"the report has no pages to match ({error!r})"]
     fields = ("kind", "writer", "reader", "gpa", "hpa", "bytes",
               "writer_pte", "reader_pte", "config")
-    secret = len(bytes.fromhex(expect["secret_hex"]))
+    # M15: a v4 scenario's pages are channel pages alone, with no secret.
+    secret = len(bytes.fromhex(expect["secret_hex"])) \
+        if "secret_hex" in expect else None
     for _, line in state.sequence:
         if line.text.startswith("BE_MVP:03 PAGE_CHECKED "):
             match = PAGE_CHECKED.fullmatch(line.text)
@@ -3239,7 +3261,8 @@ def detail_findings(klass, outcome, detail, expect, state, findings):
                             f"none of the variant's DETAIL lines")
         if not forms:
             return
-    allowed = OPTIONAL_DETAIL if forms is None else forms
+    allowed = OPTIONAL_DETAIL + (("unit",) if "units" in expect else ()) \
+        if forms is None else forms
     if not allowed:
         findings.append(f"line {detail.number}: class {klass} takes no "
                         f"BE_MVP:DETAIL line")
@@ -3525,7 +3548,9 @@ def anchor_findings(capture, state, expect, parsed, measured, mgmts, facts):
     found, requests = mgmt_findings(capture, state, expect, mgmts, facts,
                                     prefix)
     findings += found + transition_findings(state, expect)
-    if outcome.get("pass") or prefix:
+    # M15: a v4 scenario declares no keyed requests: its I/O is the guests'
+    # own, which their RESULT judges.
+    if (outcome.get("pass") or prefix) and "requests" in expect:
         findings += request_findings(capture, expect, "fail" in outcome)
     findings += order_findings(capture, expect)
     if "fail" in outcome:
@@ -4021,7 +4046,7 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
             findings += found
             # A shell's channel is its session's (console_findings()).
             if outcome.get("pass") and "requests" not in expect and \
-                    not console:
+                    "units" not in expect and not console:
                 findings += channel_findings(capture, expect)
         else:
             findings += [f"line {line.number}: a DENY line, where the image "
@@ -4415,7 +4440,11 @@ CURRENT_SESSION_FIXTURES = dict(M9_SESSION_FIXTURES, **PROC_SESSION_FIXTURES)
 # Fresh captures of current boundary-on images, already in that form, made
 # under the firmware base, which reports SBI 3.0 as the QEMU suite's runs
 # do (tests/run-qemu.sh); M9's captures ran under v1.6, which reports 2.0.
-BOUNDARY_ON_CAPTURES = frozenset(PROC_SESSION_FIXTURES.values())
+# M15-3d: io-service's run (tests/run-qemu.sh's io-service-k3-like, GCC),
+# such a capture, judged where the build made io-service's expectation.
+IO_SERVICE_FIXTURE = "qemu-io-service-gcc-m15"
+BOUNDARY_ON_CAPTURES = frozenset(PROC_SESSION_FIXTURES.values()) | {
+    IO_SERVICE_FIXTURE}
 FRESH_SBI_VERSION = "3.0"
 PRE_M9 = FIXTURES / "pre-m9"
 PRE_M9_SHA256 = \
@@ -5622,7 +5651,42 @@ def current_m9_fixture_cases(expects, reports, root):
          probe_times(text, "BE_MVP:11 TICK_PROBE hart=1", delayed,
                      delayed - 1), options, "FAIL"),
     ]
+    if "io-service" in expects:
+        cases.append(("M15 stand-in io-service", "io-service", "direct",
+                      io_service_standin(expects, root), dict(
+                          base, sbi_version=FRESH_SBI_VERSION,
+                          report=report_for(expects["io-service"], reports)),
+                      "PASS"))
     return cases
+
+
+def io_service_standin(expects, root):
+    """io-service's run (IO_SERVICE_FIXTURE), its log rendered for the
+    current image."""
+    return current_log_standin(fixture(IO_SERVICE_FIXTURE),
+                               expects["io-service"], root,
+                               source=IO_SERVICE_FIXTURE)
+
+
+def io_service_mutations(text, report):
+    """M15's io-service rules (planning/mvp-m15-design.md, 4.11), each one's
+    smallest edit of its stand-in TEXT or of its REPORT: [(name, text,
+    report, wanted finding)]."""
+    value = json.loads(report)
+    short = dict(value, checks=value["checks"][:-1])
+    moved = json.loads(report)
+    moved["units"][0]["routes"][-1]["identity"] -= 1
+    return [
+        ("a report without A13", text, json.dumps(short).encode(),
+         "are not A1 to A13"),
+        ("a report whose wired route has another identity", text, json.dumps(
+            moved).encode(), "the report's units are not the expectation's"),
+        ("the service's second answer another status", replace_in(
+            text, "MVPINIT 16 SERVE n=2 ", "status=0", "status=6"), report,
+         "unexpected G1 init line"),
+        ("the served VS domain's third request gone", delete(
+            text, "MVPINIT 16 REQUEST n=3 "), report,
+         "G0 lacks the required line")]
 
 
 def boundary_cases(latest, root):
@@ -6103,6 +6167,19 @@ def self_test(expects, pins, reports, measured, current, prior, latest,
         checks += 1
         failed += not ok
         print(f"{'ok  ' if ok else 'FAIL'} parse: {name}")
+    # M15-3d: a readback of the unit's (a controls failure's DETAIL) where
+    # the expectation holds the unit, and in no other run.
+    unit = Line(1, "BE_MVP:DETAIL domain=1 hart=2 register=unit-csts "
+                   "wanted=0x0 readback=0x1")
+    for image, wanted in (("io-service", 0), ("two-guests", 1)):
+        if image in latest:
+            found = []
+            detail_findings("controls", {"fail": "controls"}, unit,
+                            latest[image], None, found)
+            checks += 1
+            failed += len(found) != wanted
+            print(f"{'ok  ' if len(found) == wanted else 'FAIL'} the unit's "
+                  f"DETAIL in {image}'s run: {found[:1]}")
     # The stopped board run: every rule holds but the alternation floor.
     _, board = evaluate(fixture(BOARD_STOP6), expects["two-guests"], "kexec",
                         previous, kexec_fdt=BOARD_STOP6_FDT)
@@ -7399,6 +7476,23 @@ def mutation_test(expects, pins, reports, measured, current, prior, latest,
             failed += not ok
             print(f"{'ok  ' if ok else 'FAIL'} [boundary] {image}: {name}: "
                   f"{verdict} {named[:1] if ok else record['findings'][:3]}")
+    # M15-3d: io-service's rules, where the build made its expectation.
+    if "io-service" in latest:
+        text = io_service_standin(latest, root)
+        report = report_for(latest["io-service"], reports)
+        io = dict(options, sbi_version=FRESH_SBI_VERSION)
+        base_verdict = evaluate(text, latest["io-service"], "direct", pins,
+                                report, **io)[0]
+        for name, mutated, data, wanted in io_service_mutations(text, report):
+            verdict, record = evaluate(mutated, latest["io-service"],
+                                       "direct", pins, data, **io)
+            named = [finding for finding in record["findings"]
+                     if wanted in finding]
+            ok = base_verdict == "PASS" and verdict != "PASS" and bool(named)
+            count += 1
+            failed += not ok
+            print(f"{'ok  ' if ok else 'FAIL'} [io-service] {name}: "
+                  f"{verdict} {named[:1] if ok else record['findings'][:3]}")
     for base, name, text in seeded_mutations(
             current=lambda image, data: current_log_standin(
                 data, latest[image], root)):
@@ -8186,7 +8280,7 @@ def main(argv):
         pins = read_pins(args.pins)
         reports = {hashlib.sha256(data).hexdigest(): data for data in (
             pathlib.Path(path).read_bytes() for path in args.report)}
-        for name in ("te-poc", "anchor"):
+        for name in ("te-poc", "anchor", "io-service"):
             if name in expects and report_for(expects[name], reports) is \
                     None:
                 parser.error(f"{name}'s expectations need its --report")

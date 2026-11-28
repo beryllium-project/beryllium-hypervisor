@@ -166,8 +166,10 @@ COMMIT_FORM = re.compile(r"[0-9a-f]{40}")
 TREE_FORM = re.compile(r"clean|dirty changed=[1-9][0-9]*")
 NAME_FORM = re.compile(r"[a-z0-9]+(?:[.-][a-z0-9]+)*")
 SOURCE_PART = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
+# M15's io-service (v4, planning/mvp-m15-design.md, 4.11): te-poc's sequence,
+# its pages channel pages alone (tools/gen-scenario.py's image_log()).
 EXPECT_SCHEMAS = {"be-mvp-expect-v1": "v1", "be-mvp-expect-v2": "v2",
-                  "be-mvp-expect-v3": "v3"}
+                  "be-mvp-expect-v3": "v3", "be-mvp-expect-v4": "v2"}
 WINDOW_RIGHTS = ["read", "write", "execute"]
 # The expectation's log section as tools/gen-scenario.py writes it
 # (apply_log()): its keys, self-report-flip's two more, its lines' keys,
