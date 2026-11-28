@@ -182,14 +182,16 @@ and a tree that holds cached bytecode under mvp/ or bringup/ makes none
 
 Trust: no path read from a record is ever run (S1 H30), and the only one
 read at all is each QEMU attempt's boot ELF, which must have its run's form
-(gcc/ or clang/, with te-poc/, anchor/, or neither, or variants/ or
-probes/, a toolchain, and a name, then be-mvp-boot.elf) inside BUILD, and
+(gcc/ or clang/, with te-poc/, anchor/, io-service/, or neither, or
+variants/ or probes/, a toolchain, and a name, then be-mvp-boot.elf) inside
+BUILD, and
 each U-Boot rehearsal case's board image (its status.txt's image=, of the
 same form but be-mvp-boot.img); each is only hashed, and its SHA-256 must
 equal the recorded one (a rehearsal case's that does not is stale). A board run's
 expectation is looked up by its checked file name among the generated
 scenarios' expectations (BUILD/gen/expect, BUILD/gen/te-poc/expect,
-BUILD/gen/anchor/expect), and must have the SHA-256 the run recorded, as
+BUILD/gen/anchor/expect, and BUILD/gen/io-service/expect where the build
+made it), and must have the SHA-256 the run recorded, as
 must a v2 or v3 run's authority report, and a v3 run's measured inputs,
 looked up by their checked file names in BUILD/guest; its image is looked
 up by its SHA-256 among BUILD's images. A reference is looked up by the
@@ -301,8 +303,11 @@ BOARD_POLICY_RECORDS = POLICY_RECORDS[:4]
 # The campaign's Serial log paragraph, written by hand (K3_RUN_ROOT/).
 SERIAL_NOTE = "serial-log-note.txt"
 # Each toolchain's images of another scenario, beside its own
-# (BUILD/TOOLCHAIN/NAME): M1's te-poc and M2's anchor.
+# (BUILD/TOOLCHAIN/NAME): M1's te-poc and M2's anchor; and M15's io-service
+# where the build made it (its monitor is built only when the guest build
+# lists its trees: the Makefile's MVP_SCENARIOS).
 SCENARIO_IMAGES = ("te-poc", "anchor")
+OPTIONAL_SCENARIO_IMAGES = ("io-service",)
 IMAGE_NAMES = ("be-mvp.elf", "be-mvp.bin", "be-mvp-boot.elf",
                "be-mvp-boot.img", "be-mvp-boot-pic.elf", "be-mvp-boot-pic.img",
                "be-mvp-boot-qemu.img")
@@ -374,7 +379,7 @@ BOOT_IMAGE_FORM = re.compile(r"^(?:(?:gcc|clang)(?:/te-poc|/anchor)?|"
                              r"[a-z0-9][a-z0-9.-]{0,63})/be-mvp-boot\.img$")
 QEMU_IMAGE = "be-mvp-boot-qemu.img"
 NAME_FORM = re.compile(r"^[a-z0-9][a-z0-9.-]{0,63}$")
-ELF_FORM = re.compile(r"^(?:(?:gcc|clang)(?:/te-poc|/anchor)?|"
+ELF_FORM = re.compile(r"^(?:(?:gcc|clang)(?:/te-poc|/anchor|/io-service)?|"
                       r"(?:variants|probes|k3/check/[a-z0-9][a-z0-9-]{0,31})/"
                       r"(?:gcc|clang)/[a-z0-9][a-z0-9.-]{0,63})/"
                       r"be-mvp-boot\.elf$")
@@ -545,7 +550,8 @@ def image_manifest(build):
     paths = []
     for toolchain in TOOLCHAINS:
         directories = [build / toolchain] + [build / toolchain / name
-                                             for name in SCENARIO_IMAGES]
+                                             for name in scenario_images(
+                                                 build)]
         for kind in ("variants", "probes"):
             directories += sorted(path for path in (build / kind / toolchain).glob("*")
                                   if path.is_dir())
@@ -576,7 +582,7 @@ def image_manifest(build):
     for directory in required[:2]:
         paths += sorted(path for path in directory.rglob("*")
                         if path.is_file())
-    for scenario_name in ("two-guests", "te-poc", "anchor"):
+    for scenario_name in ("two-guests",) + scenario_images(build):
         directory = build / "partition" / scenario_name
         paths += sorted(path for path in directory.rglob("*")
                         if path.is_file())
@@ -622,11 +628,20 @@ def scenario(build, generated="gen"):
     return match.group(1), source, expectations, inputs
 
 
+def scenario_images(build):
+    """SCENARIO_IMAGES, and each optional one whose expectations BUILD
+    generated."""
+    return SCENARIO_IMAGES + tuple(
+        name for name in OPTIONAL_SCENARIO_IMAGES
+        if (build / "gen" / name / "expect" / "SCENARIO.txt").is_file())
+
+
 def scenarios(build):
-    """M0's two-guests (BUILD/gen), M1's te-poc (BUILD/gen/te-poc), and M2's
-    anchor (BUILD/gen/anchor)."""
+    """M0's two-guests (BUILD/gen), M1's te-poc (BUILD/gen/te-poc), M2's
+    anchor (BUILD/gen/anchor), and M15's io-service (BUILD/gen/io-service)
+    where BUILD generated it."""
     return [scenario(build)] + [scenario(build, f"gen/{name}")
-                                for name in SCENARIO_IMAGES]
+                                for name in scenario_images(build)]
 
 
 def write_scenario(writer, generated, base):
