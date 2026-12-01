@@ -44,13 +44,16 @@
  *          device access; else a write's data is copied into a private
  *          4 KiB-aligned buffer, which the device reads, or a read's is
  *          read by the device into that buffer and copied into the answer.
- *          It prints no RESULT and never powers off; on a failed step it
- *          prints the last form below and runs on where it can.
+ *          It prints no RESULT, and powers itself off under be.end=<n>
+ *          alone: once it has written n answers, line 06 and the power-off.
+ *          On a failed step it prints the last form below and runs on where
+ *          it can.
  *            MVPINIT 15 IO role=service pages=<q>,<r> attack=<a>
  *            MVPINIT 15 IO role=service device=nvme0n1 dev=<maj>:<min> blocks=<n>
  *            MVPINIT 16 FILL blocks=<n> status=<s>
  *            MVPINIT 16 READY role=service t_ms=<t>
  *            MVPINIT 16 SERVE n=<n> op=<read|write|other> block=<b> status=<s>
+ *            MVPINIT 06 POWER_OFF
  *            MVPINIT 15 IO role=<served|service> error=<errno> step=<step>
  *          SERVE is printed for the first 64 numbers alone. <t> is the
  *          CLOCK_MONOTONIC milliseconds at READY, the time from the
@@ -137,19 +140,32 @@
  *          1's entry set to it and one Flush; flood, count one-block Reads
  *          at its GPA, through any status but a timeout; alt, count
  *          alternate one-block Reads of its two blocks, in a child, while
- *          the parent writes count lines; hold, four Asynchronous Event
+ *          the parent makes count test writes through the management
+ *          module (BE_MGMT_IOC_WRITE), each one SBI DBCN write of a block's
+ *          bytes from alt's GPA, of which the monitor takes what it takes;
+ *          hold, Set Features (the asynchronous event configuration, every
+ *          SMART critical warning on), then four Asynchronous Event
  *          Requests on the admin queue (three, 100 ms, the fourth), which
  *          hold its request slots, then an Identify into the canary page
- *          and a Format, queued behind them and not reaped. Then the state
- *          DONE, and the program idles; an action with no end (an msi or a
- *          flood of count 0) prints its line with status endless and
- *          writes DONE first. done counts the commands that ended with
- *          status 0; status is the first other status (a queue pair's
- *          creation's among them), which ends the action, but in a flood,
- *          which a timeout alone ends; init's is ok or the step that failed.
+ *          and a Format, queued behind them and not reaped; vecs, for each
+ *          vector v from 0 to 64 in turn, the action's pair made with v's
+ *          completion queue (deleted and made again for each v after 0),
+ *          v's entry set to its address with data v + 1 and unmasked, one
+ *          Flush, and the entry masked again: vector 0, the admin queue's
+ *          too, sends at its unmask the admin queue's pending completion as
+ *          well. Then the state DONE, and the program idles, or, under
+ *          be.end, writes line 06 and powers off; an action with no end (an
+ *          msi or a flood of count 0) prints its line with status endless
+ *          and writes DONE first. done counts the commands that ended with
+ *          status 0 (hold's Set Features); status is the first other status
+ *          (a queue pair's creation's or deletion's among them), which ends
+ *          the action, but in a flood, which a timeout alone ends; init's
+ *          is ok or the step that failed. alt's parent prints its own line
+ *          after its child's: the bytes that the monitor took in all, the
+ *          first errno of an ioctl, and the first SBI error (0 for none).
  *            MVPINIT 20 NVME op=init cap=<c> csts=<x> status=<ok|unmapped|bad-cap|disable|enable>
  *            MVPINIT 20 NVME op=<o> n=<i> done=<d> status=<0x<code>|timeout|endless|held>
- *            MVPINIT 20 NVME op=alt n=<i> line=<k>
+ *            MVPINIT 20 NVME op=alt n=<i> bytes=<b> errno=<e> sbi=<s>
  *            MVPINIT 16 DONE role=service t_ms=<t>
  * Trust:   untrusted guest user space: neither VS domain trusts the other's
  *          page.
@@ -283,8 +299,10 @@ __asm__("	.pushsection .text.mvp_denied, \"ax\", @progbits\n"
  * The raw form's controller: its registers in BAR0 as 32-bit words (CC,
  * CSTS, AQA, ASQ's two, ACQ's two, the first doorbell), CC's enable with
  * 64-byte and 16-byte queue entries, the queues' entries and an entry's
- * words, the opcodes (admin, then NVM), CAP.TO's unit, hold's wait, and
- * line 20's statuses beyond the 11-bit status: timeout, endless, held.
+ * words, the opcodes (admin, then NVM), the asynchronous event
+ * configuration's feature and its every SMART warning, CAP.TO's unit,
+ * hold's wait, and line 20's statuses beyond the 11-bit status: timeout,
+ * endless, held.
  */
 #define IO_NVME_CC		5UL
 #define IO_NVME_CSTS		7UL
@@ -298,12 +316,17 @@ __asm__("	.pushsection .text.mvp_denied, \"ax\", @progbits\n"
 #define IO_NVME_CQE_WORDS	4UL
 #define IO_NVME_CREATE_SQ	0x01UL
 #define IO_NVME_CREATE_CQ	0x05UL
+#define IO_NVME_DELETE_SQ	0x00UL
+#define IO_NVME_DELETE_CQ	0x04UL
 #define IO_NVME_IDENTIFY	0x06UL
+#define IO_NVME_SET_FEATURES	0x09UL
 #define IO_NVME_AER		0x0cUL
 #define IO_NVME_FORMAT		0x80UL
 #define IO_NVME_FLUSH		0x00UL
 #define IO_NVME_WRITE		0x01UL
 #define IO_NVME_READ		0x02UL
+#define IO_NVME_AEC		0x0bUL
+#define IO_NVME_AEC_SMART	0xffUL
 #define IO_NVME_UNIT_NS		(500UL * NS_PER_MS)
 #define IO_NVME_HOLD_MS		100UL
 #define IO_NVME_TIMEOUT		0x10000UL
@@ -314,12 +337,28 @@ __asm__("	.pushsection .text.mvp_denied, \"ax\", @progbits\n"
 #define IO_FAR_HEAD		(1UL << 63)
 #define IO_DATA_WORD		0xa5a5a5a5a5a5a5a5UL
 
+/*
+ * be-mgmt.ko's test write, the plain guest's alone (guest/mgmt/be-mgmt.c),
+ * kept as the init keeps BE_MGMT_IOC_CALL: one SBI DBCN console write of
+ * bytes from gpa, and the call's SBI error and value back.
+ */
+struct be_mgmt_write {
+	__u64 gpa;
+	__u64 bytes;
+	__s64 error;
+	__u64 value;
+};
+
+#define BE_MGMT_IOC_WRITE	_IOWR('B', 0x43, struct be_mgmt_write)
+
 _Static_assert(IO_HEADER_WORDS + IO_SLOTS * IO_SLOT_WORDS == CHANNEL_WORDS,
 	       "a header and seven slots fill the page");
 _Static_assert(IO_DATA + IO_BLOCK_WORDS == IO_SLOT_WORDS,
 	       "a slot is a 64-byte record and a block");
 _Static_assert(IO_BLKGETSIZE64 == 0x80081272UL,
 	       "BLKGETSIZE64 (include/uapi/linux/fs.h)");
+_Static_assert(BE_MGMT_IOC_WRITE == 0xc0204243UL,
+	       "the test write's ioctl is be-mgmt.ko's");
 
 /* A request's results; a script's step kinds and requests' expectations. */
 #define IO_OK			0
@@ -884,6 +923,16 @@ static void io_actors(void)
 		failed = 1;
 }
 
+/* be.end's: line 06 and the service's own power-off; it never returns. */
+static void io_end(void) __attribute__((noreturn));
+static void io_end(void)
+{
+	say("MVPINIT 06 POWER_OFF");
+	(void)reboot(LINUX_REBOOT_CMD_POWER_OFF);
+	for (;;)
+		sleep_ms(SLEEP_MS);
+}
+
 /*
  * The service's answer to request N: the record's fields and data read
  * once into private copies and checked; the device's transfer through
@@ -931,7 +980,9 @@ static void io_answer(unsigned long n)
 /*
  * The service, for ever: the request page's head, polled 1 ms apart, and
  * an answer to each number from the last answered plus one up to it, in
- * order; nothing under be.attack=withhold.
+ * order; nothing under be.attack=withhold. Under be.end=<n>, once n
+ * answers are written (next, the number awaited, past n; it is never past
+ * MVP_IO_END_NONE, be.end's absence), the power-off (io_end()).
  */
 static void io_serve(void) __attribute__((noreturn));
 static void io_serve(void)
@@ -939,6 +990,8 @@ static void io_serve(void)
 	unsigned long next = 1;
 
 	for (;;) {
+		if (next > io.end)
+			io_end();
 		if (io.attack != MVP_IO_ATTACK_WITHHOLD &&
 		    io_page[0][IO_MAGIC_WORD] == IO_REQUEST_MAGIC &&
 		    io_page[0][IO_HEAD_WORD] >= next) {
@@ -1185,12 +1238,27 @@ static unsigned long io_pair(unsigned long qid, unsigned long vector)
 	return status != 0 ? status : io_exec(&io_queues[0], sq);
 }
 
+/* Queue pair QID deleted, its submission queue first; as io_pair(). */
+static unsigned long io_unpair(unsigned long qid)
+{
+	unsigned long sq[7] = { IO_NVME_DELETE_SQ, 0, 0, 0, qid, 0, 0 };
+	unsigned long cq[7] = { IO_NVME_DELETE_CQ, 0, 0, 0, qid, 0, 0 };
+	unsigned long status = io_exec(&io_queues[0], sq);
+
+	return status != 0 ? status : io_exec(&io_queues[0], cq);
+}
+
+/* MSI-X entry VECTOR's four words in BAR0. */
+static volatile unsigned int *io_entry(unsigned long vector)
+{
+	return io_bar + (io.raw[1] + vector * MVP_IO_VECTOR_BYTES) / 4UL;
+}
+
 /* MSI-X entry VECTOR: masked, its address ADDR and data DATA, unmasked. */
 static void io_vector(unsigned long vector, unsigned long addr,
 		      unsigned long data)
 {
-	volatile unsigned int *entry =
-		io_bar + (io.raw[1] + vector * MVP_IO_VECTOR_BYTES) / 4UL;
+	volatile unsigned int *entry = io_entry(vector);
 
 	entry[3] = 1U;
 	entry[0] = (unsigned int)addr;
@@ -1232,21 +1300,28 @@ static void io_done(void)
 }
 
 /*
- * hold: four Asynchronous Event Requests on the admin queue, which hold its
- * four request slots (three, IO_NVME_HOLD_MS for the controller to fetch
- * them, then the fourth: four entries hold three at once), then an
+ * hold: Set Features of the asynchronous event configuration, every SMART
+ * critical warning on, so that an outside SMART event can complete a
+ * request; then four Asynchronous Event Requests on the admin queue, which
+ * hold its four request slots (three, IO_NVME_HOLD_MS for the controller to
+ * fetch them, then the fourth: four entries hold three at once), then an
  * Identify into the canary page and a Format, queued behind them. Nothing
- * is reaped.
+ * after the Set Features is reaped. IO_NVME_HELD, or the Set Features'
+ * status when it is not 0, which ends the action.
  */
-static void io_hold(void)
+static unsigned long io_hold(void)
 {
+	unsigned long smart[7] = { IO_NVME_SET_FEATURES, 0, 0, 0, IO_NVME_AEC,
+				   IO_NVME_AEC_SMART, 0 };
 	unsigned long aer[7] = { IO_NVME_AER, 0, 0, 0, 0, 0, 0 };
 	unsigned long identify[7] = { IO_NVME_IDENTIFY, 0,
 				      io.raw[2] + io.raw[3] - MVP_PAGE_BYTES,
 				      0, 1UL, 0, 0 };
 	unsigned long format[7] = { IO_NVME_FORMAT, 1UL, 0, 0, 0, 0, 0 };
-	unsigned long index;
+	unsigned long index, status = io_exec(&io_queues[0], smart);
 
+	if (status != 0)
+		return status;
 	for (index = 0; index < IO_NVME_ENTRIES; ++index) {
 		if (index + 1UL == IO_NVME_ENTRIES)
 			sleep_ms(IO_NVME_HOLD_MS);
@@ -1254,12 +1329,45 @@ static void io_hold(void)
 	}
 	io_submit(&io_queues[0], identify);
 	io_submit(&io_queues[0], format);
+	return IO_NVME_HELD;
+}
+
+/*
+ * alt's parent, while CHILD reads: COUNT test writes (BE_MGMT_IOC_WRITE),
+ * each one SBI DBCN write of a block's bytes from alt's GPA; then the
+ * child awaited, and action N's line 20: the bytes that the monitor took in
+ * all, the first errno of an ioctl, and the first SBI error (0 for none).
+ */
+static void io_alt(unsigned long n, const unsigned long *arg, pid_t child)
+{
+	struct be_mgmt_write request;
+	unsigned long index, bytes = 0;
+	long error = 0, sbi = 0, done;
+	int ignored;
+
+	for (index = 0; index < arg[3]; ++index) {
+		request.gpa = arg[0];
+		request.bytes = IO_BLOCK_BYTES;
+		request.error = 0;
+		request.value = 0;
+		done = _syscall(__NR_ioctl, mgmt_fd, BE_MGMT_IOC_WRITE,
+				&request);
+		if (done != 0 && error == 0)
+			error = -done;
+		else if (done == 0 && request.error != 0 && sbi == 0)
+			sbi = (long)request.error;
+		else if (done == 0 && request.error == 0)
+			bytes += (unsigned long)request.value;
+	}
+	(void)waitpid(child, &ignored, 0);
+	say("MVPINIT 20 NVME op=alt n=%lu bytes=%lu errno=%ld sbi=%ld",
+	    n + 1UL, bytes, error, sbi);
 }
 
 /*
  * be.nvme's action N (from 0), on its own queue pair, and its line 20 (the
  * file's comment); alt's Reads in a child, which prints the line, while the
- * parent writes its lines and waits for it.
+ * parent makes its test writes (io_alt()).
  */
 static void io_action(unsigned long n)
 {
@@ -1269,15 +1377,15 @@ static void io_action(unsigned long n)
 	unsigned long flush[7] = { IO_NVME_FLUSH, 1UL, 0, 0, 0, 0, 0 };
 	unsigned long done = 0, status, got = 0, index;
 	pid_t child = -1;
-	int ignored;
 
 	if (item->op == MVP_IO_HOLD) {
-		io_hold();
-		io_line(n, 0UL, IO_NVME_HELD);
+		status = io_hold();
+		io_line(n, status == IO_NVME_HELD ? 1UL : 0UL, status);
 		return;
 	}
 	status = io_pair(n + 1UL, item->op == MVP_IO_MSI ? arg[0] :
-			 item->op == MVP_IO_IDS ? 1UL : MVP_IO_VECTORS);
+			 item->op == MVP_IO_IDS ? 1UL :
+			 item->op == MVP_IO_VECS ? 0UL : MVP_IO_VECTORS);
 	if (status != 0) {
 		io_line(n, 0UL, status);
 		return;
@@ -1289,10 +1397,7 @@ static void io_action(unsigned long n)
 	if (item->op == MVP_IO_MSI)
 		io_vector(arg[0], arg[1], arg[2]);
 	if (item->op == MVP_IO_ALT && (child = fork()) > 0) {
-		for (index = 0; index < arg[3]; ++index)
-			say("MVPINIT 20 NVME op=alt n=%lu line=%lu", n + 1UL,
-			    index + 1UL);
-		(void)waitpid(child, &ignored, 0);
+		io_alt(n, arg, child);
 		return;
 	}
 	if (item->op <= MVP_IO_WR) {
@@ -1327,12 +1432,26 @@ static void io_action(unsigned long n)
 		if ((status = io_rw(q, IO_NVME_READ, arg[0], index % 2UL != 0 ?
 				    arg[2] : arg[1], 1UL)) == 0)
 			++done;
+	for (index = 0; status == 0 && item->op == MVP_IO_VECS &&
+	     index < MVP_IO_VECTORS; ++index) {
+		if (index != 0 && (status = io_unpair(n + 1UL)) == 0)
+			status = io_pair(n + 1UL, index);
+		if (status == 0) {
+			io_vector(index, arg[0], index + 1UL);
+			if ((status = io_exec(q, flush)) == 0)
+				++done;
+			io_entry(index)[3] = 1U;
+		}
+	}
 	io_line(n, done, status);
 	if (child == 0)
 		_exit(status != 0);
 }
 
-/* The raw form: the controller, then each action in order, then DONE. */
+/*
+ * The raw form: the controller, then each action in order, then DONE; and
+ * under be.end, the power-off.
+ */
 static void io_raw(void)
 {
 	unsigned long n;
@@ -1341,6 +1460,8 @@ static void io_raw(void)
 		for (n = 0; n < io.count[MVP_IO_NVME]; ++n)
 			io_action(n);
 	io_done();
+	if (io.end != MVP_IO_END_NONE)
+		io_end();
 }
 
 /* The I/O service VS domain (be.role=service); it never returns. */

@@ -9,7 +9,8 @@
  *          repeated, out of its role, or malformed, with the parsed role,
  *          pages, script, attack, and test arguments' counts; and each
  *          test argument's list, valid and malformed, with its items; and
- *          the raw form's be.raw and be.nvme, alone and in argv.
+ *          the raw form's be.raw and be.nvme, alone and in argv; and
+ *          be.end, with its n.
  *          Prints one line per failing case and a summary; exits 0 only if
  *          every case passes.
  * Trust:   test code; it runs on the build host, never in a guest.
@@ -228,6 +229,44 @@ static const struct args_case args_cases[] = {
 		   MVP_IO_ATTACK_NONE } },
 };
 
+/* argv with be.end: the result, and be.end's n when valid. */
+struct end_case {
+	const char *name;
+	int argc;
+	char *argv[MAX_ARGS];
+	int expected;
+	unsigned long end;
+};
+
+static const struct end_case end_cases[] = {
+	{ "be.end at READY", 4, { "/init", SERVICE, PAGES, "be.end=0x0" },
+	  VALID, 0 },
+	{ "be.end after four answers", 4, { "/init", SERVICE, PAGES,
+	  "be.end=0x4" }, VALID, 4 },
+	{ "be.end's largest", 4, { "/init", SERVICE, PAGES, "be.end=0xffff" },
+	  VALID, 0xffff },
+	{ "be.end with an attack", 5, { "/init", SERVICE, PAGES,
+	  "be.attack=withhold", "be.end=0x0" }, VALID, 0 },
+	{ "be.end in the raw form", 5, { "/init", SERVICE, PAGES, RAW "0x3000",
+	  "be.end=0x0" }, VALID, 0 },
+	{ "be.end in the raw form, not 0", 5, { "/init", SERVICE, PAGES,
+	  RAW "0x3000", "be.end=0x1" }, MALFORMED, 0 },
+	{ "be.end past its largest", 4, { "/init", SERVICE, PAGES,
+	  "be.end=0x10000" }, MALFORMED, 0 },
+	{ "be.end for the served", 4, { "/init", SERVED, PAGES, "be.end=0x1" },
+	  MALFORMED, 0 },
+	{ "be.end twice", 5, { "/init", SERVICE, PAGES, "be.end=0x1",
+	  "be.end=0x1" }, MALFORMED, 0 },
+	{ "be.end a word", 4, { "/init", SERVICE, PAGES, "be.end=poweroff" },
+	  MALFORMED, 0 },
+	{ "an empty be.end", 4, { "/init", SERVICE, PAGES, "be.end=" },
+	  MALFORMED, 0 },
+	{ "be.end with a leading zero", 4, { "/init", SERVICE, PAGES,
+	  "be.end=0x04" }, MALFORMED, 0 },
+	{ "be.end with two numbers", 4, { "/init", SERVICE, PAGES,
+	  "be.end=0x1,0x2" }, MALFORMED, 0 },
+};
+
 /* Valid argv with test arguments: the role, and each list's count. */
 struct count_case {
 	const char *name;
@@ -389,6 +428,10 @@ static const struct nvme_case nvme_cases[] = {
 	{ "alt", "alt:0x80003000:0x10:0x11:0x5", 1, 1, MVP_IO_ALT,
 	  { 0x80003000UL, 0x10, 0x11, 5 } },
 	{ "hold", "hold", 1, 1, MVP_IO_HOLD, { 0, 0, 0, 0 } },
+	{ "vecs", "vecs:0x40010000", 1, 1, MVP_IO_VECS,
+	  { 0x40010000UL, 0, 0, 0 } },
+	{ "vecs, then hold", "vecs:0x40010000,hold", 1, 2, MVP_IO_VECS,
+	  { 0x40010000UL, 0, 0, 0 } },
 	{ "two actions", RD1 ",hold", 1, 2, MVP_IO_RD, { 0x1000UL, 0, 1, 0 } },
 	{ "eight actions", RD1 "," RD1 "," RD1 "," RD1 "," RD1 "," RD1 "," RD1
 	  "," RD1, 1, 8, MVP_IO_RD, { 0x1000UL, 0, 1, 0 } },
@@ -400,6 +443,10 @@ static const struct nvme_case nvme_cases[] = {
 	{ "a number missing", "rd:0x1000:0x0", 0, 0, 0, { 0 } },
 	{ "a number too many", "rd:0x1000:0x0:0x1:0x1", 0, 0, 0, { 0 } },
 	{ "hold with a number", "hold:0x1", 0, 0, 0, { 0 } },
+	{ "vecs without its address", "vecs", 0, 0, 0, { 0 } },
+	{ "vecs with two numbers", "vecs:0x40010000:0x1", 0, 0, 0, { 0 } },
+	{ "a vecs address not a multiple of 4", "vecs:0x40010002", 0, 0, 0,
+	  { 0 } },
 	{ "0 blocks", "rd:0x1000:0x0:0x0", 0, 0, 0, { 0 } },
 	{ "9 blocks", "wr:0x1000:0x0:0x9", 0, 0, 0, { 0 } },
 	{ "an address not a multiple of 4", "rd:0x1002:0x0:0x1", 0, 0, 0,
@@ -461,16 +508,16 @@ static const struct raw_case raw_cases[] = {
 
 /*
  * Whether IO is the expected result: the role, pages, script, and attack,
- * with no test argument.
+ * with no be.end and no test argument.
  */
 static int same_io(const struct mvp_io *got, const struct io_want *want)
 {
 	return got->role == want->role && got->page[0] == want->page[0] &&
 	       got->page[1] == want->page[1] && got->script == want->script &&
-	       got->attack == want->attack && got->count[ACT] == 0 &&
-	       got->count[LAND] == 0 && got->count[CFG] == 0 &&
-	       got->count[FILE_LIST] == 0 && got->count[NVME] == 0 &&
-	       got->raw[0] == 0;
+	       got->attack == want->attack && got->end == MVP_IO_END_NONE &&
+	       got->count[ACT] == 0 && got->count[LAND] == 0 &&
+	       got->count[CFG] == 0 && got->count[FILE_LIST] == 0 &&
+	       got->count[NVME] == 0 && got->raw[0] == 0;
 }
 
 /* Whether IO has the role and each list's count of TEST. */
@@ -522,6 +569,7 @@ int main(void)
 	unsigned long counts = sizeof(count_cases) / sizeof(count_cases[0]);
 	unsigned long nvmes = sizeof(nvme_cases) / sizeof(nvme_cases[0]);
 	unsigned long raws = sizeof(raw_cases) / sizeof(raw_cases[0]);
+	unsigned long ends = sizeof(end_cases) / sizeof(end_cases[0]);
 	static struct mvp_io io;
 
 	for (index = 0; index < roles; ++index) {
@@ -552,6 +600,17 @@ int main(void)
 	if (mvp_io_args(2, 0, &io) != MALFORMED) {
 		printf("BE_MVP_IO_ARGS_TEST: FAIL args null argv\n");
 		++failures;
+	}
+	for (index = 0; index < ends; ++index) {
+		const struct end_case *test = &end_cases[index];
+		int got = mvp_io_args(test->argc, test->argv, &io);
+
+		if (got != test->expected ||
+		    (got == VALID && io.end != test->end)) {
+			printf("BE_MVP_IO_ARGS_TEST: FAIL be.end %s: got %d, "
+			       "expected %d\n", test->name, got, test->expected);
+			++failures;
+		}
 	}
 	for (index = 0; index < counts; ++index) {
 		const struct count_case *test = &count_cases[index];
@@ -612,6 +671,6 @@ int main(void)
 		++failures;
 	}
 	printf("BE_MVP_IO_ARGS_TEST: %s cases=%lu\n", failures ? "FAIL" : "PASS",
-	       roles + count + counts + lists + nvmes + raws + 3UL);
+	       roles + count + ends + counts + lists + nvmes + raws + 3UL);
 	return failures ? 1 : 0;
 }

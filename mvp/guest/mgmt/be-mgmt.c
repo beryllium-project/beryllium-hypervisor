@@ -4,19 +4,23 @@
  *
  * Purpose: the MVP guests' management call (planning/mvp-m2-plan.md, Q2,
  *          Q3, Q20, and Guest software): a misc character device,
- *          /dev/be-mgmt at the fixed minor BE_MGMT_MINOR, whose one ioctl,
- *          BE_MGMT_IOC_CALL, makes one call of the Beryllium management
+ *          /dev/be-mgmt at the fixed minor BE_MGMT_MINOR, whose ioctl
+ *          BE_MGMT_IOC_CALL makes one call of the Beryllium management
  *          SBI extension with the caller's FID and target and hands back
  *          the call's SBI error code (a0). The init (guest/mvp-init.c)
  *          loads it with finit_module and keeps its own copy of this ABI;
- *          both pin the ioctl number, 0xc0184242.
+ *          both pin the ioctl number, 0xc0184242. In the plain guest alone
+ *          a second ioctl, BE_MGMT_IOC_WRITE, is M15's test write (below),
+ *          pinned likewise by guest/mvp-io.c, 0xc0204243.
  * Trust:   untrusted guest kernel code: hart 0 decides every call against
- *          the sealed manifest's grants; this module only makes the ecall.
- * Scope:   the MVP line (M2): a test input built out of tree against the
- *          pinned Linux v7.2 by tools/build-guest.sh, never part of the
- *          Beryllium image. Alone of the repository's files it is
- *          GPL-2.0-only (Q20): it is linked into the GPL-2.0-only guest
- *          kernel and calls its exported __sbi_ecall.
+ *          the sealed manifest's grants, and the monitor checks every
+ *          console write's buffer against the VS domain's window; this
+ *          module only makes the ecalls.
+ * Scope:   the MVP line (M2; the test write M15's): a test input built out
+ *          of tree against the pinned Linux v7.2 by tools/build-guest.sh,
+ *          never part of the Beryllium image. Alone of the repository's
+ *          files it is GPL-2.0-only (Q20): it is linked into the
+ *          GPL-2.0-only guest kernel and calls its exported __sbi_ecall.
  */
 
 #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
@@ -80,9 +84,56 @@ static long be_mgmt_ioctl(struct file *file, unsigned int cmd,
 	return 0;
 }
 
+#ifdef CONFIG_CHERI_PURECAP_UABI
+#define BE_MGMT_IOCTL		be_mgmt_ioctl
+#else
+/*
+ * M15's test write (planning/mvp-m15-design.md, 5.2 item 7), in the plain
+ * guest alone, so that the CHERI guest's build compiles exactly what it
+ * did: one SBI DBCN console write of the caller's byte count from the
+ * caller's guest-physical address, where the kernel's own console writes
+ * only from a buffer of its choosing; the call's SBI error (a0) and value
+ * (a1, the bytes written) handed back. The I/O service's raw form (alt in
+ * guest/mvp-io.c) aims it at the page that its device's Reads rewrite, so
+ * that the monitor copies a buffer that changes under the copy.
+ */
+struct be_mgmt_write {
+	__u64 gpa;
+	__u64 bytes;
+	__s64 error;
+	__u64 value;
+};
+
+#define BE_MGMT_IOC_WRITE	_IOWR('B', 0x43, struct be_mgmt_write)
+
+static_assert(BE_MGMT_IOC_WRITE == 0xc0204243);
+
+static long be_mgmt_test_ioctl(struct file *file, unsigned int cmd,
+			       be_mgmt_arg_t arg)
+{
+	void __user *user = (void __user *)arg;
+	struct be_mgmt_write request;
+	struct sbiret ret;
+
+	if (cmd != BE_MGMT_IOC_WRITE)
+		return be_mgmt_ioctl(file, cmd, arg);
+	if (copy_from_user(&request, user, sizeof(request)))
+		return -EFAULT;
+	ret = sbi_ecall(SBI_EXT_DBCN, SBI_EXT_DBCN_CONSOLE_WRITE,
+			request.bytes, request.gpa, 0, 0, 0, 0);
+	request.error = ret.error;
+	request.value = ret.value;
+	if (copy_to_user(user, &request, sizeof(request)))
+		return -EFAULT;
+	return 0;
+}
+
+#define BE_MGMT_IOCTL		be_mgmt_test_ioctl
+#endif
+
 static const struct file_operations be_mgmt_fops = {
 	.owner		= THIS_MODULE,
-	.unlocked_ioctl	= be_mgmt_ioctl,
+	.unlocked_ioctl	= BE_MGMT_IOCTL,
 };
 
 static struct miscdevice be_mgmt_device = {
