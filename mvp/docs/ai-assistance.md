@@ -1293,3 +1293,60 @@ tree and the sources that it named. None had the board.
 
 No AI system accepted a result, re-set a limit, added a
 `Signed-off-by`, or pushed.
+
+## 25. After the release: M15-3f, the build's second range
+
+This section covers the second range of M15-3, the negative cases of
+the first device path (M15-3f), from 2026-11-28 to 2026-12-01, on the
+workstation. Two owner sessions made it in turn: the session of section
+24, on `claude-opus-5.5`, on 2026-11-28; and, after the workstation was
+restarted on 2026-11-29, which ended that session and its sub-agents,
+a new session on `claude-fable-5.2`, from 2026-11-30, which took the
+work up from the first's files and from the commits in its sub-agents'
+clones. Every sub-agent of both sessions ran on `claude-opus-5.5`, each
+in a clone of its own whose pushes were disabled, under a brief that
+named what it might read. None had the board.
+
+- **The test code.** Three sub-agents wrote it in turn, each briefed
+  from the files of the one before when that one's context was used
+  up: a design first (the rows, the test switches, the oracle's reads,
+  and the judge), which the owner session answered; then parts. The
+  owner session read every line of each part, accepted it or asked for
+  changes, and let its heavy checks run one at a time. Of the
+  65 working commits, 15 were made in the first
+  session and 50 in the second. The guest's test actions were
+  written by the first range's guest sub-agent, and the change that
+  makes `alt` one process by the second of the three.
+- **The review.** One further sub-agent, which had written none of the
+  code, read the range's test code read-only and made six findings.
+  The owner session answered each, and the third of the three
+  sub-agents made the changes, which the owner session read.
+- **The landing.** The owner session composed the range from the
+  working commits: it squashed them into 18, moved three corrections
+  back into the commits that they correct, and left out the working
+  commits that only refreshed the claim ledger's pins. A further
+  sub-agent drafted the commit messages, the ledger's sentences, and
+  the README's and the guide's words; it found one commit of the first
+  composition that did not pass `check`, which was then composed
+  again, and the stale words that the range's 18th commit corrects.
+  The owner session read each drafted statement against the code and
+  edited it, wrote the last three code commits' messages, the open
+  items, the evidence section, and this section, and ran the whole
+  check of each commit and the gates at the last.
+- **The held results.** Nothing of them is in this range, and no
+  sub-agent had them (the M15 plan's rule 16).
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| The negative cases' design, test code, rows, judge, and harness | Three sub-agents in turn; every part read by the owner session | M15-3f |
+| The guest's test actions | Two sub-agents; read by the owner session | M15-3f |
+| The review of the test code | A further sub-agent, read-only | M15-3f |
+| The changes for its six findings | The third of the three sub-agents; read by the owner session | M15-3f |
+| The range's composition, the open items, the evidence section, and this section | The owner session | M15-3f |
+| The commit messages and the ledger's notes | A sub-agent's drafts, read against the code and edited by the owner session; three messages and three notes the owner session's own | M15-3f |
+| The README's and the guide's words | A sub-agent's draft, read and edited by the owner session | M15-3f |
+| Two soft limits re-set | The responsible human | His words of 2026-11-30 and 2026-12-01 |
+| Every sign-off, and every push to the public repository | The responsible human alone | Each his own act |
+
+No AI system accepted a result, re-set a limit, added a
+`Signed-off-by`, or pushed.

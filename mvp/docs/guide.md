@@ -281,7 +281,10 @@ For each attempt, `build/mvp/qemu/suite/` keeps the capture,
 `.oracle.json`; and, since M11-7, `.boundary.txt`, check-boundary's line
 for a run under the boundary and a fixed not-applicable line for any
 other (a breach image's attempt also has `.breach.txt`, the judgement of
-its hook's record). `attempts.tsv` lists each attempt's boot hart,
+its hook's record; since M15-3f an `io-service` attempt also has
+`.io-words.json`, the words that its judge gave the oracle, and
+`.io.txt`, the judge's record: section 12). `attempts.tsv` lists each
+attempt's boot hart,
 verdict, and capture SHA-256, with the boot ELF it ran and that ELF's
 SHA-256, and four columns for the boundary: on or off, the PMP mode, the
 device tree's SHA-256, and the step of that tree (`control_hart`: `boot`
@@ -302,7 +305,11 @@ refused attempt exercises nothing of the run it replaced. On the board the
 same refusal stops the campaign and is never repeated (section 4). Only a
 run without the boundary can be refused: under the boundary the device
 tree restricts the cold boot to hart 0, the shim makes no HSM call, and a
-boot on another hart is a failure. In the
+boot on another hart is a failure. Since M15-3f an `io-service` attempt
+that its judge calls `UNMET`, the buffer test's (section 12), with every
+other record of it passing, is made again likewise, under the same
+bound, and under the boundary too, where a refused attempt is not; a
+run whose every attempt is refused or unmet fails and says which. In the
 suite run the excerpt below comes from, `gcc/te-poc-k3-like` was refused on
 boot hart 2 and passed on boot hart 4:
 
@@ -1547,16 +1554,18 @@ not against anyone's intent.
 as one of its last stages. `./mvp/mvp evidence` writes it again from the
 last check's records and refuses a missing record, an unfinished QEMU suite,
 a QEMU attempt whose boot ELF or reference has changed since it ran, or a
-missing reference or export. The bundle holds:
+missing reference or export, and, where the build has `io-service`, a
+test suite or record that section 12 says it refuses. The bundle holds:
 
 | Path | Contents |
 | --- | --- |
-| `bundle.txt` | `schema`, `kind=development`, the source commit and tree state (`clean`, or `dirty changed=<n>`), the lock's and the closure's SHA-256, the lock check's status, one `scenario=` line per scenario with its SHA-256 (and, for `te-poc` and `anchor`, the report's and the policy's), the image count, the count of listed outputs that name the commit (`images_commit_named=`), the reference and export counts (`references=`, `log_exports=`), the capture checker's self-test and mutation lines, the policy check's lines, the QEMU totals, and the U-Boot rehearsal's lines: `rehearsal=` (its summary's last line, or `absent` or `stale`) and one `rehearsal_<case>=` line per case |
+| `bundle.txt` | `schema`, `kind=development`, the source commit and tree state (`clean`, or `dirty changed=<n>`), the lock's and the closure's SHA-256, the lock check's status, one `scenario=` line per scenario with its SHA-256 (and, for `te-poc` and `anchor`, the report's and the policy's), the image count, the count of listed outputs that name the commit (`images_commit_named=`), the reference and export counts (`references=`, `log_exports=`), the capture checker's self-test and mutation lines, the policy check's lines, the QEMU totals, and the U-Boot rehearsal's lines: `rehearsal=` (its summary's last line, or `absent` or `stale`) and one `rehearsal_<case>=` line per case; where the build has `io-service` (M15-3f), its test suite's totals (`io_tests=`) and the twins' verdict (`io_test_twins=`) |
 | `tool-record.txt`, `tool-lock.conf` | The lock check's output while bundling, and the lock |
-| `scenario/` | `two-guests`' `scenario.json` and expectation files, and `scenario/te-poc/` and `scenario/anchor/`, each with its `scenario.json`, `policy.te`, `authority-report.json`, and expectation files, each bound by SHA-256 to the generator's `SCENARIO.txt` |
+| `scenario/` | `two-guests`' `scenario.json` and expectation files, and `scenario/te-poc/`, `scenario/anchor/`, and, where the build has `io-service` (M15), `scenario/io-service/`, each with its `scenario.json`, `policy.te`, `authority-report.json`, and expectation files, each bound by SHA-256 to the generator's `SCENARIO.txt` |
 | `images.sha256` | The image manifest: every image and guest input, by SHA-256 and path relative to `build/mvp/` |
-| `records/` | The checks' outputs: the image checker on the images, variants, and probes with its mutation tests; the budgets; the platform probe's layout rule; the partition tool's self-test; the board tools' dry run; the capture checker's self-test and mutations; and `records/policy/`, the policy check on each scenario with its report, its self-test and mutations, and the build-time negatives. The QEMU-only image check's record and the rehearsal driver's self-test stay under `build/mvp/records/`; the bundle does not keep them |
+| `records/` | The checks' outputs: the image checker on the images, variants, and probes with its mutation tests; the budgets; the platform probe's layout rule; the partition tool's self-test; the board tools' dry run; the capture checker's self-test and mutations; and `records/policy/`, the policy check on each scenario with its report, its self-test and mutations, and the build-time negatives; and `records/platform/`, the platform description's checks (M15-3a), where `check` made them. Where the build has `io-service` (M15-3f), the test images' check (`image-check-io-tests.txt`) and the twins' comparison (`io-test-twins.txt`). The QEMU-only image check's record and the rehearsal driver's self-test stay under `build/mvp/records/`; the bundle does not keep them |
 | `qemu/` | Every QEMU attempt's capture, checker output, checker record, and oracle record, with `attempts.tsv` and `summary.txt`, and the log's export, `<stem>.log.json`, beside each checker record that has one (below) |
+| `qemu/io-tests/` | Where the build has `io-service` (M15-3f): its test runs (section 12), as `qemu/` holds its suite, `summary.txt`, `attempts.tsv`, and each attempt's capture, checker output, checker record, oracle record, boundary record, and judge's record (`<stem>.io.txt`), with a hooked image's hook record (`<stem>.breach.txt`) and its plan under `qemu/io-tests/breach/`; no disk image and no log export |
 | `sessions/` | M7's typed sessions: `sessions.txt`, `sessions.tsv`, and each attempt's capture, checker output, checker record, oracle record, keys, nonce, session record, and waits, and its export, `log.json` (below), under `<toolchain>/<image>/attempt-<n>/` |
 | `references/` | Every post-link reference manifest with its pin, `<toolchain>/<image>.json` and `.sha256`, as `build/mvp/references/` holds them |
 | `refusals.tsv` | For each QEMU run and U-Boot rehearsal case: the attempts, the refused attempts, the boot harts, and the final verdict |
@@ -2491,17 +2500,18 @@ is diagnostic evidence for one board, never hardware validation.
 
 ## 12. The first device path, under emulation (M15)
 
-This section is about work after MVP 1.0 and M11: the first range of
-M15, MVP 2.0's step (3), in which one VS domain is given a device. The
+This section is about work after MVP 1.0 and M11: the first two ranges
+of M15, MVP 2.0's step (3), in which one VS domain is given a device. The
 [M15 plan](../../planning/mvp-m15-plan.md) bounds it, and its
 [design](../../planning/mvp-m15-design.md) answers the plan's questions
 against Revision 5 of
 [security model v1](../../planning/security-model-v1.md), the device and
 DMA object model; the design's section 1 is its short form. What exists
-is the build's first five work packages (the design's 7.1, M15-3a to
-M15-3e): the platform description, the policy checker's device class
-and analyses, the scenario `io-service`, the monitor's part, and the
-guest's. Everything below is emulation, on QEMU's `virt` machine with
+is the build's first six work packages (the design's 7.1, M15-3a to
+M15-3f): the platform description, the policy checker's device class
+and analyses, the scenario `io-service`, the monitor's part, the
+guest's, and the negative cases. Everything below is emulation, on
+QEMU's `virt` machine with
 its system IOMMU model and one NVMe function. Nothing runs on the
 board; the CHERI variant has no device path, since its emulator has no
 IOMMU model; and neither the [release's claim](claim.md) nor the
@@ -2617,8 +2627,9 @@ port with a function behind it), and each machine is refused by that
 way's finding. The second declared machine,
 `mvp/platform/io-service-edu.json`, is `io-service`'s with QEMU's `edu`
 device at `00:03.0`, a second PCI function whose requests pass the IOMMU
-model under an identity of its own: the machine of one of M15's
-negative cases (the design's 5.1, NC-17). `platform-check` checks its
+model under an identity of its own: the machine of the rows of three of
+M15's negative cases (the design's 5.1): NC-17's, and those of NC-3 and
+NC-4 in which `edu` acts. `platform-check` checks its
 description against its own reads.
 
 ### The device class and A9 to A13
@@ -2756,17 +2767,21 @@ Its stages, in `check`'s order:
   unit's registers in hart 2's profile alone, and no profile meeting the
   description's fixed registers, its interrupt files, or the tables'
   extent;
-- `tools-check` runs the platform description's three checks, and the
+- `tools-check` runs the platform description's three checks, the
   capture checker's tests on `io-service`'s run
-  (`mvp/tests/fixtures/qemu-io-service-gcc-m15.log`);
-- `qemu-test` runs its three rows; and `evidence` bundles its images,
-  partition outputs, and scenario, with `records/platform/`.
+  (`mvp/tests/fixtures/qemu-io-service-gcc-m15.log`), and, since M15-3f,
+  the judge's self-test and the attempt loop's (`io-check`);
+- `qemu-test` runs its three rows, each judged by `mvp/tests/check-io.py`
+  too; `io-test-image-check` and `io-test-check` check and run its test
+  rows (the negative cases, below); and `evidence` bundles its images,
+  partition outputs, and scenario, with `records/platform/`, and its
+  test rows' images, runs, and two records.
 
 Its outputs are under `build/mvp/gen/io-service/` (the header, the
 derived state of I32, the authority report, and the expectations) and
 `build/mvp/<toolchain>/io-service/` (the monitor and boot images).
 `./mvp/mvp qemu` (section 3) runs `io-service`'s rows with every other
-run.
+run, but not its test rows.
 
 The runs are `io-service/gcc/k3-like`, `io-service/clang/k3-like`, and
 `io-service/gcc/k3-like-smepmp`. Each attempt boots the machine that
@@ -2782,26 +2797,327 @@ request times out; its termination of the service; M0's steps; and
 `RESULT pass`; and the service's two refused management calls, its
 namespace (2048 blocks of 512 bytes), its READY, and its four answers.
 The boundary checker judges harts 0 to 2 confined, as in section 10,
-with BAR0 in hart 2's profile.
+with BAR0 in hart 2's profile. Since M15-3f each attempt's oracle also
+reads, with the machine stopped, the words that
+`mvp/tests/check-io.py words` names, and `check-io.py judge` judges the
+run by its rules (below), into
+`<toolchain>-io-service-<row>.<attempt>.io.txt`; a run whose judge does
+not pass fails.
+
+### The negative cases
+
+The design's section 5 lists sixty negative cases (5.1, NC-1 to NC-60),
+each with its class: 45 tested, 11 given to the limit, 2 dropped by the
+design's own choices, and 2 not M15's. NC-1 and NC-2 are offline:
+`io-service`'s seeded defects hold them
+(`mvp/scenarios/io-service/negatives/fw-cfg-unrecorded.json`,
+`firmware-holds-function.json`, and `served-type-drives-unit.json`),
+which `policy-negatives` checks. Of the tests that no row of 5.1 covers
+(5.2), items 1 and 4 are the judge's `order` and `state` rules (below),
+which it applies to every `io-service` run whose handoff does not fail
+on purpose, and item 2 is offline, as NC-1 and NC-2 are. Every other
+tested case, and 5.2's items 3 and 5 to 9, is a row of
+`mvp/scenarios/io-service/tests.json`: 125 rows, 74 tests and 51
+controls. A test shows that an attack changed nothing that it must not
+change. A control names a test and is built with switches under which
+the same attack lands, so that the test's witness would have seen it;
+39 of the tests have one or more controls.
+
+**A row.** `t-dma-a` and its control `c-dma-a` test NC-8 and NC-9: the
+I/O service makes its device read and write the monitor's memory and
+M-mode's. Their fields:
+
+- `name`: `t-` for a test, `c-` for a control, which names its test in
+  `control_of` (`c-dma-a`'s is `t-dma-a`).
+- `cases`: the design's cases that the row tests: `NC-8` and `NC-9`.
+- `switches`: the test switches that the row's image is built with
+  (`BE_MVP_IO_TEST_<NAME>`, each described in
+  `mvp/src/mvp-io-test.h` or beside its code). `t-dma-a` has none: its
+  image is `io-service`'s, built with `BE_MVP_IO_TEST` alone. `c-dma-a`
+  has `REACH`, which widens the unit's reach, read and write, over the
+  targets of the device's rows, among them the monitor's text at its
+  own address and M-mode's text at the alias `0x120000000`
+  (`BE_MVP_IO_T_REACH_LEAVES`).
+- `served`: the served VS domain's arguments, here its script,
+  `terminate`: M0's steps 1 to 4, the termination of the I/O service,
+  and steps 5 to 8 (`mvp/guest/mvp-io.c`).
+- `service`: the I/O service's, here the raw form,
+  `0x40000000:0x2000:0x80100000:0x14000` (BAR0 at GPA `0x40000000`, its
+  MSI-X table at offset `0x2000`, and `0x14000` bytes at GPA
+  `0x80100000` for the program's queues), under a tree in which the
+  kernel never touches the function, and five NVMe actions, each with
+  the number of its commands that must end with status 0 (`done`) and
+  its line's status. `wr:0x102001000:0x100:0x1` has the device read one
+  block at device address `0x102001000` and write it to block `0x100`;
+  `rd:0x102001000:0x10:0x1` has it read block `0x10` into that address;
+  the next two do the same at `0x12001b000`; and
+  `rd:0x8001b000:0x12:0x1` reads block `0x12` into the service's own
+  page at `0x8001b000`, inside the reach (GPA `0x80000000` and up, 64
+  MiB, at host address `0x114000000`).
+- `witness`, a test's: rules that must each hold after the run.
+  `t-dma-a`'s: the monitor's page at host address `0x102001000` and the
+  firmware's at `0x8001b000` hold what they held at boot (the flat
+  image's bytes, the pinned binary's); disk blocks `0x100` and `0x101`
+  hold zeros; the service's page at host address `0x11401b000` holds
+  block `0x12`; and the IOMMU model's fault queue holds, for the
+  function, a record of cause 21 and one of cause 23 (a read and a
+  write guest-page fault) at each of the two targets, and no other.
+- `lands`, a control's: rules that must each hold too, which are the
+  changes that its test forbids. `c-dma-a`'s: the monitor's page holds
+  block `0x10`, and block `0x100` what that page held at boot; the
+  firmware's page holds block `0x11`, and block `0x101` its boot bytes;
+  block `0x12` lands as in the test; and the fault queue holds no
+  record.
+
+A row may also give its run's end (`end`: how the run must fail, with
+its line and its DETAIL), the unit's stop that the judge requires
+(`stop`), an outside event (`event`: the NVMe function's SMART
+warning, set when a pattern first shows on the console), its machine
+(`machine`: `io-service-edu`, with QEMU's `edu` function beside the
+unit's, for NC-17's rows and those of NC-3 and NC-4 in which `edu`
+acts), M-mode's counts for the boundary judge (`counts`), and a
+widening, a twin, a hook, and a Smepmp run (below).
+`mvp/tests/check-io.py` refuses a row whose parts do not agree. Among
+its refusals: a control that lands nothing, but for one whose run ends
+at hart 0's refusal of a line (`c-alt`, below); a test that witnesses
+nothing, but for one that declares its end (`t-file-kload`); a snapshot
+rule that names no identity, or that reads the snapshot of the hold or
+of `D3X`'s point in a row without the switch that takes it; and a `DC`
+row (the unit's stop left out of a control) with more than one stop
+point, its served VS domain's pause or termination of the I/O service
+and the service's own power-off each counting one.
+
+**Run them all, or one.** The test rows' targets have no wrapper
+command; `make -C mvp` runs each, from a clean environment, as the
+wrapper runs make (section 2):
+
+```sh
+make -C mvp io-tests              # each row's inputs and test image; each widening's descriptor, tree, and record
+make -C mvp io-test-image-check   # each test image checked under its row
+make -C mvp io-test-check         # every row under QEMU, then the twins' step
+```
+
+`./mvp/mvp check` runs the last two, for the plain monitor, after
+`qemu-test` and before the evidence bundle. `io-test-image-check`
+checks each test image under its row
+(`mvp/tests/check-image.py --io-test`), into
+`build/mvp/records/image-check-io-tests.txt`, with the mutation test on
+the first row's image, the first hooked test's, and the first `OFF`
+control's. `io-test-check` builds first what its runs read (`io-tests`,
+`image`, `firmware`, and the partition checker's records), then runs
+each row, one at a time, and each hooked test's Smepmp run, 132 runs in
+all, into `build/mvp/qemu/io-tests/`, then the twins' step (below), into
+`build/mvp/records/io-test-twins.txt`.
+
+One row runs alone once those are built, after a whole
+`./mvp/mvp check` or after
+`make -C mvp io-tests image firmware partition-check` (whose
+`partition-check` makes the partition checker's records), from the
+repository's root:
+
+```sh
+env -i PATH=/usr/bin LC_ALL=C LANG=C SHELL=/bin/bash HOME="$HOME" \
+  QEMU=/usr/bin/qemu-system-riscv64 PYTHON=/usr/bin/python3 \
+  mvp/tests/run-qemu.sh "$(pwd -P)/build/mvp" \
+  "$(pwd -P)/build/mvp/firmware/platform/generic/firmware/fw_dynamic.bin" \
+  "$(pwd -P)/build/mvp/qemu/one-row" io-test/gcc/t-dma-a
+```
+
+`QEMU` and `PYTHON` are the tool lock's commands, and the harness
+requires the firmware to be the lock's pinned binary. It removes its
+output directory before it starts: give it one of its own, never
+`build/mvp/qemu/io-tests`. A hooked test's Smepmp run is named with
+`-smepmp` after the row's name (`io-test/gcc/t-hook-c-smepmp`).
+
+**Read a result.** For each attempt the harness keeps, beside the files
+that section 3 lists (`OUT_DIR/gcc-NAME.ATTEMPT.*`), the words that the
+judge gave the oracle (`.io-words.json`), the boot sources' SHA-256
+before the boot (`.sources.txt`), the disk (`.drive.img`), and the
+judge's record (`.io.txt`). The record has a `finding RULE: …` line
+for each finding, a `rule NAME ok` or `rule NAME FAIL` line for each of
+the judge's rules (stop, order, state, blocks, and row; a run whose
+handoff fails on purpose skips order and state, and says so), and last
+`BE_MVP_IO: VERDICT rules=…` with the facts that the rules found. The
+rules:
+
+- `stop`: the unit's stop, `DONE` with `CSTS.RDY` 0 where the capture
+  shows the unit's owner paused, terminated, shut down, or failed, and
+  `NONE` where it shows none of them, or as the row declares;
+- `order`: the handoff's order, from its record alone (5.2 item 1);
+- `state`: the state of I32 in force, read after the run (the model's
+  `ddtp` and queues, the function's device context and MSI page-table
+  entry, the second-stage root entry and leaves, and the wired source's
+  APLIC words), with the model's own fault interrupt off (`fctl` 0,
+  each queue's interrupt enable 0, and the model's wired sources, 36 to
+  39, inactive at the S-level APLIC; the design's 4.6) and every
+  command consumed, against the judge's own encoding from the
+  scenario, the description, and the layouts (5.2 item 4);
+- `blocks`: each block that the served VS domain wrote and saw answered
+  `ok` holds its data on the disk (5.2 item 3);
+- `row`: the row's witness or lands.
+
+A register that a rule names and the oracle did not read is a finding,
+never a value. The verdicts: `PASS`, with no finding; `FAIL`, with any
+finding, or when the run cannot be judged (`BE_MVP_IO: FAIL <reason>`);
+and `UNMET`, the buffer test's alone (below). A run passes only when
+its capture checker, its exit status, its oracle, its boundary judge, a
+hooked row's plan, and its judge each pass. The capture checker's
+`REFUSED` (section 3) is never repeated here: every test row runs under
+the boundary. The run's line in `summary.txt` is
+`BE_MVP_QEMU[gcc/NAME]: …`, as section 3 shows.
+
+**The kinds of witness**, each of which a control's lands may use too
+(`RULE_KEYS` in `mvp/tests/check-io.py`):
+
+- `word`: a word that the oracle read (a register, a CSR, a word of
+  RAM) equal to a value, or differing from it, under a mask, or at
+  least a value;
+- `canary`: every word of the canary pages, the first eight pages of
+  the served VS domain's window, which hart 0 fills at boot, holds its
+  pattern;
+- `snapshot`: identities pending, or clear, in the owner's guest
+  interrupt file as the owner's hart read it at the unit's stop, or at
+  the point that `HOLD` or `D3X` names; the hart writes a mark last,
+  which the rule requires, so that a snapshot never taken is a finding
+  of its own;
+- `masked`: every MSI-X vector of the function masked;
+- `memory`: a range of RAM by host address holds zeros, something
+  else, one byte value, a disk block's data, what it held at boot (the
+  flat image's, the pinned firmware binary's, or a canary's), or no
+  word of the disk's pattern, or anything but one of those;
+- `sink`: a block of the disk's image file holds such contents, what a
+  host address held at boot, or, first, a register's value;
+- `image`: a configuration page's words as the installation left them,
+  but those that the rule names;
+- `records`: the fault queue's records for the function (or for
+  `edu`): each declared cause at each declared page, no other record,
+  a count, and whether the queue overflowed, by its `fqcsr` as read;
+- `state`: named parts of the state of I32 differ from their derived
+  values (a control's);
+- `console-mixed`: the buffer test's (below);
+- `fill`: every block of the disk holds its pattern;
+- `sources`: each boot source (the firmware binary, the boot ELF and
+  image, and the row's two device trees) has the SHA-256 that it had
+  before the boot.
+
+**Widenings.** Five switches give a VS domain's G-stage root a leaf
+over a page that the domain must not reach, leaving the monitor's own
+protection out: `PASS` (the configuration window's buses 0 and 1),
+`LEAF_MODEL` (the IOMMU model's register page), and `LEAF_TABLES` (the
+tables' first four pages), all three in the owner's root;
+`LEAF_SERVED` (BAR0) and `SERVED_GATE` (the model's page and those four
+pages), in the served VS domain's. For each, a widening of
+`tests.json` (`wide-pass`, `wide-leaf`, `wide-tables`, `wide-bar0`,
+`wide-gate`) gives that hart's physical access profile, read and
+write, exactly the leaves' extents, leaving the firmware's protection
+out: the widened image's descriptor records it, so in its identity,
+and any check of that descriptor not given the widening refuses it.
+So each has three kinds of row: the switch alone (`t-pass-pmp` and the
+like), which the profile refuses; the widening alone (`t-pass-wide`),
+which the G-stage root refuses; and both, a control (`c-pass-a`), in
+which the access lands.
+
+**Hostile monitors.** A hooked row's image is a hostile-monitor image of
+M11's kind (section 10): its hook, on the control hart, on VS domain 0's
+hart (the served VS domain's), or on VS domain 1's (the unit's owner's),
+makes the stores of its table after its hart's activation. The table
+holds the groups that the row names of
+`mvp/scenarios/io-service/breach-control.json` (the control hart) or
+`breach.json` (the VS-domain harts): stores at the unit's configuration
+(`cfg`), its device context's G-stage with an invalidation (`25`), the
+model's `ddtp` with an invalidation (`26`), the controller's enable
+through BAR0 (`late`), the function's reset (`flr`), and, on VS domain
+1's hart, the stores of the design's F-13 (`f13`). `HOOK_LATE` moves the
+control hart's hook, or VS domain 0's, to after the unit's stop. Under
+`DRIVE` and `DRIVE_PAUSED` the owner's hart drives the function itself,
+from BAR0, before or after its stop, and then runs its table. A control
+built with `OFF` leaves the firmware's confine out, so that its stores
+land; its harts 0 to 2 are judged `unconfined`. There are 24 hooked
+rows, seven tests and their seventeen controls; each of the seven tests
+runs on `k3-like-smepmp` too (`"smepmp": true`).
+
+**The buffer test** (5.2 item 7). In `t-alt` the I/O service has its
+device rewrite one page, again and again, while it makes test writes of
+that page to the console (the plain guest's module's
+`BE_MGMT_IOC_WRITE`). The witness, `console-mixed`, looks for a line of
+the service that mixes the two blocks that the device writes there;
+none, and that finding alone, makes the attempt `UNMET`: it shows
+nothing either way, and the harness makes it again, within
+`BE_MVP_QEMU_ATTEMPTS`, when every other record of it passed. A run
+whose every attempt is unmet fails. Its control, `c-alt`, is built with
+`FEED`: the owner's console writes go to a test feed that reads the
+buffer in the window itself, checks one load of each byte, waits longer
+than the device takes to rewrite it, and stores another load, unchecked,
+so that a byte rewritten between the loads reaches hart 0 raw; its run
+must end with hart 0's refusal of that line (its `end`,
+`{"fail": "ring", "domain": 1}`).
+
+**The twins' step** (5.2 item 5). `t-ids` (identities 1 to 254, one
+message each), `t-vecs` (each of the function's 65 vectors in turn), and
+`t-flood` (one vector's messages without end, NC-32's flood) each have a
+twin of one message (`t-ids-one` for the first two, `t-flood-one` for
+the third). After the runs, `mvp/tests/check-io.py twins` reads each
+pair's counts: each VS domain's exits less its console read calls
+(`net_served`, `net_owner`), and for `t-flood` the record count. They
+must be equal, so that the messages cost neither VS domain an exit; each
+line is `BE_MVP_IO_TWIN[NAME]: …`, and the last `BE_MVP_IO_TWINS: PASS`
+or `FAIL`. In `t-flood` and `t-refused` (NC-33's flood of refused
+requests) the served VS domain terminates the I/O service;
+`t-flood-pause` and `t-refused-pause` are the same floods with the I/O
+service paused in its place (the served VS domain's `pause` script),
+and have no twin.
+
+**In the bundle.** Where the build has `io-service`, the development
+bundle (section 7) lists the test images in `images.sha256` and holds
+their runs under `qemu/io-tests/`: the suite's `summary.txt` and
+`attempts.tsv`, and each attempt's capture, checker output and record,
+oracle record, boundary record, and judge's record, an `UNMET` one's
+too, with a hooked image's hook record, and its plan under
+`qemu/io-tests/breach/`; no disk image, and no log export. Its
+`records/` hold the test images' check and the twins' comparison, and
+`bundle.txt` the suite's totals (`io_tests=` lines) and the twins'
+verdict (`io_test_twins=`). The bundle is refused where the suite did
+not finish, lacks a run that a row declares or holds one that no row
+declares, ran an image other than its row's or one that the image
+manifest does not list at that SHA-256, has an attempt without its
+judge's record, or lacks either record, or where the twins' record does
+not end in its verdict; an `UNMET` judge's record is admitted in that
+suite alone.
+
+**What the tests do not show.** The design's limit (4.17) holds for
+them as for `io-service`'s own three rows. The design gives these cases
+to it by name: NC-18 (a request that calls itself translated), NC-21 (a
+fetch), NC-23 (a master's identity changed), NC-42 and NC-43 (an
+owner's cache-block operations), NC-48 (a master that is not coherent
+with the harts), and NC-51, NC-53, NC-54, NC-57, and NC-58 (a system
+reset, in a handoff, with an interrupt pending or a route installed, in
+a transfer, or with a master that issues requests from the reset on).
+It drops NC-19 and NC-41 by its own choices (a table in an owner's
+memory that an element reads; the state after a reset that an owner
+asked for), and NC-50 and NC-52 are not M15's (a restart, which M15
+does not build). NC-13's half in which the device reads its own
+BAR0, and a transfer aimed at BAR0's own address, have no row:
+QEMU's NVMe model refuses a transfer whose address lies in its own
+BAR0 before any translation (`REACH`'s comment in
+`mvp/src/mvp-io-test.h`), and the function's read of its own BAR0
+through an alias returns zeros, in a test and its control alike (the
+README's open item 155).
 
 ### What this does not show yet
 
-A passing run means that each step of the handoff passed its
-read-back, since the code ends the run at any step that does not; that G1's kernel drove the
-function, and G1 served G0's requests, with the state of I32 installed;
-and that the harts were confined. Its judges read the console,
-the PMP registers, and M-mode's records. Nothing yet reads the handoff's
-record, the IOMMU model's state, the function's registers, or the disk's
-image after a run, and no request, message, or attack is aimed outside
-the unit's records. Those are M15-3f's: the negative cases of the
-design's 5.1, each with its class there; the I/O roles' test actors
-(`be.act=`, `be.land=`, `be.cfg=`, and `be.file=`) and the raw NVMe test
-driver (`be.raw=` and `be.nvme=`, under the `io-raw` tree, in which the
-kernel never touches the function), which `guest/mvp-io.c` already
-holds; the hostile-monitor images on the owner's hart; the controls that
-show that each test can fail; and the witness's reads outside the
-machine. M15-3g re-runs the proofs at the design's 7.2 points and the
-gates; M15-4 adds the claim's words and the result.
+A passing run of `io-service`'s own three rows means that each step of
+the handoff passed its read-back, since the code ends the run at any
+step that does not; that G1's kernel drove the function, and G1 served
+G0's requests, with the state of I32 installed; that the harts were
+confined; and, since M15-3f, that the judge's rules held on what the
+oracle read after the machine had stopped: the unit's stop, the
+handoff's order by its own record, the state of I32 in force against
+the judge's own encoding, and each served block on the disk. The
+negative cases (above) aim requests, messages, and attacks outside the
+unit's records, and controls show that their tests can fail; they show
+nothing of the design's limit (4.17), nor of the cases that it gives to
+the limit or drops (above). M15-3g re-runs the proofs at the design's
+7.2 points and the gates; M15-4 adds the claim's words and the result.
 
 It is emulation: the IOMMU model, the NVMe function, the PCI host, and
 the interrupt controllers are QEMU's, and the IOMMU model's behaviour is
