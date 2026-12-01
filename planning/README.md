@@ -1872,6 +1872,38 @@ public push now.
   M15-3a to M15-3e (the platform description, the policy checker's
   `device` class, io-service's records, the monitor's path, and the
   guest; the re-proof points; the soft limits; the departures).
+- `mvp-m16-plan.md`: the bounded plan of milestone M16: the serialized
+  mapping and invalidation protocol, step (4) of MVP 2.0's seven
+  (S3-C.2), which is the implementation plan's milestone 4. Today no
+  G-stage mapping changes after boot. M16 is to specify one control
+  operation at a time, which takes the mappings in force from one
+  declared state to another: it withdraws; it has every hart, and
+  every enforcing element, that may hold a translation of what was
+  withdrawn discard it; it takes each hart's own record that it did;
+  and only then does it give anything. M16 is also to state the
+  implementation plan's proof targets in a form that can be proved or
+  checked, and to build the protocol for a VS domain's declared pages
+  in one scenario, under emulation, with tests in which a step is left
+  out. The declared states are sealed, and their union is analysed as
+  a static configuration is today. Every hart's physical access
+  profile is built for that union, and no profile changes within a
+  boot: a change binds a guest, and not HS-mode code on a breached
+  hart. The device side is specified, and not built. What is known at
+  the start; requirements M16-R1 to M16-R18; twenty decisions that
+  the design makes; nineteen rules; M16-1 to M16-4 (the plan; the
+  characterization, an additive revision of the security model, and
+  the design; the build; the words and the gates), with three
+  decisions for the responsible human in order; what may be said, and
+  when; soft limits; eighteen stops; two accepted rules decided by
+  name (the MVP plan's stop condition 4, for the characterization's
+  scratch alone; security model v1 Revision 6 admitted to stop
+  condition 1's exception, with the claim ledger's pin), and
+  thirty-three read; and Q1 to Q17. Its acceptance would authorize
+  the characterization, in scratch, and the writing of the revision
+  and the design, and no committed code, tool, test, or proof. Its
+  build does not begin before M15's result is accepted. Proposed
+  2026-12-01; accepted by the responsible human's sign-off of its
+  commit.
 - `mvp-m17-plan.md`: the bounded plan of milestone M17: Model 0.3, the
   generalized model, which the MVP plan lists among MVP 2.0's contents
   apart from its seven steps (S3-C.2; the claim ledger's U-13). The
