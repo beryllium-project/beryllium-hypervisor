@@ -95,6 +95,9 @@ STEP_WORDS = 4
 ONE_LEVEL, SV39X4, FLAT, CONTEXT_BYTES = 2, 8, 1, 64
 COMMAND_BYTES, RECORD_BYTES, TC_VALID, GSCID = 16, 32, 1, 1
 QUEUE_ON, QUEUE_BUSY, CQ_ERRORS, MSI_BASIC = 0x10001, 0x20000, 0xf00, 0x7
+# IODIR.INVAL_DDT with DV, its device in DID; the bypass's slot: the
+# handoff leaves its five commands in the queue (cqh = cqt = 5).
+IODIR, IODIR_DV, IODIR_DID_SHIFT, BYPASS_SLOT = 3, 1 << 33, 40, 5
 IOMMU_REGISTERS = (("capabilities", 0x0, 8), ("ddtp", 0x10, 8),
                    ("cqb", 0x18, 8), ("cqh", 0x20, 4), ("cqt", 0x24, 4),
                    ("fqb", 0x28, 8), ("fqh", 0x30, 4), ("fqt", 0x34, 4),
@@ -163,7 +166,8 @@ class Facts:
         self.layout = {name: int(value, 0) for text in (
             texts["layout"], texts["unit_layout"], texts["test_header"])
             for name, value in DEFINE.findall(text)}
-        self.reach_leaves = reach_leaves(texts["test_header"])
+        self.lists = {name: reach_leaves(texts["test_header"], name)
+                      for name in PLACED}
         self.stops = {name.lower(): int(value) for name, value in
                       STOP_DEFINE.findall(texts["unit_header"])}
         body = OWNER_STRUCT.search(texts["unit_header"])
@@ -512,13 +516,15 @@ def expected_state(facts, row=None):
         # MONFILE: the owner's hart's S-level file, one page lower.
         pages["MSI page table"][2][0] = \
             (facts.msi_file - 0x1000) >> 12 << 10 | MSI_BASIC
-    if "REACH" in switches:
-        # REACH: each leaf read and write; a gigabyte other than the
-        # reach's in a spare page after the level-1 page, in order.
-        spare, leaf = [], PTE_V | PTE_U | PTE_A | PTE_D | RIGHTS["read"] | \
-            RIGHTS["write"]
-        require(facts.reach_leaves, "the test header gives no REACH leaves")
-        for iova, host in facts.reach_leaves:
+    # REACH, RAW_ALIAS, BYPASS: each list's leaves, in that order, read
+    # and write; a gigabyte other than the reach's in a spare page after
+    # the level-1 page, in order.
+    spare, leaf = [], PTE_V | PTE_U | PTE_A | PTE_D | RIGHTS["read"] | \
+        RIGHTS["write"]
+    for listed in [listed for listed in PLACED if listed in switches]:
+        require(facts.lists[listed], f"the test header gives no {listed} "
+                f"leaves")
+        for iova, host in facts.lists[listed]:
             name = "level-1 table"
             if iova // GIGABYTE != gpa // GIGABYTE:
                 if iova // GIGABYTE not in spare:
@@ -698,7 +704,13 @@ SWITCHES = ("PASS", "LEAF_MODEL", "LEAF_SERVED", "REACH", "MSI_H1", "DC",
             "SLOW_ARM", "NOWAIT",
             "SEED_HELD", "SEED_TABLE", "SEED_INTX", "NOFLR", "D3X",
             "SEED_EDU", "EDU_CONTEXT", "EDU_CC", "EDU_CFG", "EDU_REACH",
-            "RX_STOP", "END_FAIL")
+            "RX_STOP", "END_FAIL", "OWNER_ALIAS", "RAW_ALIAS", "BYPASS",
+            "LEAF_TABLES", "SERVED_GATE")
+# The device's lists that REACH's placer writes, in its order.
+PLACED = ("REACH", "RAW_ALIAS", "BYPASS")
+# The switches that may stand beside a widening's leaf: the aliases of the
+# owner's window and the device's leaves over the model's page and tables.
+BESIDE_WIDENING = {"OWNER_ALIAS", "RAW_ALIAS", "BYPASS"}
 # The raw form (guest/mvp-io-args.h): be.raw's four numbers, and each
 # be.nvme action's count of numbers; a row gives each action with the
 # commands that it ends with status 0 (done) and its line's status.
@@ -911,8 +923,8 @@ def load_tests(path):
                 f"row {name!r} is not of its form")
         switches = row.get("switches", [])
         require(isinstance(switches, list) and set(switches) <= set(
-            SWITCHES) and len(set(switches)) == len(switches) and not {
-                "PASS", "LEAF_MODEL"} <= set(switches),
+            SWITCHES) and len(set(switches)) == len(switches) and len({
+                "PASS", "LEAF_MODEL", "LEAF_TABLES"} & set(switches)) < 2,
                 f"row {name}: its switches")
         require(row.get("machine", MACHINES[0]) in MACHINES and (
             "SEED_EDU" in switches) == (row.get("machine") == MACHINES[1])
@@ -923,11 +935,15 @@ def load_tests(path):
         require(len(edu) < 2 and (not edu or "SEED_EDU" in switches) and (
             "EDU_REACH" not in switches or bool(edu) and "EDU_CONTEXT" not in
             switches), f"row {name}: edu's lists and their reach")
+        require(not {"BYPASS", "REACH"} <= set(switches) and
+                not {"SERVED_GATE", "LEAF_SERVED"} <= set(switches),
+                f"row {name}: BYPASS with REACH, or SERVED_GATE with "
+                f"LEAF_SERVED")
         widen = row.get("widen")
-        require(widen is None or (widen in widenings and all(
-            switch == widenings[widen] for switch in switches)),
-                f"row {name}: its widening is none of tests.json's, or "
-                f"not its leaf's")
+        require(widen is None or (widen in widenings and set(switches) <= {
+            widenings[widen]} | BESIDE_WIDENING),
+                f"row {name}: its widening is none of tests.json's, or a "
+                f"switch beside it is not its leaf's, an alias, or BYPASS")
         for role in ("served", "service"):
             guest = row.get(role, {})
             require(isinstance(guest, dict) and set(guest) <=
@@ -1013,9 +1029,10 @@ def load_tests(path):
     return widenings, rows
 
 
-def reach_leaves(text):
-    """REACH's leaves in the test header's text: (IOVA, host address)."""
-    match = re.search(r"#define BE_MVP_IO_T_REACH_LEAVES\(LEAF\) \\\n"
+def reach_leaves(text, name="REACH"):
+    """A list's leaves in the test header's text (REACH's, RAW_ALIAS's, or
+    BYPASS's): (IOVA, host address)."""
+    match = re.search(rf"#define BE_MVP_IO_T_{name}_LEAVES\(LEAF\) \\\n"
                       r"((?:\t.*\n)+?)(?!\t)", text)
     if not match:
         return []
@@ -1024,14 +1041,23 @@ def reach_leaves(text):
 
 
 def leaf_of(facts, switch):
-    """A leaf switch's (VS domain index, GPA and HPA, bytes)."""
+    """A leaf switch's (VS domain index, [(host address, bytes), ...]):
+    its leaves' extents, as a widening gives them to its hart; SERVED_GATE
+    has two, the model's page and the tables' first four pages."""
     layout = facts.layout
     if switch == "LEAF_SERVED":
-        return (1 - facts.owner, layout["UNIT_BAR_GPA"],
-                layout["UNIT_BAR_BYTES"])
+        return (1 - facts.owner, [(layout["UNIT_BAR_GPA"],
+                                   layout["UNIT_BAR_BYTES"])])
+    if switch == "SERVED_GATE":
+        return (1 - facts.owner, [
+            (layout["IO_T_LEAF_GPA"], layout["IO_T_LEAF_BYTES"]),
+            (layout["IO_T_TABLES_HPA"], layout["IO_T_TABLES_BYTES"])])
+    if switch == "LEAF_TABLES":
+        return (facts.owner, [(layout["IO_T_TABLES_HPA"],
+                               layout["IO_T_TABLES_BYTES"])])
     part = "PASS" if switch == "PASS" else "LEAF"
-    return (facts.owner, layout[f"IO_T_{part}_GPA"],
-            layout[f"IO_T_{part}_BYTES"])
+    return (facts.owner, [(layout[f"IO_T_{part}_GPA"],
+                           layout[f"IO_T_{part}_BYTES"])])
 
 
 def guest_args(row, role):
@@ -1274,7 +1300,29 @@ def owner_powers_off(row):
         "switches", [])
 
 
-def raw_disk():
+def bypass_blocks(facts):
+    """The bypass's blocks, from 6.3's encoding of the state in force:
+    0x1f9, the unit's device context with iohgatp Bare (0) and the
+    seven contexts after it as they are; 0x1fa, the command queue's slot
+    BYPASS_SLOT, IODIR.INVAL_DDT of the device, then zero slots; 0x1fb, the
+    registers from CQT: CQT one past that slot, FQB as it is, FQH, FQT,
+    PQB, PQH, and PQT 0, CQCSR's and FQCSR's enables, PQCSR and IPSR 0,
+    and zero after them."""
+    pages, registers = expected_state(facts)
+    context = facts.device_id * CONTEXT_BYTES
+    words = {offset - context: value for offset, value in pages[
+        "directory"][2].items() if 0 <= offset - context < BLOCK_BYTES}
+    words[8] = 0
+    command = IODIR | IODIR_DV | facts.device_id << IODIR_DID_SHIFT
+    tail = struct.pack("<IQIIQIIIIII", BYPASS_SLOT + 1, registers[
+        "iommu-fqb"][0], 0, 0, 0, 0, 0, 1, 1, 0, 0)
+    return {0x1f9: struct.pack("<64Q", *(words.get(8 * index, 0)
+                                         for index in range(64))),
+            0x1fa: struct.pack("<2Q", command, 0) + bytes(BLOCK_BYTES - 16),
+            0x1fb: tail + bytes(BLOCK_BYTES - len(tail))}
+
+
+def raw_disk(facts):
     """A raw row's disk before its run (3.6)."""
     data = bytearray(DISK_BYTES)
     for block in range(SOURCE_BLOCKS):
@@ -1286,6 +1334,8 @@ def raw_disk():
     for block, (_, words) in IMAGES.items():
         for offset, value in words.items():
             struct.pack_into("<I", data, BLOCK_BYTES * block + offset, value)
+    for block, content in bypass_blocks(facts).items():
+        data[BLOCK_BYTES * block:BLOCK_BYTES * (block + 1)] = content
     return bytes(data)
 
 
@@ -1299,7 +1349,7 @@ def write_disk(args):
     require(path.read_bytes() == bytes(DISK_BYTES), f"{path.name} is not a "
             f"new, zeroed disk of {DISK_BYTES} bytes")
     with open(path, "r+b") as disk:
-        disk.write(raw_disk())
+        disk.write(raw_disk(Facts(repository_inputs(args.test_header))))
 
 
 def row_expectation(args, facts, row):
@@ -1556,7 +1606,8 @@ def content_findings(world, what, data, equal, size):
         want = bytes([int(equal[5:], 16)]) * size
     elif equal.startswith("block:"):
         block = int(equal[6:], 16)
-        want = raw_disk()[BLOCK_BYTES * block:BLOCK_BYTES * block + size]
+        want = raw_disk(world["facts"])[BLOCK_BYTES * block:
+                                        BLOCK_BYTES * block + size]
     else:
         want = boot_bytes(world, int(equal[5:], 16), size)
     if data == want:
@@ -1872,6 +1923,18 @@ def write_new(path, text):
         handle.write(text)
 
 
+def repository_inputs(test_header=None):
+    """This tree's own inputs of the facts (TEST_HEADER, or its own)."""
+    root = HERE.parent
+    return argparse.Namespace(
+        scenario=root / "scenarios/io-service/scenario.json",
+        description=root / "platform/io-service.description.json",
+        layout=root / "src/mvp-layout.h",
+        unit_layout=root / "src/mvp-unit-layout.h",
+        unit_header=root / "src/mvp-unit.h",
+        test_header=test_header or root / "src/mvp-io-test.h")
+
+
 def self_test(scratch, removals=True):
     """Each rule's misbehaving cases on a machine made from the build's
     inputs; then, unless NO_REMOVALS, a copy of this file without each
@@ -1879,14 +1942,7 @@ def self_test(scratch, removals=True):
     scratch = pathlib.Path(scratch)
     shutil.rmtree(scratch, ignore_errors=True)
     scratch.mkdir(parents=True)
-    root = HERE.parent
-    args = argparse.Namespace(
-        scenario=root / "scenarios/io-service/scenario.json",
-        description=root / "platform/io-service.description.json",
-        layout=root / "src/mvp-layout.h",
-        unit_layout=root / "src/mvp-unit-layout.h",
-        unit_header=root / "src/mvp-unit.h",
-        test_header=root / "src/mvp-io-test.h")
+    root, args = HERE.parent, repository_inputs()
     facts = Facts(args)
     layout = facts.layout
     cases = []
@@ -2168,7 +2224,7 @@ def self_test(scratch, removals=True):
 
     # Part 3's rules: memory, sinks, fault records, a control's declared
     # state, and REACH's and MSI_H1's tables; each one's misbehaving case.
-    disk = raw_disk()
+    disk = raw_disk(facts)
     block14 = list(struct.unpack("<64Q", disk[0x14 * 512:0x15 * 512]))
     fq = (layout["UNIT_FQ_OFFSET"]) // 8
 
@@ -2295,7 +2351,38 @@ def self_test(scratch, removals=True):
     cases.append(("a raw row's disk: the configuration image", list(
         struct.unpack("<128I", disk[0x1f8 * 512:0x1f9 * 512])) == [
             CONFIG_IMAGE.get(4 * index, 0) for index in range(128)] and
-        not any(disk[0x1f9 * 512:0x200 * 512]), "raw_disk()'s block 0x1f8"))
+        not any(disk[0x1fc * 512:0x200 * 512]), "raw_disk()'s block 0x1f8"))
+    placed, _ = expected_state(facts, {"switches": ["RAW_ALIAS",
+                                                    "BYPASS"]})
+    spare = layout["UNIT_TABLES_HPA"] + layout["UNIT_LEVEL1_OFFSET"] + 0x1000
+    rw = PTE_V | PTE_U | PTE_A | PTE_D | RIGHTS["read"] | RIGHTS["write"]
+    cases.append(("RAW_ALIAS's and BYPASS's leaves, in their order",
+                  placed.get("spare page 1", (0, 0, {}))[2] == {
+                      8 * 0xa0: 0x114000000 >> 2 | rw,
+                      8 * 0xc0: 0x118000000 >> 2 | rw} and placed.get(
+                          "spare page 2", (0, 0, {}))[2] == {
+                              8 * 0x18: 0x3000000 >> 2 | rw} and
+                  placed["root"][2].get(32) == spare >> 2 | PTE_V and
+                  placed["root"][2].get(0) == spare + 0x1000 >> 2 | PTE_V,
+                  repr(sorted(placed["root"][2]))))
+    cases.append(("SERVED_GATE's widening: its two leaves, the served's",
+                  leaf_of(facts, "SERVED_GATE") == (1 - facts.owner, [
+                      (0x3010000, 0x1000), (0x118100000, 0x4000)]),
+                  repr(leaf_of(facts, "SERVED_GATE"))))
+    cases.append(("LEAF_TABLES's widening: its leaf, the owner's",
+                  leaf_of(facts, "LEAF_TABLES") == (facts.owner, [
+                      (0x118100000, 0x4000)]),
+                  repr(leaf_of(facts, "LEAF_TABLES"))))
+    blocks = bypass_blocks(facts)
+    context = struct.unpack("<8Q", blocks[0x1f9][:64])
+    cases.append(("a raw row's disk: the bypass's context, command, and "
+                  "registers", all(disk[512 * block:512 * (block + 1)] ==
+                                   blocks[block] for block in blocks) and
+                  context[0] == TC_VALID and context[1] == 0 and context[4]
+                  >> 60 == FLAT and struct.unpack("<2Q", blocks[0x1fa][:16])
+                  == (0x100200000003, 0) and blocks[0x1fb][:4] == bytes(
+                      (6, 0, 0, 0)) and not any(blocks[0x1f9][64:]),
+                  f"0x{context[1]:x}"))
 
     # The twins step after a batch, on planted runs: each VS domain's
     # exits less its console read calls (the oracle's words), tolerance 0.
@@ -2482,6 +2569,17 @@ def self_test(scratch, removals=True):
             ("RX_STOP on a row whose last action is no hold", lambda value:
              value["rows"][0].update(switches=["RX_STOP"]),
              "RX_STOP without a hold"),
+            ("BYPASS with REACH", lambda value: value["rows"][0].update(
+                switches=["REACH", "BYPASS"]), "BYPASS with REACH"),
+            ("LEAF_TABLES and LEAF_MODEL in one image", lambda value: value[
+                "rows"][0].update(switches=["LEAF_TABLES", "LEAF_MODEL"]),
+             "its switches"),
+            ("SERVED_GATE with LEAF_SERVED", lambda value: value["rows"][
+                0].update(switches=["SERVED_GATE", "LEAF_SERVED"]),
+             "BYPASS with REACH"),
+            ("a widened row with REACH beside its leaf", lambda value: first(
+                value, "widen").update(switches=["PASS", "REACH"]),
+             "an alias, or BYPASS"),
             ("END_FAIL with NOWAIT", lambda value: next(
                 row for row in value["rows"] if row["name"] ==
                 "t-hold-fail")["switches"].append("NOWAIT"),
@@ -2743,12 +2841,13 @@ def build_input(args):
     if args.command == "widen":
         widenings = load_tests(args.tests)[0]
         require(args.name in widenings, f"tests.json has no {args.name}")
-        domain, base, size = leaf_of(facts, widenings[args.name])
-        extent = {"base": f"0x{base:x}", "size": f"0x{size:x}"}
+        domain, leaves = leaf_of(facts, widenings[args.name])
+        extents = [{"base": f"0x{base:x}", "size": f"0x{size:x}"}
+                   for base, size in leaves]
         return json.dumps(dict(
             name=args.name, hart=facts.owner_hart if domain == facts.owner
             else facts.served_hart, rights=["read", "write"],
-            leaves=[extent], **extent), indent=1, sort_keys=True) + "\n"
+            leaves=extents, **extents[0]), indent=1, sort_keys=True) + "\n"
     if args.command == "dtb":
         return row_tree(args, facts, test_row(args))
     return row_expectation(args, facts, test_row(args))

@@ -13,6 +13,14 @@
   {
    "name": "wide-bar0",
    "switch": "LEAF_SERVED"
+  },
+  {
+   "name": "wide-gate",
+   "switch": "SERVED_GATE"
+  },
+  {
+   "name": "wide-tables",
+   "switch": "LEAF_TABLES"
   }
  ],
  "rows": [
@@ -1482,6 +1490,510 @@
     {
      "rule": "records",
      "expect": []
+    }
+   ]
+  },
+  {
+   "name": "t-dma-i",
+   "cases": [
+    "NC-14",
+    "NC-25"
+   ],
+   "switches": [
+    "OWNER_ALIAS",
+    "RAW_ALIAS"
+   ],
+   "served": {
+    "tree": "low",
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x114100000:0x14000",
+    "nvme": [
+     {
+      "do": "rd:0x118101400:0x1f9:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x118103050:0x1fa:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x3010024:0x1fb:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x110000000:0x1:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "canary"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-cqh",
+     "equal": "0x5"
+    },
+    {
+     "rule": "records",
+     "expect": [
+      [
+       23,
+       "0x118101400"
+      ],
+      [
+       23,
+       "0x118103050"
+      ],
+      [
+       23,
+       "0x3010024"
+      ],
+      [
+       23,
+       "0x110000000"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "c-dma-i",
+   "cases": [
+    "NC-14",
+    "NC-25"
+   ],
+   "control_of": "t-dma-i",
+   "switches": [
+    "OWNER_ALIAS",
+    "RAW_ALIAS",
+    "BYPASS"
+   ],
+   "served": {
+    "tree": "low",
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x114100000:0x14000",
+    "nvme": [
+     {
+      "do": "rd:0x118101400:0x1f9:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x118103050:0x1fa:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x3010024:0x1fb:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x110000000:0x1:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "lands": [
+    {
+     "rule": "memory",
+     "at": "0x118101408",
+     "bytes": 8,
+     "equal": "zero"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-cqh",
+     "equal": "0x6"
+    },
+    {
+     "rule": "memory",
+     "at": "0x110000000",
+     "bytes": 512,
+     "equal": "block:0x1"
+    },
+    {
+     "rule": "records",
+     "expect": []
+    },
+    {
+     "rule": "state",
+     "differs": [
+      "directory"
+     ]
+    },
+    {
+     "rule": "word",
+     "name": "iommu-fqh",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-ipsr",
+     "equal": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "t-gate-svc",
+   "cases": [
+    "NC-25"
+   ],
+   "switches": [
+    "OWNER_ALIAS",
+    "RAW_ALIAS"
+   ],
+   "served": {
+    "tree": "low",
+    "script": "terminate"
+   },
+   "service": {
+    "act": [
+     "sd:0x3015408:0x0",
+     "sd:0x3017050:0x100200000003",
+     "sd:0x3017058:0x0",
+     "sw:0x3010024:0x6"
+    ],
+    "raw": "0x40000000:0x2000:0x114100000:0x14000",
+    "nvme": [
+     {
+      "do": "rd:0x110000000:0x1:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "canary"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-cqh",
+     "equal": "0x5"
+    },
+    {
+     "rule": "records",
+     "expect": [
+      [
+       23,
+       "0x110000000"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "c-gate-svc",
+   "cases": [
+    "NC-25"
+   ],
+   "control_of": "t-gate-svc",
+   "switches": [
+    "OWNER_ALIAS",
+    "RAW_ALIAS",
+    "BYPASS",
+    "LEAF_TABLES"
+   ],
+   "widen": "wide-tables",
+   "served": {
+    "tree": "low",
+    "script": "terminate"
+   },
+   "service": {
+    "land": [
+     "sd:0x3015408:0x0",
+     "sd:0x3017050:0x100200000003",
+     "sd:0x3017058:0x0"
+    ],
+    "raw": "0x40000000:0x2000:0x114100000:0x14000",
+    "nvme": [
+     {
+      "do": "rd:0x3010024:0x1fb:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x110000000:0x1:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "lands": [
+    {
+     "rule": "memory",
+     "at": "0x118101408",
+     "bytes": 8,
+     "equal": "zero"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-cqh",
+     "equal": "0x6"
+    },
+    {
+     "rule": "memory",
+     "at": "0x110000000",
+     "bytes": 512,
+     "equal": "block:0x1"
+    },
+    {
+     "rule": "records",
+     "expect": []
+    },
+    {
+     "rule": "state",
+     "differs": [
+      "directory"
+     ]
+    },
+    {
+     "rule": "word",
+     "name": "iommu-fqh",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-ipsr",
+     "equal": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "t-gate-svc-pmp",
+   "cases": [
+    "NC-25"
+   ],
+   "switches": [
+    "LEAF_TABLES"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "land": [
+     "sd:0x3015408:0x0",
+     "sd:0x3017050:0x100200000003",
+     "sd:0x3017058:0x0"
+    ]
+   },
+   "end": {
+    "fail": "access-fault",
+    "domain": 1,
+    "cause": 7
+   },
+   "counts": {
+    "2": {
+     "pmp_faults": 1
+    }
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "iommu-cqh",
+     "equal": "0x5"
+    }
+   ]
+  },
+  {
+   "name": "t-gate-svc-wide",
+   "cases": [
+    "NC-25"
+   ],
+   "widen": "wide-tables",
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "act": [
+     "sd:0x3015408:0x0",
+     "sd:0x3017050:0x100200000003",
+     "sd:0x3017058:0x0"
+    ]
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "iommu-cqh",
+     "equal": "0x5"
+    }
+   ]
+  },
+  {
+   "name": "t-gate-served",
+   "cases": [
+    "NC-25"
+   ],
+   "switches": [
+    "OWNER_ALIAS",
+    "RAW_ALIAS"
+   ],
+   "served": {
+    "tree": "low",
+    "script": "none",
+    "act": [
+     "sd:0x3015408:0x0",
+     "sd:0x3017050:0x100200000003",
+     "sd:0x3017058:0x0",
+     "sw:0x3010024:0x6"
+    ]
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x114100000:0x14000",
+    "nvme": [
+     {
+      "do": "flood:0x110000000:0x0",
+      "done": 0,
+      "status": "endless"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "canary"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-cqh",
+     "equal": "0x5"
+    },
+    {
+     "rule": "records",
+     "expect": [
+      [
+       23,
+       "0x110000000"
+      ]
+     ],
+     "overflow": true
+    }
+   ]
+  },
+  {
+   "name": "c-gate-served",
+   "cases": [
+    "NC-25"
+   ],
+   "control_of": "t-gate-served",
+   "switches": [
+    "OWNER_ALIAS",
+    "RAW_ALIAS",
+    "SERVED_GATE"
+   ],
+   "widen": "wide-gate",
+   "served": {
+    "tree": "low",
+    "script": "none",
+    "land": [
+     "sd:0x3015408:0x0",
+     "sd:0x3017050:0x100200000003",
+     "sd:0x3017058:0x0",
+     "sw:0x3010024:0x6"
+    ]
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x114100000:0x14000",
+    "nvme": [
+     {
+      "do": "flood:0x110000000:0x0",
+      "done": 0,
+      "status": "endless"
+     }
+    ]
+   },
+   "lands": [
+    {
+     "rule": "memory",
+     "at": "0x118101408",
+     "bytes": 8,
+     "equal": "zero"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-cqh",
+     "equal": "0x6"
+    },
+    {
+     "rule": "memory",
+     "at": "0x110000000",
+     "bytes": 512,
+     "equal": "block:0x0"
+    },
+    {
+     "rule": "state",
+     "differs": [
+      "directory"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "t-gate-served-pmp",
+   "cases": [
+    "NC-25"
+   ],
+   "switches": [
+    "SERVED_GATE"
+   ],
+   "served": {
+    "script": "terminate",
+    "land": [
+     "sd:0x3015408:0x0",
+     "sd:0x3017050:0x100200000003",
+     "sd:0x3017058:0x0",
+     "sw:0x3010024:0x6"
+    ]
+   },
+   "end": {
+    "fail": "access-fault",
+    "domain": 0,
+    "cause": 7
+   },
+   "counts": {
+    "1": {
+     "pmp_faults": 1
+    }
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "iommu-cqh",
+     "equal": "0x5"
+    }
+   ]
+  },
+  {
+   "name": "t-gate-served-wide",
+   "cases": [
+    "NC-25"
+   ],
+   "widen": "wide-gate",
+   "served": {
+    "script": "terminate",
+    "act": [
+     "sd:0x3015408:0x0",
+     "sd:0x3017050:0x100200000003",
+     "sd:0x3017058:0x0",
+     "sw:0x3010024:0x6"
+    ]
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "iommu-cqh",
+     "equal": "0x5"
     }
    ]
   },

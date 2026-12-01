@@ -546,7 +546,7 @@ static int unit_tables_written(struct installer *in)
 	unit_write64(root, BE_MVP_I32_ROOT_ENTRY);
 	for (index = 0U; index < BE_MVP_I32_LEAVES_COUNT; ++index)
 		unit_write64(level1 + 8U * index, be_mvp_unit_leaves[index]);
-#if defined(BE_MVP_IO_TEST_REACH)
+#if defined(BE_MVP_IO_TEST_PLACER)
 	be_mvp_io_test_reach(BE_MVP_UNIT_TABLES_HPA);
 #endif
 #if defined(BE_MVP_IO_TEST_EDU_CONTEXT)

@@ -333,9 +333,9 @@ int be_mvp_io_test_edu(struct be_mvp_unit_failure *failure)
 }
 #endif
 
-#if defined(BE_MVP_IO_TEST_PASS) || defined(BE_MVP_IO_TEST_LEAF_MODEL) || \
-	defined(BE_MVP_IO_TEST_REACH) || defined(BE_MVP_IO_TEST_EDU_CONTEXT) || \
-	defined(BE_MVP_IO_TEST_EDU_REACH)
+#if defined(BE_MVP_IO_TEST_OWNER_ROOT) || defined(BE_MVP_IO_TEST_PLACER) || \
+	defined(BE_MVP_IO_TEST_SERVED_GATE) || \
+	defined(BE_MVP_IO_TEST_EDU_CONTEXT) || defined(BE_MVP_IO_TEST_EDU_REACH)
 #define TEST_LEAF	(BE_MVP_PTE_V | BE_MVP_PTE_R | BE_MVP_PTE_W | \
 			 BE_MVP_PTE_U | BE_MVP_PTE_A | BE_MVP_PTE_D)
 #define TEST_ENTRIES	512U
@@ -346,8 +346,8 @@ static be_u64 test_pte(be_u64 pa, be_u64 flags)
 }
 #endif
 
-#if defined(BE_MVP_IO_TEST_REACH)
-/* One REACH leaf: its level-1 page (and root entry) as the list says. */
+#if defined(BE_MVP_IO_TEST_PLACER)
+/* One leaf of a list: its level-1 page (and root entry) as it says. */
 static void test_reach_leaf(be_u64 tables, be_u64 *gigabytes, be_u64 *used,
 			    be_u64 iova, be_u64 host)
 {
@@ -381,7 +381,15 @@ void be_mvp_io_test_reach(be_u64 tables)
 
 #define TEST_REACH_LEAF(iova, host) \
 	test_reach_leaf(tables, gigabytes, &used, (iova), (host));
+#if defined(BE_MVP_IO_TEST_REACH)
 	BE_MVP_IO_T_REACH_LEAVES(TEST_REACH_LEAF)
+#endif
+#if defined(BE_MVP_IO_TEST_RAW_ALIAS)
+	BE_MVP_IO_T_RAW_ALIAS_LEAVES(TEST_REACH_LEAF)
+#endif
+#if defined(BE_MVP_IO_TEST_BYPASS)
+	BE_MVP_IO_T_BYPASS_LEAVES(TEST_REACH_LEAF)
+#endif
 #undef TEST_REACH_LEAF
 }
 #endif
@@ -439,55 +447,104 @@ void be_mvp_io_test_edu_reach(be_u64 tables)
 }
 #endif
 
-#if defined(BE_MVP_IO_TEST_PASS) || defined(BE_MVP_IO_TEST_LEAF_MODEL)
+#if defined(BE_MVP_IO_TEST_OWNER_ROOT) || defined(BE_MVP_IO_TEST_SERVED_GATE)
+#define TEST_L0_MODEL	1
+#define TEST_L0_TABLES	2
+#if defined(BE_MVP_IO_TEST_LEAF_TABLES)
+#define TEST_OWNER_L0	TEST_L0_TABLES
+#else
+#define TEST_OWNER_L0	TEST_L0_MODEL
+#endif
 
-/* One page of the mailbox, @at, holding exactly @want at @index. */
-static int test_page(volatile be_u64 *page, be_u64 index, be_u64 want)
+/* A level-0 entry: the model's page, the tables' first four pages
+ * (mvp-io-test.h), or both, as @which has them. */
+static be_u64 test_level0(be_u64 entry, int which)
 {
-	be_u64 entry;
+	be_u64 first = (BE_MVP_IO_T_TABLES_GPA >> 12) & (TEST_ENTRIES - 1U);
 
-	for (entry = 0U; entry < TEST_ENTRIES; ++entry)
-		if (page[entry] != (entry == index ? want : 0U))
-			return 0;
-	return 1;
+	if ((which & TEST_L0_MODEL) != 0 &&
+	    entry == ((BE_MVP_IO_T_LEAF_GPA >> 12) & (TEST_ENTRIES - 1U)))
+		return test_pte(BE_MVP_IO_T_LEAF_GPA, TEST_LEAF);
+	if ((which & TEST_L0_TABLES) != 0 &&
+	    entry - first < BE_MVP_IO_T_TABLES_BYTES >> 12)
+		return test_pte(BE_MVP_IO_T_TABLES_HPA + ((entry - first) << 12),
+				TEST_LEAF);
+	return 0U;
 }
 
+/*
+ * Root entry @gigabyte of @root, free before, to the level-1 page at @l1,
+ * which holds @want at @index alone; and, when @l0 is not 0, the level-0
+ * page at @l0 that test_level0() gives for @which. The pages are written
+ * and read back whole, then the root entry. Return: 1 when all hold
+ * exactly those entries, 0 otherwise.
+ */
+static int test_gigabyte(volatile be_u64 *root, be_u64 gigabyte, be_u64 l1,
+			 be_u64 index, be_u64 want, be_u64 l0, int which)
+{
+	volatile be_u64 *one = (volatile be_u64 *)(void *)l1;
+	volatile be_u64 *zero = (volatile be_u64 *)(void *)l0;
+	be_u64 entry;
+	int same = 1;
+
+	if (root[gigabyte] != 0U)
+		return 0;
+	for (entry = 0U; entry < TEST_ENTRIES; ++entry) {
+		one[entry] = entry == index ? want : 0U;
+		if (l0 != 0U)
+			zero[entry] = test_level0(entry, which);
+	}
+	be_mvp_exec_fence_rw_rw();
+	for (entry = 0U; entry < TEST_ENTRIES; ++entry)
+		if (one[entry] != (entry == index ? want : 0U) ||
+		    (l0 != 0U && zero[entry] != test_level0(entry, which)))
+			same = 0;
+	root[gigabyte] = test_pte(l1, BE_MVP_PTE_V);
+	be_mvp_exec_fence_rw_rw();
+	return same && root[gigabyte] == test_pte(l1, BE_MVP_PTE_V);
+}
+#endif
+
+#if defined(BE_MVP_IO_TEST_OWNER_ROOT)
 int be_mvp_io_test_root(be_u8 *pool)
 {
 	be_u64 mailbox = BE_MVP_G1_HART_MAILBOX_HPA;
 	volatile be_u64 *root = (volatile be_u64 *)(void *)pool;
-	volatile be_u64 *l1 = (volatile be_u64 *)(void *)(mailbox +
-		BE_MVP_IO_T_L1_OFFSET);
-	be_u64 entry;
+	int same = 1;
+
 #if defined(BE_MVP_IO_TEST_PASS)
-	be_u64 index = BE_MVP_IO_T_PASS_GPA >> 21;
-	be_u64 want = test_pte(BE_MVP_IO_T_PASS_GPA, TEST_LEAF);
-#else
-	volatile be_u64 *l0 = (volatile be_u64 *)(void *)(mailbox +
-		BE_MVP_IO_T_L0_OFFSET);
-	be_u64 index = (BE_MVP_IO_T_LEAF_GPA >> 21) & (TEST_ENTRIES - 1U);
-	be_u64 leaf = (BE_MVP_IO_T_LEAF_GPA >> 12) & (TEST_ENTRIES - 1U);
-	be_u64 want = test_pte(mailbox + BE_MVP_IO_T_L0_OFFSET,
-			       BE_MVP_PTE_V);
+	same &= test_gigabyte(root, 0U, mailbox + BE_MVP_IO_T_L1_OFFSET,
+			      BE_MVP_IO_T_PASS_GPA >> 21,
+			      test_pte(BE_MVP_IO_T_PASS_GPA, TEST_LEAF), 0U, 0);
+#elif defined(BE_MVP_IO_TEST_LEAF_MODEL) || \
+	defined(BE_MVP_IO_TEST_LEAF_TABLES)
+	same &= test_gigabyte(root, 0U, mailbox + BE_MVP_IO_T_L1_OFFSET,
+			      (BE_MVP_IO_T_LEAF_GPA >> 21) & (TEST_ENTRIES - 1U),
+			      test_pte(mailbox + BE_MVP_IO_T_L0_OFFSET,
+				       BE_MVP_PTE_V),
+			      mailbox + BE_MVP_IO_T_L0_OFFSET, TEST_OWNER_L0);
+#endif
+#if defined(BE_MVP_IO_TEST_OWNER_ALIAS)
+	same &= test_gigabyte(root, BE_MVP_IO_T_ALIAS_GPA >> 30,
+			      mailbox + BE_MVP_IO_T_ALIAS_L1_OFFSET,
+			      (BE_MVP_IO_T_ALIAS_GPA >> 21) & (TEST_ENTRIES - 1U),
+			      test_pte(BE_MVP_IO_T_ALIAS_GPA, TEST_LEAF), 0U, 0);
+#endif
+	return same;
+}
 #endif
 
-	if (root[0] != 0U)
-		return 0;
-	for (entry = 0U; entry < TEST_ENTRIES; ++entry) {
-		l1[entry] = 0U;
-#if defined(BE_MVP_IO_TEST_LEAF_MODEL)
-		l0[entry] = 0U;
-#endif
-	}
-	l1[index] = want;
-#if defined(BE_MVP_IO_TEST_LEAF_MODEL)
-	l0[leaf] = test_pte(BE_MVP_IO_T_LEAF_GPA, TEST_LEAF);
-	if (!test_page(l0, leaf, test_pte(BE_MVP_IO_T_LEAF_GPA, TEST_LEAF)))
-		return 0;
-#endif
-	root[0] = test_pte(mailbox + BE_MVP_IO_T_L1_OFFSET, BE_MVP_PTE_V);
-	be_mvp_exec_fence_rw_rw();
-	return root[0] == test_pte(mailbox + BE_MVP_IO_T_L1_OFFSET,
-				   BE_MVP_PTE_V) && test_page(l1, index, want);
+#if defined(BE_MVP_IO_TEST_SERVED_GATE)
+int be_mvp_io_test_served_root(be_u8 *pool)
+{
+	be_u64 mailbox = BE_MVP_G0_HART_MAILBOX_HPA;
+
+	return test_gigabyte((volatile be_u64 *)(void *)pool, 0U,
+			     mailbox + BE_MVP_IO_T_L1_OFFSET,
+			     (BE_MVP_IO_T_LEAF_GPA >> 21) & (TEST_ENTRIES - 1U),
+			     test_pte(mailbox + BE_MVP_IO_T_L0_OFFSET,
+				      BE_MVP_PTE_V),
+			     mailbox + BE_MVP_IO_T_L0_OFFSET,
+			     TEST_L0_MODEL | TEST_L0_TABLES);
 }
 #endif

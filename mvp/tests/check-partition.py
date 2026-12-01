@@ -361,26 +361,36 @@ def widened(value, widen, expected_ranges, profiles):
     """A test image's widening (M15-3f; tools/gen-partition.py
     --test-widen): recorded in the descriptor, its extent one of its
     leaves, read and write for one VS-domain hart, added to what the
-    descriptor must hold. Returns the widened extent's name."""
+    descriptor must hold, each of its leaves an extent. Returns the
+    widened extents' names."""
     require(value.get("test_widen") == widen and value["image"] ==
             widen["name"] and widen["hart"] in (1, 2) and widen["rights"] ==
             ["read", "write"] and {"base": widen["base"], "size":
                                    widen["size"]} in widen["leaves"],
             "the test widening is not the descriptor's, or no leaf")
-    extent = (num(widen["base"], "widening"), num(widen["size"], "widening"))
-    name = next((name for name, row in expected_ranges.items()
-                 if row == extent), f"test-{widen['name']}")
-    expected_ranges.setdefault(name, extent)
-    profiles[widen["hart"]][name] = ("read", "write")
-    return name
+    names = []
+    for index, leaf in enumerate(widen["leaves"]):
+        extent = (num(leaf.get("base"), "widening"), num(leaf.get("size"),
+                                                         "widening"))
+        name = next((name for name, row in expected_ranges.items()
+                     if row == extent), f"test-{widen['name']}" + (
+                         f"-{index + 1}" if index else ""))
+        expected_ranges.setdefault(name, extent)
+        profiles[widen["hart"]][name] = ("read", "write")
+        names.append(name)
+    return names
 
 
-# M15-3f: each widening switch's leaf, by the headers' constants' stem,
-# and whether the unit's owner's root holds it (else the served VS
-# domain's): PASS's configuration window, LEAF_MODEL's model page,
-# LEAF_SERVED's BAR0.
-WIDEN_LEAVES = {"PASS": ("IO_T_PASS", True), "LEAF_MODEL": ("IO_T_LEAF", True),
-                "LEAF_SERVED": ("UNIT_BAR", False)}
+# M15-3f: each widening switch's leaves, by the headers' constants (each
+# base's _BYTES beside it), and whether the unit's owner's root holds
+# them (else the served VS domain's): PASS's configuration window,
+# LEAF_MODEL's model page, LEAF_TABLES's tables' first four pages,
+# LEAF_SERVED's BAR0, SERVED_GATE's model page and those four pages.
+WIDEN_LEAVES = {"PASS": (("IO_T_PASS_GPA",), True),
+                "LEAF_MODEL": (("IO_T_LEAF_GPA",), True),
+                "LEAF_TABLES": (("IO_T_TABLES_HPA",), True),
+                "LEAF_SERVED": (("UNIT_BAR_GPA",), False),
+                "SERVED_GATE": (("IO_T_LEAF_GPA", "IO_T_TABLES_HPA"), False)}
 IO_TEST_HEADER = "mvp-io-test.h"
 
 
@@ -404,15 +414,16 @@ def declared_widening(widen, tests, headers, layout):
     require(switch in WIDEN_LEAVES, f"the test widening "
             f"{str(widen.get('name'))[:40]!r} is not one of the "
             f"declaration's")
-    stem, owned = WIDEN_LEAVES[switch]
-    leaf = (header_value(headers, f"{stem}_GPA"),
-            header_value(headers, f"{stem}_BYTES"))
+    bases, owned = WIDEN_LEAVES[switch]
+    leaves = [(header_value(headers, base), header_value(
+        headers, base.rsplit("_", 1)[0] + "_BYTES")) for base in bases]
     copies = [(num(row.get("base"), "a leaf"), num(row.get("size"), "a leaf"))
               for row in widen.get("leaves", []) if isinstance(row, dict)]
     require((num(widen.get("base"), "widening"), num(widen.get("size"),
-                                                     "widening")) == leaf
-            and copies == [leaf], f"the test widening is not its switch "
-            f"{switch}'s leaf 0x{leaf[0]:x}+0x{leaf[1]:x}")
+                                                     "widening")) == leaves[0]
+            and copies == leaves, f"the test widening is not its switch "
+            f"{switch}'s " + ("leaf " if len(leaves) == 1 else "leaves ") +
+            ", ".join(f"0x{base:x}+0x{size:x}" for base, size in leaves))
     owner = header_value(headers, "UNIT_OWNER_DOMAIN")
     domain = owner if owned else 1 - owner
     require(widen.get("hart") == layout[f"DOMAIN{domain}_HART"],
@@ -447,7 +458,8 @@ def descriptor_check(value, identity, scenario, layout, widen=None):
             "checked without its widening")
     expected_ranges, domains, pages = ranges(layout, scenario)
     profiles, _, _ = expected_profiles(layout, scenario)
-    wide = widen and widened(value, widen, expected_ranges, profiles)
+    wide = widened(value, widen, expected_ranges, profiles) if widen \
+        else []
     got_ranges = {row["name"]: (num(row["base"], "extent base"),
                                 num(row["size"], "extent size"))
                   for row in value["extents"]}
@@ -510,7 +522,7 @@ def descriptor_check(value, identity, scenario, layout, widen=None):
                     if name in profile}
         writers = [hart for hart, held in parties.items() if "write" in held]
         require(writers == ([] if "writer" not in row else [row["writer"]])
-                or (name == wide and row["kind"] == "test-widen" and
+                or (name in wide and row["kind"] == "test-widen" and
                     "writer" not in row),
                 f"shared region {name}: writer differs")
         require(parties == expected, f"shared region {name}: parties differ")
@@ -555,7 +567,7 @@ def authority_check(section, descriptor_file, identity, scenario_file,
 
 
 def platform_check(scenario, description, unit_layout, extent_ranges,
-                   profiles, domains, wide=None):
+                   profiles, domains, wide=()):
     """A v4 scenario's profiles against its platform description (the
     module's docstring); UNIT_LAYOUT is src/mvp-unit-layout.h's text."""
     require(description.get("schema") == PLATFORM_SCHEMA and
@@ -594,7 +606,7 @@ def platform_check(scenario, description, unit_layout, extent_ranges,
     forbidden.append(("the tables' extent", int(tables["HPA"], 16),
                       int(tables["BYTES"], 16)))
     for hart, profile in profiles.items():
-        for name in [name for name in profile if name != wide]:
+        for name in [name for name in profile if name not in wide]:
             base, size = extent_ranges[name]
             for what, start, length in forbidden:
                 require(base + size <= start or start + length <= base,
@@ -983,10 +995,11 @@ def tree_check(fdt, value, identity, profiles, domains, extent_ranges,
             continue
         device_ranges += [(path, base, size) for base, size in fdt_reg(fdt, path)]
     # A test image's widened extent is a device's own by design.
-    wide = f"test-{value['test_widen']['name']}" if "test_widen" in value \
-        else None
+    wide = {f"test-{value['test_widen']['name']}" + (
+        f"-{index + 1}" if index else "") for index in range(len(
+            value["test_widen"]["leaves"]))} if "test_widen" in value else ()
     for hart, profile in profiles.items():
-        for name in [name for name in profile if name != wide]:
+        for name in [name for name in profile if name not in wide]:
             base, size = extent_ranges[name]
             for path, device, length in device_ranges:
                 require(base + size <= device or device + length <= base,
@@ -2122,7 +2135,11 @@ def widen_cases(descriptor, scenario, layout, unit_layout, description,
     check(bar0)
     check(ecam)
     test_widening(bar0, "build/io-tests/wide-bar0/wide-bar0.json")
-    for widen in (bar0, ecam):
+    gate = dict(widening("wide-gate", 1, "0x3010000", "0x1000"), leaves=[
+        {"base": "0x3010000", "size": "0x1000"},
+        {"base": "0x118100000", "size": "0x4000"}])
+    tables = widening("wide-tables", 2, "0x118100000", "0x4000")
+    for widen in (bar0, ecam, gate, tables):
         declared_widening(widen, tests, headers, layout)
     other = {"base": "0x30200000", "size": "0x200000"}
 
@@ -2138,6 +2155,9 @@ def widen_cases(descriptor, scenario, layout, unit_layout, description,
         ("a switch whose leaf is not the extent", "the test widening is "
          "not its switch LEAF_MODEL's leaf", declared(dict(
              ecam, name="wide-leaf"))),
+        ("SERVED_GATE's widening without its second leaf", "the test "
+         "widening is not its switch SERVED_GATE's leaves", declared(dict(
+             gate, leaves=gate["leaves"][:1]))),
         ("the wrong hart", "the test widening's hart is not VS domain 0's",
          declared(dict(bar0, hart=2))),
         ("widened, checked without it", "a widened descriptor checked",

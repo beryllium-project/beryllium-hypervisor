@@ -1652,9 +1652,24 @@ static enum be_mvp_gstage_error walk_root(be_u32 domain,
 	};
 	enum be_mvp_gstage_error error;
 
-	/* A LEAF_SERVED test image (M15-3f): the served VS domain's root
-	 * gains BAR0's leaves too, built and walked as the owner's. */
-#if !defined(BE_MVP_IO_TEST_LEAF_SERVED)
+#if defined(BE_MVP_IO_TEST_SERVED_GATE)
+	/* A SERVED_GATE test image (M15-3f): the served VS domain's root
+	 * entry 0, after its walk. */
+	if (domain != BE_MVP_UNIT_OWNER_DOMAIN) {
+		error = be_mvp_gstage_walk_pages(desc, be_mvp_sealed_pages,
+						 BE_MVP_SCENARIO_PAGES, pool,
+						 BE_MVP_GUEST_POOL_BYTES,
+						 &be_mvp_maps[domain],
+						 &be_mvp_page_leaves[domain]);
+		if (error == BE_MVP_GSTAGE_OK &&
+		    !be_mvp_io_test_served_root(pool))
+			error = BE_MVP_GSTAGE_ROOT;
+		return error;
+	}
+#elif !defined(BE_MVP_IO_TEST_LEAF_SERVED)
+	/* A LEAF_SERVED test image (M15-3f) leaves this out: the served VS
+	 * domain's root gains BAR0's leaves too, built and walked as the
+	 * owner's. */
 	if (domain != BE_MVP_UNIT_OWNER_DOMAIN)
 		return be_mvp_gstage_walk_pages(desc, be_mvp_sealed_pages,
 						BE_MVP_SCENARIO_PAGES, pool,
@@ -1666,8 +1681,9 @@ static enum be_mvp_gstage_error walk_root(be_u32 domain,
 					 BE_MVP_GUEST_POOL_BYTES);
 	if (error != BE_MVP_GSTAGE_OK)
 		return error;
-#if defined(BE_MVP_IO_TEST_PASS) || defined(BE_MVP_IO_TEST_LEAF_MODEL)
-	/* A PASS or LEAF_MODEL test image: the owner's root entry 0. */
+#if defined(BE_MVP_IO_TEST_OWNER_ROOT)
+	/* A PASS, LEAF_MODEL, LEAF_TABLES, or OWNER_ALIAS test image: the
+	 * owner's root entries 0 and 4. */
 	error = be_mvp_gstage_walk_unit(desc, be_mvp_sealed_pages,
 					BE_MVP_SCENARIO_PAGES, &unit, pool,
 					BE_MVP_GUEST_POOL_BYTES,

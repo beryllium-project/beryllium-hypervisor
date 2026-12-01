@@ -543,28 +543,36 @@ def test_widening(path, output):
 
 
 def widened(rows, profiles, widen):
-    """The extents and profiles with WIDEN's; the extent's name."""
-    base, size = int(widen["base"], 16), int(widen["size"], 16)
-    same = [row["name"] for row in rows if (int(row["base"], 16),
-                                            int(row["size"], 16)) ==
-            (base, size)]
-    if not same:
-        require(not any(base < int(row["base"], 16) + int(row["size"], 16)
-                        and int(row["base"], 16) < base + size
-                        for row in rows), "test widening: its extent meets "
-                "another")
-        same = [f"test-{widen['name']}"]
-        rows = sorted(rows + [extent(same[0], base, size, "test-widen")],
-                      key=lambda row: (int(row["base"], 16),
-                                       int(row["size"], 16), row["name"]))
-    profile = next(row for row in profiles if row["hart"] == widen["hart"])
-    require(all(row["extent"] != same[0] for row in profile["access"]),
-            "test widening: its hart holds the extent already")
-    address = {row["name"]: int(row["base"], 16) for row in rows}
-    profile["access"] = sorted(profile["access"] + [access(
-        same[0], ("read", "write"))], key=lambda row: (
-            address[row["extent"]], row["extent"]))
-    return rows, profiles, same[0]
+    """The extents and profiles with WIDEN's, each of its leaves an extent
+    (named test-NAME, then test-NAME-2 and on, where no extent is that
+    leaf already) read and write for its hart; the extents' names."""
+    names = []
+    for index, leaf in enumerate(widen["leaves"]):
+        base, size = int(leaf["base"], 16), int(leaf["size"], 16)
+        same = [row["name"] for row in rows if (int(row["base"], 16),
+                                                int(row["size"], 16)) ==
+                (base, size)]
+        if not same:
+            require(not any(base < int(row["base"], 16) + int(row["size"],
+                                                               16)
+                            and int(row["base"], 16) < base + size
+                            for row in rows), "test widening: its extent "
+                    "meets another")
+            same = [f"test-{widen['name']}" + (f"-{index + 1}" if index
+                                                 else "")]
+            rows = sorted(rows + [extent(same[0], base, size, "test-widen")],
+                          key=lambda row: (int(row["base"], 16),
+                                           int(row["size"], 16), row["name"]))
+        profile = next(row for row in profiles
+                       if row["hart"] == widen["hart"])
+        require(all(row["extent"] != same[0] for row in profile["access"]),
+                "test widening: its hart holds the extent already")
+        address = {row["name"]: int(row["base"], 16) for row in rows}
+        profile["access"] = sorted(profile["access"] + [access(
+            same[0], ("read", "write"))], key=lambda row: (
+                address[row["extent"]], row["extent"]))
+        names.append(same[0])
+    return rows, profiles, names
 
 
 def descriptor(scenario, layout, image, widen=None):
@@ -586,9 +594,10 @@ def descriptor(scenario, layout, image, widen=None):
     units = unit_rows(scenario, domains)
     extent_rows = extents(layout, domains, pages, units)
     profiles = profile_rows(extent_rows, domains, pages, units)
+    widened_names = []
     if widen:
-        extent_rows, profiles, widened_name = widened(extent_rows, profiles,
-                                                      widen)
+        extent_rows, profiles, widened_names = widened(extent_rows, profiles,
+                                                       widen)
     extents_by_name = {row["name"]: row for row in extent_rows}
     counts = [combined_count(row, extents_by_name) for row in profiles]
     require(max(counts) <= 10, f"profile entry counts {counts} exceed ten")
@@ -638,12 +647,13 @@ def descriptor(scenario, layout, image, widen=None):
          for hart in range(layout["HARTS"]) if hart not in used]
     lifecycle.sort(key=lambda row: row["hart"])
     shared = shared_rows(domains, pages)
-    holders = [{"hart": row["hart"], "rights": held["rights"]}
-               for row in profiles for held in row["access"]
-               if widen and held["extent"] == widened_name]
-    if len(holders) > 1:
-        shared.append({"extent": widened_name, "kind": "test-widen",
-                       "parties": holders})
+    for name in widened_names:
+        holders = [{"hart": row["hart"], "rights": held["rights"]}
+                   for row in profiles for held in row["access"]
+                   if held["extent"] == name]
+        if len(holders) > 1:
+            shared.append({"extent": name, "kind": "test-widen",
+                           "parties": holders})
     addresses = {row["name"]: int(row["base"], 16) for row in extent_rows}
     shared.sort(key=lambda row: (addresses[row["extent"]], row["extent"]))
     return {**({"test_widen": widen} if widen else {}),
@@ -781,6 +791,17 @@ def widen_cases(good, layout, value, scratch):
                 "test-widen" for row in got["shared"]) and
             canonical(got) != canonical(value),
             "widening: not in the profile, the shared rows, or the identity")
+    two = [{"base": "0x3010000", "size": "0x1000"},
+           {"base": "0x118100000", "size": "0x4000"}]
+    got = descriptor(good, layout, "wide-gate", dict(
+        two[0], name="wide-gate", hart=1, rights=["read", "write"],
+        leaves=two))
+    require({"test-wide-gate", "test-wide-gate-2"} <= {
+        row["extent"] for row in got["profiles"][1]["access"]} and {
+            ("test-wide-gate", "0x3010000"), ("test-wide-gate-2",
+                                               "0x118100000")} <= {
+            (row["name"], row["base"]) for row in got["extents"]},
+            "widening: not each of its leaves an extent of its hart")
     cases = (("a directory not a test image's", {}, "other", "wide-bar0"),
              ("an extent that is no leaf", {"base": "0x40001000",
                                             "size": "0x1000"}, "io-tests",

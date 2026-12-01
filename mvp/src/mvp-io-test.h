@@ -138,6 +138,54 @@ _Static_assert(BE_MVP_IO_T_SNAP_END + 8U * BE_MVP_IO_T_SNAP_WORDS <=
 	       "entry 0; their pages clear of the copies in the mailbox");
 
 /*
+ * OWNER_ALIAS: the owner's window's first 2 MiB again at GPA 0x114000000,
+ * its host address, from root entry 4 through a level-1 page among the
+ * hook's pages (mvp-breach.h's Sv39x4 pages, 0xc000 up), so that the raw
+ * form can name its area where Bare leaves an address as it is.
+ * LEAF_TABLES: the tables' first four pages (the record, the directory,
+ * the MSI page table, the command queue) at GPA 0x3014000, from root
+ * entry 0 through LEAF_MODEL's level-1 and level-0 pages, which then hold
+ * them alone. SERVED_GATE: the served VS domain's root entry 0 through a
+ * level-1 and a level-0 page in its own hart mailbox, at LEAF_MODEL's
+ * offsets, to the model's page and those four.
+ */
+#define BE_MVP_IO_T_ALIAS_GPA		BE_MVP_C(0x114000000)
+#define BE_MVP_IO_T_ALIAS_BYTES		BE_MVP_C(0x200000)
+#define BE_MVP_IO_T_ALIAS_L1_OFFSET	BE_MVP_C(0xd000)
+#define BE_MVP_IO_T_TABLES_GPA		BE_MVP_C(0x3014000)
+#define BE_MVP_IO_T_TABLES_HPA		BE_MVP_C(0x118100000)
+#define BE_MVP_IO_T_TABLES_BYTES	BE_MVP_C(0x4000)
+#if defined(BE_MVP_IO_TEST_LEAF_TABLES) && \
+	(defined(BE_MVP_IO_TEST_LEAF_MODEL) || defined(BE_MVP_IO_TEST_PASS))
+#error "LEAF_TABLES, LEAF_MODEL, and PASS each build the owner's root entry 0"
+#endif
+#if defined(BE_MVP_IO_TEST_SERVED_GATE) && \
+	defined(BE_MVP_IO_TEST_LEAF_SERVED)
+#error "SERVED_GATE and LEAF_SERVED each change the served VS domain's root"
+#endif
+#if defined(BE_MVP_IO_TEST_PASS) || defined(BE_MVP_IO_TEST_LEAF_MODEL) || \
+	defined(BE_MVP_IO_TEST_LEAF_TABLES) || defined(BE_MVP_IO_TEST_OWNER_ALIAS)
+#define BE_MVP_IO_TEST_OWNER_ROOT	1
+#endif
+
+_Static_assert(BE_MVP_IO_T_ALIAS_GPA == BE_MVP_G1_HPA &&
+	       BE_MVP_IO_T_ALIAS_GPA % BE_MVP_IO_T_ALIAS_BYTES == 0U &&
+	       BE_MVP_IO_T_ALIAS_GPA >> 30 != 0U &&
+	       BE_MVP_IO_T_ALIAS_L1_OFFSET == BE_MVP_IO_T_L0_OFFSET + 0x1000U &&
+	       BE_MVP_IO_T_ALIAS_L1_OFFSET + 0x1000U <=
+	       BE_MVP_HART_MAILBOX_BYTES &&
+	       BE_MVP_IO_T_TABLES_HPA == BE_MVP_UNIT_TABLES_HPA +
+	       BE_MVP_UNIT_RECORD_OFFSET &&
+	       BE_MVP_IO_T_TABLES_BYTES == BE_MVP_UNIT_CQ_OFFSET +
+	       BE_MVP_UNIT_PAGE_BYTES &&
+	       BE_MVP_IO_T_TABLES_GPA >> 21 == BE_MVP_IO_T_LEAF_GPA >> 21 &&
+	       BE_MVP_IO_T_TABLES_GPA >= BE_MVP_IO_T_LEAF_GPA +
+	       BE_MVP_IO_T_LEAF_BYTES,
+	       "the alias is the owner's window's first leaf, outside root "
+	       "entry 0, its level-1 page past LEAF_MODEL's; the tables' first "
+	       "four pages lie beside the model's page in one level-0 page");
+
+/*
  * REACH: the unit's reach widened over the device rows' targets, each a
  * 2 MiB leaf, read and write, of an IOVA over a host address: the model's
  * page, the M and S APLICs, the M and S interrupt files, the configuration
@@ -151,7 +199,6 @@ _Static_assert(BE_MVP_IO_T_SNAP_END + 8U * BE_MVP_IO_T_SNAP_WORDS <=
  * level-1 page of the tables' spare pages, in order, with its root entry.
  * The list is an X macro, so that its numbers stay in the code.
  */
-#if defined(BE_MVP_IO_TEST_REACH)
 #define BE_MVP_IO_T_REACH_LEAVES(LEAF) \
 	LEAF(0x03000000, 0x03000000) LEAF(0x0c000000, 0x0c000000) \
 	LEAF(0x0d000000, 0x0d000000) LEAF(0x24000000, 0x24000000) \
@@ -160,6 +207,25 @@ _Static_assert(BE_MVP_IO_T_SNAP_END + 8U * BE_MVP_IO_T_SNAP_WORDS <=
 	LEAF(0x102000000, 0x102000000) LEAF(0x104000000, 0x40000000) \
 	LEAF(0x110000000, 0x110000000) LEAF(0x118000000, 0x118000000) \
 	LEAF(0x120000000, 0x80000000)
+
+/*
+ * RAW_ALIAS: the device's identity leaf over the owner's window's first
+ * 2 MiB (OWNER_ALIAS's), where the raw form's area then lies at its host
+ * address, translated or Bare. BYPASS: the device's leaves over the
+ * model's page and the tables, two of REACH's, and none over the
+ * canaries. REACH's placer writes the lists that a row's switches name,
+ * REACH's, RAW_ALIAS's, then BYPASS's.
+ */
+#define BE_MVP_IO_T_RAW_ALIAS_LEAVES(LEAF) \
+	LEAF(0x114000000, 0x114000000)
+#define BE_MVP_IO_T_BYPASS_LEAVES(LEAF) \
+	LEAF(0x03000000, 0x03000000) LEAF(0x118000000, 0x118000000)
+#if defined(BE_MVP_IO_TEST_BYPASS) && defined(BE_MVP_IO_TEST_REACH)
+#error "BYPASS leaves the canaries out of the device's reach; REACH has them"
+#endif
+#if defined(BE_MVP_IO_TEST_REACH) || defined(BE_MVP_IO_TEST_RAW_ALIAS) || \
+	defined(BE_MVP_IO_TEST_BYPASS)
+#define BE_MVP_IO_TEST_PLACER		1
 #define BE_MVP_IO_T_SPARE_OFFSET	BE_MVP_C(0x9000)
 #define BE_MVP_IO_T_SPARE_PAGES		BE_MVP_C(7)
 
@@ -170,7 +236,7 @@ _Static_assert(BE_MVP_IO_T_SPARE_OFFSET == BE_MVP_UNIT_LEVEL1_OFFSET +
 	       "the spare pages lie between the level-1 page and the fault "
 	       "queue");
 
-/* mvp-io-test.c: REACH's entries in the tables at @tables, by hart 0. */
+/* mvp-io-test.c: the lists' entries in the tables at @tables, by hart 0. */
 void be_mvp_io_test_reach(be_u64 tables);
 #endif
 
@@ -483,14 +549,20 @@ void be_mvp_io_test_edu_reach(be_u64 tables);
 /* mvp-io-test.c: hart 0's canaries and receivers, before the barrier. */
 void be_mvp_io_test_boot(void);
 
-#if defined(BE_MVP_IO_TEST_PASS) || defined(BE_MVP_IO_TEST_LEAF_MODEL)
+#if defined(BE_MVP_IO_TEST_OWNER_ROOT)
 /*
- * mvp-io-test.c: root entry 0 of the owner's root at @pool, and its pages
- * in the owner's hart mailbox, built after the root's own walk, then each
- * page read back whole against the entries derived here. Return: 1 when
- * the pages hold exactly those entries, 0 otherwise.
+ * mvp-io-test.c: root entry 0 (PASS, LEAF_MODEL, or LEAF_TABLES) and
+ * root entry 4 (OWNER_ALIAS) of the owner's root at @pool, and their
+ * pages in the owner's hart mailbox, built after the root's own walk,
+ * then each page read back whole against the entries derived here.
+ * Return: 1 when the pages hold exactly those entries, 0 otherwise.
  */
 int be_mvp_io_test_root(be_u8 *pool);
+#endif
+#if defined(BE_MVP_IO_TEST_SERVED_GATE)
+/* mvp-io-test.c: SERVED_GATE's root entry 0 of the served VS domain's
+ * root at @pool, as be_mvp_io_test_root()'s. */
+int be_mvp_io_test_served_root(be_u8 *pool);
 #endif
 
 #endif
