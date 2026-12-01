@@ -3,7 +3,7 @@
 
 # Beryllium roadmap
 
-**Status date:** 2026-11-28. This is the maintained one-page placemat
+**Status date:** 2026-12-01. This is the maintained one-page placemat
 for the public development line: where the project stands, what comes
 next, and the gates. The linked plans, evidence records, and decision
 records are authoritative, with the signed commits of this repository's
@@ -94,12 +94,27 @@ records are authoritative, with the signed commits of this repository's
 >   `io-service`, with no M-mode code. The build, M15-3, comes in
 >   ranges: the first, M15-3a to M15-3e (the platform description, the
 >   policy checker's `device` class, io-service's records, the
->   monitor's path, and the guest), is proposed by its commits, and is
->   accepted when they are on this `main` with the responsible human's
->   sign-off; its [evidence record](mvp-m15-evidence.md) has what was
->   run.
-> - **Next:** M15-3f, the negative cases; then M15-3g, the re-proof and
->   the gates; then M15-4, the words, the gates, and the result.
+>   monitor's path, and the guest), was accepted on 2026-11-30
+>   (`c1107fed`); its [evidence record](mvp-m15-evidence.md) has what
+>   was run.
+> - **Next for M15:** M15-3f, the negative cases; then M15-3g, the
+>   re-proof and the gates; then M15-4, the words, the gates, and the
+>   result.
+> - **Model 0.3, the generalized model, has its plan** (M17). MVP 2.0
+>   holds it apart from the seven steps. The abstract model that the
+>   project's proofs are about is of one fixed profile, so the MVP's
+>   configurations are not instances of it (the claim ledger's row
+>   U-13). Model 0.3 is to take an inventory and a proposal as data,
+>   to restate Model 0.2's obligations for what its validator accepts,
+>   and to have each scenario's core configuration as a generated
+>   instance, with a differential check against the validator that the
+>   monitor runs. It is to be new modules beside the accepted ones,
+>   and it is to prove nothing about the C code. Its
+>   [plan](mvp-m17-plan.md) is proposed by the commit that adds that
+>   page, and is accepted when that commit is on this `main` with the
+>   responsible human's sign-off. It asks for three decisions, in
+>   order: the plan, the model's page, and the result. Nothing is
+>   built before the page is accepted.
 
 ## At a glance
 
@@ -118,7 +133,8 @@ M11: the physical boundary under the monitor ........ complete: emulation 2026-1
 M12: the supervisor-domain lane ..................... its steps ended; revision 2 (2026-11-21) waits on answers
 M13: the board's device facts ....................... complete: plan 2026-11-23 (ac3bd40f); result 2026-11-25 (d6d5492c)
 M14: the device and DMA object model ................ complete: plan 2026-11-25 (d0ec2aee); model 2026-11-26 (5206c07a); result 2026-11-26 (15f884f7)
-M15: the first device path, under emulation ......... plan 2026-11-27; design 2026-11-27 (5c4d9243); build's first range proposed 2026-11-28  <- YOU ARE HERE
+M15: the first device path, under emulation ......... plan 2026-11-27; design 2026-11-27 (5c4d9243); build's first range 2026-11-30 (c1107fed)  <- YOU ARE HERE
+M17: Model 0.3, the generalized model ............... plan proposed 2026-12-01
 MVP 2.0 steps (4) to (7), then its last step ........ planned; each needs its own plan
 MVP 3.0 and MVP 4.0 ................................. named in the MVP plan; not planned
 ```
@@ -204,7 +220,8 @@ repository's `main`.
 | MVP 2.0 | M12: the supervisor-domain lane | Plan accepted 2026-11-15, `5ea5243a`; M12-1 to M12-4, M12-7.1 to M12-7.6, and M12-5 (narrowed to its firmware half) ended by 2026-11-21; revision 2 accepted 2026-11-21, `87f13d56`: its steps wait on answers | [Plan](mvp-m12-plan.md), [revision 1](mvp-m12-plan-revision-1.md), [revision 2](mvp-m12-plan-revision-2.md) |
 | MVP 2.0 | M13: the board's device facts | Plan accepted 2026-11-23, `ac3bd40f`; result accepted 2026-11-25, `d6d5492c`: complete | [Plan](mvp-m13-plan.md), [record](k3-com260-devices.md), [result](mvp-m13-result.md) |
 | MVP 2.0 | M14: the device and DMA object model | Plan accepted 2026-11-25, `d0ec2aee`; the model, security model v1 Revision 5, accepted 2026-11-26, `5206c07a`; result accepted 2026-11-26, `15f884f7`: complete | [Plan](mvp-m14-plan.md), [model](security-model-v1.md#revision-5-2026-11-25-the-device-and-dma-object-model), [result](mvp-m14-result.md) |
-| MVP 2.0 | M15: the first device path, under emulation | Plan accepted 2026-11-27 (`4e0daa11`); design accepted 2026-11-27 (`5c4d9243`); the build's first range proposed 2026-11-28, and accepted by the sign-off of its commits on `main` | [Plan](mvp-m15-plan.md), [design](mvp-m15-design.md), [evidence](mvp-m15-evidence.md) |
+| MVP 2.0 | M15: the first device path, under emulation | Plan accepted 2026-11-27 (`4e0daa11`); design accepted 2026-11-27 (`5c4d9243`); the build's first range (M15-3a to M15-3e) accepted 2026-11-30 (`c1107fed`) | [Plan](mvp-m15-plan.md), [design](mvp-m15-design.md), [evidence](mvp-m15-evidence.md) |
+| MVP 2.0 | M17: Model 0.3, the generalized model | Plan proposed 2026-12-01, and accepted by the sign-off of its commit on `main` | [Plan](mvp-m17-plan.md) |
 
 ## Planned sequence
 
@@ -220,14 +237,15 @@ at its own commit, and none is authorized until then.
 | Beside M11 | M12: the supervisor-domain lane | The memory protection tables of the RISC-V Supervisor Domains Access Protection specification, under emulation and outside the claim: questions for its authors, directed tests, its model in the Sail RISC-V model, and review of others' series | Every step of its plan and its revision 1 has ended; revision 2's steps wait on answers |
 | (1) | M13: the board's device facts | The IOMMU and the IOPMPs, interrupts, reset, and device ownership of the K3 COM260 board, from documents, sources, the board's own Linux, and probe images | Complete (2026-11-25) |
 | (2) | M14: the device and DMA object model | What a device is to the security model, as an additive revision of it, with the synthesis's policy questions H06 ("authority without a mapping") and H07 (when a finer type has security meaning) answered where devices and the service VS domain make them concrete. It chooses no device and no mechanism | Complete (2026-11-26): its [result](mvp-m14-result.md) |
-| (3) | M15: one static pass-through device path and the I/O service VS domain | The implementation plan's milestone 5, under emulation first, and without the restart, which is step (5)'s. One assignment unit is to be given to one VS domain for a whole boot, with an IOMMU model in the path of its bus masters' requests; each invariant of Revision 5 is to be shown, or what cannot be shown named in the limit. A device path on the board needs a plan of its own afterwards | [Plan](mvp-m15-plan.md) accepted 2026-11-27 (`4e0daa11`); [design](mvp-m15-design.md) proposed 2026-11-27, and accepted by the sign-off of its commit |
+| (3) | M15: one static pass-through device path and the I/O service VS domain | The implementation plan's milestone 5, under emulation first, and without the restart, which is step (5)'s. One assignment unit is to be given to one VS domain for a whole boot, with an IOMMU model in the path of its bus masters' requests; each invariant of Revision 5 is to be shown, or what cannot be shown named in the limit. A device path on the board needs a plan of its own afterwards | [Plan](mvp-m15-plan.md) accepted 2026-11-27 (`4e0daa11`); [design](mvp-m15-design.md) accepted 2026-11-27 (`5c4d9243`); the build's first range accepted 2026-11-30 (`c1107fed`); its negative cases, M15-3f, are next |
 | (4) | The serialized mapping and invalidation protocol | The implementation plan's milestone 4, which the device path and dynamic management both need, with its proof targets | Planned |
 | (5) | Dynamic management | Restart, notifications, and a management vocabulary, after the capability and runtime-check triggers (H08, H09) are evaluated for it | Planned |
 | (6) | The first non-Linux VS domain | Chosen by a bake-off of runtimes, LiteBox among them, after the service ABI is demonstrated | Planned |
 | (7) | Attestation over MVP 1.0's measurement log | A simulated root of trust, after the log's event semantics, the verifier's trust boundary, key custody, freshness, and replay rules are fixed | Planned |
 | Last | The compatibility analysis | The identity, ownership, measurement, and ABI boundaries of memory protection tables and of CoVE, against MVP 2.0's architecture; it builds on M12 | Planned |
 
-MVP 2.0 also holds Model 0.3, the generalized model; the synthesis's
+MVP 2.0 also holds Model 0.3, the generalized model
+([M17's plan](mvp-m17-plan.md), proposed 2026-12-01); the synthesis's
 scaling and residual-risk analyses (H57, H58); sealed storage and
 anti-rollback as features of the simulated root of trust; new object
 classes as additive revisions of the security model; and the K3
@@ -387,7 +405,8 @@ m11=complete;plan-77eabce5;emulation-result-cf79de89-2026-11-18;board-result-489
 m12=plan-5ea5243a-2026-11-15;steps-M12-1-to-M12-5-and-M12-7.1-to-M12-7.6-ended;revision-2-87f13d56-2026-11-21-waits-on-answers
 m13=complete;plan-ac3bd40f-2026-11-23;result-d6d5492c-2026-11-25
 m14=complete;plan-d0ec2aee-2026-11-25;model-security-model-v1-Revision-5-5206c07a-2026-11-26;result-15f884f7-2026-11-26;no-device-and-no-mechanism-chosen
-m15=MVP-2.0-step-3;the-first-device-path;under-emulation;nothing-on-the-board;plan-4e0daa11-2026-11-27;design-5c4d9243-2026-11-27;build-first-range-proposed-2026-11-28
+m15=MVP-2.0-step-3;the-first-device-path;under-emulation;nothing-on-the-board;plan-4e0daa11-2026-11-27;design-5c4d9243-2026-11-27;build-first-range-M15-3a-to-M15-3e-c1107fed-2026-11-30
+m17=MVP-2.0;Model-0.3-the-generalized-model;apart-from-the-seven-steps;plan-proposed-2026-12-01;accepted-by-the-sign-off-of-its-commit-on-main;nothing-built
 next=M15-3f-the-negative-cases
 board_results=diagnostic-evidence-from-one-board;not-hardware-validation
 kvm0=dropped-2026-10-08-records-retained

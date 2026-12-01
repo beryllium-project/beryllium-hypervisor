@@ -1872,6 +1872,29 @@ public push now.
   M15-3a to M15-3e (the platform description, the policy checker's
   `device` class, io-service's records, the monitor's path, and the
   guest; the re-proof points; the soft limits; the departures).
+- `mvp-m17-plan.md`: the bounded plan of milestone M17: Model 0.3, the
+  generalized model, which the MVP plan lists among MVP 2.0's contents
+  apart from its seven steps (S3-C.2; the claim ledger's U-13). The
+  accepted abstract model is of one fixed profile, and the MVP's
+  configurations are not instances of it. Model 0.3 is to take an
+  inventory and a proposal as data, with a validator that inspects
+  them; to restate Model 0.2's obligations of validation, sealing,
+  derivation, and isolation, with each hart's one entry where Model
+  0.2 has a switch; and to have the four scenarios' core
+  configurations as generated instances, with a differential check
+  against the validator that the monitor runs. New modules beside the
+  accepted ones, none edited; no device in it at its default; nothing
+  on a hart or on the board. What is known at the start; requirements
+  M17-R1 to M17-R12; twelve decisions that the model's page makes;
+  fifteen rules; M17-1 to M17-4 (the plan, the characterization and
+  the model's page, the model, the words and the gates), with three
+  decisions for the responsible human in order; what may be said, and
+  when; soft limits; twelve stops; no accepted stop decided (S3-C's
+  stop (e) is left to the page's sign-off), and twelve accepted rules
+  read; and Q1 to Q15. Its acceptance would authorize the
+  characterization, in scratch, and the writing of the model's page,
+  and no committed proof, tool, or test. Proposed 2026-12-01; accepted
+  by the responsible human's sign-off of its commit.
 - `security-model-v1-revision-2-review-summary.md`: the decision packet
   for security model v1's Revision 2, the console path (M7-5's Part 1
   revision, appended to the accepted text; I17, I18, the operator and

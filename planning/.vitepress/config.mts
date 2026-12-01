@@ -680,6 +680,10 @@ export default defineConfig({
             link: '/mvp-m15-evidence'
           },
           {
+            text: 'MVP M17 plan: Model 0.3, the generalized model (proposed 2026-12-01)',
+            link: '/mvp-m17-plan'
+          },
+          {
             text: 'Security model v1 Revision 2 review packet (the console path)',
             link: '/security-model-v1-revision-2-review-summary'
           },
@@ -1408,6 +1412,10 @@ export default defineConfig({
             link: '/mvp-m15-evidence'
           },
           {
+            text: 'MVP M17 plan: Model 0.3, the generalized model (proposed 2026-12-01)',
+            link: '/mvp-m17-plan'
+          },
+          {
             text: 'Security model v1 Revision 2 review packet (the console path)',
             link: '/security-model-v1-revision-2-review-summary'
           },
@@ -2019,6 +2027,10 @@ export default defineConfig({
           {
             text: 'MVP M15 evidence record',
             link: '/mvp-m15-evidence'
+          },
+          {
+            text: 'MVP M17 plan: Model 0.3, the generalized model (proposed 2026-12-01)',
+            link: '/mvp-m17-plan'
           },
           {
             text: 'Security model v1 Revision 2 review packet (the console path)',
