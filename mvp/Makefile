@@ -1417,7 +1417,8 @@ partition-check: partition-base-check partition-base-check-io \
 # --- io-service's test rows (M15-3f; planning/mvp-m15-design.md, section 5)
 # Each row of scenarios/io-service/tests.json, NAME:SWITCHES:WIDENING as
 # tests/check-io.py rows gives it: its DTBs (check-io.py dtb, io-service's
-# pinned DTBs with the row's edits, which it decompiles again: the
+# pinned DTBs, or the owner's io-raw for a row of the raw form, with the
+# row's edits, which it decompiles again: the
 # test-tree rule); its header directory (check-io.py header: io-service's
 # generated header with the row's launch registers, and its mvp-config.c);
 # its monitor, io-service's with BE_MVP_IO_TEST and its switches, GCC
@@ -1463,11 +1464,12 @@ io_test_files = $(call io_test_dir,$(1))/be-mvp-boot.elf \
 define io_test_inputs
 $(call io_test_dtbs,$(1)): $(call io_test_gen,$(1))/mvp-guest-g%.dtb: \
 		$(dir $(IO_SERVICE_DTB0))mvp-guest-g%-io-service.dtb $(IO_TESTS) \
-		$(IO_CHECK_PY) $(IO_TEST_HEADER)
+		$(MVP_GUEST_DTB_G1_IO_RAW) $(IO_CHECK_PY) $(IO_TEST_HEADER)
 	mkdir -p $$(@D)
 	rm -f -- $$@
 	$$(IO_CHECK) dtb $$(IO_TEST_INPUTS) --tests $(IO_TESTS) \
 		--row $(call io_test_name,$(1)) --domain $$* --pinned $$< \
+		--raw-pinned $(MVP_GUEST_DTB_G1_IO_RAW) \
 		--dtc $$(MVP_TOOL_dtc_command) --out $$@
 $(call io_test_gen,$(1))/mvp-scenario.h $(call io_test_gen,$(1))/mvp-config.c &: \
 		$(IO_SERVICE_SCENARIO_H) $(MVP_GUEST_IMAGE) $(IO_SERVICE_DTB0) \
@@ -1553,24 +1555,33 @@ io-tests: $(foreach r,$(IO_TEST_ROWS),$(call io_test_files,$(r))) \
 io_test_spec = gcc:$(call io_test_dir,$(1))/be-mvp.elf:$(call \
 	io_test_dir,$(1))/be-mvp.bin:$(call io_test_dir,$(1))/be-mvp-boot.elf:$(call \
 	io_test_dir,$(1))/be-mvp-boot.img
-io-test-image-check: io-tests port-check
-	mkdir -p $(RECORDS)
-	set -o pipefail; { $(foreach r,$(IO_TEST_ROWS),$(IMAGE_CHECK) \
+# One recipe line a row, each appending to the record: the rows' checks
+# together pass one shell more than the kernel's longest argument.
+define io_test_image_line
+	set -o pipefail; $(IMAGE_CHECK) \
 		--base $(MVP_BASE) --pins $(MVP_GUEST_PINS) \
-		--kernel $(MVP_GUEST_IMAGE) --dtb0 $(call io_test_dtb,$(r),0) \
-		--dtb1 $(call io_test_dtb,$(r),1) --expect $(call io_test_expect,$(r)) \
+		--kernel $(MVP_GUEST_IMAGE) --dtb0 $(call io_test_dtb,$(1),0) \
+		--dtb1 $(call io_test_dtb,$(1),1) --expect $(call io_test_expect,$(1)) \
 		--report $(IO_SERVICE_REPORT) --io-test $(IO_TESTS) $(foreach \
 		w,$(IO_TEST_WIDENINGS),--partition-report \
 		$(PARTITION_WIDEN_DIR_$(w))/authority-report.json) \
-		--image $(call io_test_spec,$(r)) $(if $(filter \
-		$(firstword $(IO_TEST_ROWS)),$(r)),--mutation-test $(call \
-		io_test_spec,$(r))) &&) true; } 2>&1 | \
-		tee $(RECORDS)/image-check-io-tests.txt
-# Every row under QEMU, one at a time (tests/run-qemu.sh io-test/gcc/NAME).
+		--image $(call io_test_spec,$(1)) $(if $(filter \
+		$(firstword $(IO_TEST_ROWS)),$(1)),--mutation-test $(call \
+		io_test_spec,$(1))) 2>&1 | \
+		tee -a $(RECORDS)/image-check-io-tests.txt
+
+endef
+io-test-image-check: io-tests port-check
+	mkdir -p $(RECORDS)
+	rm -f -- $(RECORDS)/image-check-io-tests.txt
+	$(foreach r,$(IO_TEST_ROWS),$(call io_test_image_line,$(r)))
+# Every row under QEMU, one at a time (tests/run-qemu.sh io-test/gcc/NAME);
+# then each row with a twin against its twin's counts (check-io.py twins).
 io-test-check: io-tests image firmware
 	QEMU=$(QEMU) PYTHON=$(PYTHON) $(MVP_DIR)/tests/run-qemu.sh $(BUILD) \
 		$(FIRMWARE_BIN) $(BUILD)/qemu/io-tests $(foreach \
 		r,$(IO_TEST_ROWS),io-test/gcc/$(call io_test_name,$(r)))
+	$(IO_CHECK) twins --tests $(IO_TESTS) --runs $(BUILD)/qemu/io-tests
 endif
 
 # M11-7: tests/run-qemu.sh, tests/session-typist.py, and

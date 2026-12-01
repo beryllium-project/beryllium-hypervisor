@@ -7,8 +7,9 @@
  *          their pattern; the receivers, each hart's interrupt files armed
  *          so that a message to one shows in hgeip or mip and traps
  *          nothing; the owner's file snapshots in its unit state's test
- *          area; and the leaves that the PASS, LEAF_MODEL, and LEAF_SERVED
- *          switches give (BE_MVP_IO_TEST_<SWITCH>).
+ *          area; the leaves that the PASS, LEAF_MODEL, and LEAF_SERVED
+ *          switches give; and REACH's entries and MSI_H1's entry in the
+ *          unit's tables (BE_MVP_IO_TEST_<SWITCH>).
  * Trust:   test code: compiled into io-service's test images
  *          (BE_MVP_IO_TEST) alone, which no accepted image is.
  * Scope:   io-service's test images.
@@ -35,6 +36,14 @@
 #define BE_MVP_IO_T_CANARY_HPA		BE_MVP_C(0x110000000)
 #define BE_MVP_IO_T_CANARY_PAGES	BE_MVP_C(8)
 #define BE_MVP_IO_T_CANARY		BE_MVP_C(0x43414e4152590000)
+
+/*
+ * The S APLIC's receiver: source 35 (no device's) edge-triggered, its
+ * target hart 0's S file with identity 35, and not enabled, so that a
+ * write of 35 to setipnum_le shows in setip and sends nothing.
+ */
+#define BE_MVP_IO_T_RECEIVER_SOURCE	BE_MVP_C(35)
+#define BE_MVP_IO_T_EDGE1		BE_MVP_C(4)
 
 /*
  * A test image's run budget, in place of the layout's: 2^28 ticks, which
@@ -86,6 +95,55 @@ _Static_assert(BE_MVP_IO_T_SNAP_END + 8U * BE_MVP_IO_T_SNAP_WORDS <=
 	       "the test area fits the unit state; the canaries lie below the "
 	       "kernel; the leaves are the window's and the model's, in root "
 	       "entry 0; their pages clear of the copies in the mailbox");
+
+/*
+ * REACH: the unit's reach widened over the device rows' targets, each a
+ * 2 MiB leaf, read and write, of an IOVA over a host address: the model's
+ * page, the M and S APLICs, the M and S interrupt files, the configuration
+ * window, IOVA 0x84000000 (past the reach's end) over the served VS
+ * domain's canaries, the monitor's text, BAR0 at an alias (the NVMe model
+ * refuses a transfer to its own BAR0's address before any translation),
+ * the canaries by host address, the channel's page and the tables, and
+ * M-mode's text at an alias. Hart 0
+ * writes them after the derived entries: a leaf in the reach's gigabyte
+ * joins the derived level-1 page; any other gigabyte's leaves take a
+ * level-1 page of the tables' spare pages, in order, with its root entry.
+ * The list is an X macro, so that its numbers stay in the code.
+ */
+#if defined(BE_MVP_IO_TEST_REACH)
+#define BE_MVP_IO_T_REACH_LEAVES(LEAF) \
+	LEAF(0x03000000, 0x03000000) LEAF(0x0c000000, 0x0c000000) \
+	LEAF(0x0d000000, 0x0d000000) LEAF(0x24000000, 0x24000000) \
+	LEAF(0x28000000, 0x28000000) LEAF(0x30000000, 0x30000000) \
+	LEAF(0x84000000, 0x110000000) \
+	LEAF(0x102000000, 0x102000000) LEAF(0x104000000, 0x40000000) \
+	LEAF(0x110000000, 0x110000000) LEAF(0x118000000, 0x118000000) \
+	LEAF(0x120000000, 0x80000000)
+#define BE_MVP_IO_T_SPARE_OFFSET	BE_MVP_C(0x9000)
+#define BE_MVP_IO_T_SPARE_PAGES		BE_MVP_C(7)
+
+_Static_assert(BE_MVP_IO_T_SPARE_OFFSET == BE_MVP_UNIT_LEVEL1_OFFSET +
+	       BE_MVP_UNIT_PAGE_BYTES &&
+	       BE_MVP_IO_T_SPARE_OFFSET + BE_MVP_IO_T_SPARE_PAGES *
+	       BE_MVP_UNIT_PAGE_BYTES == BE_MVP_UNIT_FQ_OFFSET,
+	       "the spare pages lie between the level-1 page and the fault "
+	       "queue");
+
+/* mvp-io-test.c: REACH's entries in the tables at @tables, by hart 0. */
+void be_mvp_io_test_reach(be_u64 tables);
+#endif
+
+/*
+ * MSI_H1: the MSI page table's entry leads to hart 1's guest file 1, not
+ * the owner's: the derived entry's page 8 pages lower (each hart's S file
+ * and its seven guest files 0x8000 apart).
+ */
+#if defined(BE_MVP_IO_TEST_MSI_H1)
+#define BE_MVP_IO_T_MSI_H1_PTE		BE_MVP_C(0xa002407)
+
+_Static_assert(BE_MVP_I32_MSI_PTE - BE_MVP_IO_T_MSI_H1_PTE == 8U << 10,
+	       "MSI_H1's entry is the owner's file's, one hart lower");
+#endif
 
 /* mvp-io-test.c: hart 0's canaries and receivers, before the barrier. */
 void be_mvp_io_test_boot(void);

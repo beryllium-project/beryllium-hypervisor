@@ -5141,7 +5141,8 @@ def check_dt_pair(first, second, unit=False):
     if unit:
         trees = [nodes, other]
         owner = UNIT_LAYOUT["UNIT_OWNER_DOMAIN"]
-        trees[owner] = unit_dt(trees[owner])
+        trees[owner] = raw_dt(trees[owner]) if IO_TEST.get("raw") else \
+            unit_dt(trees[owner])
         nodes, other = trees
     require(nodes["/chosen"]["bootargs"] != other["/chosen"]["bootargs"],
             "the guests' DTBs have equal bootargs")
@@ -5149,11 +5150,32 @@ def check_dt_pair(first, second, unit=False):
         del tree["/chosen"]["bootargs"]
         # M15-3f: a test row's low tree's memory node, which check_dt()
         # judged for each tree.
-        for path in [path for path in tree if IO_TEST.get("low") and
+        for path in [path for path in tree if (IO_TEST.get("low") or
+                                                IO_TEST.get("raw")) and
                      path.startswith("/memory@")]:
             del tree[path]
     require(nodes == other,
             "the guests' DTBs differ in more than /chosen/bootargs")
+
+
+def raw_dt(nodes):
+    """M15-3f: a raw row's I/O service tree (tests/check-io.py's raw
+    tree): the pinned io-raw, which has none of unit_dt()'s additions, and
+    its one reserved node, no-map, over the window's top page alone."""
+    nodes = {path: dict(properties) for path, properties in nodes.items()}
+    top = IO_TEST["raw_top"]
+    reserved = nodes.pop("/reserved-memory", None)
+    page = nodes.pop(f"/reserved-memory/top@{top:x}", None)
+    require(reserved == {"#address-cells": cells(2), "#size-cells": cells(2),
+                         "ranges": b""} and page == {
+                             "reg": cells(0, top, 0, 0x1000), "no-map": b""}
+            and not any(path.startswith("/reserved-memory") or
+                        path.startswith("/pci@") or
+                        path.startswith("/interrupt-controller@")
+                        for path in nodes),
+            "a raw row's I/O service tree is not io-raw with its reserved "
+            "top page")
+    return nodes
 
 
 def unit_dt(nodes):
@@ -5232,6 +5254,10 @@ def dt_contract(guest, variant=None, scenario_bootargs=None):
     bootargs, isa = BOOTARGS + GUEST_ID_ARGS.format(guest), ISA_EXTENSIONS
     if IO_TEST.get("low") and guest != UNIT_LAYOUT["UNIT_OWNER_DOMAIN"]:
         gpa, size = gpa + IO_TEST["low"], size - IO_TEST["low"]
+    # A raw row's I/O service tree: io-raw's memory, from the window's
+    # low bytes on, as the low tree's.
+    if IO_TEST.get("raw") and guest == UNIT_LAYOUT["UNIT_OWNER_DOMAIN"]:
+        gpa, size = gpa + IO_TEST["raw_low"], size - IO_TEST["raw_low"]
     if variant in CONSOLE_VARIANTS:
         # A shell's: the guest's bootargs with rdinit=/init-shell before
         # the "--", then its role's arguments, if any, as its scenario's.
@@ -5295,7 +5321,7 @@ def check_dt(blob, guest, variant=None, scenario_bootargs=None,
     reserved, nodes = parse_fdt(blob)
     require(not reserved, f"DTB reserves memory: {reserved}")
     if unit and guest == UNIT_LAYOUT["UNIT_OWNER_DOMAIN"]:
-        nodes = unit_dt(nodes)
+        nodes = raw_dt(nodes) if IO_TEST.get("raw") else unit_dt(nodes)
     wanted = dt_contract(guest, variant, scenario_bootargs)
     require(set(nodes) == set(wanted),
             f"DTB nodes {sorted(nodes)} != {sorted(wanted)}")
@@ -7738,7 +7764,9 @@ def select_io_test(path, expect):
         item["digest"] for item in expect["log"]["ranges"]
         if item["object"] == "device-tree" and item["domain"] == domain)
         for domain in (0, 1)], low=module.LOW_BYTES if row.get(
-            "served", {}).get("tree") == "low" else 0)
+            "served", {}).get("tree") == "low" else 0,
+                   raw="raw" in row.get("service", {}),
+                   raw_top=module.RAW_TOP, raw_low=module.LOW_BYTES)
 
 
 def boundary_image(name):

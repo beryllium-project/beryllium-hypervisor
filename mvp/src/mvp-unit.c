@@ -47,6 +47,17 @@
 
 #include "mvp-executor.h"
 #include "mvp-unit-state.h"
+#if defined(BE_MVP_IO_TEST)
+#include "mvp-io-test.h"
+#endif
+
+/* The MSI page table's entry: the derived one, or MSI_H1's in its test
+ * image. */
+#if defined(BE_MVP_IO_TEST_MSI_H1)
+#define UNIT_MSI_PTE	BE_MVP_IO_T_MSI_H1_PTE
+#else
+#define UNIT_MSI_PTE	BE_MVP_I32_MSI_PTE
+#endif
 
 #if !defined(BE_MVP_IO_SERVICE)
 #error "mvp-unit.c is io-service's alone"
@@ -486,10 +497,13 @@ static int unit_tables_written(struct installer *in)
 
 	for (index = 0U; index < BE_MVP_I32_DC_COUNT; ++index)
 		unit_write64(context + 8U * index, be_mvp_unit_context[index]);
-	unit_write64(unit_tables(BE_MVP_UNIT_MSI_OFFSET), BE_MVP_I32_MSI_PTE);
+	unit_write64(unit_tables(BE_MVP_UNIT_MSI_OFFSET), UNIT_MSI_PTE);
 	unit_write64(root, BE_MVP_I32_ROOT_ENTRY);
 	for (index = 0U; index < BE_MVP_I32_LEAVES_COUNT; ++index)
 		unit_write64(level1 + 8U * index, be_mvp_unit_leaves[index]);
+#if defined(BE_MVP_IO_TEST_REACH)
+	be_mvp_io_test_reach(BE_MVP_UNIT_TABLES_HPA);
+#endif
 	be_mvp_exec_fence_w_o();
 	return unit_step(in, BE_MVP_UNIT_STEP_TABLES, BE_MVP_UNIT_PASS,
 			 unit_read64(context), 0U);
@@ -891,8 +905,8 @@ static int owner_msi(struct installer *in)
 	be_u64 value = unit_read64(unit_tables(BE_MVP_UNIT_MSI_OFFSET));
 
 	return unit_step(in, BE_MVP_UNIT_STEP_MSI,
-			 value != BE_MVP_I32_MSI_PTE ? 1U : BE_MVP_UNIT_PASS,
-			 value, BE_MVP_I32_MSI_PTE);
+			 value != UNIT_MSI_PTE ? 1U : BE_MVP_UNIT_PASS,
+			 value, UNIT_MSI_PTE);
 }
 
 /* The owner's count of its steps, then fence w, w, before any later word

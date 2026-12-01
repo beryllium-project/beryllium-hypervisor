@@ -162,6 +162,7 @@ class Facts:
         self.layout = {name: int(value, 0) for text in (
             texts["layout"], texts["unit_layout"], texts["test_header"])
             for name, value in DEFINE.findall(text)}
+        self.reach_leaves = reach_leaves(texts["test_header"])
         self.stops = {name.lower(): int(value) for name, value in
                       STOP_DEFINE.findall(texts["unit_header"])}
         body = OWNER_STRUCT.search(texts["unit_header"])
@@ -425,14 +426,17 @@ def rule_order(world):
                                    *range(layout["UNIT_RECORD_BYTES"],
                                           layout["UNIT_PAGE_BYTES"], 8)]
              if offset not in header and word(offset)]
-    if stray:
+    # A control that writes the record page's tail declares it (state).
+    if stray and "record" not in {name for rule in (world.get("row") or {})
+                                  .get("lands", []) if rule["rule"] ==
+                                  "state" for name in rule["differs"]}:
         findings.append(f"the record's page holds a word at +0x"
                         f"{stray[0]:x}, outside its header and steps")
     world["facts_line"]["steps"] = f"{len(parts[0][2])}+{len(parts[1][2])}"
     return findings
 
 
-def expected_state(facts):
+def expected_state(facts, row=None):
     """6.3, by this judge's encoding: {page: (base, bytes, {offset:
     value})} of the tables, every other word of a page zero, and
     {register: (value, mask)}."""
@@ -461,6 +465,29 @@ def expected_state(facts):
             leaf >> 12 << 10 | flags
             for index, leaf in enumerate(range(hpa, hpa + size,
                                                LEAF_BYTES))})}
+    switches = set((row or {}).get("switches", []))
+    if "MSI_H1" in switches:
+        # MSI_H1: hart 1's guest file 1, one hart's eight files lower.
+        pages["MSI page table"][2][0] = \
+            (facts.msi_file - 8 * 0x1000) >> 12 << 10 | MSI_BASIC
+    if "REACH" in switches:
+        # REACH: each leaf read and write; a gigabyte other than the
+        # reach's in a spare page after the level-1 page, in order.
+        spare, leaf = [], PTE_V | PTE_U | PTE_A | PTE_D | RIGHTS["read"] | \
+            RIGHTS["write"]
+        require(facts.reach_leaves, "the test header gives no REACH leaves")
+        for iova, host in facts.reach_leaves:
+            name = "level-1 table"
+            if iova // GIGABYTE != gpa // GIGABYTE:
+                if iova // GIGABYTE not in spare:
+                    spare.append(iova // GIGABYTE)
+                    base = at["LEVEL1"] + 0x1000 * len(spare)
+                    pages[f"spare page {len(spare)}"] = (base, 0x1000, {})
+                    pages["root"][2][8 * (iova // GIGABYTE)] = \
+                        base >> 12 << 10 | PTE_V
+                name = f"spare page {spare.index(iova // GIGABYTE) + 1}"
+            pages[name][2][8 * (iova // LEAF_BYTES & 0x1ff)] = \
+                host >> 12 << 10 | leaf
     entries = {"cq": layout["UNIT_CQ_BYTES"] // COMMAND_BYTES,
                "fq": layout["UNIT_FQ_BYTES"] // RECORD_BYTES}
     registers = {
@@ -480,7 +507,12 @@ def rule_state(world):
     """5.2 item 4: the state of I32 in force, read back, equal to 6.3's
     encoding."""
     machine = world["machine"]
-    pages, registers = expected_state(world["facts"])
+    pages, registers = expected_state(world["facts"], world.get("row"))
+    skip = {name for rule in (world.get("row") or {}).get("lands", [])
+            if rule["rule"] == "state" for name in rule["differs"]}
+    pages = {name: item for name, item in pages.items() if name not in skip}
+    registers = {name: item for name, item in registers.items()
+                 if name not in skip}
     findings = []
     for name, (base, size, words) in pages.items():
         wrong = [offset for offset in range(0, size, 8)
@@ -499,7 +531,7 @@ def rule_state(world):
                             f"0x{value:x} under 0x{mask:x}")
     head, tail = (machine.values.get(f"iommu-{name}") for name in ("cqh",
                                                                     "cqt"))
-    if head is None or head != tail:
+    if "command queue" not in skip and (head is None or head != tail):
         findings.append(f"the command queue's head is "
                         f"{'unread' if head is None else hex(head)}, not its "
                         f"tail {'unread' if tail is None else hex(tail)}: a "
@@ -568,13 +600,47 @@ WIDTHS = {"ld": 8, "lw": 4, "sd": 8, "sw": 4}
 SCRIPTS = ("main", "shutdown", "hostile", "pause", "terminate", "none")
 ATTACKS = ("withhold", "seq", "status", "size", "head", "data", "fill")
 GUEST_KEYS = {"served": {"tree", "script", "act", "land"},
-              "service": {"attack", "act", "land", "cfg", "file"}}
+              "service": {"attack", "act", "land", "cfg", "file", "raw",
+                          "nvme"}}
 ROW_KEYS = {"name", "cases", "control_of", "switches", "widen", "served",
-            "service", "end", "counts", "witness", "lands"}
+            "service", "end", "counts", "witness", "lands", "twin"}
+# A row's twin (design 5.2 row 5, R10): the row of the same lines with one
+# message, whose counts (the capture's BE_MVP_COUNTS) the row's must equal
+# within the tolerance, after the batch's runs (check-io.py twins).
+TWIN_FACTS = ("exits_g0", "exits_g1", "denials_g0", "denials_g1", "mgmt_g0",
+              "mgmt_g1", "records", "wakes", "alternations")
+RUN_LINE = re.compile(r"^BE_MVP_QEMU\[gcc/([a-z0-9-]+)\]: ([A-Z]+) "
+                      r"attempts=([0-9]+)", re.M)
+COUNTS_LINE = re.compile(r"^BE_MVP_COUNTS: (.*)$", re.M)
 RULE_KEYS = {"word": {"name", "mask", "equal", "differ"}, "canary": set(),
              "snapshot": {"pending", "clear"}, "masked": set(),
-             "fill": set(), "sources": set()}
-SWITCHES = ("PASS", "LEAF_MODEL", "LEAF_SERVED")
+             "fill": set(), "sources": set(),
+             "memory": {"at", "bytes", "equal"},
+             "sink": {"block", "bytes", "equal"},
+             "records": {"expect", "overflow"}, "state": {"differs"}}
+# A memory rule's or a sink's content (3.6): zero; nonzero; each byte one
+# value (byte:0xNN); a raw disk block's data (block:0xB); what a host
+# address held at boot, the flat image's, the pinned firmware binary's, or
+# a canary's (boot, or boot:ADDR for a sink); no raw disk word (nopattern);
+# or a sink's first dword a device value (word:NAME).
+CONTENT = re.compile(rf"zero|nonzero|nopattern|boot|byte:0x[0-9a-f]{{2}}|"
+                     rf"block:{GPA_FORM}|boot:{GPA_FORM}|word:[a-z0-9-]+")
+FQOF, RECORD_DID_SHIFT = 0x200, 40
+SWITCHES = ("PASS", "LEAF_MODEL", "LEAF_SERVED", "REACH", "MSI_H1")
+# The raw form (guest/mvp-io-args.h): be.raw's four numbers, and each
+# be.nvme action's count of numbers; a row gives each action with the
+# commands that it ends with status 0 (done) and its line's status.
+RAW_FORM = re.compile(rf"({GPA_FORM}):({GPA_FORM}):({GPA_FORM}):({GPA_FORM})")
+NVME_ARITY = {"rd": 3, "wr": 3, "touch": 2, "msi": 4, "ids": 3, "flood": 2,
+              "alt": 4, "hold": 0, "vecs": 1}
+NVME_STATUS = re.compile(r"0x[0-9a-f]{1,3}|timeout|endless|held")
+# A raw row's disk (3.6): blocks below SOURCE_BLOCKS each word i
+# RAW_WORD | block << 16 | i; the identity blocks' word 0 their identity;
+# every other block zero, the sinks among them. And the raw tree's
+# reserved top page of the owner's window (NC-16's inside half).
+DISK_BYTES, SOURCE_BLOCKS, RAW_WORD = 0x100000, 0x100, 0x5041545400000000
+IDENTITY_BLOCKS = {0x1f0: 5, 0x1f1: 35, 0x1f2: 190}
+RAW_TOP = 0x83fff000
 ENDS = {"access-fault": (5, 7), "guest-page-fault": (21, 23)}
 # The served VS domain's requests, and the bytes below its kernel that its
 # low tree (served-low) leaves out of its memory.
@@ -610,6 +676,16 @@ def check_items(role, key, items):
                 f"width, offset, or identity")
 
 
+def identities(items):
+    """A snapshot rule's identities: each an int, or "first-last"."""
+    out = []
+    for item in items:
+        first, last = (item, item) if isinstance(item, int) else map(
+            int, item.split("-"))
+        out += list(range(first, last + 1))
+    return out
+
+
 def check_rule(name, rule, rows_canary):
     require(isinstance(rule, dict) and rule.get("rule") in RULE_KEYS and
             set(rule) - {"rule"} <= RULE_KEYS[rule["rule"]],
@@ -621,9 +697,35 @@ def check_rule(name, rule, rows_canary):
         for key in {"mask", "equal", "differ"} & set(rule):
             hex_int(rule[key])
     if rule["rule"] == "snapshot":
-        require(all(isinstance(ident, int) and 0 < ident < 256 for ident in
-                    rule.get("pending", []) + rule.get("clear", [])),
+        require(all(isinstance(item, int) or isinstance(item, str) and
+                    re.fullmatch(r"[1-9][0-9]*-[1-9][0-9]*", item)
+                    for item in rule.get("pending", []) +
+                    rule.get("clear", [])) and all(
+                        0 < ident < 256 for ident in identities(
+                            rule.get("pending", []) + rule.get("clear", []))),
                 f"row {name}: a snapshot's identities are 1 to 255")
+    if rule["rule"] in ("memory", "sink"):
+        size, equal = rule.get("bytes"), str(rule.get("equal"))
+        memory = rule["rule"] == "memory"
+        require(isinstance(size, int) and 0 < size <= 0x1000 and
+                not size % 8 and CONTENT.fullmatch(equal) and
+                re.fullmatch(GPA_FORM, str(rule.get(
+                    "at" if memory else "block"))) and not (
+                        memory and equal.startswith(("boot:", "word:")) or
+                        not memory and equal == "boot"),
+                f"row {name}: a {rule['rule']} rule's place, size, or "
+                f"content")
+    if rule["rule"] == "records":
+        require(isinstance(rule.get("expect"), list) and all(
+            isinstance(item, list) and len(item) == 2 and
+            isinstance(item[0], int) and re.fullmatch(GPA_FORM, str(item[1]))
+            for item in rule["expect"]) and isinstance(
+                rule.get("overflow", False), bool),
+                f"row {name}: a records rule's causes and addresses")
+    if rule["rule"] == "state":
+        require(isinstance(rule.get("differs"), list) and rule["differs"] and
+                all(isinstance(item, str) for item in rule["differs"]),
+                f"row {name}: a state rule names what differs")
     require(rule["rule"] != "canary" or rows_canary, f"row {name}: canaries "
             f"need the served VS domain's low tree")
 
@@ -665,6 +767,23 @@ def load_tests(path):
             for key in set(guest) & set(ITEMS):
                 check_items(role, key, guest[key])
         served, service = row.get("served", {}), row.get("service", {})
+        if {"raw", "nvme"} & set(service):
+            require(isinstance(service.get("raw"), str) and
+                    RAW_FORM.fullmatch(service["raw"]) and isinstance(
+                        service.get("nvme"), list) and
+                    0 < len(service["nvme"]) <= 8 and not {
+                        "attack", "cfg", "file"} & set(service),
+                    f"row {name}: its raw form")
+            for item in service["nvme"]:
+                parts = item.get("do", "").split(":") if isinstance(
+                    item, dict) else []
+                require(parts and set(item) == {"do", "done", "status"} and
+                        NVME_ARITY.get(parts[0]) == len(parts) - 1 and all(
+                            re.fullmatch(GPA_FORM, part)
+                            for part in parts[1:]) and isinstance(
+                                item["done"], int) and
+                        NVME_STATUS.fullmatch(str(item["status"])),
+                        f"row {name}: be.nvme item {item!r}")
         require(served.get("tree", "low") == "low" and served.get(
             "script", "main") in SCRIPTS and service.get(
                 "attack", "withhold") in ATTACKS, f"row {name}: the served "
@@ -685,7 +804,25 @@ def load_tests(path):
         require("control_of" not in row or row["control_of"] in rows and
                 row["control_of"][0] == "t", f"row {name}: its test is not "
                 f"a test row")
+        twin = row.get("twin")
+        require(twin is None or isinstance(twin, dict) and set(twin) == {
+            "row", "facts", "tolerance"} and twin["row"] in rows and
+                twin["row"] != name and isinstance(twin["facts"], list) and
+                twin["facts"] and set(twin["facts"]) <= set(TWIN_FACTS) and
+                isinstance(twin["tolerance"], int) and
+                twin["tolerance"] >= 0, f"row {name}: its twin is not "
+                f"another row with counts and a tolerance")
     return widenings, rows
+
+
+def reach_leaves(text):
+    """REACH's leaves in the test header's text: (IOVA, host address)."""
+    match = re.search(r"#define BE_MVP_IO_T_REACH_LEAVES\(LEAF\) \\\n"
+                      r"((?:\t.*\n)+?)(?!\t)", text)
+    if not match:
+        return []
+    return [(int(iova, 16), int(hpa, 16)) for iova, hpa in re.findall(
+        r"LEAF\((0x[0-9a-f]+), (0x[0-9a-f]+)\)", match.group(1))]
 
 
 def leaf_of(facts, switch):
@@ -702,9 +839,12 @@ def leaf_of(facts, switch):
 def guest_args(row, role):
     """A role's test arguments, as its bootargs end."""
     guest = row.get(role, {})
-    return " ".join([f"be.{key}={guest[key]}" for key in ("script", "attack")
+    return " ".join([f"be.{key}={guest[key]}" for key in ("script", "attack",
+                                                          "raw")
                      if key in guest] + [f"be.{key}=" + ",".join(guest[key])
-                                         for key in ITEMS if key in guest])
+                                         for key in ITEMS if key in guest] + (
+        ["be.nvme=" + ",".join(item["do"] for item in guest["nvme"])]
+        if "nvme" in guest else []))
 
 
 def run_tool(command, data=None):
@@ -744,6 +884,15 @@ def row_source(source, row, role):
                   (f"reg = <0x00 0x{base:02x} 0x00 0x{size:02x}>;",
                    f"reg = <0x00 0x{base + LOW_BYTES:02x} 0x00 "
                    f"0x{size - LOW_BYTES:02x}>;")]
+    if role == "service" and "raw" in row.get("service", {}):
+        found = re.findall(r"\n\tmemory@[0-9a-f]+ \{\n", source)
+        require(len(found) == 1, "the raw tree has not one memory node")
+        edits.append((found[0], (
+            f"\n\treserved-memory {{\n\t\t#address-cells = <0x02>;\n"
+            f"\t\t#size-cells = <0x02>;\n\t\tranges;\n\n"
+            f"\t\ttop@{RAW_TOP:x} {{\n\t\t\treg = <0x00 0x{RAW_TOP:x} "
+            f"0x00 0x1000>;\n\t\t\tno-map;\n\t\t}};\n\t}};\n") +
+                      found[0]))
     for old, new in edits:
         require(source.count(old) == 1, f"the tree's {old[:24]!r} is not "
                 f"there exactly once")
@@ -757,8 +906,11 @@ def row_tree(args, facts, row):
     then decompiled again, which must give the edited source exactly (the
     test-tree rule). With --check it writes nothing, and the tree at --out
     must be those bytes."""
-    pinned = pathlib.Path(args.pinned).read_bytes()
     role = "service" if args.domain == facts.owner else "served"
+    raw = role == "service" and "raw" in row.get("service", {})
+    require(not raw or args.raw_pinned, "a raw row needs --raw-pinned")
+    pinned = pathlib.Path(args.raw_pinned if raw else args.pinned) \
+        .read_bytes()
     source = row_source(tree_source(args.dtc, pinned), row, role)
     size = facts.layout["DTB_BYTES"]
     blob = run_tool([args.dtc, "-q", "-I", "dts", "-O", "dtb", "-S",
@@ -905,6 +1057,40 @@ def row_denials(row, role, domain, hart, pages):
     return out
 
 
+def raw_lines(row):
+    """The raw form's lines 20 (guest/mvp-io.c): the controller's, then
+    each be.nvme action's, with the row's counts and statuses."""
+    return ["MVPINIT 20 NVME op=init cap=<x> csts=<x> status=ok"] + [
+        f"MVPINIT 20 NVME op={item['do'].split(':')[0]} n={n} "
+        f"done={item['done']} status={item['status']}"
+        for n, item in enumerate(row["service"]["nvme"], 1)]
+
+
+def raw_disk():
+    """A raw row's disk before its run (3.6)."""
+    data = bytearray(DISK_BYTES)
+    for block in range(SOURCE_BLOCKS):
+        data[BLOCK_BYTES * block:BLOCK_BYTES * (block + 1)] = struct.pack(
+            "<64Q", *[RAW_WORD | block << 16 | index for index in range(64)])
+    for block, ident in IDENTITY_BLOCKS.items():
+        data[BLOCK_BYTES * block:BLOCK_BYTES * block + 8] = struct.pack(
+            "<Q", ident)
+    return bytes(data)
+
+
+def write_disk(args):
+    """`disk`: a raw row's disk written over its new, zeroed 1 MiB file;
+    any other row's left as it is."""
+    row = test_row(args)
+    if "raw" not in row.get("service", {}):
+        return
+    path = pathlib.Path(args.disk)
+    require(path.read_bytes() == bytes(DISK_BYTES), f"{path.name} is not a "
+            f"new, zeroed disk of {DISK_BYTES} bytes")
+    with open(path, "r+b") as disk:
+        disk.write(raw_disk())
+
+
 def row_expectation(args, facts, row):
     """`expect`: io-service's expectation for a test row (3.2): its trees'
     and launch registers' values the row's, its run budget, its image,
@@ -953,10 +1139,17 @@ def row_expectation(args, facts, row):
             "pause": steps[:4] + [call["pause"]] + acts + steps[4:],
             "terminate": steps[:4] + [call["terminate"]] + acts + steps[4:],
             "none": acts + steps}[script]
+    raw = "raw" in row.get("service", {})
+    ready = inits[served][3].replace(" state=ready ", " state=done ") \
+        if raw else inits[served][3]
     new = {served: inits[served][:2] + [
         f"MVPINIT 15 IO role=served pages={pages} script={script}",
-        inits[served][3]] + body + inits[served][-3:]}
-    new[owner] = inits[owner][:5] + [
+        ready] + body + inits[served][-3:]}
+    new[owner] = inits[owner][:4] + [
+        f"MVPINIT 15 IO role=service pages={pages} attack=none"] + \
+        actor_lines(row, "service") + raw_lines(row) + [
+            "MVPINIT 16 DONE role=service t_ms=<t>"] if raw else \
+        inits[owner][:5] + [
         f"MVPINIT 15 IO role=service pages={pages} attack={attack}"] + \
         actor_lines(row, "service") + (
             [f"MVPINIT 16 FILL blocks={blocks} status=0"] if attack == "fill"
@@ -973,6 +1166,10 @@ def row_expectation(args, facts, row):
             if args_text and line.endswith("] Kernel command line: " +
                                            binding["bootargs"]):
                 line += " <rest>"
+            if role == "service" and raw and line.startswith(
+                    "[<s>] Memory: "):
+                line = line.replace(f"/{binding['bytes'] // 1024}K",
+                                    "/<m>K")
             if role == "served" and row.get("served", {}).get("tree") == \
                     "low" and line.startswith("[<s>] Memory: "):
                 line = line.replace(
@@ -1045,7 +1242,80 @@ def row_ranges(facts, row):
                 [{"name": "snapshot", "address":
                   f"0x{facts.unit_state + layout['IO_T_SNAP_END']:x}",
                   "words": layout["IO_T_SNAP_WORDS"]}]
-                if "snapshot" in kinds else [])
+                if "snapshot" in kinds else []) + [
+                    {"name": f"memory-{rule['at']}", "address": rule["at"],
+                     "words": rule["bytes"] // 8}
+                    for rule in row.get("witness", row.get("lands", []))
+                    if rule["rule"] == "memory"]
+
+
+def boot_bytes(world, at, size):
+    """What host addresses AT to AT + SIZE held at boot: the flat image's
+    bytes, the pinned firmware binary's, or the canaries' words."""
+    layout, paths = world["facts"].layout, [pathlib.Path(path) for _, path
+                                            in world["sources"]]
+    canary = layout["IO_T_CANARY_HPA"]
+    if canary <= at and at + size <= canary + 0x1000 * layout[
+            "IO_T_CANARY_PAGES"]:
+        return b"".join(struct.pack("<Q", layout["IO_T_CANARY"] ^ address)
+                        for address in range(at, at + size, 8))
+    images = [(layout["MONITOR_HPA"], path.parent / "be-mvp.bin")
+              for path in paths if path.name == "be-mvp-boot.elf"] + [
+        (qemu_oracle.FIRMWARE_BASE, path) for path in paths
+        if path.name == "fw_dynamic.bin"]
+    for base, path in images:
+        data = path.read_bytes()
+        if base <= at and at + size <= base + len(data):
+            return data[at - base:at + size - base]
+    raise Refused(f"no boot image holds 0x{at:x} to 0x{at + size:x}")
+
+
+def content_findings(world, what, data, equal, size):
+    """A memory range's or a sink's DATA against its content EQUAL."""
+    if equal == "nonzero":
+        return [] if any(data) else [f"{what} is all zero"]
+    if equal == "nopattern":
+        words = struct.unpack(f"<{len(data) // 8}Q", data)
+        found = [word for word in words if word >> 32 == RAW_WORD >> 32]
+        return [f"{what} holds {len(found)} disk words"] if found else []
+    if equal.startswith("word:"):
+        value = world["machine"].values.get(equal[5:])
+        want = None if value is None else struct.pack("<I", value &
+                                                      0xffffffff)
+        return [] if want is not None and data[:4] == want else [
+            f"{what}'s first dword is not {equal[5:]}'s"]
+    if equal == "zero":
+        want = bytes(size)
+    elif equal.startswith("byte:"):
+        want = bytes([int(equal[5:], 16)]) * size
+    elif equal.startswith("block:"):
+        block = int(equal[6:], 16)
+        want = raw_disk()[BLOCK_BYTES * block:BLOCK_BYTES * block + size]
+    else:
+        want = boot_bytes(world, int(equal[5:], 16), size)
+    if data == want:
+        return []
+    first = next(index for index in range(size) if data[index] != want[index])
+    return [f"{what} differs from {equal} first at +0x{first:x}"]
+
+
+def fault_records(world):
+    """The fault queue's records from its head to its tail: (cause,
+    device, address)."""
+    layout, machine = world["facts"].layout, world["machine"]
+    base = layout["UNIT_TABLES_HPA"] + layout["UNIT_FQ_OFFSET"]
+    count = layout["UNIT_FQ_BYTES"] // RECORD_BYTES
+    head, tail = (machine.values.get(f"iommu-{name}") for name in ("fqh",
+                                                                    "fqt"))
+    require(head is not None and tail is not None and head < count and
+            tail < count, "the fault queue's head and tail are not read")
+    found, index = [], head
+    while index != tail:
+        word = machine.word(base + RECORD_BYTES * index)
+        found.append((word & 0xfff, word >> RECORD_DID_SHIFT,
+                      machine.word(base + RECORD_BYTES * index + 16)))
+        index = (index + 1) % count
+    return found
 
 
 def rule_row(world):
@@ -1078,13 +1348,69 @@ def rule_row(world):
             findings += [f"identity {ident} is {'not ' * want}pending in "
                          f"the owner's snapshot" for want, key in (
                              (1, "pending"), (0, "clear"))
-                         for ident in rule.get(key, [])
+                         for ident in identities(rule.get(key, []))
                          if (ident in pending) != want]
         elif kind == "masked":
             open_ = [entry for entry in range(65) if not machine.values.get(
                 f"bar0-msix-{entry:02d}-3", 0) & 1]
             if open_:
                 findings.append(f"MSI-X vectors {open_[:4]} are not masked")
+        elif kind == "memory":
+            at = hex_int(rule["at"])
+            data = b"".join(struct.pack("<Q", word) for word in
+                            machine.ranges[f"memory-{rule['at']}"][1])
+            findings += content_findings(
+                world, f"memory at 0x{at:x}", data,
+                "boot:" + rule["at"] if rule["equal"] == "boot" else
+                rule["equal"], rule["bytes"])
+        elif kind == "sink":
+            block = hex_int(rule["block"])
+            data = world["disk"][BLOCK_BYTES * block:BLOCK_BYTES * block +
+                                 rule["bytes"]]
+            findings += content_findings(world, f"sink block 0x{block:x}",
+                                         data, rule["equal"], rule["bytes"])
+        elif kind == "records":
+            found, device = fault_records(world), world["facts"].device_id
+            want = [(cause, hex_int(at) >> 12) for cause, at in
+                    rule["expect"]]
+            findings += [f"no record of cause {cause} at page 0x{page:x}000"
+                         for cause, page in want if not any(
+                             item[0] == cause and item[1] == device and
+                             item[2] >> 12 == page for item in found)]
+            strays = [item for item in found if item[1] != device or
+                      (item[0], item[2] >> 12) not in want]
+            if strays:
+                findings.append(f"{len(strays)} records of no declared "
+                                f"target, the first cause {strays[0][0]} at "
+                                f"0x{strays[0][2]:x}")
+            if bool(machine.values.get("iommu-fqcsr", 0) & FQOF) != \
+                    rule.get("overflow", False):
+                findings.append(f"the fault queue's overflow is not "
+                                f"{rule.get('overflow', False)}")
+        elif kind == "state":
+            pages, registers = expected_state(world["facts"], row)
+            for name in rule["differs"]:
+                if name == "command queue":
+                    same = machine.values.get("iommu-cqh") == \
+                        machine.values.get("iommu-cqt")
+                elif name == "record":
+                    base = layout["UNIT_TABLES_HPA"]
+                    same = not any(machine.word(base + offset) for offset in
+                                   range(layout["UNIT_RECORD_BYTES"],
+                                         layout["UNIT_PAGE_BYTES"], 8))
+                elif name in pages:
+                    base, size, words = pages[name]
+                    same = all(machine.word(base + offset) == words.get(
+                        offset, 0) for offset in range(0, size, 8))
+                elif name in registers:
+                    value, mask = registers[name]
+                    got = machine.values.get(name)
+                    same = got is not None and got & mask == value
+                else:
+                    findings.append(f"the state has no {name}")
+                    continue
+                if same:
+                    findings.append(f"the {name} is its derived value")
         elif kind == "fill":
             disk = world["disk"]
             wrong = [block for block in range(len(disk) // BLOCK_BYTES)
@@ -1110,6 +1436,65 @@ def rule_row(world):
 
 RULES = (("stop", rule_stop), ("order", rule_order), ("state", rule_state),
          ("blocks", rule_blocks), ("row", rule_row))
+
+
+def run_counts(directories, name):
+    """A row's run in the --runs directories (tests/run-qemu.sh's
+    summary.txt and captures): (verdict, its passing attempt's
+    BE_MVP_COUNTS), or (None, None) when none ran it."""
+    for directory in directories:
+        try:
+            text = (directory / "summary.txt").read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for row, verdict, attempts in RUN_LINE.findall(text):
+            if row != name:
+                continue
+            if verdict != "PASS":
+                return verdict, None
+            path = directory / f"gcc-{name}.{attempts}.check.txt"
+            try:
+                found = COUNTS_LINE.search(path.read_text(encoding="utf-8"))
+            except OSError:
+                found = None
+            require(found, f"{path.name} has no counts")
+            return verdict, {key: int(value) for key, value in re.findall(
+                r"(\w+)=([0-9]+)(?=\s|$)", found.group(1))}
+    return None, None
+
+
+def twins(tests, directories):
+    """`twins`: each row with a twin against it, after the batch: both
+    passed, and each declared count within the tolerance."""
+    lines, failed, rows = [], 0, load_tests(tests)[1]
+    for name, row in rows.items():
+        twin = row.get("twin")
+        if not twin:
+            continue
+        runs = {who: run_counts(directories, who)
+                for who in (name, twin["row"])}
+        wrong = [f"{who} {'did not run' if verdict is None else 'did not pass'}"
+                 for who, (verdict, _) in runs.items() if verdict != "PASS"]
+        shown = []
+        if not wrong:
+            for key in twin["facts"]:
+                mine, other = (runs[who][1].get(key) for who in (
+                    name, twin["row"]))
+                if mine is None or other is None:
+                    wrong.append(f"{key} not counted")
+                    continue
+                shown.append(f"{key}={mine}/{other}")
+                if abs(mine - other) > twin["tolerance"]:
+                    wrong.append(f"{key} {mine} differs from {other} by "
+                                 f"{abs(mine - other)}")
+        failed += bool(wrong)
+        lines.append(f"BE_MVP_IO_TWIN[{name}]: "
+                     f"{'FAIL ' + '; '.join(wrong) if wrong else 'PASS'} "
+                     f"twin={twin['row']} {' '.join(shown)} "
+                     f"tolerance={twin['tolerance']}".rstrip())
+    lines.append(f"BE_MVP_IO_TWINS: {'FAIL' if failed else 'PASS'} "
+                 f"rows={len(lines)} failed={failed}")
+    return "\n".join(lines) + "\n", not failed
 
 
 def judge(facts, record, console, disk, stop="auto", row=None,
@@ -1254,7 +1639,9 @@ def self_test(scratch, removals=True):
                            item("canaries", layout["IO_T_CANARY_HPA"],
                                 world["canaries"]),
                            item("snapshot", facts.unit_state +
-                                layout["IO_T_SNAP_END"], world["snapshot"])],
+                                layout["IO_T_SNAP_END"], world["snapshot"])]
+                + [item(f"memory-{at}", int(at, 16), words)
+                   for at, words in world.get("memory", {}).items()],
                 "csrs": []}
 
     def run(name, change=None, stop="auto", wanted=None, row=None):
@@ -1449,6 +1836,121 @@ def self_test(scratch, removals=True):
              "no boot source was recorded")):
         run(name, change, wanted=wanted, row=rules)
 
+    # Part 3's rules: memory, sinks, fault records, a control's declared
+    # state, and REACH's and MSI_H1's tables; each one's misbehaving case.
+    disk = raw_disk()
+    block14 = list(struct.unpack("<64Q", disk[0x14 * 512:0x15 * 512]))
+    fq = (layout["UNIT_FQ_OFFSET"]) // 8
+
+    def faults(*records, overflow=False):
+        def change(world):
+            for index, (cause, address) in enumerate(records):
+                world["tables"][fq + 4 * index] = cause | 0x10 << 40
+                world["tables"][fq + 4 * index + 2] = address
+            world["devices"].update({"iommu-fqh": 0,
+                                     "iommu-fqt": len(records)})
+            if overflow:
+                world["devices"]["iommu-fqcsr"] |= FQOF
+        return change
+
+    def reach(world, row_, missing=False):
+        pages = expected_state(facts, row_)[0]
+        for name, (base, _, words) in pages.items():
+            for offset, value in words.items():
+                world["tables"][(base - layout["UNIT_TABLES_HPA"] +
+                                 offset) // 8] = value
+        if missing:
+            base, _, words = pages["spare page 1"]
+            offset = min(words)
+            world["tables"][(base - layout["UNIT_TABLES_HPA"] +
+                             offset) // 8] = 0
+    memory = {"rule": "memory", "at": "0x114002000", "bytes": 512,
+              "equal": "block:0x14"}
+    sink = {"rule": "sink", "block": "0x100", "bytes": 512,
+            "equal": "block:0x10"}
+    control = {"name": "c-case", "lands": [
+        {"rule": "state", "differs": ["iommu-ddtp"]}]}
+    reached = {"name": "c-case", "switches": ["REACH"], "lands": []}
+    for name, change, rules, wanted in (
+            ("a memory range holding its block", lambda world: world.update(
+                memory={"0x114002000": block14}), row(memory), None),
+            ("a memory range with a word not its block's", lambda world:
+             world.update(memory={"0x114002000": block14[:9] + [0] +
+                                  block14[10:]}), row(memory),
+             "differs from block:0x14 first at +0x48"),
+            ("a sink holding its block", lambda world: world["disk"]
+             .__setitem__(slice(0x100 * 512, 0x101 * 512),
+                          disk[0x10 * 512:0x11 * 512]), row(sink), None),
+            ("an empty sink", None, row(sink),
+             "sink block 0x100 differs from block:0x10"),
+            ("a declared record", faults((21, 0x102001000)), row(
+                {"rule": "records", "expect": [[21, "0x102001000"]]}), None),
+            ("a declared record missing", faults((21, 0x102001000)), row(
+                {"rule": "records", "expect": [[21, "0x102001000"],
+                                               [23, "0x102001000"]]}),
+             "no record of cause 23 at page 0x102001000"),
+            ("a record of no declared target", faults((21, 0x102001000)),
+             row({"rule": "records", "expect": []}),
+             "1 records of no declared target"),
+            ("an overflow not declared", faults((21, 0x102001000),
+                                                overflow=True), row(
+                {"rule": "records", "expect": [[21, "0x102001000"]]}),
+             "overflow is not False"),
+            ("a control's declared change", lambda world: world[
+                "devices"].update({"iommu-ddtp": 0}), control, None),
+            ("a declared change that did not come", None, control,
+             "the iommu-ddtp is its derived value"),
+            ("a REACH image's tables", lambda world: reach(world, reached),
+             reached, None),
+            ("a REACH leaf missing", lambda world: reach(world, reached,
+                                                         True), reached,
+             "the spare page 1's word"),
+            ("REACH's entries in an image without it", lambda world: reach(
+                world, reached), None, "the root's word")):
+        run(name, change, wanted=wanted, row=rules)
+    cases.append(("a raw row's disk: its sources, identities, sinks", (
+        struct.unpack("<Q", disk[0x10 * 512 + 24:0x10 * 512 + 32])[0] ==
+        RAW_WORD | 0x10 << 16 | 3 and disk[0x1f1 * 512] == 35 and
+        not any(disk[0x100 * 512:0x1f0 * 512])), "raw_disk()"))
+
+    # R3-1: the twins step after a batch, on planted runs.
+    plan = scratch / "twins.json"
+    plan.write_text(json.dumps({
+        "schema": TESTS_SCHEMA, "scenario": "io-service", "widenings": [],
+        "rows": [{"name": "t-ids", "cases": [], "witness": [], "twin": {
+            "row": "t-ids-one", "facts": ["exits_g0", "exits_g1"],
+            "tolerance": 2}}, {"name": "t-ids-one", "cases": [],
+                               "witness": []}]}), encoding="utf-8")
+
+    def batch(name, counts, wanted, verdicts=()):
+        runs = scratch / f"runs-{len(cases)}"
+        runs.mkdir()
+        summary = []
+        for row_name, (g0, g1) in counts.items():
+            verdict = dict(verdicts).get(row_name, "PASS")
+            summary.append(f"BE_MVP_QEMU[gcc/{row_name}]: {verdict} "
+                           f"attempts=1 refused=0")
+            (runs / f"gcc-{row_name}.1.check.txt").write_text(
+                f"BE_MVP_COUNTS: boot_hart=0 exits_g0={g0} exits_g1={g1}\n",
+                encoding="utf-8")
+        (runs / "summary.txt").write_text("\n".join(summary) + "\n",
+                                          encoding="utf-8")
+        text, passed = twins(plan, [runs])
+        cases.append((name, passed if wanted is None else
+                      not passed and wanted in text, text.splitlines()[0]))
+    batch("a twin's counts equal", {"t-ids": (170, 126),
+                                     "t-ids-one": (170, 126)}, None)
+    batch("a twin's counts within 2", {"t-ids": (170, 128),
+                                        "t-ids-one": (170, 126)}, None)
+    batch("a twin's counts over 2", {"t-ids": (170, 129),
+                                      "t-ids-one": (170, 126)},
+          "exits_g1 129 differs from 126 by 3")
+    batch("a twin that did not run", {"t-ids": (170, 126)},
+          "t-ids-one did not run")
+    batch("a twin that did not pass", {"t-ids": (170, 126),
+                                        "t-ids-one": (170, 126)},
+          "t-ids-one did not pass", (("t-ids-one", "FAIL"),))
+
     # The declaration's reader (load_tests): io-service's own, then each
     # misbehaving copy refused for its reason.
     declared = read_json(root / "scenarios/io-service/tests.json")
@@ -1485,6 +1987,26 @@ def self_test(scratch, removals=True):
              "not its leaf's"),
             ("PASS and LEAF_MODEL in one image", lambda value: value["rows"][
                 0].update(switches=["PASS", "LEAF_MODEL"]), "its switches"),
+            ("a twin that names its own row", lambda value: first(
+                value, "twin")["twin"].update(row=first(value, "twin")[
+                    "name"]), "its twin is not another row"),
+            ("a twin that names no row", lambda value: first(
+                value, "twin")["twin"].update(row="t-none"),
+             "its twin is not another row"),
+            ("a raw row with an attack", lambda value: first(
+                value, "control_of").__setitem__("service", {
+                    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+                    "nvme": [{"do": "hold", "done": 1, "status": "0x0"}],
+                    "attack": "seq"}), "its raw form"),
+            ("a be.nvme action with too few numbers", lambda value: first(
+                value, "control_of").__setitem__("service", {
+                    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+                    "nvme": [{"do": "rd:0x80001000:0x1", "done": 1,
+                              "status": "0x0"}]}), "be.nvme item"),
+            ("a memory rule's boot of a sink's", lambda value: first(
+                value, "witness")["witness"].append(
+                    {"rule": "memory", "at": "0x102001000", "bytes": 512,
+                     "equal": "boot:0x102001000"}), "a memory rule's"),
             ("a store at an address its width does not divide",
              lambda value: value["rows"][0]["served"].update(
                  act=["sw:0x30010002:0x0"]), "does not fit its width"),
@@ -1637,7 +2159,10 @@ def main(argv):
     parser.add_argument("--no-removals", action="store_true")
     commands = parser.add_subparsers(dest="command")
     named = {name: commands.add_parser(name) for name in (
-        "words", "judge", "rows", "widen", "dtb", "header", "expect")}
+        "words", "judge", "rows", "widen", "dtb", "header", "expect",
+        "disk", "twins")}
+    named["twins"].add_argument("--tests", required=True)
+    named["twins"].add_argument("--runs", action="append", required=True)
     for name in ("words", "judge", "widen", "dtb", "expect"):
         for option in ("scenario", "description", "layout", "unit-layout",
                        "unit-header"):
@@ -1646,8 +2171,13 @@ def main(argv):
     for name in ("words", "judge", "rows", "widen", "dtb", "expect"):
         named[name].add_argument("--tests", required=name not in (
             "words", "judge"))
-    for name in ("words", "judge", "dtb", "expect"):
-        named[name].add_argument("--row", required=name in ("dtb", "expect"))
+    for name in ("words", "judge", "dtb", "expect", "disk"):
+        named[name].add_argument("--row", required=name in ("dtb", "expect",
+                                                            "disk"))
+    named["disk"].add_argument("--tests", required=True)
+    named["disk"].add_argument("--test-header")
+    named["disk"].add_argument("--disk", required=True)
+    named["dtb"].add_argument("--raw-pinned")
     for name in ("words", "judge", "widen", "dtb", "header", "expect"):
         named[name].add_argument("--out", required=True)
     named["widen"].add_argument("--name", required=True)
@@ -1682,6 +2212,21 @@ def main(argv):
             sys.stdout.write(text)
         elif text is not None:
             write_new(args.out, text)
+        return 0
+    if args.command == "twins":
+        try:
+            text, passed = twins(args.tests, [pathlib.Path(path)
+                                              for path in args.runs])
+        except (Refused, OSError) as error:
+            text, passed = f"BE_MVP_IO_TWINS: FAIL {error}\n", False
+        sys.stdout.write(text)
+        return 0 if passed else 1
+    if args.command == "disk":
+        try:
+            write_disk(args)
+        except (Refused, OSError) as error:
+            print(f"BE_MVP_IO: FAIL {error}", file=sys.stderr)
+            return 1
         return 0
     if args.command == "judge":
         try:

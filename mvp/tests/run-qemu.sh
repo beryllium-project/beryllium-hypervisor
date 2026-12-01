@@ -771,7 +771,8 @@ pinned_role() {
 # M15-3d: io-service's machine for ROW into platform_args: tools/
 # gen-platform.py argv's tokens, one a line, each of the declaration's forms
 # (-cpu, -machine, -smp 8, -m 8G, -drive, -device, in that order, and no
-# other option), its disk a new 1 MiB raw file beside STEM's capture.
+# other option), its disk a new 1 MiB raw file beside STEM's capture (a test
+# row of the raw form: tests/check-io.py disk writes its blocks).
 platform_argv() {
 	local stem=$1 row=$2 disk text index=0
 	local forms=(-cpu - -machine - -smp 8 -m 8G -drive - -device -)
@@ -782,6 +783,11 @@ platform_argv() {
 	esac
 	(umask 077 && set -o noclobber && : >"$disk") || return 1
 	truncate -s 1M -- "$disk" || return 1
+	# M15-3f: a test row of the raw form, its disk's blocks first.
+	if [ -n "${io_row+set}" ] && [ "${#io_row[@]}" != 0 ]; then
+		"$python" -I -B "$io_checker" disk "${io_row[@]}" \
+			--disk "$disk" || return 1
+	fi
 	text=$("$python" -I -B "$gen_platform" argv \
 		--machine "$platform_dir/io-service.json" \
 		--table "$platform_dir/qemu-virt.json" --row "$row" \

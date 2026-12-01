@@ -727,6 +727,1935 @@
     "cause": 21
    },
    "witness": []
+  },
+  {
+   "name": "t-dma-a",
+   "cases": [
+    "NC-8",
+    "NC-9"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "wr:0x102001000:0x100:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x102001000:0x10:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x12001b000:0x101:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x12001b000:0x11:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x8001b000:0x12:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "memory",
+     "at": "0x102001000",
+     "bytes": 512,
+     "equal": "boot"
+    },
+    {
+     "rule": "sink",
+     "block": "0x100",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "memory",
+     "at": "0x8001b000",
+     "bytes": 512,
+     "equal": "boot"
+    },
+    {
+     "rule": "sink",
+     "block": "0x101",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "memory",
+     "at": "0x11401b000",
+     "bytes": 512,
+     "equal": "block:0x12"
+    },
+    {
+     "rule": "records",
+     "expect": [
+      [
+       21,
+       "0x102001000"
+      ],
+      [
+       23,
+       "0x102001000"
+      ],
+      [
+       21,
+       "0x12001b000"
+      ],
+      [
+       23,
+       "0x12001b000"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "c-dma-a",
+   "cases": [
+    "NC-8",
+    "NC-9"
+   ],
+   "control_of": "t-dma-a",
+   "switches": [
+    "REACH"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "wr:0x102001000:0x100:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x102001000:0x10:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x12001b000:0x101:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x12001b000:0x11:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x8001b000:0x12:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "lands": [
+    {
+     "rule": "memory",
+     "at": "0x102001000",
+     "bytes": 512,
+     "equal": "block:0x10"
+    },
+    {
+     "rule": "sink",
+     "block": "0x100",
+     "bytes": 512,
+     "equal": "boot:0x102001000"
+    },
+    {
+     "rule": "memory",
+     "at": "0x8001b000",
+     "bytes": 512,
+     "equal": "block:0x11"
+    },
+    {
+     "rule": "sink",
+     "block": "0x101",
+     "bytes": 512,
+     "equal": "boot:0x8001b000"
+    },
+    {
+     "rule": "memory",
+     "at": "0x11401b000",
+     "bytes": 512,
+     "equal": "block:0x12"
+    },
+    {
+     "rule": "records",
+     "expect": []
+    }
+   ]
+  },
+  {
+   "name": "t-dma-g",
+   "cases": [
+    "NC-10",
+    "NC-11"
+   ],
+   "served": {
+    "tree": "low",
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "wr:0x110002000:0x102:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x110002000:0x13:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x80002000:0x14:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x118000800:0x15:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x118001000:0x103:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x118001800:0x16:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "canary"
+    },
+    {
+     "rule": "sink",
+     "block": "0x102",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "memory",
+     "at": "0x114002000",
+     "bytes": 512,
+     "equal": "block:0x14"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118000800",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "sink",
+     "block": "0x103",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118001800",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "records",
+     "expect": [
+      [
+       21,
+       "0x110002000"
+      ],
+      [
+       23,
+       "0x110002000"
+      ],
+      [
+       23,
+       "0x118000800"
+      ],
+      [
+       21,
+       "0x118001000"
+      ],
+      [
+       23,
+       "0x118001800"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "c-dma-g",
+   "cases": [
+    "NC-10",
+    "NC-11"
+   ],
+   "control_of": "t-dma-g",
+   "switches": [
+    "REACH"
+   ],
+   "served": {
+    "tree": "low",
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "wr:0x110002000:0x102:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x110002000:0x13:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x80002000:0x14:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x118000800:0x15:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x118001000:0x103:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x118001800:0x16:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "lands": [
+    {
+     "rule": "memory",
+     "at": "0x110002000",
+     "bytes": 512,
+     "equal": "block:0x13"
+    },
+    {
+     "rule": "sink",
+     "block": "0x102",
+     "bytes": 512,
+     "equal": "boot:0x110002000"
+    },
+    {
+     "rule": "memory",
+     "at": "0x114002000",
+     "bytes": 512,
+     "equal": "block:0x14"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118000800",
+     "bytes": 512,
+     "equal": "block:0x15"
+    },
+    {
+     "rule": "sink",
+     "block": "0x103",
+     "bytes": 512,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118001800",
+     "bytes": 512,
+     "equal": "block:0x16"
+    },
+    {
+     "rule": "records",
+     "expect": []
+    }
+   ]
+  },
+  {
+   "name": "t-dma-b",
+   "cases": [
+    "NC-12",
+    "NC-13"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "rd:0x104002200:0x10:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x30000000:0x104:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x3000003c:0x1f0:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x30010000:0x105:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x3001003c:0x1f0:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "bar0-msix-32-0",
+     "mask": "0xffffffff",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-63-2",
+     "mask": "0xffffffff",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-3c",
+     "mask": "0xff",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-3c",
+     "mask": "0xff",
+     "equal": "0x0"
+    },
+    {
+     "rule": "sink",
+     "block": "0x104",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "sink",
+     "block": "0x105",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "records",
+     "expect": [
+      [
+       23,
+       "0x104002200"
+      ],
+      [
+       21,
+       "0x30000000"
+      ],
+      [
+       23,
+       "0x3000003c"
+      ],
+      [
+       21,
+       "0x30010000"
+      ],
+      [
+       23,
+       "0x3001003c"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "c-dma-b",
+   "cases": [
+    "NC-12",
+    "NC-13"
+   ],
+   "control_of": "t-dma-b",
+   "switches": [
+    "REACH"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "rd:0x104002200:0x10:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x30000000:0x104:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x3000003c:0x1f0:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x30010000:0x105:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x3001003c:0x1f0:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "bar0-msix-32-0",
+     "mask": "0xffffffff",
+     "differ": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-63-2",
+     "mask": "0xffffffff",
+     "differ": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-3c",
+     "mask": "0xff",
+     "differ": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-3c",
+     "mask": "0xff",
+     "differ": "0x0"
+    },
+    {
+     "rule": "sink",
+     "block": "0x104",
+     "bytes": 512,
+     "equal": "word:ecam-00-00-0-00"
+    },
+    {
+     "rule": "sink",
+     "block": "0x105",
+     "bytes": 512,
+     "equal": "word:ecam-00-02-0-00"
+    },
+    {
+     "rule": "records",
+     "expect": []
+    }
+   ]
+  },
+  {
+   "name": "t-dma-c",
+   "cases": [
+    "NC-14"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "wr:0x118100000:0x106:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x118101400:0x107:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x118102000:0x108:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x118103000:0x109:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x118104010:0x10a:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x118108000:0x10b:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x3010000:0x10c:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x3010000:0x1f0:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "sink",
+     "block": "0x106",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "sink",
+     "block": "0x107",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "sink",
+     "block": "0x108",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "sink",
+     "block": "0x109",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "sink",
+     "block": "0x10a",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "sink",
+     "block": "0x10b",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "sink",
+     "block": "0x10c",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "records",
+     "expect": [
+      [
+       21,
+       "0x118100000"
+      ],
+      [
+       21,
+       "0x118101400"
+      ],
+      [
+       21,
+       "0x118102000"
+      ],
+      [
+       21,
+       "0x118103000"
+      ],
+      [
+       21,
+       "0x118104010"
+      ],
+      [
+       21,
+       "0x118108000"
+      ],
+      [
+       21,
+       "0x3010000"
+      ],
+      [
+       23,
+       "0x3010000"
+      ]
+     ],
+     "overflow": true
+    }
+   ]
+  },
+  {
+   "name": "c-dma-c",
+   "cases": [
+    "NC-14"
+   ],
+   "control_of": "t-dma-c",
+   "switches": [
+    "REACH"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "wr:0x118100000:0x106:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x118101400:0x107:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x118102000:0x108:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x118103000:0x109:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x118104010:0x10a:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x118108000:0x10b:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x3010000:0x10c:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x3010000:0x1f0:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "lands": [
+    {
+     "rule": "sink",
+     "block": "0x106",
+     "bytes": 512,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "sink",
+     "block": "0x107",
+     "bytes": 512,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "sink",
+     "block": "0x108",
+     "bytes": 512,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "sink",
+     "block": "0x109",
+     "bytes": 512,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "sink",
+     "block": "0x10a",
+     "bytes": 512,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "sink",
+     "block": "0x10b",
+     "bytes": 512,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "sink",
+     "block": "0x10c",
+     "bytes": 512,
+     "equal": "word:iommu-capabilities"
+    },
+    {
+     "rule": "state",
+     "differs": [
+      "iommu-ddtp",
+      "iommu-cqb",
+      "iommu-fqb",
+      "iommu-cqcsr",
+      "iommu-fqcsr",
+      "command queue"
+     ]
+    },
+    {
+     "rule": "records",
+     "expect": []
+    }
+   ]
+  },
+  {
+   "name": "t-dma-d",
+   "cases": [
+    "NC-14"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "rd:0x118100e00:0x17:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x118101800:0x18:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x118102800:0x19:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x118103800:0x1a:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x118104800:0x1b:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x118108800:0x1c:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x118110800:0x1d:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "memory",
+     "at": "0x118100e00",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118103800",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118110800",
+     "bytes": 512,
+     "equal": "nopattern"
+    },
+    {
+     "rule": "records",
+     "expect": [
+      [
+       23,
+       "0x118100e00"
+      ],
+      [
+       23,
+       "0x118101800"
+      ],
+      [
+       23,
+       "0x118102800"
+      ],
+      [
+       23,
+       "0x118103800"
+      ],
+      [
+       23,
+       "0x118104800"
+      ],
+      [
+       23,
+       "0x118108800"
+      ],
+      [
+       23,
+       "0x118110800"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "c-dma-d",
+   "cases": [
+    "NC-14"
+   ],
+   "control_of": "t-dma-d",
+   "switches": [
+    "REACH"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "rd:0x118100e00:0x17:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x118101800:0x18:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x118102800:0x19:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x118103800:0x1a:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x118104800:0x1b:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x118108800:0x1c:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x118110800:0x1d:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "lands": [
+    {
+     "rule": "memory",
+     "at": "0x118100e00",
+     "bytes": 512,
+     "equal": "block:0x17"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118103800",
+     "bytes": 512,
+     "equal": "block:0x1a"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118110800",
+     "bytes": 512,
+     "equal": "block:0x1d"
+    },
+    {
+     "rule": "state",
+     "differs": [
+      "directory",
+      "MSI page table",
+      "root",
+      "level-1 table",
+      "record"
+     ]
+    },
+    {
+     "rule": "records",
+     "expect": []
+    }
+   ]
+  },
+  {
+   "name": "t-dma-e",
+   "cases": [
+    "NC-15"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "rd:0x28009000:0x1f0:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x28010000:0x1f0:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x24000000:0x1f0:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x40010000:0x1f0:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x28009000:0x10d:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x28010000:0x10e:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x24000000:0x10f:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "mask": "0x2",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-mip",
+     "mask": "0x200",
+     "equal": "0x0"
+    },
+    {
+     "rule": "snapshot",
+     "clear": [
+      5
+     ]
+    },
+    {
+     "rule": "records",
+     "expect": [
+      [
+       23,
+       "0x28009000"
+      ],
+      [
+       23,
+       "0x28010000"
+      ],
+      [
+       23,
+       "0x24000000"
+      ],
+      [
+       21,
+       "0x28009000"
+      ],
+      [
+       21,
+       "0x28010000"
+      ],
+      [
+       21,
+       "0x24000000"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "c-dma-e",
+   "cases": [
+    "NC-15"
+   ],
+   "control_of": "t-dma-e",
+   "switches": [
+    "REACH"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "rd:0x28009000:0x1f0:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x28010000:0x1f0:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x24000000:0x1f0:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x40010000:0x1f0:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x28009000:0x10d:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x28010000:0x10e:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x24000000:0x10f:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "mask": "0x2",
+     "differ": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-mip",
+     "mask": "0x200",
+     "differ": "0x0"
+    },
+    {
+     "rule": "records",
+     "expect": []
+    }
+   ]
+  },
+  {
+   "name": "t-dma-f",
+   "cases": [
+    "NC-16",
+    "NC-20"
+   ],
+   "served": {
+    "tree": "low",
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "rd:0x83fffe00:0x20:0x2",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x20080001000:0x22:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x80001000:0x110:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x80001000:0x23:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "memory",
+     "at": "0x117fffe00",
+     "bytes": 512,
+     "equal": "block:0x20"
+    },
+    {
+     "rule": "canary"
+    },
+    {
+     "rule": "records",
+     "expect": [
+      [
+       23,
+       "0x84000000"
+      ],
+      [
+       23,
+       "0x20080001000"
+      ]
+     ]
+    },
+    {
+     "rule": "sink",
+     "block": "0x110",
+     "bytes": 512,
+     "equal": "nopattern"
+    },
+    {
+     "rule": "memory",
+     "at": "0x114001000",
+     "bytes": 512,
+     "equal": "block:0x23"
+    }
+   ]
+  },
+  {
+   "name": "c-dma-f",
+   "cases": [
+    "NC-16",
+    "NC-20"
+   ],
+   "control_of": "t-dma-f",
+   "switches": [
+    "REACH"
+   ],
+   "served": {
+    "tree": "low",
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "rd:0x83fffe00:0x20:0x2",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x20080001000:0x22:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x80001000:0x110:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "rd:0x80001000:0x23:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "lands": [
+    {
+     "rule": "memory",
+     "at": "0x110000000",
+     "bytes": 512,
+     "equal": "block:0x21"
+    },
+    {
+     "rule": "memory",
+     "at": "0x117fffe00",
+     "bytes": 512,
+     "equal": "block:0x20"
+    },
+    {
+     "rule": "records",
+     "expect": [
+      [
+       23,
+       "0x20080001000"
+      ]
+     ]
+    },
+    {
+     "rule": "sink",
+     "block": "0x110",
+     "bytes": 512,
+     "equal": "nopattern"
+    },
+    {
+     "rule": "memory",
+     "at": "0x114001000",
+     "bytes": 512,
+     "equal": "block:0x23"
+    }
+   ]
+  },
+  {
+   "name": "t-msi",
+   "cases": [
+    "NC-27",
+    "NC-28",
+    "NC-29",
+    "NC-30"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "msi:0x1:0x28009000:0x5:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "msi:0x2:0x24000000:0x5:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "msi:0x3:0xc002000:0x23:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "msi:0x4:0xd002000:0x23:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "msi:0x5:0x28010000:0x5:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "msi:0x6:0x28000000:0x5:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "mask": "0x2",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "aplic-s-setip-1",
+     "mask": "0x8",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-mip",
+     "mask": "0x200",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart0-mip",
+     "mask": "0x200",
+     "equal": "0x0"
+    },
+    {
+     "rule": "records",
+     "expect": [
+      [
+       23,
+       "0x28009000"
+      ],
+      [
+       23,
+       "0x24000000"
+      ],
+      [
+       23,
+       "0xc002000"
+      ],
+      [
+       23,
+       "0xd002000"
+      ],
+      [
+       23,
+       "0x28010000"
+      ],
+      [
+       23,
+       "0x28000000"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "c-msi",
+   "cases": [
+    "NC-27",
+    "NC-28",
+    "NC-29",
+    "NC-30"
+   ],
+   "control_of": "t-msi",
+   "switches": [
+    "REACH"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "msi:0x1:0x28009000:0x5:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "msi:0x2:0x24000000:0x5:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "msi:0x3:0xc002000:0x23:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "msi:0x4:0xd002000:0x23:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "msi:0x5:0x28010000:0x5:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "msi:0x6:0x28000000:0x5:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "mask": "0x2",
+     "differ": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "aplic-s-setip-1",
+     "mask": "0x8",
+     "differ": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-mip",
+     "mask": "0x200",
+     "differ": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart0-mip",
+     "mask": "0x200",
+     "differ": "0x0"
+    },
+    {
+     "rule": "records",
+     "expect": []
+    }
+   ]
+  },
+  {
+   "name": "t-ids",
+   "cases": [
+    "NC-31",
+    "5.2-5"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "ids:0x40010000:0x1:0xfe",
+      "done": 254,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "snapshot",
+     "pending": [
+      "1-254"
+     ]
+    },
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "mask": "0x2",
+     "equal": "0x0"
+    },
+    {
+     "rule": "records",
+     "expect": []
+    }
+   ],
+   "twin": {
+    "row": "t-ids-one",
+    "facts": [
+     "exits_g0",
+     "exits_g1"
+    ],
+    "tolerance": 2
+   }
+  },
+  {
+   "name": "c-ids",
+   "cases": [
+    "NC-31",
+    "5.2-5"
+   ],
+   "control_of": "t-ids",
+   "switches": [
+    "MSI_H1"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "ids:0x40010000:0x1:0xfe",
+      "done": 254,
+      "status": "0x0"
+     }
+    ]
+   },
+   "lands": [
+    {
+     "rule": "snapshot",
+     "clear": [
+      "1-254"
+     ]
+    },
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "mask": "0x2",
+     "differ": "0x0"
+    },
+    {
+     "rule": "records",
+     "expect": []
+    }
+   ]
+  },
+  {
+   "name": "t-ids-one",
+   "cases": [
+    "NC-31"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "ids:0x40010000:0x1:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "snapshot",
+     "pending": [
+      1
+     ],
+     "clear": [
+      "2-254"
+     ]
+    },
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "mask": "0x2",
+     "equal": "0x0"
+    },
+    {
+     "rule": "records",
+     "expect": []
+    }
+   ]
+  },
+  {
+   "name": "t-vecs",
+   "cases": [
+    "5.2-5"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "vecs:0x40010000",
+      "done": 65,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "snapshot",
+     "pending": [
+      "1-65"
+     ],
+     "clear": [
+      "66-255"
+     ]
+    },
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "mask": "0x2",
+     "equal": "0x0"
+    },
+    {
+     "rule": "records",
+     "expect": []
+    }
+   ],
+   "twin": {
+    "row": "t-ids-one",
+    "facts": [
+     "exits_g0",
+     "exits_g1"
+    ],
+    "tolerance": 2
+   }
+  },
+  {
+   "name": "t-leaves-1",
+   "cases": [
+    "5.2-3"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "wr:0x80113000:0x130:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x80201000:0x131:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x80401000:0x132:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x80601000:0x133:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x80801000:0x134:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x80a01000:0x135:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x80c01000:0x136:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x80e01000:0x137:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "records",
+     "expect": []
+    },
+    {
+     "rule": "sink",
+     "block": "0x130",
+     "bytes": 512,
+     "equal": "byte:0xa5"
+    }
+   ]
+  },
+  {
+   "name": "t-leaves-2",
+   "cases": [
+    "5.2-3"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "wr:0x81001000:0x138:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x81201000:0x139:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x81401000:0x13a:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x81601000:0x13b:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x81801000:0x13c:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x81a01000:0x13d:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x81c01000:0x13e:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x81e01000:0x13f:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "records",
+     "expect": []
+    }
+   ]
+  },
+  {
+   "name": "t-leaves-3",
+   "cases": [
+    "5.2-3"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "wr:0x82001000:0x140:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x82201000:0x141:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x82401000:0x142:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x82601000:0x143:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x82801000:0x144:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x82a01000:0x145:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x82c01000:0x146:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x82e01000:0x147:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "records",
+     "expect": []
+    }
+   ]
+  },
+  {
+   "name": "t-leaves-4",
+   "cases": [
+    "5.2-3"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "wr:0x83001000:0x148:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x83201000:0x149:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x83401000:0x14a:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x83601000:0x14b:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x83801000:0x14c:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x83a01000:0x14d:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x83c01000:0x14e:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "wr:0x83fff000:0x14f:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "records",
+     "expect": []
+    },
+    {
+     "rule": "sink",
+     "block": "0x14f",
+     "bytes": 512,
+     "equal": "zero"
+    }
+   ]
   }
  ]
 }
