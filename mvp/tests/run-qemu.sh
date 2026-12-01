@@ -84,7 +84,8 @@
 # the PMP of the mode and the firmware's commit records (its record table,
 # located in the base firmware's ELF beside FIRMWARE_BIN with the lock's
 # nm); the run takes one attempt (the tree restricts the cold boot to hart
-# 0); and tests/check-boundary.py judges its end state: it passes only when
+# 0), but for an UNMET one (M15-3f, below), made again under the bound;
+# and tests/check-boundary.py judges its end state: it passes only when
 # the capture checker, the oracle, and check-boundary all pass. Each
 # boundary-off row on k3-like keeps its plain machine.
 #
@@ -167,8 +168,13 @@
 # the checker's REFUSED verdict, a precondition failing rather than an
 # outcome. Such a run is made again, up to BE_MVP_QEMU_ATTEMPTS attempts in
 # all (default 8), until one completes; a run whose every attempt is
-# refused fails. A run passes only when an attempt completes and its
-# verdict is PASS. Every attempt's capture, checker output, checker record,
+# refused fails. M15-3f (5.2 item 7): an attempt that io-service's judge
+# calls UNMET, every other record of it passing (unmet_attempt()), is made
+# again likewise, under the same bound, a boundary-on run's too (whose
+# refused attempt is not: refused_limit); a run whose every attempt is
+# refused or unmet fails and says which (ran_out()). A run passes only
+# when an attempt completes and its verdict is PASS. Every attempt's
+# capture, checker output, checker record,
 # oracle record (a full read, or CHERI's fixed NOT-ATTACHED record), and
 # boundary record (tests/check-boundary.py's; a boundary-off run's is its
 # one NOT-APPLICABLE line) are kept: OUT_DIR/TOOLCHAIN-NAME.ATTEMPT.
@@ -230,8 +236,121 @@
 # VARIANT), or an io-service run (io-service/TOOLCHAIN/ROW); the default
 # is every one. The
 # last line is BE_MVP_QEMU: PASS or FAIL, with the numbers of runs,
-# attempts, and refused attempts; a line per toolchain gives its own.
+# attempts, and refused attempts; a line per toolchain gives its own. A run
+# with unmet attempts has a BE_MVP_QEMU_UNMET line before its own, and
+# their total one before the toolchains' lines.
 set -euo pipefail
+
+# M15-3f (5.2 item 7): run()'s decisions about an UNMET attempt, as
+# functions of run()'s variables, so that --loop-self-test runs the code
+# that run() runs. An attempt is UNMET when io-service's judge says so
+# (tests/check-io.py: no copy met the device's writes, its one finding)
+# and every other record of it passes as for a PASS: the capture checker
+# (the lines 20 among its rules), the exit, the oracle, the boundary, and
+# the halt and breach records.
+unmet_attempt() {
+	[ "${io_verdict:-}" = UNMET ] && [ "$verdict" = PASS ] &&
+		[ "$status" = 0 ] && [ "$oracle_verdict" = PASS ] &&
+		[ -z "$boundary_failure$halt_failure$breach_failure" ]
+}
+
+# Whether an attempt is made again: a REFUSED or an UNMET one is, counted,
+# while attempts remain; a REFUSED one only below refused_limit (1 for a
+# boundary-on run, whose tree restricts the cold boot to hart 0).
+again() {
+	case $verdict in
+	REFUSED)
+		refusals=$((refusals + 1))
+		[ "$refusals" -lt "$refused_limit" ]
+		;;
+	UNMET) unmet=$((unmet + 1)) ;;
+	*) return 1 ;;
+	esac
+}
+
+# A run whose every attempt was REFUSED or UNMET fails, and says which.
+ran_out() {
+	case $verdict in
+	REFUSED | UNMET) ;;
+	*) return 0 ;;
+	esac
+	verdict=FAIL
+	if [ "$unmet" = 0 ]; then
+		check="every attempt refused"
+	elif [ "$refusals" = 0 ]; then
+		check="every attempt unmet"
+	else
+		check="every attempt refused or unmet ($refusals refused, $unmet unmet)"
+	fi
+}
+
+# --loop-self-test: run()'s loop on planted attempts, and unmet_attempt()
+# on planted records; each case's line, then the verdict line.
+if [ "${1:-}" = --loop-self-test ]; then
+	failures=0
+	cases=0
+	report() {
+		cases=$((cases + 1))
+		if [ "$1" = yes ]; then
+			printf 'ok   %s\n' "$2"
+		else
+			failures=$((failures + 1))
+			printf 'FAIL %s\n' "$2"
+		fi
+	}
+	loop_case() {
+		local name=$1 limit=$2 want=$3 want_check=$4
+		shift 4
+		local planted=("$@") attempt=0 refusals=0 unmet=0 verdict=none
+		local check=checked records=0 ok=no refused_limit=${refused_limit:-$limit}
+		while [ "$attempt" -lt "$limit" ]; do
+			attempt=$((attempt + 1))
+			verdict=${planted[attempt - 1]}
+			records=$((records + 1))
+			again || break
+		done
+		ran_out
+		[ "$verdict" = "$want" ] && [ "$check" = "$want_check" ] &&
+			[ "$records" = "$attempt" ] && ok=yes
+		report "$ok" "$name: $verdict after $attempt attempts, each recorded ($check)"
+	}
+	loop_case "an unmet attempt, then a pass" 8 PASS checked UNMET PASS
+	loop_case "a pass at once" 8 PASS checked PASS
+	loop_case "the bound reached, every attempt unmet" 3 FAIL \
+		"every attempt unmet" UNMET UNMET UNMET
+	loop_case "every attempt refused" 2 FAIL "every attempt refused" \
+		REFUSED REFUSED
+	loop_case "refused and unmet to the bound" 2 FAIL \
+		"every attempt refused or unmet (1 refused, 1 unmet)" REFUSED UNMET
+	loop_case "a failed attempt after an unmet one" 8 FAIL checked UNMET FAIL
+	refused_limit=1 loop_case "under the boundary, an unmet attempt, then a pass" \
+		8 PASS checked UNMET PASS
+	refused_limit=1 loop_case "under the boundary, a refused attempt alone" 8 \
+		FAIL "every attempt refused" REFUSED PASS
+	attempt_case() {
+		local name=$1 want=$2 io_verdict=$3 verdict=$4 status=$5
+		local oracle_verdict=$6 boundary_failure=$7 halt_failure=$8
+		local breach_failure=$9 got=no
+		unmet_attempt && got=yes
+		report "$([ "$got" = "$want" ] && echo yes || echo no)" \
+			"$name: unmet $got"
+	}
+	attempt_case "the judge's UNMET, every other record passing" yes \
+		UNMET PASS 0 PASS '' '' ''
+	attempt_case "a capture that fails beside it (a wrong line 20)" no \
+		UNMET FAIL 0 PASS '' '' ''
+	attempt_case "an exit status beside it" no UNMET PASS 1 PASS '' '' ''
+	attempt_case "an oracle failure beside it" no UNMET PASS 0 FAIL '' '' ''
+	attempt_case "a boundary finding beside it" no UNMET PASS 0 PASS x '' ''
+	attempt_case "a halt finding beside it" no UNMET PASS 0 PASS '' x ''
+	attempt_case "a breach finding beside it" no UNMET PASS 0 PASS '' '' x
+	attempt_case "the judge's FAIL" no FAIL PASS 0 PASS '' '' ''
+	attempt_case "a refused attempt" no UNMET REFUSED 0 PASS '' '' ''
+	printf 'BE_MVP_QEMU_LOOP_SELF_TEST: %s cases=%s\n' \
+		"$([ "$failures" = 0 ] && echo PASS || echo FAIL)" "$cases"
+	[ "$failures" = 0 ]
+	exit
+fi
 
 if [ "$#" -lt 3 ]; then
 	printf 'usage: %s BUILD_DIR FIRMWARE_BIN OUT_DIR [RUN ...]\n' "$0" >&2
@@ -917,12 +1036,13 @@ run() {
 	local menvcfg=$7 mseccfg=$8 boundary=$9 firmware_role=${10} sbi=${11}
 	local expect=${12} report=${13} inputs=${14}
 	local toolchain=${label%%/*} name=${label#*/}
-	local attempt=0 refusals=0 harts='' verdict=none status stem
+	local attempt=0 refusals=0 unmet=0 harts='' verdict=none status stem
 	local hart sha check elf_sha reported=() addition=$cheri_cpu
 	local oracle_verdict oracle_detail oracle_failure=''
 	local pair mode=off dtb=- tables=- record=- authority=- dtb_sha=-
 	local negative control=- halt=-
-	local scenario_name limit=$max_attempts boundary_verdict
+	local scenario_name limit=$max_attempts refused_limit=$max_attempts
+	local boundary_verdict
 	local boundary_failure='' breach=no plan=- breach_words=- extra=()
 	local breach_verdict breach_failure='' boot_dtb=- halt_verdict
 	local halt_failure='' io=no io_verdict io_failure='' words_extra off_words
@@ -964,10 +1084,11 @@ run() {
 	elf_sha=$(sha256sum -- "$elf" | cut -d' ' -f1)
 	# M11-7: a boundary-on run (its expectation declares the boundary) on
 	# the row's PMP mode, under its pair's tree, which the gate admits by
-	# the partition checker's record; one attempt.
+	# the partition checker's record; one attempt, but for an UNMET one
+	# (again()).
 	pair=$(boundary_pair "$expect")
 	if [ "$pair" != - ]; then
-		mode=$boundary limit=1
+		mode=$boundary refused_limit=1
 		# M11-8: the tree's step, as the expectation declares it.
 		control=$(boundary_field "$expect" control_hart)
 		# M11-B: whether its machine halts, and how.
@@ -1135,6 +1256,11 @@ print(fields.get("boot_hart", "none"))' "$stem.result.json" 2>/dev/null || echo 
 					tail -n 1 -- "$stem.breach.txt" 2>/dev/null ||
 					echo 'no breach record')
 		fi
+		# M15-3f (5.2 item 7): an UNMET attempt, made again (again()).
+		if unmet_attempt; then
+			verdict=UNMET
+			io_failure=
+		fi
 		sha=$(sha256sum -- "$stem.console.log" | cut -d' ' -f1)
 		printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
 			"$toolchain" "$name" "$attempt" "$hart" "$status" \
@@ -1161,8 +1287,7 @@ print(fields.get("boot_hart", "none"))' "$stem.result.json" 2>/dev/null || echo 
 		# run is made again.
 		[ -z "$breach_failure" ] || [ "$verdict" = REFUSED ] ||
 			verdict=FAIL
-		[ "$verdict" = REFUSED ] || break
-		refusals=$((refusals + 1))
+		again || break
 	done
 	check=$(tail -n 1 -- "$stem.check.txt")
 	[ -z "$oracle_failure" ] ||
@@ -1175,15 +1300,16 @@ print(fields.get("boot_hart", "none"))' "$stem.result.json" 2>/dev/null || echo 
 		check="halt: $halt_failure; $check"
 	[ -z "$breach_failure" ] || [ "$verdict" = REFUSED ] ||
 		check="breach: $breach_failure; $check"
-	if [ "$verdict" = REFUSED ]; then
-		verdict=FAIL
-		check="every attempt refused"
-	fi
+	ran_out
+	[ "$unmet" = 0 ] ||
+		printf 'BE_MVP_QEMU_UNMET[%s/%s]: unmet=%s attempts=%s\n' \
+			"$toolchain" "$name" "$unmet" "$attempt" | tee -a -- "$summary"
 	printf 'BE_MVP_QEMU[%s/%s]: %s attempts=%s refused=%s boot_harts=%s qemu_exit=%s (%s)\n' \
 		"$toolchain" "$name" "$verdict" "$attempt" "$refusals" "$harts" \
 		"$status" "$check" | tee -a -- "$summary"
 	run_attempts=$attempt
 	run_refusals=$refusals
+	run_unmet=$unmet
 	if [ "$verdict" != PASS ]; then
 		grep '^finding\|^stop' -- "$stem.check.txt" | head -n 5 >&2 || true
 		return 1
@@ -1194,6 +1320,7 @@ failed=0
 total_runs=0
 total_attempts=0
 total_refused=0
+total_unmet=0
 declare -A tc_runs=() tc_attempts=() tc_refused=()
 for entry in "${runs[@]}"; do
 	read -r label elf machine cpu machine_class pmp menvcfg mseccfg boundary \
@@ -1201,12 +1328,14 @@ for entry in "${runs[@]}"; do
 	toolchain=${label%%/*}
 	run_attempts=0
 	run_refusals=0
+	run_unmet=0
 	run "$label" "$elf" "$machine" "$cpu" "$machine_class" "$pmp" \
 		"$menvcfg" "$mseccfg" "$boundary" "$firmware_role" "$sbi" "$expect" \
 		"$report" "$inputs" || failed=$((failed + 1))
 	total_runs=$((total_runs + 1))
 	total_attempts=$((total_attempts + run_attempts))
 	total_refused=$((total_refused + run_refusals))
+	total_unmet=$((total_unmet + run_unmet))
 	tc_runs[$toolchain]=$((${tc_runs[$toolchain]:-0} + 1))
 	tc_attempts[$toolchain]=$((${tc_attempts[$toolchain]:-0} + run_attempts))
 	tc_refused[$toolchain]=$((${tc_refused[$toolchain]:-0} + run_refusals))
@@ -1223,6 +1352,8 @@ for name in "${k3_banners[@]}"; do
 		--console "$output/gcc-$name.1.console.log" | tee -a -- "$summary" ||
 		failed=$((failed + 1))
 done
+[ "$total_unmet" = 0 ] ||
+	printf 'BE_MVP_QEMU_UNMET: unmet=%s\n' "$total_unmet" | tee -a -- "$summary"
 for toolchain in gcc clang; do
 	[ -n "${tc_runs[$toolchain]:-}" ] || continue
 	printf 'BE_MVP_QEMU_TOOLCHAIN[%s]: runs=%s attempts=%s refused=%s\n' \

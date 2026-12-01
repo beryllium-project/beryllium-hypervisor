@@ -287,10 +287,12 @@ breach-check:
 # io-service's judge (tests/check-io.py; M15-3f) on a run made from the
 # build's inputs: each rule's misbehaving cases, its encoding's pinned
 # values, the words file that the oracle admits, and each rule removed in
-# a copy, whose self-test must then fail.
+# a copy, whose self-test must then fail; then tests/run-qemu.sh's attempt
+# loop and its UNMET attempt (5.2 item 7) on planted attempts and records.
 io-check:
 	$(PYTHON) -I -B $(MVP_DIR)/tests/check-io.py --self-test \
 		--scratch $(TMPDIR)/io-self-test
+	bash $(MVP_DIR)/tests/run-qemu.sh --loop-self-test
 
 # The M8 verifier's tools (planning/mvp-m8-plan.md, D-5, D-7, D-9, D-10,
 # Q7), each self-test on the host, with no podman and no network: the

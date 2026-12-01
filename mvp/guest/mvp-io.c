@@ -139,10 +139,12 @@
  *          completion queue of that vector; ids, for each identity, vector
  *          1's entry set to it and one Flush; flood, count one-block Reads
  *          at its GPA, through any status but a timeout; alt, count
- *          alternate one-block Reads of its two blocks, in a child, while
- *          the parent makes count test writes through the management
- *          module (BE_MGMT_IOC_WRITE), each one SBI DBCN write of a block's
- *          bytes from alt's GPA, of which the monitor takes what it takes;
+ *          rounds, each one Read of its blocks from lba-a to lba-b with
+ *          every 4 KiB of its data at its GPA (a PRP list on the next
+ *          page), and, while it is in flight, one test write through the
+ *          management module (BE_MGMT_IOC_WRITE), one SBI DBCN write of a
+ *          block's bytes from that GPA, of which the monitor takes what it
+ *          takes;
  *          hold, Set Features (the asynchronous event configuration, every
  *          SMART critical warning on), then four Asynchronous Event
  *          Requests on the admin queue (three, 100 ms, the fourth), which
@@ -160,9 +162,10 @@
  *          status 0 (hold's Set Features); status is the first other status
  *          (a queue pair's creation's or deletion's among them), which ends
  *          the action, but in a flood, which a timeout alone ends; init's
- *          is ok or the step that failed. alt's parent prints its own line
- *          after its child's: the bytes that the monitor took in all, the
- *          first errno of an ioctl, and the first SBI error (0 for none).
+ *          is ok or the step that failed. alt's done counts its Reads (one
+ *          for each round that passes), and it prints a second line: the
+ *          bytes that the monitor took in all, the first errno of an
+ *          ioctl, and the first SBI error (0 for none).
  *            MVPINIT 20 NVME op=init cap=<c> csts=<x> status=<ok|unmapped|bad-cap|disable|enable>
  *            MVPINIT 20 NVME op=<o> n=<i> done=<d> status=<0x<code>|timeout|endless|held>
  *            MVPINIT 20 NVME op=alt n=<i> bytes=<b> errno=<e> sbi=<s>
@@ -350,6 +353,9 @@ struct be_mgmt_write {
 };
 
 #define BE_MGMT_IOC_WRITE	_IOWR('B', 0x43, struct be_mgmt_write)
+
+/* alt's PRP list: a page of entries, each alt's GPA. */
+#define IO_ALT_ENTRIES		(MVP_PAGE_BYTES / 8UL)
 
 _Static_assert(IO_HEADER_WORDS + IO_SLOTS * IO_SLOT_WORDS == CHANNEL_WORDS,
 	       "a header and seven slots fill the page");
@@ -1333,41 +1339,67 @@ static unsigned long io_hold(void)
 }
 
 /*
- * alt's parent, while CHILD reads: COUNT test writes (BE_MGMT_IOC_WRITE),
- * each one SBI DBCN write of a block's bytes from alt's GPA; then the
- * child awaited, and action N's line 20: the bytes that the monitor took in
- * all, the first errno of an ioctl, and the first SBI error (0 for none).
+ * alt on Q: COUNT rounds, each one Read of the blocks from lba-a to lba-b
+ * (more than 16 of them, so that PRP2 is a list) with every 4 KiB of its
+ * data at alt's GPA (PRP1 that page, PRP2 a list on the page after it
+ * whose every entry is that page), so that the device writes that page
+ * once for each 4 KiB, in turn, while one test write (BE_MGMT_IOC_WRITE),
+ * one SBI DBCN write of a block's bytes from that GPA, is made; then the
+ * Read reaped. A status that is not 0 ends the rounds. A GPA that is not a
+ * page of the raw area, below its canary page with the page after it,
+ * makes none. Line 20, done the Reads that ended with status 0 (one for
+ * each round that passes); then alt's own: the bytes that the monitor
+ * took in all, the first errno of an ioctl, and the first SBI error (0 for
+ * none).
  */
-static void io_alt(unsigned long n, const unsigned long *arg, pid_t child)
+static void io_alt(unsigned long n, const unsigned long *arg,
+		   struct io_queue *q)
 {
+	unsigned long offset = arg[0] - io.raw[2], rounds = arg[3];
+	unsigned long w[7] = { IO_NVME_READ, 1UL, arg[0],
+			       arg[0] + MVP_PAGE_BYTES, arg[1], arg[1] >> 32,
+			       arg[2] - arg[1] };
+	unsigned long round, index, got, done = 0, status = 0, bytes = 0;
+	volatile unsigned int *list = NULL;
 	struct be_mgmt_write request;
-	unsigned long index, bytes = 0;
-	long error = 0, sbi = 0, done;
-	int ignored;
+	long error = 0, sbi = 0, ret;
 
-	for (index = 0; index < arg[3]; ++index) {
+	if (arg[0] < io.raw[2] || offset % MVP_PAGE_BYTES != 0 ||
+	    offset + 3UL * MVP_PAGE_BYTES > io.raw[3])
+		rounds = 0;
+	else
+		list = io_area + (offset + MVP_PAGE_BYTES) / 4UL;
+	for (index = 0; list != NULL && index < IO_ALT_ENTRIES; ++index) {
+		list[2UL * index] = (unsigned int)arg[0];
+		list[2UL * index + 1UL] = (unsigned int)(arg[0] >> 32);
+	}
+	for (round = 0; status == 0 && round < rounds; ++round) {
+		io_submit(q, w);
 		request.gpa = arg[0];
 		request.bytes = IO_BLOCK_BYTES;
 		request.error = 0;
 		request.value = 0;
-		done = _syscall(__NR_ioctl, mgmt_fd, BE_MGMT_IOC_WRITE,
-				&request);
-		if (done != 0 && error == 0)
-			error = -done;
-		else if (done == 0 && request.error != 0 && sbi == 0)
+		ret = _syscall(__NR_ioctl, mgmt_fd, BE_MGMT_IOC_WRITE,
+			       &request);
+		if (ret != 0 && error == 0)
+			error = -ret;
+		else if (ret == 0 && request.error != 0 && sbi == 0)
 			sbi = (long)request.error;
-		else if (done == 0 && request.error == 0)
+		else if (ret == 0 && request.error == 0)
 			bytes += (unsigned long)request.value;
+		if ((got = io_reap(q)) == 0)
+			++done;
+		else
+			status = got;
 	}
-	(void)waitpid(child, &ignored, 0);
+	io_line(n, done, status);
 	say("MVPINIT 20 NVME op=alt n=%lu bytes=%lu errno=%ld sbi=%ld",
 	    n + 1UL, bytes, error, sbi);
 }
 
 /*
  * be.nvme's action N (from 0), on its own queue pair, and its line 20 (the
- * file's comment); alt's Reads in a child, which prints the line, while the
- * parent makes its test writes (io_alt()).
+ * file's comment); alt's in io_alt().
  */
 static void io_action(unsigned long n)
 {
@@ -1376,7 +1408,6 @@ static void io_action(unsigned long n)
 	struct io_queue *q = &io_queues[n + 1UL];
 	unsigned long flush[7] = { IO_NVME_FLUSH, 1UL, 0, 0, 0, 0, 0 };
 	unsigned long done = 0, status, got = 0, index;
-	pid_t child = -1;
 
 	if (item->op == MVP_IO_HOLD) {
 		status = io_hold();
@@ -1396,8 +1427,8 @@ static void io_action(unsigned long n)
 	}
 	if (item->op == MVP_IO_MSI)
 		io_vector(arg[0], arg[1], arg[2]);
-	if (item->op == MVP_IO_ALT && (child = fork()) > 0) {
-		io_alt(n, arg, child);
+	if (item->op == MVP_IO_ALT) {
+		io_alt(n, arg, q);
 		return;
 	}
 	if (item->op <= MVP_IO_WR) {
@@ -1427,11 +1458,6 @@ static void io_action(unsigned long n)
 			++done;
 		else if (status == 0)
 			status = got;
-	for (index = 0; status == 0 && item->op == MVP_IO_ALT &&
-	     index < arg[3]; ++index)
-		if ((status = io_rw(q, IO_NVME_READ, arg[0], index % 2UL != 0 ?
-				    arg[2] : arg[1], 1UL)) == 0)
-			++done;
 	for (index = 0; status == 0 && item->op == MVP_IO_VECS &&
 	     index < MVP_IO_VECTORS; ++index) {
 		if (index != 0 && (status = io_unpair(n + 1UL)) == 0)
@@ -1444,8 +1470,6 @@ static void io_action(unsigned long n)
 		}
 	}
 	io_line(n, done, status);
-	if (child == 0)
-		_exit(status != 0);
 }
 
 /*

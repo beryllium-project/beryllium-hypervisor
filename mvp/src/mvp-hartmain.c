@@ -580,6 +580,67 @@ static void console(struct be_mvp_hart_page *page,
 		exit_fail(page, record, BE_MVP_CLASS_RING);
 }
 
+#if defined(BE_MVP_IO_TEST_FEED)
+/* FEED's line, posted as mvp-sbi.c's post_line() posts one: a FAIL's room
+ * kept behind it; then the buffer empty. */
+static void feed_post(struct be_mvp_hart_page *page,
+		      const struct be_mvp_exit *record, be_u64 now)
+{
+	struct be_mvp_state *state = &page->page.state;
+	struct be_mvp_ring *ring = &page->outbound;
+	be_u64 used = ring->cursor - be_mvp_ring_taken(ring);
+	be_u64 bytes = be_mvp_ring_record_bytes(state->console.length);
+
+	if (used > ring->capacity || bytes > ring->capacity - used ||
+	    BE_MVP_FAILURE_ROOM_BYTES > ring->capacity - used - bytes ||
+	    !be_mvp_ring_post(ring, BE_MVP_RECORD_LINE, now,
+			      (const be_u8 *)state->console.text,
+			      state->console.length))
+		exit_fail(page, record, BE_MVP_CLASS_CONSOLE);
+	state->console.length = 0U;
+	++state->counts.lines;
+}
+
+/*
+ * FEED (mvp-io-test.h): the owner's DBCN write by be_mvp_console_feed()'s
+ * rules, but each byte loaded twice, FEED_TICKS apart: the first load
+ * checked, the second stored for a byte that the check passed.
+ */
+static void feed(struct be_mvp_hart_page *page,
+		 const struct be_mvp_exit *record,
+		 const volatile be_u8 *source, be_u64 length)
+{
+	struct be_mvp_state *state = &page->page.state;
+	be_u8 checked[BE_MVP_DBCN_MAX_BYTES];
+	be_u64 index, now = be_mvp_exec_read_time(), posted = 0U;
+
+	if (state->phase != BE_MVP_PHASE_RUNNING ||
+	    state->console.length > BE_MVP_CONSOLE_LINE_BYTES)
+		exit_fail(page, record, BE_MVP_CLASS_CONSOLE);
+	for (index = 0U; index < length; ++index)
+		checked[index] = source[index];
+	while (be_mvp_exec_read_time() - now < BE_MVP_IO_T_FEED_TICKS)
+		;
+	now = be_mvp_exec_read_time();
+	for (index = 0U; index < length; ++index) {
+		if (checked[index] == (be_u8)'\r')
+			continue;
+		if (checked[index] == (be_u8)'\n' ||
+		    state->console.length == BE_MVP_CONSOLE_LINE_BYTES) {
+			feed_post(page, record, now);
+			++posted;
+			if (checked[index] == (be_u8)'\n')
+				continue;
+		}
+		state->console.text[state->console.length++] =
+			checked[index] >= 0x20U && checked[index] <= 0x7eU ?
+			(char)source[index] : '?';
+	}
+	if (posted != 0U && !publish(page))
+		exit_fail(page, record, BE_MVP_CLASS_RING);
+}
+#endif
+
 /* Copy DBCN bytes from the domain's window; firmware never sees them. */
 static void console_write(struct be_mvp_hart_page *page,
 			  const struct be_mvp_exit *record,
@@ -592,6 +653,12 @@ static void console_write(struct be_mvp_hart_page *page,
 
 	if (result->length > BE_MVP_DBCN_MAX_BYTES)
 		exit_fail(page, record, BE_MVP_CLASS_CONSOLE);
+#if defined(BE_MVP_IO_TEST_FEED)
+	if (page->published->desc.domain == BE_MVP_UNIT_OWNER_DOMAIN) {
+		feed(page, record, source, result->length);
+		return;
+	}
+#endif
 	for (index = 0U; index < result->length; ++index)
 		bytes[index] = source[index];
 	console(page, record, bytes, result->length);

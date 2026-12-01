@@ -7516,6 +7516,59 @@
      "equal": "0x1"
     }
    ]
+  },
+  {
+   "name": "t-alt",
+   "cases": [
+    "5.2-7"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "alt:0x80110000:0x200:0x5ff:0x60",
+      "done": 96,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "console-mixed"
+    }
+   ]
+  },
+  {
+   "name": "c-alt",
+   "cases": [
+    "5.2-7"
+   ],
+   "control_of": "t-alt",
+   "switches": [
+    "FEED"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "alt:0x80110000:0x200:0x5ff:0x400",
+      "done": 1024,
+      "status": "0x0"
+     }
+    ]
+   },
+   "end": {
+    "fail": "ring",
+    "domain": 1
+   },
+   "stop": "none",
+   "lands": []
   }
  ]
 }

@@ -698,7 +698,8 @@ RULE_KEYS = {"word": {"name", "mask", "equal", "differ", "least"},
              "memory": {"at", "bytes", "equal"},
              "sink": {"block", "bytes", "equal"},
              "records": {"expect", "overflow", "device", "count"},
-             "state": {"differs"}, "image": {"block", "except"}}
+             "state": {"differs"}, "image": {"block", "except"},
+             "console-mixed": set()}
 # A memory rule's or a sink's content (3.6): zero; nonzero; each byte one
 # value (byte:0xNN); a raw disk block's data (block:0xB); what a host
 # address held at boot, the flat image's, the pinned firmware binary's, or
@@ -723,7 +724,7 @@ SWITCHES = ("PASS", "LEAF_MODEL", "LEAF_SERVED", "REACH", "MSI_H1", "DC",
             "SEED_EDU", "EDU_CONTEXT", "EDU_CC", "EDU_CFG", "EDU_REACH",
             "RX_STOP", "END_FAIL", "OWNER_ALIAS", "RAW_ALIAS", "BYPASS",
             "LEAF_TABLES", "SERVED_GATE", "HELD_RX", "OFF", "DRIVE_READ",
-            "HOOK_LATE", "DRIVE", "DRIVE_PAUSED")
+            "HOOK_LATE", "DRIVE", "DRIVE_PAUSED", "FEED")
 # The device's lists that REACH's placer writes, in its order.
 PLACED = ("REACH", "RAW_ALIAS", "BYPASS")
 # The switches that may stand beside a widening's leaf: the aliases of the
@@ -742,6 +743,26 @@ NVME_STATUS = re.compile(r"0x[0-9a-f]{1,3}|timeout|endless|held")
 # reserved top page of the owner's window (NC-16's inside half).
 DISK_BYTES, SOURCE_BLOCKS, RAW_WORD = 0x100000, 0x100, 0x5041545400000000
 IDENTITY_BLOCKS = {0x1f0: 5, 0x1f1: 35, 0x1f2: 190}
+# alt's blocks (5.2 item 7), on the disk of a row with an alt action alone:
+# ALT_RANGE, the first and last blocks of each round's one Read (128
+# 4 KiB chunks, QEMU's largest transfer), its chunks a and b in turn (a
+# first): a, printable text, each 16 bytes of it their own; b, raw control
+# bytes, neither LF nor CR. The Read writes alt's page with each chunk in
+# turn, and each round's DBCN write gives the monitor's most, DBCN_BYTES,
+# so one owner line: a's text in place, and a '?' for each raw byte.
+# ALT_MAX bounds a row's writes, whose lines the owner's outbound ring
+# holds until hart 0 takes them.
+ALT_RANGE, ALT_CHUNKS, DBCN_BYTES, ALT_MAX = (0x200, 0x5ff), 128, 256, 0x60
+# FEED's control may make more rounds: under FEED each write takes
+# FEED_TICKS (src/mvp-io-test.h), so the owner posts a line about every
+# 1.6 ms, which hart 0 drains as they come; ALT_MAX binds a row without
+# FEED alone, and ALT_FEED_MAX a FEED row, whose run ends at its landing.
+ALT_FEED_MAX = 0x400
+# The witness's one finding that makes an attempt UNMET (io_verdict()):
+# no copy met the device's writes, which shows nothing either way.
+MIXED_NONE = "no owner line mixes alt's two blocks"
+ALT_TEXT = b"".join(b"alt%02x-abcdefghij" % index for index in range(32))
+ALT_RAW = bytes((0x1b, 0x00, 0x07, 0x08, 0x7f, 0x1f, 0x01, 0x09) * 64)
 # The image blocks: a page's words as the installation leaves them, but
 # those that a row's device writes to change (NC-13), each block's words
 # named by the oracle's prefix. 0x1f8, the function's configuration (its
@@ -756,7 +777,10 @@ CONFIG_IMAGE = {0x00: 0x00101b36, 0x04: 0x00000407, 0x08: 0x01080202,
 IMAGES = {0x1f8: ("ecam-00-02-0", CONFIG_IMAGE)}
 RAW_TOP = 0x83fff000
 ENDS = {"access-fault": (5, 7), "guest-page-fault": (21, 23),
-        "controls": (None,)}
+        "controls": (None,), "ring": (None,)}
+# A ring end (FEED's control, 5.2 item 7): hart 0 refuses an owner's LINE
+# record, the type that its DETAIL names (src/mvp.h's enum).
+RECORD_LINE = 3
 # A controls end's register (hart 0's DETAIL): the unit's, by the
 # monitor's names (src/mvp-runtime.c). Such an end may give the line's
 # wanted and readback, each as the line prints it, which make it exact.
@@ -919,6 +943,15 @@ def controls_detail(end, hart):
                                                  "0x[0-9a-f]+")
 
 
+def ring_detail(end, hart):
+    """A ring end's DETAIL line (FEED's control, 5.2 item 7): hart 0's
+    refusal of an owner's LINE record from the domain's hart HART; its
+    template, which is its pattern too."""
+    template = (f"BE_MVP:DETAIL domain={end['domain']} hart={hart} "
+                f"record={RECORD_LINE}")
+    return template, re.escape(template)
+
+
 def hook_groups(domain):
     """The groups of the hook declaration of role DOMAIN (HOOKS), of its
     rows that are that role's (a row that names its VS domains is
@@ -1019,6 +1052,22 @@ def load_tests(path):
                                 item["done"], int) and
                         NVME_STATUS.fullmatch(str(item["status"])),
                         f"row {name}: be.nvme item {item!r}")
+                if parts[0] != "alt":
+                    continue
+                # alt (5.2 item 7): ALT_RANGE; a page of the raw area above
+                # the queues' pages, the next (its PRP list) below the
+                # canary page; at most ALT_MAX writes (ALT_FEED_MAX under
+                # FEED), its Reads all done.
+                area, size = (int(value, 16) for value in RAW_FORM.fullmatch(
+                    service["raw"]).group(3, 4))
+                at, count = int(parts[1], 16), int(parts[4], 16)
+                most = ALT_FEED_MAX if "FEED" in switches else ALT_MAX
+                require(tuple(int(part, 16) for part in parts[2:4]) ==
+                        ALT_RANGE and at % 0x1000 == 0 and area + 0x1000 * (
+                            2 + 2 * len(service["nvme"])) <= at <=
+                        area + size - 0x3000 and 0 < count <= most and
+                        item["done"] == count and item["status"] == "0x0",
+                        f"row {name}: alt's blocks, page, or count")
         require("RX_STOP" not in switches or service.get("nvme", [{}])[
             -1].get("do") == "hold", f"row {name}: RX_STOP without a hold, "
                 f"its last action")
@@ -1099,6 +1148,16 @@ def load_tests(path):
                 "register"] == "unit-test", f"row {name}: END_FAIL without "
                 f"the service's end or its failure, or with OWNERFAIL or "
                 f"NOWAIT")
+        # FEED (5.2 item 7's control): the owner's DBCN writes through the
+        # test feed, an alt's among them; the run ends at hart 0's refusal
+        # of an owner's line (a ring end, FEED's alone), the unit's stop
+        # none.
+        ring = isinstance(end, dict) and end.get("fail") == "ring"
+        require(("FEED" in switches) == ring and (
+            not ring or "control_of" in row and alt_row(row) and end[
+                "domain"] == 1 and row.get("stop") == "none"),
+                f"row {name}: FEED without a control's alt, its ring end, or "
+                f"the unit's stop none; or a ring end without FEED")
         event = row.get("event")
         require(event is None or isinstance(event, dict) and set(event) == {
             "at", "smart", "settle"} and isinstance(event["at"], str) and
@@ -1388,15 +1447,20 @@ def row_denials(row, role, domain, hart, pages):
 
 def raw_lines(row):
     """The raw form's lines 20 (guest/mvp-io.c): the controller's, then
-    each be.nvme action's, with the row's counts and statuses; then DONE,
-    and line 06 under be.end."""
-    return ["MVPINIT 20 NVME op=init cap=<x> csts=<x> status="
-            f"{row['service'].get('init', 'ok')}"] + [
-        f"MVPINIT 20 NVME op={item['do'].split(':')[0]} n={n} "
-        f"done={item['done']} status={item['status']}"
-        for n, item in enumerate(row["service"].get("nvme", []), 1)] + [
-            "MVPINIT 16 DONE role=service t_ms=<t>"] + (
-                ["MVPINIT 06 POWER_OFF"] if "end" in row["service"] else [])
+    each be.nvme action's, with the row's counts and statuses (an alt's
+    second, the bytes that the monitor took, each write DBCN_BYTES of its
+    512); then DONE, and line 06 under be.end."""
+    lines = ["MVPINIT 20 NVME op=init cap=<x> csts=<x> status="
+             f"{row['service'].get('init', 'ok')}"]
+    for n, item in enumerate(row["service"].get("nvme", []), 1):
+        parts = item["do"].split(":")
+        lines.append(f"MVPINIT 20 NVME op={parts[0]} n={n} "
+                     f"done={item['done']} status={item['status']}")
+        if parts[0] == "alt":
+            lines.append(f"MVPINIT 20 NVME op=alt n={n} bytes="
+                         f"{DBCN_BYTES * int(parts[4], 16)} errno=0 sbi=0")
+    return lines + ["MVPINIT 16 DONE role=service t_ms=<t>"] + (
+        ["MVPINIT 06 POWER_OFF"] if "end" in row["service"] else [])
 
 
 def owner_powers_off(row):
@@ -1428,8 +1492,15 @@ def bypass_blocks(facts):
             0x1fb: tail + bytes(BLOCK_BYTES - len(tail))}
 
 
-def raw_disk(facts):
-    """A raw row's disk before its run (3.6)."""
+def alt_row(row):
+    """Whether a row's raw form has an alt action."""
+    return any(item["do"].startswith("alt:") for item in (row or {}).get(
+        "service", {}).get("nvme", []))
+
+
+def raw_disk(facts, alt=False):
+    """A raw row's disk before its run (3.6); alt's blocks too for a row
+    with an alt action."""
     data = bytearray(DISK_BYTES)
     for block in range(SOURCE_BLOCKS):
         data[BLOCK_BYTES * block:BLOCK_BYTES * (block + 1)] = struct.pack(
@@ -1442,6 +1513,10 @@ def raw_disk(facts):
             struct.pack_into("<I", data, BLOCK_BYTES * block + offset, value)
     for block, content in bypass_blocks(facts).items():
         data[BLOCK_BYTES * block:BLOCK_BYTES * (block + 1)] = content
+    for chunk in range(ALT_CHUNKS if alt else 0):
+        at = BLOCK_BYTES * (ALT_RANGE[0] + 8 * chunk)
+        data[at:at + 8 * BLOCK_BYTES] = (ALT_RAW if chunk % 2 else
+                                         ALT_TEXT) * 8
     return bytes(data)
 
 
@@ -1455,7 +1530,8 @@ def write_disk(args):
     require(path.read_bytes() == bytes(DISK_BYTES), f"{path.name} is not a "
             f"new, zeroed disk of {DISK_BYTES} bytes")
     with open(path, "r+b") as disk:
-        disk.write(raw_disk(Facts(repository_inputs(args.test_header))))
+        disk.write(raw_disk(Facts(repository_inputs(args.test_header)),
+                            alt_row(row)))
 
 
 def row_expectation(args, facts, row):
@@ -1613,6 +1689,16 @@ def row_expectation(args, facts, row):
             "absent": ["BE_MVP:12 DOMAIN_TERMINATED", f"BE_MVP:MGMT hart="
                        f"{expect['domains'][served]['hart']} domain={served}"],
             "prefix_domains": [0, 1]}
+    elif end and end["fail"] == "ring":
+        # FEED's control (5.2 item 7): hart 0 refuses the owner's line that
+        # holds a raw byte; its DETAIL names the owner's hart and a LINE.
+        template, pattern = ring_detail(end, expect["domains"][end[
+            "domain"]]["hart"])
+        expect["order"] = []
+        expect["outcome"] = {
+            "fail": "ring", "after": "BE_MVP:10", "domain": end["domain"],
+            "detail_lines": [dict(template=template, regex=pattern)],
+            "prefix_domains": [0, 1]}
     elif end:
         expect["order"] = []
         expect["outcome"] = {"fail": end["fail"], "after": "BE_MVP:10",
@@ -1732,8 +1818,8 @@ def content_findings(world, what, data, equal, size):
         want = bytes([int(equal[5:], 16)]) * size
     elif equal.startswith("block:"):
         block = int(equal[6:], 16)
-        want = raw_disk(world["facts"])[BLOCK_BYTES * block:
-                                        BLOCK_BYTES * block + size]
+        want = raw_disk(world["facts"], alt_row(world["row"]))[
+            BLOCK_BYTES * block:BLOCK_BYTES * block + size]
     else:
         want = boot_bytes(world, int(equal[5:], 16), size)
     if data == want:
@@ -1759,6 +1845,37 @@ def fault_records(world):
                       machine.word(base + RECORD_BYTES * index + 16)))
         index = (index + 1) % count
     return found
+
+
+def mixed_findings(world):
+    """5.2 item 7's witness: the capture holds no raw byte, and alt's text
+    in no line but the owner's own; and at least one owner line mixes alt's
+    two blocks, its DBCN_BYTES characters each a's in its place or a '?'
+    for a raw byte of b's, both present: a write of the device's during the
+    monitor's copy of a DBCN write's buffer."""
+    console, facts = world["console"], world["facts"]
+    prefix, text = f"BE_MVP_G{facts.owner}: ", ALT_TEXT[:DBCN_BYTES].decode()
+    findings, mixed, forged = [], 0, 0
+    raw = sum(not " " <= char <= "~" for char in console.replace(
+        "\r\n", "\n").replace("\n", ""))
+    for line in console.replace("\r\n", "\n").split("\n"):
+        if not line.startswith(prefix):
+            forged += any(text[index:index + 16] in line
+                          for index in range(0, DBCN_BYTES, 16))
+            continue
+        body = line[len(prefix):]
+        kinds = {char == want for char, want in zip(body, text)
+                 if char in (want, "?")}
+        mixed += len(body) == DBCN_BYTES and kinds == {True, False} and all(
+            char in (want, "?") for char, want in zip(body, text))
+    if raw:
+        findings.append(f"the capture holds {raw} raw bytes")
+    if forged:
+        findings.append(f"{forged} lines hold alt's text, not the owner's")
+    if not mixed:
+        findings.append(MIXED_NONE)
+    world["facts_line"]["mixed"] = mixed
+    return findings
 
 
 def rule_row(world):
@@ -1887,6 +2004,8 @@ def rule_row(world):
                     continue
                 if same:
                     findings.append(f"the {name} is its derived value")
+        elif kind == "console-mixed":
+            findings += mixed_findings(world)
         elif kind == "fill":
             disk = world["disk"]
             wrong = [block for block in range(len(disk) // BLOCK_BYTES)
@@ -2013,10 +2132,24 @@ def judge(facts, record, console, disk, stop="auto", row=None,
     return findings, lines, world["facts_line"]
 
 
-def record_text(findings, lines, line_facts):
+def io_verdict(findings, row):
+    """A run's verdict: PASS with no finding; UNMET (5.2 item 7) for an
+    attempt of a row with the console-mixed witness whose one finding is
+    the witness's MIXED_NONE, which tests/run-qemu.sh makes again, as a
+    refused one, if every other record of the attempt passes; FAIL for
+    anything else, and for MIXED_NONE on a row without that witness."""
+    if not findings:
+        return "PASS"
+    witnessed = any(rule.get("rule") == "console-mixed"
+                    for rule in (row or {}).get("witness", []))
+    return "UNMET" if witnessed and findings == [f"row: {MIXED_NONE}"] \
+        else "FAIL"
+
+
+def record_text(findings, lines, line_facts, row=None):
     return "".join(f"finding {item}\n" for item in findings) + \
         "".join(f"{line}\n" for line in lines) + \
-        f"BE_MVP_IO: {'FAIL' if findings else 'PASS'} rules=" + \
+        f"BE_MVP_IO: {io_verdict(findings, row)} rules=" + \
         ",".join(line.split()[1] for line in lines
                  if not line.endswith("(a failed handoff)")) + "".join(
             f" {key}={value}" for key, value in line_facts.items()) + "\n"
@@ -2038,7 +2171,7 @@ def judge_files(args):
                       "readable") from error
     try:
         return record_text(*judge(facts, record, console, disk, args.stop,
-                                  row, sources))
+                                  row, sources), row)
     except (KeyError, IndexError, TypeError, ValueError) as error:
         raise Refused(f"the oracle record is not of its form ({error!r})") \
             from error
@@ -2348,6 +2481,31 @@ def self_test(scratch, removals=True):
              "no boot source was recorded")):
         run(name, change, wanted=wanted, row=rules)
 
+    # 5.2 item 7's witness (console-mixed): an owner line that mixes alt's
+    # two blocks passes; each misbehaving capture fails.
+    alt_text = ALT_TEXT[:DBCN_BYTES].decode()
+    owner_prefix = f"BE_MVP_G{facts.owner}: "
+    mixed_line = owner_prefix + alt_text[:128] + "?" * 128 + "\r\n"
+    for name, extra, wanted in (
+            ("an owner line that mixes alt's two blocks", mixed_line, None),
+            ("alt's two blocks, each whole in a line", owner_prefix +
+             alt_text + "\r\n" + owner_prefix + "?" * DBCN_BYTES + "\r\n",
+             "no owner line mixes alt's two blocks"),
+            ("a mixed line a character short", owner_prefix + alt_text[
+                :128] + "?" * 127 + "\r\n",
+             "no owner line mixes alt's two blocks"),
+            ("a mixed line with a character of neither block",
+             owner_prefix + "Z" + alt_text[1:128] + "?" * 128 + "\r\n",
+             "no owner line mixes alt's two blocks"),
+            ("a raw byte in the capture", mixed_line + owner_prefix +
+             "\x1b\r\n", "the capture holds 1 raw bytes"),
+            ("alt's text in the served VS domain's line", mixed_line +
+             f"BE_MVP_G{1 - facts.owner}: " + alt_text[16:32] + "\r\n",
+             "1 lines hold alt's text, not the owner's")):
+        run(name, lambda world, extra=extra: world.update(
+            console=world["console"] + extra), wanted=wanted,
+            row=row({"rule": "console-mixed"}))
+
     # The drives' end words (io-service's rows): the paused drive's on a
     # controller that the drive left on, the first exit's on one that the
     # stop at the termination left off; each failing on the other.
@@ -2624,6 +2782,12 @@ def self_test(scratch, removals=True):
     def driven(value, switch):
         return next(row for row in value["rows"] if switch in row.get(
             "switches", []) and "control_of" not in row)
+
+    def named(value, name):
+        return next(row for row in value["rows"] if row["name"] == name)
+
+    def alt_item(value, name, **update):
+        named(value, name)["service"]["nvme"][0].update(update)
     for name, change, wanted in (
             ("io-service's tests", lambda value: None, None),
             ("a control of no row", lambda value: first(
@@ -2873,7 +3037,45 @@ def self_test(scratch, removals=True):
                  "end"].update(value="0x02"), "its end"),
             ("a boot end's step not a number", lambda value: next(
                 row for row in value["rows"] if row["name"] == "t-edu")[
-                    "end"].update(step="48"), "its end")):
+                    "end"].update(step="48"), "its end"),
+            ("alt's blocks not its range", lambda value: alt_item(
+                value, "t-alt", do="alt:0x80110000:0x200:0x5fe:0x60"),
+             "alt's blocks, page, or count"),
+            ("alt's page among the queues' pages", lambda value: alt_item(
+                value, "t-alt", do="alt:0x80103000:0x200:0x5ff:0x60"),
+             "alt's blocks, page, or count"),
+            ("alt's PRP list on the canary page", lambda value: alt_item(
+                value, "t-alt", do="alt:0x80112000:0x200:0x5ff:0x60"),
+             "alt's blocks, page, or count"),
+            ("alt's writes past ALT_MAX", lambda value: alt_item(
+                value, "t-alt", do="alt:0x80110000:0x200:0x5ff:0x61",
+                done=97), "alt's blocks, page, or count"),
+            ("alt's Reads not all done", lambda value: alt_item(
+                value, "t-alt", done=95), "alt's blocks, page, or count"),
+            ("FEED on the test, with a ring end", lambda value: named(
+                value, "t-alt").update(switches=["FEED"], end={
+                    "fail": "ring", "domain": 1}, stop="none"),
+             "FEED without"),
+            ("FEED's control without its ring end", lambda value: named(
+                value, "c-alt").pop("end"), "FEED without"),
+            ("a ring end without FEED", lambda value: (named(
+                value, "c-alt").pop("switches"), alt_item(
+                    value, "c-alt", do="alt:0x80110000:0x200:0x5ff:0x60",
+                    done=0x60)), "FEED without"),
+            ("FEED on a control with no alt", lambda value: named(
+                value, "c-alt")["service"].update(nvme=[{
+                    "do": "flood:0x80110000:0x1", "done": 1,
+                    "status": "0x0"}]), "FEED without"),
+            ("FEED with the unit's stop done", lambda value: named(
+                value, "c-alt").update(stop="done"), "FEED without"),
+            ("a ring end of VS domain 0", lambda value: named(
+                value, "c-alt")["end"].update(domain=0), "FEED without"),
+            ("a FEED row's rounds past ALT_MAX", lambda value: alt_item(
+                value, "c-alt", do="alt:0x80110000:0x200:0x5ff:0x61",
+                done=0x61), None),
+            ("a FEED row's rounds past ALT_FEED_MAX", lambda value: alt_item(
+                value, "c-alt", do="alt:0x80110000:0x200:0x5ff:0x401",
+                done=0x401), "alt's blocks, page, or count")):
         declaration(name, change, wanted)
 
     # The expectation's parts of a hook (hook_expectation), on io-service's
@@ -3067,6 +3269,64 @@ def self_test(scratch, removals=True):
         matched = re.fullmatch(controls_detail(end, 2)[1], line) is not None
         cases.append((name, matched == wanted,
                       f"{'matched' if matched else 'refused'}: {line}"))
+    # A ring end's DETAIL (ring_detail(), the expectation's pattern; FEED's
+    # control): hart 0's refusal of a LINE record of the owner's hart,
+    # exact.
+    for name, line, wanted in (
+            ("the ring end's DETAIL, a LINE of the owner's hart",
+             "BE_MVP:DETAIL domain=1 hart=2 record=3", True),
+            ("a ring end's DETAIL of another record",
+             "BE_MVP:DETAIL domain=1 hart=2 record=4", False),
+            ("a ring end's DETAIL of another hart",
+             "BE_MVP:DETAIL domain=1 hart=1 record=3", False)):
+        matched = re.fullmatch(ring_detail({"fail": "ring", "domain": 1}, 2)[
+            1], line) is not None
+        cases.append((name, matched == wanted,
+                      f"{'matched' if matched else 'refused'}: {line}"))
+    # alt (5.2 item 7): its two lines 20, the second with the monitor's
+    # DBCN_BYTES of each write; and its disk, chunks a and b in turn from
+    # its first block, in a row with alt alone.
+    alt = {"service": {"raw": "0x40000000:0x2000:0x80100000:0x14000",
+                       "nvme": [{"do": "alt:0x80110000:0x200:0x5ff:0x60",
+                                 "done": 96, "status": "0x0"}]}}
+    cases.append(("alt's two lines 20, the bytes 256 for each write",
+                  raw_lines(alt)[1:3] == [
+                      "MVPINIT 20 NVME op=alt n=1 done=96 status=0x0",
+                      "MVPINIT 20 NVME op=alt n=1 bytes=24576 errno=0 "
+                      "sbi=0"], repr(raw_lines(alt)[1:3])))
+    chunk, at = 8 * BLOCK_BYTES, BLOCK_BYTES * ALT_RANGE[0]
+    top = at + ALT_CHUNKS * chunk
+    alt_disk, plain_disk = raw_disk(facts, True), raw_disk(facts)
+    cases.append(("alt's disk: chunks a and b in turn, and no other block",
+                  alt_disk[at:at + chunk] == ALT_TEXT * 8 and alt_disk[
+                      at + chunk:at + 2 * chunk] == ALT_RAW * 8 and
+                  alt_disk[top - chunk:top] == ALT_RAW * 8 and
+                  alt_disk[:at] == plain_disk[:at] and alt_disk[top:] ==
+                  plain_disk[top:] and plain_disk[at:top] == bytes(
+                      top - at), "alt's blocks"))
+    # UNMET (5.2 item 7): a console-mixed row's attempt whose one finding
+    # is MIXED_NONE; FAIL when another finding stands beside it, and on a
+    # row without the witness; the record's last line says which.
+    mixed_row = {"name": "t-alt", "witness": [{"rule": "console-mixed"}]}
+    unmet = f"row: {MIXED_NONE}"
+    for name, findings, row_, wanted in (
+            ("a run with no finding", [], mixed_row, "PASS"),
+            ("an attempt that no copy met", [unmet], mixed_row, "UNMET"),
+            ("unmet beside a raw byte", [unmet, "row: the capture holds 1 "
+                                         "raw bytes"], mixed_row, "FAIL"),
+            ("unmet beside a forged line", [unmet, "row: 1 lines hold alt's "
+                                            "text, not the owner's"],
+             mixed_row, "FAIL"),
+            ("unmet beside another rule's finding", [unmet, "stop: the "
+                                                     "unit's stop is done"],
+             mixed_row, "FAIL"),
+            ("unmet on a row without the witness", [unmet], {
+                "name": "t-act", "witness": [{"rule": "canary"}]}, "FAIL")):
+        got = io_verdict(findings, row_)
+        last = record_text(findings, ["rule row FAIL"], {}, row_)
+        cases.append((name, got == wanted and last.splitlines()[-1]
+                      .startswith(f"BE_MVP_IO: {wanted} "),
+                      f"verdict {got}: {last.splitlines()[-1]}"))
     failures = sum(not ok for _, ok, _ in cases)
     for name, ok, detail in cases:
         print(f"{'ok  ' if ok else 'FAIL'} {name}: {detail}")

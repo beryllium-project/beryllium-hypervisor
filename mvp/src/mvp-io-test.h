@@ -705,6 +705,20 @@ _Static_assert(BE_MVP_IO_T_DRIVE_HPA % 0x1000U == 0U &&
 	       "owner's guest's kernel");
 #endif
 
+/*
+ * FEED (5.2 item 7's control): the owner's DBCN writes go to a test feed
+ * (mvp-hartmain.c) in place of the copy and be_mvp_console_feed(): it
+ * reads the window itself, checks one load of each byte, waits FEED_TICKS
+ * (longer than the device takes to rewrite the buffer), and stores another
+ * load of each byte that its check passed, unchecked; its lines posted and
+ * published by mvp-hartmain.c, so that mvp-sbi.c stays as it is. A byte
+ * that the device rewrites between the loads reaches hart 0 raw, which
+ * refuses the line (mvp-hart.c's line_printable()) and fails the run.
+ */
+#if defined(BE_MVP_IO_TEST_FEED)
+#define BE_MVP_IO_T_FEED_TICKS		BE_MVP_C(0x4000)
+#endif
+
 #if defined(BE_MVP_IO_TEST_OWNER_ROOT)
 /*
  * mvp-io-test.c: root entry 0 (PASS, LEAF_MODEL, or LEAF_TABLES) and
