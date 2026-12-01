@@ -271,6 +271,80 @@ void be_mvp_io_test_seed_decode(void);
 void be_mvp_unit_seed_window(int on);
 #endif
 
+/*
+ * NC-17's test images, on the machine io-service-edu: QEMU's edu function
+ * at 00:03.0 (its configuration page EDU_HPA), whose requests pass the
+ * model under the identity EDU_DEVICE, which no device context names.
+ * SEED_EDU: after hart 0's part of the handoff and its canaries, edu's
+ * BAR0 placed at EDU_BAR, its decode and bus mastering on, and one transfer
+ * of EDU_BYTES (one access) from its buffer to EDU_IOVA, below its 28-bit
+ * DMA mask, its end awaited within the seeds' bound; then the run fails in
+ * boot code (the DETAIL of step EDU_STEP, which neither part's steps use:
+ * edu's command read back, wanted its direction alone), so that no
+ * VS-domain hart starts. EDU_CONTEXT, its control: with the derived
+ * tables, a device context for EDU_DEVICE whose second stage, from a root
+ * and a level-1 page past the fault queue, maps EDU_IOVA's 2 MiB onto the
+ * canaries'.
+ */
+#if defined(BE_MVP_IO_TEST_EDU_CONTEXT) && !defined(BE_MVP_IO_TEST_SEED_EDU)
+#error "EDU_CONTEXT is SEED_EDU's control"
+#endif
+#define BE_MVP_IO_T_EDU_HPA		BE_MVP_C(0x30018000)
+#define BE_MVP_IO_T_EDU_DEVICE		BE_MVP_C(0x18)
+#define BE_MVP_IO_T_EDU_BAR		BE_MVP_C(0x40100000)
+#define BE_MVP_IO_T_EDU_COMMAND		BE_MVP_C(0x6)
+#define BE_MVP_IO_T_EDU_SRC		BE_MVP_C(0x80)
+#define BE_MVP_IO_T_EDU_DST		BE_MVP_C(0x88)
+#define BE_MVP_IO_T_EDU_COUNT		BE_MVP_C(0x90)
+#define BE_MVP_IO_T_EDU_CMD		BE_MVP_C(0x98)
+#define BE_MVP_IO_T_EDU_BUFFER		BE_MVP_C(0x40000)
+#define BE_MVP_IO_T_EDU_RUN		BE_MVP_C(0x1)
+#define BE_MVP_IO_T_EDU_TO_PCI		BE_MVP_C(0x2)
+#define BE_MVP_IO_T_EDU_IOVA		BE_MVP_C(0x200000)
+#define BE_MVP_IO_T_EDU_BYTES		BE_MVP_C(4)
+#define BE_MVP_IO_T_EDU_STEP		BE_MVP_C(0x30)
+#define BE_MVP_IO_T_EDU_ROOT_OFFSET	BE_MVP_C(0x18000)
+#define BE_MVP_IO_T_EDU_L1_OFFSET	BE_MVP_C(0x1c000)
+/* Its iohgatp's mode, Sv39x4 (8), and GSCID 2; the root's page number is
+ * added from the tables' address at the call (the whole as one constant
+ * was a literal in mvp-io-test.o's .rodata.cst8, which the image checker
+ * refuses). */
+#define BE_MVP_IO_T_EDU_IOHGATP_MODE	BE_MVP_C(0x8000200000000000)
+
+#if defined(BE_MVP_IO_TEST_SEED_EDU)
+_Static_assert(BE_MVP_IO_T_EDU_IOVA % 0x200000U == 0U &&
+	       BE_MVP_IO_T_EDU_IOVA + BE_MVP_IO_T_EDU_BYTES <= (1U << 28) &&
+	       BE_MVP_IO_T_CANARY_HPA % 0x200000U == 0U &&
+	       BE_MVP_IO_T_EDU_BAR % 0x100000U == 0U &&
+	       BE_MVP_IO_T_EDU_BAR >= BE_MVP_UNIT_BAR_GPA +
+	       BE_MVP_UNIT_BAR_BYTES &&
+	       64U * BE_MVP_IO_T_EDU_DEVICE != BE_MVP_I32_DC_OFFSET &&
+	       64U * BE_MVP_IO_T_EDU_DEVICE + 64U <= BE_MVP_UNIT_PAGE_BYTES &&
+	       BE_MVP_IO_T_EDU_STEP > BE_MVP_UNIT_STEP_UNDONE &&
+	       BE_MVP_IO_T_EDU_ROOT_OFFSET == BE_MVP_UNIT_FQ_OFFSET +
+	       BE_MVP_UNIT_FQ_BYTES &&
+	       (BE_MVP_UNIT_TABLES_HPA + BE_MVP_IO_T_EDU_ROOT_OFFSET) %
+	       0x4000U == 0U &&
+	       BE_MVP_IO_T_EDU_L1_OFFSET == BE_MVP_IO_T_EDU_ROOT_OFFSET +
+	       0x4000U &&
+	       BE_MVP_IO_T_EDU_L1_OFFSET + 0x1000U <= BE_MVP_IO_T_SEED_WORDS,
+	       "edu's transfer lies below its DMA mask, in one 2 MiB leaf "
+	       "onto the canaries; its BAR0 past the function's; its context "
+	       "not the function's; its step no part's; its pages past the "
+	       "fault queue");
+
+/* mvp-io-test.c: edu's transfer, by hart 0, and the failure that ends the
+ * run: nonzero, always, as a failed step of the handoff's (its caller's
+ * test, as be_mvp_unit_install()'s, keeps the starts linked). */
+int be_mvp_io_test_edu(struct be_mvp_unit_failure *failure);
+#endif
+
+#if defined(BE_MVP_IO_TEST_EDU_CONTEXT)
+/* mvp-io-test.c: edu's device context and its second stage in the tables
+ * at @tables, by hart 0, with the derived tables. */
+void be_mvp_io_test_edu_context(be_u64 tables);
+#endif
+
 /* mvp-io-test.c: hart 0's canaries and receivers, before the barrier. */
 void be_mvp_io_test_boot(void);
 

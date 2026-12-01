@@ -3558,6 +3558,12 @@ void be_mvp_runtime_main(be_u64 hart_id, be_u64 firmware_pointer)
 #if defined(BE_MVP_IO_TEST)
 	be_mvp_io_test_boot();
 #endif
+#if defined(BE_MVP_IO_TEST_SEED_EDU)
+	/* SEED_EDU (M15-3f): edu's transfer, then the run ends in boot code,
+	 * before any VS-domain hart starts. */
+	if (be_mvp_io_test_edu(&unit_failure))
+		unit_failed(&unit_failure);
+#endif
 	publish_blocks();
 #if !defined(BE_MVP_PROBE_IMAGE)
 	arm_input();

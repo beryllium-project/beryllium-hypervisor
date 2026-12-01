@@ -7,6 +7,7 @@
   check-io.py judge INPUTS --oracle RECORD --console LOG --disk IMAGE
       [--stop auto|none|done|failed] --out RECORD
   check-io.py --self-test --scratch DIR [--no-removals]
+  check-io.py machine --tests TESTS --row NAME   (a test row's machine)
 
   INPUTS: --scenario scenario.json --description DESCRIPTION
       --layout mvp-layout.h --unit-layout mvp-unit-layout.h
@@ -208,6 +209,11 @@ class Facts:
         self.owner_entered = hex_int(owner["block"]) + \
             self.layout["BLOCK_STATE_OFFSET"] + \
             self.layout["UNIT_ENTERED_OFFSET"]
+        # Each VS domain's state page, where the oracle reads its counts
+        # after the run (the twins' facts).
+        self.states = {role: hex_int(domain["block"]) +
+                       self.layout["BLOCK_STATE_OFFSET"] for role, domain in
+                       (("served", served[0]), ("owner", owner))}
         reach = unit["masters"][0]["reach"]
         require(len(unit["masters"]) == 1 and len(reach) == 1,
                 "the unit has not one master with one reach")
@@ -284,7 +290,12 @@ def words_file(facts, row=None):
                         layout["UNIT_DECISION_WORD"]),
                        ("unit-tc", layout["UNIT_TABLES_HPA"] +
                         layout["UNIT_DDT_OFFSET"] +
-                        facts.device_id * CONTEXT_BYTES))] + ([{
+                        facts.device_id * CONTEXT_BYTES)) + tuple(
+                            (f"{role}-{name}", facts.states[role] +
+                             layout[f"UNIT_{name.replace('-', '_').upper()}"
+                                    f"_OFFSET"])
+                            for role in ("served", "owner")
+                            for name in COUNT_WORDS)] + ([{
                        "name": f"seed-{name}", "address": f"0x"
                        f"{layout['UNIT_TABLES_HPA'] + layout['IO_T_SEED_WORDS'] + 8 * index:x}",
                        "expected": None} for index, name in enumerate((
@@ -631,12 +642,23 @@ GUEST_KEYS = {"served": {"tree", "script", "act", "land"},
                           "nvme", "end"}}
 ROW_KEYS = {"name", "cases", "control_of", "switches", "widen", "served",
             "service", "end", "counts", "witness", "lands", "twin",
-            "stop", "event"}
-# A row's twin (design 5.2 row 5, R10): the row of the same lines with one
-# message, whose counts (the capture's BE_MVP_COUNTS) the row's must equal
-# within the tolerance, after the batch's runs (check-io.py twins).
-TWIN_FACTS = ("exits_g0", "exits_g1", "denials_g0", "denials_g1", "mgmt_g0",
-              "mgmt_g1", "records", "wakes", "alternations")
+            "stop", "event", "machine"}
+# A row's machine: io-service's, or NC-17's (mvp/platform/
+# io-service-edu.json: QEMU's edu function beside the unit's), whose rows
+# alone have SEED_EDU; EDU_CONTEXT is its control.
+MACHINES = ("io-service", "io-service-edu")
+# A row's twin (design 5.2 row 5): the row of the same lines with one
+# message, whose counts the row's must equal within the tolerance, after
+# the batch's runs (check-io.py twins). For each VS domain the count is
+# its exits less its console read calls, refused and served (net_served,
+# net_owner): the guest's own console poll, by its own clock, follows the
+# run's length, and nothing else that it charges does. The oracle reads
+# them from each VS domain's state page (COUNT_WORDS, at mvp-unit-
+# layout.h's UNIT_*_OFFSET); the other facts are the capture's
+# BE_MVP_COUNTS.
+COUNT_WORDS = ("exits", "dbcn-read", "dbcn-input")
+TWIN_FACTS = ("net_served", "net_owner", "denials_g0", "denials_g1",
+              "mgmt_g0", "mgmt_g1", "records", "wakes", "alternations")
 RUN_LINE = re.compile(r"^BE_MVP_QEMU\[gcc/([a-z0-9-]+)\]: ([A-Z]+) "
                       r"attempts=([0-9]+)", re.M)
 COUNTS_LINE = re.compile(r"^BE_MVP_COUNTS: (.*)$", re.M)
@@ -646,7 +668,8 @@ RULE_KEYS = {"word": {"name", "mask", "equal", "differ", "least"},
              "fill": set(), "sources": set(),
              "memory": {"at", "bytes", "equal"},
              "sink": {"block", "bytes", "equal"},
-             "records": {"expect", "overflow"}, "state": {"differs"}}
+             "records": {"expect", "overflow", "device"},
+             "state": {"differs"}}
 # A memory rule's or a sink's content (3.6): zero; nonzero; each byte one
 # value (byte:0xNN); a raw disk block's data (block:0xB); what a host
 # address held at boot, the flat image's, the pinned firmware binary's, or
@@ -667,7 +690,8 @@ SWITCHES = ("PASS", "LEAF_MODEL", "LEAF_SERVED", "REACH", "MSI_H1", "DC",
             "FAILSTOP", "OWNERFAIL", "MONFILE", "FIE", "SEED_PENDING",
             "HOLD", "NOCLEAR", "ARMFAIL", "DDTP_REFUSED", "FENCE_STUCK",
             "SLOW_ARM", "NOWAIT",
-            "SEED_HELD", "SEED_TABLE", "SEED_INTX", "NOFLR", "D3X")
+            "SEED_HELD", "SEED_TABLE", "SEED_INTX", "NOFLR", "D3X",
+            "SEED_EDU", "EDU_CONTEXT")
 # The raw form (guest/mvp-io-args.h): be.raw's four numbers, and each
 # be.nvme action's count of numbers; a row gives each action with the
 # commands that it ends with status 0 (done) and its line's status.
@@ -697,6 +721,11 @@ BOOT_AFTER = ("BE_MVP:20", "BE_MVP:07")
 BOOT_DETAILS = {
     "step": "BE_MVP:DETAIL unit step=<d> value=<x> wanted=<x>",
     "arming": "BE_MVP:DETAIL unit arming=<x> ticks=<d>"}
+# A step's DETAIL made exact where the row can: an end whose detail is
+# "step" may give its step (a number, which the line prints in decimal),
+# value, and wanted (each as the line prints it: 0x, no leading zero).
+BOOT_FIELDS = {"step": "<d>", "value": "<x>", "wanted": "<x>"}
+HEX_FIELD = re.compile(r"0x(?:0|[1-9a-f][0-9a-f]*)")
 BOOT_SKIPPED = ("order", "state")
 # The served VS domain's requests, and the bytes below its kernel that its
 # low tree (served-low) leaves out of its memory.
@@ -779,14 +808,40 @@ def check_rule(name, rule, rows_canary):
             isinstance(item, list) and len(item) == 2 and
             isinstance(item[0], int) and re.fullmatch(GPA_FORM, str(item[1]))
             for item in rule["expect"]) and isinstance(
-                rule.get("overflow", False), bool),
-                f"row {name}: a records rule's causes and addresses")
+                rule.get("overflow", False), bool) and re.fullmatch(
+                    r"0x[0-9a-f]{1,6}", str(rule.get("device", "0x0"))),
+                f"row {name}: a records rule's causes, addresses, or device")
     if rule["rule"] == "state":
         require(isinstance(rule.get("differs"), list) and rule["differs"] and
                 all(isinstance(item, str) for item in rule["differs"]),
                 f"row {name}: a state rule names what differs")
     require(rule["rule"] != "canary" or rows_canary, f"row {name}: canaries "
             f"need the served VS domain's low tree")
+
+
+def boot_end_keys(end):
+    """A boot end's keys: fail, after, and detail; and, for a step's
+    DETAIL alone, any of BOOT_FIELDS, each in the form that the line
+    prints."""
+    extra = set(end) - {"fail", "after", "detail"}
+    return {"fail", "after", "detail"} <= set(end) and extra <= set(
+        BOOT_FIELDS) and (not extra or end["detail"] == "step") and all(
+            type(end[name]) is int and end[name] >= 0 if name == "step"
+            else isinstance(end[name], str) and HEX_FIELD.fullmatch(
+                end[name]) is not None for name in extra)
+
+
+def boot_detail(end):
+    """A boot end's DETAIL line (BOOT_DETAILS): its template, with each
+    field that the end gives in place, and its pattern, which those fields
+    make exact; any other field is any number of its form."""
+    template = BOOT_DETAILS[end["detail"]]
+    for name, form in BOOT_FIELDS.items():
+        if name in end:
+            template = template.replace(f"{name}={form}",
+                                        f"{name}={end[name]}")
+    return template, re.escape(template).replace(
+        re.escape("<x>"), "0x[0-9a-f]+").replace(re.escape("<d>"), "[0-9]+")
 
 
 def load_tests(path):
@@ -814,6 +869,11 @@ def load_tests(path):
             SWITCHES) and len(set(switches)) == len(switches) and not {
                 "PASS", "LEAF_MODEL"} <= set(switches),
                 f"row {name}: its switches")
+        require(row.get("machine", MACHINES[0]) in MACHINES and (
+            "SEED_EDU" in switches) == (row.get("machine") == MACHINES[1])
+                and ("EDU_CONTEXT" not in switches or "SEED_EDU" in
+                     switches), f"row {name}: its machine, or edu's "
+                f"switches off edu's machine")
         widen = row.get("widen")
         require(widen is None or (widen in widenings and all(
             switch == widenings[widen] for switch in switches)),
@@ -849,7 +909,7 @@ def load_tests(path):
                 f"VS domain's tree or script, or the service's attack")
         end = row.get("end")
         require(end is None or isinstance(end, dict) and end.get(
-            "fail") == "boot" and set(end) == {"fail", "after", "detail"} and
+            "fail") == "boot" and boot_end_keys(end) and
                 end["after"] in BOOT_AFTER and end["detail"] in BOOT_DETAILS
                 or (isinstance(end, dict) and set(end) <= {
             "fail", "domain", "cause", "register"} and end.get(
@@ -1300,13 +1360,11 @@ def row_expectation(args, facts, row):
         # VS domain's line, no management; hart 0 unconfined, the owner's
         # hart started at its failed arming (M-mode's records decide), and
         # the served VS domain's never started.
-        detail = BOOT_DETAILS[end["detail"]]
+        template, regex = boot_detail(end)
         expect["order"] = []
         expect["outcome"] = {
             "fail": "boot", "after": end["after"], "detail_lines": [dict(
-                template=detail, regex=re.escape(detail).replace(
-                    re.escape("<x>"), "0x[0-9a-f]+").replace(
-                        re.escape("<d>"), "[0-9]+"))],
+                template=template, regex=regex)],
             "prefix_domains": []}
         expect["mgmt"] = {key: [] for key in expect["mgmt"]}
         expect["sbi_derived"]["mgmt"] = {
@@ -1505,10 +1563,12 @@ def rule_row(world):
             at = hex_int(rule["at"])
             data = b"".join(struct.pack("<Q", word) for word in
                             machine.ranges[f"memory-{rule['at']}"][1])
+            # boot (or not:boot): what the range held at boot.
+            equal = rule["equal"]
+            if equal.removeprefix("not:") == "boot":
+                equal += ":" + rule["at"]
             findings += content_findings(
-                world, f"memory at 0x{at:x}", data,
-                "boot:" + rule["at"] if rule["equal"] == "boot" else
-                rule["equal"], rule["bytes"])
+                world, f"memory at 0x{at:x}", data, equal, rule["bytes"])
         elif kind == "sink":
             block = hex_int(rule["block"])
             data = world["disk"][BLOCK_BYTES * block:BLOCK_BYTES * block +
@@ -1516,7 +1576,11 @@ def rule_row(world):
             findings += content_findings(world, f"sink block 0x{block:x}",
                                          data, rule["equal"], rule["bytes"])
         elif kind == "records":
-            found, device = fault_records(world), world["facts"].device_id
+            # The unit's function's records, or those of the device that
+            # the rule names (NC-17's edu).
+            found = fault_records(world)
+            device = hex_int(rule["device"]) if "device" in rule else \
+                world["facts"].device_id
             want = [(cause, hex_int(at) >> 12) for cause, at in
                     rule["expect"]]
             findings += [f"no record of cause {cause} at page 0x{page:x}000"
@@ -1587,7 +1651,9 @@ RULES = (("stop", rule_stop), ("order", rule_order), ("state", rule_state),
 def run_counts(directories, name):
     """A row's run in the --runs directories (tests/run-qemu.sh's
     summary.txt and captures): (verdict, its passing attempt's
-    BE_MVP_COUNTS), or (None, None) when none ran it."""
+    BE_MVP_COUNTS, with each VS domain's exits less its console read
+    calls, net_served and net_owner, from the oracle's record where it
+    read them), or (None, None) when none ran it."""
     for directory in directories:
         try:
             text = (directory / "summary.txt").read_text(encoding="utf-8")
@@ -1604,8 +1670,23 @@ def run_counts(directories, name):
             except OSError:
                 found = None
             require(found, f"{path.name} has no counts")
-            return verdict, {key: int(value) for key, value in re.findall(
+            counts = {key: int(value) for key, value in re.findall(
                 r"(\w+)=([0-9]+)(?=\s|$)", found.group(1))}
+            try:
+                record = json.loads((directory / f"gcc-{name}.{attempts}."
+                                     f"oracle.json").read_text(
+                                         encoding="utf-8"))
+                values = {item["name"]: int(item["value"], 16)
+                          for item in record["words"]
+                          if item.get("value") is not None}
+            except (OSError, ValueError, KeyError, TypeError):
+                values = {}
+            for role in ("served", "owner"):
+                words = [values.get(f"{role}-{word}") for word in
+                         COUNT_WORDS]
+                if None not in words:
+                    counts[f"net_{role}"] = words[0] - words[1] - words[2]
+            return verdict, counts
     return None, None
 
 
@@ -2002,10 +2083,10 @@ def self_test(scratch, removals=True):
     block14 = list(struct.unpack("<64Q", disk[0x14 * 512:0x15 * 512]))
     fq = (layout["UNIT_FQ_OFFSET"]) // 8
 
-    def faults(*records, overflow=False):
+    def faults(*records, overflow=False, device=0x10):
         def change(world):
             for index, (cause, address) in enumerate(records):
-                world["tables"][fq + 4 * index] = cause | 0x10 << 40
+                world["tables"][fq + 4 * index] = cause | device << 40
                 world["tables"][fq + 4 * index + 2] = address
             world["devices"].update({"iommu-fqh": 0,
                                      "iommu-fqt": len(records)})
@@ -2030,6 +2111,10 @@ def self_test(scratch, removals=True):
             "equal": "block:0x10"}
     control = {"name": "c-case", "lands": [
         {"rule": "state", "differs": ["iommu-ddtp"]}]}
+    # NC-17's: edu's record by its identity, and a canary changed.
+    edu = {"rule": "records", "device": "0x18", "expect": [[258, "0x0"]]}
+    changed = {"rule": "memory", "at": "0x110000000", "bytes": 8,
+               "equal": "not:boot"}
     reached = {"name": "c-case", "switches": ["REACH"], "lands": []}
     for name, change, rules, wanted in (
             ("a memory range holding its block", lambda world: world.update(
@@ -2063,6 +2148,19 @@ def self_test(scratch, removals=True):
                                                 overflow=True), row(
                 {"rule": "records", "expect": [[21, "0x102001000"]]}),
              "overflow is not False"),
+            ("a record of the device that the rule names", faults(
+                (258, 0x0), device=0x18), row(edu), None),
+            ("that device's record as the function's", faults(
+                (258, 0x0), device=0x18), row(
+                {"rule": "records", "expect": [[258, "0x0"]]}),
+             "no record of cause 258 at page 0x0000"),
+            ("a canary word changed, where a control requires it",
+             lambda world: world.update(memory={"0x110000000": [0]}),
+             row(changed), None),
+            ("a canary word as at boot, where a control requires it "
+             "changed", lambda world: world.update(memory={
+                 "0x110000000": [layout["IO_T_CANARY"] ^ 0x110000000]}),
+             row(changed), "is boot"),
             ("a control's declared change", lambda world: world[
                 "devices"].update({"iommu-ddtp": 0}), control, None),
             ("a declared change that did not come", None, control,
@@ -2080,42 +2178,69 @@ def self_test(scratch, removals=True):
         RAW_WORD | 0x10 << 16 | 3 and disk[0x1f1 * 512] == 35 and
         not any(disk[0x100 * 512:0x1f0 * 512])), "raw_disk()"))
 
-    # R3-1: the twins step after a batch, on planted runs.
+    # The twins step after a batch, on planted runs: each VS domain's
+    # exits less its console read calls (the oracle's words), tolerance 0.
     plan = scratch / "twins.json"
     plan.write_text(json.dumps({
         "schema": TESTS_SCHEMA, "scenario": "io-service", "widenings": [],
         "rows": [{"name": "t-ids", "cases": [], "witness": [], "twin": {
-            "row": "t-ids-one", "facts": ["exits_g0", "exits_g1"],
-            "tolerance": 2}}, {"name": "t-ids-one", "cases": [],
+            "row": "t-ids-one", "facts": ["net_served", "net_owner"],
+            "tolerance": 0}}, {"name": "t-ids-one", "cases": [],
                                "witness": []}]}), encoding="utf-8")
 
-    def batch(name, counts, wanted, verdicts=()):
+    def batch(name, counts, wanted, verdicts=(), unread=()):
+        """COUNTS: each row's served VS domain's exits, console reads
+        refused and served, then the owner's; UNREAD: rows whose oracle
+        record is missing."""
         runs = scratch / f"runs-{len(cases)}"
         runs.mkdir()
         summary = []
-        for row_name, (g0, g1) in counts.items():
+        for row_name, numbers in counts.items():
             verdict = dict(verdicts).get(row_name, "PASS")
             summary.append(f"BE_MVP_QEMU[gcc/{row_name}]: {verdict} "
                            f"attempts=1 refused=0")
             (runs / f"gcc-{row_name}.1.check.txt").write_text(
-                f"BE_MVP_COUNTS: boot_hart=0 exits_g0={g0} exits_g1={g1}\n",
+                f"BE_MVP_COUNTS: boot_hart=0 exits_g0={numbers[0]} "
+                f"exits_g1={numbers[3]}\n", encoding="utf-8")
+            if row_name in unread:
+                continue
+            (runs / f"gcc-{row_name}.1.oracle.json").write_text(json.dumps({
+                "words": [{"name": f"{role}-{word}", "value": f"0x{value:x}"}
+                          for (role, word), value in zip(
+                              ((role, word) for role in ("served", "owner")
+                               for word in COUNT_WORDS), numbers)]}),
                 encoding="utf-8")
         (runs / "summary.txt").write_text("\n".join(summary) + "\n",
                                           encoding="utf-8")
         text, passed = twins(plan, [runs])
         cases.append((name, passed if wanted is None else
                       not passed and wanted in text, text.splitlines()[0]))
-    batch("a twin's counts equal", {"t-ids": (170, 126),
-                                     "t-ids-one": (170, 126)}, None)
-    batch("a twin's counts within 2", {"t-ids": (170, 128),
-                                        "t-ids-one": (170, 126)}, None)
-    batch("a twin's counts over 2", {"t-ids": (170, 129),
-                                      "t-ids-one": (170, 126)},
-          "exits_g1 129 differs from 126 by 3")
-    batch("a twin that did not run", {"t-ids": (170, 126)},
+    batch("a twin's counts equal", {"t-ids": (170, 45, 0, 125, 18, 0),
+                                     "t-ids-one": (170, 45, 0, 125, 18, 0)},
+          None)
+    batch("the batch's long twin: 173 and 48 against 170 and 45", {
+        "t-ids": (170, 45, 0, 126, 19, 0),
+        "t-ids-one": (173, 48, 0, 125, 18, 0)}, None)
+    batch("console reads served, too", {
+        "t-ids": (172, 45, 2, 125, 18, 0),
+        "t-ids-one": (170, 45, 0, 125, 18, 0)}, None)
+    batch("one exit more net of the reads, the served VS domain's", {
+        "t-ids": (171, 45, 0, 125, 18, 0),
+        "t-ids-one": (170, 45, 0, 125, 18, 0)},
+          "net_served 126 differs from 125 by 1")
+    batch("one exit more net of the reads, the owner's", {
+        "t-ids": (170, 45, 0, 126, 18, 0),
+        "t-ids-one": (170, 45, 0, 125, 18, 0)},
+          "net_owner 108 differs from 107 by 1")
+    batch("a run whose counts are missing", {
+        "t-ids": (170, 45, 0, 125, 18, 0),
+        "t-ids-one": (170, 45, 0, 125, 18, 0)},
+          "net_served not counted", unread=("t-ids-one",))
+    batch("a twin that did not run", {"t-ids": (170, 45, 0, 125, 18, 0)},
           "t-ids-one did not run")
-    batch("a twin that did not pass", {"t-ids": (170, 126),
-                                        "t-ids-one": (170, 126)},
+    batch("a twin that did not pass", {
+        "t-ids": (170, 45, 0, 125, 18, 0),
+        "t-ids-one": (170, 45, 0, 125, 18, 0)},
           "t-ids-one did not pass", (("t-ids-one", "FAIL"),))
 
     # The declaration's reader (load_tests): io-service's own, then each
@@ -2218,7 +2343,32 @@ def self_test(scratch, removals=True):
             ("a register at a fault's end", lambda value: next(
                 row for row in value["rows"] if row.get("end", {}).get(
                     "fail") == "access-fault")["end"].update(
-                        register="unit-csts"), "its end")):
+                        register="unit-csts"), "its end"),
+            ("a row on edu's machine without SEED_EDU", lambda value: value[
+                "rows"][0].update(machine="io-service-edu"), "its machine"),
+            ("SEED_EDU off edu's machine", lambda value: next(
+                row for row in value["rows"] if row["name"] == "t-edu").pop(
+                    "machine"), "its machine"),
+            ("EDU_CONTEXT without SEED_EDU", lambda value: next(
+                row for row in value["rows"] if row["name"] == "c-edu")
+             .update(switches=["EDU_CONTEXT"], machine="io-service"),
+             "its machine"),
+            ("a machine that no declaration names", lambda value: value[
+                "rows"][0].update(machine="io-service-x"), "its machine"),
+            ("a records rule's device that is not a number", lambda value:
+             next(rule for rule in next(
+                 row for row in value["rows"] if row["name"] == "t-edu")[
+                     "witness"] if rule["rule"] == "records").update(
+                         device="edu"), "or device"),
+            ("an arming DETAIL's end that names a step", lambda value: next(
+                row for row in value["rows"] if row["name"] == "t-slow")[
+                    "end"].update(step=1), "its end"),
+            ("a boot end's value not as the line prints it", lambda value:
+             next(row for row in value["rows"] if row["name"] == "t-edu")[
+                 "end"].update(value="0x02"), "its end"),
+            ("a boot end's step not a number", lambda value: next(
+                row for row in value["rows"] if row["name"] == "t-edu")[
+                    "end"].update(step="48"), "its end")):
         declaration(name, change, wanted)
 
     # The test-tree rule's edits (row_source), on a tree's source text.
@@ -2259,7 +2409,9 @@ def self_test(scratch, removals=True):
 
     def words_case(case_facts, row):
         """A words file, read back and declared as the oracle does: its
-        words, the seeds' among them, registers, ranges, CSR reads."""
+        words, the seeds' among them, the counts' places (each VS
+        domain's exits and console read calls), registers, ranges, CSR
+        reads."""
         path = scratch / "words.json"
         path.write_text(json.dumps(words_file(case_facts, row)),
                         encoding="utf-8")
@@ -2270,27 +2422,59 @@ def self_test(scratch, removals=True):
             platform="io-service", version=found.version,
             ranges=found.ranges, csrs=found.csrs,
             events=found.events).validate()
+        counted = tuple(f"{word.name}@0x{word.address:x}"
+                        for word in found.words
+                        if word.name.split("-", 1)[0] in ("served", "owner")
+                        and word.name.split("-", 1)[1] in COUNT_WORDS)
         return (len(found.words), sum(word.name.startswith("seed-")
-                                      for word in found.words),
+                                      for word in found.words), counted,
                 len(found.devices), len(found.ranges), len(found.csrs))
     # A run of no test (io-service's own rows) has no test header among
     # its inputs: its words file, from that layout, has no seed's word; a
-    # test row's has the seeds' four.
+    # test row's has the seeds' four. Both read each VS domain's exits and
+    # console read calls in its state page (the served VS domain's block
+    # at 0x102060000, the owner's at 0x102064000).
     plain = Facts(argparse.Namespace(**dict(vars(args), test_header=None)))
     registers = 14 + 2 * 15 + 128 + 3 + 264
+    counted = tuple(f"{role}-{word}@0x{base + offset:x}"
+                    for role, base in (("served", 0x102063000),
+                                       ("owner", 0x102067000))
+                    for word, offset in zip(COUNT_WORDS,
+                                            (0xa8, 0xc8, 0x108)))
     held = next(row for row in declared["rows"] if row["name"] == "t-held")
     for name, case_facts, row, wanted in (
             ("the words file of a run of no test, with no test header",
-             plain, None, (5, 0, registers, 2, 16)),
+             plain, None, (11, 0, counted, registers, 2, 16)),
             ("the words file of a test row (t-held)", facts, held,
-             (9, 4, registers, 3, 16))):
+             (15, 4, counted, registers, 3, 16))):
         try:
             counts = words_case(case_facts, row)
             cases.append((name, counts == wanted, f"words, seeds' words, "
-                          f"registers, ranges, CSR reads {counts}, which "
-                          f"the oracle's reader and declaration admit"))
+                          f"the counts' places, registers, ranges, CSR "
+                          f"reads {counts}, which the oracle's reader and "
+                          f"declaration admit"))
         except (KeyError, Refused, qemu_oracle.OracleError) as error:
             cases.append((name, False, f"{type(error).__name__}: {error}"))
+    # A boot end's DETAIL (boot_detail(), the expectation's pattern): exact
+    # where the end names its step, value, and wanted (t-edu's and
+    # c-edu's: the transfer ended); any step's where it names none.
+    ended = {"fail": "boot", "after": "BE_MVP:20", "detail": "step",
+             "step": 48, "value": "0x2", "wanted": "0x2"}
+    for name, end, line, wanted in (
+            ("the DETAIL of the step that the end names", ended,
+             "BE_MVP:DETAIL unit step=48 value=0x2 wanted=0x2", True),
+            ("a DETAIL of another step, where the end names its step",
+             ended, "BE_MVP:DETAIL unit step=12 value=0x2 wanted=0x2",
+             False),
+            ("a transfer that did not end (value=0x3)", ended,
+             "BE_MVP:DETAIL unit step=48 value=0x3 wanted=0x2", False),
+            ("a DETAIL of any step, where the end names none", {
+                "fail": "boot", "after": "BE_MVP:20", "detail": "step"},
+             "BE_MVP:DETAIL unit step=12 value=0x0 wanted=0x46040402",
+             True)):
+        matched = re.fullmatch(boot_detail(end)[1], line) is not None
+        cases.append((name, matched == wanted,
+                      f"{'matched' if matched else 'refused'}: {line}"))
     failures = sum(not ok for _, ok, _ in cases)
     for name, ok, detail in cases:
         print(f"{'ok  ' if ok else 'FAIL'} {name}: {detail}")
@@ -2374,9 +2558,11 @@ def main(argv):
     commands = parser.add_subparsers(dest="command")
     named = {name: commands.add_parser(name) for name in (
         "words", "judge", "rows", "widen", "dtb", "header", "expect",
-        "disk", "twins")}
+        "disk", "twins", "machine")}
     named["twins"].add_argument("--tests", required=True)
     named["twins"].add_argument("--runs", action="append", required=True)
+    named["machine"].add_argument("--tests", required=True)
+    named["machine"].add_argument("--row", required=True)
     for name in ("words", "judge", "widen", "dtb", "expect"):
         for option in ("scenario", "description", "layout", "unit-layout",
                        "unit-header"):
@@ -2426,6 +2612,15 @@ def main(argv):
             sys.stdout.write(text)
         elif text is not None:
             write_new(args.out, text)
+        return 0
+    if args.command == "machine":
+        # A row's machine, for tests/run-qemu.sh: its declaration's name.
+        try:
+            sys.stdout.write(test_row(args).get("machine", MACHINES[0]) +
+                             "\n")
+        except (Refused, OSError) as error:
+            print(f"BE_MVP_IO: FAIL {error}", file=sys.stderr)
+            return 1
         return 0
     if args.command == "twins":
         try:

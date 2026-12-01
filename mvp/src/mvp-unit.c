@@ -195,6 +195,17 @@ _Static_assert(__builtin_offsetof(struct be_mvp_hart_page, page.entered) ==
 	       BE_MVP_UNIT_ENTERED_OFFSET,
 	       "a VS-domain hart's first entry time is where the harness reads "
 	       "it in its block's state page");
+_Static_assert(__builtin_offsetof(struct be_mvp_hart_page,
+				  page.state.counts.exits) ==
+	       BE_MVP_UNIT_EXITS_OFFSET &&
+	       __builtin_offsetof(struct be_mvp_hart_page,
+				  page.state.counts.dbcn_read) ==
+	       BE_MVP_UNIT_DBCN_READ_OFFSET &&
+	       __builtin_offsetof(struct be_mvp_hart_page,
+				  page.state.counts.dbcn_input) ==
+	       BE_MVP_UNIT_DBCN_INPUT_OFFSET,
+	       "a VS-domain hart's exits and console read calls are where the "
+	       "harness reads them in its block's state page");
 
 static be_u32 unit_read32(be_u64 address)
 {
@@ -537,6 +548,9 @@ static int unit_tables_written(struct installer *in)
 		unit_write64(level1 + 8U * index, be_mvp_unit_leaves[index]);
 #if defined(BE_MVP_IO_TEST_REACH)
 	be_mvp_io_test_reach(BE_MVP_UNIT_TABLES_HPA);
+#endif
+#if defined(BE_MVP_IO_TEST_EDU_CONTEXT)
+	be_mvp_io_test_edu_context(BE_MVP_UNIT_TABLES_HPA);
 #endif
 	be_mvp_exec_fence_w_o();
 	return unit_step(in, BE_MVP_UNIT_STEP_TABLES, BE_MVP_UNIT_PASS,

@@ -9,7 +9,7 @@
       --pmp CLASS --menvcfg CLASS --mseccfg CLASS [--pmp-mode MODE]
       --ram-base ADDRESS --ram-size BYTES
       --elf-word NAME=ELF [--record-table FW_ELF --nm NM]
-      [--words FILE] [--platform io-service]
+      [--words FILE] [--platform io-service|io-service-edu]
       [--halt-line REGEX --halt-settle S] -- QEMU ARG...
   qemu_oracle.py result FILE
   qemu_oracle.py not-attached FILE
@@ -66,8 +66,10 @@ set by qom-set, and the read waits the event's settle; an event that
 never fires fails the run. --platform io-service adds that machine's
 device registers to the closed list (ECAM's two functions, BAR0's
 controller registers, MSI-X table and pending bits, the IOMMU model's
-registers, and both APLICs' words), each read with no side effect. A v1
-words file's record keeps the v1 keys alone.
+registers, and both APLICs' words), each read with no side effect;
+--platform io-service-edu, NC-17's machine, adds the edu function's
+configuration page too. A v1 words file's record keeps the v1 keys
+alone.
 
 M11-B (planning/mvp-m11-board-addendum.md, B-2): a run whose firmware
 halts in place of a shutdown names its last line, --halt-line REGEX (on
@@ -143,10 +145,12 @@ NVME_CHILD = "child<nvme>"
 
 def platform_widths(name):
     """The device registers of the platform NAME, {address: width}: each a
-    (base, offset, width, count) run of COUNT registers of WIDTH bytes."""
+    (base, offset, width, count) run of COUNT registers of WIDTH bytes;
+    io-service-edu's (NC-17's machine) io-service's and the edu function's
+    configuration page at 00:03.0."""
     if name == "none":
         return {}
-    if name != "io-service":
+    if name not in ("io-service", "io-service-edu"):
         raise OracleError(f"the platform {name} has no device list")
     aplic = [(base, offset, 4, count) for base in (0x0c000000, 0x0d000000)
              for offset, count in ((0x0, 1), (0x4, 96), (0x1c00, 4),
@@ -159,7 +163,8 @@ def platform_widths(name):
         (0x30000000, 0, 4, 64), (0x30010000, 0, 4, 64),
         (0x40000000, 0x0, 8, 1), (0x40000000, 0x14, 4, 1),
         (0x40000000, 0x1c, 4, 1), (0x40000000, 0x2000, 4, 4 * 65),
-        (0x40000000, 0x3000, 4, 4)]
+        (0x40000000, 0x3000, 4, 4)] + (
+            [(0x30018000, 0, 4, 64)] if name == "io-service-edu" else [])
     return {base + offset + width * index: width
             for base, offset, width, count in runs for index in range(count)}
 
@@ -1813,6 +1818,7 @@ def self_test(scratch):
             return wanted is not None and wanted in str(error), str(error)
         return wanted is None, "accepted"
     io_device = DeviceWord("iommu-ddtp", 0x3010010, None)
+    edu_device = DeviceWord("ecam-00-03-0-04", 0x30018004, None)
     for name, change, wanted in (
             ("a range past RAM", {"version": 2, "ranges": (
                 RangeRead("r", 0x80000ff8, 2),)}, "inside RAM"),
@@ -1840,6 +1846,12 @@ def self_test(scratch):
                 "devices": (io_device,)}, "not on the device list"),
             ("io-service's register on its platform", {
                 "devices": (io_device,), "platform": "io-service"}, None),
+            ("edu's register on its machine's platform", {
+                "devices": (edu_device,), "platform": "io-service-edu"},
+             None),
+            ("edu's register on io-service's platform", {
+                "devices": (edu_device,), "platform": "io-service"},
+             "not on the device list"),
             ("an unknown platform", {"platform": "other"}, "no device list")):
         case(f"v2 declaration: {name}", lambda change=change,
              wanted=wanted: refused_v2(change, wanted))
@@ -1969,7 +1981,8 @@ def main(argv):
     run.add_argument("--record-table")
     run.add_argument("--nm")
     run.add_argument("--words")
-    run.add_argument("--platform", choices=("none", "io-service"),
+    run.add_argument("--platform", choices=("none", "io-service",
+                                            "io-service-edu"),
                      default="none")
     run.add_argument("--halt-line")
     run.add_argument("--halt-settle", type=float)

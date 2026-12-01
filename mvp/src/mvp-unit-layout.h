@@ -146,6 +146,18 @@
 #define BE_MVP_UNIT_ENTERED_OFFSET	BE_MVP_C(0x238)
 
 /*
+ * A VS-domain hart's counts (struct be_mvp_state_page's state.counts:
+ * struct be_mvp_counts), at these offsets in its block's state page: the
+ * harness reads each VS domain's exits and its console read calls,
+ * refused and served, after the run (M15-3f's twins: exits less the
+ * guest's own console poll, whose count follows the run's length).
+ * mvp-unit.c ties them to the structure.
+ */
+#define BE_MVP_UNIT_EXITS_OFFSET	BE_MVP_C(0xa8)
+#define BE_MVP_UNIT_DBCN_READ_OFFSET	BE_MVP_C(0xc8)
+#define BE_MVP_UNIT_DBCN_INPUT_OFFSET	BE_MVP_C(0x108)
+
+/*
  * The I/O service VS domain's guest-physical addresses (4.6, 4.7): its
  * configuration window, bus 0's 1 MiB, in no root entry, so that every
  * access faults; BAR0 at its host-physical address, in a root entry of its

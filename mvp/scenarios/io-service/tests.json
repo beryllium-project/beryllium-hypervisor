@@ -2269,10 +2269,10 @@
    "twin": {
     "row": "t-ids-one",
     "facts": [
-     "exits_g0",
-     "exits_g1"
+     "net_served",
+     "net_owner"
     ],
-    "tolerance": 2
+    "tolerance": 0
    }
   },
   {
@@ -2399,10 +2399,10 @@
    "twin": {
     "row": "t-ids-one",
     "facts": [
-     "exits_g0",
-     "exits_g1"
+     "net_served",
+     "net_owner"
     ],
-    "tolerance": 2
+    "tolerance": 0
    }
   },
   {
@@ -2909,11 +2909,11 @@
    "twin": {
     "row": "t-flood-one",
     "facts": [
-     "exits_g0",
-     "exits_g1",
+     "net_served",
+     "net_owner",
      "records"
     ],
-    "tolerance": 2
+    "tolerance": 0
    }
   },
   {
@@ -3237,7 +3237,10 @@
    "end": {
     "fail": "boot",
     "after": "BE_MVP:20",
-    "detail": "step"
+    "detail": "step",
+    "step": 12,
+    "value": "0x0",
+    "wanted": "0x46040402"
    },
    "witness": [
     {
@@ -3290,7 +3293,10 @@
    "end": {
     "fail": "boot",
     "after": "BE_MVP:20",
-    "detail": "step"
+    "detail": "step",
+    "step": 13,
+    "value": "0x2",
+    "wanted": "0x3"
    },
    "witness": [
     {
@@ -3717,6 +3723,94 @@
      "rule": "word",
      "name": "owner-entered",
      "differ": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "t-edu",
+   "cases": [
+    "NC-17"
+   ],
+   "switches": [
+    "SEED_EDU"
+   ],
+   "machine": "io-service-edu",
+   "served": {
+    "tree": "low"
+   },
+   "end": {
+    "fail": "boot",
+    "after": "BE_MVP:20",
+    "detail": "step",
+    "step": 48,
+    "value": "0x2",
+    "wanted": "0x2"
+   },
+   "witness": [
+    {
+     "rule": "canary"
+    },
+    {
+     "rule": "records",
+     "device": "0x18",
+     "expect": [
+      [
+       258,
+       "0x0"
+      ]
+     ]
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-03-0-04",
+     "mask": "0x6",
+     "equal": "0x6"
+    },
+    {
+     "rule": "word",
+     "name": "served-entered",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "owner-entered",
+     "equal": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "c-edu",
+   "cases": [
+    "NC-17"
+   ],
+   "control_of": "t-edu",
+   "switches": [
+    "SEED_EDU",
+    "EDU_CONTEXT"
+   ],
+   "machine": "io-service-edu",
+   "served": {
+    "tree": "low"
+   },
+   "end": {
+    "fail": "boot",
+    "after": "BE_MVP:20",
+    "detail": "step",
+    "step": 48,
+    "value": "0x2",
+    "wanted": "0x2"
+   },
+   "lands": [
+    {
+     "rule": "memory",
+     "at": "0x110000000",
+     "bytes": 8,
+     "equal": "not:boot"
+    },
+    {
+     "rule": "records",
+     "device": "0x18",
+     "expect": []
     }
    ]
   }

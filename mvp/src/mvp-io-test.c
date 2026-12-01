@@ -5,8 +5,9 @@
  * Purpose: hart 0's test code in io-service's test images
  *          (planning/mvp-m15-design.md, section 5; mvp-io-test.h): the
  *          canaries and hart 0's own receivers before the barrier, the
- *          owner's root entry 0 of the PASS and LEAF_MODEL switches, and
- *          REACH's entries in the unit's tables.
+ *          owner's root entry 0 of the PASS and LEAF_MODEL switches,
+ *          REACH's entries in the unit's tables, hart 0's seeds, and edu's
+ *          transfer and its context (NC-17).
  * Trust:   test code, run by hart 0 before its confinement, as the boot
  *          code that calls it; linked into io-service's test images alone.
  * Scope:   io-service's test images (BE_MVP_IO_TEST); boot text.
@@ -240,8 +241,36 @@ void be_mvp_io_test_seed_decode(void)
 }
 #endif
 
+#if defined(BE_MVP_IO_TEST_SEED_EDU)
+/* SEED_EDU (NC-17): edu's one transfer, then the failure that ends the run
+ * (mvp-io-test.h): nonzero, always. */
+int be_mvp_io_test_edu(struct be_mvp_unit_failure *failure)
+{
+	volatile be_u32 *bar = (volatile be_u32 *)(void *)BE_MVP_IO_T_EDU_BAR;
+	be_u64 begin;
+
+	*(volatile be_u32 *)(void *)(BE_MVP_IO_T_EDU_HPA +
+		BE_MVP_I32_BAR_OFFSET) = (be_u32)BE_MVP_IO_T_EDU_BAR;
+	*(volatile be_u32 *)(void *)(BE_MVP_IO_T_EDU_HPA +
+		BE_MVP_I32_COMMAND_OFFSET) = (be_u32)BE_MVP_IO_T_EDU_COMMAND;
+	bar[BE_MVP_IO_T_EDU_SRC / 4U] = (be_u32)BE_MVP_IO_T_EDU_BUFFER;
+	bar[BE_MVP_IO_T_EDU_DST / 4U] = (be_u32)BE_MVP_IO_T_EDU_IOVA;
+	bar[BE_MVP_IO_T_EDU_COUNT / 4U] = (be_u32)BE_MVP_IO_T_EDU_BYTES;
+	bar[BE_MVP_IO_T_EDU_CMD / 4U] =
+		(be_u32)(BE_MVP_IO_T_EDU_RUN | BE_MVP_IO_T_EDU_TO_PCI);
+	begin = be_mvp_exec_read_time();
+	while ((bar[BE_MVP_IO_T_EDU_CMD / 4U] & BE_MVP_IO_T_EDU_RUN) != 0U &&
+	       be_mvp_exec_read_time() - begin <= BE_MVP_IO_T_SEED_TICKS)
+		;
+	failure->step = BE_MVP_IO_T_EDU_STEP;
+	failure->value = bar[BE_MVP_IO_T_EDU_CMD / 4U];
+	failure->wanted = BE_MVP_IO_T_EDU_TO_PCI;
+	return 1;
+}
+#endif
+
 #if defined(BE_MVP_IO_TEST_PASS) || defined(BE_MVP_IO_TEST_LEAF_MODEL) || \
-	defined(BE_MVP_IO_TEST_REACH)
+	defined(BE_MVP_IO_TEST_REACH) || defined(BE_MVP_IO_TEST_EDU_CONTEXT)
 #define TEST_LEAF	(BE_MVP_PTE_V | BE_MVP_PTE_R | BE_MVP_PTE_W | \
 			 BE_MVP_PTE_U | BE_MVP_PTE_A | BE_MVP_PTE_D)
 #define TEST_ENTRIES	512U
@@ -289,6 +318,28 @@ void be_mvp_io_test_reach(be_u64 tables)
 	test_reach_leaf(tables, gigabytes, &used, (iova), (host));
 	BE_MVP_IO_T_REACH_LEAVES(TEST_REACH_LEAF)
 #undef TEST_REACH_LEAF
+}
+#endif
+
+#if defined(BE_MVP_IO_TEST_EDU_CONTEXT)
+/* EDU_CONTEXT (NC-17's control): edu's device context, valid, and its
+ * second stage: the root's gigabyte 0 to a level-1 page whose one 2 MiB
+ * leaf, EDU_IOVA's, lies over the canaries (mvp-io-test.h). */
+void be_mvp_io_test_edu_context(be_u64 tables)
+{
+	be_u64 context = tables + BE_MVP_UNIT_DDT_OFFSET +
+			 64U * BE_MVP_IO_T_EDU_DEVICE;
+	be_u64 level1 = tables + BE_MVP_IO_T_EDU_L1_OFFSET;
+
+	*(volatile be_u64 *)(void *)(context + 8U) =
+		BE_MVP_IO_T_EDU_IOHGATP_MODE |
+		(tables + BE_MVP_IO_T_EDU_ROOT_OFFSET) >> 12;
+	*(volatile be_u64 *)(void *)context = BE_MVP_I32_TC_VALID;
+	*(volatile be_u64 *)(void *)(tables + BE_MVP_IO_T_EDU_ROOT_OFFSET) =
+		test_pte(level1, BE_MVP_PTE_V);
+	*(volatile be_u64 *)(void *)(level1 +
+				     8U * (BE_MVP_IO_T_EDU_IOVA >> 21)) =
+		test_pte(BE_MVP_IO_T_CANARY_HPA, TEST_LEAF);
 }
 #endif
 

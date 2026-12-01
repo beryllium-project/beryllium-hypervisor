@@ -156,7 +156,10 @@
 # io-service/tests/NAME/expect/NAME.json, BUILD_DIR/io-tests/references/
 # gcc/NAME.json), a widened tree's own partition authority, and the row's
 # reads and rules; the boot sources' SHA-256 before the boot
-# (STEM.sources.txt), for the judge.
+# (STEM.sources.txt), for the judge. A test row runs on its machine
+# (tests/check-io.py machine: NC-17's rows on io-service-edu, the edu
+# function beside the unit's), with that machine's description and the
+# oracle's device list of that platform.
 #
 # QEMU's boot hart is a lottery (planning research 2). A boot hart that is
 # a domain hart of its run is refused, as Plan revision M0-A.2 declares:
@@ -252,11 +255,11 @@ lock=$(dirname -- "$here")/tools/lock/tool-lock.conf
 # the base firmware's ELF (its commit records), and the lock's nm.
 layout_header=$(dirname -- "$here")/src/mvp-layout.h
 boundary_header=$(dirname -- "$here")/src/mvp-boundary.h
-# M15-3f: io-service's judge and its inputs: the scenario, the platform
-# description, and the layouts and the unit's header.
+# M15-3f: io-service's judge and its inputs: the scenario, the layouts and
+# the unit's header, and the platform description of the run's machine
+# (io-service's, or NC-17's, io-service-edu's, for its test rows).
 io_checker=$here/check-io.py
 io_inputs=(--scenario "$(dirname -- "$here")/scenarios/io-service/scenario.json"
-	--description "$platform_dir/io-service.description.json"
 	--layout "$layout_header"
 	--unit-layout "$(dirname -- "$here")/src/mvp-unit-layout.h"
 	--unit-header "$(dirname -- "$here")/src/mvp-unit.h")
@@ -772,11 +775,15 @@ pinned_role() {
 # gen-platform.py argv's tokens, one a line, each of the declaration's forms
 # (-cpu, -machine, -smp 8, -m 8G, -drive, -device, in that order, and no
 # other option), its disk a new 1 MiB raw file beside STEM's capture (a test
-# row of the raw form: tests/check-io.py disk writes its blocks).
+# row of the raw form: tests/check-io.py disk writes its blocks). M15-3f:
+# the run's declaration, io_machine's (NC-17's rows: io-service-edu, whose
+# second -device is the edu function).
 platform_argv() {
 	local stem=$1 row=$2 disk text index=0
+	local declaration=${io_machine:-io-service}
 	local forms=(-cpu - -machine - -smp 8 -m 8G -drive - -device -)
 
+	[ "$declaration" != io-service-edu ] || forms+=(-device -)
 	case $stem in
 	/*) disk=$stem.drive.img ;;
 	*) disk=$PWD/$stem.drive.img ;;
@@ -789,7 +796,7 @@ platform_argv() {
 			--disk "$disk" || return 1
 	fi
 	text=$("$python" -I -B "$gen_platform" argv \
-		--machine "$platform_dir/io-service.json" \
+		--machine "$platform_dir/$declaration.json" \
 		--table "$platform_dir/qemu-virt.json" --row "$row" \
 		--disk "$disk") || return 1
 	mapfile -t platform_args <<<"$text"
@@ -872,7 +879,7 @@ boot() {
 		platform_argv "$stem" "${machine#platform:}" ||
 			{ printf 'the declaration gives no machine for %s\n' "${machine#platform:}" >&2; return 2; }
 		qemu_machine=("${platform_args[@]}")
-		platform_arg=(--platform io-service)
+		platform_arg=(--platform "${io_machine:-io-service}")
 		;;
 	esac
 	case $halt in
@@ -913,7 +920,7 @@ run() {
 	local boundary_failure='' breach=no plan=- breach_words=- extra=()
 	local breach_verdict breach_failure='' boot_dtb=- halt_verdict
 	local halt_failure='' io=no io_verdict io_failure='' words_extra off_words
-	local io_row=() io_sources=()
+	local io_row=() io_sources=() io_machine=io-service
 
 	[ "$report" = - ] || reported=(--report "$report")
 	[ "$inputs" = - ] ||
@@ -932,6 +939,10 @@ run() {
 		io_row=(--test-header "$(dirname -- "$here")/src/mvp-io-test.h"
 			--tests "$(dirname -- "$here")/scenarios/io-service/tests.json"
 			--row "$name")
+		# The row's machine (NC-17's rows: io-service-edu).
+		io_machine=$("$python" -I -B "$io_checker" machine \
+			--tests "$(dirname -- "$here")/scenarios/io-service/tests.json" \
+			--row "$name") || io_machine=none
 		;;
 	esac
 	# beryllium-cheri: the control runs cap-store's image without the CPU
@@ -1015,6 +1026,7 @@ run() {
 		off_words=$breach_words
 		if [ "$io" = yes ]; then
 			"$python" -I -B "$io_checker" words "${io_inputs[@]}" \
+				--description "$platform_dir/$io_machine.description.json" \
 				"${io_row[@]}" --out "$stem.io-words.json"
 			words_extra+=(--extra "$stem.io-words.json")
 			[ "$mode" != off ] || off_words=$stem.words.json
@@ -1092,6 +1104,7 @@ print(fields.get("boot_hart", "none"))' "$stem.result.json" 2>/dev/null || echo 
 		fi
 		if [ "$io" = yes ]; then
 			"$python" -I -B "$io_checker" judge "${io_inputs[@]}" \
+				--description "$platform_dir/$io_machine.description.json" \
 				"${io_row[@]}" "${io_sources[@]}" \
 				--oracle "$stem.oracle.json" \
 				--console "$stem.console.log" --disk "$stem.drive.img" \
