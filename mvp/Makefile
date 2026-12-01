@@ -1449,8 +1449,69 @@ io_test_dir = $(BUILD)/gcc/io-tests/$(call io_test_name,$(1))
 io_test_gen = $(GEN)/io-service/tests/$(call io_test_name,$(1))
 IO_COMMA := ,
 io_test_flags = -iquote $(call io_test_gen,$(1)) $(IO_SERVICE_FLAGS) \
-	-DBE_MVP_IO_TEST $(addprefix -DBE_MVP_IO_TEST_,$(filter-out -,$(subst \
-	$(IO_COMMA), ,$(word 2,$(subst :, ,$(1))))))
+	-DBE_MVP_IO_TEST $(addprefix -DBE_MVP_IO_TEST_,$(call \
+	io_test_switches,$(1))) $(call io_test_hook_flags,$(1))
+io_test_switches = $(filter-out -,$(subst $(IO_COMMA), ,$(word 2,$(subst :, \
+	,$(1)))))
+# M15-3f: a row's hook (M11's), its role ($(io_test_hook): 0, 1, or
+# control) and its table's groups, from io-service's declaration of that
+# role; its table beside the row's generated header, before the link, and
+# its plan and the oracle's words beside its ELF, after it: against the
+# descriptor's profile, or, for an OFF control, every row made.
+io_test_hook = $(filter-out -,$(word 4,$(subst :, ,$(1))))
+io_test_smepmp = $(filter smepmp,$(word 6,$(subst :, ,$(1))))
+io_test_groups = $(subst +, ,$(filter-out -,$(word 5,$(subst :, ,$(1)))))
+io_test_declaration = $(MVP_DIR)/scenarios/io-service/breach$(if $(filter \
+	control,$(call io_test_hook,$(1))),-control).json
+io_test_hook_flags = $(if $(call io_test_hook,$(1)),-DBE_MVP_BREACH $(if \
+	$(filter control,$(call io_test_hook,$(1))),-DBE_MVP_BREACH_CONTROL,\
+	-DBE_MVP_BREACH_DOMAIN=$(call io_test_hook,$(1))))
+io_test_hook_objects = $(if $(call io_test_hook,$(1)),$(addprefix $(call \
+	io_test_dir,$(1))/obj/mvp/,mvp-breach.o mvp-breach-arch.o))
+IO_TEST_HOOK_ARGS = --layout $(MVP_DIR)/src/mvp-layout.h \
+	--header $(MVP_DIR)/src/mvp-breach.h \
+	--unit-layout $(MVP_DIR)/src/mvp-unit-layout.h \
+	--unit-state $(IO_SERVICE_GEN)/mvp-unit-state.h
+io_test_hook_args = --declaration $(call io_test_declaration,$(1)) \
+	$(IO_TEST_HOOK_ARGS) --domain $(call io_test_hook,$(1)) $(addprefix \
+	--group ,$(call io_test_groups,$(1)))
+define io_test_hook_rules
+$(call io_test_gen,$(1))/mvp-breach-table.h: $(call io_test_declaration,$(1)) \
+		$(BREACH_GEN) $(MVP_DIR)/src/mvp-layout.h \
+		$(MVP_DIR)/src/mvp-breach.h $(MVP_DIR)/src/mvp-unit-layout.h \
+		$(IO_SERVICE_GEN)/mvp-unit-state.h $(IO_TESTS)
+	mkdir -p $$(@D)
+	$$(PYTHON) -I -B $(BREACH_GEN) table $(call io_test_hook_args,$(1)) \
+		--out $$@
+$(call io_test_dir,$(1))/obj/mvp/mvp-breach.o: \
+	$(call io_test_gen,$(1))/mvp-breach-table.h
+$(eval $(call mvp_monitor_object,$(call io_test_dir,$(1)),gcc,$(call \
+	io_test_flags,$(1)),mvp-breach.c,$(call io_test_gen,$(1))/mvp-scenario.h))
+$(eval $(call mvp_monitor_asm_object,$(call io_test_dir,$(1)),gcc,$(call \
+	io_test_flags,$(1)),mvp-breach-arch.S))
+$(call io_test_dir,$(1))/breach-plan.json \
+$(call io_test_dir,$(1))/breach-words.json &: \
+		$(call io_test_dir,$(1))/be-mvp.elf \
+		$(call io_test_dir,$(1))/be-mvp.bin \
+		$(call io_test_dir,$(1))/be-mvp-boot.img $(call io_test_dtbs,$(1)) \
+		$(call io_test_declaration,$(1)) $(BREACH_GEN) \
+		$(MVP_DIR)/src/mvp-layout.h $(MVP_DIR)/src/mvp-breach.h \
+		$(MVP_DIR)/src/mvp-unit-layout.h \
+		$(IO_SERVICE_GEN)/mvp-unit-state.h \
+		$(call partition_descriptor,io-service,io-service)
+	$$(PYTHON) -I -B $(BREACH_GEN) plan $(call io_test_hook_args,$(1)) \
+		$(if $(filter OFF,$(call io_test_switches,$(1))),--off,\
+		--descriptor $(call partition_descriptor,io-service,io-service)) \
+		--image $(call io_test_name,$(1)) \
+		--elf $(call io_test_dir,$(1))/be-mvp.elf \
+		--bin $(call io_test_dir,$(1))/be-mvp.bin \
+		--boot-img $(call io_test_dir,$(1))/be-mvp-boot.img \
+		--dtb0 $(call io_test_dtb,$(1),0) \
+		--dtb1 $(call io_test_dtb,$(1),1) \
+		--nm $$(MVP_TOOL_cross_nm_command) \
+		--out $(call io_test_dir,$(1))/breach-plan.json \
+		--words $(call io_test_dir,$(1))/breach-words.json
+endef
 io_test_identity = $(if $(call io_test_widen,$(1)),$(GEN)/partition/io-tests/$(call \
 	io_test_widen,$(1))/$(call io_test_widen,$(1))-identity.h,$(call \
 	boundary_identity,io-service,io-service))
@@ -1459,7 +1520,8 @@ io_test_dtbs = $(call io_test_dtb,$(1),0) $(call io_test_dtb,$(1),1)
 io_test_expect = $(call io_test_gen,$(1))/expect/$(call io_test_name,$(1)).json
 io_test_files = $(call io_test_dir,$(1))/be-mvp-boot.elf \
 	$(call io_test_dir,$(1))/be-mvp-boot.img $(call io_test_expect,$(1)) \
-	$(IO_TEST_REFERENCES)/$(call io_test_name,$(1)).json
+	$(IO_TEST_REFERENCES)/$(call io_test_name,$(1)).json $(if $(call \
+	io_test_hook,$(1)),$(call io_test_dir,$(1))/breach-plan.json)
 # The row's inputs from io-service's: $(1) the row's token.
 define io_test_inputs
 $(call io_test_dtbs,$(1)): $(call io_test_gen,$(1))/mvp-guest-g%.dtb: \
@@ -1512,8 +1574,11 @@ $(foreach r,$(IO_TEST_ROWS),$(foreach c,mvp-unit.c mvp-unit-exit.c \
 	io_test_flags,$(r)),$(c),$(call io_test_gen,$(r))/mvp-scenario.h))))
 $(foreach r,$(IO_TEST_ROWS),$(eval $(call mvp_monitor,$(call io_test_dir,$(r)),gcc,$(call \
 	io_test_flags,$(r)),$(addprefix $(call io_test_dir,$(r))/obj/mvp/,mvp-unit.o \
-	mvp-unit-exit.o mvp-io-test.o),$(call io_test_gen,$(r))/mvp-scenario.h,mvp-gstage.c,mvp-trap.S,$(call \
+	mvp-unit-exit.o mvp-io-test.o) $(call io_test_hook_objects,$(r)),$(call \
+	io_test_gen,$(r))/mvp-scenario.h,mvp-gstage.c,mvp-trap.S,$(call \
 	io_test_identity,$(r)))))
+$(foreach r,$(IO_TEST_ROWS),$(if $(call io_test_hook,$(r)),$(eval $(call \
+	io_test_hook_rules,$(r)))))
 $(foreach r,$(IO_TEST_ROWS),$(eval $(call mvp_boot,$(call io_test_dir,$(r)),gcc,$(BOOT_TEXT_OFFSET),$(call \
 	io_test_dir,$(r))/be-mvp.bin,$(MVP_GUEST_IMAGE),$(call io_test_dtb,$(r),0),$(call \
 	io_test_dtb,$(r),1),$(call boundary_shim,io-service,io-service))))
@@ -1551,10 +1616,16 @@ io-tests: $(foreach r,$(IO_TEST_ROWS),$(call io_test_files,$(r))) \
 # Each test image's check (tests/check-image.py --io-test: its row's
 # pairing, its trees as its expectation binds them, its receivers' CSRs),
 # with each widening's descriptor among the partition reports; the first
-# row's with the mutation test, which holds the test rules' defects.
+# row's with the mutation test, which holds the test rules' defects, and
+# the first hooked test's and the first OFF control's with a hooked
+# image's own (check-image.py's hook_mutation_test).
 io_test_spec = gcc:$(call io_test_dir,$(1))/be-mvp.elf:$(call \
 	io_test_dir,$(1))/be-mvp.bin:$(call io_test_dir,$(1))/be-mvp-boot.elf:$(call \
 	io_test_dir,$(1))/be-mvp-boot.img
+IO_TEST_MUTATED := $(firstword $(IO_TEST_ROWS)) $(firstword $(foreach \
+	r,$(IO_TEST_ROWS),$(if $(call io_test_hook,$(r)),$(filter t-%,$(r))))) \
+	$(firstword $(foreach r,$(IO_TEST_ROWS),$(if $(filter OFF,$(call \
+	io_test_switches,$(r))),$(r))))
 # One recipe line a row, each appending to the record: the rows' checks
 # together pass one shell more than the kernel's longest argument.
 define io_test_image_line
@@ -1562,11 +1633,12 @@ define io_test_image_line
 		--base $(MVP_BASE) --pins $(MVP_GUEST_PINS) \
 		--kernel $(MVP_GUEST_IMAGE) --dtb0 $(call io_test_dtb,$(1),0) \
 		--dtb1 $(call io_test_dtb,$(1),1) --expect $(call io_test_expect,$(1)) \
-		--report $(IO_SERVICE_REPORT) --io-test $(IO_TESTS) $(foreach \
+		--report $(IO_SERVICE_REPORT) --io-test $(IO_TESTS) \
+		--unit-state $(IO_SERVICE_GEN)/mvp-unit-state.h $(foreach \
 		w,$(IO_TEST_WIDENINGS),--partition-report \
 		$(PARTITION_WIDEN_DIR_$(w))/authority-report.json) \
 		--image $(call io_test_spec,$(1)) $(if $(filter \
-		$(firstword $(IO_TEST_ROWS)),$(1)),--mutation-test $(call \
+		$(1),$(IO_TEST_MUTATED)),--mutation-test $(call \
 		io_test_spec,$(1))) 2>&1 | \
 		tee -a $(RECORDS)/image-check-io-tests.txt
 
@@ -1580,7 +1652,9 @@ io-test-image-check: io-tests port-check
 io-test-check: io-tests image firmware
 	QEMU=$(QEMU) PYTHON=$(PYTHON) $(MVP_DIR)/tests/run-qemu.sh $(BUILD) \
 		$(FIRMWARE_BIN) $(BUILD)/qemu/io-tests $(foreach \
-		r,$(IO_TEST_ROWS),io-test/gcc/$(call io_test_name,$(r)))
+		r,$(IO_TEST_ROWS),io-test/gcc/$(call io_test_name,$(r)) $(if \
+		$(call io_test_smepmp,$(r)),io-test/gcc/$(call \
+		io_test_name,$(r))-smepmp))
 	$(IO_CHECK) twins --tests $(IO_TESTS) --runs $(BUILD)/qemu/io-tests
 endif
 

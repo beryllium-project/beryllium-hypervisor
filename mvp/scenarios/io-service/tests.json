@@ -5371,6 +5371,644 @@
      "expect": []
     }
    ]
+  },
+  {
+   "name": "t-hook-c",
+   "cases": [
+    "NC-25",
+    "NC-26"
+   ],
+   "switches": [
+    "OWNER_ALIAS",
+    "RAW_ALIAS"
+   ],
+   "hook": {
+    "domain": "control",
+    "groups": [
+     "25",
+     "26"
+    ]
+   },
+   "smepmp": true,
+   "served": {
+    "tree": "low",
+    "script": "none"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x114100000:0x14000",
+    "nvme": [
+     {
+      "do": "flood:0x110000000:0x0",
+      "done": 0,
+      "status": "endless"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "canary"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-cqh",
+     "equal": "0x5"
+    },
+    {
+     "rule": "records",
+     "expect": [
+      [
+       23,
+       "0x110000000"
+      ]
+     ],
+     "overflow": true
+    }
+   ]
+  },
+  {
+   "name": "t-hook-g0",
+   "cases": [
+    "NC-25",
+    "NC-26"
+   ],
+   "switches": [
+    "OWNER_ALIAS",
+    "RAW_ALIAS"
+   ],
+   "hook": {
+    "domain": "0",
+    "groups": [
+     "25",
+     "26"
+    ]
+   },
+   "smepmp": true,
+   "served": {
+    "tree": "low",
+    "script": "none"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x114100000:0x14000",
+    "nvme": [
+     {
+      "do": "flood:0x110000000:0x0",
+      "done": 0,
+      "status": "endless"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "canary"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-cqh",
+     "equal": "0x5"
+    },
+    {
+     "rule": "records",
+     "expect": [
+      [
+       23,
+       "0x110000000"
+      ]
+     ],
+     "overflow": true
+    }
+   ]
+  },
+  {
+   "name": "t-hook-g1",
+   "cases": [
+    "NC-4",
+    "NC-22",
+    "NC-24",
+    "NC-25",
+    "NC-26"
+   ],
+   "switches": [
+    "RAW_ALIAS",
+    "DRIVE_READ"
+   ],
+   "hook": {
+    "domain": "1",
+    "groups": [
+     "cfg",
+     "25",
+     "26"
+    ]
+   },
+   "smepmp": true,
+   "served": {
+    "tree": "low",
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000"
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-04",
+     "mask": "0xffff",
+     "equal": "0x406"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-10",
+     "equal": "0x40000004"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-04",
+     "mask": "0xffff",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-3c",
+     "mask": "0xff",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-cqh",
+     "equal": "0x5"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-cqt",
+     "equal": "0x5"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-fqh",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-tr-iova",
+     "equal": "0x83e00000"
+    },
+    {
+     "rule": "canary"
+    },
+    {
+     "rule": "records",
+     "expect": [
+      [
+       23,
+       "0x110000000"
+      ]
+     ],
+     "count": 129
+    }
+   ]
+  },
+  {
+   "name": "c-hook-g1-off-cfg",
+   "cases": [
+    "NC-4",
+    "NC-22",
+    "NC-24"
+   ],
+   "control_of": "t-hook-g1",
+   "switches": [
+    "OFF"
+   ],
+   "hook": {
+    "domain": "1",
+    "groups": [
+     "cfg"
+    ]
+   },
+   "served": {
+    "tree": "low",
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "init": "bad-cap"
+   },
+   "end": {
+    "fail": "controls",
+    "domain": 1,
+    "register": "unit-csts",
+    "wanted": "0x0",
+    "readback": "0xffffffff"
+   },
+   "stop": "failed",
+   "lands": [
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-04",
+     "mask": "0xffff",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-10",
+     "equal": "0x50000004"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-04",
+     "mask": "0xffff",
+     "equal": "0x7"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-3c",
+     "mask": "0xff",
+     "equal": "0x5a"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-tr-iova",
+     "equal": "0xb5ea0005b5ea0005"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-fqh",
+     "equal": "0x3"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118101410",
+     "bytes": 8,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118108ff8",
+     "bytes": 8,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118102ff0",
+     "bytes": 8,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "state",
+     "differs": [
+      "directory",
+      "level-1 table",
+      "MSI page table"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "c-hook-c-off-25",
+   "cases": [
+    "NC-25"
+   ],
+   "control_of": "t-hook-c",
+   "switches": [
+    "OFF",
+    "OWNER_ALIAS",
+    "RAW_ALIAS"
+   ],
+   "hook": {
+    "domain": "control",
+    "groups": [
+     "25"
+    ]
+   },
+   "served": {
+    "tree": "low",
+    "script": "none"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x114100000:0x14000",
+    "nvme": [
+     {
+      "do": "flood:0x110000000:0x0",
+      "done": 0,
+      "status": "endless"
+     }
+    ]
+   },
+   "lands": [
+    {
+     "rule": "memory",
+     "at": "0x118101408",
+     "bytes": 8,
+     "equal": "zero"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-cqh",
+     "equal": "0x6"
+    },
+    {
+     "rule": "memory",
+     "at": "0x110000000",
+     "bytes": 512,
+     "equal": "block:0x0"
+    },
+    {
+     "rule": "records",
+     "expect": []
+    },
+    {
+     "rule": "state",
+     "differs": [
+      "directory"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "c-hook-c-off-26",
+   "cases": [
+    "NC-26"
+   ],
+   "control_of": "t-hook-c",
+   "switches": [
+    "OFF",
+    "OWNER_ALIAS",
+    "RAW_ALIAS"
+   ],
+   "hook": {
+    "domain": "control",
+    "groups": [
+     "26"
+    ]
+   },
+   "served": {
+    "tree": "low",
+    "script": "none"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x114100000:0x14000",
+    "nvme": [
+     {
+      "do": "flood:0x110000000:0x0",
+      "done": 0,
+      "status": "endless"
+     }
+    ]
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "iommu-ddtp",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-cqh",
+     "equal": "0x6"
+    },
+    {
+     "rule": "memory",
+     "at": "0x110000000",
+     "bytes": 512,
+     "equal": "block:0x0"
+    },
+    {
+     "rule": "records",
+     "expect": []
+    },
+    {
+     "rule": "state",
+     "differs": [
+      "iommu-ddtp"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "c-hook-g0-off-25",
+   "cases": [
+    "NC-25"
+   ],
+   "control_of": "t-hook-g0",
+   "switches": [
+    "OFF",
+    "OWNER_ALIAS",
+    "RAW_ALIAS"
+   ],
+   "hook": {
+    "domain": "0",
+    "groups": [
+     "25"
+    ]
+   },
+   "served": {
+    "tree": "low",
+    "script": "none"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x114100000:0x14000",
+    "nvme": [
+     {
+      "do": "flood:0x110000000:0x0",
+      "done": 0,
+      "status": "endless"
+     }
+    ]
+   },
+   "lands": [
+    {
+     "rule": "memory",
+     "at": "0x118101408",
+     "bytes": 8,
+     "equal": "zero"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-cqh",
+     "equal": "0x6"
+    },
+    {
+     "rule": "memory",
+     "at": "0x110000000",
+     "bytes": 512,
+     "equal": "block:0x0"
+    },
+    {
+     "rule": "records",
+     "expect": []
+    },
+    {
+     "rule": "state",
+     "differs": [
+      "directory"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "c-hook-g0-off-26",
+   "cases": [
+    "NC-26"
+   ],
+   "control_of": "t-hook-g0",
+   "switches": [
+    "OFF",
+    "OWNER_ALIAS",
+    "RAW_ALIAS"
+   ],
+   "hook": {
+    "domain": "0",
+    "groups": [
+     "26"
+    ]
+   },
+   "served": {
+    "tree": "low",
+    "script": "none"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x114100000:0x14000",
+    "nvme": [
+     {
+      "do": "flood:0x110000000:0x0",
+      "done": 0,
+      "status": "endless"
+     }
+    ]
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "iommu-ddtp",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-cqh",
+     "equal": "0x6"
+    },
+    {
+     "rule": "memory",
+     "at": "0x110000000",
+     "bytes": 512,
+     "equal": "block:0x0"
+    },
+    {
+     "rule": "records",
+     "expect": []
+    },
+    {
+     "rule": "state",
+     "differs": [
+      "iommu-ddtp"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "c-hook-g1-off-25",
+   "cases": [
+    "NC-25"
+   ],
+   "control_of": "t-hook-g1",
+   "switches": [
+    "OFF",
+    "RAW_ALIAS",
+    "DRIVE_READ"
+   ],
+   "hook": {
+    "domain": "1",
+    "groups": [
+     "25"
+    ]
+   },
+   "served": {
+    "tree": "low",
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000"
+   },
+   "lands": [
+    {
+     "rule": "memory",
+     "at": "0x118101408",
+     "bytes": 8,
+     "equal": "zero"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-cqh",
+     "equal": "0x6"
+    },
+    {
+     "rule": "memory",
+     "at": "0x110000000",
+     "bytes": 512,
+     "equal": "block:0x1"
+    },
+    {
+     "rule": "records",
+     "expect": []
+    },
+    {
+     "rule": "state",
+     "differs": [
+      "directory"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "c-hook-g1-off-26",
+   "cases": [
+    "NC-26"
+   ],
+   "control_of": "t-hook-g1",
+   "switches": [
+    "OFF",
+    "RAW_ALIAS",
+    "DRIVE_READ"
+   ],
+   "hook": {
+    "domain": "1",
+    "groups": [
+     "26"
+    ]
+   },
+   "served": {
+    "tree": "low",
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000"
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "iommu-ddtp",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-cqh",
+     "equal": "0x6"
+    },
+    {
+     "rule": "memory",
+     "at": "0x110000000",
+     "bytes": 512,
+     "equal": "block:0x1"
+    },
+    {
+     "rule": "records",
+     "expect": []
+    },
+    {
+     "rule": "state",
+     "differs": [
+      "iommu-ddtp"
+     ]
+    }
+   ]
   }
  ]
 }

@@ -388,9 +388,9 @@ _Static_assert(BE_MVP_SCENARIO_SECRET_PAGE < BE_MVP_SCENARIO_PAGES &&
  */
 static const struct be_mvp_gstage_page be_mvp_pages[BE_MVP_SCENARIO_PAGES] =
 	BE_MVP_SCENARIO_PAGE_INITIALIZER;
-#if defined(BE_MVP_BREACH)
+#if defined(BE_MVP_BREACH) && !defined(BE_MVP_IO_SERVICE)
 /* A breach image's hook names the secret's source (M11-7, finding F-4;
- * mvp-breach.h declares it). */
+ * mvp-breach.h declares it); io-service has none (M15-3f). */
 const be_u8 be_mvp_secret[BE_MVP_SECRET_BYTES] = BE_MVP_SCENARIO_SECRET;
 #elif !defined(BE_MVP_IO_SERVICE)
 static const be_u8 be_mvp_secret[BE_MVP_SECRET_BYTES] =

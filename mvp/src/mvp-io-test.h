@@ -560,6 +560,74 @@ void be_mvp_io_test_edu_reach(be_u64 tables);
 /* mvp-io-test.c: hart 0's canaries and receivers, before the barrier. */
 void be_mvp_io_test_boot(void);
 
+/*
+ * The hostile monitors (M15-3f, section 5). A test image's hook is M11's at its
+ * sites (mvp-breach.h; role c, VS domain 0's, or VS domain 1's), its
+ * table the row's groups. Its pages are its hooked hart's mailbox's: the
+ * record and the control rows (0x8100 to 0x8fff), the Sv39 root
+ * (0x9000), and the forged Sv39x4 root (0xc000 to 0xffff); role c's,
+ * VS domain 0's mailbox's fill and forged root. The configuration copies
+ * (VS domain 1's 0xa000 and 0xb000) lie between them, and the placer's
+ * pages in the tables' extent; no switch whose pages are the hooked
+ * mailbox's stands beside the hook.
+ *
+ * OFF (a control's switch): the firmware's confine left out
+ * (mvp-hartentry.S): each of its two callers' harts enters what the
+ * firmware enters from the device tree, and stays in the boot OpenSBI
+ * domain.
+ *
+ * DRIVE_READ: at the owner's first exit, after the hook's table, its
+ * hart enables the function with admin and I/O queues at DRIVE_HPA, in
+ * the owner's window by host address (RAW_ALIAS's identity leaf), and
+ * issues one Read of DRIVE_BLOCK into DRIVE_TARGET by host address, each
+ * step waited on within SEED_TICKS (mvp-hartmain.c).
+ */
+#if defined(BE_MVP_BREACH)
+#include "mvp-breach.h"
+#if defined(BE_MVP_BREACH_CONTROL)
+#define BE_MVP_IO_T_HOOK_DOMAIN		0
+#else
+#define BE_MVP_IO_T_HOOK_DOMAIN		BE_MVP_BREACH_DOMAIN
+#endif
+#if BE_MVP_IO_T_HOOK_DOMAIN == 1 && (defined(BE_MVP_IO_TEST_PASS) || \
+	defined(BE_MVP_IO_TEST_LEAF_MODEL) || \
+	defined(BE_MVP_IO_TEST_LEAF_TABLES) || \
+	defined(BE_MVP_IO_TEST_OWNER_ALIAS))
+#error "a hook on VS domain 1's hart, and a switch with its mailbox's pages"
+#endif
+#if BE_MVP_IO_T_HOOK_DOMAIN == 0 && defined(BE_MVP_IO_TEST_SERVED_GATE)
+#error "a hook whose pages are VS domain 0's mailbox's, and SERVED_GATE"
+#endif
+_Static_assert(BE_MVP_UNIT_COPY_OFFSET >= BE_MVP_BREACH_SV39_OFFSET +
+	       0x1000U && BE_MVP_UNIT_COPY_OFFSET + BE_MVP_UNIT_COPY_BYTES <=
+	       BE_MVP_UNIT_HOST_COPY_OFFSET &&
+	       BE_MVP_UNIT_HOST_COPY_OFFSET + BE_MVP_UNIT_COPY_BYTES <=
+	       BE_MVP_BREACH_SV39X4_OFFSET &&
+	       BE_MVP_UNIT_TABLES_HPA >= BE_MVP_HART_REGION_HPA +
+	       BE_MVP_HART_REGION_BYTES,
+	       "the configuration copies between the hook's Sv39 root and its "
+	       "forged root; the tables' extent outside the hart region");
+#endif
+#if defined(BE_MVP_IO_TEST_DRIVE_READ)
+#if !defined(BE_MVP_IO_TEST_RAW_ALIAS)
+#error "DRIVE_READ's queues are RAW_ALIAS's leaf's"
+#endif
+#define BE_MVP_IO_T_DRIVE_HPA		(BE_MVP_G1_HPA + BE_MVP_C(0x100000))
+#define BE_MVP_IO_T_DRIVE_TARGET	BE_MVP_IO_T_CANARY_HPA
+#define BE_MVP_IO_T_DRIVE_BLOCK		BE_MVP_C(1)
+#define BE_MVP_IO_T_DRIVE_ENTRIES	BE_MVP_C(4)
+#define BE_MVP_IO_T_NVME_IOSQ		BE_MVP_C(0x01)
+#define BE_MVP_IO_T_NVME_IOCQ		BE_MVP_C(0x05)
+#define BE_MVP_IO_T_NVME_READ		BE_MVP_C(0x02)
+#define BE_MVP_IO_T_NVME_SQ1TDBL	BE_MVP_C(0x1008)
+_Static_assert(BE_MVP_IO_T_DRIVE_HPA % 0x1000U == 0U &&
+	       BE_MVP_IO_T_DRIVE_HPA + 0x4000U <= BE_MVP_G1_HPA +
+	       BE_MVP_C(0x200000) && BE_MVP_IO_T_DRIVE_HPA + 0x4000U <=
+	       BE_MVP_KERNEL_GPA - BE_MVP_GUEST_GPA + BE_MVP_G1_HPA,
+	       "the drive's four queue pages in RAW_ALIAS's leaf, below the "
+	       "owner's guest's kernel");
+#endif
+
 #if defined(BE_MVP_IO_TEST_OWNER_ROOT)
 /*
  * mvp-io-test.c: root entry 0 (PASS, LEAF_MODEL, or LEAF_TABLES) and

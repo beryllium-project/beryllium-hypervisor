@@ -159,7 +159,8 @@
 # (STEM.sources.txt), for the judge. A test row runs on its machine
 # (tests/check-io.py machine: NC-17's rows on io-service-edu, the edu
 # function beside the unit's), with that machine's description and the
-# oracle's device list of that platform.
+# oracle's device list of that platform. A hooked test's Smepmp run,
+# io-test/gcc/NAME-smepmp, is its image on k3-like-smepmp.
 #
 # QEMU's boot hart is a lottery (planning research 2). A boot hart that is
 # a domain hart of its run is refused, as Plan revision M0-A.2 declares:
@@ -555,8 +556,13 @@ for toolchain in "${toolchains[@]}"; do
 		runs+=("$toolchain/io-service-$name $(row_elf "$toolchain" io-service io-service) platform:$name - $machine_class $pmp $menvcfg $mseccfg $boundary base $firmware_sbi $io_dir/expect/io-service.json $io_dir/authority-report.json -")
 	done
 done
+# M15-3f: NAME-smepmp, a hooked test's Smepmp run (tests.json's smepmp):
+# its image on k3-like-smepmp, under io-service's Smepmp tree.
 for name in "${io_test_rows[@]}"; do
-	runs+=("gcc/$name $build/gcc/io-tests/$name/be-mvp-boot.elf platform:k3-like - $oracle_k3 base $firmware_sbi $io_dir/tests/$name/expect/$name.json $io_dir/authority-report.json -")
+	test_row=${name%-smepmp} test_platform=k3-like test_class=$oracle_k3
+	[ "$test_row" = "$name" ] ||
+		test_platform=k3-like-smepmp test_class=$oracle_smepmp
+	runs+=("gcc/$name $build/gcc/io-tests/$test_row/be-mvp-boot.elf platform:$test_platform - $test_class base $firmware_sbi $io_dir/tests/$test_row/expect/$test_row.json $io_dir/authority-report.json -")
 done
 for toolchain in "${variant_toolchains[@]}"; do
 	for name in "${anchor_variants[@]}"; do
@@ -920,7 +926,7 @@ run() {
 	local boundary_failure='' breach=no plan=- breach_words=- extra=()
 	local breach_verdict breach_failure='' boot_dtb=- halt_verdict
 	local halt_failure='' io=no io_verdict io_failure='' words_extra off_words
-	local io_row=() io_sources=() io_machine=io-service
+	local io_row=() io_sources=() io_machine=io-service io_name=-
 
 	[ "$report" = - ] || reported=(--report "$report")
 	[ "$inputs" = - ] ||
@@ -934,15 +940,17 @@ run() {
 			--image "${elf%.elf}.img")
 		;;
 	"$io_dir"/tests/*)
-		reported+=(--reference "$build/io-tests/references/$toolchain/$name.json"
+		# The row, its expectation's name (a Smepmp run's too).
+		io_name=${expect##*/} io_name=${io_name%.json}
+		reported+=(--reference "$build/io-tests/references/$toolchain/$io_name.json"
 			--image "${elf%.elf}.img")
 		io_row=(--test-header "$(dirname -- "$here")/src/mvp-io-test.h"
 			--tests "$(dirname -- "$here")/scenarios/io-service/tests.json"
-			--row "$name")
+			--row "$io_name")
 		# The row's machine (NC-17's rows: io-service-edu).
 		io_machine=$("$python" -I -B "$io_checker" machine \
 			--tests "$(dirname -- "$here")/scenarios/io-service/tests.json" \
-			--row "$name") || io_machine=none
+			--row "$io_name") || io_machine=none
 		;;
 	esac
 	# beryllium-cheri: the control runs cap-store's image without the CPU
@@ -1042,7 +1050,7 @@ run() {
 		fi
 		if [ "${#io_row[@]}" != 0 ]; then
 			sha256sum -- "$firmware" "$elf" "${elf%.elf}.img" \
-				"$io_dir/tests/$name"/mvp-guest-g[01].dtb \
+				"$io_dir/tests/$io_name"/mvp-guest-g[01].dtb \
 				>"$stem.sources.txt"
 			io_sources=(--sources "$stem.sources.txt")
 		fi

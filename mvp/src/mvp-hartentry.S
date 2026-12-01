@@ -107,6 +107,32 @@ be_mvp_confine_entry:
 	tail	be_mvp_arch_park
 	.size be_mvp_confine_entry, . - be_mvp_confine_entry
 
+#if defined(BE_MVP_IO_TEST_OFF)
+	/*
+	 * M15-3f's OFF, a control's switch (mvp-io-test.h): in place of the
+	 * executor's confine, its two callers' harts enter what the firmware
+	 * enters from the device tree, as it enters it, and stay in the boot
+	 * OpenSBI domain: the stub's (its sp a block's trusted-stack top) the
+	 * hart entry, a0 the block's VS domain's hart, a1 the block; hart
+	 * 0's start, the control entry.
+	 */
+	.globl be_mvp_exec_confine
+	.type be_mvp_exec_confine, @function
+be_mvp_exec_confine:
+	li	t0, BE_MVP_BLOCK_STACK_TOP_OFFSET
+	sub	a1, sp, t0
+	li	a0, BE_MVP_DOMAIN0_HART
+	li	t0, BE_MVP_G0_BLOCK_HPA
+	beq	a1, t0, 1f
+	li	a0, BE_MVP_DOMAIN1_HART
+	li	t0, BE_MVP_G1_BLOCK_HPA
+	beq	a1, t0, 1f
+	tail	be_mvp_control_entry
+1:
+	tail	be_mvp_hart_entry
+	.size be_mvp_exec_confine, . - be_mvp_exec_confine
+#endif
+
 	/* enum be_mvp_class's exception; mvp-runtime.c asserts the value. */
 	.equ	MVP_CLASS_EXCEPTION, 11
 

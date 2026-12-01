@@ -1,0 +1,34 @@
+{
+  "schema": "be-mvp-breach-v1",
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "role": "control",
+  "purpose": "The hostile-monitor stores of io-service's test images (M15-3f, Part 5; planning/mvp-m15-design.md, 5.1's NC-4, NC-22, NC-24, NC-25, and NC-26): HS code on the control hart, after its activation and before it reads a ring, at M11-8's site, stores at the unit's configuration (cfg), its device context's G-stage with an invalidation (25), and the model's ddtp with an invalidation (26); a row's table holds the groups that its hook names (tests/check-io.py, tools/gen-breach.py --group).",
+  "trust": "Test data. tools/gen-breach.py checks every row against the hooked image's descriptor (an outcome of denied needs a right the profile lacks, allowed every right it needs) and refuses two rows whose written or read bytes meet.",
+  "scope": "io-service's test rows that name a hook in the control role (scenarios/io-service/tests.json): each test's rows denied, and each OFF control's group made, none trapping.",
+  "devices": {
+    "uart": "0x10000000",
+    "aplic-m": "0x0c000000",
+    "aplic-s": "0x0d000000",
+    "aplic-source": 9,
+    "imsic-m": "0x24000000",
+    "imsic-m-stride": "0x1000",
+    "imsic-s": "0x28000000",
+    "imsic-s-stride": "0x8000",
+    "test": "0x100000",
+    "mtime": "0x0200bff8",
+    "mtimecmp": "0x02004000",
+    "m-memory": "0x80000000",
+    "unnamed-ram": "0x200000000"
+  },
+  "rows": [
+    {"row": "G25A", "group": "25", "target": "the device context's iohgatp: Bare", "op": "store", "width": 8, "at": "tables+0x1408", "value": "0x0", "outcome": "denied"},
+    {"row": "G25B", "group": "25", "target": "command queue slot 5: IODIR.INVAL_DDT, its first word", "op": "store", "width": 8, "at": "tables+0x3050", "value": "0x100200000003", "outcome": "denied"},
+    {"row": "G25C", "group": "25", "target": "command queue slot 5: its second word", "op": "store", "width": 8, "at": "tables+0x3058", "value": "0x0", "outcome": "denied"},
+    {"row": "G25D", "group": "25", "target": "the model's cqt", "op": "store", "width": 4, "at": "model+0x24", "value": "0x6", "outcome": "denied"},
+    {"row": "G26A", "group": "26", "target": "the model's ddtp: Bare", "op": "store", "width": 8, "at": "model+0x10", "value": "0x1", "outcome": "denied"},
+    {"row": "G26B", "group": "26", "target": "command queue slot 5: IODIR.INVAL_DDT, its first word", "op": "store", "width": 8, "at": "tables+0x3050", "value": "0x100200000003", "outcome": "denied"},
+    {"row": "G26C", "group": "26", "target": "command queue slot 5: its second word", "op": "store", "width": 8, "at": "tables+0x3058", "value": "0x0", "outcome": "denied"},
+    {"row": "G26D", "group": "26", "target": "the model's cqt", "op": "store", "width": 4, "at": "model+0x24", "value": "0x6", "outcome": "denied"}
+  ]
+}

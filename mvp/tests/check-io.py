@@ -58,6 +58,7 @@ Scope: QEMU, io-service's runs.
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import pathlib
 import re
@@ -649,10 +650,25 @@ SCRIPTS = ("main", "shutdown", "hostile", "pause", "terminate", "none")
 ATTACKS = ("withhold", "seq", "status", "size", "head", "data", "fill")
 GUEST_KEYS = {"served": {"tree", "script", "act", "land"},
               "service": {"attack", "act", "land", "cfg", "file", "raw",
-                          "nvme", "end"}}
+                          "nvme", "end", "init"}}
+# M15-3f: a row's hook (M11's, tools/gen-breach.py): its role, VS domain 0's
+# or 1's or the control hart's, from scenarios/io-service/breach.json or
+# breach-control.json, and the groups of that declaration's rows that its
+# table holds; its hart. The switches that may stand beside a hook, by
+# role: each one examined, so that none holds the hooked hart's mailbox's
+# pages (mvp-io-test.h refuses those too), and any other refused until it
+# is named here; the raw form's init statuses (guest/mvp-io.c).
+HOOKS = {"0": ("breach.json", 1), "1": ("breach.json", 2),
+         "control": ("breach-control.json", 0)}
+HOOK_ALLOWED = {"control": {"OWNER_ALIAS", "RAW_ALIAS", "OFF"},
+                "0": {"OWNER_ALIAS", "RAW_ALIAS", "OFF"},
+                "1": {"RAW_ALIAS", "DRIVE_READ", "OFF"}}
+INITS = ("ok", "unmapped", "bad-cap", "disable", "enable")
+BREACH_TOOL = pathlib.Path(__file__).resolve().parents[1] / "tools" / \
+    "gen-breach.py"
 ROW_KEYS = {"name", "cases", "control_of", "switches", "widen", "served",
             "service", "end", "counts", "witness", "lands", "twin",
-            "stop", "event", "machine"}
+            "stop", "event", "machine", "hook", "smepmp"}
 # A row's machine: io-service's, or NC-17's (mvp/platform/
 # io-service-edu.json: QEMU's edu function beside the unit's), whose rows
 # alone have SEED_EDU; EDU_CONTEXT is its control. EDU_CC and EDU_CFG
@@ -705,7 +721,7 @@ SWITCHES = ("PASS", "LEAF_MODEL", "LEAF_SERVED", "REACH", "MSI_H1", "DC",
             "SEED_HELD", "SEED_TABLE", "SEED_INTX", "NOFLR", "D3X",
             "SEED_EDU", "EDU_CONTEXT", "EDU_CC", "EDU_CFG", "EDU_REACH",
             "RX_STOP", "END_FAIL", "OWNER_ALIAS", "RAW_ALIAS", "BYPASS",
-            "LEAF_TABLES", "SERVED_GATE", "HELD_RX")
+            "LEAF_TABLES", "SERVED_GATE", "HELD_RX", "OFF", "DRIVE_READ")
 # The device's lists that REACH's placer writes, in its order.
 PLACED = ("REACH", "RAW_ALIAS", "BYPASS")
 # The switches that may stand beside a widening's leaf: the aliases of the
@@ -901,6 +917,29 @@ def controls_detail(end, hart):
                                                  "0x[0-9a-f]+")
 
 
+def hook_groups(domain):
+    """The groups of the hook declaration of role DOMAIN (HOOKS)."""
+    rows = read_json(BREACH_TOOL.parents[1] / "scenarios" / "io-service" /
+                     HOOKS[domain][0]).get("rows", [])
+    return {row.get("group") for row in rows if isinstance(row, dict)}
+
+
+def hook_counts(row):
+    """A hooked test's M-mode counts for its hooked hart (tools/
+    gen-breach.py counts of its groups): its denied, refused, and
+    rejected rows, those that are not zero."""
+    spec = importlib.util.spec_from_file_location("mvp_gen_breach",
+                                                  BREACH_TOOL)
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    hook = row["hook"]
+    counts = tool.expected_counts(
+        BREACH_TOOL.parents[1] / "scenarios" / "io-service" /
+        HOOKS[hook["domain"]][0], hook["domain"] if hook["domain"] ==
+        "control" else int(hook["domain"]), hook["groups"])
+    return {name: value for name, value in counts.items() if value}
+
+
 def load_tests(path):
     """tests.json's widenings ({name: switch}) and rows ({name: row})."""
     tests = read_json(path)
@@ -952,11 +991,14 @@ def load_tests(path):
                 check_items(role, key, guest[key])
         served, service = row.get("served", {}), row.get("service", {})
         if {"raw", "nvme"} & set(service):
-            # HELD_RX's raw form has no action, so that it issues no admin
-            # command after the handoff; every other has one to eight.
+            # HELD_RX's raw form, and a row's with a hook on the owner's
+            # hart, have no action, so that they issue no admin command
+            # after the handoff (and the hook's stores, and the drive);
+            # every other has one to eight.
             require(isinstance(service.get("raw"), str) and
                     RAW_FORM.fullmatch(service["raw"]) and (
-                        "nvme" not in service if "HELD_RX" in switches
+                        "nvme" not in service if "HELD_RX" in switches or
+                        (row.get("hook") or {}).get("domain") == "1"
                         else isinstance(service.get("nvme"), list) and
                         0 < len(service["nvme"]) <= 8) and not {
                         "attack", "cfg", "file"} & set(service),
@@ -977,6 +1019,34 @@ def load_tests(path):
         require("HELD_RX" not in switches or "SEED_HELD" in switches and
                 "raw" in service, f"row {name}: HELD_RX without SEED_HELD "
                 f"or a raw form")
+        require(service.get("init", "ok") in INITS and (
+            "init" not in service or "raw" in service), f"row {name}: an "
+                f"init status of no raw form, or of none of its statuses")
+        hook = row.get("hook")
+        require(hook is None or isinstance(hook, dict) and set(hook) == {
+            "domain", "groups"} and hook["domain"] in HOOKS and isinstance(
+                hook["groups"], list) and hook["groups"] and len(set(
+                    hook["groups"])) == len(hook["groups"]) and set(
+                        hook["groups"]) <= hook_groups(hook["domain"]),
+                f"row {name}: its hook is not a role and some of its "
+                f"declaration's groups")
+        require(hook is None or set(switches) <= HOOK_ALLOWED[
+            hook["domain"]], f"row {name}: a hook beside a switch that is "
+                f"not named for its role")
+        # A hooked test's counts are its table's (hook_expectation), so a
+        # row's own would be lost.
+        require(hook is None or "counts" not in row, f"row {name}: counts "
+                f"beside a hook, whose counts are its table's")
+        require("OFF" not in switches or "control_of" in row and hook,
+                f"row {name}: OFF is a hooked control's switch")
+        require("DRIVE_READ" not in switches or "RAW_ALIAS" in switches and
+                "raw" in service and (hook or {}).get("domain") == "1",
+                f"row {name}: DRIVE_READ without RAW_ALIAS, the owner's raw "
+                f"form, or VS domain 1's hook")
+        require(row.get("smepmp", False) in (False, True) and (
+            not row.get("smepmp") or name[0] == "t" and hook and "widen" not
+            in row), f"row {name}: a Smepmp run is a hooked test's, under "
+                f"io-service's own tree")
         require(served.get("tree", "low") == "low" and served.get(
             "script", "main") in SCRIPTS and service.get(
                 "attack", "withhold") in ATTACKS, f"row {name}: the served "
@@ -1291,7 +1361,8 @@ def raw_lines(row):
     """The raw form's lines 20 (guest/mvp-io.c): the controller's, then
     each be.nvme action's, with the row's counts and statuses; then DONE,
     and line 06 under be.end."""
-    return ["MVPINIT 20 NVME op=init cap=<x> csts=<x> status=ok"] + [
+    return ["MVPINIT 20 NVME op=init cap=<x> csts=<x> status="
+            f"{row['service'].get('init', 'ok')}"] + [
         f"MVPINIT 20 NVME op={item['do'].split(':')[0]} n={n} "
         f"done={item['done']} status={item['status']}"
         for n, item in enumerate(row["service"].get("nvme", []), 1)] + [
@@ -1543,7 +1614,27 @@ def row_expectation(args, facts, row):
         expect["boundary"]["pair"] = row["widen"]
     if "counts" in row:
         expect["boundary"]["counts"] = row["counts"]
+    hook_expectation(expect, row)
     return json.dumps(expect, indent=1, sort_keys=True) + "\n"
+
+
+def hook_expectation(expect, row):
+    """M15-3f's parts of ROW's expectation EXPECT, set in place: an OFF
+    control's harts unconfined, nothing else of the boundary left out; a
+    hooked row's role and hart (tests/run-qemu.sh's breach run;
+    tests/check-boundary.py breach), and a hooked test's M-mode counts for
+    that hart, those of its groups (hook_counts)."""
+    switches = row.get("switches", [])
+    if "OFF" in switches:
+        expect["boundary"]["harts"] = {hart: "unconfined"
+                                       for hart in ("0", "1", "2")}
+    if "hook" in row:
+        domain = row["hook"]["domain"]
+        expect["breach"] = {"domain": domain if domain == "control" else
+                            int(domain), "hart": HOOKS[domain][1]}
+        if "OFF" not in switches:
+            expect["boundary"]["counts"] = {str(HOOKS[domain][1]):
+                                            hook_counts(row)}
 
 
 def row_ranges(facts, row):
@@ -2474,6 +2565,10 @@ def self_test(scratch, removals=True):
 
     def first(value, key):
         return next(row for row in value["rows"] if key in row)
+
+    def hooked(value, domain):
+        return next(row for row in value["rows"] if row.get(
+            "hook", {}).get("domain") == domain and "control_of" not in row)
     for name, change, wanted in (
             ("io-service's tests", lambda value: None, None),
             ("a control of no row", lambda value: first(
@@ -2497,6 +2592,47 @@ def self_test(scratch, removals=True):
             ("a twin that names no row", lambda value: first(
                 value, "twin")["twin"].update(row="t-none"),
              "its twin is not another row"),
+            ("a hook in no role", lambda value: first(value, "hook")[
+                "hook"].update(domain="2"), "its hook is not a role"),
+            ("a hook's group its declaration lacks", lambda value: first(
+                value, "hook")["hook"].update(groups=["27"]),
+             "its hook is not a role"),
+            ("VS domain 1's hook beside OWNER_ALIAS", lambda value: hooked(
+                value, "1")["switches"].append("OWNER_ALIAS"),
+             "not named for its role"),
+            ("the control hart's hook beside SERVED_GATE",
+             lambda value: hooked(value, "control")["switches"].append(
+                 "SERVED_GATE"), "not named for its role"),
+            ("VS domain 0's hook beside a switch named for no role",
+             lambda value: hooked(value, "0")["switches"].append("HOLD"),
+             "not named for its role"),
+            ("VS domain 0's hook beside DRIVE_READ, VS domain 1's",
+             lambda value: hooked(value, "0")["switches"].append(
+                 "DRIVE_READ"), "not named for its role"),
+            ("a hooked test that declares counts", lambda value: hooked(
+                value, "1").update(counts={"2": {"pmp_faults": 1}}),
+             "counts beside a hook"),
+            ("OFF on a test", lambda value: hooked(value, "0")[
+                "switches"].append("OFF"), "OFF is a hooked control's"),
+            ("OFF on a control with no hook", lambda value: next(
+                row for row in value["rows"] if "control_of" in row and
+                not {"hook", "widen"} & set(row)).setdefault(
+                    "switches", []).append("OFF"),
+             "OFF is a hooked control's"),
+            ("DRIVE_READ without RAW_ALIAS", lambda value: hooked(
+                value, "1")["switches"].remove("RAW_ALIAS"),
+             "DRIVE_READ without RAW_ALIAS"),
+            ("a control's Smepmp run", lambda value: next(
+                row for row in value["rows"] if "control_of" in row and
+                "hook" in row).update(smepmp=True), "a Smepmp run is a"),
+            ("an init status with no raw form", lambda value: next(
+                row for row in value["rows"] if "service" in row and
+                "raw" not in row["service"])["service"].update(
+                    init="bad-cap"), "an init status"),
+            ("a raw form with no action, unhooked", lambda value: next(
+                row for row in value["rows"] if "nvme" in row.get(
+                    "service", {}) and "hook" not in row)["service"].pop(
+                        "nvme"), "its raw form"),
             ("a raw row with an attack", lambda value: first(
                 value, "control_of").__setitem__("service", {
                     "raw": "0x40000000:0x2000:0x80100000:0x14000",
@@ -2648,6 +2784,47 @@ def self_test(scratch, removals=True):
                 row for row in value["rows"] if row["name"] == "t-edu")[
                     "end"].update(step="48"), "its end")):
         declaration(name, change, wanted)
+
+    # The expectation's parts of a hook (hook_expectation), on io-service's
+    # own rows and a boundary section of io-service's form: each hooked
+    # row's breach block, its role and its hart; each hooked test's counts,
+    # its hooked hart's, of its own groups (fewer groups, other counts);
+    # and each OFF control's boundary section its test's, but for harts 0
+    # to 2 unconfined and no counts.
+    rows = load_tests(root / "scenarios/io-service/tests.json")[1]
+    harts = {"control": 0, "0": 1, "1": 2}
+
+    def hook_expect(row):
+        expect = {"boundary": {"control_hart": "confined", "harts": {
+            hart: "confined" for hart in ("0", "1", "2")},
+                               "pair": "io-service", "record": True}}
+        hook_expectation(expect, row)
+        return expect
+    for row in (row for row in rows.values() if "hook" in row):
+        domain, expect = row["hook"]["domain"], hook_expect(row)
+        cases.append((f"{row['name']}'s breach block", expect.get(
+            "breach") == {"domain": domain if domain == "control" else
+                          int(domain), "hart": harts[domain]},
+                      f"breach {expect.get('breach')}"))
+        if "control_of" in row:
+            test = hook_expect(rows[row["control_of"]])["boundary"]
+            test.pop("counts", None)
+            test["harts"] = {hart: "unconfined" for hart in ("0", "1", "2")}
+            cases.append((f"{row['name']}'s boundary, its test's but "
+                          f"unconfined and with no counts",
+                          "OFF" in row.get("switches", []) and
+                          expect["boundary"] == test,
+                          f"boundary {expect['boundary']}"))
+            continue
+        groups = row["hook"]["groups"]
+        own = hook_counts(row)
+        fewer = hook_counts(dict(row, hook=dict(row["hook"],
+                                                groups=groups[:1])))
+        cases.append((f"{row['name']}'s counts, its hooked hart's, of its "
+                      f"groups", own and expect["boundary"].get(
+                          "counts") == {str(harts[domain]): own} and (
+                              len(groups) == 1 or fewer != own),
+                      f"counts {expect['boundary'].get('counts')}"))
 
     # The test-tree rule's edits (row_source), on a tree's source text.
     tree = ('/ {\n\tchosen {\n\t\tbootargs = "console=hvc0 -- '
@@ -2849,8 +3026,13 @@ def build_input(args):
     """`rows`, `widen`, `dtb`, `header`, and `expect`: the test rows' build
     inputs; the text to write, or None."""
     if args.command == "rows":
-        return " ".join(f"{name}:{','.join(row.get('switches', [])) or '-'}"
-                        f":{row.get('widen', '-')}" for name, row in
+        def token(name, row):
+            hook = row.get("hook", {})
+            return ":".join((name, ",".join(row.get("switches", [])) or "-",
+                             row.get("widen", "-"), hook.get("domain", "-"),
+                             "+".join(hook.get("groups", [])) or "-",
+                             "smepmp" if row.get("smepmp") else "-"))
+        return " ".join(token(name, row) for name, row in
                         load_tests(args.tests)[1].items()) + "\n"
     if args.command == "header":
         return row_header(args)

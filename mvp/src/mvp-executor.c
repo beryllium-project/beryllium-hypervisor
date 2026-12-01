@@ -95,6 +95,7 @@ long be_mvp_exec_hart_status(be_u64 hart, be_u64 *status)
 }
 
 #if defined(BE_MVP_BOUNDARY)
+#if !defined(BE_MVP_IO_TEST_OFF)
 long be_mvp_exec_confine(void)
 {
 	be_u64 value;
@@ -102,6 +103,7 @@ long be_mvp_exec_confine(void)
 	return be_mvp_fw_call(BE_MVP_BOUNDARY_EID, BE_MVP_BOUNDARY_FID_CONFINE,
 			      0U, 0U, 0U, &value);
 }
+#endif
 
 long be_mvp_exec_boundary_identity(be_u64 index, be_u64 *word)
 {

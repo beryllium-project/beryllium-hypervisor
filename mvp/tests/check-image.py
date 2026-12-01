@@ -815,6 +815,10 @@ IO_TEST = {}
 # its -off copy after the starts, by start_run() or the runtime's main into
 # which a compiler folds it (BREACH_OFF_CALLERS).
 BREACH = {}
+# M15-3f: a hooked io-service test image's unit constants and
+# groups (tools/gen-breach.py's Facts), by image; its unit-state header.
+BREACH_UNIT = {}
+UNIT_STATE_H = []
 BREACH_HOOK = "be_mvp_breach_hook"
 BREACH_CONTROL = "control"
 BREACH_CONTROL_HOOK = "be_mvp_breach_hook_control"
@@ -5775,6 +5779,10 @@ def check_image(toolchain, elf_data, flat, boot_img, pins, kernel, layout,
                       constants=constants, scenario=scenario,
                       channel=report["channel"], pages=report["pages"],
                       boundary=report["boundary"])
+    # M15-3f: a hooked test image's table, as a breach image's.
+    if IO_TEST and scenario_image(scenario) in BREACH:
+        check_breach_table(scenario_image(scenario), Elf(elf_data), flat,
+                           boot_img, boot)
     if report["payload"] is not None:
         check_payload_constants(report["payload"], boot)
         check_launch_registers(report["log"], boot_img, boot)
@@ -7397,6 +7405,94 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
     return results
 
 
+def hook_mutation_test(toolchain, elf_path, bin_path, boot_path, pins,
+                       kernel, layout, scenario):
+    """M15-3f: a hooked io-service test image's own rules (IO_TEST's row
+    has a hook), each refusing its defect: the breach image's
+    (breach_mutations); its table's first row a row of a group of its
+    declaration that the row does not name; for an OFF control's image,
+    its stand-in's tail of the hart entry retargeted to the park, a third
+    target; and for a test's, the image checked under its row with OFF.
+    The rules that every test image shares are the first row's
+    (mutation_test)."""
+    elf_data = open(elf_path, "rb").read()
+    flat = open(bin_path, "rb").read()
+    boot_img = open(boot_path, "rb").read()
+    map_text = read_map(elf_path)
+    _, boot = check_image(toolchain, elf_data, flat, boot_img, pins, kernel,
+                          layout, map_text, scenario=scenario)
+    elf, row = Elf(elf_data), IO_TEST["row"]
+    name, off = row["name"], "OFF" in row.get("switches", [])
+    # The DTBs' mutation where a row of its table writes in a DTB page.
+    tool, _, rows = breach_rows(name, elf)
+    pages = [LAYOUT[f"G{guest}_HPA"] + LAYOUT["DTB_GPA"] -
+             LAYOUT["GUEST_GPA"] for guest in (0, 1)]
+    dtb = any(page <= low < page + LAYOUT["DTB_BYTES"] for item in rows
+              if item["op"] in tool.WRITES and item["at"] is not None
+              for low, _ in tool.span(item) for page in pages)
+    results = [f"breach mutation {index}" for index in range(
+        breach_mutations(name, toolchain, (elf_data, flat, map_text),
+                         layout, scenario, boot_img, boot, dtb))]
+    declaration_path, domain = BREACH[name]
+    declaration = tool.load(declaration_path)
+    defines, groups = BREACH_UNIT[name]
+    others = sorted({item.get("group") for item in declaration["rows"]} -
+                    set(groups) - {None})
+    mutations = []
+    if others:
+        facts = tool.Facts(LAYOUT, tool.defines(BREACH_HEADER),
+                           declaration.get("devices", {}), domain, defines,
+                           others[:1])
+        other = tool.resolve(declaration, facts, False, {
+            key: value for key, value in elf.symbols.items()
+            if value is not None})[0]
+        words = struct.pack("<5Q", *(other[key] for key in (
+            "kind", "access", "value", "extra", "call")))
+        table = elf.symbols[BREACH_TABLE]
+        require(flat[table - BASE:table - BASE + len(words)] != words,
+                f"{name}'s first table row is group {others[0]}'s")
+        mutations.append((f"its table's first row group {others[0]}'s "
+                          f"{other['row']}", table, words, "table row"))
+    if off:
+        decoded = function_words(elf, flat, EXEC_CONFINE, BASE)
+        tail = next(pc for pc, target, link in references(
+            decoded, EXEC_CONFINE) if target == elf.symbols[MVP_ENTRY] and
+                    link == 0)
+        require(struct.unpack_from("<I", flat, tail - 4 - BASE)[0] &
+                0x7F == 0x17, f"OFF's {EXEC_CONFINE} tails {MVP_ENTRY} "
+                f"by no auipc pair")
+        mutations.append((f"OFF's stand-in tails {MVP_PARK}, a third "
+                          f"target", tail - 4, tail_pair(
+                              tail - 4, elf.symbols[MVP_PARK]),
+                          f"OFF's {EXEC_CONFINE} names"))
+    results += run_mutations(
+        toolchain, elf_data, flat, boot_img, pins, kernel, layout,
+        [(label, "monitor", address, value, expected)
+         for label, address, value, expected in mutations],
+        map_text=map_text, scenario=scenario)
+    # A test image under its row with OFF (the stand-in's rule).
+    saved = dict(IO_TEST)
+    cases = [] if off else [("the image under its row with OFF", dict(
+        saved, row=dict(row, switches=row.get("switches", []) + ["OFF"])),
+                             f"OFF's {EXEC_CONFINE} names")]
+    for label, value, expected in cases:
+        IO_TEST.clear()
+        IO_TEST.update(value)
+        try:
+            check_image(toolchain, elf_data, flat, boot_img, pins, kernel,
+                        layout, map_text, scenario=scenario)
+        except ImageError as error:
+            require(expected in str(error), f"{label} rejected for another "
+                    f"reason: {error}")
+            results.append(label)
+        else:
+            raise ImageError(f"{label} was accepted")
+        finally:
+            IO_TEST.clear()
+            IO_TEST.update(saved)
+    return results
+
+
 def io_test_mutations(elf, flat, boot_img):
     """An io-service test image's own rules (IO_TEST, M15-3f), each one's
     defect: the VS-domain role's arming writing stvec in place of its
@@ -7785,6 +7881,21 @@ def select_io_test(path, expect):
             f"has no boundary-on pair {pair} (--partition-report)")
     PAIRING[row["name"]] = pair
     BOUNDARY_IMAGES = BOUNDARY_IMAGES | {row["name"], pair}
+    # M15-3f: a hooked row's image is a breach image of its role, its
+    # table the declaration's groups (tools/gen-breach.py), through the
+    # unit's constants (--unit-state).
+    hook = row.get("hook")
+    if hook is not None:
+        require(UNIT_STATE_H, f"test image {row['name']}'s hook needs "
+                f"--unit-state")
+        tool = load_breach_tool()
+        BREACH[row["name"]] = (str(MVP_DIR / "scenarios" / "io-service" / (
+            "breach-control.json" if hook["domain"] == BREACH_CONTROL
+            else "breach.json")), hook["domain"] if hook["domain"] ==
+                               BREACH_CONTROL else int(hook["domain"]))
+        BREACH_UNIT[row["name"]] = ({**tool.defines(UNIT_LAYOUT_H),
+                                     **tool.defines(UNIT_STATE_H[0])},
+                                    hook["groups"])
     IO_TEST.update(row=row, trees=[next(
         item["digest"] for item in expect["log"]["ranges"]
         if item["object"] == "device-tree" and item["domain"] == domain)
@@ -8791,6 +8902,20 @@ def check_boundary_code(functions, decoded_all, found, symbols, nodes=None,
             for name in sites:
                 if target == symbols[name]:
                     sites[name].append((owner, hex(pc), link))
+    # M15-3f's OFF (a control's switch, mvp-io-test.h): the executor's
+    # confine left out, its stand-in in the stub's text tails the control
+    # entry and the hart entry, once each, and names nothing else.
+    off = "OFF" in IO_TEST.get("row", {}).get("switches", [])
+    if off:
+        require(sorted((hex(target), link) for _, target, link in
+                       found[EXEC_CONFINE]) ==
+                sorted([(hex(symbols[CONTROL_ENTRY]), 0),
+                        (hex(symbols[MVP_ENTRY]), 0)]),
+                f"OFF's {EXEC_CONFINE} names {found[EXEC_CONFINE]}, not "
+                f"a tail of {CONTROL_ENTRY} and one of {MVP_ENTRY}")
+        for name in (CONTROL_ENTRY, MVP_ENTRY):
+            sites[name] = [site for site in sites[name]
+                           if site[0] != EXEC_CONFINE]
     # The entry is the MVP region's first byte, which hart 0's region check
     # forms as the region's start: that one formation, as data, and no
     # call or jump.
@@ -8800,7 +8925,9 @@ def check_boundary_code(functions, decoded_all, found, symbols, nodes=None,
             f"{CONTROL_ENTRY}'s address is formed at {sites[CONTROL_ENTRY]}, "
             f"not only as the MVP region's start by hart 0's region check; "
             f"only the device tree names the entry (C3)")
-    if nodes is not None:
+    # OFF's boot code reaches the control entry through its stand-in's
+    # one tail, judged above.
+    if nodes is not None and not off:
         reached = {name for index in
                    boot_reach(nodes, node_owner(nodes), symbols)[0]
                    for name in nodes[index][2].split("/")}
@@ -8818,7 +8945,7 @@ def check_boundary_code(functions, decoded_all, found, symbols, nodes=None,
                 for owner, _, _ in sites[EXEC_IDENTITY]),
             f"{EXEC_IDENTITY} call sites {sites[EXEC_IDENTITY]}, expected "
             f"hart 0's firmware probe's alone")
-    for name in (EXEC_CONFINE, EXEC_IDENTITY):
+    for name in (EXEC_IDENTITY,) if off else (EXEC_CONFINE, EXEC_IDENTITY):
         targets = {target for _, target, _ in found[name]}
         require(targets == {symbols[MVP_FW_CALL]},
                 f"{name} reaches "
@@ -9004,7 +9131,8 @@ def breach_rows(name, elf):
     tool = load_breach_tool()
     declaration = tool.load(declaration_path)
     facts = tool.Facts(LAYOUT, tool.defines(BREACH_HEADER),
-                       declaration.get("devices", {}), domain)
+                       declaration.get("devices", {}), domain,
+                       *BREACH_UNIT.get(name, (None, None)))
     symbols = {key: value for key, value in elf.symbols.items()
                if value is not None}
     try:
@@ -9112,13 +9240,14 @@ def dtb_blocks_end(blob):
 
 
 def breach_mutations(name, toolchain, monitor, layout, scenario, data,
-                     boot):
+                     boot, dtb=True):
     """A breach image's mutations, each refused for its own reason: a hook
     instruction (an AMO) in the dispatch (M11-8: the control hart's, in
     its control loop), outside the helpers; a table row changed; both DTBs'
     strings blocks grown to their totalsize, so that a row's word in a DTB
-    page is inside its blocks; and the image under anchor's name, which
-    links the hook. Returns their number."""
+    page is inside its blocks (where a row writes in a DTB page, DTB); and
+    the image under its scenario's name, which links the hook. Returns
+    their number."""
     elf_data, flat, map_text = monitor
     elf = Elf(elf_data)
     amo = matching_word(elf, flat, BREACH_ATTEMPT, BASE,
@@ -9146,10 +9275,11 @@ def breach_mutations(name, toolchain, monitor, layout, scenario, data,
         offset = boot[f"dtb{guest}_offset"]
         total, _, strings = struct.unpack_from(">3I", grown, offset + 4)
         struct.pack_into(">I", grown, offset + 32, total - strings)
-    mutants.append(("the DTBs' strings grown to their totalsize",
-                    lambda: check_breach_table(name, elf, flat, bytes(grown),
-                                               boot),
-                    "DTB blocks, which end at 4096 bytes"))
+    if dtb:
+        mutants.append(("the DTBs' strings grown to their totalsize",
+                        lambda: check_breach_table(name, elf, flat,
+                                                   bytes(grown), boot),
+                        "DTB blocks, which end at 4096 bytes"))
     mutants.append(("the image under anchor's name", lambda: check_no_breach(
         elf.symbols, map_text, scenario.name), "not a breach image, links"))
     for label, call, expected in mutants:
@@ -9219,7 +9349,10 @@ def main(argv):
     # or since M11-8 control, the control hart.
     parser.add_argument("--breach", action="append", default=[])
     parser.add_argument("--io-test")
+    parser.add_argument("--unit-state")
     args = parser.parse_args(argv[1:])
+    if args.unit_state:
+        UNIT_STATE_H.append(args.unit_state)
     select_variant(args.monitor, args.guest_flavour)
     if not (args.image or args.probe or args.variant or args.mutation_test
             or args.variant_dtbs or args.mutation_probe or args.qemu_image):
@@ -9430,8 +9563,11 @@ def main(argv):
         if args.mutation_test:
             toolchain, elf_path, bin_path, _, boot_path = \
                 args.mutation_test.split(":")
-            results = mutation_test(toolchain, elf_path, bin_path, boot_path,
-                                    pins, kernel, layout, scenario)
+            # M15-3f: a hooked test image's mutations are its own.
+            test = hook_mutation_test if IO_TEST and "hook" in \
+                IO_TEST["row"] else mutation_test
+            results = test(toolchain, elf_path, bin_path, boot_path, pins,
+                           kernel, layout, scenario)
             label = toolchain if scenario.report is None else \
                 f"{scenario_image(scenario)} {toolchain}"
             print(f"{label}: mutations rejected: {len(results)}")

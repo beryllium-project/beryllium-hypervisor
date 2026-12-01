@@ -827,6 +827,87 @@ static void deny(struct be_mvp_hart_page *page, struct be_mvp_exit *record,
 }
 #endif
 
+#if defined(BE_MVP_IO_TEST_DRIVE_READ)
+/*
+ * DRIVE_READ (M15-3f, mvp-io-test.h): the owner's hart drives the
+ * function itself, once: copies of the seed's helpers (mvp-io-test.c's
+ * lie in hart 0's boot text).
+ */
+static void drive_w32(be_u64 address, be_u64 value)
+{
+	*(volatile be_u32 *)(void *)address = (be_u32)value;
+}
+
+/* Waits, bounded, until the word at @address under @mask reads @want;
+ * returns 1 when the bound passes. */
+static int drive_wait(be_u64 address, be_u32 mask, be_u32 want)
+{
+	be_u64 begin = be_mvp_exec_read_time();
+
+	while ((*(volatile be_u32 *)(void *)address & mask) != want)
+		if (be_mvp_exec_read_time() - begin > BE_MVP_IO_T_SEED_TICKS)
+			return 1;
+	return 0;
+}
+
+/* One command into slot @slot of the submission queue at @queue, its
+ * doorbell @bell rung, then its completion in the same slot of the
+ * completion queue a page above, waited on (each queue's first pass). */
+static int drive_command(be_u64 queue, be_u64 bell, be_u32 slot,
+			 be_u32 opcode, be_u32 nsid, be_u64 page, be_u32 dw10,
+			 be_u32 dw11)
+{
+	be_u64 entry = queue + 64U * slot;
+	be_u64 index;
+
+	for (index = 0U; index < 16U; ++index)
+		drive_w32(entry + 4U * index, 0U);
+	drive_w32(entry, opcode | slot << 16);
+	drive_w32(entry + 4U, nsid);
+	drive_w32(entry + 24U, page & 0xffffffffU);
+	drive_w32(entry + 28U, page >> 32);
+	drive_w32(entry + 40U, dw10);
+	drive_w32(entry + 44U, dw11);
+	be_mvp_exec_fence_w_o();
+	drive_w32(BE_MVP_UNIT_BAR_GPA + bell, slot + 1U);
+	return drive_wait(queue + 0x1000U + 16U * slot + 12U, 0x10000U,
+			  0x10000U);
+}
+
+/* The admin queues at DRIVE_HPA, one I/O queue pair above them (no
+ * interrupt), then the Read. */
+static void drive_read(void)
+{
+	be_u64 admin = BE_MVP_IO_T_DRIVE_HPA, io = admin + 0x2000U;
+	be_u64 bar = BE_MVP_UNIT_BAR_GPA;
+	be_u32 size = (BE_MVP_IO_T_DRIVE_ENTRIES - 1U) << 16;
+	be_u64 index;
+
+	for (index = 0U; index < 0x4000U; index += 4U)
+		drive_w32(admin + index, 0U);
+	if (drive_wait(bar + BE_MVP_I32_CSTS_OFFSET, 1U, 0U))
+		return;
+	drive_w32(bar + BE_MVP_IO_T_NVME_AQA, size | (size >> 16));
+	drive_w32(bar + BE_MVP_IO_T_NVME_ASQ, admin & 0xffffffffU);
+	drive_w32(bar + BE_MVP_IO_T_NVME_ASQ + 4U, admin >> 32);
+	drive_w32(bar + BE_MVP_IO_T_NVME_ACQ, (admin + 0x1000U) & 0xffffffffU);
+	drive_w32(bar + BE_MVP_IO_T_NVME_ACQ + 4U, (admin + 0x1000U) >> 32);
+	drive_w32(bar + BE_MVP_I32_CC_OFFSET, BE_MVP_IO_T_SEED_CC);
+	if (drive_wait(bar + BE_MVP_I32_CSTS_OFFSET, 1U, 1U) ||
+	    drive_command(admin, BE_MVP_IO_T_NVME_SQ0TDBL, 0U,
+			  BE_MVP_IO_T_NVME_IOCQ, 0U, io + 0x1000U, size | 1U,
+			  1U) ||
+	    drive_command(admin, BE_MVP_IO_T_NVME_SQ0TDBL, 1U,
+			  BE_MVP_IO_T_NVME_IOSQ, 0U, io, size | 1U,
+			  1U << 16 | 1U))
+		return;
+	(void)drive_command(io, BE_MVP_IO_T_NVME_SQ1TDBL, 0U,
+			    BE_MVP_IO_T_NVME_READ, 1U,
+			    BE_MVP_IO_T_DRIVE_TARGET, BE_MVP_IO_T_DRIVE_BLOCK,
+			    0U);
+}
+#endif
+
 void be_mvp_dispatch(struct be_mvp_exit *record)
 {
 	struct be_mvp_hart_page *page =
@@ -846,6 +927,17 @@ void be_mvp_dispatch(struct be_mvp_exit *record)
 		be_mvp_breach_hook((be_u64)(void *)record -
 				   BE_MVP_BLOCK_SAVED_OFFSET,
 				   page->page.state.counts.exits);
+#endif
+#if defined(BE_MVP_IO_TEST_DRIVE_READ)
+	/* DRIVE_READ: once, at the owner's first exit, after the hook's
+	 * table, ticks skipped as the hook skips them. */
+	if ((record->frame.reserved != 0U ||
+	     (record->hstatus & BE_MVP_HSTATUS_SPV) == 0U ||
+	     record->frame.scause != BE_MVP_SCAUSE_SUPERVISOR_TIMER) &&
+	    page->page.state.counts.exits == 0U &&
+	    (be_u64)(void *)record - BE_MVP_BLOCK_SAVED_OFFSET ==
+	    BE_MVP_G1_BLOCK_HPA)
+		drive_read();
 #endif
 #if defined(BE_MVP_IO_SERVICE)
 	/* io-service (4.7, 4.8): the owner's hart's configuration accesses

@@ -153,7 +153,7 @@ import qemu_oracle  # noqa: E402 pylint: disable=wrong-import-position
 
 HARTS = 8
 VS_HARTS = (1, 2)
-STATES = ("confined", "boot", "never-started", "started")
+STATES = ("confined", "boot", "never-started", "started", "unconfined")
 # M11-8: a tree's step, by its control hart's state; the classes that only
 # the control hart's boot code prints after the barrier (C-1 for hart 0).
 CONTROL_HART = ("boot", "confined")
@@ -249,9 +249,14 @@ def declaration(expect):
         raise Refused(f"the boundary section's control_hart "
                       f"{boundary['control_hart']!r} is not boot or "
                       f"confined")
-    if harts["0"] not in CONTROL_HART:
+    if harts["0"] not in CONTROL_HART + ("unconfined",):
         raise Refused(f"the boundary section declares hart 0 "
                       f"{harts['0']}; the control hart is boot or confined")
+    # M15-3f's OFF: the confines alone left out, so harts 0 to 2 each.
+    if "unconfined" in harts.values() and (set(harts.values()) != {
+            "unconfined"} or boundary["control_hart"] != "confined"):
+        raise Refused("an unconfined run declares harts 0 to 2 each "
+                      "unconfined, under a step-2 tree")
     if boundary["control_hart"] == "boot" and harts["0"] != "boot":
         raise Refused(f"the boundary section declares hart 0 {harts['0']} "
                       f"under a step-1 tree, which leaves it boot")
@@ -384,7 +389,7 @@ def effective_states(expect, states, seen, findings, owner=None):
                                 f"or :09")
             out[hart] = "confined" if "09" in lines else \
                 "started" if "08" in lines else "never-started"
-        elif state == "confined" and "09" not in lines:
+        elif state in ("confined", "unconfined") and "09" not in lines:
             findings.append(f"{what}: the capture has no BE_MVP:09 "
                             f"HART_READY for it")
         elif state == "never-started" and "08" in lines:
@@ -639,10 +644,12 @@ def judge(expect, record, text, tables, mode, authority, symbols,
             if state == "confined" and mine is not None and \
                     not mine[0]["committed"]:
                 findings.append(f"{what}: printed not committed")
-        elif state in ("boot", "never-started"):
+        elif state in ("boot", "never-started", "unconfined"):
             read_cfg, read_addr = registers(oracle_hart)
             findings += against_table(f"{what} as read", read_cfg, read_addr,
-                                      table_of(tables, mode, hart, state))
+                                      table_of(tables, mode, hart,
+                                               "boot" if state ==
+                                               "unconfined" else state))
             if fields["committed"]:
                 findings.append(f"{what}: committed")
         wanted = boundary.get("counts", {}).get(str(hart), {})
@@ -1623,6 +1630,25 @@ def self_test(scratch):
                            outcome=outcome, control_hart="confined", **extra)
     run("step 2, plain", states=step2, expect=second(),
         control_hart="confined")
+    # M15-3f's OFF: harts 0 to 2 unconfined, each with its lines, its boot
+    # table, and nothing committed.
+    loose = {0: "boot", 1: "boot", 2: "boot"}
+    unconfined = second(harts={"0": "unconfined", "1": "unconfined",
+                               "2": "unconfined"})
+    ready = {1: ("08", "09"), 2: ("08", "09")}
+    run("OFF: harts 0 to 2 unconfined", states=loose, seen=ready,
+        expect=unconfined, control_hart="confined")
+    run("OFF: an unconfined hart confined", states=step2, seen=ready,
+        expect=unconfined,
+        control_hart="confined", want="hart 0 (unconfined): committed")
+    run("OFF: an unconfined hart without its READY", states=loose,
+        seen={1: ("08",), 2: ("08", "09")}, expect=unconfined,
+        control_hart="confined", want="hart 1 (unconfined): the capture "
+        "has no BE_MVP:09 HART_READY")
+    run("OFF: one hart unconfined, the others confined", states=loose,
+        expect=second(harts={"0": "confined", "1": "unconfined",
+                             "2": "confined"}), control_hart="confined",
+        want="each unconfined")
     run("step 2, Smepmp", mode="smepmp", states=step2, expect=second(),
         control_hart="confined")
     run("step 2: hart 0's table differs", oracle_hart(
