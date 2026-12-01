@@ -756,11 +756,18 @@ HSTATUS_VGEIN, UNIT_VGEIN_FILE = 0x3F000, 0x1000
 # text.
 IO_TEST_ARM, IO_TEST_ARM_BOOT = ("be_mvp_arch_io_test_arm",
                                  "be_mvp_arch_io_test_arm_boot")
+# MONFILE's image alone links the owner's hart's sie.SEIE and its claim of
+# its S-level file (stopei); the resume tail sets SEIE aside there.
+IO_TEST_SEIE, IO_TEST_CLAIM = ("be_mvp_arch_io_test_seie",
+                               "be_mvp_arch_io_test_claim")
+SIE_SEIE = 0x200
 IO_TEST_CSR_ACCESS = {"vsiselect": {IO_TEST_ARM}, "vsireg": {IO_TEST_ARM}}
 IO_TEST_CSR_WRITERS = {"siselect": {IO_TEST_ARM, IO_TEST_ARM_BOOT},
                        "sireg": {IO_TEST_ARM, IO_TEST_ARM_BOOT},
                        "vsiselect": {IO_TEST_ARM}, "vsireg": {IO_TEST_ARM},
                        "hstatus": {IO_TEST_ARM}}
+MONFILE_CSR_ACCESS = {"stopei": {IO_TEST_CLAIM}}
+MONFILE_CSR_WRITERS = {"sie": {IO_TEST_SEIE}, "stopei": {IO_TEST_CLAIM}}
 HIDELEG_VSEI, UNIT_HSTATEEN0 = 0x400, 0x1C00000000000000
 BOUNDARY_SYMBOLS = (MVP_CONFINE_ENTRY, EXEC_CONFINE, EXEC_IDENTITY,
                     MVP_PARTITION_IDENTITY, CONTROL_ENTRY, CONTROL_CONFINED)
@@ -1010,7 +1017,7 @@ CSR_NAMES = {
     0x100: "sstatus", 0x104: "sie", 0x105: "stvec", 0x106: "scounteren",
     0x10A: "senvcfg", 0x140: "sscratch", 0x141: "sepc", 0x142: "scause",
     0x143: "stval", 0x144: "sip", 0x14D: "stimecmp", 0x150: "siselect",
-    0x151: "sireg", 0x180: "satp",
+    0x151: "sireg", 0x15C: "stopei", 0x180: "satp",
     0x200: "vsstatus", 0x204: "vsie", 0x205: "vstvec", 0x240: "vsscratch",
     0x241: "vsepc", 0x242: "vscause", 0x243: "vstval", 0x244: "vsip",
     0x24D: "vstimecmp", 0x250: "vsiselect", 0x251: "vsireg", 0x280: "vsatp",
@@ -1025,7 +1032,7 @@ CSR_NAMES = {
 # (UNIT_CSR_ACCESS), its file helper accesses vsiselect and vsireg, and its
 # route and the resume tail hstateen0.
 FORBIDDEN_CSRS = {"hstateen0", "hvictl", "hvien", "hviprio1", "hviprio2",
-                  "vsiselect", "vsireg"}
+                  "vsiselect", "vsireg", "stopei"}
 # The per-domain CSR set, in the arm helper's word order (mvp.h).
 VCSRS = ("vsstatus", "vsie", "vstvec", "vsscratch", "vsepc", "vscause",
          "vstval", "vsatp", "vstimecmp", "scounteren", "senvcfg")
@@ -2428,10 +2435,16 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
         csr_writers.update(UNIT_CSR_WRITERS)
     # M15-3f: a test image's receivers' writes, and their file accesses.
     if IO_TEST:
-        exempt = {name: exempt.get(name, set()) | IO_TEST_CSR_ACCESS.get(
-            name, set()) for name in set(exempt) | set(IO_TEST_CSR_ACCESS)}
-        for name, owners in IO_TEST_CSR_WRITERS.items():
-            csr_writers[name] = csr_writers[name] | owners
+        monfile = "MONFILE" in IO_TEST.get("row", {}).get("switches", [])
+        access = {name: IO_TEST_CSR_ACCESS.get(name, set()) | (
+            MONFILE_CSR_ACCESS.get(name, set()) if monfile else set())
+                  for name in set(IO_TEST_CSR_ACCESS) | set(
+                      MONFILE_CSR_ACCESS if monfile else ())}
+        exempt = {name: exempt.get(name, set()) | access.get(name, set())
+                  for name in set(exempt) | set(access)}
+        for name, owners in list(IO_TEST_CSR_WRITERS.items()) + (
+                list(MONFILE_CSR_WRITERS.items()) if monfile else []):
+            csr_writers[name] = csr_writers.get(name, set()) | owners
     sites = {kind: {} for kind in INSTRUCTION_SITES}
     writers = {}
     kinds = {}
@@ -3623,7 +3636,8 @@ def resume_checks(symbols, profile):
          LAYOUT["G1_BLOCK_HPA"] + LAYOUT["BLOCK_SAVED_OFFSET"]),
         ("eq", "satp", MASK64, 0),
         ("eq", "stvec", MASK64, symbols[MVP_VECTOR]),
-        ("eq", "sie", MASK64,
+        ("eq", "sie", MASK64 & ~SIE_SEIE if "MONFILE" in IO_TEST.get(
+            "row", {}).get("switches", []) else MASK64,
          SIE_SSIE | SIE_STIE if profile == "mvp" else SIE_SSIE),
         ("eq", "sstatus", 0xDE722, f"mem:a0+{EXIT_WORDS[0][1]}&0x100"),
         ("eq", "hstatus", 0x73F380 & ~HSTATUS_SPVP, 0x80),

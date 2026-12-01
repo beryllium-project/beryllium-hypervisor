@@ -51,10 +51,12 @@
 #include "mvp-io-test.h"
 #endif
 
-/* The MSI page table's entry: the derived one, or MSI_H1's in its test
- * image. */
+/* The MSI page table's entry: the derived one, or MSI_H1's or MONFILE's
+ * in its test image. */
 #if defined(BE_MVP_IO_TEST_MSI_H1)
 #define UNIT_MSI_PTE	BE_MVP_IO_T_MSI_H1_PTE
+#elif defined(BE_MVP_IO_TEST_MONFILE)
+#define UNIT_MSI_PTE	BE_MVP_IO_T_MONFILE_PTE
 #else
 #define UNIT_MSI_PTE	BE_MVP_I32_MSI_PTE
 #endif
@@ -539,6 +541,13 @@ static int unit_queues(struct installer *in, struct be_mvp_unit_hart0 *hart0)
 		      BE_MVP_I32_FQCSR_ERRORS)) != BE_MVP_I32_QUEUE_ON)
 		return unit_step(in, BE_MVP_UNIT_STEP_QUEUES, 2U, value,
 				 BE_MVP_I32_QUEUE_ON);
+#if defined(BE_MVP_IO_TEST_FIE)
+	/* FIE (M15-3f): the fault queue's interrupt, wired, on. */
+	unit_write32(unit_element(BE_MVP_IO_T_FCTL_OFFSET),
+		     BE_MVP_IO_T_FCTL_WSI);
+	unit_write32(unit_element(BE_MVP_I32_REG_FQCSR),
+		     BE_MVP_I32_QUEUE_ENABLE | BE_MVP_IO_T_FQCSR_FIE);
+#endif
 	return unit_step(in, BE_MVP_UNIT_STEP_QUEUES, BE_MVP_UNIT_PASS,
 			 value, 0U);
 }
@@ -765,6 +774,13 @@ static int owner_file_cleared(struct installer *in)
 {
 	be_u64 index;
 
+#if defined(BE_MVP_IO_TEST_NOCLEAR)
+	/* NOCLEAR (M15-3f): the file left as it is, and the step passed, so
+	 * that the hold's snapshot shows what the clearing removes. */
+	(void)index;
+	return unit_step(in, BE_MVP_UNIT_STEP_FILE_CLEARED, BE_MVP_UNIT_PASS,
+			 0U, 0U);
+#endif
 	for (index = 0U; index < FILE_REGISTERS; ++index) {
 		be_u64 value = be_mvp_exec_unit_file(
 			be_mvp_unit_file_registers[index], 0U, ALL_BITS);
@@ -782,6 +798,12 @@ static int owner_pending(struct installer *in)
 {
 	be_u64 value;
 
+#if defined(BE_MVP_IO_TEST_NOCLEAR)
+	/* NOCLEAR: the source's pending bit left as it is, the step passed. */
+	(void)value;
+	return unit_step(in, BE_MVP_UNIT_STEP_PENDING, BE_MVP_UNIT_PASS, 0U,
+			 0U);
+#endif
 	unit_write32(unit_aplic(BE_MVP_I32_CLRIPNUM), BE_MVP_I32_SOURCE);
 	value = unit_read32(unit_aplic(BE_MVP_I32_SETIP_OFFSET));
 	return unit_step(in, BE_MVP_UNIT_STEP_PENDING,

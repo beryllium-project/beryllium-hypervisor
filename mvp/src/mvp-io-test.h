@@ -60,6 +60,24 @@
 #define BE_MVP_IO_T_SNAP_WORDS		BE_MVP_C(10)
 
 /*
+ * HOLD: the owner waits this many ticks after its route's controls and
+ * before READY, then snapshots its file at the test area's HOLD.
+ * SEED_PENDING: hart 0 writes identity SEED_ID to the owner's guest
+ * interrupt file 1 (the derived MSI entry's page), before the starts.
+ */
+#define BE_MVP_IO_T_SNAP_HOLD		BE_MVP_C(0x100)
+#define BE_MVP_IO_T_HOLD_TICKS		BE_MVP_C(0x1000000)
+#define BE_MVP_IO_T_OWNER_FILE		BE_MVP_C(0x28011000)
+#define BE_MVP_IO_T_SEED_ID		BE_MVP_C(200)
+
+/*
+ * OWNERFAIL: the owner's hart fails (class controls, the test register
+ * unit-test) at the exit after this many, its count the DETAIL's
+ * readback.
+ */
+#define BE_MVP_IO_T_OWNERFAIL_EXITS	BE_MVP_C(64)
+
+/*
  * PASS: the configuration window's buses 0 and 1 in one 2 MiB leaf of the
  * owner's root; LEAF_MODEL: the IOMMU model's register page in one 4 KiB
  * leaf; each from root entry 0 through a level-1 page (and, for
@@ -77,6 +95,8 @@
 
 _Static_assert(BE_MVP_IO_T_SNAP_END + 8U * BE_MVP_IO_T_SNAP_WORDS <=
 	       BE_MVP_UNIT_STATE_BYTES &&
+	       BE_MVP_IO_T_SNAP_HOLD + 8U * BE_MVP_IO_T_SNAP_WORDS <=
+	       BE_MVP_IO_T_SNAP_END &&
 	       BE_MVP_IO_T_CANARY_HPA == BE_MVP_G0_HPA &&
 	       BE_MVP_IO_T_CANARY_HPA + BE_MVP_IO_T_CANARY_PAGES * 0x1000U <=
 	       BE_MVP_KERNEL_GPA - BE_MVP_GUEST_GPA + BE_MVP_G0_HPA &&
@@ -144,6 +164,46 @@ void be_mvp_io_test_reach(be_u64 tables);
 _Static_assert(BE_MVP_I32_MSI_PTE - BE_MVP_IO_T_MSI_H1_PTE == 8U << 10,
 	       "MSI_H1's entry is the owner's file's, one hart lower");
 #endif
+
+/*
+ * MONFILE: the MSI page table's entry leads to the owner's hart's S-level
+ * file (its guest file 1's page less one), whose sie.SEIE the hart sets
+ * before READY; its exit path claims (stopei) and counts each S external
+ * interrupt in its unit state's test area, after the snapshot, and its
+ * stop claims what is left.
+ */
+#define BE_MVP_IO_T_MONFILE_PTE		BE_MVP_C(0xa004007)
+#define BE_MVP_IO_T_MONFILE_COUNT	BE_MVP_C(0x1d0)
+#define BE_MVP_IO_T_SIE_SEIE		BE_MVP_C(0x200)
+#define BE_MVP_IO_T_SEI_CAUSE		BE_MVP_C(0x8000000000000009)
+#define BE_MVP_IO_T_MONFILE_CLAIMS	BE_MVP_C(2047)
+
+#if defined(BE_MVP_IO_TEST_SEED_PENDING)
+_Static_assert(BE_MVP_I32_MSI_PTE ==
+	       (BE_MVP_IO_T_OWNER_FILE >> 12 << 10 | 7U),
+	       "SEED_PENDING's file is the derived MSI entry's page");
+#endif
+
+#if defined(BE_MVP_IO_TEST_MONFILE)
+_Static_assert(BE_MVP_I32_MSI_PTE - BE_MVP_IO_T_MONFILE_PTE == 1U << 10 &&
+	       BE_MVP_IO_T_MONFILE_COUNT >= BE_MVP_IO_T_SNAP_END +
+	       8U * BE_MVP_IO_T_SNAP_WORDS &&
+	       BE_MVP_IO_T_MONFILE_COUNT + 8U <= BE_MVP_UNIT_STATE_BYTES,
+	       "MONFILE's entry is the owner's hart's S-level file; its count "
+	       "follows the snapshot in the test area");
+#endif
+
+/*
+ * FIE: hart 0 turns the fault queue's interrupt on (fqcsr.FIE), wired
+ * (fctl.WSI), at the unit's first interrupt line, source 36 of the
+ * S-level APLIC (icvec 0 at reset puts every cause there), which it
+ * routes to its own S-level file at identity 36.
+ */
+#define BE_MVP_IO_T_FCTL_OFFSET		BE_MVP_C(0x8)
+#define BE_MVP_IO_T_FCTL_WSI		BE_MVP_C(0x2)
+#define BE_MVP_IO_T_FQCSR_FIE		BE_MVP_C(0x2)
+#define BE_MVP_IO_T_FQ_SOURCE		BE_MVP_C(36)
+#define BE_MVP_IO_T_SETIENUM		BE_MVP_C(0x1edc)
 
 /* mvp-io-test.c: hart 0's canaries and receivers, before the barrier. */
 void be_mvp_io_test_boot(void);

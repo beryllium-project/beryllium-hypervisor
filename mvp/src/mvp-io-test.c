@@ -31,6 +31,20 @@ void be_mvp_io_test_boot(void)
 		4U * BE_MVP_IO_T_RECEIVER_SOURCE) = BE_MVP_IO_T_EDGE1;
 	*(volatile be_u32 *)(void *)(BE_MVP_I32_APLIC_HPA + 0x3000U +
 		4U * BE_MVP_IO_T_RECEIVER_SOURCE) = BE_MVP_IO_T_RECEIVER_SOURCE;
+#if defined(BE_MVP_IO_TEST_SEED_PENDING)
+	/* SEED_PENDING: a stale identity in the owner's guest file 1. */
+	*(volatile be_u32 *)(void *)BE_MVP_IO_T_OWNER_FILE =
+		(be_u32)BE_MVP_IO_T_SEED_ID;
+#endif
+#if defined(BE_MVP_IO_TEST_FIE)
+	/* FIE: the unit's first line, at hart 0's S-level file, enabled. */
+	*(volatile be_u32 *)(void *)(BE_MVP_I32_APLIC_HPA +
+		4U * BE_MVP_IO_T_FQ_SOURCE) = BE_MVP_IO_T_EDGE1;
+	*(volatile be_u32 *)(void *)(BE_MVP_I32_APLIC_HPA + 0x3000U +
+		4U * BE_MVP_IO_T_FQ_SOURCE) = BE_MVP_IO_T_FQ_SOURCE;
+	*(volatile be_u32 *)(void *)(BE_MVP_I32_APLIC_HPA +
+		BE_MVP_IO_T_SETIENUM) = BE_MVP_IO_T_FQ_SOURCE;
+#endif
 	be_mvp_exec_io_test_arm_boot();
 }
 

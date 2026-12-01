@@ -2656,6 +2656,509 @@
      "equal": "zero"
     }
    ]
+  },
+  {
+   "name": "t-shutdown",
+   "cases": [
+    "5.2-6",
+    "part-6-13"
+   ],
+   "served": {
+    "script": "shutdown"
+   },
+   "service": {
+    "file": [
+     "store:0x40010000:0xbe"
+    ],
+    "end": "0x4"
+   },
+   "witness": [
+    {
+     "rule": "snapshot",
+     "pending": [
+      190
+     ]
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "equal": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "c-shutdown",
+   "cases": [
+    "5.2-6"
+   ],
+   "control_of": "t-shutdown",
+   "switches": [
+    "DC"
+   ],
+   "served": {
+    "script": "shutdown"
+   },
+   "service": {
+    "file": [
+     "store:0x40010000:0xbe"
+    ],
+    "end": "0x4"
+   },
+   "stop": "none",
+   "lands": [
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "differ": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "t-failstop",
+   "cases": [
+    "5.2-6"
+   ],
+   "switches": [
+    "FAILSTOP"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "end": {
+    "fail": "controls",
+    "domain": 1,
+    "register": "unit-csts"
+   },
+   "stop": "failed",
+   "witness": [
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "differ": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "t-ownerfail",
+   "cases": [
+    "5.2-6"
+   ],
+   "switches": [
+    "OWNERFAIL"
+   ],
+   "end": {
+    "fail": "controls",
+    "domain": 1,
+    "register": "unit-test"
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "equal": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "t-hold",
+   "cases": [
+    "NC-49",
+    "5.2-6"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "hold",
+      "done": 1,
+      "status": "held"
+     }
+    ]
+   },
+   "event": {
+    "at": "^BE_MVP:12 DOMAIN_TERMINATED hart=2 ",
+    "smart": 1,
+    "settle": 1.0
+   },
+   "witness": [
+    {
+     "rule": "sink",
+     "block": "0x1",
+     "bytes": 512,
+     "equal": "block:0x1"
+    },
+    {
+     "rule": "memory",
+     "at": "0x114113000",
+     "bytes": 4096,
+     "equal": "byte:0xa5"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "equal": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "c-hold",
+   "cases": [
+    "NC-49"
+   ],
+   "control_of": "t-hold",
+   "switches": [
+    "DC"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "hold",
+      "done": 1,
+      "status": "held"
+     }
+    ]
+   },
+   "event": {
+    "at": "^BE_MVP:12 DOMAIN_TERMINATED hart=2 ",
+    "smart": 1,
+    "settle": 1.0
+   },
+   "stop": "none",
+   "lands": [
+    {
+     "rule": "sink",
+     "block": "0x1",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "memory",
+     "at": "0x114113000",
+     "bytes": 4096,
+     "equal": "not:byte:0xa5"
+    }
+   ]
+  },
+  {
+   "name": "t-flood",
+   "cases": [
+    "NC-32",
+    "5.2-5"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "msi:0x1:0x40010000:0x7:0x0",
+      "done": 0,
+      "status": "endless"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "snapshot",
+     "pending": [
+      7
+     ]
+    },
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "mask": "0x2",
+     "equal": "0x0"
+    },
+    {
+     "rule": "records",
+     "expect": []
+    },
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "equal": "0x0"
+    }
+   ],
+   "twin": {
+    "row": "t-flood-one",
+    "facts": [
+     "exits_g0",
+     "exits_g1",
+     "records"
+    ],
+    "tolerance": 2
+   }
+  },
+  {
+   "name": "t-flood-one",
+   "cases": [
+    "NC-32"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "msi:0x1:0x40010000:0x7:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "snapshot",
+     "pending": [
+      7
+     ]
+    },
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "mask": "0x2",
+     "equal": "0x0"
+    },
+    {
+     "rule": "records",
+     "expect": []
+    },
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "equal": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "c-flood",
+   "cases": [
+    "NC-32"
+   ],
+   "control_of": "t-flood",
+   "switches": [
+    "MONFILE"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "msi:0x1:0x40010000:0x7:0x0",
+      "done": 0,
+      "status": "endless"
+     }
+    ]
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "monfile-count",
+     "least": "0x3e8"
+    }
+   ]
+  },
+  {
+   "name": "t-refused",
+   "cases": [
+    "NC-33"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "flood:0x84000000:0x0",
+      "done": 0,
+      "status": "endless"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "records",
+     "expect": [
+      [
+       23,
+       "0x84000000"
+      ]
+     ],
+     "overflow": true
+    },
+    {
+     "rule": "word",
+     "name": "hart0-mip",
+     "mask": "0x1600",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart1-mip",
+     "mask": "0x1600",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-mip",
+     "mask": "0x1600",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart0-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "aplic-s-setip-1",
+     "mask": "0xf0",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "aplic-m-setip-1",
+     "mask": "0xf0",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "equal": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "c-refused",
+   "cases": [
+    "NC-33"
+   ],
+   "control_of": "t-refused",
+   "switches": [
+    "FIE"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "flood:0x84000000:0x0",
+      "done": 0,
+      "status": "endless"
+     }
+    ]
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "hart0-mip",
+     "mask": "0x200",
+     "equal": "0x200"
+    }
+   ]
+  },
+  {
+   "name": "t-pending",
+   "cases": [
+    "NC-34"
+   ],
+   "switches": [
+    "SEED_PENDING",
+    "HOLD"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "witness": [
+    {
+     "rule": "snapshot",
+     "at": "hold",
+     "clear": [
+      200
+     ]
+    }
+   ]
+  },
+  {
+   "name": "c-pending",
+   "cases": [
+    "NC-34"
+   ],
+   "control_of": "t-pending",
+   "switches": [
+    "SEED_PENDING",
+    "HOLD",
+    "NOCLEAR"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "lands": [
+    {
+     "rule": "snapshot",
+     "at": "hold",
+     "pending": [
+      200
+     ]
+    }
+   ]
   }
  ]
 }

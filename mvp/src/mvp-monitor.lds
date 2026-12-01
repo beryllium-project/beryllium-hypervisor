@@ -574,7 +574,11 @@ SECTIONS
 			.text.be_mvp_exec_unit_route.*
 			.text.be_mvp_exec_fence_io .text.be_mvp_exec_fence_io.*
 			.text.be_mvp_exec_io_test_arm
-			.text.be_mvp_exec_io_test_arm.*)
+			.text.be_mvp_exec_io_test_arm.*
+			.text.be_mvp_exec_io_test_seie
+			.text.be_mvp_exec_io_test_seie.*
+			.text.be_mvp_exec_io_test_claim
+			.text.be_mvp_exec_io_test_claim.*)
 		*mvp-probe.o(
 			.text.set_phase .text.set_phase.*
 			.text.receipt .text.receipt.*

@@ -329,6 +329,23 @@ void be_mvp_exec_io_test_arm(be_u64 guest);
  *                                barrier
  */
 void be_mvp_exec_io_test_arm_boot(void);
+
+#if defined(BE_MVP_IO_TEST_MONFILE)
+/**
+ * be_mvp_exec_io_test_seie - be_mvp_arch_io_test_seie(), in MONFILE's test
+ *                            image alone: the owner's hart's sie.SEIE set
+ */
+void be_mvp_exec_io_test_seie(void);
+
+/**
+ * be_mvp_exec_io_test_claim - be_mvp_arch_io_test_claim(), in MONFILE's
+ *                             test image alone: one claim of the hart's
+ *                             S-level file (stopei)
+ *
+ * Return: the claimed identity and priority, 0 for none.
+ */
+be_u64 be_mvp_exec_io_test_claim(void);
+#endif
 #endif
 #endif
 

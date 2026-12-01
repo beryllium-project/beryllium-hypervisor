@@ -108,7 +108,13 @@ struct be_mvp_hart_page {
 #define BE_MVP_REGISTER_UNIT_HSTATUS	(BE_MVP_REGISTER_UNIT + 2U)
 #define BE_MVP_REGISTER_UNIT_HIDELEG	(BE_MVP_REGISTER_UNIT + 3U)
 #define BE_MVP_REGISTER_UNIT_HSTATEEN0	(BE_MVP_REGISTER_UNIT + 4U)
+#if defined(BE_MVP_IO_TEST)
+/* A test image's own register (M15-3f's OWNERFAIL, mvp-io-test.h). */
+#define BE_MVP_REGISTER_UNIT_TEST	(BE_MVP_REGISTER_UNIT + 5U)
+#define BE_MVP_REGISTER_UNIT_COUNT	6U
+#else
 #define BE_MVP_REGISTER_UNIT_COUNT	5U
+#endif
 #endif
 
 /**

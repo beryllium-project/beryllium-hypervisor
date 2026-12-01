@@ -913,6 +913,11 @@ be_mvp_arch_resume:
 	bne	t0, t1, .Lmvp_resume_bad
 	/* Scenario sie holds the tick and unexpected-IPI detector; probes SSIE. */
 	csrr	t0, sie
+#if defined(BE_MVP_IO_TEST_MONFILE)
+	/* MONFILE (M15-3f): the owner's hart's sie.SEIE, set before READY,
+	 * set aside. */
+	andi	t0, t0, ~0x200
+#endif
 	li	t1, MVP_SIE_DOMAIN
 	bne	t0, t1, .Lmvp_resume_bad
 	/*
@@ -1215,5 +1220,29 @@ be_mvp_arch_io_test_arm_boot:
 	io_test_file MVP_CSR_SISELECT, MVP_CSR_SIREG
 	ret
 	.size be_mvp_arch_io_test_arm_boot, . - be_mvp_arch_io_test_arm_boot
+#if defined(BE_MVP_IO_TEST_MONFILE)
+	/*
+	 * MONFILE (mvp-io-test.h): the owner's hart's sie.SEIE, set before
+	 * READY; and one claim of its S-level file's top identity (stopei),
+	 * whose value it returns, 0 for none.
+	 */
+	.equ MVP_CSR_STOPEI, 0x15c
+	.section .text.mvp.domain, "ax"
+	.align 2
+	.globl be_mvp_arch_io_test_seie
+	.type be_mvp_arch_io_test_seie, @function
+be_mvp_arch_io_test_seie:
+	li	t0, 0x200
+	csrs	sie, t0
+	ret
+	.size be_mvp_arch_io_test_seie, . - be_mvp_arch_io_test_seie
+
+	.globl be_mvp_arch_io_test_claim
+	.type be_mvp_arch_io_test_claim, @function
+be_mvp_arch_io_test_claim:
+	csrrw	a0, MVP_CSR_STOPEI, zero
+	ret
+	.size be_mvp_arch_io_test_claim, . - be_mvp_arch_io_test_claim
+#endif
 #endif
 #endif

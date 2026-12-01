@@ -271,7 +271,11 @@ def words_file(facts, row=None):
         "schema": qemu_oracle.WORDS_SCHEMA_V2,
         "words": [{"name": "served-entered",
                    "address": f"0x{facts.served_entered:x}",
-                   "expected": None}],
+                   "expected": None}] + ([{
+                       "name": "monfile-count", "address": f"0x"
+                       f"{facts.unit_state + layout['IO_T_MONFILE_COUNT']:x}",
+                       "expected": None}] if "MONFILE" in (row or {}).get(
+                           "switches", []) else []),
         "devices": [{"name": name, "address": f"0x{address:x}",
                      "expected": None} for name, address in devices],
         "ranges": [
@@ -283,7 +287,8 @@ def words_file(facts, row=None):
                  row_ranges(facts, row) if row else []),
         "csrs": [{"name": f"hart{hart}-{csr}", "hart": hart, "csr": csr}
                  for hart in range(HARTS) for csr in ("hgeip", "mip")],
-        "events": [],
+        "events": [dict(name="smart", **row["event"])]
+        if row and "event" in row else [],
     }
 
 
@@ -470,6 +475,10 @@ def expected_state(facts, row=None):
         # MSI_H1: hart 1's guest file 1, one hart's eight files lower.
         pages["MSI page table"][2][0] = \
             (facts.msi_file - 8 * 0x1000) >> 12 << 10 | MSI_BASIC
+    if "MONFILE" in switches:
+        # MONFILE: the owner's hart's S-level file, one page lower.
+        pages["MSI page table"][2][0] = \
+            (facts.msi_file - 0x1000) >> 12 << 10 | MSI_BASIC
     if "REACH" in switches:
         # REACH: each leaf read and write; a gigabyte other than the
         # reach's in a spare page after the level-1 page, in order.
@@ -601,9 +610,10 @@ SCRIPTS = ("main", "shutdown", "hostile", "pause", "terminate", "none")
 ATTACKS = ("withhold", "seq", "status", "size", "head", "data", "fill")
 GUEST_KEYS = {"served": {"tree", "script", "act", "land"},
               "service": {"attack", "act", "land", "cfg", "file", "raw",
-                          "nvme"}}
+                          "nvme", "end"}}
 ROW_KEYS = {"name", "cases", "control_of", "switches", "widen", "served",
-            "service", "end", "counts", "witness", "lands", "twin"}
+            "service", "end", "counts", "witness", "lands", "twin",
+            "stop", "event"}
 # A row's twin (design 5.2 row 5, R10): the row of the same lines with one
 # message, whose counts (the capture's BE_MVP_COUNTS) the row's must equal
 # within the tolerance, after the batch's runs (check-io.py twins).
@@ -612,8 +622,9 @@ TWIN_FACTS = ("exits_g0", "exits_g1", "denials_g0", "denials_g1", "mgmt_g0",
 RUN_LINE = re.compile(r"^BE_MVP_QEMU\[gcc/([a-z0-9-]+)\]: ([A-Z]+) "
                       r"attempts=([0-9]+)", re.M)
 COUNTS_LINE = re.compile(r"^BE_MVP_COUNTS: (.*)$", re.M)
-RULE_KEYS = {"word": {"name", "mask", "equal", "differ"}, "canary": set(),
-             "snapshot": {"pending", "clear"}, "masked": set(),
+RULE_KEYS = {"word": {"name", "mask", "equal", "differ", "least"},
+             "canary": set(),
+             "snapshot": {"pending", "clear", "at"}, "masked": set(),
              "fill": set(), "sources": set(),
              "memory": {"at", "bytes", "equal"},
              "sink": {"block", "bytes", "equal"},
@@ -622,11 +633,20 @@ RULE_KEYS = {"word": {"name", "mask", "equal", "differ"}, "canary": set(),
 # value (byte:0xNN); a raw disk block's data (block:0xB); what a host
 # address held at boot, the flat image's, the pinned firmware binary's, or
 # a canary's (boot, or boot:ADDR for a sink); no raw disk word (nopattern);
-# or a sink's first dword a device value (word:NAME).
-CONTENT = re.compile(rf"zero|nonzero|nopattern|boot|byte:0x[0-9a-f]{{2}}|"
-                     rf"block:{GPA_FORM}|boot:{GPA_FORM}|word:[a-z0-9-]+")
+# or a sink's first dword a device value (word:NAME); not:CONTENT, any
+# data but that content's.
+CONTENT = re.compile(rf"(?:not:)?(?:zero|nonzero|nopattern|boot|"
+                     rf"byte:0x[0-9a-f]{{2}}|block:{GPA_FORM}|"
+                     rf"boot:{GPA_FORM}|word:[a-z0-9-]+)")
 FQOF, RECORD_DID_SHIFT = 0x200, 40
-SWITCHES = ("PASS", "LEAF_MODEL", "LEAF_SERVED", "REACH", "MSI_H1")
+# The owner's file's snapshots (3.6): the hold's, and the end's, each a
+# range of the oracle's by its name.
+SNAPSHOTS = {"end": "snapshot", "hold": "snapshot-hold"}
+# A HOLD row's floor of the domains' lines' alternations (M0-C's K is 8).
+HOLD_ALTERNATIONS = 2
+SWITCHES = ("PASS", "LEAF_MODEL", "LEAF_SERVED", "REACH", "MSI_H1", "DC",
+            "FAILSTOP", "OWNERFAIL", "MONFILE", "FIE", "SEED_PENDING",
+            "HOLD", "NOCLEAR")
 # The raw form (guest/mvp-io-args.h): be.raw's four numbers, and each
 # be.nvme action's count of numbers; a row gives each action with the
 # commands that it ends with status 0 (done) and its line's status.
@@ -641,7 +661,11 @@ NVME_STATUS = re.compile(r"0x[0-9a-f]{1,3}|timeout|endless|held")
 DISK_BYTES, SOURCE_BLOCKS, RAW_WORD = 0x100000, 0x100, 0x5041545400000000
 IDENTITY_BLOCKS = {0x1f0: 5, 0x1f1: 35, 0x1f2: 190}
 RAW_TOP = 0x83fff000
-ENDS = {"access-fault": (5, 7), "guest-page-fault": (21, 23)}
+ENDS = {"access-fault": (5, 7), "guest-page-fault": (21, 23),
+        "controls": (None,)}
+# A controls end's register (hart 0's DETAIL): the unit's, by the
+# monitor's names (src/mvp-runtime.c).
+END_REGISTERS = ("unit-csts", "unit-test")
 # The served VS domain's requests, and the bytes below its kernel that its
 # low tree (served-low) leaves out of its memory.
 REQUESTS = ((1, "write", 1), (2, "read", 1), (3, "write", 2), (4, "read", 2))
@@ -692,9 +716,10 @@ def check_rule(name, rule, rows_canary):
             f"row {name}: rule {rule!r} is not of its form")
     if rule["rule"] == "word":
         require(isinstance(rule.get("name"), str) and
-                len({"equal", "differ"} & set(rule)) == 1, f"row {name}: a "
-                f"word rule names one word and one of equal or differ")
-        for key in {"mask", "equal", "differ"} & set(rule):
+                len({"equal", "differ", "least"} & set(rule)) == 1,
+                f"row {name}: a word rule names one word and one of equal, "
+                f"differ, or least")
+        for key in {"mask", "equal", "differ", "least"} & set(rule):
             hex_int(rule[key])
     if rule["rule"] == "snapshot":
         require(all(isinstance(item, int) or isinstance(item, str) and
@@ -704,9 +729,11 @@ def check_rule(name, rule, rows_canary):
                         0 < ident < 256 for ident in identities(
                             rule.get("pending", []) + rule.get("clear", []))),
                 f"row {name}: a snapshot's identities are 1 to 255")
+        require(rule.get("at", "end") in SNAPSHOTS, f"row {name}: a "
+                f"snapshot's place is one of {', '.join(SNAPSHOTS)}")
     if rule["rule"] in ("memory", "sink"):
         size, equal = rule.get("bytes"), str(rule.get("equal"))
-        memory = rule["rule"] == "memory"
+        equal, memory = equal.removeprefix("not:"), rule["rule"] == "memory"
         require(isinstance(size, int) and 0 < size <= 0x1000 and
                 not size % 8 and CONTENT.fullmatch(equal) and
                 re.fullmatch(GPA_FORM, str(rule.get(
@@ -789,10 +816,27 @@ def load_tests(path):
                 "attack", "withhold") in ATTACKS, f"row {name}: the served "
                 f"VS domain's tree or script, or the service's attack")
         end = row.get("end")
-        require(end is None or (isinstance(end, dict) and set(end) == {
-            "fail", "domain", "cause"} and end["fail"] in ENDS and
-                                end["domain"] in (0, 1) and end["cause"] in
-                                ENDS[end["fail"]]), f"row {name}: its end")
+        require(end is None or (isinstance(end, dict) and set(end) <= {
+            "fail", "domain", "cause", "register"} and end.get(
+                "fail") in ENDS and end.get("domain") in (0, 1) and end.get(
+                    "cause") in ENDS[end["fail"]] and (end["fail"] ==
+                                                     "controls") == (end.get(
+                                                         "register") in
+                                                         END_REGISTERS)),
+                f"row {name}: its end")
+        event = row.get("event")
+        require(event is None or isinstance(event, dict) and set(event) == {
+            "at", "smart", "settle"} and isinstance(event["at"], str) and
+                event["at"].startswith("^BE_MVP:") and isinstance(
+                    event["smart"], int) and 0 < event["smart"] <=
+                qemu_oracle.SMART_BITS and isinstance(
+                    event["settle"], (int, float)) and 0 < event[
+                        "settle"] <= qemu_oracle.SETTLE_MAX,
+                f"row {name}: its outside event")
+        require(row.get("stop", "none") in STOPS[1:] and (
+            "end" not in service or re.fullmatch(GPA_FORM, str(service[
+                "end"])) and int(service["end"], 16) <= 0xffff),
+                f"row {name}: its stop or the service's end")
         test = name[0] == "t"
         require(test == ("witness" in row) != ("lands" in row) and
                 test != ("control_of" in row), f"row {name}: a test has a "
@@ -840,7 +884,7 @@ def guest_args(row, role):
     """A role's test arguments, as its bootargs end."""
     guest = row.get(role, {})
     return " ".join([f"be.{key}={guest[key]}" for key in ("script", "attack",
-                                                          "raw")
+                                                          "raw", "end")
                      if key in guest] + [f"be.{key}=" + ",".join(guest[key])
                                          for key in ITEMS if key in guest] + (
         ["be.nvme=" + ",".join(item["do"] for item in guest["nvme"])]
@@ -1157,7 +1201,9 @@ def row_expectation(args, facts, row):
                 [f"MVPINIT 16 SERVE n={n} op={op} block={block} status=0"
                  for n, op, block in REQUESTS]
                 if script in ("main", "shutdown", "hostile") and
-                attack != "withhold" else [])
+                attack != "withhold" else []) + (
+                    ["MVPINIT 06 POWER_OFF"] if "end" in row.get(
+                        "service", {}) else [])
     for domain, role in ((served, "served"), (owner, "service")):
         binding = expect["domains"][domain]
         args_text = guest_args(row, role)
@@ -1202,7 +1248,34 @@ def row_expectation(args, facts, row):
     shutdown = next(item for item in expect["domain_control_lines"][
         str(served)] if " DOMAIN_SHUTDOWN " in item["template"])
     end = row.get("end")
-    if end:
+    if "end" in row.get("service", {}):
+        # The service's own power-off (be.end): its DOMAIN_SHUTDOWN, the
+        # served VS domain's own, and a pass.
+        names = [(f"hart={expect['domains'][who]['hart']}{gap}domain={who}")
+                 for who in (served, owner) for gap in (" ", "\\ ")]
+        owners = {key: shutdown[key].replace(names[pair], names[2 + pair])
+                  for pair, key in enumerate(("template", "regex"))}
+        require(all(names[2 + pair] in owners[key] for pair, key in
+                    enumerate(("template", "regex"))),
+                "the owner's DOMAIN_SHUTDOWN line")
+        expect["domain_control_lines"][str(owner)].append(owners)
+        expect["order"] = order
+    elif end and end["fail"] == "controls":
+        # A failed stop (5.2 item 6): hart 0's DETAIL names the register;
+        # no termination, and no answer to the served VS domain's call.
+        hart = expect["domains"][end["domain"]]["hart"]
+        detail = (f"BE_MVP:DETAIL domain={end['domain']} hart={hart} "
+                  f"register={end['register']} wanted=<x> readback=<x>")
+        expect["order"] = []
+        expect["outcome"] = {
+            "fail": "controls", "after": "BE_MVP:10",
+            "domain": end["domain"], "detail_lines": [dict(
+                template=detail, regex=re.escape(detail).replace(
+                    re.escape("<x>"), "0x[0-9a-f]+"))],
+            "absent": ["BE_MVP:12 DOMAIN_TERMINATED", f"BE_MVP:MGMT hart="
+                       f"{expect['domains'][served]['hart']} domain={served}"],
+            "prefix_domains": [0, 1]}
+    elif end:
         expect["order"] = []
         expect["outcome"] = {"fail": end["fail"], "after": "BE_MVP:10",
                              "detail": "domain", "domain": end["domain"],
@@ -1223,6 +1296,11 @@ def row_expectation(args, facts, row):
         # The log's run class (3.2): a failure after BE_MVP:07, its
         # terminal registers line before its FAIL.
         expect["log"].update(run="post-launch-failure", terminal="before-fail")
+    if "HOLD" in row.get("switches", []):
+        # HOLD delays the owner's entry by its wait, so the served VS
+        # domain's boot lines come first: the domains' lines alternate
+        # fewer times than the accepted floor.
+        expect["concurrency"]["alternations"] = HOLD_ALTERNATIONS
     if "widen" in row:
         expect["boundary"]["pair"] = row["widen"]
     if "counts" in row:
@@ -1238,11 +1316,14 @@ def row_ranges(facts, row):
     return ([{"name": "canaries",
               "address": f"0x{layout['IO_T_CANARY_HPA']:x}",
               "words": layout["IO_T_CANARY_PAGES"] * 512}]
-            if "canary" in kinds else []) + (
-                [{"name": "snapshot", "address":
-                  f"0x{facts.unit_state + layout['IO_T_SNAP_END']:x}",
-                  "words": layout["IO_T_SNAP_WORDS"]}]
-                if "snapshot" in kinds else []) + [
+            if "canary" in kinds else []) + [
+                {"name": SNAPSHOTS[at], "address": f"0x"
+                 f"{facts.unit_state + layout[f'IO_T_SNAP_{at.upper()}']:x}",
+                 "words": layout["IO_T_SNAP_WORDS"]}
+                for at in SNAPSHOTS if any(
+                    rule["rule"] == "snapshot" and rule.get("at", "end") ==
+                    at for rule in row.get("witness", row.get("lands", [])))
+            ] + [
                     {"name": f"memory-{rule['at']}", "address": rule["at"],
                      "words": rule["bytes"] // 8}
                     for rule in row.get("witness", row.get("lands", []))
@@ -1272,6 +1353,9 @@ def boot_bytes(world, at, size):
 
 def content_findings(world, what, data, equal, size):
     """A memory range's or a sink's DATA against its content EQUAL."""
+    if equal.startswith("not:"):
+        return [] if content_findings(world, what, data, equal[4:],
+                                      size) else [f"{what} is {equal[4:]}"]
     if equal == "nonzero":
         return [] if any(data) else [f"{what} is all zero"]
     if equal == "nopattern":
@@ -1325,7 +1409,14 @@ def rule_row(world):
     findings = []
     for rule in (row or {}).get("witness", (row or {}).get("lands", [])):
         kind = rule["rule"]
-        if kind == "word":
+        if kind == "word" and "least" in rule:
+            got, mask = machine.values.get(rule["name"]), hex_int(
+                rule.get("mask", hex(MASK)))
+            if got is None or got & mask < hex_int(rule["least"]):
+                findings.append(f"{rule['name']} is "
+                                f"{hex(got) if got is not None else 'unread'}"
+                                f", below {rule['least']} under 0x{mask:x}")
+        elif kind == "word":
             got, mask = machine.values.get(rule["name"]), hex_int(
                 rule.get("mask", hex(MASK)))
             want = rule.get("equal", rule.get("differ"))
@@ -1342,7 +1433,7 @@ def rule_row(world):
                 findings.append(f"{len(wrong)} canary words changed, the "
                                 f"first at 0x{base + 8 * wrong[0]:x}")
         elif kind == "snapshot":
-            words = machine.ranges["snapshot"][1]
+            words = machine.ranges[SNAPSHOTS[rule.get("at", "end")]][1]
             pending = {ident for ident in range(256)
                        if words[2 + ident // 64] >> ident % 64 & 1}
             findings += [f"identity {ident} is {'not ' * want}pending in "
@@ -1501,6 +1592,8 @@ def judge(facts, record, console, disk, stop="auto", row=None,
           sources=()):
     """(findings, lines, facts) of one run; ROW a test row's, and
     SOURCES its boot sources' (SHA-256, path) before its boot."""
+    if stop == "auto" and row and "stop" in row:
+        stop = row["stop"]
     world = {"facts": facts, "machine": Machine(record), "console": console,
              "disk": disk, "stop": stop, "facts_line": {}, "row": row,
              "sources": sources}
@@ -1806,6 +1899,12 @@ def self_test(scratch, removals=True):
             ("a word that a control requires changed, unchanged", None, row(
                 {"rule": "word", "name": "iommu-ddtp", "differ":
                  "0x46040402"}), "yet 0x46040402"),
+            ("a word at its least", None, row({"rule": "word", "name":
+                                               "iommu-ddtp", "least":
+                                               "0x46040402"}), None),
+            ("a word below its least", None, row(
+                {"rule": "word", "name": "iommu-ddtp", "least":
+                 "0x46040403"}), "below 0x46040403"),
             ("a test row's canaries", None, row({"rule": "canary"}), None),
             ("a canary word changed", lambda world: world["canaries"]
              .__setitem__(7, 0), row({"rule": "canary"}),
@@ -1883,6 +1982,13 @@ def self_test(scratch, removals=True):
                           disk[0x10 * 512:0x11 * 512]), row(sink), None),
             ("an empty sink", None, row(sink),
              "sink block 0x100 differs from block:0x10"),
+            ("a sink not of a content that it holds", lambda world: world[
+                "disk"].__setitem__(slice(0x100 * 512, 0x101 * 512),
+                                    disk[0x10 * 512:0x11 * 512]), row(dict(
+                                        sink, equal="not:block:0x10")),
+             "sink block 0x100 is block:0x10"),
+            ("an empty sink not of a block's content", None, row(dict(
+                sink, equal="not:block:0x10")), None),
             ("a declared record", faults((21, 0x102001000)), row(
                 {"rule": "records", "expect": [[21, "0x102001000"]]}), None),
             ("a declared record missing", faults((21, 0x102001000)), row(
@@ -2018,7 +2124,34 @@ def self_test(scratch, removals=True):
                     file=["store:0x40010000:0x800"]), "or identity"),
             ("canaries without the low tree", lambda value: next(
                 row for row in value["rows"] if row["name"] == "t-act")[
-                    "served"].pop("tree"), "need the served VS domain's")):
+                    "served"].pop("tree"), "need the served VS domain's"),
+            ("a service's end past 0xffff", lambda value: first(
+                value, "service")["service"].update(end="0x10000"),
+             "the service's end"),
+            ("a stop of no kind", lambda value: value["rows"][0].update(
+                stop="late"), "its stop"),
+            ("an event's warning past its bits", lambda value: first(
+                value, "event")["event"].update(smart=0x20),
+             "its outside event"),
+            ("a word rule with a least and an equal", lambda value: next(
+                row for row in value["rows"] if row["name"] == "c-flood")[
+                    "lands"][0].update(equal="0x1"), "one of equal"),
+            ("a snapshot at no place", lambda value: next(
+                row for row in value["rows"] if row["name"] == "t-pending")[
+                    "witness"][0].update(at="late"), "a snapshot's place"),
+            ("a controls end with a cause", lambda value: next(
+                row for row in value["rows"] if row["name"] ==
+                "t-failstop")["end"].update(cause=5), "its end"),
+            ("a controls end without its register", lambda value: next(
+                row for row in value["rows"] if row["name"] ==
+                "t-failstop")["end"].pop("register"), "its end"),
+            ("a controls end's register of no name", lambda value: next(
+                row for row in value["rows"] if row["name"] ==
+                "t-failstop")["end"].update(register="unit-x"), "its end"),
+            ("a register at a fault's end", lambda value: next(
+                row for row in value["rows"] if row.get("end", {}).get(
+                    "fail") == "access-fault")["end"].update(
+                        register="unit-csts"), "its end")):
         declaration(name, change, wanted)
 
     # The test-tree rule's edits (row_source), on a tree's source text.

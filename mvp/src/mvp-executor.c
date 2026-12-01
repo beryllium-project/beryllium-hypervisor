@@ -48,6 +48,10 @@ void be_mvp_arch_fence_io(void);
 #if defined(BE_MVP_IO_TEST)
 void be_mvp_arch_io_test_arm(be_u64 guest);
 void be_mvp_arch_io_test_arm_boot(void);
+#if defined(BE_MVP_IO_TEST_MONFILE)
+void be_mvp_arch_io_test_seie(void);
+be_u64 be_mvp_arch_io_test_claim(void);
+#endif
 #endif
 #endif
 
@@ -264,6 +268,18 @@ void be_mvp_exec_io_test_arm_boot(void)
 {
 	be_mvp_arch_io_test_arm_boot();
 }
+
+#if defined(BE_MVP_IO_TEST_MONFILE)
+void be_mvp_exec_io_test_seie(void)
+{
+	be_mvp_arch_io_test_seie();
+}
+
+be_u64 be_mvp_exec_io_test_claim(void)
+{
+	return be_mvp_arch_io_test_claim();
+}
+#endif
 #endif
 #endif
 

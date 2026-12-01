@@ -794,6 +794,9 @@ static const char marker_register_hgatp[] = "hgatp";
 static const char marker_register_unit[BE_MVP_REGISTER_UNIT_COUNT][16] = {
 	"unit-csts", "unit-command", "unit-hstatus", "unit-hideleg",
 	"unit-hstateen0",
+#if defined(BE_MVP_IO_TEST)
+	"unit-test",
+#endif
 };
 #endif
 static const char marker_srst[] = "BE_MVP:SRST_RETURNED\n";

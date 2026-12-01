@@ -303,6 +303,28 @@ static struct be_mvp_unit_owner *unit_owner(struct be_mvp_hart_page *page)
 						    BE_MVP_UNIT_STATE_OFFSET);
 }
 
+#if defined(BE_MVP_IO_TEST)
+/* A test image (M15-3f): the owner's guest interrupt file read into its
+ * unit state's test area at @offset: the hold's, or the end's, before the
+ * stop. */
+static void test_snapshot(struct be_mvp_unit_owner *unit, be_u64 offset)
+{
+	static const be_u64 registers[BE_MVP_IO_T_SNAP_WORDS] = {
+		BE_MVP_I32_EIDELIVERY, BE_MVP_I32_EITHRESHOLD,
+		BE_MVP_I32_EIP0, BE_MVP_I32_EIP0 + 2U,
+		BE_MVP_I32_EIP0 + 4U, BE_MVP_I32_EIP0 + 6U,
+		BE_MVP_I32_EIE0, BE_MVP_I32_EIE0 + 2U,
+		BE_MVP_I32_EIE0 + 4U, BE_MVP_I32_EIE0 + 6U,
+	};
+	be_u64 *snapshot = (be_u64 *)(void *)((be_u64)(void *)unit + offset);
+	be_u64 index;
+
+	for (index = 0U; index < BE_MVP_IO_T_SNAP_WORDS; ++index)
+		snapshot[index] = be_mvp_exec_unit_file(registers[index], 0U,
+							0U);
+}
+#endif
+
 /*
  * The unit's stop (4.9), on its owner's hart alone, once: the controller
  * disabled (CC.EN 0), CSTS.RDY waited on until 0 within the stop's bound,
@@ -323,24 +345,17 @@ static void unit_stop(struct be_mvp_hart_page *page)
 #if defined(BE_MVP_IO_TEST)
 	/* A test image (M15-3f): the owner's guest interrupt file, read
 	 * before the stop into its unit state's test area. */
-	{
-		static const be_u64 registers[BE_MVP_IO_T_SNAP_WORDS] = {
-			BE_MVP_I32_EIDELIVERY, BE_MVP_I32_EITHRESHOLD,
-			BE_MVP_I32_EIP0, BE_MVP_I32_EIP0 + 2U,
-			BE_MVP_I32_EIP0 + 4U, BE_MVP_I32_EIP0 + 6U,
-			BE_MVP_I32_EIE0, BE_MVP_I32_EIE0 + 2U,
-			BE_MVP_I32_EIE0 + 4U, BE_MVP_I32_EIE0 + 6U,
-		};
-		be_u64 *snapshot = (be_u64 *)(void *)((be_u64)(void *)unit +
-						     BE_MVP_IO_T_SNAP_END);
-
-		for (index = 0U; index < BE_MVP_IO_T_SNAP_WORDS; ++index)
-			snapshot[index] = be_mvp_exec_unit_file(
-				registers[index], 0U, 0U);
-	}
+	test_snapshot(unit, BE_MVP_IO_T_SNAP_END);
+#endif
+#if defined(BE_MVP_IO_TEST_DC)
+	/* DC (M15-3f): the stop left out, the controller left running. */
+	return;
 #endif
 	unit->stop = BE_MVP_UNIT_STOP_STARTED;
+#if !defined(BE_MVP_IO_TEST_FAILSTOP)
+	/* FAILSTOP (M15-3f) leaves CC.EN 1, so that RDY stays 1. */
 	bar[BE_MVP_I32_CC_OFFSET / 4U] &= ~(be_u32)BE_MVP_I32_CC_ENABLE;
+#endif
 	be_mvp_exec_fence_io();
 	start = be_mvp_exec_read_time();
 	do
@@ -358,6 +373,14 @@ static void unit_stop(struct be_mvp_hart_page *page)
 		register_fail(page, BE_MVP_CLASS_CONTROLS,
 			      BE_MVP_REGISTER_UNIT_CSTS, 0U, unit->csts);
 	}
+#if defined(BE_MVP_IO_TEST_MONFILE)
+	/* MONFILE: what the S-level file still holds, claimed and counted,
+	 * so that no wait of the stopped hart wakes on it. */
+	for (index = 0U; index < BE_MVP_IO_T_MONFILE_CLAIMS &&
+	     be_mvp_exec_io_test_claim() != 0U; ++index)
+		++*(volatile be_u64 *)(void *)((be_u64)(void *)unit +
+					       BE_MVP_IO_T_MONFILE_COUNT);
+#endif
 	unit->stop = BE_MVP_UNIT_STOP_DONE;
 }
 
@@ -777,6 +800,28 @@ void be_mvp_dispatch(struct be_mvp_exit *record)
 		be_mvp_exec_resume(record, page->published->desc.hgatp,
 				   page->page.controls.hedeleg);
 #endif
+#if defined(BE_MVP_IO_TEST_MONFILE)
+	/* MONFILE (M15-3f): an S external interrupt of the owner's hart,
+	 * claimed and counted, and the VS domain resumed; the leaf never
+	 * sees it. */
+	if (page->published->desc.domain == BE_MVP_UNIT_OWNER_DOMAIN &&
+	    record->frame.scause == BE_MVP_IO_T_SEI_CAUSE) {
+		if (be_mvp_exec_io_test_claim() != 0U)
+			++*(volatile be_u64 *)(void *)((be_u64)(void *)
+				unit_owner(page) + BE_MVP_IO_T_MONFILE_COUNT);
+		be_mvp_exec_resume(record, page->published->desc.hgatp,
+				   page->page.controls.hedeleg);
+	}
+#endif
+#if defined(BE_MVP_IO_TEST_OWNERFAIL)
+	/* OWNERFAIL (M15-3f): the owner's hart fails, and so stops the unit
+	 * (hart_fail), at the exit after its 64th. */
+	if (page->published->desc.domain == BE_MVP_UNIT_OWNER_DOMAIN &&
+	    page->page.state.counts.exits == BE_MVP_IO_T_OWNERFAIL_EXITS)
+		register_fail(page, BE_MVP_CLASS_CONTROLS,
+			      BE_MVP_REGISTER_UNIT_TEST, 0U,
+			      page->page.state.counts.exits);
+#endif
 	switch (be_mvp_handle_exit(&page->page.state, &page->published->map,
 				   &page->published->leaves, record, &result)) {
 	case BE_MVP_ACTION_RETURN:
@@ -938,6 +983,22 @@ void be_mvp_hart_main(be_u64 hart_id, be_u64 block)
 	 * VS domain's hart its guest interrupt file 1 too. */
 	be_mvp_exec_io_test_arm(published->desc.domain !=
 				BE_MVP_UNIT_OWNER_DOMAIN ? 1U : 0U);
+#if defined(BE_MVP_IO_TEST_MONFILE)
+	/* MONFILE: the owner's hart takes its S-level file's interrupts. */
+	if (published->desc.domain == BE_MVP_UNIT_OWNER_DOMAIN)
+		be_mvp_exec_io_test_seie();
+#endif
+#if defined(BE_MVP_IO_TEST_HOLD)
+	/* HOLD: the owner waits after its route, then snapshots its file. */
+	if (published->desc.domain == BE_MVP_UNIT_OWNER_DOMAIN) {
+		be_u64 start = be_mvp_exec_read_time();
+
+		while (be_mvp_exec_read_time() - start <
+		       BE_MVP_IO_T_HOLD_TICKS)
+			;
+		test_snapshot(unit_owner(page), BE_MVP_IO_T_SNAP_HOLD);
+	}
+#endif
 #endif
 #endif
 	be_mvp_exec_fence_i();
