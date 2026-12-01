@@ -154,6 +154,10 @@ _Static_assert(BE_MVP_I32_DC_OFFSET + 8U * BE_MVP_I32_DC_COUNT <=
 	       BE_MVP_UNIT_PAGE_BYTES &&
 	       8U * BE_MVP_I32_ROOT_INDEX < BE_MVP_UNIT_ROOT_BYTES,
 	       "the context, the root entry, and the leaves fit their pages");
+_Static_assert(__builtin_offsetof(struct be_mvp_hart_page, page.entered) ==
+	       BE_MVP_UNIT_ENTERED_OFFSET,
+	       "a VS-domain hart's first entry time is where the harness reads "
+	       "it in its block's state page");
 
 static be_u32 unit_read32(be_u64 address)
 {

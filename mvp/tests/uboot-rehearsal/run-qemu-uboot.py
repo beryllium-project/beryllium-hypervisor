@@ -568,8 +568,9 @@ def session(args):
     if args.dtb:
         words += qemu_oracle.record_table_words(args.nm, args.record_table,
                                                 8)
-        extra, devices = qemu_oracle.words_from_file(args.words)
-        words += extra
+        found = qemu_oracle.words_from_file(args.words)
+        words += found.words
+        devices = found.devices
     config = qemu_oracle.OracleConfig(
         8, "k3-like", bool(args.dtb), "readable", "readable", "absent",
         0x80000000, 0x200000000, tuple(words),

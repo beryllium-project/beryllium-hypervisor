@@ -137,6 +137,15 @@
 #define BE_MVP_UNIT_STATE_BYTES		BE_MVP_C(0x400)
 
 /*
+ * A VS-domain hart's first entry time (struct be_mvp_state_page's
+ * entered: the time CSR as the hart's entry read it, the clock of the
+ * record's steps), at this offset in its block's state page: the harness
+ * reads the served VS domain's, to show that its hart entered after the
+ * owner armed the unit (5.2 item 1). mvp-unit.c ties it to the structure.
+ */
+#define BE_MVP_UNIT_ENTERED_OFFSET	BE_MVP_C(0x238)
+
+/*
  * The I/O service VS domain's guest-physical addresses (4.6, 4.7): its
  * configuration window, bus 0's 1 MiB, in no root entry, so that every
  * access faults; BAR0 at its host-physical address, in a root entry of its

@@ -429,8 +429,9 @@ def oracle_config(args, directory, lock, inputs):
         words += qemu_oracle.record_table_words(
             lock_command(NM_ROLE, lock),
             pathlib.Path(args.firmware).with_suffix(".elf"), 8)
-        extra, devices = qemu_oracle.words_from_file(directory / "words.json")
-        words += extra
+        found = qemu_oracle.words_from_file(directory / "words.json")
+        words += found.words
+        devices = found.devices
     config = qemu_oracle.OracleConfig(
         8, "k3-like", bool(inputs), "readable", "readable", "absent",
         0x80000000, 0x200000000, tuple(words), "plain" if inputs else "none",

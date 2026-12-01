@@ -9,7 +9,8 @@
       --pmp CLASS --menvcfg CLASS --mseccfg CLASS [--pmp-mode MODE]
       --ram-base ADDRESS --ram-size BYTES
       --elf-word NAME=ELF [--record-table FW_ELF --nm NM]
-      [--words FILE] [--halt-line REGEX --halt-settle S] -- QEMU ARG...
+      [--words FILE] [--platform io-service]
+      [--halt-line REGEX --halt-settle S] -- QEMU ARG...
   qemu_oracle.py result FILE
   qemu_oracle.py not-attached FILE
   qemu_oracle.py --self-test --scratch DIR
@@ -56,6 +57,18 @@ further RAM words and device registers; a device register must be one of
 a closed list, each read with no side effect at its own width: the UART's
 scratch register and the S-level APLIC's source configurations.
 
+M15-3f (planning/mvp-m15-design.md, section 5): a words file of schema
+be-mvp-oracle-words-v2 also names ranges of RAM words (read by xp in
+chunks, recorded as their SHA-256 and their nonzero words), CSRs of a
+closed list on named harts, and outside events: when a pattern first
+matches the console, the one NVMe function's smart_critical_warning is
+set by qom-set, and the read waits the event's settle; an event that
+never fires fails the run. --platform io-service adds that machine's
+device registers to the closed list (ECAM's two functions, BAR0's
+controller registers, MSI-X table and pending bits, the IOMMU model's
+registers, and both APLICs' words), each read with no side effect. A v1
+words file's record keeps the v1 keys alone.
+
 M11-B (planning/mvp-m11-board-addendum.md, B-2): a run whose firmware
 halts in place of a shutdown names its last line, --halt-line REGEX (on
 the console's bytes, multiline, the line's end included), and
@@ -70,6 +83,7 @@ bytes and the times.
 
 import argparse
 import dataclasses
+import hashlib
 import json
 import os
 import pathlib
@@ -113,7 +127,41 @@ HEX_TEXT = re.compile(r"0x[0-9a-f]{1,16}")
 DEVICE_WIDTHS = dict([(0x10000007, 1)] +
                      [(0x0d000000 + 4 * source, 4)
                       for source in range(1, 97)])
-DEVICE_UNITS = {1: ("b", 2), 4: ("w", 8)}
+DEVICE_UNITS = {1: ("b", 2), 4: ("w", 8), 8: ("g", 16)}
+WORDS_SCHEMA_V2 = "be-mvp-oracle-words-v2"
+RANGE_CHUNK = 512
+RANGE_WORDS_MAX = 1 << 15
+RANGE_LINE = re.compile(r"([0-9a-f]{16}):((?: 0x[0-9a-f]{16}){1,2})")
+CSR_NAMES = ("hgeip", "hgeie", "mip", "mie", "hstatus", "hideleg",
+             "vsiselect")
+# QEMU's NVMe model takes these critical-warning bits (hw/nvme/ctrl.c).
+SMART_BITS = 0x1f
+SETTLE_MAX = 5.0
+PERIPHERALS = "/machine/peripheral-anon"
+NVME_CHILD = "child<nvme>"
+
+
+def platform_widths(name):
+    """The device registers of the platform NAME, {address: width}: each a
+    (base, offset, width, count) run of COUNT registers of WIDTH bytes."""
+    if name == "none":
+        return {}
+    if name != "io-service":
+        raise OracleError(f"the platform {name} has no device list")
+    aplic = [(base, offset, 4, count) for base in (0x0c000000, 0x0d000000)
+             for offset, count in ((0x0, 1), (0x4, 96), (0x1c00, 4),
+                                   (0x1e00, 4), (0x3004, 96))]
+    iommu = [(0x3010000, offset, width, 1) for offset, width in (
+        (0x0, 8), (0x10, 8), (0x18, 8), (0x20, 4), (0x24, 4), (0x28, 8),
+        (0x30, 4), (0x34, 4), (0x48, 4), (0x4c, 4), (0x54, 4), (0x258, 8),
+        (0x260, 8), (0x268, 8))]
+    runs = aplic + iommu + [
+        (0x30000000, 0, 4, 64), (0x30010000, 0, 4, 64),
+        (0x40000000, 0x0, 8, 1), (0x40000000, 0x14, 4, 1),
+        (0x40000000, 0x1c, 4, 1), (0x40000000, 0x2000, 4, 4 * 65),
+        (0x40000000, 0x3000, 4, 4)]
+    return {base + offset + width * index: width
+            for base, offset, width, count in runs for index in range(count)}
 
 
 class OracleError(Exception):
@@ -139,6 +187,35 @@ class DeviceWord:
 
 
 @dataclasses.dataclass(frozen=True)
+class RangeRead:
+    """M15-3f: WORDS little-endian 64-bit RAM words from ADDRESS."""
+
+    name: str
+    address: int
+    words: int
+
+
+@dataclasses.dataclass(frozen=True)
+class CsrRead:
+    """M15-3f: one CSR of CSR_NAMES on one hart."""
+
+    name: str
+    hart: int
+    csr: str
+
+
+@dataclasses.dataclass(frozen=True)
+class OutsideEvent:
+    """M15-3f: at the console's first match of AT, the NVMe function's
+    critical warning set to SMART; the read waits SETTLE seconds after."""
+
+    name: str
+    at: str
+    smart: int
+    settle: float
+
+
+@dataclasses.dataclass(frozen=True)
 class OracleConfig:
     """The machine facts a launcher states before QEMU starts."""
 
@@ -153,6 +230,14 @@ class OracleConfig:
     words: tuple[NamedWord, ...]
     pmp_mode: str = "none"
     devices: tuple[DeviceWord, ...] = ()
+    platform: str = "none"
+    version: int = 1
+    ranges: tuple[RangeRead, ...] = ()
+    csrs: tuple[CsrRead, ...] = ()
+    events: tuple[OutsideEvent, ...] = ()
+
+    def widths(self):
+        return {**DEVICE_WIDTHS, **platform_widths(self.platform)}
 
     def validate(self):
         if self.harts < 1:
@@ -189,11 +274,12 @@ class OracleConfig:
                 raise OracleError(f"named word {word.name} is outside RAM")
             if word.expected is not None and not 0 <= word.expected < 1 << 64:
                 raise OracleError(f"named word {word.name} has no 64-bit value")
+        widths = self.widths()
         for device in self.devices:
             if not NAME.fullmatch(device.name) or device.name in names:
                 raise OracleError("a named word has an invalid or repeated name")
             names.add(device.name)
-            width = DEVICE_WIDTHS.get(device.address)
+            width = widths.get(device.address)
             if width is None:
                 raise OracleError(f"device word {device.name} is not on the "
                                   f"device list")
@@ -201,6 +287,35 @@ class OracleConfig:
                     not 0 <= device.expected < 1 << (8 * width):
                 raise OracleError(f"device word {device.name} has no "
                                   f"{8 * width}-bit value")
+        self._validate_v2(names)
+
+    def _validate_v2(self, names):
+        if self.version == 1 and (self.ranges or self.csrs or self.events):
+            raise OracleError("a v1 words file names no range, CSR, or event")
+        for item in self.ranges + self.csrs + self.events:
+            if not NAME.fullmatch(item.name) or item.name in names:
+                raise OracleError("a named word has an invalid or repeated name")
+            names.add(item.name)
+        for item in self.ranges:
+            if item.address & 7 or not 0 < item.words <= RANGE_WORDS_MAX or \
+                    item.address < self.ram_base or item.address + \
+                    8 * item.words > self.ram_base + self.ram_size:
+                raise OracleError(f"range {item.name} is not aligned words "
+                                  f"inside RAM, at most {RANGE_WORDS_MAX}")
+        for item in self.csrs:
+            if item.csr not in CSR_NAMES or not 0 <= item.hart < self.harts:
+                raise OracleError(f"CSR read {item.name} is not a listed CSR "
+                                  f"of a hart of the machine")
+        for item in self.events:
+            try:
+                re.compile(item.at.encode("ascii"))
+            except (re.error, UnicodeError) as error:
+                raise OracleError(f"event {item.name}'s pattern is not one") \
+                    from error
+            if not 0 < item.smart <= SMART_BITS or \
+                    not 0 < item.settle <= SETTLE_MAX:
+                raise OracleError(f"event {item.name}'s warning or settle is "
+                                  f"out of range")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -319,16 +434,39 @@ def record_table_words(nm, elf, harts):
     return table_words(FIRMWARE_BASE + symbol, harts)
 
 
+@dataclasses.dataclass(frozen=True)
+class WordsFile:
+    """--words FILE's entries, by its schema's VERSION (1 or 2)."""
+
+    version: int
+    words: tuple[NamedWord, ...]
+    devices: tuple[DeviceWord, ...]
+    ranges: tuple[RangeRead, ...] = ()
+    csrs: tuple[CsrRead, ...] = ()
+    events: tuple[OutsideEvent, ...] = ()
+
+
+V2_ENTRIES = {
+    "ranges": (RangeRead, {"name": str, "address": str, "words": int}),
+    "csrs": (CsrRead, {"name": str, "hart": int, "csr": str}),
+    "events": (OutsideEvent, {"name": str, "at": str, "smart": int,
+                              "settle": (int, float)})}
+
+
 def words_from_file(path):
-    """--words FILE: (RAM words, device registers), each entry a name, a
-    hexadecimal address, and a hexadecimal expected value or null."""
+    """--words FILE: its words and device registers, each entry a name, a
+    hexadecimal address, and a hexadecimal expected value or null; and, in
+    v2, its ranges (a hexadecimal address and a count of words), CSR reads
+    (a hart and a CSR), and events (a pattern, a warning, and a settle)."""
     try:
         value = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise OracleError("the words file is not JSON") from error
-    if not isinstance(value, dict) or \
-            set(value) != {"schema", "words", "devices"} or \
-            value["schema"] != WORDS_SCHEMA:
+    keys = {"schema", "words", "devices"}
+    if isinstance(value, dict) and value.get("schema") == WORDS_SCHEMA_V2:
+        keys |= set(V2_ENTRIES)
+    if not isinstance(value, dict) or set(value) != keys or \
+            value["schema"] not in (WORDS_SCHEMA, WORDS_SCHEMA_V2):
         raise OracleError("the words file is not of its schema")
     out = []
     for kind, make in (("words", NamedWord), ("devices", DeviceWord)):
@@ -349,7 +487,21 @@ def words_from_file(path):
                              None if row["expected"] is None
                              else int(row["expected"], 16)))
         out.append(tuple(rows))
-    return out[0], out[1]
+    if value["schema"] == WORDS_SCHEMA:
+        return WordsFile(1, out[0], out[1])
+    for kind, (make, fields) in V2_ENTRIES.items():
+        rows = []
+        for row in value[kind] if isinstance(value[kind], list) else [None]:
+            if not isinstance(row, dict) or set(row) != set(fields) or any(
+                    isinstance(row[key], bool) or
+                    not isinstance(row[key], types)
+                    for key, types in fields.items()) or \
+                    kind == "ranges" and not HEX_TEXT.fullmatch(row["address"]):
+                raise OracleError("a words-file entry is malformed")
+            rows.append(make(**{key: int(row[key], 16) if key == "address"
+                                else row[key] for key in fields}))
+        out.append(tuple(rows))
+    return WordsFile(2, *out)
 
 
 def write_new(path, data):
@@ -619,6 +771,10 @@ class OracleProcess:
         self.status_after = None
         self.harts = []
         self.words = []
+        self.ranges = []
+        self.csrs = []
+        self.fired = {}
+        self.event_error = None
 
     @classmethod
     def launch(cls, argv, config, record, **popen):
@@ -751,8 +907,9 @@ class OracleProcess:
                 raise OracleError(f"named word {word.name}: value mismatch")
 
     def _read_devices(self):
+        widths = self.config.widths()
         for device in self.config.devices:
-            unit, digits = DEVICE_UNITS[DEVICE_WIDTHS[device.address]]
+            unit, digits = DEVICE_UNITS[widths[device.address]]
             reply = self._hmp(f"xp /1{unit}x 0x{device.address:016x}", 0)
             match = re.fullmatch(
                 rf"{device.address:016x}: 0x([0-9a-f]{{{digits}}})\r\n",
@@ -772,13 +929,94 @@ class OracleProcess:
                 raise OracleError(f"device word {device.name}: value "
                                   f"mismatch")
 
+    def _read_ranges(self):
+        for item in self.config.ranges:
+            data = bytearray()
+            for start in range(0, item.words, RANGE_CHUNK):
+                count = min(RANGE_CHUNK, item.words - start)
+                address = item.address + 8 * start
+                lines = self._hmp(f"xp /{count}gx 0x{address:016x}",
+                                  0).split("\r\n")
+                if lines.pop() != "" or len(lines) != (count + 1) // 2:
+                    raise OracleError(f"range {item.name}: unexpected reply")
+                for number, line in enumerate(lines):
+                    match = RANGE_LINE.fullmatch(line)
+                    values = match.group(2).split() if match else []
+                    if not match or int(match.group(1), 16) != \
+                            address + 16 * number or \
+                            len(values) != min(2, count - 2 * number):
+                        raise OracleError(f"range {item.name}: unexpected "
+                                          f"reply")
+                    for text in values:
+                        data += int(text, 16).to_bytes(8, "little")
+            words = struct.unpack(f"<{item.words}Q", data)
+            self.ranges.append({
+                "name": item.name,
+                "address": hex64(item.address),
+                "words": item.words,
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "nonzero": [[index, hex64(word)]
+                            for index, word in enumerate(words) if word],
+            })
+
+    def _read_csrs(self):
+        for item in self.config.csrs:
+            self.csrs.append({"name": item.name, "hart": item.hart,
+                              "csr": item.csr,
+                              "value": self._register(item.hart, item.csr,
+                                                      "readable")})
+
+    def outside(self, data, now):
+        """M15-3f: each outside event whose pattern first matches DATA,
+        the console's bytes at time NOW, fired; a failure is kept for the
+        record, which then fails."""
+        for event in self.config.events:
+            if event.name in self.fired or self.event_error:
+                continue
+            match = re.search(event.at.encode("ascii"), data, re.M)
+            if match is None:
+                continue
+            try:
+                children = self.qmp.command("qom-list", {"path": PERIPHERALS})
+                if not isinstance(children, list) or any(
+                        not isinstance(child, dict) or
+                        not isinstance(child.get("type"), str)
+                        for child in children):
+                    raise OracleError("qom-list returned an unexpected form")
+                found = [child.get("name") for child in children
+                         if child["type"] == NVME_CHILD]
+                if len(found) != 1 or not isinstance(found[0], str):
+                    raise OracleError("the machine has not one NVMe function")
+                if self.qmp.command("qom-set", {
+                        "path": f"{PERIPHERALS}/{found[0]}",
+                        "property": "smart_critical_warning",
+                        "value": event.smart}) != {}:
+                    raise OracleError("qom-set returned an unexpected form")
+            except OracleError as error:
+                self.event_error = f"event {event.name}: {error}"
+                return
+            self.fired[event.name] = (match.end(), now + event.settle)
+
+    def _settle(self):
+        if self.event_error:
+            raise OracleError(self.event_error)
+        unfired = [event.name for event in self.config.events
+                   if event.name not in self.fired]
+        if unfired:
+            raise OracleError(f"event {unfired[0]} never fired")
+        last = max((until for _, until in self.fired.values()), default=0.0)
+        time.sleep(max(0.0, last - time.monotonic()))
+
     def _snapshot(self):
+        self._settle()
         self.status_before = self._status(self.qmp.command("query-status"))
         if self.status_before["running"]:
             raise OracleError("the machine is running before the read")
         self._read_harts()
         self._read_words()
         self._read_devices()
+        self._read_ranges()
+        self._read_csrs()
         self.status_after = self._status(self.qmp.command("query-status"))
         if self.status_after["running"]:
             raise OracleError("the machine is running after the read")
@@ -830,9 +1068,13 @@ class OracleProcess:
             "status_before": self.status_before,
             "harts": self.harts,
             "words": self.words,
-            "status_after": self.status_after,
-            "qemu_exit": qemu_exit,
         }
+        if self.config.version == 2:
+            value.update(ranges=self.ranges, csrs=self.csrs, events=[
+                {"name": event.name, "fired": event.name in self.fired,
+                 "offset": self.fired.get(event.name, (None,))[0]}
+                for event in self.config.events])
+        value.update(status_after=self.status_after, qemu_exit=qemu_exit)
         write_new(self.record, json.dumps(value, indent=2,
                                           ensure_ascii=True) + "\n")
 
@@ -957,7 +1199,7 @@ def direct_run(args):
     halt = halt_limit(args.halt_line, args.halt_settle, args.grace)
     if not args.command:
         raise OracleError("no QEMU command was given")
-    words, devices = [], ()
+    words = []
     for spec in args.elf_word:
         name, separator, path = spec.partition("=")
         if not separator:
@@ -967,13 +1209,15 @@ def direct_run(args):
         if not args.nm:
             raise OracleError("--record-table requires --nm")
         words += record_table_words(args.nm, args.record_table, args.harts)
+    found = WordsFile(1, (), ())
     if args.words:
-        extra, devices = words_from_file(args.words)
-        words += extra
+        found = words_from_file(args.words)
+        words += found.words
     config = OracleConfig(
         args.harts, args.machine_class, args.boundary_on, args.pmp,
         args.menvcfg, args.mseccfg, args.ram_base, args.ram_size,
-        tuple(words), args.pmp_mode, devices)
+        tuple(words), args.pmp_mode, found.devices, args.platform,
+        found.version, found.ranges, found.csrs, found.events)
     config.validate()
     terminal = re.compile(args.terminal_regex.encode("ascii"))
     terminal_file = pathlib.Path(args.terminal_file)
@@ -1001,8 +1245,9 @@ def direct_run(args):
                 break
             if oracle.process.poll() is not None:
                 break
-            seen, harness_reason = decide(terminal_file.read_bytes(),
-                                          time.monotonic(), seen, limits)
+            data, now = terminal_file.read_bytes(), time.monotonic()
+            oracle.outside(data, now)
+            seen, harness_reason = decide(data, now, seen, limits)
             if harness_reason is not None:
                 break
         outcome = oracle.finish(end=end, harness_reason=harness_reason,
@@ -1066,6 +1311,7 @@ class ScriptedPeer:
         self.word = word
         self.status_calls = 0
         self.commands = 0
+        self.set = None
         self.thread = threading.Thread(target=self.run,
                                        name="qemu-oracle-peer", daemon=True)
         self.thread.start()
@@ -1097,6 +1343,9 @@ class ScriptedPeer:
                     f" mhartid  {cpu:016x}\r\n")
         if command.startswith("p /x $"):
             name = command.removeprefix("p /x $")
+            if name in CSR_NAMES:
+                return UNKNOWN_REGISTER if self.defect == "csr-unknown" \
+                    else f"0x{0x100 + cpu:x}\r\n"
             register_class = ("pmp" if name.startswith(("pmpcfg", "pmpaddr"))
                               else name)
             declaration = self.classes[register_class]
@@ -1128,6 +1377,21 @@ class ScriptedPeer:
                 1 if self.defect == "device-mismatch" else 0)
             address = int(command.split()[-1], 0)
             return f"{address:016x}: 0x{value:0{digits}x}\r\n"
+        if re.fullmatch(r"xp /[0-9]+gx 0x[0-9a-f]{16}", command):
+            # A range: each word its address where that is a multiple of
+            # 40, else zero.
+            count, address = int(command.split()[1][1:-2]), \
+                int(command.split()[-1], 0)
+            values = [at if at % 40 == 0 else 0
+                      for at in range(address, address + 8 * count, 8)]
+            moved = 16 if self.defect == "range-line" else 0
+            lines = [f"{address + 8 * index + moved * (index == 2):016x}:" +
+                     "".join(f" 0x{value:016x}"
+                             for value in values[index:index + 2])
+                     for index in range(0, count, 2)]
+            if self.defect == "range-short":
+                lines[-1] = lines[-1].rsplit(" ", 1)[0]
+            return "\r\n".join(lines) + "\r\n"
         return "unexpected\r\n"
 
     def run(self):
@@ -1182,6 +1446,15 @@ class ScriptedPeer:
                         self.channel.close()
                         return
                     self.response(ident, self.hmp(command, cpu))
+                elif execute == "qom-list":
+                    self.response(ident, [
+                        {"name": "type", "type": "string"},
+                        {"name": "device[0]", "type": (
+                            "child<edu>" if self.defect == "no-nvme"
+                            else NVME_CHILD)}])
+                elif execute == "qom-set":
+                    self.set = message["arguments"]
+                    self.response(ident, {})
                 elif execute == "quit":
                     self.response(ident, {})
                     self.process.exited = True
@@ -1202,20 +1475,25 @@ def self_test(scratch):
 
     devices = (DeviceWord("uart-scratch", 0x10000007, 0xa5),
                DeviceWord("aplic-s-source-9", 0x0d000024, 1))
+    peers = []
 
     def run_one(name, defect=None, end="guest-shutdown",
                 classes=("readable", "readable", "absent"),
                 machine="test", boundary=False, harness=False, status=0,
-                attached=(), reason="planted limit", halting=False):
+                attached=(), reason="planted limit", halting=False,
+                v2=None, console=b""):
         client, server = socket.socketpair()
         process = FakeProcess(status)
         peer = ScriptedPeer(server, process, defect, end, 2, classes,
                             word.expected)
+        peers.append(peer)
         record = scratch / f"{name}.json"
         qmp = QMPClient(client)
         oracle = OracleProcess(process, qmp, OracleConfig(
             2, machine, boundary, *classes, 0x80000000, 0x100000, (word,),
-            devices=attached), record)
+            devices=attached, **(v2 or {})), record)
+        if console:
+            oracle.outside(console, time.monotonic())
         finish_end = None
         if not harness:
             finish_end = oracle.wait_end(1)
@@ -1476,6 +1754,96 @@ def self_test(scratch):
     case("a device name repeating a word's", lambda: refused_device(
         DeviceWord("entry-word", 0x10000007, None), "repeated name"))
 
+    # M15-3f: v2's ranges, CSRs, and events.
+    v2 = {"version": 2, "ranges": (RangeRead("tables", 0x80000100, 600),),
+          "csrs": (CsrRead("h1-hgeip", 1, "hgeip"),),
+          "events": (OutsideEvent("smart", "READY", 1, 0.01),)}
+    ready = b"MVPINIT 16 READY\n"
+
+    def v2_case():
+        outcome, data = run_one("v2", v2=v2, console=ready)
+        value = json.loads(data)
+        words = [at if at % 40 == 0 else 0
+                 for at in range(0x80000100, 0x80000100 + 8 * 600, 8)]
+        wanted = {"name": "tables", "address": hex64(0x80000100),
+                  "words": 600, "sha256": hashlib.sha256(struct.pack(
+                      "<600Q", *words)).hexdigest(),
+                  "nonzero": [[index, hex64(item)]
+                              for index, item in enumerate(words) if item]}
+        return outcome.passed and tuple(value) == (
+            "schema", "result", "end", "register_classes", "status_before",
+            "harts", "words", "ranges", "csrs", "events", "status_after",
+            "qemu_exit") and value["ranges"] == [wanted] and \
+            value["csrs"][0]["value"] == hex64(0x101) and \
+            value["events"] == [{"name": "smart", "fired": True,
+                                 "offset": len(ready) - 1}] and \
+            peers[-1].set == {"path": f"{PERIPHERALS}/device[0]",
+                              "property": "smart_critical_warning",
+                              "value": 1}, outcome.detail
+    case("v2: a range in two reads, a CSR, and an event", v2_case)
+    case("an 8-byte register of io-service's platform", lambda: (
+        (outcome := run_one("io-device", attached=(DeviceWord(
+            "iommu-ddtp", 0x3010010, None),), v2={
+                "platform": "io-service"}))[0].passed and
+        json.loads(outcome[1])["words"][-1]["value"] == hex64(word.expected),
+        outcome[0].detail))
+    for name, defect, console, wanted in (
+            ("a range line at another address", "range-line", ready,
+             "range tables: unexpected reply"),
+            ("a range line short of a word", "range-short", ready,
+             "range tables: unexpected reply"),
+            ("an unknown CSR", "csr-unknown", ready,
+             "hgeip of hart 1: unknown register"),
+            ("an event that never fires", None, b"",
+             "event smart never fired"),
+            ("no NVMe function", "no-nvme", ready,
+             "the machine has not one NVMe function")):
+        case(f"v2: {name}", lambda name=name, defect=defect,
+             console=console, wanted=wanted: (
+                 not (outcome := run_one(
+                     re.sub(r"[^a-z]+", "-", name).strip("-"), defect,
+                     v2=v2, console=console)[0]).passed and
+                 wanted in outcome.detail, outcome.detail))
+
+    def refused_v2(change, wanted):
+        try:
+            OracleConfig(8, "test", False, *plain, 0x80000000, 0x1000,
+                         (word,), **change).validate()
+        except OracleError as error:
+            return wanted is not None and wanted in str(error), str(error)
+        return wanted is None, "accepted"
+    io_device = DeviceWord("iommu-ddtp", 0x3010010, None)
+    for name, change, wanted in (
+            ("a range past RAM", {"version": 2, "ranges": (
+                RangeRead("r", 0x80000ff8, 2),)}, "inside RAM"),
+            ("an unaligned range", {"version": 2, "ranges": (
+                RangeRead("r", 0x80000004, 1),)}, "inside RAM"),
+            ("a range of no word", {"version": 2, "ranges": (
+                RangeRead("r", 0x80000000, 0),)}, "inside RAM"),
+            ("a CSR off the list", {"version": 2, "csrs": (
+                CsrRead("c", 0, "satp"),)}, "not a listed CSR"),
+            ("a CSR of a hart past the machine's", {"version": 2, "csrs": (
+                CsrRead("c", 8, "mip"),)}, "not a listed CSR"),
+            ("a warning of no bit", {"version": 2, "events": (
+                OutsideEvent("e", "x", 0, 1.0),)}, "out of range"),
+            ("a warning bit the model refuses", {"version": 2, "events": (
+                OutsideEvent("e", "x", 0x20, 1.0),)}, "out of range"),
+            ("a settle past its bound", {"version": 2, "events": (
+                OutsideEvent("e", "x", 1, 6.0),)}, "out of range"),
+            ("an event's pattern that is not one", {"version": 2, "events": (
+                OutsideEvent("e", "(", 1, 1.0),)}, "pattern is not one"),
+            ("a range in a v1 file", {"ranges": (
+                RangeRead("r", 0x80000000, 1),)}, "names no range"),
+            ("a range repeating a word's name", {"version": 2, "ranges": (
+                RangeRead("entry-word", 0x80000000, 1),)}, "repeated name"),
+            ("io-service's register with no platform", {
+                "devices": (io_device,)}, "not on the device list"),
+            ("io-service's register on its platform", {
+                "devices": (io_device,), "platform": "io-service"}, None),
+            ("an unknown platform", {"platform": "other"}, "no device list")):
+        case(f"v2 declaration: {name}", lambda change=change,
+             wanted=wanted: refused_v2(change, wanted))
+
     nm_text = ("0000000000000000 T _fw_start\n"
                "0000000000041230 B sbi_dcommit_harts\n"
                "0000000000052000 A _fw_end\n")
@@ -1518,14 +1886,31 @@ def self_test(scratch):
                        "expected": None}],
             "devices": [{"name": "uart-scratch", "address": "0x10000007",
                          "expected": "0xa5"}]}
-    case("a words file", lambda: words_file_case(good, (
-        (NamedWord("g0-phase", 0x102063130, None),),
+    case("a words file", lambda: words_file_case(good, WordsFile(
+        1, (NamedWord("g0-phase", 0x102063130, None),),
         (DeviceWord("uart-scratch", 0x10000007, 0xa5),))))
     case("a words file of another schema", lambda: words_file_case(
         dict(good, schema="other"), "not of its schema"))
     case("a words-file entry with a decimal address", lambda: words_file_case(
         dict(good, words=[{"name": "w", "address": "4096",
                            "expected": None}]), "entry is malformed"))
+    good_v2 = dict(good, schema=WORDS_SCHEMA_V2, ranges=[
+        {"name": "r", "address": "0x80000000", "words": 2}],
+        csrs=[{"name": "c", "hart": 1, "csr": "mip"}],
+        events=[{"name": "e", "at": "READY", "smart": 1, "settle": 0.5}])
+    case("a v2 words file", lambda: words_file_case(good_v2, WordsFile(
+        2, (NamedWord("g0-phase", 0x102063130, None),),
+        (DeviceWord("uart-scratch", 0x10000007, 0xa5),),
+        (RangeRead("r", 0x80000000, 2),), (CsrRead("c", 1, "mip"),),
+        (OutsideEvent("e", "READY", 1, 0.5),))))
+    case("a v2 words file without its events", lambda: words_file_case(
+        {key: item for key, item in good_v2.items() if key != "events"},
+        "not of its schema"))
+    case("a v1 words file with a range", lambda: words_file_case(
+        dict(good, ranges=[]), "not of its schema"))
+    case("a v2 CSR read with a boolean hart", lambda: words_file_case(
+        dict(good_v2, csrs=[{"name": "c", "hart": True, "csr": "mip"}]),
+        "entry is malformed"))
 
     def not_attached_record():
         first, second = scratch / "not-attached-a.json", \
@@ -1584,6 +1969,8 @@ def main(argv):
     run.add_argument("--record-table")
     run.add_argument("--nm")
     run.add_argument("--words")
+    run.add_argument("--platform", choices=("none", "io-service"),
+                     default="none")
     run.add_argument("--halt-line")
     run.add_argument("--halt-settle", type=float)
     run.add_argument("command", nargs=argparse.REMAINDER)

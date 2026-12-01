@@ -145,6 +145,11 @@
 # each token checked before use; the run adds only its own options. The
 # function's disk is a new raw file of 1 MiB of zeros beside the attempt's
 # capture (OUT_DIR/TOOLCHAIN-NAME.ATTEMPT.drive.img, mode 0600), kept.
+# M15-3f (section 5): the oracle reads io-service's state, by the words
+# that tests/check-io.py words gives (STEM.io-words.json, merged by the
+# boundary's words), on its platform's device list; tests/check-io.py
+# judge then judges the run (STEM.io.txt, last its BE_MVP_IO: line), and
+# a run whose judge does not pass fails.
 #
 # QEMU's boot hart is a lottery (planning research 2). A boot hart that is
 # a domain hart of its run is refused, as Plan revision M0-A.2 declares:
@@ -240,6 +245,14 @@ lock=$(dirname -- "$here")/tools/lock/tool-lock.conf
 # the base firmware's ELF (its commit records), and the lock's nm.
 layout_header=$(dirname -- "$here")/src/mvp-layout.h
 boundary_header=$(dirname -- "$here")/src/mvp-boundary.h
+# M15-3f: io-service's judge and its inputs: the scenario, the platform
+# description, and the layouts and the unit's header.
+io_checker=$here/check-io.py
+io_inputs=(--scenario "$(dirname -- "$here")/scenarios/io-service/scenario.json"
+	--description "$platform_dir/io-service.description.json"
+	--layout "$layout_header"
+	--unit-layout "$(dirname -- "$here")/src/mvp-unit-layout.h"
+	--unit-header "$(dirname -- "$here")/src/mvp-unit.h")
 firmware_elf=${firmware%.bin}.elf
 nm_tool=$(sed -n 's/^MVP_TOOL_cross_nm_command=\(\/[^ ]*\)$/\1/p' -- "$lock")
 expect_dir=$build/gen/expect
@@ -775,7 +788,7 @@ boot() {
 	local pmp=$7 menvcfg=$8 mseccfg=$9 boundary=${10} dtb=${11:--}
 	local words=${12:--} halt=${13:--}
 	local console=$stem.console.log
-	local boundary_arg=() tree_arg=() halt_arg=()
+	local boundary_arg=() tree_arg=() halt_arg=() platform_arg=()
 	local qemu_machine=(-machine "$machine" -cpu "$cpu" -smp 8 -m 8G)
 	local qemu_pid deadline terminal_at status
 
@@ -837,6 +850,7 @@ boot() {
 		platform_argv "$stem" "${machine#platform:}" ||
 			{ printf 'the declaration gives no machine for %s\n' "${machine#platform:}" >&2; return 2; }
 		qemu_machine=("${platform_args[@]}")
+		platform_arg=(--platform io-service)
 		;;
 	esac
 	case $halt in
@@ -851,7 +865,7 @@ boot() {
 		--terminal-file "$console" --terminal-regex "$terminal_regex" \
 		--timeout "$timeout_seconds" --grace "$grace_seconds" --harts 8 \
 		--machine-class "$machine_class" "${boundary_arg[@]}" \
-		"${halt_arg[@]}" \
+		"${halt_arg[@]}" "${platform_arg[@]}" \
 		--pmp "$pmp" --menvcfg "$menvcfg" --mseccfg "$mseccfg" \
 		--ram-base 0x80000000 --ram-size 0x200000000 \
 		--elf-word "boot-entry=$elf" -- \
@@ -876,7 +890,7 @@ run() {
 	local scenario_name limit=$max_attempts boundary_verdict
 	local boundary_failure='' breach=no plan=- breach_words=- extra=()
 	local breach_verdict breach_failure='' boot_dtb=- halt_verdict
-	local halt_failure=''
+	local halt_failure='' io=no io_verdict io_failure='' words_extra off_words
 
 	[ "$report" = - ] || reported=(--report "$report")
 	[ "$inputs" = - ] ||
@@ -942,6 +956,8 @@ run() {
 	elif [ "$(halt_mark "$expect")" = yes ]; then
 		halt=monitor
 	fi
+	# M15-3f: an io-service run's reads and judge (tests/check-io.py).
+	case $machine in platform:*) io=yes ;; esac
 	# M11-7: a breach image's plan and words, beside its ELF.
 	breach=$(breach_image "$expect")
 	if [ "$breach" = yes ]; then
@@ -955,15 +971,32 @@ run() {
 		boundary_failure=
 		breach_failure=
 		halt_failure=
+		io_failure=
 		stem=$output/$toolchain-$name.$attempt
-		[ "$mode" = off ] || "$python" -I -B "$boundary_checker" words \
-			--expect "$expect" --layout "$layout_header" \
-			--boundary-header "$boundary_header" "${extra[@]}" \
-			--out "$stem.words.json"
+		# M15-3f: an io-service run's reads join a breach image's words,
+		# after them, in one words file; a boundary-off run's oracle
+		# reads the breach image's own words, or that merged file.
+		words_extra=("${extra[@]}")
+		off_words=$breach_words
+		if [ "$io" = yes ]; then
+			"$python" -I -B "$io_checker" words "${io_inputs[@]}" \
+				--out "$stem.io-words.json"
+			words_extra+=(--extra "$stem.io-words.json")
+			[ "$mode" != off ] || off_words=$stem.words.json
+		fi
+		if [ "$mode" != off ]; then
+			"$python" -I -B "$boundary_checker" words \
+				--expect "$expect" --layout "$layout_header" \
+				--boundary-header "$boundary_header" \
+				"${words_extra[@]}" --out "$stem.words.json"
+		elif [ "$io" = yes ]; then
+			"$python" -I -B "$boundary_checker" words \
+				"${words_extra[@]}" --out "$stem.words.json"
+		fi
 		boot "$stem" "$elf" "$machine" "$cpu${addition:+,$addition}" \
 			"$firmware_role" \
 			"$machine_class" "$pmp" "$menvcfg" "$mseccfg" "$mode" "$boot_dtb" \
-			"$([ "$mode" = off ] && echo "$breach_words" || echo -)" \
+			"$([ "$mode" = off ] && echo "$off_words" || echo -)" \
 			"$halt"
 		status=$(cat -- "$stem.exit.txt")
 		set +e
@@ -1016,6 +1049,18 @@ print(fields.get("boot_hart", "none"))' "$stem.result.json" 2>/dev/null || echo 
 				boundary_failure=$(tail -n 1 -- "$stem.boundary.txt" 2>/dev/null ||
 					echo 'no boundary record')
 		fi
+		if [ "$io" = yes ]; then
+			"$python" -I -B "$io_checker" judge "${io_inputs[@]}" \
+				--oracle "$stem.oracle.json" \
+				--console "$stem.console.log" --disk "$stem.drive.img" \
+				--out "$stem.io.txt" >/dev/null 2>&1 || true
+			io_verdict=$(sed -n 's/^BE_MVP_IO: \([A-Z]*\).*$/\1/p' \
+				-- "$stem.io.txt" 2>/dev/null | tail -n 1)
+			[ "$io_verdict" = PASS ] ||
+				io_failure=$(grep -m 1 '^finding ' -- "$stem.io.txt" 2>/dev/null ||
+					tail -n 1 -- "$stem.io.txt" 2>/dev/null ||
+					echo 'no io record')
+		fi
 		if [ "$breach" = yes ]; then
 			"$python" -I -B "$boundary_checker" breach --plan "$plan" \
 				--oracle "$stem.oracle.json" \
@@ -1044,6 +1089,9 @@ print(fields.get("boot_hart", "none"))' "$stem.result.json" 2>/dev/null || echo 
 			verdict=FAIL
 		fi
 		[ -z "$boundary_failure" ] || verdict=FAIL
+		# M15-3f: a refused attempt's judge has no run to judge: the run
+		# is made again, as for the halt and breach records.
+		[ -z "$io_failure" ] || [ "$verdict" = REFUSED ] || verdict=FAIL
 		# A refused attempt halted from another boot: made again.
 		[ -z "$halt_failure" ] || [ "$verdict" = REFUSED ] || verdict=FAIL
 		# A refused attempt's hook never ran: its record is kept, and the
@@ -1058,6 +1106,8 @@ print(fields.get("boot_hart", "none"))' "$stem.result.json" 2>/dev/null || echo 
 		check="oracle: $oracle_failure; checker: $check"
 	[ -z "$boundary_failure" ] ||
 		check="boundary: $boundary_failure; $check"
+	[ -z "$io_failure" ] || [ "$verdict" = REFUSED ] ||
+		check="io: $io_failure; $check"
 	[ -z "$halt_failure" ] || [ "$verdict" = REFUSED ] ||
 		check="halt: $halt_failure; $check"
 	[ -z "$breach_failure" ] || [ "$verdict" = REFUSED ] ||

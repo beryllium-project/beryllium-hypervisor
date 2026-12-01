@@ -174,7 +174,7 @@ K3_ENV = K3_KERNEL=$(MVP_GUEST_IMAGE) K3_PINS=$(MVP_GUEST_PINS) \
 .PHONY: tools-check capture-check platform-probe-check partition-tool-check \
 	evidence-check rc-record-check run-tool-check qemu-test evidence \
 	session-typist-check qemu-oracle-check boundary-check breach-check \
-	verify-tools-check platform-record-check sessions \
+	io-check verify-tools-check platform-record-check sessions \
 	verifier-image verify print-k3-plan \
 	k3-preflight k3-stage k3-env-record k3-env-install k3-env-restore \
 	k3-characterize k3-campaign k3-probe k3-input-characterize board-evidence
@@ -284,6 +284,14 @@ breach-check:
 	$(PYTHON) -I -B $(MVP_DIR)/tools/gen-breach.py --self-test \
 		--scratch $(TMPDIR)/breach-self-test
 
+# io-service's judge (tests/check-io.py; M15-3f) on a run made from the
+# build's inputs: each rule's misbehaving cases, its encoding's pinned
+# values, the words file that the oracle admits, and each rule removed in
+# a copy, whose self-test must then fail.
+io-check:
+	$(PYTHON) -I -B $(MVP_DIR)/tests/check-io.py --self-test \
+		--scratch $(TMPDIR)/io-self-test
+
 # The M8 verifier's tools (planning/mvp-m8-plan.md, D-5, D-7, D-9, D-10,
 # Q7), each self-test on the host, with no podman and no network: the
 # seeded single-defect mutant generator (verify/tools/mutate.py) on a
@@ -337,7 +345,7 @@ verify-tools-check:
 tools-check: capture-check platform-probe-check partition-tool-check \
 		evidence-check rc-record-check run-tool-check \
 		session-typist-check qemu-oracle-check boundary-check \
-		breach-check verify-tools-check platform-record-check
+		breach-check io-check verify-tools-check platform-record-check
 	@echo "BE_MVP_TOOLS_CHECK: PASS"
 
 # ------------------------------------------------------- the M8 verifier

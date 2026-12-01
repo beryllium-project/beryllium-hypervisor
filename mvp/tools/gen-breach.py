@@ -1431,7 +1431,8 @@ def oracle_reads(scratch, documents):
             words = scratch / f"words-{index}.json"
             words.unlink(missing_ok=True)
             write_new(words, json.dumps(document, indent=1) + "\n")
-            named, devices = oracle.words_from_file(words)
+            found = oracle.words_from_file(words)
+            named, devices = found.words, found.devices
             for on in (True, False):
                 oracle.OracleConfig(
                     8, "k3-like", on, "readable", "readable", "absent",

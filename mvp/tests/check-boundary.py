@@ -8,8 +8,8 @@
       --partition-authority REPORT --firmware-elf FW_ELF --nm NM
       --layout mvp-layout.h [--boundary-header mvp-boundary.h]
       --out STEM.boundary.txt
-  check-boundary.py words --expect IMAGE.json --layout mvp-layout.h
-      [--boundary-header mvp-boundary.h] [--extra WORDS] --out WORDS
+  check-boundary.py words [--expect IMAGE.json --layout mvp-layout.h
+      [--boundary-header mvp-boundary.h]] [--extra WORDS ...] --out WORDS
   check-boundary.py not-applicable --out STEM.boundary.txt
   check-boundary.py gate --expect IMAGE.json --record RECORD --dtb DTB
       --tables PAIR-pmp.json
@@ -62,7 +62,10 @@ Where a declaration names VS domains in "phase" (ring-full), each one's
 state word (phase, low half; failure class, high half) is read from its
 private-state extent by the oracle, at the offset mvp-boundary.h states,
 and must be FAILED with the class ring. `words` writes that oracle words
-file (with --extra's words and device registers added). A run that
+file (with --extra's words and device registers added). M15-3f: each
+--extra in order, a v2 one's ranges, CSR reads, and events with them,
+every name once; with no --expect, the extras alone (a boundary-off
+io-service run's words). A run that
 cannot be judged (an input missing, malformed, or refused) still has its
 record: the one line `BE_MVP_BOUNDARY: FAIL <reason>`.
 
@@ -973,23 +976,38 @@ def phase_word(domain, layout, header):
     return address, value
 
 
-def words_document(expect, layout, header, extra=None):
-    """The oracle's --words file for one run: the declared phase words,
-    then --extra's words and devices."""
-    boundary = declaration(expect)
-    words = []
-    for domain in boundary.get("phase", ()):
-        address, _ = phase_word(domain, layout, header)
-        words.append({"name": f"phase-g{domain}",
-                      "address": f"0x{address:x}", "expected": None})
-    devices = []
-    if extra is not None:
-        if extra.get("schema") != qemu_oracle.WORDS_SCHEMA:
+def words_document(expect, layout, header, extras=()):
+    """The oracle's --words file for one run: the declared phase words
+    (none with no EXPECT), then each of EXTRAS's words and devices, in
+    order; and (M15-3f) each v2 extra's ranges, CSR reads, and events,
+    which make the file v2. A name held twice is refused."""
+    words, devices = [], []
+    if expect is not None:
+        for domain in declaration(expect).get("phase", ()):
+            address, _ = phase_word(domain, layout, header)
+            words.append({"name": f"phase-g{domain}",
+                          "address": f"0x{address:x}", "expected": None})
+    document = {"schema": qemu_oracle.WORDS_SCHEMA, "words": words,
+                "devices": devices}
+    reads = {"ranges": [], "csrs": [], "events": []}
+    for extra in extras:
+        if extra.get("schema") not in (qemu_oracle.WORDS_SCHEMA,
+                                       qemu_oracle.WORDS_SCHEMA_V2):
             raise Refused("the extra words are not of their schema")
         words += extra["words"]
         devices += extra["devices"]
-    return {"schema": qemu_oracle.WORDS_SCHEMA, "words": words,
-            "devices": devices}
+        if extra["schema"] == qemu_oracle.WORDS_SCHEMA_V2:
+            document["schema"] = extra["schema"]
+            for key, items in reads.items():
+                items += extra[key]
+    if document["schema"] == qemu_oracle.WORDS_SCHEMA_V2:
+        document.update(reads)
+    names = [item["name"] for key in ("words", "devices", *reads)
+             for item in document.get(key, ())]
+    repeated = sorted({name for name in names if names.count(name) > 1})
+    if repeated:
+        raise Refused(f"the words name {repeated[0]} more than once")
+    return document
 
 
 def result_text(findings, facts):
@@ -1937,10 +1955,10 @@ def self_test(scratch):
         cases.append((f"halt mode: {name}", ok, detail))
     def words_case():
         expect = expectation(phase=[0, 1])
-        document = words_document(expect, LAYOUT, HEADER, {
+        document = words_document(expect, LAYOUT, HEADER, [{
             "schema": qemu_oracle.WORDS_SCHEMA, "words": [],
             "devices": [{"name": "uart-scratch", "address": "0x10000007",
-                         "expected": "0xa5"}]})
+                         "expected": "0xa5"}]}])
         return document["words"][0]["address"] == "0x102063130" and \
             len(document["devices"]) == 1, json.dumps(document)
     try:
@@ -1948,6 +1966,52 @@ def self_test(scratch):
     except (Refused, KeyError) as error:
         ok, detail = False, str(error)
     cases.append(("the words file of a ring-full run", ok, detail))
+
+    # M15-3f: a breach plan's v1 words and an io-service run's v2 reads,
+    # merged in order after the phase words; with no expectation, the
+    # extras alone; a name held twice refused.
+    breach_words = {"schema": qemu_oracle.WORDS_SCHEMA, "words": [
+        {"name": "breach-word", "address": "0x80001000",
+         "expected": None}], "devices": [{
+             "name": "breach-device", "address": "0x10000007",
+             "expected": None}]}
+    io_reads = {"ranges": [{"name": "r", "address": "0x80000000",
+                            "words": 1}],
+                "csrs": [{"name": "c", "hart": 1, "csr": "mip"}],
+                "events": []}
+    io_words = {"schema": qemu_oracle.WORDS_SCHEMA_V2, "words": [
+        {"name": "io-word", "address": "0x80002000", "expected": None}],
+                "devices": [], **io_reads}
+
+    def merged_case(expect, extras, names):
+        document = words_document(expect, LAYOUT, HEADER, extras)
+        got = [item["name"] for item in document["words"] +
+               document["devices"]]
+        return list(document) == ["schema", "words", "devices", "ranges",
+                                  "csrs", "events"] and document["schema"] \
+            == qemu_oracle.WORDS_SCHEMA_V2 and got == names and all(
+                document[key] == value for key, value in io_reads.items()), \
+            json.dumps(document)
+    for name, expect, extras, names in (
+            ("a breach image's words and an io-service run's, in order",
+             expectation(phase=[0]), [breach_words, io_words],
+             ["phase-g0", "breach-word", "io-word", "breach-device"]),
+            ("a boundary-off run's extras alone", None,
+             [breach_words, io_words],
+             ["breach-word", "io-word", "breach-device"])):
+        try:
+            ok, detail = merged_case(expect, extras, names)
+        except (Refused, KeyError) as error:
+            ok, detail = False, str(error)
+        cases.append((f"words: {name}", ok, detail))
+    try:
+        words_document(None, LAYOUT, HEADER, [breach_words, dict(
+            io_words, words=[dict(io_words["words"][0],
+                                  name="breach-word")])])
+        ok, detail = False, "accepted"
+    except Refused as error:
+        ok, detail = "breach-word more than once" in str(error), str(error)
+    cases.append(("words: a name held twice refused", ok, detail))
 
     def unjudged_case(name, expect):
         out = scratch / f"{name}.boundary.txt"
@@ -2058,10 +2122,11 @@ def main(argv):
     checked.add_argument("--boundary-header")
     checked.add_argument("--fallthrough", action="store_true")
     words = commands.add_parser("words")
-    for name in ("expect", "layout", "out"):
-        words.add_argument(f"--{name}", required=True)
+    for name in ("expect", "layout"):
+        words.add_argument(f"--{name}")
+    words.add_argument("--out", required=True)
     words.add_argument("--boundary-header")
-    words.add_argument("--extra")
+    words.add_argument("--extra", action="append", default=[])
     absent = commands.add_parser("not-applicable")
     absent.add_argument("--out", required=True)
     admit = commands.add_parser("gate")
@@ -2083,10 +2148,13 @@ def main(argv):
         if args.command == "check":
             return check(args)
         if args.command == "words":
+            if (args.expect is None) != (args.layout is None):
+                parser.error("words: --expect and --layout go together")
             document = words_document(
-                read_json(args.expect), defines(args.layout),
+                read_json(args.expect) if args.expect else None,
+                defines(args.layout) if args.layout else {},
                 defines(args.boundary_header) if args.boundary_header
-                else {}, read_json(args.extra) if args.extra else None)
+                else {}, [read_json(path) for path in args.extra])
             write_new(args.out, json.dumps(document, indent=1) + "\n")
             return 0
         if args.command == "not-applicable":

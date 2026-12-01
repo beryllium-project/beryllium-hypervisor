@@ -343,6 +343,9 @@ BREACH_PLAN = "breach-plan.json"
 BREACH_LINE = re.compile(r"BE_MVP_BREACH: (?:PASS|FAIL) image=(\S+) "
                          r"boundary=(on|off) hart=[0-2] rows=\d+ .*")
 BREACH_UNJUDGED = re.compile(r"BE_MVP_BREACH: FAIL .*")
+# M15-3f: an io-service attempt's judge record (tests/check-io.py judge),
+# last its verdict line, or the line of a run that could not be judged.
+IO_LINE = re.compile(r"BE_MVP_IO: (?:PASS|FAIL) .*")
 BOUNDARY_ON = re.compile(r"BE_MVP_BOUNDARY: (?:PASS|FAIL) image=\S+ pair=\S+ "
                          r"pmp_mode=(plain|smepmp) "
                          r"control_hart=(boot|confined) .*")
@@ -799,6 +802,7 @@ def qemu_attempts(build):
         attempt["stem"] = stem
         attempt["breach"] = breach_row(build, attempt, row, suite)
         attempt["halt"] = halt_row(build, attempt, row, suite)
+        attempt["io"] = io_row(attempt, row, suite)
         attempts.append(attempt)
     if not attempts:
         raise Refused("attempts.tsv has no attempt")
@@ -843,6 +847,20 @@ def halt_row(build, attempt, row, suite):
         raise Refused(f"attempts.tsv row {row!r} and its halt record "
                       f"{record.name} do not agree")
     return bool(marked)
+
+
+def io_row(attempt, row, suite):
+    """M15-3f: an attempt of an io-service run has its judge's record,
+    whose last line is BE_MVP_IO:'s; no other attempt has one."""
+    record = suite / f"{attempt['stem']}.io.txt"
+    judged = attempt["run"].startswith("io-service")
+    text = record.read_text(encoding="utf-8") if record.is_file() else ""
+    last = text.splitlines()[-1] if text.strip() else ""
+    if judged and not IO_LINE.fullmatch(last) or \
+            not judged and record.exists():
+        raise Refused(f"attempts.tsv row {row!r} and its judge's record "
+                      f"{record.name} do not agree")
+    return judged
 
 
 def boundary_row(attempt, row, record, table="attempts.tsv"):
@@ -1199,7 +1217,8 @@ def development(build, out, home):
     writer.copy("qemu/attempts.tsv", suite / "attempts.tsv")
     plans = {}
     for attempt in attempts:
-        for suffix in ATTEMPT_FILES + ("halt.txt",) * attempt["halt"]:
+        for suffix in ATTEMPT_FILES + ("halt.txt",) * attempt["halt"] + \
+                ("io.txt",) * attempt["io"]:
             writer.copy(f"qemu/{attempt['stem']}.{suffix}",
                         suite / f"{attempt['stem']}.{suffix}")
         if attempt["breach"]:
@@ -3074,6 +3093,23 @@ def self_test(scratch):
              (want and "refused" or "bundled"), want in (found or "") and (
                  want or copy.is_file() and copy.read_text() == text))
     mark.unlink(), record.unlink()
+    # M15-3f: io_row(), each way.
+    (scratch / "io").mkdir()
+    for run_name, text, want in (
+            ("io-service-k3-like", "rule stop ok\nBE_MVP_IO: PASS x\n", ""),
+            ("io-service-k3-like", "BE_MVP_IO: FAIL no read\n", ""),
+            ("io-service-k3-like", None, "agree"),
+            ("io-service-k3-like", "rule stop ok\n", "agree"),
+            ("anchor-k3-like", "BE_MVP_IO: PASS x\n", "agree")):
+        record = scratch / "io" / f"gcc-{run_name}.1.io.txt"
+        record.unlink(missing_ok=True)
+        if text is not None:
+            record.write_text(text, encoding="ascii")
+        found = refused(io_row, {"run": run_name, "stem": record.name[:-7]},
+                        [run_name], scratch / "io")
+        case(f"a judge's record {text!r} of {run_name}: " +
+             (want and "refused" or "kept"), want in (found or "") if want
+             else found is None)
     record = build / "qemu" / "suite" / "gcc-k3-like.2.boundary.txt"
     record.write_text("BE_MVP_BOUNDARY: PASS image=two-guests\n",
                       encoding="ascii")
