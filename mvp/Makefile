@@ -1648,14 +1648,29 @@ io-test-image-check: io-tests port-check
 	rm -f -- $(RECORDS)/image-check-io-tests.txt
 	$(foreach r,$(IO_TEST_ROWS),$(call io_test_image_line,$(r)))
 # Every row under QEMU, one at a time (tests/run-qemu.sh io-test/gcc/NAME);
-# then each row with a twin against its twin's counts (check-io.py twins).
-io-test-check: io-tests image firmware
+# then each row with a twin against its twin's counts (check-io.py twins),
+# recorded among the checks' records, which the evidence bundle holds.
+# Each run's boundary gate reads the partition checker's record of its
+# tree (a widened row's from io-tests, any other io-service's own), as
+# qemu-test's runs do.
+io-test-check: io-tests image firmware $(PARTITION_CHECK_RECORDS)
+	mkdir -p $(RECORDS)
+	rm -f -- $(RECORDS)/io-test-twins.txt
 	QEMU=$(QEMU) PYTHON=$(PYTHON) $(MVP_DIR)/tests/run-qemu.sh $(BUILD) \
 		$(FIRMWARE_BIN) $(BUILD)/qemu/io-tests $(foreach \
 		r,$(IO_TEST_ROWS),io-test/gcc/$(call io_test_name,$(r)) $(if \
 		$(call io_test_smepmp,$(r)),io-test/gcc/$(call \
 		io_test_name,$(r))-smepmp))
-	$(IO_CHECK) twins --tests $(IO_TESTS) --runs $(BUILD)/qemu/io-tests
+	set -o pipefail; $(IO_CHECK) twins --tests $(IO_TESTS) --runs \
+		$(BUILD)/qemu/io-tests 2>&1 | tee $(RECORDS)/io-test-twins.txt
+# M15-3f: both join check, the plain monitor's alone (the CHERI variant
+# builds no io-service: the M15 design's 4.19), before its evidence bundle,
+# whose images.sha256 lists the test images, and which holds the test runs
+# and both records (tools/evidence.py).
+IO_TEST_CHECKS := io-test-image-check io-test-check
+ifneq ($(filter check,$(MAKECMDGOALS)),)
+evidence: $(IO_TEST_CHECKS)
+endif
 endif
 
 # M11-7: tests/run-qemu.sh, tests/session-typist.py, and
@@ -2425,7 +2440,9 @@ policy-negatives: $(TE_POC_REPORT) $(ANCHOR_REPORT) \
 # Every off-board check but kernel-repro, the U-Boot rehearsal, the
 # evaluator, and the board (plan, "Scenarios and the harness"): the lock
 # first, then the budgets, then the evidence bundle of every check's
-# records; tools.mk adds its rows; then the claim ledger's check.
+# records; tools.mk adds its rows, and io-service's test rows join where
+# the build makes io-service (IO_TEST_CHECKS, M15-3f); then the claim
+# ledger's check.
 TOOLS_CHECKS := $(if $(wildcard $(MVP_DIR)/tools.mk),tools-check qemu-test \
 	sessions)
 TOOLS_EVIDENCE := $(if $(wildcard $(MVP_DIR)/tools.mk),evidence)
@@ -2452,8 +2469,8 @@ check: tool-lock-check opensbi firmware firmware-test lint layout-source-check \
 	policy-negatives port-check \
 	guest-pin-check host-test target-check reference-boot image-check \
 	partition-check \
-	variants probes reference-check $(TOOLS_CHECKS) budgets $(TOOLS_EVIDENCE) \
-	claim-ledger-check
+	variants probes reference-check $(TOOLS_CHECKS) $(IO_TEST_CHECKS) budgets \
+	$(TOOLS_EVIDENCE) claim-ledger-check
 	@echo "BE_MVP_CHECK: PASS"
 
 clean:

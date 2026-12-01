@@ -35,7 +35,10 @@ the last step of `check`) holds:
   bundle.txt        the source commit and tree state, the lock's and the
                     closure's SHA-256, the scenario, and every total, among
                     them how many listed outputs name the commit
-                    (images_commit_named)
+                    (images_commit_named), and io-service's test suite's,
+                    each on an io_tests= line of its own, with the twins'
+                    verdict (io_test_twins=), where the build has
+                    io-service (M15-3f)
   tool-record.txt   tools/lock/tool-lock.py check, run while bundling
   tool-lock.conf    the lock itself
   scenario/         the scenario (two-guests) and every expectation file
@@ -50,6 +53,8 @@ the last step of `check`) holds:
   images.sha256     every image, relative to BUILD: each toolchain's
                     monitor and boot ELFs, flat image, and boot images, its
                     te-poc and anchor images', each variant's and probe's,
+                    io-service's test images' (M15-3f, where check made
+                    them: gcc/io-tests/NAME/),
                     and the guest inputs and separately pinned userland
                     outputs (the Image, the init, the management module,
                     BusyBox, musl's libc archive, and every DTB), plus
@@ -71,7 +76,10 @@ the last step of `check`) holds:
                     dry run; the capture checker's self-test and mutations;
                     and records/policy/, the policy check on te-poc and on
                     anchor, each with its report, its self-test and
-                    mutations, and the build-time negatives
+                    mutations, and the build-time negatives; where the
+                    build has io-service (M15-3f), its test images' check
+                    (image-check-io-tests.txt) and the twins' comparison
+                    of its test runs (io-test-twins.txt)
   qemu/             every QEMU attempt's capture, checker output, checker
                     record, oracle record (a full read, or CHERI's fixed
                     NOT-ATTACHED record), and boundary record
@@ -90,6 +98,14 @@ the last step of `check`) holds:
                     expectation declares, boot (M11-7's step 1) or
                     confined (M11-8's step 2), as its boundary record
                     names it, or -
+  qemu/io-tests/    io-service's test runs (M15-3f; make io-test-check),
+                    where the build has io-service, as qemu/ holds its
+                    suite: the summary, the attempts table, and each
+                    attempt's capture, checker output and record, oracle
+                    record, boundary record, and judge's record
+                    (tests/check-io.py's, an UNMET one's too), and a hooked
+                    image's hook record, with its plan under breach/; no
+                    disk image, and no log export
   sessions/         M7-4's typed sessions (tests/session-typist.py,
                     planning/mvp-m7-plan.md, D-11): sessions.txt and
                     sessions.tsv, and each attempt's capture, checker
@@ -187,7 +203,13 @@ variants/ or probes/, a toolchain, and a name, then be-mvp-boot.elf) inside
 BUILD, and
 each U-Boot rehearsal case's board image (its status.txt's image=, of the
 same form but be-mvp-boot.img); each is only hashed, and its SHA-256 must
-equal the recorded one (a rehearsal case's that does not is stale). A board run's
+equal the recorded one (a rehearsal case's that does not is stale). An
+attempt of io-service's test suite (M15-3f) names a test image of its
+run's row (gcc/io-tests/ and the row's name, then be-mvp-boot.elf), which
+is not read: its SHA-256 must be images.sha256's at that path; its run is
+a row of scenarios/io-service/tests.json, or that row's Smepmp run, and
+the suite holds every such run; a hooked image's plan beside its ELF is
+read for the boundary that its hook record must name. A board run's
 expectation is looked up by its checked file name among the generated
 scenarios' expectations (BUILD/gen/expect, BUILD/gen/te-poc/expect,
 BUILD/gen/anchor/expect, and BUILD/gen/io-service/expect where the build
@@ -203,7 +225,8 @@ Determinism: for a fixed input set the bundle is byte-identical: sorted
 files, no time stamps, and the repository root and HOME rewritten to
 <repo> and <home>, then the code names. Missing or stale inputs refuse the
 bundle: a missing record, an incomplete suite, a QEMU attempt whose image
-or reference changed, a missing reference or export.
+or reference changed, a missing reference or export, a test suite whose
+runs are not its declaration's.
 Code names (Plan revision M4-A.1, planning/mvp-m4-plan.md): in the
 development bundle and a board record, after the prefixes, an ssh target's
 user@host becomes <board-ssh> and an IPv4 literal <ip>, which stand for the
@@ -233,6 +256,7 @@ import argparse
 import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import pathlib
@@ -346,6 +370,19 @@ BREACH_UNJUDGED = re.compile(r"BE_MVP_BREACH: FAIL .*")
 # M15-3f: an io-service attempt's judge record (tests/check-io.py judge),
 # last its verdict line, or the line of a run that could not be judged.
 IO_LINE = re.compile(r"BE_MVP_IO: (?:PASS|FAIL) .*")
+# M15-3f: io-service's test runs (tests/run-qemu.sh's io-test/gcc/NAME,
+# make io-test-check) under BUILD/qemu/io-tests: their runs the rows of
+# IO_TESTS, each hooked test's Smepmp run (NAME-smepmp, its row's image)
+# among them; every attempt judged, and an UNMET one (5.2 item 7) admitted
+# in this suite alone; beside the checks' records, the test images' check
+# and the twins' comparison.
+IO_TESTS = MVP_DIR / "scenarios" / "io-service" / "tests.json"
+TEST_ELF_FORM = re.compile(r"^gcc/io-tests/([a-z0-9][a-z0-9.-]{0,63})/"
+                           r"be-mvp-boot\.elf$")
+SMEPMP_RUN = "-smepmp"
+IO_TEST_LINE = re.compile(r"BE_MVP_IO: (?:PASS|FAIL|UNMET) .*")
+IO_TEST_RECORDS = ("image-check-io-tests", "io-test-twins")
+TWINS_LINE = re.compile(r"BE_MVP_IO_TWINS: (?:PASS|FAIL) rows=\d+ failed=\d+")
 BOUNDARY_ON = re.compile(r"BE_MVP_BOUNDARY: (?:PASS|FAIL) image=\S+ pair=\S+ "
                          r"pmp_mode=(plain|smepmp) "
                          r"control_hart=(boot|confined) .*")
@@ -549,7 +586,8 @@ def source_state():
 def image_manifest(build):
     """(SHA-256, path relative to BUILD) of every image, firmware binary,
     guest input, and deterministic partition output, and of every output
-    that check makes for the board under k3/check/ (M11-B)."""
+    that check makes for the board under k3/check/ (M11-B); io-service's
+    test images among the images (M15-3f)."""
     paths = []
     for toolchain in TOOLCHAINS:
         directories = [build / toolchain] + [build / toolchain / name
@@ -558,6 +596,10 @@ def image_manifest(build):
         for kind in ("variants", "probes"):
             directories += sorted(path for path in (build / kind / toolchain).glob("*")
                                   if path.is_dir())
+        # M15-3f: io-service's test images (make io-test-image-check).
+        directories += sorted(path for path in
+                              (build / toolchain / "io-tests").glob("*")
+                              if path.is_dir())
         for directory in directories:
             paths += [directory / name for name in IMAGE_NAMES
                       if (directory / name).is_file()]
@@ -757,14 +799,41 @@ def compare_bundles(first, second):
 
 
 # ------------------------------------------------------- development bundle
-def qemu_attempts(build):
-    """The suite's attempts, each bound to its image now."""
-    suite = build / "qemu" / "suite"
+def test_runs(build, tests=IO_TESTS):
+    """M15-3f: {run: its row} of io-service's test rows (TESTS), each
+    hooked test's Smepmp run among them where its row declares one; or
+    None where BUILD has no io-service (the CHERI variant's), whose check
+    makes no test runs."""
+    if "io-service" not in scenario_images(build):
+        return None
+    runs = {}
+    try:
+        for row in json.loads(pathlib.Path(tests).read_text(
+                encoding="utf-8"))["rows"]:
+            for run in (row["name"], row["name"] + SMEPMP_RUN)[
+                    :1 + (row.get("smepmp") is True)]:
+                if not NAME_FORM.match(run) or run in runs:
+                    raise ValueError(f"the run {run!r}")
+                runs[run] = row["name"]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise Refused(f"{tests} gives no test rows ({error})") from error
+    return runs
+
+
+def qemu_attempts(build, runs=None, images=()):
+    """The suite's attempts, each bound to its image now; with RUNS
+    (test_runs()), io-service's test suite's (M15-3f): its runs exactly
+    RUNS, each attempt's boot ELF its row's test image at its SHA-256 in
+    IMAGES (image_manifest()), every attempt judged (io_row()), and a
+    hooked image's record its plan's (breach_row())."""
+    tests = runs is not None
+    suite = build / "qemu" / ("io-tests" if tests else "suite")
     try:
         summary = (suite / "summary.txt").read_text(encoding="utf-8")
         table = (suite / "attempts.tsv").read_text(encoding="utf-8")
     except OSError as error:
-        raise Refused(f"no QEMU suite ({error}); run make -C mvp qemu-test") \
+        raise Refused(f"no QEMU {'test ' * tests}suite ({error}); run make "
+                      f"-C mvp {'io-test-check' if tests else 'qemu-test'}") \
             from error
     last = summary.splitlines()[-1] if summary.strip() else ""
     if not re.fullmatch(r"BE_MVP_QEMU: (?:PASS|FAIL) runs=\d+ attempts=\d+ "
@@ -774,7 +843,8 @@ def qemu_attempts(build):
     if not rows or tuple(rows[0]) != ATTEMPT_COLUMNS:
         raise Refused("attempts.tsv lacks the columns "
                       + " ".join(ATTEMPT_COLUMNS))
-    attempts, digests = [], {}
+    attempts, digests, listed = [], {}, {path: digest
+                                         for digest, path in images}
     for row in rows[1:]:
         if len(row) != len(ATTEMPT_COLUMNS):
             raise Refused(f"attempts.tsv row {row!r}")
@@ -782,37 +852,54 @@ def qemu_attempts(build):
         if attempt["toolchain"] not in TOOLCHAINS or \
                 not NAME_FORM.match(attempt["run"]) or \
                 not attempt["attempt"].isdigit() or \
-                not ELF_FORM.match(attempt["elf"]) or \
+                not (TEST_ELF_FORM if tests else ELF_FORM).match(
+                    attempt["elf"]) or \
                 not SHA_FORM.match(attempt["elf_sha256"]):
             raise Refused(f"attempts.tsv row {row!r} is not of its form")
         elf = attempt["elf"]
-        if elf not in digests:
+        if tests:
+            # A declared run's, its ELF its row's test image as the
+            # image manifest lists it.
+            if attempt["run"] not in runs:
+                raise Refused(f"the test run {attempt['run']} is not a run "
+                              f"of {IO_TESTS.name}'s rows")
+            if TEST_ELF_FORM.match(elf).group(1) != runs.get(attempt["run"]):
+                raise Refused(f"the test run {attempt['run']} ran {elf}, "
+                              f"not its row's image")
+            digests[elf] = listed.get(elf, "missing")
+        elif elf not in digests:
             path = build / elf
             digests[elf] = file_sha(path) if path.is_file() else "missing"
         if digests[elf] != attempt["elf_sha256"]:
             raise Refused(f"{attempt['toolchain']}/{attempt['run']} ran "
                           f"{elf} {attempt['elf_sha256'][:12]}, which is "
                           f"{digests[elf][:12]} now; run make -C mvp "
-                          "qemu-test")
+                          f"{'io-test-check' if tests else 'qemu-test'}")
         stem = f"{attempt['toolchain']}-{attempt['run']}.{attempt['attempt']}"
         for suffix in ATTEMPT_FILES:
             if not (suite / f"{stem}.{suffix}").is_file():
                 raise Refused(f"{stem}.{suffix} is missing")
         boundary_row(attempt, row, suite / f"{stem}.boundary.txt")
         attempt["stem"] = stem
-        attempt["breach"] = breach_row(build, attempt, row, suite)
+        attempt["breach"] = breach_row(build, attempt, row, suite, tests)
         attempt["halt"] = halt_row(build, attempt, row, suite)
-        attempt["io"] = io_row(attempt, row, suite)
+        attempt["io"] = io_row(attempt, row, suite, tests)
         attempts.append(attempt)
     if not attempts:
         raise Refused("attempts.tsv has no attempt")
+    missing = sorted(set(runs or ()) - {item["run"] for item in attempts})
+    if missing:
+        raise Refused(f"the test suite has no run of {', '.join(missing)}; "
+                      "run make -C mvp io-test-check")
     return suite, summary, attempts
 
 
-def breach_row(build, attempt, row, suite):
+def breach_row(build, attempt, row, suite, planned=False):
     """M11-7: an attempt of a breach image (its plan beside its ELF) has its
     hook record, which names the image and the attempt's boundary, or says
-    the run could not be judged. Returns the plan, or None."""
+    the run could not be judged; where PLANNED (io-service's test suite,
+    M15-3f), the plan's own boundary, which is an OFF control's off under
+    its run's on, its harts unconfined. Returns the plan, or None."""
     plan = (build / attempt["elf"]).parent / BREACH_PLAN
     if not plan.is_file():
         return None
@@ -821,8 +908,15 @@ def breach_row(build, attempt, row, suite):
         raise Refused(f"{attempt['stem']}.breach.txt is missing")
     text = record.read_text(encoding="utf-8")
     last = text.splitlines()[-1] if text.strip() else ""
+    boundary = attempt["boundary"]
+    if planned:
+        try:
+            boundary = json.loads(plan.read_text(encoding="utf-8"))[
+                "boundary"]
+        except (ValueError, KeyError, TypeError) as error:
+            raise Refused(f"{plan} names no boundary ({error})") from error
     match = BREACH_LINE.fullmatch(last)
-    if match and match.groups() != (plan.parent.name, attempt["boundary"]) \
+    if match and match.groups() != (plan.parent.name, boundary) \
             or not match and not BREACH_UNJUDGED.fullmatch(last):
         raise Refused(f"attempts.tsv row {row!r} and its breach record "
                       f"{record.name} do not agree")
@@ -849,15 +943,17 @@ def halt_row(build, attempt, row, suite):
     return bool(marked)
 
 
-def io_row(attempt, row, suite):
+def io_row(attempt, row, suite, tests=False):
     """M15-3f: an attempt of an io-service run has its judge's record,
-    whose last line is BE_MVP_IO:'s; no other attempt has one."""
+    whose last line is BE_MVP_IO:'s; no other attempt has one. In
+    io-service's test suite (TESTS) every attempt has one, and an UNMET
+    verdict (5.2 item 7) is admitted there alone."""
     record = suite / f"{attempt['stem']}.io.txt"
-    judged = attempt["run"].startswith("io-service")
+    judged = tests or attempt["run"].startswith("io-service")
     text = record.read_text(encoding="utf-8") if record.is_file() else ""
     last = text.splitlines()[-1] if text.strip() else ""
-    if judged and not IO_LINE.fullmatch(last) or \
-            not judged and record.exists():
+    if judged and not (IO_TEST_LINE if tests else IO_LINE).fullmatch(last) \
+            or not judged and record.exists():
         raise Refused(f"attempts.tsv row {row!r} and its judge's record "
                       f"{record.name} do not agree")
     return judged
@@ -1141,9 +1237,13 @@ def log_export(result, known, label):
     return key, export
 
 
-def development(build, out, home):
+def development(build, out, home, tests=IO_TESTS):
     expect_dir = build / "gen" / "expect"
-    missing = [name for name in RECORDS
+    # M15-3f: io-service's test runs (TESTS's rows) and their records,
+    # where the build has io-service.
+    declared = test_runs(build, tests)
+    records = RECORDS + IO_TEST_RECORDS * (declared is not None)
+    missing = [name for name in records
                if not (build / "records" / f"{name}.txt").is_file()]
     missing += [f"capture/{name}" for name in CAPTURE_RECORDS
                 if not (build / "capture" / f"{name}.txt").is_file()]
@@ -1157,6 +1257,15 @@ def development(build, out, home):
     suite, summary, attempts = qemu_attempts(build)
     boundary_trees(attempts, images)
     runs = qemu_runs(attempts)
+    test_suite, test_summary, test_attempts = qemu_attempts(
+        build, declared, images) if declared is not None else (None, "", [])
+    boundary_trees(test_attempts, images)
+    twins = (build / "records" / "io-test-twins.txt").read_text(
+        encoding="utf-8").rstrip().rpartition("\n")[2] \
+        if declared is not None else ""
+    if declared is not None and not TWINS_LINE.fullmatch(twins):
+        raise Refused(f"the twins' comparison did not finish: {twins!r}; "
+                      "run make -C mvp io-test-check")
     sessions_root, sessions_summary, sessions = session_attempts(build)
     boundary_trees(sessions, images)
     made = rehearsal_cases(build, images)
@@ -1196,7 +1305,7 @@ def development(build, out, home):
     lock_status = write_tools(writer, "")
     scenario_lines = write_scenario(writer, generated, "")
     writer.text("images.sha256", manifest_text(images))
-    for record in RECORDS:
+    for record in records:
         writer.copy(f"records/{record}.txt", build / "records" / f"{record}.txt")
     for record in CAPTURE_RECORDS:
         writer.copy(f"records/capture-{record}.txt",
@@ -1213,20 +1322,26 @@ def development(build, out, home):
     # running machine, and the check's mutation and machine tests.
     for record in sorted((build / "records" / "platform").glob("*.txt")):
         writer.copy(f"records/platform/{record.name}", record)
-    writer.copy("qemu/summary.txt", suite / "summary.txt")
-    writer.copy("qemu/attempts.tsv", suite / "attempts.tsv")
     plans = {}
-    for attempt in attempts:
-        for suffix in ATTEMPT_FILES + ("halt.txt",) * attempt["halt"] + \
-                ("io.txt",) * attempt["io"]:
-            writer.copy(f"qemu/{attempt['stem']}.{suffix}",
-                        suite / f"{attempt['stem']}.{suffix}")
-        if attempt["breach"]:
-            writer.copy(f"qemu/{attempt['stem']}.breach.txt",
-                        suite / f"{attempt['stem']}.breach.txt")
-            plans[f"qemu/breach/{attempt['toolchain']}-"
-                  f"{attempt['breach'].parent.name}.plan.json"] = \
-                attempt["breach"]
+    # The QEMU suite under qemu/, and io-service's test suite (M15-3f)
+    # under qemu/io-tests/, each attempt's records by one rule.
+    for base, directory, items in (("qemu", suite, attempts),
+                                   ("qemu/io-tests", test_suite,
+                                    test_attempts)):
+        if directory:
+            writer.copy(f"{base}/summary.txt", directory / "summary.txt")
+            writer.copy(f"{base}/attempts.tsv", directory / "attempts.tsv")
+        for attempt in items:
+            for suffix in ATTEMPT_FILES + ("halt.txt",) * attempt["halt"] + \
+                    ("io.txt",) * attempt["io"]:
+                writer.copy(f"{base}/{attempt['stem']}.{suffix}",
+                            directory / f"{attempt['stem']}.{suffix}")
+            if attempt["breach"]:
+                writer.copy(f"{base}/{attempt['stem']}.breach.txt",
+                            directory / f"{attempt['stem']}.breach.txt")
+                plans[f"{base}/breach/{attempt['toolchain']}-"
+                      f"{attempt['breach'].parent.name}.plan.json"] = \
+                    attempt["breach"]
     for target, plan in sorted(plans.items()):
         writer.copy(target, plan)
     writer.copy("sessions/sessions.txt", sessions_root / "sessions.txt")
@@ -1294,6 +1409,11 @@ def development(build, out, home):
                           ("mutations", "mutation-test.txt"))]
     totals = [line for line in summary.splitlines()
               if line.startswith(("BE_MVP_QEMU_TOOLCHAIN[", "BE_MVP_QEMU: "))]
+    # M15-3f: io-service's test suite's totals, and the twins' verdict.
+    totals += [f"io_tests={line}" for line in test_summary.splitlines()
+               if line.startswith(("BE_MVP_QEMU_UNMET: ",
+                                   "BE_MVP_QEMU_TOOLCHAIN[", "BE_MVP_QEMU: "))]
+    totals += [f"io_test_twins={twins}"] * (declared is not None)
     totals.append("sessions=" + sessions_summary.rstrip().splitlines()[-1])
     bundle = [
         f"schema={SCHEMA}",
@@ -1309,7 +1429,7 @@ def development(build, out, home):
             bool(COMMIT_NAMED.match(path)) for _, path in images)),
         f"references={len(known)}",
         f"log_exports={len(exported)}",
-        "records=" + ",".join(RECORDS),
+        "records=" + ",".join(records),
         *capture_lines,
         *policy_lines,
         *totals,
@@ -1319,6 +1439,7 @@ def development(build, out, home):
     files = write_manifest(out)
     print(f"BE_MVP_EVIDENCE: PASS development {out} files={files + 1} "
           f"images={len(images)} qemu_attempts={len(attempts)} "
+          f"io_test_attempts={len(test_attempts)} "
           f"session_attempts={len(sessions)} "
           f"rehearsals={sum(state == 'current' for state, _, _ in made.values())} "
           f"log_exports={len(exported)} references={len(known)}")
@@ -3306,6 +3427,18 @@ def self_test(scratch):
          "under k3/", ELF_FORM.match("k3/check/breach/gcc/k3-breach-g1/"
                                      "be-mvp-boot.elf") and not
          ELF_FORM.match("k3/work/breach/gcc/k3-breach-g1/be-mvp-boot.elf"))
+    # M15-3f: io-service's test images join the manifest, the image names
+    # of a test's directory and nothing else of it.
+    test_dir = build / "gcc" / "io-tests" / "t-x"
+    test_dir.mkdir(parents=True)
+    for name in ("be-mvp-boot.elf", "be-mvp.bin", "be-mvp.map"):
+        (test_dir / name).write_bytes(name.encode())
+    listed = [path for _, path in image_manifest(build)]
+    case("io-service's test images join the manifest, nothing else of "
+         "their directories", "gcc/io-tests/t-x/be-mvp-boot.elf" in listed
+         and "gcc/io-tests/t-x/be-mvp.bin" in listed
+         and "gcc/io-tests/t-x/be-mvp.map" not in listed)
+    shutil.rmtree(test_dir.parent)
     bundle_cases(scratch, board_bundle, first, case, refused)
     reference_file(build, "gcc", "two-guests", "complete",
                    base="k3/check/references")
@@ -3333,6 +3466,7 @@ def self_test(scratch):
          joined.is_file() and
          joined.read_bytes() == b"BE_MVP_PLATFORM_CHECK: PASS\n")
     shutil.rmtree(build / "records" / "platform")
+    io_test_cases(scratch / "io-tests", first, case, refused)
 
     campaign = scratch / "campaign" / "20261024T000000Z"
     campaign.mkdir(parents=True)
@@ -3556,6 +3690,172 @@ def self_test(scratch):
     print(f"BE_MVP_EVIDENCE_SELF_TEST: {'PASS' if passed == len(results) else 'FAIL'} "
           f"cases={passed}/{len(results)}")
     return 0 if passed == len(results) else 1
+
+
+def io_test_cases(scratch, plain, case, refused):
+    """M15-3f: io-service's test suite in the development bundle, on a
+    synthetic build that has io-service, and its declaration (tests.json):
+    a hooked test (t-a), its Smepmp run, a hooked control whose plan is
+    boundary-off under its boundary-on run (c-a, as an OFF control's), and
+    a row whose first attempt was UNMET (t-b); each rule's misbehaving
+    input refused. PLAIN, a bundle of a build without io-service, holds
+    none of it."""
+    case("a build without io-service bundles no test suite and is asked for "
+         "none", not (plain / "qemu" / "io-tests").exists() and
+         "io_test" not in (plain / "bundle.txt").read_text(encoding="ascii"))
+    build, home = synthetic_build(scratch), str(scratch)
+    expect = build / "gen" / "io-service" / "expect"
+    expect.mkdir(parents=True)
+    source = MVP_DIR / "scenarios" / "io-service" / "scenario.json"
+    (expect / "SCENARIO.txt").write_text(
+        f"scenario io-service sha256={file_sha(source)}\n"
+        "expect io-service.json\n", encoding="ascii")
+    (expect / "io-service.json").write_text("{}\n", encoding="ascii")
+    tests = scratch / "tests.json"
+    tests.write_text('{"rows": [{"name": "t-a", "smepmp": true}, '
+                     '{"name": "c-a"}, {"name": "t-b"}]}\n', encoding="ascii")
+    tree = build / "partition" / "two-guests" / "payload" / "plain" / \
+        "payload.dtb"
+    suite, rows = build / "qemu" / "io-tests", {}
+    suite.mkdir()
+    for run, image, attempt, verdict, mode, plan in (
+            ("t-a", "t-a", 1, "PASS", "plain", "on"),
+            ("t-a-smepmp", "t-a", 1, "PASS", "smepmp", "on"),
+            ("c-a", "c-a", 1, "PASS", "plain", "off"),
+            ("t-b", "t-b", 1, "UNMET", "plain", None),
+            ("t-b", "t-b", 2, "PASS", "plain", None)):
+        directory, stem = build / "gcc" / "io-tests" / image, \
+            f"gcc-{run}.{attempt}"
+        directory.mkdir(parents=True, exist_ok=True)
+        for name in IMAGE_NAMES[:4]:
+            (directory / name).write_bytes(f"{image}/{name}\n".encode())
+        for suffix in ATTEMPT_FILES[:4] + ("log.json", "drive.img"):
+            (suite / f"{stem}.{suffix}").write_text(f"{stem} {suffix}\n",
+                                                    encoding="ascii")
+        (suite / f"{stem}.boundary.txt").write_text(
+            f"BE_MVP_BOUNDARY: PASS image={image} pair=io-service pmp_mode="
+            f"{mode} control_hart=confined harts=x\n", encoding="ascii")
+        (suite / f"{stem}.io.txt").write_text(
+            f"rule stop ok\nBE_MVP_IO: {verdict} row={image}\n",
+            encoding="ascii")
+        if plan:
+            (directory / BREACH_PLAN).write_text(
+                f'{{"boundary": "{plan}"}}\n', encoding="ascii")
+            (suite / f"{stem}.breach.txt").write_text(
+                f"BE_MVP_BREACH: PASS image={image} boundary={plan} hart=2 "
+                "rows=1 x\n", encoding="ascii")
+        rows[stem] = "\t".join((
+            "gcc", run, str(attempt), "0", "0", verdict, "0" * 64,
+            f"gcc/io-tests/{image}/be-mvp-boot.elf",
+            file_sha(directory / "be-mvp-boot.elf"), "on", mode,
+            file_sha(tree), "confined"))
+    table = suite / "attempts.tsv"
+    table.write_text("\n".join(("\t".join(ATTEMPT_COLUMNS), *rows.values()))
+                     + "\n", encoding="ascii")
+    summary = suite / "summary.txt"
+    summary.write_text(
+        "BE_MVP_QEMU_UNMET[gcc/t-b]: unmet=1 attempts=2\n"
+        "BE_MVP_QEMU_UNMET: unmet=1\n"
+        "BE_MVP_QEMU_TOOLCHAIN[gcc]: runs=4 attempts=5 refused=0\n"
+        "BE_MVP_QEMU: PASS runs=4 attempts=5 refused=0\n", encoding="ascii")
+    twins = build / "records" / "io-test-twins.txt"
+    twins.write_text("BE_MVP_IO_TWINS: PASS rows=0 failed=0\n",
+                     encoding="ascii")
+    (build / "records" / "image-check-io-tests.txt").write_text(
+        "BE_MVP_IMAGE_CHECK: PASS images=2\n", encoding="ascii")
+    out, printed = scratch / "bundle", io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        failed = refused(development, build, out, home, tests)
+    held = sorted(path.relative_to(out / "qemu" / "io-tests").as_posix()
+                  for path in (out / "qemu" / "io-tests").rglob("*")
+                  if path.is_file()) if failed is None else [failed]
+    case("io-service's test runs join the bundle under qemu/io-tests/: each "
+         "attempt's records and its judge's, an UNMET one's too, and a "
+         "hooked image's record with its plan; no disk image, no export",
+         held == sorted(["summary.txt", "attempts.tsv",
+                         "breach/gcc-t-a.plan.json",
+                         "breach/gcc-c-a.plan.json"] + [
+             f"{stem}.{suffix}" for stem in rows for suffix in (
+                 *ATTEMPT_FILES, "io.txt", *("breach.txt",) * (
+                     "t-b" not in stem))]))
+    text = (out / "bundle.txt").read_text(encoding="ascii") \
+        if failed is None else ""
+    case("its records join the bundle, bundle.txt has its totals and the "
+         "twins' verdict on lines of their own, and the last line counts "
+         "its attempts", all((out / "records" / f"{name}.txt").is_file()
+                             for name in IO_TEST_RECORDS) and all(
+             f"\n{line}\n" in text for line in (
+                 "io_tests=BE_MVP_QEMU_UNMET: unmet=1",
+                 "io_tests=BE_MVP_QEMU_TOOLCHAIN[gcc]: runs=4 attempts=5 "
+                 "refused=0", "io_tests=BE_MVP_QEMU: PASS runs=4 attempts=5 "
+                 "refused=0", "io_test_twins=BE_MVP_IO_TWINS: PASS rows=0 "
+                 "failed=0")) and " io_test_attempts=5 " in printed.getvalue())
+
+    def edited(path, old, new=""):
+        """The bundle's refusal with OLD in PATH made NEW, or PATH gone
+        where OLD is None; PATH restored after."""
+        original = path.read_bytes()
+        if old is None:
+            path.unlink()
+        else:
+            path.write_bytes(original.replace(old.encode(), new.encode(), 1))
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                return refused(development, build, scratch / "bundle-2",
+                               home, tests) or ""
+        finally:
+            path.write_bytes(original)
+    plan = build / "gcc" / "io-tests" / "c-a" / BREACH_PLAN
+    elf = build / "gcc" / "io-tests" / "t-b" / "be-mvp-boot.elf"
+    for name, path, old, new, wanted in (
+            ("no test suite", summary, None, "", "no QEMU test suite"),
+            ("a test suite that did not finish", summary,
+             "BE_MVP_QEMU: PASS runs=4 attempts=5 refused=0\n", "",
+             "did not finish"),
+            ("a test attempt whose image is not a test image", table,
+             "gcc/io-tests/c-a/", "gcc/", "is not of its form"),
+            ("a Smepmp run of another row's image", table,
+             rows["gcc-t-a-smepmp.1"], rows["gcc-t-a-smepmp.1"].replace(
+                 "/t-a/", "/c-a/"), "not its row's image"),
+            ("a test attempt whose image changed since", elf, "t-b", "t-x",
+             "now; run make -C mvp io-test-check"),
+            ("a test attempt without its judge's record",
+             suite / "gcc-t-a.1.io.txt", None, "", "do not agree"),
+            ("a hooked image's record of a boundary not its plan's",
+             suite / "gcc-c-a.1.breach.txt", "boundary=off", "boundary=on",
+             "do not agree"),
+            ("a hooked image's plan that names no boundary", plan,
+             '"boundary"', '"other"', "names no boundary"),
+            ("a declared run that the suite lacks", tests, '{"name": "c-a"}',
+             '{"name": "c-a"}, {"name": "t-c"}', "has no run of t-c"),
+            ("a run that no row declares", tests, ', {"name": "t-b"}', "",
+             "the test run t-b is not a run"),
+            ("a Smepmp run that its row does not declare", tests,
+             '"smepmp": true', '"smepmp": false',
+             "the test run t-a-smepmp is not a run"),
+            ("no twins' record", twins, None, "",
+             "records missing: io-test-twins"),
+            ("no test images' check record",
+             build / "records" / "image-check-io-tests.txt", None, "",
+             "records missing: image-check-io-tests"),
+            ("a twins' record that did not finish", twins,
+             "BE_MVP_IO_TWINS: PASS rows=0 failed=0\n",
+             "BE_MVP_IO_TWIN[t-x]: PASS\n", "the twins' comparison did not "
+             "finish")):
+        case(f"io-service's test suite: {name} refuses the bundle",
+             wanted in edited(path, old, new))
+    images = [(digest, path) for digest, path in image_manifest(build)
+              if path != "gcc/io-tests/t-b/be-mvp-boot.elf"]
+    case("io-service's test suite: an image that the manifest does not list "
+         "refuses, though its file is there", "which is missing now" in (
+             refused(qemu_attempts, build, test_runs(build, tests), images)
+             or ""))
+    record = scratch / "gcc-io-service-k3-like.1.io.txt"
+    record.write_text("BE_MVP_IO: UNMET x\n", encoding="ascii")
+    case("an UNMET judge's record outside the test suite refuses",
+         "do not agree" in (refused(io_row, {
+             "run": "io-service-k3-like", "stem": record.name[:-7]},
+                                    ["io-service-k3-like"], scratch) or ""))
 
 
 def bundle_cases(scratch, board, plain, case, refused):
