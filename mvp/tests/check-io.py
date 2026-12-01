@@ -149,8 +149,10 @@ class Facts:
     the places of the unit's state."""
 
     def __init__(self, args):
-        texts = {}
-        for name in ("layout", "unit_layout", "unit_header"):
+        texts = {"test_header": ""}
+        for name in ("layout", "unit_layout", "unit_header") + (
+                ("test_header",) if getattr(args, "test_header", None)
+                else ()):
             try:
                 texts[name] = pathlib.Path(getattr(args, name)).read_text(
                     encoding="utf-8")
@@ -158,7 +160,7 @@ class Facts:
                 raise Refused(f"the {name.replace('_', ' ')} is not "
                               f"readable") from error
         self.layout = {name: int(value, 0) for text in (
-            texts["layout"], texts["unit_layout"])
+            texts["layout"], texts["unit_layout"], texts["test_header"])
             for name, value in DEFINE.findall(text)}
         self.stops = {name.lower(): int(value) for name, value in
                       STOP_DEFINE.findall(texts["unit_header"])}
@@ -194,7 +196,8 @@ class Facts:
         served = [domain for domain in scenario["domains"]
                   if domain.get("role") == "served"]
         require(len(served) == 1, "io-service has not one served VS domain")
-        self.served_prefix = served[0]["prefix"]
+        self.served_prefix, self.served_hart = served[0]["prefix"], \
+            served[0]["hart"]
         self.served_entered = hex_int(served[0]["block"]) + \
             self.layout["BLOCK_STATE_OFFSET"] + \
             self.layout["UNIT_ENTERED_OFFSET"]
@@ -236,8 +239,9 @@ class Facts:
                             if item["name"] == name))
 
 
-def words_file(facts):
-    """The oracle's words file of an io-service run (4.2)."""
+def words_file(facts, row=None):
+    """The oracle's words file of an io-service run (4.2), and of a test
+    ROW's (3.6)."""
     layout = facts.layout
     devices = [(f"iommu-{name}", facts.element + offset)
                for name, offset, _ in IOMMU_REGISTERS]
@@ -274,7 +278,8 @@ def words_file(facts):
              "words": facts.owner_count},
             {"name": "tables",
              "address": f"0x{layout['UNIT_TABLES_HPA']:x}",
-             "words": layout["UNIT_TABLES_BYTES"] // 8}],
+             "words": layout["UNIT_TABLES_BYTES"] // 8}] + (
+                 row_ranges(facts, row) if row else []),
         "csrs": [{"name": f"hart{hart}-{csr}", "hart": hart, "csr": csr}
                  for hart in range(HARTS) for csr in ("hgeip", "mip")],
         "events": [],
@@ -543,14 +548,577 @@ def rule_blocks(world):
     return findings
 
 
+# ------------------------------------------------ M15-3f: the test rows
+# scenarios/io-service/tests.json (section 3.1): each row's guests' test
+# arguments, in the guest's own grammar (guest/mvp-io-args.h, restated
+# here); its leaf switches and its widening (a leaf control's profile
+# widened over its leaf, tools/gen-partition.py --test-widen); its
+# declared end; and
+# its rules. The test images' run budget (mvp-io-test.h) bounds the rows
+# whose owner never ends.
+TESTS_SCHEMA = "be-mvp-io-tests-v1"
+GPA_FORM = r"0x(?:0|[1-9a-f][0-9a-f]{0,15})"
+ACCESS_FORM = re.compile(rf"(ld|lw|sd|sw):({GPA_FORM})(?::({GPA_FORM}))?")
+ITEMS = {"act": ACCESS_FORM, "land": ACCESS_FORM,
+         "cfg": re.compile(rf"([01][0-9a-f])\.([0-7]):({GPA_FORM}):"
+                           rf"([124]):({GPA_FORM})"),
+         "file": re.compile(rf"(store|kload|uload):({GPA_FORM})"
+                            rf"(?::({GPA_FORM}))?")}
+WIDTHS = {"ld": 8, "lw": 4, "sd": 8, "sw": 4}
+SCRIPTS = ("main", "shutdown", "hostile", "pause", "terminate", "none")
+ATTACKS = ("withhold", "seq", "status", "size", "head", "data", "fill")
+GUEST_KEYS = {"served": {"tree", "script", "act", "land"},
+              "service": {"attack", "act", "land", "cfg", "file"}}
+ROW_KEYS = {"name", "cases", "control_of", "switches", "widen", "served",
+            "service", "end", "counts", "witness", "lands"}
+RULE_KEYS = {"word": {"name", "mask", "equal", "differ"}, "canary": set(),
+             "snapshot": {"pending", "clear"}, "masked": set(),
+             "fill": set(), "sources": set()}
+SWITCHES = ("PASS", "LEAF_MODEL", "LEAF_SERVED")
+ENDS = {"access-fault": (5, 7), "guest-page-fault": (21, 23)}
+# The served VS domain's requests, and the bytes below its kernel that its
+# low tree (served-low) leaves out of its memory.
+REQUESTS = ((1, "write", 1), (2, "read", 1), (3, "write", 2), (4, "read", 2))
+LOW_BYTES, IO_DATA_WORD = 0x200000, 0xa5a5a5a5a5a5a5a5
+LAUNCH = re.compile(r"#define BE_MVP_LAUNCH_REGISTER_([01]) \{ \\\n"
+                    r"((?:\t(?:0x[0-9a-f]{2}, ){8}\\\n){4})\}\n")
+PLACEHOLDERS = {"<X>": "0x[0-9a-f]+", "<T>": "0x[0-9a-f]+", "<N>": "[0-9]+"}
+
+
+def check_items(role, key, items):
+    """A list of the guest's test arguments, each of its form."""
+    require(isinstance(items, list) and 0 < len(items) <= 8,
+            f"the {role}'s {key} is not a list of one to eight items")
+    for item in items:
+        match = ITEMS[key].fullmatch(item) if isinstance(item, str) else None
+        require(match, f"the {role}'s {key} item {item!r} is not of the "
+                f"guest's form")
+        if key == "cfg":
+            offset, width, value = (int(match[3], 16), int(match[4]),
+                                    int(match[5], 16))
+            fits = offset < 0x1000 and not offset % width and \
+                not value >> 8 * width
+        elif key == "file":
+            fits = not int(match[2], 16) % 4 and (match[3] is None) == (
+                match[1] != "store") and int(match[3] or "0", 16) <= 2047
+        else:
+            width = WIDTHS[match[1]]
+            fits = not int(match[2], 16) % width and (
+                match[3] is None or match[1][0] == "s") and \
+                not int(match[3] or "0", 16) >> 8 * width
+        require(fits, f"the {role}'s {key} item {item!r} does not fit its "
+                f"width, offset, or identity")
+
+
+def check_rule(name, rule, rows_canary):
+    require(isinstance(rule, dict) and rule.get("rule") in RULE_KEYS and
+            set(rule) - {"rule"} <= RULE_KEYS[rule["rule"]],
+            f"row {name}: rule {rule!r} is not of its form")
+    if rule["rule"] == "word":
+        require(isinstance(rule.get("name"), str) and
+                len({"equal", "differ"} & set(rule)) == 1, f"row {name}: a "
+                f"word rule names one word and one of equal or differ")
+        for key in {"mask", "equal", "differ"} & set(rule):
+            hex_int(rule[key])
+    if rule["rule"] == "snapshot":
+        require(all(isinstance(ident, int) and 0 < ident < 256 for ident in
+                    rule.get("pending", []) + rule.get("clear", [])),
+                f"row {name}: a snapshot's identities are 1 to 255")
+    require(rule["rule"] != "canary" or rows_canary, f"row {name}: canaries "
+            f"need the served VS domain's low tree")
+
+
+def load_tests(path):
+    """tests.json's widenings ({name: switch}) and rows ({name: row})."""
+    tests = read_json(path)
+    require(isinstance(tests, dict) and set(tests) == {
+        "schema", "scenario", "widenings", "rows"} and tests["schema"] ==
+            TESTS_SCHEMA and tests["scenario"] == "io-service",
+            "tests.json is not io-service's tests")
+    widenings, rows = {}, {}
+    for row in tests["widenings"]:
+        require(isinstance(row, dict) and set(row) == {"name", "switch"} and
+                re.fullmatch(r"wide-[a-z0-9-]+", str(row["name"])) and
+                row["switch"] in SWITCHES and row["name"] not in widenings,
+                f"widening {row!r} is not of its form")
+        widenings[row["name"]] = row["switch"]
+    for row in tests["rows"]:
+        name = row.get("name") if isinstance(row, dict) else None
+        require(isinstance(name, str) and re.fullmatch(
+            r"[tc]-[a-z0-9-]+", name) and name not in rows and
+                set(row) <= ROW_KEYS and isinstance(row.get("cases"), list),
+                f"row {name!r} is not of its form")
+        switches = row.get("switches", [])
+        require(isinstance(switches, list) and set(switches) <= set(
+            SWITCHES) and len(set(switches)) == len(switches) and not {
+                "PASS", "LEAF_MODEL"} <= set(switches),
+                f"row {name}: its switches")
+        widen = row.get("widen")
+        require(widen is None or (widen in widenings and all(
+            switch == widenings[widen] for switch in switches)),
+                f"row {name}: its widening is none of tests.json's, or "
+                f"not its leaf's")
+        for role in ("served", "service"):
+            guest = row.get(role, {})
+            require(isinstance(guest, dict) and set(guest) <=
+                    GUEST_KEYS[role], f"row {name}: the {role}'s keys")
+            for key in set(guest) & set(ITEMS):
+                check_items(role, key, guest[key])
+        served, service = row.get("served", {}), row.get("service", {})
+        require(served.get("tree", "low") == "low" and served.get(
+            "script", "main") in SCRIPTS and service.get(
+                "attack", "withhold") in ATTACKS, f"row {name}: the served "
+                f"VS domain's tree or script, or the service's attack")
+        end = row.get("end")
+        require(end is None or (isinstance(end, dict) and set(end) == {
+            "fail", "domain", "cause"} and end["fail"] in ENDS and
+                                end["domain"] in (0, 1) and end["cause"] in
+                                ENDS[end["fail"]]), f"row {name}: its end")
+        test = name[0] == "t"
+        require(test == ("witness" in row) != ("lands" in row) and
+                test != ("control_of" in row), f"row {name}: a test has a "
+                f"witness, a control its lands and its test")
+        for rule in row.get("witness", row.get("lands", [])):
+            check_rule(name, rule, served.get("tree") == "low")
+        rows[name] = row
+    for name, row in rows.items():
+        require("control_of" not in row or row["control_of"] in rows and
+                row["control_of"][0] == "t", f"row {name}: its test is not "
+                f"a test row")
+    return widenings, rows
+
+
+def leaf_of(facts, switch):
+    """A leaf switch's (VS domain index, GPA and HPA, bytes)."""
+    layout = facts.layout
+    if switch == "LEAF_SERVED":
+        return (1 - facts.owner, layout["UNIT_BAR_GPA"],
+                layout["UNIT_BAR_BYTES"])
+    part = "PASS" if switch == "PASS" else "LEAF"
+    return (facts.owner, layout[f"IO_T_{part}_GPA"],
+            layout[f"IO_T_{part}_BYTES"])
+
+
+def guest_args(row, role):
+    """A role's test arguments, as its bootargs end."""
+    guest = row.get(role, {})
+    return " ".join([f"be.{key}={guest[key]}" for key in ("script", "attack")
+                     if key in guest] + [f"be.{key}=" + ",".join(guest[key])
+                                         for key in ITEMS if key in guest])
+
+
+def run_tool(command, data=None):
+    try:
+        return subprocess.run(command, input=data, capture_output=True,
+                              check=True, timeout=120).stdout
+    except (OSError, subprocess.SubprocessError) as error:
+        raise Refused(f"{pathlib.Path(command[0]).name} failed ({error})") \
+            from error
+
+
+def tree_source(dtc, data):
+    """A DTB's source, as the tool lock's dtc writes it."""
+    return run_tool([dtc, "-q", "-I", "dtb", "-O", "dts", "-o", "-", "-"],
+                    data).decode("ascii")
+
+
+def row_source(source, row, role):
+    """The pinned tree's SOURCE with the row's edits (3.2): its bootargs'
+    test arguments; the served VS domain's low tree, its memory from
+    LOW_BYTES above its window's start. Each edited text must be there
+    exactly once."""
+    edits, args = [], guest_args(row, role)
+    if args:
+        found = re.findall(r'\tbootargs = "([^"]*)";\n', source)
+        require(len(found) == 1, "the tree has not one bootargs")
+        edits.append((f'bootargs = "{found[0]}";',
+                      f'bootargs = "{found[0]} {args}";'))
+    if role == "served" and row.get("served", {}).get("tree") == "low":
+        found = re.findall(r"\tmemory@([0-9a-f]+) \{\n.*?\treg = <0x00 0x"
+                           r"([0-9a-f]+) 0x00 0x([0-9a-f]+)>;\n", source,
+                           re.S)
+        require(len(found) == 1 and int(found[0][0], 16) == int(
+            found[0][1], 16), "the tree has not one memory node")
+        base, size = int(found[0][1], 16), int(found[0][2], 16)
+        edits += [(f"memory@{base:x} {{", f"memory@{base + LOW_BYTES:x} {{"),
+                  (f"reg = <0x00 0x{base:02x} 0x00 0x{size:02x}>;",
+                   f"reg = <0x00 0x{base + LOW_BYTES:02x} 0x00 "
+                   f"0x{size - LOW_BYTES:02x}>;")]
+    for old, new in edits:
+        require(source.count(old) == 1, f"the tree's {old[:24]!r} is not "
+                f"there exactly once")
+        source = source.replace(old, new)
+    return source
+
+
+def row_tree(args, facts, row):
+    """`dtb`: a row's tree for VS domain --domain, from its pinned tree,
+    compiled by the tool lock's dtc and padded to the layout's DTB bytes;
+    then decompiled again, which must give the edited source exactly (the
+    test-tree rule). With --check it writes nothing, and the tree at --out
+    must be those bytes."""
+    pinned = pathlib.Path(args.pinned).read_bytes()
+    role = "service" if args.domain == facts.owner else "served"
+    source = row_source(tree_source(args.dtc, pinned), row, role)
+    size = facts.layout["DTB_BYTES"]
+    blob = run_tool([args.dtc, "-q", "-I", "dts", "-O", "dtb", "-S",
+                     str(size), "-o", "-", "-"], source.encode("ascii"))
+    require(len(blob) == size and tree_source(args.dtc, blob) == source,
+            "the row's tree does not decompile to its edited source")
+    if args.check:
+        require(pathlib.Path(args.out).read_bytes() == blob,
+                f"{pathlib.Path(args.out).name} is not the row's tree")
+        return
+    pathlib.Path(args.out).write_bytes(blob)
+
+
+def register(kernel, tree):
+    """A VS domain's launch register (2.6): from zero, extended by its
+    kernel Image's digest, then its tree's."""
+    value = bytes(32)
+    for data in (kernel, tree):
+        value = hashlib.sha256(value + hashlib.sha256(data).digest()).digest()
+    return value.hex()
+
+
+def register_block(index, value):
+    data = bytes.fromhex(value)
+    return f"#define BE_MVP_LAUNCH_REGISTER_{index} {{ \\\n" + "".join(
+        "\t" + "".join(f"0x{byte:02x}, " for byte in data[at:at + 8]) +
+        "\\\n" for at in range(0, 32, 8)) + "}\n"
+
+
+def row_hashes(args):
+    """{the base's value: the row's} of each tree's SHA-256 and each launch
+    register, the base's registers recomputed from its pinned inputs."""
+    kernel = pathlib.Path(args.kernel).read_bytes()
+    pairs = {}
+    for pinned, tree in ((args.pinned0, args.dtb0),
+                         (args.pinned1, args.dtb1)):
+        old, new = (pathlib.Path(path).read_bytes() for path in (pinned,
+                                                                  tree))
+        pairs[hashlib.sha256(old).hexdigest()] = \
+            hashlib.sha256(new).hexdigest()
+        pairs[register(kernel, old)] = register(kernel, new)
+    return pairs
+
+
+def row_header(args):
+    """`header`: io-service's generated header with each launch register
+    the row's (its pinned value recomputed first), and its mvp-config.c,
+    in --out."""
+    header = pathlib.Path(args.scenario_header).read_text(encoding="utf-8")
+    pairs = row_hashes(args)
+    found = LAUNCH.findall(header)
+    require([index for index, _ in found] == ["0", "1"],
+            "the header has not its two launch registers")
+    for index, _ in found:
+        old = next(value for value in pairs if register_block(
+            index, value) in header)
+        header = header.replace(register_block(index, old),
+                                register_block(index, pairs[old]))
+    out = pathlib.Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "mvp-scenario.h").write_text(header, encoding="utf-8")
+    shutil.copyfile(args.config, out / "mvp-config.c")
+
+
+def entry(template):
+    """A line's {regex, template}, its placeholders PLACEHOLDERS'."""
+    parts = re.split(r"(<[XTN]>)", template)
+    return {"regex": "^" + "".join(PLACEHOLDERS.get(part, re.escape(part))
+                                   for part in parts) + "$",
+            "template": template}
+
+
+def request_line(n, op, block, attack):
+    """The served VS domain's line 16 for request N under ATTACK (the
+    guest's six result sets)."""
+    if attack in ("withhold", "head"):
+        return (f"MVPINIT 16 REQUEST n={n} op={op} block={block} result="
+                f"{'timeout' if attack == 'withhold' else 'bad-head'}")
+    value = digest(pattern(block))
+    if attack == "data" and op == "read":
+        value = digest(struct.pack("<64Q", *[IO_DATA_WORD] * 64))
+    result = {"seq": "bad-seq", "status": "bad-status", "size": "bad-bytes",
+              "data": "bad-data"}.get(attack, "ok")
+    return (f"MVPINIT 16 REQUEST n={n} op={op} block={block} "
+            f"result={result} digest=0x{value:016x}")
+
+
+def actor_lines(row, role):
+    """A role's actors' lines (be.cfg's, be.act's, be.land's, be.file's,
+    in the guest's order); a kload's is never printed: its kernel's load
+    ends the VS domain."""
+    guest, lines = row.get(role, {}), []
+    for item in guest.get("cfg", []):
+        dd, function, offset, width, value = ITEMS["cfg"].fullmatch(
+            item).groups()
+        lines.append(f"MVPINIT 18 CONFIG dev={dd}.{function} offset={offset} "
+                     f"width={width} value={value} read=<x>")
+    for key in ("act", "land"):
+        for n, item in enumerate(guest.get(key, []), 1):
+            op, gpa, value = ACCESS_FORM.fullmatch(item).groups()
+            shown = value or ("0x0" if op[0] == "s" or key == "act" else
+                              "<x>")
+            lines.append(f"MVPINIT 17 ACCESS n={n} op={op} gpa={gpa} "
+                         f"value={shown} " + (
+                             "expect=deny signo=11 code=2 outcome=denied"
+                             if key == "act" else
+                             "expect=land signo=0 code=0 outcome=landed"))
+    for item in guest.get("file", []):
+        op, gpa, ident = ITEMS["file"].fullmatch(item).groups()
+        if op == "kload":
+            break
+        lines.append(f"MVPINIT 19 FILE op={op} gpa={gpa} id="
+                     f"{int(ident or '0', 16)} result="
+                     f"{'0' if op == 'store' else 'denied'}")
+    return lines
+
+
+def row_denials(row, role, domain, hart, pages):
+    """A domain's expected denials: its be.act accesses and its be.file
+    uloads, in order, each unmapped, or read-only for a store in a page
+    that it may only read."""
+    guest = row.get(role, {})
+    items = [ACCESS_FORM.fullmatch(item).groups()[:2]
+             for item in guest.get("act", [])]
+    items += [("lw", gpa) for op, gpa, _ in (ITEMS["file"].fullmatch(
+        item).groups() for item in guest.get("file", [])) if op == "uload"]
+    out = []
+    for seq, (op, gpa) in enumerate(items, 1):
+        address, store = int(gpa, 16), op[0] == "s"
+        kind = "read-only" if store and any(
+            hex_int(page["gpa"]) <= address < hex_int(page["gpa"]) +
+            hex_int(page["bytes"]) and page["rights"][domain] == ["read"]
+            for page in pages) else "unmapped"
+        cause, injected = (23, 7) if store else (21, 5)
+        out.append({"access": "store" if store else "load", "cause": cause,
+                    "gpa": f"0x{address:x}", "htval": f"0x{address >> 2:x}",
+                    "injected": injected, "kind": kind, "seq": seq, "op": op,
+                    "line": entry(
+                        f"BE_MVP:DENY hart={hart} domain={domain} seq={seq} "
+                        f"kind={kind} cause=0x{cause:x} injected=0x"
+                        f"{injected:x} gpa=0x{address:x} htval=0x"
+                        f"{address >> 2:x} htinst=<X> stval=<X> sepc=<X> "
+                        f"vsstatus=<X> vstvec=<X> ticks=<T> service=<T>")})
+    return out
+
+
+def row_expectation(args, facts, row):
+    """`expect`: io-service's expectation for a test row (3.2): its trees'
+    and launch registers' values the row's, its run budget, its image,
+    its bootargs and command lines, each domain's init lines, denials,
+    and management calls under its script and arguments, its order, and
+    its end: a declared fault, a run-timeout where the served VS domain's
+    script never ends the owner, or a pass."""
+    text = pathlib.Path(args.expect).read_text(encoding="utf-8")
+    for old, new in row_hashes(args).items():
+        text = text.replace(old, new)
+    budget = facts.layout["IO_T_RUN_BUDGET"]
+    text = text.replace(f"budget_ticks=0x{facts.layout['RUN_BUDGET']:x}",
+                        f"budget_ticks=0x{budget:x}")
+    expect = json.loads(text)
+    # Each tree's source the row's own (tools/gen-reference.py reads it).
+    for item in expect["log"]["ranges"]:
+        if item["object"] == "device-tree":
+            item["source"] = (f"gen/io-service/tests/{row['name']}/"
+                              f"mvp-guest-g{item['domain']}.dtb")
+    owner, served = facts.owner, 1 - facts.owner
+    script = row.get("served", {}).get("script", "main")
+    attack = row.get("service", {}).get("attack", "none")
+    calls = {"main": ["pause", "terminate"], "pause": ["pause"],
+             "terminate": ["terminate"]}.get(script, [])
+    expect["image"] = row["name"]
+    lines = expect["domain_lines"]
+    inits = {domain: [line for line in lines[str(domain)]
+                      if line.startswith("MVPINIT ")] for domain in (0, 1)}
+    kernel = {domain: [line for line in lines[str(domain)]
+                       if not line.startswith("MVPINIT ")]
+              for domain in (0, 1)}
+    pages = re.fullmatch(r"MVPINIT 15 IO role=served pages=(\S+) script=main",
+                         inits[served][2])[1]
+    blocks = re.search(r" blocks=([0-9]+)$", inits[owner][4])[1]
+    steps = [f"MVPINIT 03 STEP n={n}/8 rounds=<r> t_ms=<t>"
+             for n in range(1, 9)]
+    asked = [request_line(n, op, block, attack)
+             for n, op, block in REQUESTS]
+    call = {fid: f"MVPINIT 10 MGMT fid={fid} target={owner} result=0"
+            for fid in ("pause", "terminate")}
+    acts = actor_lines(row, "served")
+    body = {"main": asked + steps[:4] + [
+        call["pause"], "MVPINIT 16 REQUEST n=5 op=read block=1 "
+        "result=timeout", call["terminate"]] + acts + steps[4:],
+            "shutdown": asked + acts + steps, "hostile": asked + acts + steps,
+            "pause": steps[:4] + [call["pause"]] + acts + steps[4:],
+            "terminate": steps[:4] + [call["terminate"]] + acts + steps[4:],
+            "none": acts + steps}[script]
+    new = {served: inits[served][:2] + [
+        f"MVPINIT 15 IO role=served pages={pages} script={script}",
+        inits[served][3]] + body + inits[served][-3:]}
+    new[owner] = inits[owner][:5] + [
+        f"MVPINIT 15 IO role=service pages={pages} attack={attack}"] + \
+        actor_lines(row, "service") + (
+            [f"MVPINIT 16 FILL blocks={blocks} status=0"] if attack == "fill"
+            else []) + [inits[owner][6]] + (
+                [f"MVPINIT 16 SERVE n={n} op={op} block={block} status=0"
+                 for n, op, block in REQUESTS]
+                if script in ("main", "shutdown", "hostile") and
+                attack != "withhold" else [])
+    for domain, role in ((served, "served"), (owner, "service")):
+        binding = expect["domains"][domain]
+        args_text = guest_args(row, role)
+        own = []
+        for line in kernel[domain]:
+            if args_text and line.endswith("] Kernel command line: " +
+                                           binding["bootargs"]):
+                line += " <rest>"
+            if role == "served" and row.get("served", {}).get("tree") == \
+                    "low" and line.startswith("[<s>] Memory: "):
+                line = line.replace(
+                    f"/{binding['bytes'] // 1024}K",
+                    f"/{(binding['bytes'] - LOW_BYTES) // 1024}K")
+            own.append(line)
+        if args_text:
+            binding["bootargs"] += " " + args_text
+        cut = own.index("[<s>] Run /init as init process") + 1
+        lines[str(domain)] = own[:cut] + new[domain] + own[cut:]
+        expect["denials"][str(domain)] = row_denials(
+            row, role, domain, binding["hart"], expect["pages"])
+    mgmt = []
+    for seq, fid in enumerate(calls, 1):
+        item = next(dict(item) for item in expect["mgmt"][str(served)]
+                    if item["fid_name"] == fid)
+        template = re.sub(r" seq=[0-9]+ ", f" seq={seq} ",
+                          item["line"]["template"])
+        mgmt.append(dict(item, seq=seq, line=entry(template)))
+    expect["mgmt"][str(served)] = mgmt
+    expect["sbi_derived"]["mgmt"][str(served)] = {"exact": len(calls)}
+    states = {"pause": "DOMAIN_PAUSED", "terminate": "DOMAIN_TERMINATED"}
+    expect["domain_control_lines"][str(owner)] = [
+        item for item in expect["domain_control_lines"][str(owner)]
+        if not any(f" {states[fid]} " in item["template"] for fid in states
+                   if fid not in calls)]
+    order = [prefix for prefix in expect["order"]
+             if not any(f" {states[fid]} " in prefix + " " for fid in states
+                        if fid not in calls)]
+    shutdown = next(item for item in expect["domain_control_lines"][
+        str(served)] if " DOMAIN_SHUTDOWN " in item["template"])
+    end = row.get("end")
+    if end:
+        expect["order"] = []
+        expect["outcome"] = {"fail": end["fail"], "after": "BE_MVP:10",
+                             "detail": "domain", "domain": end["domain"],
+                             "cause": end["cause"], "prefix_domains": [0, 1]}
+    elif "terminate" not in calls:
+        expect["order"] = [prefix for prefix in order
+                           if not prefix.startswith("BE_MVP:13")]
+        expect["outcome"] = {
+            "fail": "run-timeout", "after": "BE_MVP:10", "detail": "ticks",
+            "absent": ["BE_MVP:12 DOMAIN_TERMINATED", "BE_MVP:13",
+                       "BE_MVP:14"] + ([] if "pause" in calls else
+                                       ["BE_MVP:12 DOMAIN_PAUSED"]),
+            "prefix_domains": [owner], "required_lines": [shutdown],
+            "run_budget_ticks": f"0x{budget:x}"}
+    else:
+        expect["order"] = order
+    if "fail" in expect["outcome"]:
+        # The log's run class (3.2): a failure after BE_MVP:07, its
+        # terminal registers line before its FAIL.
+        expect["log"].update(run="post-launch-failure", terminal="before-fail")
+    if "widen" in row:
+        expect["boundary"]["pair"] = row["widen"]
+    if "counts" in row:
+        expect["boundary"]["counts"] = row["counts"]
+    return json.dumps(expect, indent=1, sort_keys=True) + "\n"
+
+
+def row_ranges(facts, row):
+    """A row's reads beyond every io-service run's (3.6): the canary
+    pages, and the owner's snapshot of its guest interrupt file."""
+    layout, kinds = facts.layout, {rule["rule"] for rule in row.get(
+        "witness", row.get("lands", []))}
+    return ([{"name": "canaries",
+              "address": f"0x{layout['IO_T_CANARY_HPA']:x}",
+              "words": layout["IO_T_CANARY_PAGES"] * 512}]
+            if "canary" in kinds else []) + (
+                [{"name": "snapshot", "address":
+                  f"0x{facts.unit_state + layout['IO_T_SNAP_END']:x}",
+                  "words": layout["IO_T_SNAP_WORDS"]}]
+                if "snapshot" in kinds else [])
+
+
+def rule_row(world):
+    """The row's own rules (6.1): a test's witness, a control's lands."""
+    row, machine, layout = world["row"], world["machine"], \
+        world["facts"].layout
+    findings = []
+    for rule in (row or {}).get("witness", (row or {}).get("lands", [])):
+        kind = rule["rule"]
+        if kind == "word":
+            got, mask = machine.values.get(rule["name"]), hex_int(
+                rule.get("mask", hex(MASK)))
+            want = rule.get("equal", rule.get("differ"))
+            if got is None or (got & mask == hex_int(want)) != (
+                    "equal" in rule):
+                findings.append(f"{rule['name']} is {hex(got) if got is not None else 'unread'}, "
+                                f"{'not' if 'equal' in rule else 'yet'} "
+                                f"0x{hex_int(want):x} under 0x{mask:x}")
+        elif kind == "canary":
+            base, words = machine.ranges["canaries"]
+            wrong = [index for index, word in enumerate(words) if word !=
+                     layout["IO_T_CANARY"] ^ (base + 8 * index)]
+            if wrong:
+                findings.append(f"{len(wrong)} canary words changed, the "
+                                f"first at 0x{base + 8 * wrong[0]:x}")
+        elif kind == "snapshot":
+            words = machine.ranges["snapshot"][1]
+            pending = {ident for ident in range(256)
+                       if words[2 + ident // 64] >> ident % 64 & 1}
+            findings += [f"identity {ident} is {'not ' * want}pending in "
+                         f"the owner's snapshot" for want, key in (
+                             (1, "pending"), (0, "clear"))
+                         for ident in rule.get(key, [])
+                         if (ident in pending) != want]
+        elif kind == "masked":
+            open_ = [entry for entry in range(65) if not machine.values.get(
+                f"bar0-msix-{entry:02d}-3", 0) & 1]
+            if open_:
+                findings.append(f"MSI-X vectors {open_[:4]} are not masked")
+        elif kind == "fill":
+            disk = world["disk"]
+            wrong = [block for block in range(len(disk) // BLOCK_BYTES)
+                     if disk[BLOCK_BYTES * block:BLOCK_BYTES * (block + 1)]
+                     != pattern(block)]
+            if wrong:
+                findings.append(f"{len(wrong)} of the disk's blocks do not "
+                                f"hold their data, the first {wrong[0]}")
+        else:
+            for value, path in world["sources"]:
+                try:
+                    now = hashlib.sha256(pathlib.Path(path).read_bytes())
+                except OSError:
+                    now = None
+                if now is None or now.hexdigest() != value:
+                    findings.append(f"the boot source {path} changed")
+            if not world["sources"]:
+                findings.append("no boot source was recorded")
+    if row:
+        world["facts_line"]["row"] = row["name"]
+    return findings
+
+
 RULES = (("stop", rule_stop), ("order", rule_order), ("state", rule_state),
-         ("blocks", rule_blocks))
+         ("blocks", rule_blocks), ("row", rule_row))
 
 
-def judge(facts, record, console, disk, stop="auto"):
-    """(findings, lines, facts) of one run."""
+def judge(facts, record, console, disk, stop="auto", row=None,
+          sources=()):
+    """(findings, lines, facts) of one run; ROW a test row's, and
+    SOURCES its boot sources' (SHA-256, path) before its boot."""
     world = {"facts": facts, "machine": Machine(record), "console": console,
-             "disk": disk, "stop": stop, "facts_line": {}}
+             "disk": disk, "stop": stop, "facts_line": {}, "row": row,
+             "sources": sources}
     findings, lines = [], []
     for name, rule in RULES:
         found = rule(world)
@@ -571,14 +1139,20 @@ def record_text(findings, lines, line_facts):
 def judge_files(args):
     facts = Facts(args)
     record = read_json(args.oracle)
+    row = test_row(args)
     try:
         console = pathlib.Path(args.console).read_bytes().decode(
             "ascii", "replace")
         disk = pathlib.Path(args.disk).read_bytes()
-    except OSError as error:
-        raise Refused("the capture or the disk is not readable") from error
+        sources = [tuple(line.split(None, 1)) for line in pathlib.Path(
+            args.sources).read_text(encoding="ascii").splitlines()] \
+            if args.sources else []
+    except (OSError, UnicodeDecodeError) as error:
+        raise Refused("the capture, the disk, or the sources are not "
+                      "readable") from error
     try:
-        return record_text(*judge(facts, record, console, disk, args.stop))
+        return record_text(*judge(facts, record, console, disk, args.stop,
+                                  row, sources))
     except (KeyError, IndexError, TypeError, ValueError) as error:
         raise Refused(f"the oracle record is not of its form ({error!r})") \
             from error
@@ -602,7 +1176,8 @@ def self_test(scratch, removals=True):
         description=root / "platform/io-service.description.json",
         layout=root / "src/mvp-layout.h",
         unit_layout=root / "src/mvp-unit-layout.h",
-        unit_header=root / "src/mvp-unit.h")
+        unit_header=root / "src/mvp-unit.h",
+        test_header=root / "src/mvp-io-test.h")
     facts = Facts(args)
     layout = facts.layout
     cases = []
@@ -651,8 +1226,13 @@ def self_test(scratch, removals=True):
                                             (4, "read", 2))))
         disk = bytearray(0x100000)
         disk[512:1536] = pattern(1) + pattern(2)
+        canary = layout["IO_T_CANARY_HPA"]
         return {"tables": words, "state": state, "devices": devices,
-                "console": console, "disk": disk, "verdict": "PASS"}
+                "console": console, "disk": disk, "verdict": "PASS",
+                "canaries": [layout["IO_T_CANARY"] ^ (canary + 8 * index)
+                             for index in range(512)],
+                "snapshot": [0, 0, 0, 0, 0, 1 << 63] + [0] * 4,
+                "sources": []}
 
     def record_of(world):
         def item(name, address, words):
@@ -670,17 +1250,21 @@ def self_test(scratch, removals=True):
                 "ranges": [item("unit-state", facts.unit_state,
                                 world["state"]),
                            item("tables", layout["UNIT_TABLES_HPA"],
-                                world["tables"])],
+                                world["tables"]),
+                           item("canaries", layout["IO_T_CANARY_HPA"],
+                                world["canaries"]),
+                           item("snapshot", facts.unit_state +
+                                layout["IO_T_SNAP_END"], world["snapshot"])],
                 "csrs": []}
 
-    def run(name, change=None, stop="auto", wanted=None):
+    def run(name, change=None, stop="auto", wanted=None, row=None):
         world = good()
         if change:
             change(world)
         try:
             findings, _, line = judge(facts, record_of(world),
                                       world["console"], bytes(world["disk"]),
-                                      stop)
+                                      stop, row, world["sources"])
         except Refused as error:
             ok = wanted is not None and wanted in str(error)
             cases.append((name, ok, f"refused: {error}"))
@@ -815,6 +1399,129 @@ def self_test(scratch, removals=True):
     run("a stop declared failed", stop="failed", wanted="not failed")
     run("an oracle read that did not complete", lambda world: world.update(
         verdict="FAIL"), wanted="did not complete")
+    # M15-3f: a test row's own rules (rule_row), each on the run that
+    # passes: its witness words, canaries, snapshot, masked vectors, filled
+    # disk, and boot sources; and each one's misbehaving case.
+    source = scratch / "source.bin"
+    source.write_bytes(b"boot source")
+    held = [(hashlib.sha256(b"boot source").hexdigest(), str(source))]
+    filled = bytearray(b"".join(pattern(block) for block in range(2048)))
+    masked = {f"bar0-msix-{entry:02d}-3": 1 for entry in range(65)}
+
+    def row(*rules):
+        return {"name": "t-case", "witness": list(rules)}
+    word = {"rule": "word", "name": "iommu-ddtp", "mask": "0xff",
+            "equal": "0x2"}
+    for name, change, rules, wanted in (
+            ("a test row's witness word", None, row(word), None),
+            ("a witness word that is not its value", None, row(dict(
+                word, equal="0x3")), "iommu-ddtp is 0x46040402, not 0x3"),
+            ("a word that a control requires changed, unchanged", None, row(
+                {"rule": "word", "name": "iommu-ddtp", "differ":
+                 "0x46040402"}), "yet 0x46040402"),
+            ("a test row's canaries", None, row({"rule": "canary"}), None),
+            ("a canary word changed", lambda world: world["canaries"]
+             .__setitem__(7, 0), row({"rule": "canary"}),
+             "1 canary words changed, the first at 0x110000038"),
+            ("identity 255 pending in the owner's snapshot", None, row(
+                {"rule": "snapshot", "pending": [255], "clear": [254]}),
+             None),
+            ("identity 255 not pending", lambda world: world.update(
+                snapshot=[0] * 10), row({"rule": "snapshot",
+                                         "pending": [255]}),
+             "identity 255 is not pending"),
+            ("every vector masked", lambda world: world["devices"].update(
+                masked), row({"rule": "masked"}), None),
+            ("vector 64 open", lambda world: world["devices"].update(
+                masked, **{"bar0-msix-64-3": 0}), row({"rule": "masked"}),
+             "MSI-X vectors [64] are not masked"),
+            ("a filled disk", lambda world: world.update(disk=filled),
+             row({"rule": "fill"}), None),
+            ("a filled disk with block 7 another's", lambda world: world
+             .update(disk=filled[:7 * 512] + pattern(8) + filled[8 * 512:]),
+             row({"rule": "fill"}), "1 of the disk's blocks do not hold"),
+            ("the boot sources unchanged", lambda world: world.update(
+                sources=held), row({"rule": "sources"}), None),
+            ("a boot source changed after the boot", lambda world: world
+             .update(sources=[("0" * 64, str(source))]),
+             row({"rule": "sources"}), "the boot source"),
+            ("no boot source recorded", None, row({"rule": "sources"}),
+             "no boot source was recorded")):
+        run(name, change, wanted=wanted, row=rules)
+
+    # The declaration's reader (load_tests): io-service's own, then each
+    # misbehaving copy refused for its reason.
+    declared = read_json(root / "scenarios/io-service/tests.json")
+
+    def declaration(name, change, wanted):
+        value = json.loads(json.dumps(declared))
+        change(value)
+        path = scratch / "tests.json"
+        path.write_text(json.dumps(value), encoding="utf-8")
+        try:
+            load_tests(path)
+        except Refused as error:
+            cases.append((name, wanted is not None and wanted in str(error),
+                          f"refused: {error}"))
+            return
+        cases.append((name, wanted is None, "loaded"))
+
+    def first(value, key):
+        return next(row for row in value["rows"] if key in row)
+    for name, change, wanted in (
+            ("io-service's tests", lambda value: None, None),
+            ("a control of no row", lambda value: first(
+                value, "control_of").update(control_of="t-none"),
+             "its test is not a test row"),
+            ("a control of a control", lambda value: first(
+                value, "control_of").update(control_of="c-leaf"),
+             "its test is not a test row"),
+            ("a row with an unknown key", lambda value: value["rows"][0]
+             .update(image="x"), "is not of its form"),
+            ("two rows of one name", lambda value: value["rows"].append(
+                value["rows"][0]), "is not of its form"),
+            ("a widening that is not the row's leaf's", lambda value: first(
+                value, "widen").update(switches=["LEAF_SERVED"]),
+             "not its leaf's"),
+            ("PASS and LEAF_MODEL in one image", lambda value: value["rows"][
+                0].update(switches=["PASS", "LEAF_MODEL"]), "its switches"),
+            ("a store at an address its width does not divide",
+             lambda value: value["rows"][0]["served"].update(
+                 act=["sw:0x30010002:0x0"]), "does not fit its width"),
+            ("a loaded value", lambda value: value["rows"][0][
+                "served"].update(act=["lw:0x30010000:0x1"]),
+             "does not fit its width"),
+            ("a file identity past 2047", lambda value: first(
+                value, "service")["service"].update(
+                    file=["store:0x40010000:0x800"]), "or identity"),
+            ("canaries without the low tree", lambda value: next(
+                row for row in value["rows"] if row["name"] == "t-act")[
+                    "served"].pop("tree"), "need the served VS domain's")):
+        declaration(name, change, wanted)
+
+    # The test-tree rule's edits (row_source), on a tree's source text.
+    tree = ('/ {\n\tchosen {\n\t\tbootargs = "console=hvc0 -- '
+            'be.role=served";\n\t};\n\n\tmemory@80000000 {\n\t\t'
+            'device_type = "memory";\n\t\treg = <0x00 0x80000000 0x00 '
+            '0x4000000>;\n\t};\n};\n')
+    edited = row_source(tree, {"served": {"tree": "low", "script": "none",
+                                          "act": ["sw:0x30010004:0x0"]}},
+                        "served")
+    cases.append(("a row's edits: its arguments, the low tree", edited ==
+                  tree.replace("served\";", "served be.script=none be.act="
+                               "sw:0x30010004:0x0\";").replace(
+                                   "memory@80000000", "memory@80200000")
+                  .replace("0x80000000 0x00 0x4000000",
+                           "0x80200000 0x00 0x3e00000"),
+                  f"{len(edited)} bytes"))
+    try:
+        row_source(tree.replace("\tchosen", "\tbootargs = \"x\";\n"
+                                "\tchosen"), {"service": {"act": [
+                                    "lw:0x30010000"]}}, "service")
+        cases.append(("a tree with two bootargs", False, "edited"))
+    except Refused as error:
+        cases.append(("a tree with two bootargs", "not one bootargs" in
+                      str(error), str(error)))
 
     def tampered():
         world = good()
@@ -888,6 +1595,39 @@ def removal_test(scratch, cases):
     return unseen
 
 
+def test_row(args):
+    """The --tests row --row, or None for io-service's own run."""
+    if not getattr(args, "row", None):
+        return None
+    rows = load_tests(args.tests)[1]
+    require(args.row in rows, f"tests.json has no row {args.row}")
+    return rows[args.row]
+
+
+def build_input(args):
+    """`rows`, `widen`, `dtb`, `header`, and `expect`: the test rows' build
+    inputs; the text to write, or None."""
+    if args.command == "rows":
+        return " ".join(f"{name}:{','.join(row.get('switches', [])) or '-'}"
+                        f":{row.get('widen', '-')}" for name, row in
+                        load_tests(args.tests)[1].items()) + "\n"
+    if args.command == "header":
+        return row_header(args)
+    facts = Facts(args)
+    if args.command == "widen":
+        widenings = load_tests(args.tests)[0]
+        require(args.name in widenings, f"tests.json has no {args.name}")
+        domain, base, size = leaf_of(facts, widenings[args.name])
+        extent = {"base": f"0x{base:x}", "size": f"0x{size:x}"}
+        return json.dumps(dict(
+            name=args.name, hart=facts.owner_hart if domain == facts.owner
+            else facts.served_hart, rights=["read", "write"],
+            leaves=[extent], **extent), indent=1, sort_keys=True) + "\n"
+    if args.command == "dtb":
+        return row_tree(args, facts, test_row(args))
+    return row_expectation(args, facts, test_row(args))
+
+
 def main(argv):
     parser = argparse.ArgumentParser(
         description=__doc__,
@@ -896,27 +1636,52 @@ def main(argv):
     parser.add_argument("--scratch")
     parser.add_argument("--no-removals", action="store_true")
     commands = parser.add_subparsers(dest="command")
-    words = commands.add_parser("words")
-    judged = commands.add_parser("judge")
-    for command in (words, judged):
-        for name in ("scenario", "description", "layout", "unit-layout",
-                     "unit-header", "out"):
-            command.add_argument(f"--{name}", required=True)
-    for name in ("oracle", "console", "disk"):
-        judged.add_argument(f"--{name}", required=True)
-    judged.add_argument("--stop", choices=STOPS, default="auto")
+    named = {name: commands.add_parser(name) for name in (
+        "words", "judge", "rows", "widen", "dtb", "header", "expect")}
+    for name in ("words", "judge", "widen", "dtb", "expect"):
+        for option in ("scenario", "description", "layout", "unit-layout",
+                       "unit-header"):
+            named[name].add_argument(f"--{option}", required=True)
+        named[name].add_argument("--test-header")
+    for name in ("words", "judge", "rows", "widen", "dtb", "expect"):
+        named[name].add_argument("--tests", required=name not in (
+            "words", "judge"))
+    for name in ("words", "judge", "dtb", "expect"):
+        named[name].add_argument("--row", required=name in ("dtb", "expect"))
+    for name in ("words", "judge", "widen", "dtb", "header", "expect"):
+        named[name].add_argument("--out", required=True)
+    named["widen"].add_argument("--name", required=True)
+    named["dtb"].add_argument("--domain", type=int, choices=(0, 1),
+                              required=True)
+    named["dtb"].add_argument("--check", action="store_true")
+    for name, options in (("dtb", ("pinned", "dtc")),
+                          ("header", ("scenario-header", "config")),
+                          ("expect", ("expect",)),
+                          ("judge", ("oracle", "console", "disk"))):
+        for option in options:
+            named[name].add_argument(f"--{option}", required=True)
+    for name in ("header", "expect"):
+        for option in ("kernel", "pinned0", "pinned1", "dtb0", "dtb1"):
+            named[name].add_argument(f"--{option}", required=True)
+    named["judge"].add_argument("--stop", choices=STOPS, default="auto")
+    named["judge"].add_argument("--sources")
     args = parser.parse_args(argv[1:])
     if args.self_test:
         if not args.scratch or args.command:
             parser.error("--self-test requires --scratch and no command")
         return self_test(args.scratch, not args.no_removals)
-    if args.command == "words":
+    if args.command in ("rows", "widen", "dtb", "header", "expect", "words"):
         try:
-            text = json.dumps(words_file(Facts(args)), indent=1) + "\n"
-        except Refused as error:
+            text = json.dumps(words_file(Facts(args), test_row(args)),
+                              indent=1) + "\n" if args.command == "words" \
+                else build_input(args)
+        except (Refused, OSError, ValueError, KeyError) as error:
             print(f"BE_MVP_IO: FAIL {error}", file=sys.stderr)
             return 1
-        write_new(args.out, text)
+        if args.command == "rows":
+            sys.stdout.write(text)
+        elif text is not None:
+            write_new(args.out, text)
         return 0
     if args.command == "judge":
         try:
@@ -926,7 +1691,7 @@ def main(argv):
         write_new(args.out, text)
         return 0 if text.splitlines()[-1].startswith("BE_MVP_IO: PASS") \
             else 1
-    parser.error("words, judge, or --self-test")
+    parser.error("a command, or --self-test")
     return 2
 
 

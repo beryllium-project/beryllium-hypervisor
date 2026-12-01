@@ -45,6 +45,10 @@ be_u64 be_mvp_arch_unit_vgein(void);
 be_u64 be_mvp_arch_unit_file(be_u64 select, be_u64 set, be_u64 clear);
 void be_mvp_arch_unit_route(be_u64 *readback);
 void be_mvp_arch_fence_io(void);
+#if defined(BE_MVP_IO_TEST)
+void be_mvp_arch_io_test_arm(be_u64 guest);
+void be_mvp_arch_io_test_arm_boot(void);
+#endif
 #endif
 
 long be_mvp_fw_call(be_u64 eid, be_u64 fid, be_u64 argument0,
@@ -249,6 +253,18 @@ void be_mvp_exec_fence_io(void)
 {
 	be_mvp_arch_fence_io();
 }
+
+#if defined(BE_MVP_IO_TEST)
+void be_mvp_exec_io_test_arm(be_u64 guest)
+{
+	be_mvp_arch_io_test_arm(guest);
+}
+
+void be_mvp_exec_io_test_arm_boot(void)
+{
+	be_mvp_arch_io_test_arm_boot();
+}
+#endif
 #endif
 
 be_u64 be_mvp_exec_wait(be_u64 pending)

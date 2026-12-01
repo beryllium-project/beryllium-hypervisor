@@ -913,6 +913,17 @@ GSTAGE = re.compile(rf"BE_MVP:03 GSTAGE_BUILT_REWALKED domain={DEC} "
 # is a fetch (Q3).
 ACCESS_FAULT = {"fetch": (20, 1), "load": (21, 5), "store": (23, 7)}
 HTINST = {"fetch": (0,), "load": (0, 0x3303), "store": (0, 0x3023)}
+# M15-3f: an I/O guest's denial reports (guest/mvp-io.c): a be.act access's
+# MVPINIT 17 ACCESS line and a be.file uload's MVPINIT 19 FILE line, with no
+# va or pc (the guest requires the fault at its access's label itself), and
+# each op's transformed instruction (its rs1 the address offset, zero).
+IO_ACCESS = re.compile(
+    rf"MVPINIT 17 ACCESS n=({DEC}) op=(ld|lw|sd|sw) gpa=({HEX}) "
+    rf"value=({HEX}) expect=deny signo=({SIGNED}) code=({SIGNED}) "
+    r"outcome=([a-z]+)")
+IO_FILE = re.compile(
+    rf"MVPINIT 19 FILE op=uload gpa=({HEX}) id=({DEC}) result=([a-z0-9-]+)")
+IO_HTINST = {"ld": 0x3303, "lw": 0x2303, "sd": 0xb03023, "sw": 0xb02023}
 SIGSEGV, SEGV_ACCERR = 11, 2
 ANALYSES = [f"A{number}" for number in range(1, 9)]
 # M2's lines (planning/mvp-m2-plan.md, Markers): hart 0's page, secret,
@@ -2396,14 +2407,49 @@ def deny_counts(lines):
     return counts
 
 
+def denial_report(text, io):
+    """A denial report's fields, or None when it is malformed: M1's
+    MVPINIT 08 line, or (IO, a v4 scenario's guest) an MVPINIT 17 ACCESS
+    line of a be.act access or an MVPINIT 19 FILE line of a uload, whose
+    op is lw; theirs have no va or pc."""
+    if not io:
+        seen = DENIED.fullmatch(text)
+        return seen and {
+            "access": seen.group(2), "op": None,
+            "gpa": int(seen.group(3), 16), "va": int(seen.group(4), 16),
+            "pc": int(seen.group(5), 16), "unchanged": seen.group(9),
+            "observed": (int(seen.group(6)), int(seen.group(7)),
+                         seen.group(8)) == (SIGSEGV, SEGV_ACCERR, "1"),
+            "shown": f"signo={seen.group(6)} code={seen.group(7)} "
+                     f"observed={seen.group(8)}"}
+    access, upload = IO_ACCESS.fullmatch(text), IO_FILE.fullmatch(text)
+    if access:
+        return {"access": "store" if access.group(2)[0] == "s" else "load",
+                "op": access.group(2), "gpa": int(access.group(3), 16),
+                "va": None, "pc": None, "unchanged": "-",
+                "observed": (int(access.group(5)), int(access.group(6)),
+                             access.group(7)) == (SIGSEGV, SEGV_ACCERR,
+                                                  "denied"),
+                "shown": f"signo={access.group(5)} code={access.group(6)} "
+                         f"outcome={access.group(7)}"}
+    return upload and {
+        "access": "load", "op": "lw", "gpa": int(upload.group(1), 16),
+        "va": None, "pc": None, "unchanged": "-",
+        "observed": upload.group(3) == "denied",
+        "shown": f"result={upload.group(3)}"}
+
+
 def denial_findings(capture, state, expect, denies, facts, prefix=()):
     """The denial log against the guests' reports (planning/mvp-m1-plan.md,
     "The denial log against the guests' reports", rules 1 to 4): for each
     domain d, its DENY lines D1..Dn in capture order, its MVPINIT 08 lines
     R1..Rm, and its expected denials E1..Ek. A domain in PREFIX, which
     another's request may end anywhere in its run (M2's no-grant-check),
-    shows E1..En only, n <= k, and Rn may be cut off (m = n or n - 1)."""
+    shows E1..En only, n <= k, and Rn may be cut off (m = n or n - 1).
+    M15-3f: a v4 scenario's guests report by their be.act and be.file
+    lines (denial_report()), each report's op its expected one's."""
     findings, parsed = [], {}
+    io = "units" in expect
     for line in denies:
         match = DENY.fullmatch(line.text)
         if not match:
@@ -2420,9 +2466,14 @@ def denial_findings(capture, state, expect, denies, facts, prefix=()):
     for domain, binding in enumerate(expect["domains"]):
         name = f"G{domain}"
         log = parsed.get(domain, [])
-        reports = [(line, DENIED.fullmatch(line.text))
+        reports = [(line, denial_report(line.text, io))
                    for line in capture.domains[domain]
-                   if line.text.startswith("MVPINIT 08 ")]
+                   if (line.text.startswith("MVPINIT 17 ACCESS ") and
+                       " expect=deny " in line.text) or
+                   line.text.startswith("MVPINIT 19 FILE op=uload ")] \
+            if io else [(line, denial_report(line.text, io))
+                        for line in capture.domains[domain]
+                        if line.text.startswith("MVPINIT 08 ")]
         expected = expect["denials"].get(str(domain), [])
         facts[f"denials_g{domain}"] = str(len(log))
         if domain in prefix:
@@ -2458,11 +2509,15 @@ def denial_findings(capture, state, expect, denies, facts, prefix=()):
                                     f"{index}")
                 continue
             if seen is None:
-                findings.append(f"line {report.number}: malformed MVPINIT 08 "
-                                f"line {report.text[:80]!r}")
+                findings.append(f"line {report.number}: malformed "
+                                f"{report.text[:10]} line "
+                                f"{report.text[:80]!r}")
                 continue
             gpa, access = int(entry["gpa"], 16), entry["access"]
-            r_gpa, va, pc = (int(seen.group(key), 16) for key in (3, 4, 5))
+            r_gpa, va, pc = seen["gpa"], seen["va"], seen["pc"]
+            if seen["op"] != entry.get("op"):
+                findings.append(f"{where}: the report's op={seen['op']} is "
+                                f"not the expected {entry.get('op')}")
             # 1: Di's seq is i, and Di precedes Ri.
             if deny["seq"] != index:
                 findings.append(f"{where}: seq={deny['seq']}, not {index}, "
@@ -2480,34 +2535,34 @@ def denial_findings(capture, state, expect, denies, facts, prefix=()):
                 findings.append(f"{where}: htval=0x{deny['htval']:x} is not "
                                 f"the GPA 0x{gpa:x} >> 2, compared as 64-bit "
                                 f"values")
-            if deny["stval"] != va or deny["sepc"] != pc:
+            if va is not None and (deny["stval"] != va or
+                                   deny["sepc"] != pc):
                 findings.append(f"{where}: stval=0x{deny['stval']:x} sepc=0x"
                                 f"{deny['sepc']:x} are not the report's va=0x"
                                 f"{va:x} pc=0x{pc:x}")
             # 3: cause and injected, kind, htinst.
-            if seen.group(2) != access or \
+            if seen["access"] != access or \
                     (deny["cause"], deny["injected"]) != ACCESS_FAULT[access]:
                 findings.append(f"{where}: cause=0x{deny['cause']:x} "
                                 f"injected=0x{deny['injected']:x} for a "
-                                f"reported {seen.group(2)}, not the access "
+                                f"reported {seen['access']}, not the access "
                                 f"fault for the expected {access}")
             if deny["kind"] != entry["kind"]:
                 findings.append(f"{where}: kind={deny['kind']} is not the "
                                 f"sealed record's {entry['kind']}")
-            if deny["htinst"] not in HTINST[access]:
+            if deny["htinst"] not in (HTINST[access] if seen["op"] is None
+                                      else (0, IO_HTINST[seen["op"]])):
                 findings.append(f"{where}: htinst=0x{deny['htinst']:x} is "
                                 f"neither zero nor the init's transformed "
                                 f"{access}")
             # 4: the report shows the fault observed (and the page kept).
-            if (int(seen.group(6)), int(seen.group(7)), seen.group(8)) != \
-                    (SIGSEGV, SEGV_ACCERR, "1"):
-                findings.append(f"line {report.number}: {name} reports signo="
-                                f"{seen.group(6)} code={seen.group(7)} "
-                                f"observed={seen.group(8)}")
-            if access == "store" and seen.group(9) != "1":
+            if not seen["observed"]:
                 findings.append(f"line {report.number}: {name} reports "
-                                f"unchanged={seen.group(9)}: the denied store "
-                                f"changed the page")
+                                f"{seen['shown']}")
+            if access == "store" and seen["unchanged"] not in ("1", "-"):
+                findings.append(f"line {report.number}: {name} reports "
+                                f"unchanged={seen['unchanged']}: the denied "
+                                f"store changed the page")
         vstvecs = sorted({deny["vstvec"] for _, deny in log})
         if len(vstvecs) > 1 or any(vstvec & 3 for vstvec in vstvecs):
             findings.append(f"{name}: the DENY lines show vstvec "
@@ -4089,7 +4144,7 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
         elif prefix:
             # The server may answer what the requester asked before its
             # end; request_findings judges each answer.
-            server = expect["requests"]["server"]
+            server = expect.get("requests", {}).get("server")
             for domain, lines in enumerate(capture.domains):
                 findings += domain_findings(
                     domain, lines, expect, pins, False, domain in prefix,
@@ -6243,6 +6298,16 @@ def self_test(expects, pins, reports, measured, current, prior, latest,
                   "fdt_loaded": "0xff73a250", "fdt_in_place": "true",
                   "fdt": "0x00000000ff73a250", "load_digest_kind": "crc32",
                   "load_digest": "de60ac10"}
+    reports_io = [denial_report(text, True) for text in (
+        "MVPINIT 17 ACCESS n=1 op=sw gpa=0x30010004 value=0x0 expect=deny "
+        "signo=11 code=2 outcome=denied",
+        "MVPINIT 19 FILE op=uload gpa=0x40010000 id=190 result=denied",
+        "MVPINIT 17 ACCESS n=2 op=ld gpa=0x3010010 value=0x0 expect=deny "
+        "signo=0 code=0 outcome=landed",
+        "MVPINIT 19 FILE op=uload gpa=0x40010000 id=190 result=landed",
+        "MVPINIT 17 ACCESS n=1 op=sw gpa=0x3010030 value=0x1 expect=land "
+        "signo=0 code=0 outcome=landed",
+        "MVPINIT 19 FILE op=store gpa=0x40010000 id=190 result=0")]
     for name, ok, findings in (
             ("pid 1's three handled faults, rejected 'unhandled signal' alone",
              len(pid1["findings"]) == 3 and all(
@@ -6302,7 +6367,12 @@ def self_test(expects, pins, reports, measured, current, prior, latest,
              (b"~a\rb\r\n", b"", [0, 0], ["no-focus", "no-grant",
                                            "bad-sequence"],
               {"no-focus": 7, "no-grant": 1, "bad-sequence": 2}),
-             [model, drops, selected, firsts])):
+             [model, drops, selected, firsts]),
+            ("M15-3f: an I/O guest's denial reports: a denied access and a "
+             "uload, each observed; another outcome or result is not; a "
+             "landed access and another file op are no reports",
+             [(report or {}).get("observed") for report in reports_io] ==
+             [True, True, False, False, None, None], reports_io)):
         checks += 1
         failed += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {name}"

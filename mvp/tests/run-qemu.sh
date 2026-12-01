@@ -149,7 +149,14 @@
 # that tests/check-io.py words gives (STEM.io-words.json, merged by the
 # boundary's words), on its platform's device list; tests/check-io.py
 # judge then judges the run (STEM.io.txt, last its BE_MVP_IO: line), and
-# a run whose judge does not pass fails.
+# a run whose judge does not pass fails. Its test rows (scenarios/
+# io-service/tests.json), each run only when named, io-test/gcc/NAME, with
+# GCC on k3-like: the boot image BUILD_DIR/gcc/io-tests/NAME/, the
+# expectation and the reference where the build made them (BUILD_DIR/gen/
+# io-service/tests/NAME/expect/NAME.json, BUILD_DIR/io-tests/references/
+# gcc/NAME.json), a widened tree's own partition authority, and the row's
+# reads and rules; the boot sources' SHA-256 before the boot
+# (STEM.sources.txt), for the judge.
 #
 # QEMU's boot hart is a lottery (planning research 2). A boot hart that is
 # a domain hart of its run is refused, as Plan revision M0-A.2 declares:
@@ -416,6 +423,12 @@ no_boundary_firmware=${BE_MVP_NO_BOUNDARY_FIRMWARE:-}
 io_rows=()
 [ "$monitor" != riscv ] || [ ! -e "$io_dir/expect/io-service.json" ] ||
 	io_rows=("k3-like $oracle_k3" "k3-like-smepmp $oracle_smepmp")
+io_test_rows=()
+for name in "${selected[@]}"; do
+	case $monitor:$name in
+	riscv:io-test/gcc/*) io_test_rows+=("${name#io-test/gcc/}") ;;
+	esac
+done
 # M11-7: the breach rows, each "run image CPU oracle-fields" (the plain
 # monitor only): the boundary-on images in both PMP modes, and their -off
 # copies under QEMU's own tree (their expectations declare no boundary).
@@ -538,6 +551,9 @@ for toolchain in "${toolchains[@]}"; do
 		wanted "io-service/$toolchain/$name" || continue
 		runs+=("$toolchain/io-service-$name $(row_elf "$toolchain" io-service io-service) platform:$name - $machine_class $pmp $menvcfg $mseccfg $boundary base $firmware_sbi $io_dir/expect/io-service.json $io_dir/authority-report.json -")
 	done
+done
+for name in "${io_test_rows[@]}"; do
+	runs+=("gcc/$name $build/gcc/io-tests/$name/be-mvp-boot.elf platform:k3-like - $oracle_k3 base $firmware_sbi $io_dir/tests/$name/expect/$name.json $io_dir/authority-report.json -")
 done
 for toolchain in "${variant_toolchains[@]}"; do
 	for name in "${anchor_variants[@]}"; do
@@ -891,15 +907,25 @@ run() {
 	local boundary_failure='' breach=no plan=- breach_words=- extra=()
 	local breach_verdict breach_failure='' boot_dtb=- halt_verdict
 	local halt_failure='' io=no io_verdict io_failure='' words_extra off_words
+	local io_row=() io_sources=()
 
 	[ "$report" = - ] || reported=(--report "$report")
 	[ "$inputs" = - ] ||
 		reported+=(--kernel "${inputs%%:*}" --dtb "${inputs#*:}")
-	# M11-B: a board row's reference, and its boot image beside its ELF.
+	# M11-B: a board row's reference, and its boot image beside its ELF;
+	# M15-3f: an io-service test row's, its tests' words, rules, and
+	# sources.
 	case $expect in
 	"$build"/k3/check/*)
 		reported+=(--reference "$build/k3/check/references/$toolchain/$name.json"
 			--image "${elf%.elf}.img")
+		;;
+	"$io_dir"/tests/*)
+		reported+=(--reference "$build/io-tests/references/$toolchain/$name.json"
+			--image "${elf%.elf}.img")
+		io_row=(--test-header "$(dirname -- "$here")/src/mvp-io-test.h"
+			--tests "$(dirname -- "$here")/scenarios/io-service/tests.json"
+			--row "$name")
 		;;
 	esac
 	# beryllium-cheri: the control runs cap-store's image without the CPU
@@ -940,6 +966,9 @@ run() {
 			record=$k3_firmware/no-reset/$firmware_role/record.json
 		fi
 		authority=$build/gen/partition/$scenario_name/authority-report.json
+		# M15-3f: a test row's widened tree's own.
+		[ ! -e "$build/gen/partition/io-tests/$pair/authority-report.json" ] ||
+			authority=$build/gen/partition/io-tests/$pair/authority-report.json
 		if ! check=$("$python" -I -B "$boundary_checker" gate \
 			--expect "$expect" --record "$record" --dtb "$dtb" \
 			--tables "$tables" 2>&1); then
@@ -980,7 +1009,7 @@ run() {
 		off_words=$breach_words
 		if [ "$io" = yes ]; then
 			"$python" -I -B "$io_checker" words "${io_inputs[@]}" \
-				--out "$stem.io-words.json"
+				"${io_row[@]}" --out "$stem.io-words.json"
 			words_extra+=(--extra "$stem.io-words.json")
 			[ "$mode" != off ] || off_words=$stem.words.json
 		fi
@@ -992,6 +1021,12 @@ run() {
 		elif [ "$io" = yes ]; then
 			"$python" -I -B "$boundary_checker" words \
 				"${words_extra[@]}" --out "$stem.words.json"
+		fi
+		if [ "${#io_row[@]}" != 0 ]; then
+			sha256sum -- "$firmware" "$elf" "${elf%.elf}.img" \
+				"$io_dir/tests/$name"/mvp-guest-g[01].dtb \
+				>"$stem.sources.txt"
+			io_sources=(--sources "$stem.sources.txt")
 		fi
 		boot "$stem" "$elf" "$machine" "$cpu${addition:+,$addition}" \
 			"$firmware_role" \
@@ -1051,6 +1086,7 @@ print(fields.get("boot_hart", "none"))' "$stem.result.json" 2>/dev/null || echo 
 		fi
 		if [ "$io" = yes ]; then
 			"$python" -I -B "$io_checker" judge "${io_inputs[@]}" \
+				"${io_row[@]}" "${io_sources[@]}" \
 				--oracle "$stem.oracle.json" \
 				--console "$stem.console.log" --disk "$stem.drive.img" \
 				--out "$stem.io.txt" >/dev/null 2>&1 || true

@@ -13,7 +13,9 @@
 # boundary-control-absent under the step-1 render of two-guests' tree.
 # Every other image pairs with itself. The
 # Makefile, tests/run-qemu.sh, and tests/check-image.py read this file,
-# and nothing else states a pairing.
+# and nothing else states a pairing but io-service's tests
+# (scenarios/io-service/tests.json, M15-3f): each test image pairs with
+# its widening's descriptor, or else with io-service's.
 payload two-guests
 self-report-flip anchor
 boundary-absent two-guests

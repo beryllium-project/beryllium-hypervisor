@@ -159,6 +159,13 @@
 #endif
 #include "mvp-unit.h"
 #include "mvp-unit-state.h"
+#if defined(BE_MVP_IO_TEST)
+#include "mvp-io-test.h"
+
+/* A test image's run budget (mvp-io-test.h), in place of mvp.h's. */
+#undef BE_MVP_RUN_TIME_BUDGET
+#define BE_MVP_RUN_TIME_BUDGET		BE_MVP_IO_T_RUN_BUDGET
+#endif
 #endif
 
 /*
@@ -1630,21 +1637,38 @@ static enum be_mvp_gstage_error walk_root(be_u32 domain,
 	};
 	enum be_mvp_gstage_error error;
 
+	/* A LEAF_SERVED test image (M15-3f): the served VS domain's root
+	 * gains BAR0's leaves too, built and walked as the owner's. */
+#if !defined(BE_MVP_IO_TEST_LEAF_SERVED)
 	if (domain != BE_MVP_UNIT_OWNER_DOMAIN)
 		return be_mvp_gstage_walk_pages(desc, be_mvp_sealed_pages,
 						BE_MVP_SCENARIO_PAGES, pool,
 						BE_MVP_GUEST_POOL_BYTES,
 						&be_mvp_maps[domain],
 						&be_mvp_page_leaves[domain]);
+#endif
 	error = be_mvp_gstage_build_unit(desc, &unit, pool,
 					 BE_MVP_GUEST_POOL_BYTES);
 	if (error != BE_MVP_GSTAGE_OK)
 		return error;
+#if defined(BE_MVP_IO_TEST_PASS) || defined(BE_MVP_IO_TEST_LEAF_MODEL)
+	/* A PASS or LEAF_MODEL test image: the owner's root entry 0. */
+	error = be_mvp_gstage_walk_unit(desc, be_mvp_sealed_pages,
+					BE_MVP_SCENARIO_PAGES, &unit, pool,
+					BE_MVP_GUEST_POOL_BYTES,
+					&be_mvp_maps[domain],
+					&be_mvp_page_leaves[domain]);
+	if (error == BE_MVP_GSTAGE_OK && domain == BE_MVP_UNIT_OWNER_DOMAIN &&
+	    !be_mvp_io_test_root(pool))
+		error = BE_MVP_GSTAGE_ROOT;
+	return error;
+#else
 	return be_mvp_gstage_walk_unit(desc, be_mvp_sealed_pages,
 				       BE_MVP_SCENARIO_PAGES, &unit, pool,
 				       BE_MVP_GUEST_POOL_BYTES,
 				       &be_mvp_maps[domain],
 				       &be_mvp_page_leaves[domain]);
+#endif
 }
 #endif
 
@@ -3516,6 +3540,9 @@ void be_mvp_runtime_main(be_u64 hart_id, be_u64 firmware_pointer)
 	/* Hart 0's part of the handoff, after the measurement (mvp-unit.c). */
 	if (be_mvp_unit_install(&be_mvp_unit, &unit_failure))
 		unit_failed(&unit_failure);
+#endif
+#if defined(BE_MVP_IO_TEST)
+	be_mvp_io_test_boot();
 #endif
 	publish_blocks();
 #if !defined(BE_MVP_PROBE_IMAGE)

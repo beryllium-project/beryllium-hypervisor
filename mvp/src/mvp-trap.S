@@ -1156,4 +1156,64 @@ be_mvp_arch_fence_io:
 	fence	iorw, iorw
 	ret
 	.size be_mvp_arch_fence_io, . - be_mvp_arch_fence_io
+
+#if defined(BE_MVP_IO_TEST)
+	/*
+	 * io-service's test images (M15-3f; mvp-io-test.h): the receivers.
+	 * The hart's S-level interrupt file, through siselect and sireg:
+	 * eidelivery 1, eithreshold 0, and every bit of eie0 to eie6; and,
+	 * with a0 nonzero, its guest interrupt file 1 the same way, through
+	 * vsiselect and vsireg, hstatus.VGEIN 1 for the arming alone and
+	 * then 0 again. No interrupt enable is set: a message to an armed
+	 * file shows in mip or hgeip and traps nothing. The VS-domain role's
+	 * copy, before READY, and hart 0's, in the boot text, before the
+	 * barrier.
+	 */
+	.equ MVP_CSR_SISELECT, 0x150
+	.equ MVP_CSR_SIREG, 0x151
+	.macro io_test_file select, reg
+	li	t0, 0x70
+	csrw	\select, t0
+	li	t1, 1
+	csrw	\reg, t1
+	li	t0, 0x72
+	csrw	\select, t0
+	csrw	\reg, zero
+	li	t1, -1
+	.irp	eie, 0xc0, 0xc2, 0xc4, 0xc6
+	li	t0, \eie
+	csrw	\select, t0
+	csrw	\reg, t1
+	.endr
+	.endm
+
+	.section .text.mvp.domain, "ax"
+	.align 2
+	.globl be_mvp_arch_io_test_arm
+	.type be_mvp_arch_io_test_arm, @function
+be_mvp_arch_io_test_arm:
+	io_test_file MVP_CSR_SISELECT, MVP_CSR_SIREG
+	beqz	a0, 1f
+	.option push
+	.option arch, +h
+	li	t2, MVP_HSTATUS_VGEIN
+	csrc	hstatus, t2
+	li	t2, MVP_HSTATUS_VGEIN_FILE
+	csrs	hstatus, t2
+	io_test_file MVP_CSR_VSISELECT, MVP_CSR_VSIREG
+	li	t2, MVP_HSTATUS_VGEIN
+	csrc	hstatus, t2
+	.option pop
+1:	ret
+	.size be_mvp_arch_io_test_arm, . - be_mvp_arch_io_test_arm
+
+	.section .text.mvp.iotest, "ax"
+	.align 2
+	.globl be_mvp_arch_io_test_arm_boot
+	.type be_mvp_arch_io_test_arm_boot, @function
+be_mvp_arch_io_test_arm_boot:
+	io_test_file MVP_CSR_SISELECT, MVP_CSR_SIREG
+	ret
+	.size be_mvp_arch_io_test_arm_boot, . - be_mvp_arch_io_test_arm_boot
+#endif
 #endif

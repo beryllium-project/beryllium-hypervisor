@@ -1212,7 +1212,9 @@ partition_base = $(if $(filter io-service,$(1)),$(PARTITION_BASE_IO_$(2)),\
 	$(PARTITION_BASE_$(2)))
 partition_warn = $(if $(filter io-service,$(1)),$(PARTITION_WARN_IO_$(2)),\
 	$(PARTITION_WARN_$(2)))
-partition_descriptor = $(PARTITION_DIR_$(1))/$(2).json
+partition_dir = $(or $(PARTITION_WIDEN_DIR_$(2)),$(PARTITION_DIR_$(1)))
+partition_descriptor = $(call partition_dir,$(1),$(2))/$(2).json
+partition_authority = $(call partition_dir,$(1),$(2))/authority-report.json
 partition_backend_dir = $(BUILD)/partition/$(1)/$(2)/$(3)
 partition_backend_dts = $(call partition_backend_dir,$(1),$(2),$(3))/$(2).dts
 partition_backend_dtb = $(call partition_backend_dir,$(1),$(2),$(3))/$(2).dtb
@@ -1365,7 +1367,8 @@ tools-check: partition-descriptor-tools-check
 
 define partition_check_rule
 $(call partition_record,$(3),$(4),$(1),$(2)): \
-		$(call partition_descriptor,$(1),$(2)) $(PARTITION_AUTHORITY_$(1)) \
+		$(call partition_descriptor,$(1),$(2)) \
+		$(call partition_authority,$(1),$(2)) \
 		$(MVP_DIR)/scenarios/$(1)/scenario.json $(MVP_DIR)/src/mvp-layout.h \
 		$(call partition_policy_dep,$(1)) \
 		$(call partition_backend_dtb,$(1),$(2),$(3)) \
@@ -1373,12 +1376,15 @@ $(call partition_record,$(3),$(4),$(1),$(2)): \
 		$(call partition_backend_pmp,$(1),$(2),$(3)) \
 		$(MVP_SCENARIO_PLATFORM_$(1)) \
 		$(FIRMWARE_ELF) $(call partition_elf,$(1),$(4),$(2)) $(PARTITION_CHECK) \
-		$(MVP_BOUNDARY_STAMP)
+		$(MVP_BOUNDARY_STAMP) $(if $(PARTITION_WIDEN_DIR_$(2)),$(IO_TESTS) \
+		$(MVP_DIR)/src/mvp-io-test.h $(MVP_DIR)/src/mvp-unit-layout.h)
 	mkdir -m 700 -p -- $$(@D)
 	rm -f -- $$@
 	$$(PYTHON) -I -B $(PARTITION_CHECK) \
 		--descriptor $(call partition_descriptor,$(1),$(2)) \
-		--partition-authority $$(PARTITION_AUTHORITY_$(1)) \
+		--partition-authority $(call partition_authority,$(1),$(2)) \
+		$(if $(PARTITION_WIDEN_DIR_$(2)),--test-widen $(PARTITION_WIDEN_DIR_$(2)).json \
+		--tests $(IO_TESTS)) \
 		--scenario $(MVP_DIR)/scenarios/$(1)/scenario.json \
 		--layout $(MVP_DIR)/src/mvp-layout.h $(call partition_policy_arg,$(1)) \
 		$(call partition_platform_arg,$(1)) \
@@ -1408,6 +1414,165 @@ partition-check: partition-base-check partition-base-check-io \
 		$(call partition_record,$(m),gcc,$(s),$(i)) \
 		$(call partition_record,$(m),clang,$(s),$(i));)))
 	@echo "BE_MVP_PARTITION_CHECK: PASS scenarios=$(words $(PARTITION_SCENARIOS)) modes=2"
+# --- io-service's test rows (M15-3f; planning/mvp-m15-design.md, section 5)
+# Each row of scenarios/io-service/tests.json, NAME:SWITCHES:WIDENING as
+# tests/check-io.py rows gives it: its DTBs (check-io.py dtb, io-service's
+# pinned DTBs with the row's edits, which it decompiles again: the
+# test-tree rule); its header directory (check-io.py header: io-service's
+# generated header with the row's launch registers, and its mvp-config.c);
+# its monitor, io-service's with BE_MVP_IO_TEST and its switches, GCC
+# alone; its boot image, expectation (check-io.py expect), and reference
+# (with io-service's authority report beside its header, where
+# tools/gen-reference.py reads a scenario's);
+# and each widening's descriptor (tools/gen-partition.py --test-widen, from
+# check-io.py widen: a leaf control's profile widened over its leaf),
+# tree, and partition record, k3-like's plain mode. Nothing in check
+# builds them: io-tests does, and io-test-check
+# runs them (tests/run-qemu.sh's io-test/gcc/NAME rows).
+ifneq ($(filter io-service,$(MVP_SCENARIOS)),)
+IO_TESTS := $(MVP_DIR)/scenarios/io-service/tests.json
+IO_CHECK_PY := $(MVP_DIR)/tests/check-io.py
+IO_CHECK := $(PYTHON) -I -B $(IO_CHECK_PY)
+IO_TEST_HEADER := $(MVP_DIR)/src/mvp-io-test.h
+IO_TEST_INPUTS := --scenario $(MVP_DIR)/scenarios/io-service/scenario.json \
+	--description $(MVP_SCENARIO_PLATFORM_io-service) \
+	--layout $(MVP_DIR)/src/mvp-layout.h \
+	--unit-layout $(MVP_DIR)/src/mvp-unit-layout.h \
+	--unit-header $(MVP_DIR)/src/mvp-unit.h --test-header $(IO_TEST_HEADER)
+IO_TEST_ROWS := $(shell $(IO_CHECK) rows --tests $(IO_TESTS))
+$(if $(IO_TEST_ROWS),,$(error $(IO_TESTS) gives no rows))
+IO_TEST_REFERENCES := $(BUILD)/io-tests/references/gcc
+io_test_name = $(word 1,$(subst :, ,$(1)))
+io_test_widen = $(filter-out -,$(word 3,$(subst :, ,$(1))))
+io_test_dir = $(BUILD)/gcc/io-tests/$(call io_test_name,$(1))
+io_test_gen = $(GEN)/io-service/tests/$(call io_test_name,$(1))
+IO_COMMA := ,
+io_test_flags = -iquote $(call io_test_gen,$(1)) $(IO_SERVICE_FLAGS) \
+	-DBE_MVP_IO_TEST $(addprefix -DBE_MVP_IO_TEST_,$(filter-out -,$(subst \
+	$(IO_COMMA), ,$(word 2,$(subst :, ,$(1))))))
+io_test_identity = $(if $(call io_test_widen,$(1)),$(GEN)/partition/io-tests/$(call \
+	io_test_widen,$(1))/$(call io_test_widen,$(1))-identity.h,$(call \
+	boundary_identity,io-service,io-service))
+io_test_dtb = $(call io_test_gen,$(1))/mvp-guest-g$(2).dtb
+io_test_dtbs = $(call io_test_dtb,$(1),0) $(call io_test_dtb,$(1),1)
+io_test_expect = $(call io_test_gen,$(1))/expect/$(call io_test_name,$(1)).json
+io_test_files = $(call io_test_dir,$(1))/be-mvp-boot.elf \
+	$(call io_test_dir,$(1))/be-mvp-boot.img $(call io_test_expect,$(1)) \
+	$(IO_TEST_REFERENCES)/$(call io_test_name,$(1)).json
+# The row's inputs from io-service's: $(1) the row's token.
+define io_test_inputs
+$(call io_test_dtbs,$(1)): $(call io_test_gen,$(1))/mvp-guest-g%.dtb: \
+		$(dir $(IO_SERVICE_DTB0))mvp-guest-g%-io-service.dtb $(IO_TESTS) \
+		$(IO_CHECK_PY) $(IO_TEST_HEADER)
+	mkdir -p $$(@D)
+	rm -f -- $$@
+	$$(IO_CHECK) dtb $$(IO_TEST_INPUTS) --tests $(IO_TESTS) \
+		--row $(call io_test_name,$(1)) --domain $$* --pinned $$< \
+		--dtc $$(MVP_TOOL_dtc_command) --out $$@
+$(call io_test_gen,$(1))/mvp-scenario.h $(call io_test_gen,$(1))/mvp-config.c &: \
+		$(IO_SERVICE_SCENARIO_H) $(MVP_GUEST_IMAGE) $(IO_SERVICE_DTB0) \
+		$(IO_SERVICE_DTB1) $(call io_test_dtbs,$(1)) $(IO_CHECK_PY)
+	rm -f -- $(call io_test_gen,$(1))/mvp-scenario.h \
+		$(call io_test_gen,$(1))/mvp-config.c
+	$$(IO_CHECK) header --scenario-header $(IO_SERVICE_SCENARIO_H) \
+		--config $(IO_SERVICE_GEN)/mvp-config.c --kernel $(MVP_GUEST_IMAGE) \
+		--pinned0 $(IO_SERVICE_DTB0) --pinned1 $(IO_SERVICE_DTB1) \
+		$(foreach d,0 1,--dtb$(d) $(call io_test_dtb,$(1),$(d))) \
+		--out $(call io_test_gen,$(1))
+$(call io_test_expect,$(1)): $(IO_SERVICE_EXPECT) $(MVP_GUEST_IMAGE) \
+		$(call io_test_dtbs,$(1)) $(IO_TESTS) $(IO_CHECK_PY) $(IO_TEST_HEADER)
+	mkdir -p $$(@D)
+	rm -f -- $$@
+	$$(IO_CHECK) expect $$(IO_TEST_INPUTS) --tests $(IO_TESTS) \
+		--row $(call io_test_name,$(1)) \
+		--expect $(IO_SERVICE_EXPECT_DIR)/io-service.json \
+		--kernel $(MVP_GUEST_IMAGE) --pinned0 $(IO_SERVICE_DTB0) \
+		--pinned1 $(IO_SERVICE_DTB1) \
+		$(foreach d,0 1,--dtb$(d) $(call io_test_dtb,$(1),$(d))) --out $$@
+$(call io_test_gen,$(1))/authority-report.json: $(IO_SERVICE_REPORT)
+	mkdir -p $$(@D)
+	cp -f -- $$< $$@
+$(IO_TEST_REFERENCES)/$(call io_test_name,$(1)).json: $(call io_test_expect,$(1)) \
+		$(call io_test_dir,$(1))/be-mvp.elf \
+		$(call io_test_dir,$(1))/be-mvp-boot.img $(call io_test_dtbs,$(1)) \
+		$(call io_test_gen,$(1))/authority-report.json
+	$$(GEN_REFERENCE) --toolchain gcc --build-root $(BUILD) \
+		--out $(IO_TEST_REFERENCES) --image $(call \
+		io_test_name,$(1)):$(call io_test_expect,$(1)):$(call \
+		io_test_dir,$(1))/be-mvp.elf:$(call \
+		io_test_dir,$(1))/be-mvp-boot.img:$(MVP_GUEST_IMAGE):$(call \
+		io_test_dtb,$(1),0):$(call io_test_dtb,$(1),1)
+$(addprefix $(call io_test_dir,$(1))/obj/mvp/,mvp-runtime.o mvp-hartmain.o \
+	mvp-executor.o mvp-io-test.o mvp-gstage.o): $(IO_TEST_HEADER)
+endef
+$(foreach r,$(IO_TEST_ROWS),$(foreach c,mvp-unit.c mvp-unit-exit.c \
+	mvp-io-test.c,$(eval $(call mvp_monitor_object,$(call io_test_dir,$(r)),gcc,$(call \
+	io_test_flags,$(r)),$(c),$(call io_test_gen,$(r))/mvp-scenario.h))))
+$(foreach r,$(IO_TEST_ROWS),$(eval $(call mvp_monitor,$(call io_test_dir,$(r)),gcc,$(call \
+	io_test_flags,$(r)),$(addprefix $(call io_test_dir,$(r))/obj/mvp/,mvp-unit.o \
+	mvp-unit-exit.o mvp-io-test.o),$(call io_test_gen,$(r))/mvp-scenario.h,mvp-gstage.c,mvp-trap.S,$(call \
+	io_test_identity,$(r)))))
+$(foreach r,$(IO_TEST_ROWS),$(eval $(call mvp_boot,$(call io_test_dir,$(r)),gcc,$(BOOT_TEXT_OFFSET),$(call \
+	io_test_dir,$(r))/be-mvp.bin,$(MVP_GUEST_IMAGE),$(call io_test_dtb,$(r),0),$(call \
+	io_test_dtb,$(r),1),$(call boundary_shim,io-service,io-service))))
+$(foreach r,$(IO_TEST_ROWS),$(eval $(call io_test_inputs,$(r))))
+# Each widening's descriptor: check-io.py widen's file beside its
+# directory, which tools/gen-partition.py makes afresh; its tree and its
+# record as a paired image's (partition_dir), k3-like's plain mode, GCC.
+IO_TEST_WIDENINGS := $(sort $(foreach r,$(IO_TEST_ROWS),$(call io_test_widen,$(r))))
+$(foreach w,$(IO_TEST_WIDENINGS),$(eval PARTITION_WIDEN_DIR_$(w) := \
+	$(GEN)/partition/io-tests/$(w)))
+define io_widening
+$(PARTITION_WIDEN_DIR_$(1)).json: $(IO_TESTS) $(IO_CHECK_PY) $(IO_TEST_HEADER)
+	mkdir -p $$(@D)
+	rm -f -- $$@
+	$$(IO_CHECK) widen $$(IO_TEST_INPUTS) --tests $(IO_TESTS) --name $(1) \
+		--out $$@
+$(PARTITION_WIDEN_DIR_$(1))/authority-report.json \
+$(PARTITION_WIDEN_DIR_$(1))/$(1).json \
+$(PARTITION_WIDEN_DIR_$(1))/$(1)-identity.h &: $(PARTITION_WIDEN_DIR_$(1)).json \
+		$(MVP_DIR)/scenarios/io-service/scenario.json \
+		$(MVP_DIR)/src/mvp-layout.h $(PARTITION_GEN)
+	rm -rf -- $(PARTITION_WIDEN_DIR_$(1))
+	$$(PYTHON) -I -B $(PARTITION_GEN) \
+		--scenario $(MVP_DIR)/scenarios/io-service/scenario.json \
+		--layout $(MVP_DIR)/src/mvp-layout.h --image $(1) \
+		--test-widen $(PARTITION_WIDEN_DIR_$(1)).json \
+		--out $(PARTITION_WIDEN_DIR_$(1))
+endef
+$(foreach w,$(IO_TEST_WIDENINGS),$(eval $(call io_widening,$(w))))
+$(foreach w,$(IO_TEST_WIDENINGS),$(eval $(call partition_backend_rule,io-service,$(w),plain)))
+$(foreach w,$(IO_TEST_WIDENINGS),$(eval $(call partition_check_rule,io-service,$(w),plain,gcc)))
+.PHONY: io-tests io-test-image-check io-test-check
+io-tests: $(foreach r,$(IO_TEST_ROWS),$(call io_test_files,$(r))) \
+	$(foreach w,$(IO_TEST_WIDENINGS),$(call partition_record,plain,gcc,io-service,$(w)))
+# Each test image's check (tests/check-image.py --io-test: its row's
+# pairing, its trees as its expectation binds them, its receivers' CSRs),
+# with each widening's descriptor among the partition reports; the first
+# row's with the mutation test, which holds the test rules' defects.
+io_test_spec = gcc:$(call io_test_dir,$(1))/be-mvp.elf:$(call \
+	io_test_dir,$(1))/be-mvp.bin:$(call io_test_dir,$(1))/be-mvp-boot.elf:$(call \
+	io_test_dir,$(1))/be-mvp-boot.img
+io-test-image-check: io-tests port-check
+	mkdir -p $(RECORDS)
+	set -o pipefail; { $(foreach r,$(IO_TEST_ROWS),$(IMAGE_CHECK) \
+		--base $(MVP_BASE) --pins $(MVP_GUEST_PINS) \
+		--kernel $(MVP_GUEST_IMAGE) --dtb0 $(call io_test_dtb,$(r),0) \
+		--dtb1 $(call io_test_dtb,$(r),1) --expect $(call io_test_expect,$(r)) \
+		--report $(IO_SERVICE_REPORT) --io-test $(IO_TESTS) $(foreach \
+		w,$(IO_TEST_WIDENINGS),--partition-report \
+		$(PARTITION_WIDEN_DIR_$(w))/authority-report.json) \
+		--image $(call io_test_spec,$(r)) $(if $(filter \
+		$(firstword $(IO_TEST_ROWS)),$(r)),--mutation-test $(call \
+		io_test_spec,$(r))) &&) true; } 2>&1 | \
+		tee $(RECORDS)/image-check-io-tests.txt
+# Every row under QEMU, one at a time (tests/run-qemu.sh io-test/gcc/NAME).
+io-test-check: io-tests image firmware
+	QEMU=$(QEMU) PYTHON=$(PYTHON) $(MVP_DIR)/tests/run-qemu.sh $(BUILD) \
+		$(FIRMWARE_BIN) $(BUILD)/qemu/io-tests $(foreach \
+		r,$(IO_TEST_ROWS),io-test/gcc/$(call io_test_name,$(r)))
+endif
+
 # M11-7: tests/run-qemu.sh, tests/session-typist.py, and
 # tests/uboot-rehearsal.sh admit a boundary-on run's tree only by the
 # checker's record of it (tests/check-boundary.py gate); the board tools'

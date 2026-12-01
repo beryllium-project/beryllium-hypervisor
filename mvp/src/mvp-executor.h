@@ -310,6 +310,26 @@ void be_mvp_exec_unit_route(be_u64 *readback);
  *                        register writes in order with its reads
  */
 void be_mvp_exec_fence_io(void);
+
+#if defined(BE_MVP_IO_TEST)
+/**
+ * be_mvp_exec_io_test_arm - be_mvp_arch_io_test_arm(), in io-service's
+ *                           test images alone (M15-3f): the receivers on
+ *                           a VS-domain hart before its READY, its S-level
+ *                           interrupt file armed, and with @guest nonzero
+ *                           its guest interrupt file 1 too
+ * @guest: nonzero to arm guest interrupt file 1 (VGEIN 1 for the arming)
+ */
+void be_mvp_exec_io_test_arm(be_u64 guest);
+
+/**
+ * be_mvp_exec_io_test_arm_boot - be_mvp_arch_io_test_arm_boot(), in
+ *                                io-service's test images alone: hart 0's
+ *                                S-level interrupt file armed, before the
+ *                                barrier
+ */
+void be_mvp_exec_io_test_arm_boot(void);
+#endif
 #endif
 
 /**

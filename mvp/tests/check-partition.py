@@ -357,19 +357,102 @@ def image_consoles(scenario, image):
     return values
 
 
-def descriptor_check(value, identity, scenario, layout):
+def widened(value, widen, expected_ranges, profiles):
+    """A test image's widening (M15-3f; tools/gen-partition.py
+    --test-widen): recorded in the descriptor, its extent one of its
+    leaves, read and write for one VS-domain hart, added to what the
+    descriptor must hold. Returns the widened extent's name."""
+    require(value.get("test_widen") == widen and value["image"] ==
+            widen["name"] and widen["hart"] in (1, 2) and widen["rights"] ==
+            ["read", "write"] and {"base": widen["base"], "size":
+                                   widen["size"]} in widen["leaves"],
+            "the test widening is not the descriptor's, or no leaf")
+    extent = (num(widen["base"], "widening"), num(widen["size"], "widening"))
+    name = next((name for name, row in expected_ranges.items()
+                 if row == extent), f"test-{widen['name']}")
+    expected_ranges.setdefault(name, extent)
+    profiles[widen["hart"]][name] = ("read", "write")
+    return name
+
+
+# M15-3f: each widening switch's leaf, by the headers' constants' stem,
+# and whether the unit's owner's root holds it (else the served VS
+# domain's): PASS's configuration window, LEAF_MODEL's model page,
+# LEAF_SERVED's BAR0.
+WIDEN_LEAVES = {"PASS": ("IO_T_PASS", True), "LEAF_MODEL": ("IO_T_LEAF", True),
+                "LEAF_SERVED": ("UNIT_BAR", False)}
+IO_TEST_HEADER = "mvp-io-test.h"
+
+
+def header_value(text, name):
+    """BE_MVP_NAME's value in TEXT, defined once as BE_MVP_C(VALUE)."""
+    found = re.findall(rf"^#define BE_MVP_{name}[ \t]+BE_MVP_C\("
+                       r"(0x[0-9a-fA-F]+|[0-9]+)\)[ \t]*$", text, re.M)
+    require(len(found) == 1, f"BE_MVP_{name} is not defined once")
+    return int(found[0], 0)
+
+
+def declared_widening(widen, tests, headers, layout):
+    """The rule of a test image's widening WIDEN: its name one of the
+    declaration's (TESTS, scenarios/io-service/tests.json), its extent its
+    switch's leaf as the HEADERS' constants give it (src/mvp-io-test.h,
+    src/mvp-unit-layout.h), and its hart the hart of the VS domain whose
+    root holds that leaf; the file's own leaves list only a copy that must
+    agree."""
+    switch = {row.get("name"): row.get("switch") for row in tests.get(
+        "widenings", []) if isinstance(row, dict)}.get(widen.get("name"))
+    require(switch in WIDEN_LEAVES, f"the test widening "
+            f"{str(widen.get('name'))[:40]!r} is not one of the "
+            f"declaration's")
+    stem, owned = WIDEN_LEAVES[switch]
+    leaf = (header_value(headers, f"{stem}_GPA"),
+            header_value(headers, f"{stem}_BYTES"))
+    copies = [(num(row.get("base"), "a leaf"), num(row.get("size"), "a leaf"))
+              for row in widen.get("leaves", []) if isinstance(row, dict)]
+    require((num(widen.get("base"), "widening"), num(widen.get("size"),
+                                                     "widening")) == leaf
+            and copies == [leaf], f"the test widening is not its switch "
+            f"{switch}'s leaf 0x{leaf[0]:x}+0x{leaf[1]:x}")
+    owner = header_value(headers, "UNIT_OWNER_DOMAIN")
+    domain = owner if owned else 1 - owner
+    require(widen.get("hart") == layout[f"DOMAIN{domain}_HART"],
+            f"the test widening's hart is not VS domain {domain}'s, whose "
+            f"root holds its leaf")
+    return widen
+
+
+def widening_headers(layout_path):
+    """The text of the headers that state the widenings' leaves."""
+    return "".join(pathlib.Path(layout_path).with_name(name).read_text(
+        encoding="utf-8") for name in (IO_TEST_HEADER, UNIT_LAYOUT))
+
+
+def test_widening(widen, descriptor):
+    """--test-widen's widening WIDEN, refused unless DESCRIPTOR lies in a
+    test image's directory, io-tests/<the widening's name>."""
+    folder = pathlib.PurePath(descriptor).parent
+    require(isinstance(widen, dict) and folder.parent.name == "io-tests"
+            and folder.name == widen.get("name"), "a test widening outside "
+            "a test image's directory")
+    return widen
+
+
+def descriptor_check(value, identity, scenario, layout, widen=None):
     require((layout["CONTROL_HART"], layout["DOMAIN0_HART"],
              layout["DOMAIN1_HART"]) == (0, 1, 2),
             "D-6/D-9 require control, G0, and G1 on harts 0, 1, and 2")
     require(value.get("schema") == "be-partition-v1" and
             value.get("scenario") == scenario["name"], "descriptor identity")
+    require(widen or "test_widen" not in value, "a widened descriptor "
+            "checked without its widening")
     expected_ranges, domains, pages = ranges(layout, scenario)
+    profiles, _, _ = expected_profiles(layout, scenario)
+    wide = widen and widened(value, widen, expected_ranges, profiles)
     got_ranges = {row["name"]: (num(row["base"], "extent base"),
                                 num(row["size"], "extent size"))
                   for row in value["extents"]}
     require(got_ranges == expected_ranges, "descriptor extents differ from "
             "the scenario and layout")
-    profiles, _, _ = expected_profiles(layout, scenario)
     got_profiles = {row["hart"]: {
         access["extent"]: rights(access["rights"], "profile rights")
         for access in row["access"]} for row in value["profiles"]}
@@ -426,7 +509,9 @@ def descriptor_check(value, identity, scenario, layout):
         expected = {hart: profile[name] for hart, profile in profiles.items()
                     if name in profile}
         writers = [hart for hart, held in parties.items() if "write" in held]
-        require(writers == ([] if "writer" not in row else [row["writer"]]),
+        require(writers == ([] if "writer" not in row else [row["writer"]])
+                or (name == wide and row["kind"] == "test-widen" and
+                    "writer" not in row),
                 f"shared region {name}: writer differs")
         require(parties == expected, f"shared region {name}: parties differ")
     # I22(d)-(f): explicit forbidden overlaps.
@@ -446,7 +531,7 @@ def descriptor_check(value, identity, scenario, layout):
                     f"profile extent {name} overlaps boot-only memory")
     require(re.fullmatch(r"[0-9a-f]{64}", identity) is not None,
             "descriptor SHA-256 is malformed")
-    return expected_ranges, profiles, domains, pages
+    return expected_ranges, profiles, domains, pages, wide
 
 
 def authority_check(section, descriptor_file, identity, scenario_file,
@@ -470,7 +555,7 @@ def authority_check(section, descriptor_file, identity, scenario_file,
 
 
 def platform_check(scenario, description, unit_layout, extent_ranges,
-                   profiles, domains):
+                   profiles, domains, wide=None):
     """A v4 scenario's profiles against its platform description (the
     module's docstring); UNIT_LAYOUT is src/mvp-unit-layout.h's text."""
     require(description.get("schema") == PLATFORM_SCHEMA and
@@ -509,7 +594,7 @@ def platform_check(scenario, description, unit_layout, extent_ranges,
     forbidden.append(("the tables' extent", int(tables["HPA"], 16),
                       int(tables["BYTES"], 16)))
     for hart, profile in profiles.items():
-        for name in profile:
+        for name in [name for name in profile if name != wide]:
             base, size = extent_ranges[name]
             for what, start, length in forbidden:
                 require(base + size <= start or start + length <= base,
@@ -897,8 +982,11 @@ def tree_check(fdt, value, identity, profiles, domains, extent_ranges,
                 fdt_prop(fdt, path, "reg", False) is None:
             continue
         device_ranges += [(path, base, size) for base, size in fdt_reg(fdt, path)]
+    # A test image's widened extent is a device's own by design.
+    wide = f"test-{value['test_widen']['name']}" if "test_widen" in value \
+        else None
     for hart, profile in profiles.items():
-        for name in profile:
+        for name in [name for name in profile if name != wide]:
             base, size = extent_ranges[name]
             for path, device, length in device_ranges:
                 require(base + size <= device or device + length <= base,
@@ -1785,8 +1873,14 @@ def actual_check(args, facts=None):
     identity = hashlib.sha256(descriptor_bytes).hexdigest()
     scenario, _ = read_json(args.scenario)
     layout = parse_layout(args.layout)
-    extent_ranges, profiles, domains, pages = descriptor_check(
-        descriptor, identity, scenario, layout)
+    require(bool(args.test_widen) == bool(args.tests),
+            "--test-widen and --tests go together")
+    widen = declared_widening(test_widening(
+        read_json(args.test_widen)[0], pathlib.Path(
+            args.descriptor).resolve()), read_json(args.tests)[0],
+        widening_headers(args.layout), layout) if args.test_widen else None
+    extent_ranges, profiles, domains, pages, wide = descriptor_check(
+        descriptor, identity, scenario, layout, widen)
     authority, _ = read_json(args.partition_authority, True)
     authority_check(authority, args.descriptor, identity, args.scenario,
                     args.layout, descriptor["image"])
@@ -1798,7 +1892,7 @@ def actual_check(args, facts=None):
         platform_check(scenario, read_json(args.platform_description)[0],
                        pathlib.Path(args.layout).with_name(UNIT_LAYOUT)
                        .read_text(encoding="utf-8"), extent_ranges, profiles,
-                       domains)
+                       domains, wide)
     fdt = fdt_parse(pathlib.Path(args.dtb).read_bytes())
     count = 8 if facts is None else facts["harts"]["count"]
     if facts is not None:
@@ -1989,6 +2083,79 @@ def v4_cases(value, identity, scenario, layout, unit_layout):
     return 1 + len(cases)
 
 
+def widen_cases(descriptor, scenario, layout, unit_layout, description,
+                tests, headers):
+    """io-service's descriptor widened as tools/gen-partition.py widens
+    it for a test image: hart 1 given the unit's extent, shared, and hart 2
+    given ECAM's buses 0 and 1, a new extent that the description's
+    registers do not refuse, each pass; each misbehaving copy is refused.
+    Returns the cases' count."""
+    def widening(name, hart, base, size):
+        extent = {"base": base, "size": size}
+        return dict(extent, name=name, hart=hart, rights=["read", "write"],
+                    leaves=[extent])
+
+    def check(widen, checked=True, extra=None, recorded=None):
+        value = copy.deepcopy(descriptor)
+        value.update(image=widen["name"], test_widen=recorded or widen)
+        name = "unit0-registers-1" if widen["hart"] == 1 else \
+            f"test-{widen['name']}"
+        if widen["hart"] == 1:
+            value["shared"].append({"extent": name, "kind": "test-widen",
+                                    "parties": [{"hart": hart, "rights": [
+                                        "read", "write"]} for hart in (1, 2)]})
+        else:
+            value["extents"].append({"name": name, "base": widen["base"],
+                                     "size": widen["size"],
+                                     "content": "test-widen"})
+        for hart in (widen["hart"],) + ((extra,) if extra else ()):
+            next(row for row in value["profiles"] if row["hart"] == hart)[
+                "access"].append({"extent": name, "rights": ["read",
+                                                            "write"]})
+        found = descriptor_check(value, "0" * 64, scenario, layout,
+                                 widen if checked else None)
+        platform_check(scenario, description, unit_layout, *found[:3],
+                       found[4])
+
+    bar0 = widening("wide-bar0", 1, "0x40000000", "0x4000")
+    ecam = widening("wide-pass", 2, "0x30000000", "0x200000")
+    check(bar0)
+    check(ecam)
+    test_widening(bar0, "build/io-tests/wide-bar0/wide-bar0.json")
+    for widen in (bar0, ecam):
+        declared_widening(widen, tests, headers, layout)
+    other = {"base": "0x30200000", "size": "0x200000"}
+
+    def declared(widen):
+        return lambda: declared_widening(widen, tests, headers, layout)
+    cases = [
+        ("a widening that lists its own wrong leaf", "the test widening "
+         "is not its switch PASS's leaf", declared(dict(ecam, leaves=[
+             other], **other))),
+        ("a widening that the declaration lacks", "the test widening "
+         "'wide-none' is not one of", declared(dict(ecam,
+                                                    name="wide-none"))),
+        ("a switch whose leaf is not the extent", "the test widening is "
+         "not its switch LEAF_MODEL's leaf", declared(dict(
+             ecam, name="wide-leaf"))),
+        ("the wrong hart", "the test widening's hart is not VS domain 0's",
+         declared(dict(bar0, hart=2))),
+        ("widened, checked without it", "a widened descriptor checked",
+         lambda: check(bar0, checked=False)),
+        ("widened for another hart too", "descriptor profiles differ",
+         lambda: check(ecam, extra=1)),
+        ("a widening that is not the descriptor's", "the test widening is "
+         "not the descriptor's", lambda: check(ecam, recorded=dict(
+             ecam, base="0x30200000"))),
+        ("a widening that is no leaf", "the test widening is not the",
+         lambda: check(dict(ecam, leaves=[]))),
+        ("outside a test image's directory", "a test widening outside",
+         lambda: test_widening(bar0, "build/wide-bar0/wide-bar0.json"))]
+    for name, prefix, run in cases:
+        expected_refusal(f"widening: {name}", prefix, run)
+    return 5 + len(cases)
+
+
 def self_test(descriptor_path, scenario_path, layout_path, scratch,
               mutations=False, dtc=None, backend=None, control="confined",
               platform=None):
@@ -1996,7 +2163,7 @@ def self_test(descriptor_path, scenario_path, layout_path, scratch,
     scenario, _ = read_json(scenario_path)
     layout = parse_layout(layout_path)
     identity = hashlib.sha256(data).hexdigest()
-    extent_ranges, profiles, domains, _ = descriptor_check(
+    extent_ranges, profiles, domains, *_ = descriptor_check(
         descriptor, identity, scenario, layout)
     unit_layout = pathlib.Path(layout_path).with_name(UNIT_LAYOUT).read_text(
         encoding="utf-8")
@@ -2007,8 +2174,13 @@ def self_test(descriptor_path, scenario_path, layout_path, scratch,
     if platform:
         platform_check(scenario, read_json(platform)[0], unit_layout,
                        extent_ranges, profiles, domains)
-    cases = 1 + (1 if platform else v4_cases(
-        descriptor, identity, scenario, layout, unit_layout))
+    cases = 1 + (1 + widen_cases(descriptor, scenario, layout, unit_layout,
+                                 read_json(platform)[0], read_json(
+                                     pathlib.Path(scenario_path).with_name(
+                                         "tests.json"))[0],
+                                 widening_headers(layout_path))
+                 if platform else v4_cases(descriptor, identity, scenario,
+                                           layout, unit_layout))
 
     def refused(name, prefix, mutate):
         nonlocal cases
@@ -2137,7 +2309,7 @@ def board_mutations(args, facts):
     scratch.mkdir(mode=0o700, parents=True)
     descriptor, data = read_json(args.descriptor, True)
     identity = hashlib.sha256(data).hexdigest()
-    extent_ranges, profiles, domains, _ = descriptor_check(
+    extent_ranges, profiles, domains, *_ = descriptor_check(
         descriptor, identity, read_json(args.scenario)[0],
         parse_layout(args.layout))
     count, name = facts["harts"]["count"], descriptor["image"]
@@ -2387,6 +2559,8 @@ def main(argv):
                         default="k3-like")
     parser.add_argument("--platform-file")
     parser.add_argument("--platform-description")
+    parser.add_argument("--test-widen")
+    parser.add_argument("--tests")
     parser.add_argument("--root")
     parser.add_argument("--image")
     parser.add_argument("--off", action="store_true")

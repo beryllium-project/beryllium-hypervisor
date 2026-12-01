@@ -66,6 +66,9 @@
 #if defined(BE_MVP_IO_SERVICE)
 #include "mvp-unit.h"
 #include "mvp-unit-state.h"
+#if defined(BE_MVP_IO_TEST)
+#include "mvp-io-test.h"
+#endif
 
 /* io-service (M15): the owner's unit state after the hart's own page. */
 _Static_assert(sizeof(struct be_mvp_hart_page) <= BE_MVP_UNIT_STATE_OFFSET &&
@@ -317,6 +320,25 @@ static void unit_stop(struct be_mvp_hart_page *page)
 	if (page->published->desc.domain != BE_MVP_UNIT_OWNER_DOMAIN ||
 	    unit->stop != BE_MVP_UNIT_STOP_NONE)
 		return;
+#if defined(BE_MVP_IO_TEST)
+	/* A test image (M15-3f): the owner's guest interrupt file, read
+	 * before the stop into its unit state's test area. */
+	{
+		static const be_u64 registers[BE_MVP_IO_T_SNAP_WORDS] = {
+			BE_MVP_I32_EIDELIVERY, BE_MVP_I32_EITHRESHOLD,
+			BE_MVP_I32_EIP0, BE_MVP_I32_EIP0 + 2U,
+			BE_MVP_I32_EIP0 + 4U, BE_MVP_I32_EIP0 + 6U,
+			BE_MVP_I32_EIE0, BE_MVP_I32_EIE0 + 2U,
+			BE_MVP_I32_EIE0 + 4U, BE_MVP_I32_EIE0 + 6U,
+		};
+		be_u64 *snapshot = (be_u64 *)(void *)((be_u64)(void *)unit +
+						     BE_MVP_IO_T_SNAP_END);
+
+		for (index = 0U; index < BE_MVP_IO_T_SNAP_WORDS; ++index)
+			snapshot[index] = be_mvp_exec_unit_file(
+				registers[index], 0U, 0U);
+	}
+#endif
 	unit->stop = BE_MVP_UNIT_STOP_STARTED;
 	bar[BE_MVP_I32_CC_OFFSET / 4U] &= ~(be_u32)BE_MVP_I32_CC_ENABLE;
 	be_mvp_exec_fence_io();
@@ -911,6 +933,12 @@ void be_mvp_hart_main(be_u64 hart_id, be_u64 block)
 				      BE_MVP_I32_COMMAND_MASTER, unit->master);
 		unit_route(page);
 	}
+#if defined(BE_MVP_IO_TEST)
+	/* A test image (M15-3f): the receivers, before READY; on the served
+	 * VS domain's hart its guest interrupt file 1 too. */
+	be_mvp_exec_io_test_arm(published->desc.domain !=
+				BE_MVP_UNIT_OWNER_DOMAIN ? 1U : 0U);
+#endif
 #endif
 	be_mvp_exec_fence_i();
 

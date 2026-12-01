@@ -12,6 +12,14 @@ add, for each record of a unit's registers, an extent of content
 device-registers, named <unit>-registers-<n>, in its owner's profile with
 the record's rights, never execute; a devices row naming them; and its
 routes' sources, after own-timer, in its owner's hart's interrupts.
+
+A test image of io-service (M15-3f; --test-widen FILE, from
+tests/check-io.py widen) has one hart's profile widened, read and write,
+over exactly one leaf of its row: refused unless its output directory is
+a test image's (io-tests/<its name>), its one --image is its name, and its
+extent is one of the leaves FILE lists; a new extent, test-<name>, or the
+unit's own; a shared row of kind test-widen where two harts then hold it;
+and the widening recorded in the descriptor, so in its identity.
 """
 
 import argparse
@@ -516,7 +524,50 @@ def shared_rows(domains, pages):
     return rows
 
 
-def descriptor(scenario, layout, image):
+def test_widening(path, output):
+    """FILE's widening, refused unless OUTPUT is a test image's directory
+    and its extent one of its row's leaves."""
+    widen = strict_json(pathlib.Path(path))
+    require(isinstance(widen, dict) and set(widen) == {
+        "name", "hart", "base", "size", "rights", "leaves"} and
+            NAME.fullmatch(str(widen["name"])) and widen["hart"] in (1, 2)
+            and widen["rights"] == ["read", "write"],
+            "test widening: not of its form")
+    output = pathlib.Path(output)
+    require(output.parent.name == "io-tests" and output.name ==
+            widen["name"], "test widening: outside a test image's directory")
+    require({"base": widen["base"], "size": widen["size"]} in
+            widen["leaves"], "test widening: its extent is none of its "
+            "row's leaves")
+    return widen
+
+
+def widened(rows, profiles, widen):
+    """The extents and profiles with WIDEN's; the extent's name."""
+    base, size = int(widen["base"], 16), int(widen["size"], 16)
+    same = [row["name"] for row in rows if (int(row["base"], 16),
+                                            int(row["size"], 16)) ==
+            (base, size)]
+    if not same:
+        require(not any(base < int(row["base"], 16) + int(row["size"], 16)
+                        and int(row["base"], 16) < base + size
+                        for row in rows), "test widening: its extent meets "
+                "another")
+        same = [f"test-{widen['name']}"]
+        rows = sorted(rows + [extent(same[0], base, size, "test-widen")],
+                      key=lambda row: (int(row["base"], 16),
+                                       int(row["size"], 16), row["name"]))
+    profile = next(row for row in profiles if row["hart"] == widen["hart"])
+    require(all(row["extent"] != same[0] for row in profile["access"]),
+            "test widening: its hart holds the extent already")
+    address = {row["name"]: int(row["base"], 16) for row in rows}
+    profile["access"] = sorted(profile["access"] + [access(
+        same[0], ("read", "write"))], key=lambda row: (
+            address[row["extent"]], row["extent"]))
+    return rows, profiles, same[0]
+
+
+def descriptor(scenario, layout, image, widen=None):
     require((layout["CONTROL_HART"], layout["DOMAIN0_HART"],
              layout["DOMAIN1_HART"]) == (0, 1, 2),
             "D-6/D-9 require control, G0, and G1 on harts 0, 1, and 2")
@@ -535,13 +586,18 @@ def descriptor(scenario, layout, image):
     units = unit_rows(scenario, domains)
     extent_rows = extents(layout, domains, pages, units)
     profiles = profile_rows(extent_rows, domains, pages, units)
+    if widen:
+        extent_rows, profiles, widened_name = widened(extent_rows, profiles,
+                                                      widen)
     extents_by_name = {row["name"]: row for row in extent_rows}
     counts = [combined_count(row, extents_by_name) for row in profiles]
     require(max(counts) <= 10, f"profile entry counts {counts} exceed ten")
     variants = {row.get("name"): row for row in scenario.get("variants", [])
                 if isinstance(row, dict)}
-    require(image == scenario["name"] or image in variants,
-            f"image {image!r} is not the scenario or one of its variants")
+    require(image == widen["name"] if widen else
+            image == scenario["name"] or image in variants,
+            f"image {image!r} is not the scenario, one of its variants, or "
+            f"its test widening")
     consoles = [row["console_input"] for row in domains]
     if image in variants and "console_input" in variants[image]:
         consoles = variants[image]["console_input"]
@@ -582,9 +638,15 @@ def descriptor(scenario, layout, image):
          for hart in range(layout["HARTS"]) if hart not in used]
     lifecycle.sort(key=lambda row: row["hart"])
     shared = shared_rows(domains, pages)
+    holders = [{"hart": row["hart"], "rights": held["rights"]}
+               for row in profiles for held in row["access"]
+               if widen and held["extent"] == widened_name]
+    if len(holders) > 1:
+        shared.append({"extent": widened_name, "kind": "test-widen",
+                       "parties": holders})
     addresses = {row["name"]: int(row["base"], 16) for row in extent_rows}
     shared.sort(key=lambda row: (addresses[row["extent"]], row["extent"]))
-    return {
+    return {**({"test_widen": widen} if widen else {}),
         "schema": SCHEMA, "scenario": scenario["name"], "image": image,
         "harts": harts, "extents": extent_rows, "profiles": profiles,
         "shared": shared, "lifecycle": lifecycle, "calls": calls,
@@ -627,15 +689,17 @@ static const unsigned char be_mvp_partition_identity[32] = {{ {values} }};
 """.encode()
 
 
-def generate(scenario_path, layout_path, images, output):
+def generate(scenario_path, layout_path, images, output, widen=None):
     scenario_path, layout_path = (pathlib.Path(value).resolve()
                                   for value in (scenario_path, layout_path))
     scenario = strict_json(scenario_path)
     layout = parse_layout(layout_path)
+    widen = widen and test_widening(widen, output)
+    require(not widen or len(set(images)) == 1, "test widening: one image")
     output = private_directory(output)
     records = []
     for image in sorted(set(images)):
-        value = descriptor(scenario, layout, image)
+        value = descriptor(scenario, layout, image, widen)
         data = canonical(value)
         identity = digest(data)
         write_new(output / f"{image}.json", data)
@@ -661,7 +725,7 @@ def generate(scenario_path, layout_path, images, output):
           f"{max(combined_count(row, {item['name']: item for item in descriptor(scenario, layout, scenario['name'])['extents']}) for row in descriptor(scenario, layout, scenario['name'])['profiles'])}")
 
 
-def v4_cases(scenario, layout):
+def v4_cases(scenario, layout, scratch):
     """SCENARIO made a v4 one, with one unit of VS domain 1: BAR0's record
     and two routes' sources; its descriptor holds them, and each
     misbehaving copy of the unit is refused. Returns the cases' count."""
@@ -700,6 +764,40 @@ def v4_cases(scenario, layout):
         except Refused:
             continue
         raise Refused(f"v4: a unit's registers {name} were accepted")
+    return 1 + len(cases) + widen_cases(good, layout, value, scratch)
+
+
+def widen_cases(good, layout, value, scratch):
+    """A widening over the unit's own extent, for hart 1, recorded and
+    shared; each misbehaving widening refused. Returns the cases' count."""
+    leaf = {"base": "0x40000000", "size": "0x4000"}
+    widen = dict(leaf, name="wide-bar0", hart=1, rights=["read", "write"],
+                 leaves=[leaf])
+    got = descriptor(good, layout, "wide-bar0", widen)
+    require(got["test_widen"] == widen and {"extent": "unit0-registers-1",
+                                            "rights": ["read", "write"]} in
+            got["profiles"][1]["access"] and any(
+                row["extent"] == "unit0-registers-1" and row["kind"] ==
+                "test-widen" for row in got["shared"]) and
+            canonical(got) != canonical(value),
+            "widening: not in the profile, the shared rows, or the identity")
+    cases = (("a directory not a test image's", {}, "other", "wide-bar0"),
+             ("an extent that is no leaf", {"base": "0x40001000",
+                                            "size": "0x1000"}, "io-tests",
+              "wide-bar0"),
+             ("the scenario's own image", {}, "io-tests", good["name"]),
+             ("an extent over a window", {"base": "0x114000000", "leaves": [
+                 {"base": "0x114000000", "size": "0x4000"}]}, "io-tests",
+              "wide-bar0"))
+    for name, change, parent, image in cases:
+        path = scratch / "widen.json"
+        path.write_bytes(canonical(dict(widen, **change)))
+        try:
+            descriptor(good, layout, image, test_widening(
+                path, scratch / parent / "wide-bar0"))
+        except Refused:
+            continue
+        raise Refused(f"widening: {name} was accepted")
     return 1 + len(cases)
 
 
@@ -752,7 +850,7 @@ def self_test(scenario_path, layout_path, scratch):
         pass
     else:
         raise Refused("inactive layout constant was accepted")
-    cases = 4 + v4_cases(scenario, layout)
+    cases = 4 + v4_cases(scenario, layout, scratch)
     shutil.rmtree(scratch)
     print(f"BE_MVP_PARTITION_GEN_SELF_TEST: PASS scenario={scenario['name']} "
           f"cases={cases}")
@@ -764,6 +862,7 @@ def main(argv):
     parser.add_argument("--layout", required=True)
     parser.add_argument("--image", action="append", default=[])
     parser.add_argument("--out")
+    parser.add_argument("--test-widen")
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--scratch")
     args = parser.parse_args(argv)
@@ -774,7 +873,8 @@ def main(argv):
         else:
             require(args.out and args.image, "generation requires --out and "
                     "at least one --image")
-            generate(args.scenario, args.layout, args.image, args.out)
+            generate(args.scenario, args.layout, args.image, args.out,
+                     args.test_widen)
         return 0
     except (Refused, OSError, ValueError, KeyError, TypeError) as error:
         print(f"BE_MVP_PARTITION_GEN: FAIL {error}")

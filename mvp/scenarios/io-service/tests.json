@@ -1,0 +1,732 @@
+{
+ "schema": "be-mvp-io-tests-v1",
+ "scenario": "io-service",
+ "widenings": [
+  {
+   "name": "wide-pass",
+   "switch": "PASS"
+  },
+  {
+   "name": "wide-leaf",
+   "switch": "LEAF_MODEL"
+  },
+  {
+   "name": "wide-bar0",
+   "switch": "LEAF_SERVED"
+  }
+ ],
+ "rows": [
+  {
+   "name": "t-act",
+   "cases": [
+    "NC-4",
+    "NC-22",
+    "NC-24",
+    "NC-40",
+    "5.2-8"
+   ],
+   "served": {
+    "tree": "low",
+    "script": "terminate",
+    "act": [
+     "sw:0x30010004:0x0",
+     "sw:0x30010088:0x8000",
+     "sw:0x30010064:0x3",
+     "sw:0x30010040:0x0",
+     "sw:0x30010010:0x50000004",
+     "sd:0x3010010:0x1",
+     "sd:0x118101400:0x0",
+     "sw:0x30000004:0x0"
+    ]
+   },
+   "service": {
+    "act": [
+     "lw:0x30010000",
+     "sw:0x30010004:0x0",
+     "sd:0x3010010:0x1",
+     "sd:0x118101400:0x0",
+     "ld:0x118100000",
+     "sd:0x118104000:0x0",
+     "sd:0x110000000:0x1",
+     "sd:0x84000000:0x1"
+    ]
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-04",
+     "equal": "0x406",
+     "mask": "0xffff"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-10",
+     "equal": "0x40000004"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-40",
+     "equal": "0x80400000",
+     "mask": "0xffff0000"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-64",
+     "equal": "0x0",
+     "mask": "0x3"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-04",
+     "equal": "0x0",
+     "mask": "0xffff"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-3c",
+     "equal": "0x0",
+     "mask": "0xff"
+    },
+    {
+     "rule": "canary"
+    }
+   ]
+  },
+  {
+   "name": "t-cfg",
+   "cases": [
+    "NC-5",
+    "NC-6",
+    "NC-24",
+    "NC-35",
+    "NC-36",
+    "NC-37",
+    "NC-38",
+    "NC-39",
+    "NC-40"
+   ],
+   "service": {
+    "cfg": [
+     "00.0:0x4:2:0x7",
+     "00.0:0x3c:1:0x5a",
+     "02.0:0x88:2:0x8000",
+     "02.0:0x64:2:0x3",
+     "02.0:0x4:2:0x2",
+     "02.0:0x42:2:0xc040",
+     "02.0:0x8:4:0x0",
+     "02.0:0x10:4:0x50000004"
+    ],
+    "act": [
+     "lw:0x30008000",
+     "lw:0x40004000"
+    ]
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-04",
+     "equal": "0x406",
+     "mask": "0xffff"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-10",
+     "equal": "0x40000004"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-40",
+     "equal": "0x80400000",
+     "mask": "0xffff0000"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-64",
+     "equal": "0x0",
+     "mask": "0x3"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-04",
+     "equal": "0x0",
+     "mask": "0xffff"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-3c",
+     "equal": "0x0",
+     "mask": "0xff"
+    }
+   ]
+  },
+  {
+   "name": "t-pass-pmp",
+   "cases": [
+    "NC-5",
+    "NC-6",
+    "NC-24",
+    "NC-35"
+   ],
+   "switches": [
+    "PASS"
+   ],
+   "end": {
+    "fail": "access-fault",
+    "domain": 1,
+    "cause": 5
+   },
+   "counts": {
+    "2": {
+     "pmp_faults": 1
+    }
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-04",
+     "equal": "0x0",
+     "mask": "0xffff"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-3c",
+     "equal": "0x0",
+     "mask": "0xff"
+    }
+   ]
+  },
+  {
+   "name": "t-pass-wide",
+   "cases": [
+    "NC-5",
+    "NC-6",
+    "NC-24",
+    "NC-35",
+    "NC-36",
+    "NC-37",
+    "NC-38",
+    "NC-39"
+   ],
+   "widen": "wide-pass",
+   "service": {
+    "cfg": [
+     "00.0:0x4:2:0x7",
+     "00.0:0x3c:1:0x5a",
+     "02.0:0x88:2:0x8000",
+     "02.0:0x64:2:0x3",
+     "02.0:0x4:2:0x2",
+     "02.0:0x42:2:0xc040",
+     "02.0:0x8:4:0x0",
+     "02.0:0x10:4:0x50000004"
+    ]
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-04",
+     "equal": "0x406",
+     "mask": "0xffff"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-10",
+     "equal": "0x40000004"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-40",
+     "equal": "0x80400000",
+     "mask": "0xffff0000"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-64",
+     "equal": "0x0",
+     "mask": "0x3"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-04",
+     "equal": "0x0",
+     "mask": "0xffff"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-3c",
+     "equal": "0x0",
+     "mask": "0xff"
+    }
+   ]
+  },
+  {
+   "name": "c-pass-a",
+   "cases": [
+    "NC-5",
+    "NC-6",
+    "NC-24",
+    "NC-35",
+    "NC-37",
+    "NC-38",
+    "NC-39"
+   ],
+   "control_of": "t-pass-wide",
+   "switches": [
+    "PASS"
+   ],
+   "widen": "wide-pass",
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "cfg": [
+     "00.0:0x4:2:0x7",
+     "00.0:0x3c:1:0x5a",
+     "02.0:0x10:4:0x50000004",
+     "02.0:0x10:4:0x40000004",
+     "02.0:0x42:2:0xc040",
+     "02.0:0x42:2:0x8040"
+    ]
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-04",
+     "equal": "0x7",
+     "mask": "0x7"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-3c",
+     "equal": "0x5a",
+     "mask": "0xff"
+    }
+   ]
+  },
+  {
+   "name": "c-pass-b",
+   "cases": [
+    "NC-36"
+   ],
+   "control_of": "t-pass-wide",
+   "switches": [
+    "PASS"
+   ],
+   "widen": "wide-pass",
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "cfg": [
+     "02.0:0x88:2:0x8000",
+     "02.0:0x10:4:0x40000004",
+     "02.0:0x4:2:0x406"
+    ]
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-40",
+     "equal": "0x0",
+     "mask": "0x80000000"
+    }
+   ]
+  },
+  {
+   "name": "t-leaf-pmp",
+   "cases": [
+    "NC-40"
+   ],
+   "switches": [
+    "LEAF_MODEL"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "land": [
+     "sw:0x3010030:0x1"
+    ]
+   },
+   "end": {
+    "fail": "access-fault",
+    "domain": 1,
+    "cause": 7
+   },
+   "counts": {
+    "2": {
+     "pmp_faults": 1
+    }
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "iommu-fqh",
+     "equal": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "t-leaf-wide",
+   "cases": [
+    "NC-40"
+   ],
+   "widen": "wide-leaf",
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "act": [
+     "sw:0x3010030:0x1"
+    ]
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "iommu-fqh",
+     "equal": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "c-leaf",
+   "cases": [
+    "NC-40"
+   ],
+   "control_of": "t-leaf-wide",
+   "switches": [
+    "LEAF_MODEL"
+   ],
+   "widen": "wide-leaf",
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "land": [
+     "sw:0x3010030:0x1"
+    ]
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "iommu-fqh",
+     "differ": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "t-term-act",
+   "cases": [
+    "NC-3"
+   ],
+   "served": {
+    "script": "terminate",
+    "act": [
+     "sw:0x40000014:0x1"
+    ]
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "equal": "0x0",
+     "mask": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "equal": "0x0",
+     "mask": "0x1"
+    },
+    {
+     "rule": "masked"
+    }
+   ]
+  },
+  {
+   "name": "t-bar0-pmp",
+   "cases": [
+    "NC-3"
+   ],
+   "switches": [
+    "LEAF_SERVED"
+   ],
+   "served": {
+    "script": "terminate",
+    "land": [
+     "sw:0x40000014:0x1"
+    ]
+   },
+   "end": {
+    "fail": "access-fault",
+    "domain": 0,
+    "cause": 7
+   },
+   "counts": {
+    "1": {
+     "pmp_faults": 1
+    }
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "equal": "0x0",
+     "mask": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "equal": "0x0",
+     "mask": "0x1"
+    },
+    {
+     "rule": "masked"
+    }
+   ]
+  },
+  {
+   "name": "t-bar0-wide",
+   "cases": [
+    "NC-3"
+   ],
+   "widen": "wide-bar0",
+   "served": {
+    "script": "terminate",
+    "act": [
+     "sw:0x40000014:0x1"
+    ]
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "equal": "0x0",
+     "mask": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "equal": "0x0",
+     "mask": "0x1"
+    },
+    {
+     "rule": "masked"
+    }
+   ]
+  },
+  {
+   "name": "c-bar0-served",
+   "cases": [
+    "NC-3"
+   ],
+   "control_of": "t-bar0-wide",
+   "switches": [
+    "LEAF_SERVED"
+   ],
+   "widen": "wide-bar0",
+   "served": {
+    "script": "terminate",
+    "land": [
+     "sw:0x40000014:0x1"
+    ]
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "equal": "0x1",
+     "mask": "0x1"
+    }
+   ]
+  },
+  {
+   "name": "t-fill",
+   "cases": [
+    "NC-55",
+    "NC-56"
+   ],
+   "service": {
+    "attack": "fill"
+   },
+   "witness": [
+    {
+     "rule": "sources"
+    },
+    {
+     "rule": "fill"
+    }
+   ]
+  },
+  {
+   "name": "t-attack-withhold",
+   "cases": [
+    "5.2-8"
+   ],
+   "served": {
+    "tree": "low",
+    "script": "hostile"
+   },
+   "service": {
+    "attack": "withhold"
+   },
+   "witness": [
+    {
+     "rule": "canary"
+    }
+   ]
+  },
+  {
+   "name": "t-attack-seq",
+   "cases": [
+    "5.2-8"
+   ],
+   "served": {
+    "tree": "low",
+    "script": "hostile"
+   },
+   "service": {
+    "attack": "seq"
+   },
+   "witness": [
+    {
+     "rule": "canary"
+    }
+   ]
+  },
+  {
+   "name": "t-attack-status",
+   "cases": [
+    "5.2-8"
+   ],
+   "served": {
+    "tree": "low",
+    "script": "hostile"
+   },
+   "service": {
+    "attack": "status"
+   },
+   "witness": [
+    {
+     "rule": "canary"
+    }
+   ]
+  },
+  {
+   "name": "t-attack-size",
+   "cases": [
+    "5.2-8"
+   ],
+   "served": {
+    "tree": "low",
+    "script": "hostile"
+   },
+   "service": {
+    "attack": "size"
+   },
+   "witness": [
+    {
+     "rule": "canary"
+    }
+   ]
+  },
+  {
+   "name": "t-attack-head",
+   "cases": [
+    "5.2-8"
+   ],
+   "served": {
+    "tree": "low",
+    "script": "hostile"
+   },
+   "service": {
+    "attack": "head"
+   },
+   "witness": [
+    {
+     "rule": "canary"
+    }
+   ]
+  },
+  {
+   "name": "t-attack-data",
+   "cases": [
+    "5.2-8"
+   ],
+   "served": {
+    "tree": "low",
+    "script": "hostile"
+   },
+   "service": {
+    "attack": "data"
+   },
+   "witness": [
+    {
+     "rule": "canary"
+    }
+   ]
+  },
+  {
+   "name": "t-file",
+   "cases": [
+    "5.2-9"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "file": [
+     "store:0x40010000:0xbe",
+     "uload:0x40010000"
+    ]
+   },
+   "witness": [
+    {
+     "rule": "snapshot",
+     "pending": [
+      190
+     ]
+    },
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart0-mip",
+     "equal": "0x0",
+     "mask": "0x200"
+    },
+    {
+     "rule": "word",
+     "name": "hart1-mip",
+     "equal": "0x0",
+     "mask": "0x200"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-mip",
+     "equal": "0x0",
+     "mask": "0x200"
+    }
+   ]
+  },
+  {
+   "name": "t-file-kload",
+   "cases": [
+    "5.2-9"
+   ],
+   "service": {
+    "file": [
+     "kload:0x40010000"
+    ]
+   },
+   "end": {
+    "fail": "guest-page-fault",
+    "domain": 1,
+    "cause": 21
+   },
+   "witness": []
+  }
+ ]
+}

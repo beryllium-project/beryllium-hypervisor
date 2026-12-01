@@ -361,6 +361,7 @@ MVP_DIR = HERE.parents[1]
 REPO_ROOT = HERE.parents[2]
 MONITOR_LDS = MVP_DIR / "src" / "mvp-monitor.lds"
 B3_CHECKER = REPO_ROOT / "bringup" / "k3-b3" / "tests" / "check-b3-image.py"
+IO_CHECK = MVP_DIR / "tests" / "check-io.py"
 LAYOUT_H = MVP_DIR / "src" / "mvp-layout.h"
 
 
@@ -501,6 +502,10 @@ MVP_C_OBJECTS = ("mvp-runtime.o", "mvp-hartmain.o", "mvp-sbi.o",
 # the MVP VS-domain-hart extent.
 UNIT_OBJECTS = ("mvp-unit.o",)
 UNIT_DOMAIN_OBJECTS = ("mvp-unit-exit.o",)
+# M15-3f: the object that an io-service test image alone links (hart 0's
+# test code before the barrier, in the MVP boot extents; IO_TEST).
+IO_TEST_OBJECTS = ("mvp-io-test.o",)
+IO_TEST_ROLES = ("MVP boot", "MVP boot read-only")
 ROLE_EXTENTS = (
     ("monitor boot", LAYOUT["MONITOR_BOOT_TEXT_HPA"],
      LAYOUT["MONITOR_BOOT_TEXT_HPA"] + LAYOUT["MONITOR_BOOT_TEXT_BYTES"],
@@ -744,6 +749,18 @@ UNIT_CSR_ACCESS = {"vsiselect": {UNIT_FILE}, "vsireg": {UNIT_FILE},
 UNIT_CSR_WRITERS = {"vsiselect": {UNIT_FILE}, "vsireg": {UNIT_FILE},
                     "hstateen0": {UNIT_ROUTE}}
 HSTATUS_VGEIN, UNIT_VGEIN_FILE = 0x3F000, 0x1000
+# M15-3f: an io-service test image's receivers (IO_TEST): the VS-domain
+# role's arming, which writes its hart's S-level interrupt file through
+# siselect and sireg and, by VGEIN, its guest interrupt file 1 through
+# vsiselect and vsireg; and hart 0's, the S-level file alone, in its boot
+# text.
+IO_TEST_ARM, IO_TEST_ARM_BOOT = ("be_mvp_arch_io_test_arm",
+                                 "be_mvp_arch_io_test_arm_boot")
+IO_TEST_CSR_ACCESS = {"vsiselect": {IO_TEST_ARM}, "vsireg": {IO_TEST_ARM}}
+IO_TEST_CSR_WRITERS = {"siselect": {IO_TEST_ARM, IO_TEST_ARM_BOOT},
+                       "sireg": {IO_TEST_ARM, IO_TEST_ARM_BOOT},
+                       "vsiselect": {IO_TEST_ARM}, "vsireg": {IO_TEST_ARM},
+                       "hstatus": {IO_TEST_ARM}}
 HIDELEG_VSEI, UNIT_HSTATEEN0 = 0x400, 0x1C00000000000000
 BOUNDARY_SYMBOLS = (MVP_CONFINE_ENTRY, EXEC_CONFINE, EXEC_IDENTITY,
                     MVP_PARTITION_IDENTITY, CONTROL_ENTRY, CONTROL_CONFINED)
@@ -765,6 +782,13 @@ BOUNDARY_START_OWNERS = ("be_mvp_runtime_main", "start_harts")
 BOUNDARY_IMAGES = frozenset()
 PAIRING = {}
 PARTITION_IDENTITIES = {}
+# M15-3f (planning/mvp-m15-design.md, section 5): an io-service test image
+# (--io-test TESTS, its expectation's image a row of tests/check-io.py's
+# declaration): the row; each VS domain's tree's SHA-256 as the
+# expectation's log binds it, in place of a pin (the row's tree is
+# io-service's pinned tree with the row's edits, check-io.py's test-tree
+# rule); and whether the served VS domain's tree is the low one.
+IO_TEST = {}
 # M11-7 (planning/mvp-m11-plan.md, D-10): anchor's hostile-monitor images
 # (--breach NAME:DECLARATION:DOMAIN; mvp/Makefile's MVP_BREACH_VARIANTS and
 # their -off copies), {name: (declaration, VS domain or BREACH_CONTROL)},
@@ -2402,6 +2426,12 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
                                                            UNIT_ROUTE}
         csr_writers["hideleg"] = csr_writers["hideleg"] | {UNIT_ROUTE}
         csr_writers.update(UNIT_CSR_WRITERS)
+    # M15-3f: a test image's receivers' writes, and their file accesses.
+    if IO_TEST:
+        exempt = {name: exempt.get(name, set()) | IO_TEST_CSR_ACCESS.get(
+            name, set()) for name in set(exempt) | set(IO_TEST_CSR_ACCESS)}
+        for name, owners in IO_TEST_CSR_WRITERS.items():
+            csr_writers[name] = csr_writers[name] | owners
     sites = {kind: {} for kind in INSTRUCTION_SITES}
     writers = {}
     kinds = {}
@@ -3971,7 +4001,8 @@ def check_placement(symbols, map_text, probe, extra_assembly, unit=False):
     objects (UNIT_OBJECTS and UNIT_DOMAIN_OBJECTS, M15) in its image
     (UNIT) alone."""
     objects = MVP_C_OBJECTS + (UNIT_OBJECTS + UNIT_DOMAIN_OBJECTS if unit
-                               else ())
+                               else ()) + (IO_TEST_OBJECTS if IO_TEST
+                                           else ())
     code = (symbols["__be_monitor_code_start"],
             symbols["__be_monitor_code_end"])
     data = (symbols["__be_monitor_data_start"],
@@ -4003,6 +4034,8 @@ def check_placement(symbols, map_text, probe, extra_assembly, unit=False):
                 f"{name}'s {section} at 0x{address:x} is outside every "
                 "role extent")
         role, end, allowed = roles[0]
+        if IO_TEST and role in IO_TEST_ROLES:
+            allowed = allowed | set(IO_TEST_OBJECTS)
         require(address + size <= end,
                 f"{name}'s {section} at 0x{address:x}+0x{size:x} leaves "
                 f"the {role} extent")
@@ -4874,7 +4907,7 @@ def check_monitor(toolchain, elf_data, flat, base, layout, map_text=None,
     for name in required + hgatp_extra + REGION_SYMBOLS:
         require(symbols.get(name) is not None, f"symbol {name} is missing")
     # M11-7: the boundary's symbols exactly in a boundary-on image.
-    image = variant or scenario.name
+    image = variant or scenario_image(scenario)
     boundary = not probe and boundary_image(image)
     for name in BOUNDARY_SYMBOLS:
         require((name in symbols) == boundary,
@@ -5114,6 +5147,11 @@ def check_dt_pair(first, second, unit=False):
             "the guests' DTBs have equal bootargs")
     for tree in (nodes, other):
         del tree["/chosen"]["bootargs"]
+        # M15-3f: a test row's low tree's memory node, which check_dt()
+        # judged for each tree.
+        for path in [path for path in tree if IO_TEST.get("low") and
+                     path.startswith("/memory@")]:
+            del tree[path]
     require(nodes == other,
             "the guests' DTBs differ in more than /chosen/bootargs")
 
@@ -5192,6 +5230,8 @@ def dt_contract(guest, variant=None, scenario_bootargs=None):
     role's arguments, as the scenario's expectation gives them."""
     gpa, size = LAYOUT["GUEST_GPA"], LAYOUT["GUEST_BYTES"]
     bootargs, isa = BOOTARGS + GUEST_ID_ARGS.format(guest), ISA_EXTENSIONS
+    if IO_TEST.get("low") and guest != UNIT_LAYOUT["UNIT_OWNER_DOMAIN"]:
+        gpa, size = gpa + IO_TEST["low"], size - IO_TEST["low"]
     if variant in CONSOLE_VARIANTS:
         # A shell's: the guest's bootargs with rdinit=/init-shell before
         # the "--", then its role's arguments, if any, as its scenario's.
@@ -5486,7 +5526,7 @@ def check_boot(data, text_offset, flat, pins, kernel_expect, variant=None,
     the scenario's DTBs; the shim of a boundary-on image (BOUNDARY, else
     the image's own state by its name) without the start rule."""
     if boundary is None:
-        boundary = boundary_image(variant or scenario.name)
+        boundary = boundary_image(variant or scenario_image(scenario))
     b3 = load_b3()
     files, kernel_pins = pins
     findings = []
@@ -5513,6 +5553,10 @@ def check_boot(data, text_offset, flat, pins, kernel_expect, variant=None,
     for guest, dtb in enumerate(dtbs):
         dt_variant, bootargs, name = dtb_plan(guest, variant, scenario)
         check_dt(dtb, guest, dt_variant, bootargs, scenario.unit)
+        if IO_TEST:
+            require(sha256(dtb) == IO_TEST["trees"][guest],
+                    f"DTB {guest} differs from its expectation's tree")
+            continue
         require(name in files, f"no pin for {name}")
         require(sha256(dtb) == files[name][0], f"DTB differs from {name}")
     check_dt_pair(*dtbs, scenario.unit)
@@ -7250,6 +7294,10 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
             len(named) - 2
         elfs.append(("the file store's path not linked where it is accepted",
                      at, b"X", "is missing from the image of scenario"))
+    if IO_TEST:
+        placed, staged = io_test_mutations(elf, flat, boot_img)
+        monitor += placed
+        boot += staged
     if on:
         monitor += boundary_mutations(elf, flat, symbols, dispatch_slot,
                                       boot_slot)
@@ -7276,9 +7324,49 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
          ("a byte in the core's unused span", "flat",
           CONTROL_STACK_END - BASE + 0x10, b"\x01",
           "nonzero bytes outside the loaded segments")]
-    return run_mutations(toolchain, elf_data, flat, boot_img, pins, kernel,
-                         layout, mutations, map_text=map_text,
-                         scenario=scenario)
+    results = run_mutations(toolchain, elf_data, flat, boot_img, pins,
+                            kernel, layout, mutations, map_text=map_text,
+                            scenario=scenario)
+    if IO_TEST:
+        # M15-3f: the test image checked as io-service's own (no --io-test)
+        # is refused: its test object has no place there.
+        saved = dict(IO_TEST)
+        IO_TEST.clear()
+        try:
+            check_image(toolchain, elf_data, flat, boot_img, pins, kernel,
+                        layout, map_text, scenario=scenario)
+        except ImageError as error:
+            require("mvp-io-test.o" in str(error), f"the test image without "
+                    f"--io-test rejected for another reason: {error}")
+            results.append("the test image without --io-test")
+        else:
+            raise ImageError("the test image without --io-test was accepted")
+        finally:
+            IO_TEST.update(saved)
+    return results
+
+
+def io_test_mutations(elf, flat, boot_img):
+    """An io-service test image's own rules (IO_TEST, M15-3f), each one's
+    defect: the VS-domain role's arming writing stvec in place of its
+    first siselect write (the CSR writer table); hart 0's arming accessing
+    vsiselect, which only the VS-domain role's arming may (the forbidden
+    CSRs); and a byte of G0's tree's free space in the boot image (the
+    tree bound by the expectation's log, not by a pin)."""
+    siselect = 0x15029073   # csrw siselect, t0
+    arm = matching_word(elf, flat, IO_TEST_ARM, BASE,
+                        lambda value: value == siselect)[0]
+    boot = matching_word(elf, flat, IO_TEST_ARM_BOOT, BASE,
+                         lambda value: value == siselect)[0]
+    words = struct.pack("<I", siselect & 0xFFFFF | 0x105 << 20), \
+        struct.pack("<I", siselect & 0xFFFFF | 0x250 << 20)
+    # G0's tree's last byte, just before G1's tree, the boot image's last.
+    last = boot_img.rindex(b"\xd0\x0d\xfe\xed") - 1
+    return ([("the arming writes stvec", arm, words[0], "stvec written by"),
+             ("hart 0's arming accesses vsiselect", boot, words[1],
+              f"{IO_TEST_ARM_BOOT} accesses vsiselect")],
+            [("a byte of a test tree's free space", last, b"\x01",
+              "differs from its expectation's tree")])
 
 
 def call_site_in(elf, flat, caller, callee):
@@ -7613,6 +7701,44 @@ def select_boundary(images, pairing, reports):
                     PARTITION_IDENTITIES.get(image, identity) == identity,
                     f"{path}: descriptor {image} has no one identity")
             PARTITION_IDENTITIES[image] = identity
+
+
+def scenario_image(scenario):
+    """The image that a check of SCENARIO's image names: its own, or an
+    io-service test image's row (IO_TEST), which runs under its pair's
+    descriptor."""
+    return IO_TEST["row"]["name"] if IO_TEST else scenario.name
+
+
+def select_io_test(path, expect):
+    """IO_TEST for --io-test PATH: the row that EXPECT's image names, read
+    by tests/check-io.py's own reader."""
+    spec = importlib.util.spec_from_file_location("mvp_check_io", IO_CHECK)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    require(expect is not None and expect.get("schema") == EXPECT_UNIT,
+            "--io-test needs io-service's expectation")
+    try:
+        _, rows = module.load_tests(path)
+    except module.Refused as error:
+        require(False, f"--io-test: {error}")
+    require(expect["image"] in rows, f"{expect['image']} is no row of "
+            f"{pathlib.Path(path).name}")
+    row = rows[expect["image"]]
+    # The row's pairing is the declaration's: its widening's descriptor,
+    # else io-service's (mvp/scenarios/pairing.txt names no test image).
+    global BOUNDARY_IMAGES
+    pair = row.get("widen", "io-service")
+    require("io-service" in BOUNDARY_IMAGES and row["name"] not in PAIRING
+            and pair in PARTITION_IDENTITIES, f"test image {row['name']} "
+            f"has no boundary-on pair {pair} (--partition-report)")
+    PAIRING[row["name"]] = pair
+    BOUNDARY_IMAGES = BOUNDARY_IMAGES | {row["name"], pair}
+    IO_TEST.update(row=row, trees=[next(
+        item["digest"] for item in expect["log"]["ranges"]
+        if item["object"] == "device-tree" and item["domain"] == domain)
+        for domain in (0, 1)], low=module.LOW_BYTES if row.get(
+            "served", {}).get("tree") == "low" else 0)
 
 
 def boundary_image(name):
@@ -9039,6 +9165,7 @@ def main(argv):
     # M11-7: each breach image, its declaration, and its hooked VS domain,
     # or since M11-8 control, the control hart.
     parser.add_argument("--breach", action="append", default=[])
+    parser.add_argument("--io-test")
     args = parser.parse_args(argv[1:])
     select_variant(args.monitor, args.guest_flavour)
     if not (args.image or args.probe or args.variant or args.mutation_test
@@ -9075,6 +9202,8 @@ def main(argv):
                     sha256(read(args.report)) == expect["report"]["sha256"],
                     "the --report file is not the expectation's report")
         scenario = Scenario(expect, report)
+        if args.io_test:
+            select_io_test(args.io_test, expect)
         # The expectation (tools/gen-scenario.py's) declares the boundary
         # exactly where the build put it.
         require(expect is None or ("boundary" in expect) ==
@@ -9086,6 +9215,11 @@ def main(argv):
             check_dt(dtb, guest, scenario.dtb_variant,
                      scenario.bootargs[guest] if scenario.dtb_variant
                      else None, scenario.unit)
+            if IO_TEST:
+                require(sha256(dtb) == IO_TEST["trees"][guest],
+                        f"the --dtb{guest} file is not its expectation's "
+                        f"tree")
+                continue
             pinned = dtb_name(guest, scenario.dtb_variant)
             require(pinned in pins[0], f"no pin for {pinned}")
             require(sha256(dtb) == pins[0][pinned][0],
@@ -9112,7 +9246,7 @@ def main(argv):
                 expect=expect, scenario=scenario)
             flats[toolchain] = flat
             label = toolchain if scenario.report is None else \
-                f"{scenario.name} {toolchain}"
+                f"{scenario_image(scenario)} {toolchain}"
             print(f"{label}: text_end=0x{report['text_end']:x} "
                   f"data_end=0x{report['data_end']:x} "
                   f"mvp_text_end=0x{report['mvp_text_end']:x} "
@@ -9246,7 +9380,7 @@ def main(argv):
             results = mutation_test(toolchain, elf_path, bin_path, boot_path,
                                     pins, kernel, layout, scenario)
             label = toolchain if scenario.report is None else \
-                f"{scenario.name} {toolchain}"
+                f"{scenario_image(scenario)} {toolchain}"
             print(f"{label}: mutations rejected: {len(results)}")
             checked.append(f"mutations={len(results)}")
         for spec in args.mutation_probe:

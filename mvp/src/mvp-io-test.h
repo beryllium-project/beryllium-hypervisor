@@ -1,0 +1,103 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/*
+ * Copyright (C) 2026 James Morris <jmorris@namei.org>
+ *
+ * Purpose: io-service's test images (planning/mvp-m15-design.md, section 5,
+ *          and section 8, item 3's test code): hart 0's canary pages and
+ *          their pattern; the receivers, each hart's interrupt files armed
+ *          so that a message to one shows in hgeip or mip and traps
+ *          nothing; the owner's file snapshots in its unit state's test
+ *          area; and the leaves that the PASS, LEAF_MODEL, and LEAF_SERVED
+ *          switches give (BE_MVP_IO_TEST_<SWITCH>).
+ * Trust:   test code: compiled into io-service's test images
+ *          (BE_MVP_IO_TEST) alone, which no accepted image is.
+ * Scope:   io-service's test images.
+ */
+
+#ifndef BE_MVP_IO_TEST_H
+#define BE_MVP_IO_TEST_H
+
+#include "mvp-unit.h"
+#include "mvp-unit-state.h"
+
+#if !defined(BE_MVP_IO_SERVICE) || !defined(BE_MVP_IO_TEST)
+#error "mvp-io-test.h is io-service's test images' alone"
+#endif
+#if defined(BE_MVP_IO_TEST_PASS) && defined(BE_MVP_IO_TEST_LEAF_MODEL)
+#error "PASS and LEAF_MODEL each build the owner's root entry 0"
+#endif
+
+/*
+ * The canaries: the first pages of the served VS domain's window, by host
+ * address, each word its pattern (ASCII CANARY) xor its own address,
+ * written by hart 0 after the measurement and before the barrier.
+ */
+#define BE_MVP_IO_T_CANARY_HPA		BE_MVP_C(0x110000000)
+#define BE_MVP_IO_T_CANARY_PAGES	BE_MVP_C(8)
+#define BE_MVP_IO_T_CANARY		BE_MVP_C(0x43414e4152590000)
+
+/*
+ * A test image's run budget, in place of the layout's: 2^28 ticks, which
+ * bounds the rows whose owner never ends (mvp-runtime.c).
+ */
+#define BE_MVP_IO_T_RUN_BUDGET		BE_MVP_C(0x10000000)
+
+/*
+ * The owner's guest interrupt file read into its unit state's test area,
+ * in mvp-unit.c's register order (eidelivery, eithreshold, eip0 to eip6,
+ * eie0 to eie6): at its stop, before the stop (END).
+ */
+#define BE_MVP_IO_T_SNAP_END		BE_MVP_C(0x180)
+#define BE_MVP_IO_T_SNAP_WORDS		BE_MVP_C(10)
+
+/*
+ * PASS: the configuration window's buses 0 and 1 in one 2 MiB leaf of the
+ * owner's root; LEAF_MODEL: the IOMMU model's register page in one 4 KiB
+ * leaf; each from root entry 0 through a level-1 page (and, for
+ * LEAF_MODEL, a level-0 page) in the owner's hart mailbox, at the pages
+ * that a hostile-monitor image's hook uses (mvp-breach.h), which no test
+ * image with these switches has. LEAF_SERVED gives the served VS domain
+ * BAR0's leaves, as the owner's (mvp-runtime.c's walk_root()).
+ */
+#define BE_MVP_IO_T_PASS_GPA		BE_MVP_C(0x30000000)
+#define BE_MVP_IO_T_PASS_BYTES		BE_MVP_C(0x200000)
+#define BE_MVP_IO_T_LEAF_GPA		BE_MVP_C(0x3010000)
+#define BE_MVP_IO_T_LEAF_BYTES		BE_MVP_C(0x1000)
+#define BE_MVP_IO_T_L1_OFFSET		BE_MVP_C(0x9000)
+#define BE_MVP_IO_T_L0_OFFSET		BE_MVP_C(0xc000)
+
+_Static_assert(BE_MVP_IO_T_SNAP_END + 8U * BE_MVP_IO_T_SNAP_WORDS <=
+	       BE_MVP_UNIT_STATE_BYTES &&
+	       BE_MVP_IO_T_CANARY_HPA == BE_MVP_G0_HPA &&
+	       BE_MVP_IO_T_CANARY_HPA + BE_MVP_IO_T_CANARY_PAGES * 0x1000U <=
+	       BE_MVP_KERNEL_GPA - BE_MVP_GUEST_GPA + BE_MVP_G0_HPA &&
+	       BE_MVP_IO_T_PASS_GPA == BE_MVP_UNIT_CONFIG_GPA &&
+	       BE_MVP_IO_T_PASS_GPA == BE_MVP_I32_HOST_HPA &&
+	       BE_MVP_IO_T_LEAF_GPA == BE_MVP_I32_ELEMENT_HPA &&
+	       BE_MVP_IO_T_LEAF_BYTES == 0x1000U &&
+	       BE_MVP_IO_T_PASS_GPA % BE_MVP_IO_T_PASS_BYTES == 0U &&
+	       BE_MVP_IO_T_PASS_GPA + BE_MVP_IO_T_PASS_BYTES <= (1U << 30) &&
+	       BE_MVP_IO_T_LEAF_GPA % 0x1000U == 0U &&
+	       BE_MVP_IO_T_LEAF_GPA < (1U << 30) &&
+	       BE_MVP_IO_T_L1_OFFSET + 0x1000U <= BE_MVP_UNIT_COPY_OFFSET &&
+	       BE_MVP_IO_T_L0_OFFSET >= BE_MVP_UNIT_HOST_COPY_OFFSET +
+	       BE_MVP_UNIT_COPY_BYTES &&
+	       BE_MVP_IO_T_L0_OFFSET + 0x1000U <= BE_MVP_HART_MAILBOX_BYTES,
+	       "the test area fits the unit state; the canaries lie below the "
+	       "kernel; the leaves are the window's and the model's, in root "
+	       "entry 0; their pages clear of the copies in the mailbox");
+
+/* mvp-io-test.c: hart 0's canaries and receivers, before the barrier. */
+void be_mvp_io_test_boot(void);
+
+#if defined(BE_MVP_IO_TEST_PASS) || defined(BE_MVP_IO_TEST_LEAF_MODEL)
+/*
+ * mvp-io-test.c: root entry 0 of the owner's root at @pool, and its pages
+ * in the owner's hart mailbox, built after the root's own walk, then each
+ * page read back whole against the entries derived here. Return: 1 when
+ * the pages hold exactly those entries, 0 otherwise.
+ */
+int be_mvp_io_test_root(be_u8 *pool);
+#endif
+
+#endif
