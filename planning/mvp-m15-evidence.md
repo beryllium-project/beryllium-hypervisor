@@ -230,3 +230,369 @@ by the checks' driver, one at a time, on CPUs 0 to 7:
 - **Found on the way, and owed** (open item 154): M11's block rule in
   the image checker checks neither the test's sense nor its other
   register; M15's own rule for the owner's entry does.
+
+## M15-3f: the second range
+
+### Outcome first
+
+M15-3f's exit (the design's 7.1) is "Each test passes, each control
+fails, by the witness". At this range's last code commit:
+
+- **The rows.** `mvp/scenarios/io-service/tests.json` declares 125 rows,
+  74 tests and 51 controls. Each row is a test image of io-service,
+  built with GCC, and one QEMU run of it under the boundary on
+  `k3-like`; the seven tests whose image is a hostile monitor run on
+  `k3-like-smepmp` too: 132 runs. A test's run passes when its witness
+  holds: the changes that its attack must not make are absent. A control
+  is its test with one protection left out, and its run passes when the
+  change that the test forbids is there (its `lands`), or when the run
+  ends as the row declares; that is how a control "fails by the
+  witness". In the whole check at that commit (2026-12-01, 19:17Z to
+  20:19Z) all 132 runs passed, in 132 attempts, and the three rows with
+  a twin equalled their twins' counts.
+- **The cases.** Of the design's 45 tested cases (5.1), 43 have rows.
+  NC-1 and NC-2 are offline, and the first range's checks hold them:
+  the platform check's mutation test, and the policy checker's seeded
+  defects. Of 5.2's nine items, the judge applies items 1 and 4 (the
+  handoff's order, and the state of I32 in force) to every io-service
+  run whose handoff completes, io-service's own three rows among them;
+  item 2 is offline (the platform check, A11's closure, and a seeded
+  defect); items 3 and 5 to 9 have rows.
+- **The witness.** After each io-service run, with the machine
+  stopped, an oracle outside it reads the owner's unit state, the
+  tables' extent, the IOMMU model's registers, both APLICs' words, the
+  functions' configuration space, BAR0's registers, and each hart's
+  `hgeip` and `mip`. `mvp/tests/check-io.py` judges the run from that
+  record, the console, and the disk file: the unit's stop, the
+  handoff's order, the state of I32 in force by an encoding of its
+  own, the served blocks, and the row's witness or lands. Its self-test
+  removes each rule in a copy, whose self-test must then fail.
+- **What no row shows.** NC-13's read half and its own-address form
+  (below). The cases that the design gives to the limit, drops, or
+  calls not M15's have no row, as the design has it.
+- **Nothing else changes.** The test code is compiled into the test
+  images alone (`BE_MVP_IO_TEST`, and a define for each switch). Across
+  the range's whole checks, the path-independent outputs of the images
+  that are not test images (the flat and boot images, the device trees,
+  and the guest's files, 333 of them) are equal byte for byte from each
+  commit to the next, but at the two that change the guest. No M-mode
+  code is added; no file of the firmware, the board's fragments, the
+  wrapper, the Make controls, the tool lock, or the model changes; M8's
+  pinned files and `mvp-layout.h` are byte for byte.
+
+### The commits
+
+The range is 20 commits, over the planning commits of the M17 plan, the
+M16 plan, and the two analyses (H57 and H58), which change no file
+outside `planning/`: the guest's test actions; the witness (the oracle's
+reads and the judge); thirteen commits of rows, each with the test
+switches that its rows need; the join to `check`, with the bundle; the
+review's findings; the tools' own words; the words; and this record. The
+work was written as 65 working commits; they land as 18, each a whole
+step, and three corrections are moved back to the commit that they
+correct (below).
+
+| # | Commit |
+| --- | --- |
+| 1 | mvp: the I/O service's power-off, hold's events, a test write, vecs |
+| 2 | mvp: io-service's witness: the oracle's v2 reads and the judge |
+| 3 | mvp: io-service's test rows, their images, and their checks |
+| 4 | mvp: io-service's test rows: the device's transfers and messages |
+| 5 | mvp: io-service's test rows: the unit's stop, floods, a stale identity |
+| 6 | mvp: io-service's test rows: a failed handoff and seeded device state |
+| 7 | mvp: io-service's NC-17 rows, and two corrections of the judge |
+| 8 | mvp: io-service's edu rows for NC-3 and NC-4, and further witnesses |
+| 9 | mvp: io-service's hold rows at each way that the owner ends |
+| 10 | mvp: io-service's unit bypassed by a transfer, and the owner gate |
+| 11 | mvp: io-service's held request's receiver: NC-44's hgeip |
+| 12 | mvp: io-service's hostile-monitor hooks at M11's sites, and OFF |
+| 13 | mvp: io-service's hooks after the owner's stop (HOOK_LATE) |
+| 14 | mvp: the owner's hart drives the function (DRIVE, DRIVE_PAUSED) |
+| 15 | mvp: the buffer test: alt in one process, t-alt, c-alt, and UNMET |
+| 16 | mvp: io-service's test rows join check, and the bundle holds their runs |
+| 17 | mvp: io-service's judge and rows after the range's review |
+| 18 | mvp: io-service's test tools' words say what the code does |
+| 19 | mvp: the words of M15's second range: README, guide, and disclosure |
+| 20 | planning: M15's evidence record, its second range |
+
+### The re-proof points
+
+The design's 7.2 names no point inside M15-3f; M15-3g re-runs the
+proofs at 7.2's points, and the gates.
+
+- **`./be model-check`** passed at the words commit, whose code is the
+  last code commit's (2026-12-01, 17:47Z to 17:49Z; its differential's
+  line `BE_MODEL_DIFFERENTIAL: PASS instances=4 mutations=91
+  three_way=73 two_way=22 comparisons=241`). Of the monitor's symbols
+  that stage 1 cites, four change in text (`be_mvp_dispatch`,
+  `be_mvp_hart_main`, `be_mvp_runtime_main`, and `step`), each inside
+  `BE_MVP_IO_TEST` or one of its switches alone, which no image but a
+  test image compiles; the readings stand.
+- **M8's pinned files** (the target digests' 13) and
+  `mvp/src/mvp-layout.h` do not change in this range, nor does a file
+  under `mvp/verify/`. `./mvp/mvp verify` was not run: no input of a
+  proved leaf changes, and its sequences suite fails from the first
+  range until M15-4's candidate (the README's open item 153), since
+  the guest's Image moves the recorded `be_mvp_runtime_main` of GCC.
+  This range changes the guest twice more (its first and its 15th
+  commits), as item 153 foresaw; the litmus record is derived once, at
+  M15-4's candidate.
+
+### The soft limits
+
+The responsible human re-set two more limits (the design's D-Q2): the
+monitor's from 3,000 to 4,000 on 2026-11-30, and the harness's from
+8,000 to 10,000 on 2026-12-01. At this range's end, counted as the
+first range's table was, from `5c4d9243`:
+
+| Kind | Soft limit | Lines |
+| --- | --- | --- |
+| The monitor (`mvp/src`), C and assembly | 4,000 | 3,611 |
+| M-mode code | 0 | 0 |
+| The platform description's generator and its independent check | 3,000 | 2,354 |
+| The policy checker's class and analyses | 2,500 | 2,123 |
+| The scenario, descriptor, and tree generators | 1,500 | 1,226 |
+| The harness | 10,000 | 8,904 |
+| The guest: the programs and the kernel's fragment | 1,800 | 1,613 |
+
+Of the monitor's 3,611 lines, 1,599 are this range's, all of them test
+code but five (an offset's name and the static assertion that binds it,
+which add no byte to an image). The monitor passes 3,000 at the range's
+eighth commit, and the harness 8,000 at its 13th; each message says so.
+While the work was written, a counter that read only the added lines,
+and so took 47 lines of comments for code, gave the monitor 3,658; the
+stops were kept by that higher count.
+
+### The checks at this range
+
+All on `l1` on 2026-12-01, each from a clean clone of the commit's
+tree, by the checks' drivers: each check alone on a set of eight CPUs,
+up to three sets at once (CPUs 0 to 7, 8 to 15, and 24 to 31; a check
+that runs the test rows never on the last, the slower cores, where the
+rows' timing was never tried). The evaluator's container is bound to
+no CPU set; it ran while other commits' checks ran on the other two
+sets.
+
+- **`./mvp/mvp check`**, whole, at each of the 18 code commits:
+  - the 1st, the guest's test actions (18:12Z to 18:59Z, CPUs 24 to 31:
+    121 QEMU runs in 126 attempts);
+  - the 2nd (17:24Z to 18:11Z, CPUs 24 to 31: 121 QEMU runs in 131
+    attempts);
+  - the 3rd (18:59Z to 19:46Z, CPUs 24 to 31: 121 QEMU runs in 134
+    attempts);
+  - the 4th (15:49Z to 16:37Z, CPUs 24 to 31: 121 QEMU runs in 129
+    attempts);
+  - the 5th (20:19Z to 20:55Z, CPUs 8 to 15: 121 QEMU runs in 126
+    attempts);
+  - the 6th (15:02Z to 15:38Z, CPUs 0 to 7: 121 QEMU runs in 124
+    attempts);
+  - the 7th (15:02Z to 15:49Z, CPUs 24 to 31: 121 QEMU runs in 129
+    attempts);
+  - the 8th (16:37Z to 17:24Z, CPUs 24 to 31: 121 QEMU runs in 124
+    attempts);
+  - the 9th (19:46Z to 20:34Z, CPUs 24 to 31: 121 QEMU runs in 128
+    attempts);
+  - the 10th (16:28Z to 17:03Z, CPUs 8 to 15: 121 QEMU runs in 126
+    attempts);
+  - the 11th (20:24Z to 20:59Z, CPUs 0 to 7: 121 QEMU runs in 132
+    attempts);
+  - the 12th (15:51Z to 16:28Z, CPUs 8 to 15: 121 QEMU runs in 132
+    attempts);
+  - the 13th (17:40Z to 18:15Z, CPUs 8 to 15: 121 QEMU runs in 123
+    attempts);
+  - the 14th (15:15Z to 15:51Z, CPUs 8 to 15: 121 QEMU runs in 129
+    attempts);
+  - the 15th (17:03Z to 17:39Z, CPUs 8 to 15: 121 QEMU runs in 130
+    attempts);
+  - the 16th, the first whose `check` builds and runs the test rows
+    (18:16Z to 19:17Z, CPUs 8 to 15: 121 QEMU runs in 126 attempts, and
+    the test rows' 130 runs in 130 attempts);
+  - the 17th (19:23Z to 20:24Z, CPUs 0 to 7: 121 QEMU runs in 128
+    attempts, and the test rows' 132 runs in 132 attempts);
+  - the 18th, the last code commit (19:17Z to 20:19Z, CPUs 8 to 15: 121
+    QEMU runs in 128 attempts, and the test rows' 132 runs in 132
+    attempts).
+
+  At each, the image checker's mutation counts are 161, 165, 176, and
+  208 (two-guests, te-poc, anchor, and io-service's own images), for
+  each toolchain, as at the first range's end.
+- **At the 19th commit**, the words, the last that changes a file under
+  `mvp/`, in one clean clone, in this order, with the CHERI check in a
+  clone of its own:
+  - one whole check (16:39Z to 17:41Z: 121 QEMU runs in 126 attempts,
+    and the test rows' 132 runs in 132 attempts);
+  - the U-Boot rehearsal in QEMU (17:41Z to 17:45Z, 7 cases);
+  - `kernel-repro` (17:45Z to 17:47Z, 26 outputs identical);
+  - `./be model-check` (17:47Z to 17:49Z);
+  - `./mvp/mvp evaluate` (17:49Z to 18:53Z: 1,683 of 1,683 images built
+    again in the pinned evaluator image equal the host's, the test
+    images among them);
+  - the model's evaluator, `./be evaluate` (18:53Z to 18:55Z);
+  - the CHERI check (18:55Z to 19:23Z: whole, with the 228 plain images
+    of its default build equal to those of a reference build of the same
+    commit, made apart).
+- **The outputs across the range**: from each code commit's whole check
+  to the next's, each path-independent output that both list (the flat
+  and boot images, the device trees, and the guest's files; 333 before
+  the 16th commit) is equal byte for byte, with these exceptions, each
+  as designed:
+  - at the 1st commit, against the first range's last whole check, 227
+    differ: the guest's Image, init, and module, and the 224 flat and
+    boot images that embed the Image or values taken from it;
+  - at the 15th, 226 differ: the guest's Image and init, and the same
+    224 images;
+  - the 16th lists 374 more: the flat and boot images of the 123 test
+    rows (369) and the five widenings' partition trees;
+  - at the 17th, each of those 369 test images differs (the snapshot's
+    mark is in every test image), six are new (the two rows that it
+    adds), and no other output differs.
+
+  The 18th commit's outputs and the words commit's equal the 17th's,
+  all 713. The ELF files, and the tables and records that bind their
+  digests, name each clone's directory, and are not compared.
+- **The text checks**: the release clone's code check of the range's
+  code commits (the claim ledger's check, lint, the tool lock, the
+  release scan, the text check, and the publication gate's audit), and
+  its plan check of this record's commit, each passed on the final
+  commits before the range was proposed.
+
+### The review
+
+One independent review read the range's test code before it was
+proposed: `check-io.py` whole, every other changed file by its diff
+(the ledger's apart), and every row of the declaration. It found no
+blocker and no major finding; in its words, no row, as declared, can
+pass on today's images when it should fail. It made six findings,
+three minor and three smaller, each a place where the judge or the
+declaration's reader admitted more than it should: the state rule did
+not compare the model's own fault interrupt, which the design's 4.6
+has off; NC-32's and NC-33's rows served a termination where the
+design names a pause; the reader admitted a control that lands
+nothing, a test that witnesses nothing, and a snapshot rule with no
+identity; a snapshot rule could hold on a snapshot that was never
+taken; `DC` with a second stop point was not refused; and a register
+that a run did not read counted as differing. All six are fixed in the
+range's 17th commit; each changed rule has a case of the self-test that
+fails without it.
+
+### Departures and readings for review
+
+- **The lift's list of test code** (the design's section 8, item 3) is
+  read by its opening words, "each named in section 5". The 42
+  switches are the kinds of test code that the list gives; where a
+  row of section 5 needs one that the list does not name one by one
+  (the canaries, receivers, and snapshots; the hooks on harts 0 and 1,
+  and `OFF`; the seeded failures of the handoff and of the owner), it
+  is read as covered. Each is compiled into test images alone.
+- **A leaf control needs a widening.** The design has a control "give
+  a guest a leaf"; under the boundary, that hart's profile refuses the
+  access before the leaf can matter. So each of the five leaf switches
+  has a widening: a test-only input of `tools/gen-partition.py` that
+  widens that one hart's profile over exactly the leaf's extents,
+  recorded in the descriptor's identity, and refused by any check that
+  is not given it. Each of the four combinations is a row: neither
+  (the test), the leaf alone (PMP refuses), the widening alone (the
+  G-stage root refuses), and both (the control, where the access
+  lands).
+- **NC-13's read half, and its own-address form, have no row.** QEMU's
+  NVMe model refuses a transfer whose address is its own BAR0, before
+  any translation. The rows have the device write and read its
+  configuration page and write its BAR0 through an alias; none has it
+  read its BAR0, or aim a transfer at BAR0's own address. The design's
+  limit (4.17) does not name this; M15-4's words must (open item
+  155).
+- **NC-47, and the log profile.** A handoff that fails after the
+  barrier ends the run with the barrier's `:20` line, the terminal one
+  at once after it, hart 0's `BE_MVP:FAIL boot`, and the unit's DETAIL
+  line, and no `BE_MVP:07`. The log module admits that form for an
+  image with an assignment unit, and `mvp/docs/log-profile.md` (4.5)
+  gains a sentence for it. "Both rings empty" and "hart 1 in the
+  firmware's wait loop" are not read as words: the expectation (no VS
+  domain's line, no management call, the served VS domain's hart never
+  started by M-mode's records) stands for them.
+- **Counts, not times** (NC-31, NC-32; 5.2 item 5). "No hart's trap
+  count changed" is shown by twins: a row and the same row with one
+  message are compared on each VS domain's exits less its console read
+  calls (the guest's console poll follows its own clock), with
+  tolerance 0.
+- **The pause under each flood** (NC-32, NC-33). The counts are
+  compared at a termination, since a paused VS domain has no counts
+  line; the pause is shown by two rows of its own.
+- **Smaller readings of the rows.** NC-5's "pages beside BAR0" are
+  loaded, not stored to, and the only other function present is
+  00:00.0. NC-8's "canary page of the monitor's" is its boot-text page,
+  whose canary is the flat image's own bytes. NC-44's outside event is
+  raised at hart 2's READY line. NC-49's window is the admin completion
+  queue's third entry. The owner's control of NC-25 gives it the
+  tables' leaf alone, since the model's page and the tables together
+  would be an eleventh PMP entry on hart 2; the model's page rests on
+  NC-40's rows. The disk words of NC-3's rows are a "nothing landed"
+  witness.
+- **The hostile monitors.** A hook after the owner's stop (NC-3, NC-4)
+  is refused as before it: PMP does not change; what the late rows add
+  is the time of the attempt and the witness read after it. A control
+  built with `OFF` keeps the boundary's build and io-service's tree
+  and leaves the firmware's confine out, and the boundary judge calls
+  its harts `unconfined`. NC-26's rows carry NC-25's invalidation,
+  since the emulator's context cache would otherwise serve the old
+  context whatever `ddtp` says.
+- **The M-level halves** (NC-15, NC-28). A transfer or a message at
+  hart 0's M-level interrupt file has no state witness, in the test or
+  in its control: the file's pending bits cannot be read from outside
+  M-mode. Those halves rest on the fault record alone.
+- **A refusal's evidence** is the fault queue's records and the
+  targets' contents, never the NVMe status: under this IOMMU model a
+  refused transfer ends with status 0.
+- **The drive** (NC-59, NC-60). The owner's hart drives the function
+  from BAR0, before its stop and after it; the counts of fault records
+  that its tests require (907) follow from the queue's size and from
+  what each refused transfer leaves.
+- **The buffer test** (5.2 item 7). The design had a parent's test
+  writes beside a child's Reads; on the owner's one hart they never
+  met, so the guest's `alt` is one process, each round one Read in
+  flight while one test write is made. Whether a copy falls inside the
+  device's writes is settled by when the emulator's threads run, so an
+  attempt whose only finding is that no line mixed the two blocks is
+  `UNMET`, which shows nothing either way, and is made again within
+  the harness's bound. M11-7's "one attempt" for a run under the
+  boundary so reads "one attempt, but for an unmet one"; a refused
+  attempt under the boundary is still not made again. In the runs
+  made while the test was written, no attempt in 131 was unmet, and
+  none in this range's five runs of the rows (the whole checks of the
+  16th to the 19th commits, and the evaluator's). A limit of the test
+  under this emulator (open item 156).
+- **Facts of the emulator that rows rest on.** Three controls work as
+  they do because of QEMU v10.2.2's models (its NVMe model marks a
+  vector used only once a queue is made with it; its IOMMU model takes
+  a register write at the word's address and keeps a cached context);
+  each is an order of that model, not a property of a device, and each
+  is told where the row is declared.
+- **The test images are GCC's, on `k3-like`**, with the seven Smepmp
+  runs; no test image is built with Clang (open item 157).
+- **The guest changes** in the first commit (the service's own
+  power-off, `hold`'s event set-up, `vecs`, and the module's test
+  write) and in the 15th (`alt`), so every plain image changes there,
+  as at the first range's guest commits.
+- **Whole checks before the join run no test row.** Until the 16th
+  commit `check` neither builds nor runs the rows. Each row was run
+  alone when it was written, and all of them together from the join
+  on. Each landed commit's tree is that of the last working commit
+  that it holds, the claim ledger apart, but for the files of a
+  correction moved back (below).
+- **Corrections moved back.** Three of the working commits corrected
+  an earlier one and land inside it: the oracle words reader's three
+  callers (with the reader's change, in the second commit); the words
+  file of io-service's own rows (in the sixth, without which those
+  rows cannot run there); and `io-test-check`'s prerequisite (in the
+  16th). The working commits that only refreshed the claim ledger's
+  pins are not landed: each pin moves in the commit that changes its
+  file, with a sentence in its note.
+- **The bundle grows.** With the test runs, the development bundle holds
+  2,094 files in about 47 MB at the words commit, of which the test
+  runs' records under `qemu/io-tests/` are 849 files in about 32 MB,
+  most of that the oracle's reads of each stopped machine; M15-4's
+  record of the gates will hold them too.
+- **Found, and left.** The bundle does not hold the record of
+  io-service's own image check, which the first range's rule writes
+  (the README's open item 158); the check itself runs in `check`. Owed
+  before M15-4's record of the gates.

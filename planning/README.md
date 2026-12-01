@@ -1871,7 +1871,10 @@ public push now.
   was run, when, on which content, and what it printed, starting with
   M15-3a to M15-3e (the platform description, the policy checker's
   `device` class, io-service's records, the monitor's path, and the
-  guest; the re-proof points; the soft limits; the departures).
+  guest; the re-proof points; the soft limits; the departures), and
+  then M15-3f (the negative cases: the test rows and their witness,
+  the checks at each commit, the review, the soft limits, and the
+  departures and readings).
 - `mvp-m16-plan.md`: the bounded plan of milestone M16: the serialized
   mapping and invalidation protocol, step (4) of MVP 2.0's seven
   (S3-C.2), which is the implementation plan's milestone 4. Today no
