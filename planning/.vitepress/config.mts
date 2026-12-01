@@ -688,6 +688,14 @@ export default defineConfig({
             link: '/mvp-m17-plan'
           },
           {
+            text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',
+            link: '/h57-scaling-analysis'
+          },
+          {
+            text: 'The residual risks (H58): an analysis for MVP 2.0 (proposed 2026-12-01)',
+            link: '/h58-residual-risk-analysis'
+          },
+          {
             text: 'Security model v1 Revision 2 review packet (the console path)',
             link: '/security-model-v1-revision-2-review-summary'
           },
@@ -1424,6 +1432,14 @@ export default defineConfig({
             link: '/mvp-m17-plan'
           },
           {
+            text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',
+            link: '/h57-scaling-analysis'
+          },
+          {
+            text: 'The residual risks (H58): an analysis for MVP 2.0 (proposed 2026-12-01)',
+            link: '/h58-residual-risk-analysis'
+          },
+          {
             text: 'Security model v1 Revision 2 review packet (the console path)',
             link: '/security-model-v1-revision-2-review-summary'
           },
@@ -2043,6 +2059,14 @@ export default defineConfig({
           {
             text: 'MVP M17 plan: Model 0.3, the generalized model (proposed 2026-12-01)',
             link: '/mvp-m17-plan'
+          },
+          {
+            text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',
+            link: '/h57-scaling-analysis'
+          },
+          {
+            text: 'The residual risks (H58): an analysis for MVP 2.0 (proposed 2026-12-01)',
+            link: '/h58-residual-risk-analysis'
           },
           {
             text: 'Security model v1 Revision 2 review packet (the console path)',

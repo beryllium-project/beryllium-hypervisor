@@ -1927,6 +1927,32 @@ public push now.
   characterization, in scratch, and the writing of the model's page,
   and no committed proof, tool, or test. Proposed 2026-12-01; accepted
   by the responsible human's sign-off of its commit.
+- `h57-scaling-analysis.md`: the first of the two analyses that the
+  MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
+  row H57, the ten risks that the pathfinder saw in growing beyond its
+  fixed setting. For each risk: where the project stands, on what
+  evidence, by its class, and which planned step owns what remains
+  (two are owned, five in part, one is a decision that stands, and
+  two have no step: the flow property, and the growth of the
+  evidence). Two risks in numbers: the gates' time and their records
+  at three points; and what binds a text, a model, or a record to the
+  code, with cases of drift. Eight findings, each a proposal for a
+  later decision; none is made there. It reads the tree at the end of
+  M15's first range, changes no accepted text, and makes no claim.
+  Proposed 2026-12-01; accepted, as the analysis and as of that tree,
+  by the responsible human's sign-off of its commit.
+- `h58-residual-risk-analysis.md`: the second of the two: the
+  synthesis's row H58, the risks that the pathfinder left standing
+  (optional CSRs and microarchitectural state, side channels, and the
+  trusted toolchain, emulator, firmware, and container engine). For
+  each risk: what the project relies on today, on what evidence, and
+  whether a planned step owns what remains. A table of what is
+  trusted, where an accepted text names it, and on what evidence.
+  Nine findings, each a proposal for a later decision; among them,
+  rows of the security model's first table that have aged, and
+  processor state that nothing in the monitor sets. It measures
+  nothing, changes no accepted text, and makes no claim. Proposed
+  2026-12-01; accepted likewise.
 - `security-model-v1-revision-2-review-summary.md`: the decision packet
   for security model v1's Revision 2, the console path (M7-5's Part 1
   revision, appended to the accepted text; I17, I18, the operator and

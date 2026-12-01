@@ -131,6 +131,18 @@ records are authoritative, with the signed commits of this repository's
 >   responsible human's sign-off. It asks for three decisions, in
 >   order: the plan, the model's page, and the result. Nothing is
 >   built before the page is accepted.
+> - **The scaling and residual-risk analyses are written** (the
+>   synthesis's rows H57 and H58). MVP 2.0 holds them apart from its
+>   steps. The [first](h57-scaling-analysis.md) takes the ten risks of
+>   growing beyond the pathfinder's fixed setting; the
+>   [second](h58-residual-risk-analysis.md) takes what the project's
+>   results rest on and do not show. Each says where the project
+>   stands, on what evidence, and which planned step owns what
+>   remains, and each ends in findings that are proposals for later
+>   decisions. They are proposed by the commit that adds the two
+>   pages, and are accepted, as analyses and as of the tree that they
+>   read, when that commit is on this `main` with the responsible
+>   human's sign-off.
 
 ## At a glance
 
@@ -152,6 +164,7 @@ M14: the device and DMA object model ................ complete: plan 2026-11-25 
 M15: the first device path, under emulation ......... plan 2026-11-27; design 2026-11-27 (5c4d9243); build's first range 2026-11-30 (c1107fed)  <- YOU ARE HERE
 M16: the mapping and invalidation protocol .......... plan proposed 2026-12-01
 M17: Model 0.3, the generalized model ............... plan proposed 2026-12-01
+The H57 and H58 analyses ............................ proposed 2026-12-01
 MVP 2.0 steps (5) to (7), then its last step ........ planned; each needs its own plan
 MVP 3.0 and MVP 4.0 ................................. named in the MVP plan; not planned
 ```
@@ -240,6 +253,7 @@ repository's `main`.
 | MVP 2.0 | M15: the first device path, under emulation | Plan accepted 2026-11-27 (`4e0daa11`); design accepted 2026-11-27 (`5c4d9243`); the build's first range (M15-3a to M15-3e) accepted 2026-11-30 (`c1107fed`) | [Plan](mvp-m15-plan.md), [design](mvp-m15-design.md), [evidence](mvp-m15-evidence.md) |
 | MVP 2.0 | M16: the serialized mapping and invalidation protocol | Plan proposed 2026-12-01, and accepted by the sign-off of its commit on `main` | [Plan](mvp-m16-plan.md) |
 | MVP 2.0 | M17: Model 0.3, the generalized model | Plan proposed 2026-12-01, and accepted by the sign-off of its commit on `main` | [Plan](mvp-m17-plan.md) |
+| MVP 2.0 | The scaling and residual-risk analyses (H57, H58) | Proposed 2026-12-01, and accepted by the sign-off of their commit on `main` | [Scaling](h57-scaling-analysis.md), [residual risk](h58-residual-risk-analysis.md) |
 
 ## Planned sequence
 
@@ -264,7 +278,10 @@ at its own commit, and none is authorized until then.
 
 MVP 2.0 also holds Model 0.3, the generalized model
 ([M17's plan](mvp-m17-plan.md), proposed 2026-12-01); the synthesis's
-scaling and residual-risk analyses (H57, H58); sealed storage and
+scaling and residual-risk analyses (H57, H58: the
+[first](h57-scaling-analysis.md) and the
+[second](h58-residual-risk-analysis.md), proposed 2026-12-01); sealed
+storage and
 anti-rollback as features of the simulated root of trust; new object
 classes as additive revisions of the security model; and the K3
 Mini-ITX as a second platform record. Its "formalize" means stage 2 of
@@ -426,6 +443,7 @@ m14=complete;plan-d0ec2aee-2026-11-25;model-security-model-v1-Revision-5-5206c07
 m15=MVP-2.0-step-3;the-first-device-path;under-emulation;nothing-on-the-board;plan-4e0daa11-2026-11-27;design-5c4d9243-2026-11-27;build-first-range-M15-3a-to-M15-3e-c1107fed-2026-11-30
 m16=MVP-2.0-step-4;the-serialized-mapping-and-invalidation-protocol;under-emulation;plan-proposed-2026-12-01;accepted-by-the-sign-off-of-its-commit-on-main;nothing-built
 m17=MVP-2.0;Model-0.3-the-generalized-model;apart-from-the-seven-steps;plan-proposed-2026-12-01;accepted-by-the-sign-off-of-its-commit-on-main;nothing-built
+h57_h58_analyses=MVP-2.0;apart-from-the-seven-steps;proposed-2026-12-01;accepted-by-the-sign-off-of-their-commit-on-main;no-finding-decided
 next=M15-3f-the-negative-cases
 board_results=diagnostic-evidence-from-one-board;not-hardware-validation
 kvm0=dropped-2026-10-08-records-retained
