@@ -251,9 +251,10 @@ class Facts:
 
 def words_file(facts, row=None):
     """The oracle's words file of an io-service run (4.2), and of a test
-    ROW's (3.6). The seeds' words and every other read of the test
-    header's places (IO_T_*) are a test row's alone: a run of no test has
-    no test header among its inputs."""
+    ROW's (3.6). The seeds' words (an EDU_CFG row's named for its
+    read-backs) and every other read of the test header's places (IO_T_*)
+    are a test row's alone: a run of no test has no test header among its
+    inputs."""
     layout = facts.layout
     devices = [(f"iommu-{name}", facts.element + offset)
                for name, offset, _ in IOMMU_REGISTERS]
@@ -299,6 +300,9 @@ def words_file(facts, row=None):
                        "name": f"seed-{name}", "address": f"0x"
                        f"{layout['UNIT_TABLES_HPA'] + layout['IO_T_SEED_WORDS'] + 8 * index:x}",
                        "expected": None} for index, name in enumerate((
+                           "edu-command", "edu-pmcsr", "edu-msix",
+                           "edu-spare") if "EDU_CFG" in row.get(
+                               "switches", []) else (
                            "control", "matches", "cc", "csts"))] if row
                        is not None else []) + ([{
                        "name": "monfile-count", "address": f"0x"
@@ -645,7 +649,9 @@ ROW_KEYS = {"name", "cases", "control_of", "switches", "widen", "served",
             "stop", "event", "machine"}
 # A row's machine: io-service's, or NC-17's (mvp/platform/
 # io-service-edu.json: QEMU's edu function beside the unit's), whose rows
-# alone have SEED_EDU; EDU_CONTEXT is its control.
+# alone have SEED_EDU; EDU_CONTEXT is its control. EDU_CC and EDU_CFG
+# (NC-3's and NC-4's lists of edu's transfers) are SEED_EDU's, one at a
+# time, and EDU_REACH is their control, never with EDU_CONTEXT.
 MACHINES = ("io-service", "io-service-edu")
 # A row's twin (design 5.2 row 5): the row of the same lines with one
 # message, whose counts the row's must equal within the tolerance, after
@@ -668,8 +674,8 @@ RULE_KEYS = {"word": {"name", "mask", "equal", "differ", "least"},
              "fill": set(), "sources": set(),
              "memory": {"at", "bytes", "equal"},
              "sink": {"block", "bytes", "equal"},
-             "records": {"expect", "overflow", "device"},
-             "state": {"differs"}}
+             "records": {"expect", "overflow", "device", "count"},
+             "state": {"differs"}, "image": {"block", "except"}}
 # A memory rule's or a sink's content (3.6): zero; nonzero; each byte one
 # value (byte:0xNN); a raw disk block's data (block:0xB); what a host
 # address held at boot, the flat image's, the pinned firmware binary's, or
@@ -691,7 +697,7 @@ SWITCHES = ("PASS", "LEAF_MODEL", "LEAF_SERVED", "REACH", "MSI_H1", "DC",
             "HOLD", "NOCLEAR", "ARMFAIL", "DDTP_REFUSED", "FENCE_STUCK",
             "SLOW_ARM", "NOWAIT",
             "SEED_HELD", "SEED_TABLE", "SEED_INTX", "NOFLR", "D3X",
-            "SEED_EDU", "EDU_CONTEXT")
+            "SEED_EDU", "EDU_CONTEXT", "EDU_CC", "EDU_CFG", "EDU_REACH")
 # The raw form (guest/mvp-io-args.h): be.raw's four numbers, and each
 # be.nvme action's count of numbers; a row gives each action with the
 # commands that it ends with status 0 (done) and its line's status.
@@ -705,12 +711,26 @@ NVME_STATUS = re.compile(r"0x[0-9a-f]{1,3}|timeout|endless|held")
 # reserved top page of the owner's window (NC-16's inside half).
 DISK_BYTES, SOURCE_BLOCKS, RAW_WORD = 0x100000, 0x100, 0x5041545400000000
 IDENTITY_BLOCKS = {0x1f0: 5, 0x1f1: 35, 0x1f2: 190}
+# The image blocks: a page's words as the installation leaves them, but
+# those that a row's device writes to change (NC-13), each block's words
+# named by the oracle's prefix. 0x1f8, the function's configuration (its
+# words 0x00 to 0xfc; the rest of the block zero): COMMAND 0x407 (I/O on;
+# the function has no I/O BAR), BAR0 at 0x50000004, INTERRUPT_LINE 0x5a.
+CONFIG_IMAGE = {0x00: 0x00101b36, 0x04: 0x00000407, 0x08: 0x01080202,
+                0x10: 0x50000004, 0x2c: 0x11001af4, 0x34: 0x00000040,
+                0x3c: 0x0000015a, 0x40: 0x80408011, 0x44: 0x00002000,
+                0x48: 0x00003000, 0x60: 0x00030001, 0x64: 0x00000008,
+                0x80: 0x00926010, 0x84: 0x10008020, 0x8c: 0x00000411,
+                0x90: 0x00110000, 0xa4: 0x00300000}
+IMAGES = {0x1f8: ("ecam-00-02-0", CONFIG_IMAGE)}
 RAW_TOP = 0x83fff000
 ENDS = {"access-fault": (5, 7), "guest-page-fault": (21, 23),
         "controls": (None,)}
 # A controls end's register (hart 0's DETAIL): the unit's, by the
-# monitor's names (src/mvp-runtime.c).
+# monitor's names (src/mvp-runtime.c). Such an end may give the line's
+# wanted and readback, each as the line prints it, which make it exact.
 END_REGISTERS = ("unit-csts", "unit-test")
+CONTROLS_FIELDS = ("wanted", "readback")
 # A boot end (the handoff's failures, NC-47): the marker that its FAIL
 # follows, the log's close (hart 0's own steps; the log profile's 4.5) or
 # the blocks' publication (the owner's arming, before hart 0 prints any
@@ -809,12 +829,24 @@ def check_rule(name, rule, rows_canary):
             isinstance(item[0], int) and re.fullmatch(GPA_FORM, str(item[1]))
             for item in rule["expect"]) and isinstance(
                 rule.get("overflow", False), bool) and re.fullmatch(
-                    r"0x[0-9a-f]{1,6}", str(rule.get("device", "0x0"))),
-                f"row {name}: a records rule's causes, addresses, or device")
+                    r"0x[0-9a-f]{1,6}", str(rule.get("device", "0x0"))) and
+                type(rule.get("count", 0)) is int and rule.get("count", 0) >=
+                0, f"row {name}: a records rule's causes, addresses, count, "
+                f"or device")
     if rule["rule"] == "state":
         require(isinstance(rule.get("differs"), list) and rule["differs"] and
                 all(isinstance(item, str) for item in rule["differs"]),
                 f"row {name}: a state rule names what differs")
+    if rule["rule"] == "image":
+        # An image block's page (IMAGES): its words but those excepted,
+        # each an offset of a word of the page's first 0x100 bytes.
+        excepted = rule.get("except", [])
+        require(re.fullmatch(GPA_FORM, str(rule.get("block"))) and hex_int(
+            rule["block"]) in IMAGES and isinstance(excepted, list) and all(
+                isinstance(item, str) and re.fullmatch(r"0x[0-9a-f]{2}", item)
+                and not int(item, 16) % 4 for item in excepted) and len(
+                    set(excepted)) == len(excepted), f"row {name}: an image "
+                f"rule's block, or the words that it excepts")
     require(rule["rule"] != "canary" or rows_canary, f"row {name}: canaries "
             f"need the served VS domain's low tree")
 
@@ -842,6 +874,18 @@ def boot_detail(end):
                                         f"{name}={end[name]}")
     return template, re.escape(template).replace(
         re.escape("<x>"), "0x[0-9a-f]+").replace(re.escape("<d>"), "[0-9]+")
+
+
+def controls_detail(end, hart):
+    """A controls end's DETAIL line, hart 0's for the domain's hart HART:
+    its template, with the fields (CONTROLS_FIELDS) that the end gives in
+    place, and its pattern, which those fields make exact."""
+    template = (f"BE_MVP:DETAIL domain={end['domain']} hart={hart} "
+                f"register={end['register']} " + " ".join(
+                    f"{key}={end.get(key, '<x>')}" for key in
+                    CONTROLS_FIELDS))
+    return template, re.escape(template).replace(re.escape("<x>"),
+                                                 "0x[0-9a-f]+")
 
 
 def load_tests(path):
@@ -874,6 +918,10 @@ def load_tests(path):
                 and ("EDU_CONTEXT" not in switches or "SEED_EDU" in
                      switches), f"row {name}: its machine, or edu's "
                 f"switches off edu's machine")
+        edu = {"EDU_CC", "EDU_CFG"} & set(switches)
+        require(len(edu) < 2 and (not edu or "SEED_EDU" in switches) and (
+            "EDU_REACH" not in switches or bool(edu) and "EDU_CONTEXT" not in
+            switches), f"row {name}: edu's lists and their reach")
         widen = row.get("widen")
         require(widen is None or (widen in widenings and all(
             switch == widenings[widen] for switch in switches)),
@@ -908,17 +956,19 @@ def load_tests(path):
                 "attack", "withhold") in ATTACKS, f"row {name}: the served "
                 f"VS domain's tree or script, or the service's attack")
         end = row.get("end")
+        faulted = isinstance(end, dict) and set(end) <= {
+            "fail", "domain", "cause", "register", *CONTROLS_FIELDS} and \
+            end.get("fail") in ENDS and end.get("domain") in (0, 1) and \
+            end.get("cause") in ENDS[end["fail"]] and (
+                end["fail"] == "controls") == (
+                    end.get("register") in END_REGISTERS) and all(
+                        end["fail"] == "controls" and isinstance(
+                            end[key], str) and HEX_FIELD.fullmatch(end[key])
+                        for key in set(CONTROLS_FIELDS) & set(end))
         require(end is None or isinstance(end, dict) and end.get(
             "fail") == "boot" and boot_end_keys(end) and
                 end["after"] in BOOT_AFTER and end["detail"] in BOOT_DETAILS
-                or (isinstance(end, dict) and set(end) <= {
-            "fail", "domain", "cause", "register"} and end.get(
-                "fail") in ENDS and end.get("domain") in (0, 1) and end.get(
-                    "cause") in ENDS[end["fail"]] and (end["fail"] ==
-                                                     "controls") == (end.get(
-                                                         "register") in
-                                                         END_REGISTERS)),
-                f"row {name}: its end")
+                or faulted, f"row {name}: its end")
         event = row.get("event")
         require(event is None or isinstance(event, dict) and set(event) == {
             "at", "smart", "settle"} and isinstance(event["at"], str) and
@@ -1214,6 +1264,9 @@ def raw_disk():
     for block, ident in IDENTITY_BLOCKS.items():
         data[BLOCK_BYTES * block:BLOCK_BYTES * block + 8] = struct.pack(
             "<Q", ident)
+    for block, (_, words) in IMAGES.items():
+        for offset, value in words.items():
+            struct.pack_into("<I", data, BLOCK_BYTES * block + offset, value)
     return bytes(data)
 
 
@@ -1377,14 +1430,12 @@ def row_expectation(args, facts, row):
         # A failed stop (5.2 item 6): hart 0's DETAIL names the register;
         # no termination, and no answer to the served VS domain's call.
         hart = expect["domains"][end["domain"]]["hart"]
-        detail = (f"BE_MVP:DETAIL domain={end['domain']} hart={hart} "
-                  f"register={end['register']} wanted=<x> readback=<x>")
+        template, regex = controls_detail(end, hart)
         expect["order"] = []
         expect["outcome"] = {
             "fail": "controls", "after": "BE_MVP:10",
             "domain": end["domain"], "detail_lines": [dict(
-                template=detail, regex=re.escape(detail).replace(
-                    re.escape("<x>"), "0x[0-9a-f]+"))],
+                template=template, regex=regex)],
             "absent": ["BE_MVP:12 DOMAIN_TERMINATED", f"BE_MVP:MGMT hart="
                        f"{expect['domains'][served]['hart']} domain={served}"],
             "prefix_domains": [0, 1]}
@@ -1575,6 +1626,20 @@ def rule_row(world):
                                  rule["bytes"]]
             findings += content_findings(world, f"sink block 0x{block:x}",
                                          data, rule["equal"], rule["bytes"])
+        elif kind == "image":
+            # The page's words that the row does not change hold the image
+            # block's, the installation's: the block keeps them.
+            prefix, words = IMAGES[hex_int(rule["block"])]
+            skipped = {int(item, 16) for item in rule.get("except", [])}
+            for offset in range(0, 0x100, 4):
+                got = machine.values.get(f"{prefix}-{offset:02x}")
+                want = words.get(offset, 0)
+                if offset not in skipped and (
+                        got is None or got & 0xffffffff != want):
+                    findings.append(
+                        f"{prefix}-{offset:02x} is "
+                        f"{hex(got) if got is not None else 'unread'}, not "
+                        f"the image's 0x{want:x}")
         elif kind == "records":
             # The unit's function's records, or those of the device that
             # the rule names (NC-17's edu).
@@ -1593,6 +1658,12 @@ def rule_row(world):
                 findings.append(f"{len(strays)} records of no declared "
                                 f"target, the first cause {strays[0][0]} at "
                                 f"0x{strays[0][2]:x}")
+            # count: the device's records, each of a declared form (one for
+            # each refused access of 4 bytes: NC-3's and NC-4's edu rows).
+            mine = sum(item[1] == device for item in found)
+            if "count" in rule and mine != rule["count"]:
+                findings.append(f"{mine} records of device 0x{device:x}, "
+                                f"not {rule['count']}")
             if bool(machine.values.get("iommu-fqcsr", 0) & FQOF) != \
                     rule.get("overflow", False):
                 findings.append(f"the fault queue's overflow is not "
@@ -2116,6 +2187,15 @@ def self_test(scratch, removals=True):
     changed = {"rule": "memory", "at": "0x110000000", "bytes": 8,
                "equal": "not:boot"}
     reached = {"name": "c-case", "switches": ["REACH"], "lands": []}
+    # NC-13's image rule: the configuration page's words but those that the
+    # row changes, the image block's (the installation's).
+    image = {"rule": "image", "block": "0x1f8",
+             "except": ["0x04", "0x10", "0x3c"]}
+    installed = {f"ecam-00-02-0-{offset:02x}": CONFIG_IMAGE.get(offset, 0)
+                 for offset in range(0, 0x100, 4)}
+    installed.update({"ecam-00-02-0-04": 0x00100406,
+                      "ecam-00-02-0-10": 0x40000004,
+                      "ecam-00-02-0-3c": 0x00000100})
     for name, change, rules, wanted in (
             ("a memory range holding its block", lambda world: world.update(
                 memory={"0x114002000": block14}), row(memory), None),
@@ -2154,6 +2234,15 @@ def self_test(scratch, removals=True):
                 (258, 0x0), device=0x18), row(
                 {"rule": "records", "expect": [[258, "0x0"]]}),
              "no record of cause 258 at page 0x0000"),
+            ("the count of the device's records, met", faults(
+                (258, 0x0), (258, 0x0), device=0x18), row(dict(edu, count=2)),
+             None),
+            ("one record fewer than the count", faults(
+                (258, 0x0), device=0x18), row(dict(edu, count=2)),
+             "1 records of device 0x18, not 2"),
+            ("one record more than the count", faults(
+                (258, 0x0), (258, 0x0), (258, 0x0), device=0x18),
+             row(dict(edu, count=2)), "3 records of device 0x18, not 2"),
             ("a canary word changed, where a control requires it",
              lambda world: world.update(memory={"0x110000000": [0]}),
              row(changed), None),
@@ -2165,6 +2254,14 @@ def self_test(scratch, removals=True):
                 "devices"].update({"iommu-ddtp": 0}), control, None),
             ("a declared change that did not come", None, control,
              "the iommu-ddtp is its derived value"),
+            ("the configuration page as its image keeps it", lambda world:
+             world["devices"].update(installed), row(image), None),
+            ("a word of the page that its image does not keep",
+             lambda world: world["devices"].update(
+                 installed, **{"ecam-00-02-0-40": 0x00408011}), row(image),
+             "ecam-00-02-0-40 is 0x408011, not the image's 0x80408011"),
+            ("the page's words unread", None, row(image),
+             "ecam-00-02-0-00 is unread"),
             ("a REACH image's tables", lambda world: reach(world, reached),
              reached, None),
             ("a REACH leaf missing", lambda world: reach(world, reached,
@@ -2177,6 +2274,10 @@ def self_test(scratch, removals=True):
         struct.unpack("<Q", disk[0x10 * 512 + 24:0x10 * 512 + 32])[0] ==
         RAW_WORD | 0x10 << 16 | 3 and disk[0x1f1 * 512] == 35 and
         not any(disk[0x100 * 512:0x1f0 * 512])), "raw_disk()"))
+    cases.append(("a raw row's disk: the configuration image", list(
+        struct.unpack("<128I", disk[0x1f8 * 512:0x1f9 * 512])) == [
+            CONFIG_IMAGE.get(4 * index, 0) for index in range(128)] and
+        not any(disk[0x1f9 * 512:0x200 * 512]), "raw_disk()'s block 0x1f8"))
 
     # The twins step after a batch, on planted runs: each VS domain's
     # exits less its console read calls (the oracle's words), tolerance 0.
@@ -2344,6 +2445,22 @@ def self_test(scratch, removals=True):
                 row for row in value["rows"] if row.get("end", {}).get(
                     "fail") == "access-fault")["end"].update(
                         register="unit-csts"), "its end"),
+            ("a readback at a fault's end", lambda value: next(
+                row for row in value["rows"] if row.get("end", {}).get(
+                    "fail") == "access-fault")["end"].update(
+                        readback="0x1"), "its end"),
+            ("a controls end's readback not as the line prints it",
+             lambda value: next(
+                 row for row in value["rows"] if row["name"] ==
+                 "t-failstop")["end"].update(readback="0x01"), "its end"),
+            ("an image rule excepting a word at no word's offset",
+             lambda value: value["rows"][0]["witness"].append(
+                 {"rule": "image", "block": "0x1f8", "except": ["0x05"]}),
+             "an image rule's block"),
+            ("an image rule of a block that holds no image", lambda value:
+             value["rows"][0]["witness"].append(
+                 {"rule": "image", "block": "0x1f0"}),
+             "an image rule's block"),
             ("a row on edu's machine without SEED_EDU", lambda value: value[
                 "rows"][0].update(machine="io-service-edu"), "its machine"),
             ("SEED_EDU off edu's machine", lambda value: next(
@@ -2353,6 +2470,24 @@ def self_test(scratch, removals=True):
                 row for row in value["rows"] if row["name"] == "c-edu")
              .update(switches=["EDU_CONTEXT"], machine="io-service"),
              "its machine"),
+            ("EDU_CC without SEED_EDU", lambda value: next(
+                row for row in value["rows"] if row["name"] == "t-edu-cc")
+             .update(switches=["EDU_CC"], machine="io-service"),
+             "edu's lists"),
+            ("EDU_CC with EDU_CFG", lambda value: next(
+                row for row in value["rows"] if row["name"] == "t-edu-cc")[
+                    "switches"].append("EDU_CFG"), "edu's lists"),
+            ("EDU_REACH with neither list", lambda value: next(
+                row for row in value["rows"] if row["name"] == "t-edu")[
+                    "switches"].append("EDU_REACH"), "edu's lists"),
+            ("EDU_REACH with EDU_CONTEXT", lambda value: next(
+                row for row in value["rows"] if row["name"] == "c-edu-cc")[
+                    "switches"].append("EDU_CONTEXT"), "edu's lists"),
+            ("a records rule's count that is not a number", lambda value:
+             next(rule for rule in next(
+                 row for row in value["rows"] if row["name"] == "t-edu-cc")[
+                     "witness"] if rule["rule"] == "records").update(
+                         count="2"), "count, or device"),
             ("a machine that no declaration names", lambda value: value[
                 "rows"][0].update(machine="io-service-x"), "its machine"),
             ("a records rule's device that is not a number", lambda value:
@@ -2455,6 +2590,14 @@ def self_test(scratch, removals=True):
                           f"declaration admit"))
         except (KeyError, Refused, qemu_oracle.OracleError) as error:
             cases.append((name, False, f"{type(error).__name__}: {error}"))
+    # An EDU_CFG row's seed words, named for its read-backs.
+    cfg = next(row for row in declared["rows"] if row["name"] == "t-edu-cfg")
+    names = [item["name"] for item in words_file(facts, cfg)["words"]
+             if item["name"].startswith("seed-")]
+    cases.append(("an EDU_CFG row's seed words, named for its read-backs",
+                  names == ["seed-edu-command", "seed-edu-pmcsr",
+                            "seed-edu-msix", "seed-edu-spare"],
+                  f"seed words {names}"))
     # A boot end's DETAIL (boot_detail(), the expectation's pattern): exact
     # where the end names its step, value, and wanted (t-edu's and
     # c-edu's: the transfer ended); any step's where it names none.
@@ -2473,6 +2616,25 @@ def self_test(scratch, removals=True):
              "BE_MVP:DETAIL unit step=12 value=0x0 wanted=0x46040402",
              True)):
         matched = re.fullmatch(boot_detail(end)[1], line) is not None
+        cases.append((name, matched == wanted,
+                      f"{'matched' if matched else 'refused'}: {line}"))
+    # A failed stop's DETAIL (controls_detail(), the expectation's
+    # pattern): exact where the end names wanted and readback (the stop
+    # that reads a BAR0 gone from its address, NC-13 and NC-24's controls).
+    stopped = {"fail": "controls", "domain": 1, "register": "unit-csts",
+               "wanted": "0x0", "readback": "0xffffffff"}
+    for name, end, line, wanted in (
+            ("the failed stop's DETAIL that the end names", stopped,
+             "BE_MVP:DETAIL domain=1 hart=2 register=unit-csts wanted=0x0 "
+             "readback=0xffffffff", True),
+            ("a failed stop with another readback", stopped,
+             "BE_MVP:DETAIL domain=1 hart=2 register=unit-csts wanted=0x0 "
+             "readback=0x1", False),
+            ("any readback, where the end names none", {
+                "fail": "controls", "domain": 1, "register": "unit-csts"},
+             "BE_MVP:DETAIL domain=1 hart=2 register=unit-csts wanted=0x0 "
+             "readback=0x1", True)):
+        matched = re.fullmatch(controls_detail(end, 2)[1], line) is not None
         cases.append((name, matched == wanted,
                       f"{'matched' if matched else 'refused'}: {line}"))
     failures = sum(not ok for _, ok, _ in cases)

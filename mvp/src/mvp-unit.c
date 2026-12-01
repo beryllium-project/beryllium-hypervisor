@@ -552,6 +552,9 @@ static int unit_tables_written(struct installer *in)
 #if defined(BE_MVP_IO_TEST_EDU_CONTEXT)
 	be_mvp_io_test_edu_context(BE_MVP_UNIT_TABLES_HPA);
 #endif
+#if defined(BE_MVP_IO_TEST_EDU_REACH)
+	be_mvp_io_test_edu_reach(BE_MVP_UNIT_TABLES_HPA);
+#endif
 	be_mvp_exec_fence_w_o();
 	return unit_step(in, BE_MVP_UNIT_STEP_TABLES, BE_MVP_UNIT_PASS,
 			 unit_read64(context), 0U);

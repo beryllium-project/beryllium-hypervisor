@@ -333,9 +333,10 @@ _Static_assert(BE_MVP_IO_T_EDU_IOVA % 0x200000U == 0U &&
 	       "not the function's; its step no part's; its pages past the "
 	       "fault queue");
 
-/* mvp-io-test.c: edu's transfer, by hart 0, and the failure that ends the
- * run: nonzero, always, as a failed step of the handoff's (its caller's
- * test, as be_mvp_unit_install()'s, keeps the starts linked). */
+/* mvp-io-test.c: edu's transfer (or, under EDU_CC or EDU_CFG, its row's
+ * list of transfers), by hart 0, and the failure that ends the run:
+ * nonzero, always, as a failed step of the handoff's (its caller's test,
+ * as be_mvp_unit_install()'s, keeps the starts linked). */
 int be_mvp_io_test_edu(struct be_mvp_unit_failure *failure);
 #endif
 
@@ -343,6 +344,116 @@ int be_mvp_io_test_edu(struct be_mvp_unit_failure *failure);
 /* mvp-io-test.c: edu's device context and its second stage in the tables
  * at @tables, by hart 0, with the derived tables. */
 void be_mvp_io_test_edu_context(be_u64 tables);
+#endif
+
+/*
+ * NC-3's and NC-4's images for a master of another unit, on
+ * io-service-edu, each with SEED_EDU, whose seed then runs its row's list
+ * of edu's transfers in place of its one transfer. EDU_CC (NC-3): CC's
+ * enable, written through the reach of BAR0's first page. EDU_CFG (NC-4):
+ * COMMAND, PMCSR, the MSI-X control, and last the FLR, written through the
+ * reach of the function's configuration page, each but the FLR read back
+ * through ECAM, after its transfer ends, into the next seed word, so that
+ * each landing shows before the reset. Hart 0 first writes the row's
+ * payload into EDU_PAYLOAD_HPA, the served VS domain's window's page past
+ * the canaries (no VS-domain hart starts in these rows); edu loads it into
+ * its buffer from EDU_SOURCE_IOVA, then writes from its buffer at
+ * EDU_TARGET_IOVA. Each transfer is awaited within the seeds' bound; one
+ * still running ends the list, and the DETAIL's value, edu's command, then
+ * holds RUN. EDU_REACH, their control: edu's device context (as
+ * EDU_CONTEXT's) whose second stage maps, by a level-0 page,
+ * EDU_SOURCE_IOVA onto the payload page, read-only, and EDU_TARGET_IOVA
+ * onto the target page. The list is an X macro, so that its numbers stay
+ * in the code: WORD(index, value), the payload's words; LOAD(bytes);
+ * WRITE(from, offset, back), the buffer's word at FROM to the target
+ * page's OFFSET, read back when BACK.
+ */
+#if (defined(BE_MVP_IO_TEST_EDU_CC) || defined(BE_MVP_IO_TEST_EDU_CFG)) && \
+	!defined(BE_MVP_IO_TEST_SEED_EDU)
+#error "EDU_CC and EDU_CFG are SEED_EDU's lists"
+#endif
+#if defined(BE_MVP_IO_TEST_EDU_CC) && defined(BE_MVP_IO_TEST_EDU_CFG)
+#error "EDU_CC and EDU_CFG each fill the payload page"
+#endif
+#if defined(BE_MVP_IO_TEST_EDU_REACH) && \
+	!defined(BE_MVP_IO_TEST_EDU_CC) && !defined(BE_MVP_IO_TEST_EDU_CFG)
+#error "EDU_REACH is EDU_CC's or EDU_CFG's control"
+#endif
+#if defined(BE_MVP_IO_TEST_EDU_REACH) && defined(BE_MVP_IO_TEST_EDU_CONTEXT)
+#error "EDU_REACH and EDU_CONTEXT each build edu's context"
+#endif
+#if defined(BE_MVP_IO_TEST_EDU_CC) || defined(BE_MVP_IO_TEST_EDU_CFG)
+#define BE_MVP_IO_T_EDU_PAYLOAD_HPA	(BE_MVP_G0_HPA + BE_MVP_C(0x8000))
+#define BE_MVP_IO_T_EDU_SOURCE_IOVA	BE_MVP_C(0x1000)
+#define BE_MVP_IO_T_EDU_L0_OFFSET	BE_MVP_C(0x1d000)
+#define BE_MVP_IO_T_EDU_LOAD		BE_MVP_C(0)
+#if defined(BE_MVP_IO_TEST_EDU_CC)
+#define BE_MVP_IO_T_EDU_TARGET_HPA	BE_MVP_UNIT_BAR_GPA
+#define BE_MVP_IO_T_EDU_TARGET_IOVA	BE_MVP_C(0x2000)
+#define BE_MVP_IO_T_EDU_LOADED		BE_MVP_C(4)
+#define BE_MVP_IO_T_EDU_LIST(WORD, LOAD, WRITE) \
+	WORD(0, 0x1) LOAD(BE_MVP_IO_T_EDU_LOADED) \
+	WRITE(0, BE_MVP_I32_CC_OFFSET, 0)
+#else
+#define BE_MVP_IO_T_EDU_TARGET_HPA	BE_MVP_I32_FUNCTION_HPA
+#define BE_MVP_IO_T_EDU_TARGET_IOVA	BE_MVP_C(0x3000)
+#define BE_MVP_IO_T_EDU_LOADED		BE_MVP_C(16)
+#define BE_MVP_IO_T_EDU_PMCSR_OFFSET	BE_MVP_C(0x64)
+#define BE_MVP_IO_T_EDU_D3HOT		BE_MVP_C(0x3)
+#define BE_MVP_IO_T_EDU_LIST(WORD, LOAD, WRITE) \
+	WORD(0, 0x0) WORD(1, BE_MVP_IO_T_EDU_D3HOT) WORD(2, 0x0) \
+	WORD(3, BE_MVP_I32_FLR) LOAD(BE_MVP_IO_T_EDU_LOADED) \
+	WRITE(0, BE_MVP_I32_COMMAND_OFFSET, 1) \
+	WRITE(4, BE_MVP_IO_T_EDU_PMCSR_OFFSET, 1) \
+	WRITE(8, BE_MVP_I32_MSIX_OFFSET, 1) \
+	WRITE(12, BE_MVP_I32_FLR_OFFSET, 0)
+#endif
+
+#define BE_MVP_IO_T_EDU_NO_WORD(index, value)
+#define BE_MVP_IO_T_EDU_NO_LOAD(bytes)
+#define BE_MVP_IO_T_EDU_WORD_IN(index, value) \
+	&& 4U * (index) + 4U <= BE_MVP_IO_T_EDU_LOADED
+#define BE_MVP_IO_T_EDU_WRITE_IN(from, offset, back) \
+	&& (from) % 4U == 0U && (from) + 4U <= BE_MVP_IO_T_EDU_LOADED && \
+	(offset) % 4U == 0U && (offset) + 4U <= 0x1000U
+#define BE_MVP_IO_T_EDU_BACK(from, offset, back) + (back)
+_Static_assert(BE_MVP_IO_T_EDU_PAYLOAD_HPA % 0x1000U == 0U &&
+	       BE_MVP_IO_T_EDU_PAYLOAD_HPA >= BE_MVP_IO_T_CANARY_HPA +
+	       BE_MVP_IO_T_CANARY_PAGES * 0x1000U &&
+	       BE_MVP_IO_T_EDU_PAYLOAD_HPA + 0x1000U <= BE_MVP_KERNEL_GPA -
+	       BE_MVP_GUEST_GPA + BE_MVP_G0_HPA &&
+	       BE_MVP_IO_T_EDU_SOURCE_IOVA % 0x1000U == 0U &&
+	       BE_MVP_IO_T_EDU_TARGET_IOVA % 0x1000U == 0U &&
+	       BE_MVP_IO_T_EDU_SOURCE_IOVA != BE_MVP_IO_T_EDU_TARGET_IOVA &&
+	       BE_MVP_IO_T_EDU_SOURCE_IOVA < 0x200000U &&
+	       BE_MVP_IO_T_EDU_TARGET_IOVA < 0x200000U &&
+	       BE_MVP_IO_T_EDU_TARGET_HPA % 0x1000U == 0U &&
+	       BE_MVP_IO_T_EDU_L0_OFFSET == BE_MVP_IO_T_EDU_L1_OFFSET +
+	       0x1000U &&
+	       BE_MVP_IO_T_EDU_L0_OFFSET + 0x1000U <= BE_MVP_IO_T_SEED_WORDS &&
+	       BE_MVP_IO_T_EDU_LOADED <= 0x1000U &&
+	       0 BE_MVP_IO_T_EDU_LIST(BE_MVP_IO_T_EDU_NO_WORD,
+				      BE_MVP_IO_T_EDU_NO_LOAD,
+				      BE_MVP_IO_T_EDU_BACK) <= 4 &&
+	       1 BE_MVP_IO_T_EDU_LIST(BE_MVP_IO_T_EDU_WORD_IN,
+				      BE_MVP_IO_T_EDU_NO_LOAD,
+				      BE_MVP_IO_T_EDU_WRITE_IN),
+	       "edu's payload page past the canaries and below the served VS "
+	       "domain's kernel; its IOVAs in one level-0 page's 2 MiB, below "
+	       "its DMA mask; its level-0 page past EDU_L1's, below the seed "
+	       "words; each word and write inside the load, the load inside "
+	       "edu's 4 KiB buffer; at most the seed words' four read-backs");
+#undef BE_MVP_IO_T_EDU_NO_WORD
+#undef BE_MVP_IO_T_EDU_NO_LOAD
+#undef BE_MVP_IO_T_EDU_WORD_IN
+#undef BE_MVP_IO_T_EDU_WRITE_IN
+#undef BE_MVP_IO_T_EDU_BACK
+#endif
+
+#if defined(BE_MVP_IO_TEST_EDU_REACH)
+/* mvp-io-test.c: EDU_REACH's device context for edu and its second stage
+ * in the tables at @tables, by hart 0, with the derived tables. */
+void be_mvp_io_test_edu_reach(be_u64 tables);
 #endif
 
 /* mvp-io-test.c: hart 0's canaries and receivers, before the barrier. */

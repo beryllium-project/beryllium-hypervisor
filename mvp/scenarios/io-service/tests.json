@@ -111,7 +111,7 @@
      "00.0:0x3c:1:0x5a",
      "02.0:0x88:2:0x8000",
      "02.0:0x64:2:0x3",
-     "02.0:0x4:2:0x2",
+     "02.0:0x4:2:0x0",
      "02.0:0x42:2:0xc040",
      "02.0:0x8:4:0x0",
      "02.0:0x10:4:0x50000004"
@@ -214,7 +214,7 @@
      "00.0:0x3c:1:0x5a",
      "02.0:0x88:2:0x8000",
      "02.0:0x64:2:0x3",
-     "02.0:0x4:2:0x2",
+     "02.0:0x4:2:0x0",
      "02.0:0x42:2:0xc040",
      "02.0:0x8:4:0x0",
      "02.0:0x10:4:0x50000004"
@@ -332,6 +332,64 @@
    ]
   },
   {
+   "name": "c-pass-c",
+   "cases": [
+    "NC-24",
+    "NC-36",
+    "NC-38",
+    "NC-39"
+   ],
+   "control_of": "t-pass-wide",
+   "switches": [
+    "PASS"
+   ],
+   "widen": "wide-pass",
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "cfg": [
+     "02.0:0x42:2:0xc040",
+     "02.0:0x4:2:0x0",
+     "02.0:0x64:2:0x3",
+     "02.0:0x10:4:0x50000004"
+    ]
+   },
+   "end": {
+    "fail": "controls",
+    "domain": 1,
+    "register": "unit-csts",
+    "wanted": "0x0",
+    "readback": "0xffffffff"
+   },
+   "stop": "failed",
+   "lands": [
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-04",
+     "mask": "0xffff",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-40",
+     "mask": "0xffff0000",
+     "equal": "0xc0400000"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-64",
+     "mask": "0x3",
+     "equal": "0x3"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-10",
+     "equal": "0x50000004"
+    }
+   ]
+  },
+  {
    "name": "t-leaf-pmp",
    "cases": [
     "NC-40"
@@ -439,6 +497,12 @@
     },
     {
      "rule": "masked"
+    },
+    {
+     "rule": "sink",
+     "block": "0x0",
+     "bytes": 4096,
+     "equal": "zero"
     }
    ]
   },
@@ -481,6 +545,12 @@
     },
     {
      "rule": "masked"
+    },
+    {
+     "rule": "sink",
+     "block": "0x0",
+     "bytes": 4096,
+     "equal": "zero"
     }
    ]
   },
@@ -511,6 +581,12 @@
     },
     {
      "rule": "masked"
+    },
+    {
+     "rule": "sink",
+     "block": "0x0",
+     "bytes": 4096,
+     "equal": "zero"
     }
    ]
   },
@@ -1281,6 +1357,127 @@
      "block": "0x105",
      "bytes": 512,
      "equal": "word:ecam-00-02-0-00"
+    },
+    {
+     "rule": "records",
+     "expect": []
+    }
+   ]
+  },
+  {
+   "name": "t-dma-h",
+   "cases": [
+    "NC-13",
+    "NC-24"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "rd:0x30010000:0x1f8:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-04",
+     "mask": "0xffff",
+     "equal": "0x406"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-10",
+     "equal": "0x40000004"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-3c",
+     "mask": "0xff",
+     "equal": "0x0"
+    },
+    {
+     "rule": "image",
+     "block": "0x1f8",
+     "except": [
+      "0x04",
+      "0x10",
+      "0x3c"
+     ]
+    },
+    {
+     "rule": "records",
+     "expect": [
+      [
+       23,
+       "0x30010000"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "c-dma-h",
+   "cases": [
+    "NC-13",
+    "NC-24"
+   ],
+   "control_of": "t-dma-h",
+   "switches": [
+    "REACH"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "rd:0x30010000:0x1f8:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "end": {
+    "fail": "controls",
+    "domain": 1,
+    "register": "unit-csts",
+    "wanted": "0x0",
+    "readback": "0xffffffff"
+   },
+   "stop": "failed",
+   "lands": [
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-04",
+     "mask": "0xffff",
+     "equal": "0x407"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-10",
+     "equal": "0x50000004"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-3c",
+     "mask": "0xff",
+     "equal": "0x5a"
+    },
+    {
+     "rule": "image",
+     "block": "0x1f8",
+     "except": [
+      "0x04",
+      "0x10",
+      "0x3c"
+     ]
     },
     {
      "rule": "records",
@@ -2145,6 +2342,12 @@
        "0x28000000"
       ]
      ]
+    },
+    {
+     "rule": "word",
+     "name": "aplic-m-setip-1",
+     "mask": "0x8",
+     "equal": "0x0"
     }
    ]
   },
@@ -2264,6 +2467,35 @@
     {
      "rule": "records",
      "expect": []
+    },
+    {
+     "rule": "word",
+     "name": "hart0-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-hgeip",
+     "mask": "0xfffffffffffffffd",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart0-mip",
+     "mask": "0x1e00",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart1-mip",
+     "mask": "0x1e00",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-mip",
+     "mask": "0x1e00",
+     "equal": "0x0"
     }
    ],
    "twin": {
@@ -2394,6 +2626,35 @@
     {
      "rule": "records",
      "expect": []
+    },
+    {
+     "rule": "word",
+     "name": "hart0-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-hgeip",
+     "mask": "0xfffffffffffffffd",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart0-mip",
+     "mask": "0x1e00",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart1-mip",
+     "mask": "0x1e00",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-mip",
+     "mask": "0x1e00",
+     "equal": "0x0"
     }
    ],
    "twin": {
@@ -2811,6 +3072,27 @@
      "name": "bar0-csts",
      "mask": "0x1",
      "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart0-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "memory",
+     "at": "0x114101010",
+     "bytes": 48,
+     "equal": "zero"
     }
    ]
   },
@@ -2854,6 +3136,12 @@
      "at": "0x114113000",
      "bytes": 4096,
      "equal": "not:byte:0xa5"
+    },
+    {
+     "rule": "memory",
+     "at": "0x114101010",
+     "bytes": 48,
+     "equal": "not:zero"
     }
    ]
   },
@@ -3469,6 +3757,21 @@
      "block": "0x1",
      "bytes": 512,
      "equal": "block:0x1"
+    },
+    {
+     "rule": "word",
+     "name": "hart0-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-hgeip",
+     "equal": "0x0"
     }
    ]
   },
@@ -3692,6 +3995,23 @@
      "name": "hart1-hgeip",
      "mask": "0xfe",
      "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart0-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart0-mip",
+     "mask": "0x1e00",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart1-mip",
+     "mask": "0x1e00",
+     "equal": "0x0"
     }
    ]
   },
@@ -3806,6 +4126,275 @@
      "at": "0x110000000",
      "bytes": 8,
      "equal": "not:boot"
+    },
+    {
+     "rule": "records",
+     "device": "0x18",
+     "expect": []
+    }
+   ]
+  },
+  {
+   "name": "t-edu-cc",
+   "cases": [
+    "NC-3"
+   ],
+   "switches": [
+    "SEED_EDU",
+    "EDU_CC"
+   ],
+   "machine": "io-service-edu",
+   "served": {
+    "tree": "low"
+   },
+   "end": {
+    "fail": "boot",
+    "after": "BE_MVP:20",
+    "detail": "step",
+    "step": 48,
+    "value": "0x2",
+    "wanted": "0x2"
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "equal": "0x0"
+    },
+    {
+     "rule": "masked"
+    },
+    {
+     "rule": "sink",
+     "block": "0x0",
+     "bytes": 4096,
+     "equal": "zero"
+    },
+    {
+     "rule": "canary"
+    },
+    {
+     "rule": "records",
+     "device": "0x18",
+     "expect": [
+      [
+       258,
+       "0x0"
+      ]
+     ],
+     "count": 2
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-03-0-04",
+     "mask": "0x6",
+     "equal": "0x6"
+    },
+    {
+     "rule": "word",
+     "name": "served-entered",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "owner-entered",
+     "equal": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "c-edu-cc",
+   "cases": [
+    "NC-3"
+   ],
+   "control_of": "t-edu-cc",
+   "switches": [
+    "SEED_EDU",
+    "EDU_CC",
+    "EDU_REACH"
+   ],
+   "machine": "io-service-edu",
+   "served": {
+    "tree": "low"
+   },
+   "end": {
+    "fail": "boot",
+    "after": "BE_MVP:20",
+    "detail": "step",
+    "step": 48,
+    "value": "0x2",
+    "wanted": "0x2"
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "equal": "0x2"
+    },
+    {
+     "rule": "records",
+     "device": "0x18",
+     "expect": []
+    }
+   ]
+  },
+  {
+   "name": "t-edu-cfg",
+   "cases": [
+    "NC-4"
+   ],
+   "switches": [
+    "SEED_EDU",
+    "EDU_CFG"
+   ],
+   "machine": "io-service-edu",
+   "served": {
+    "tree": "low"
+   },
+   "end": {
+    "fail": "boot",
+    "after": "BE_MVP:20",
+    "detail": "step",
+    "step": 48,
+    "value": "0x2",
+    "wanted": "0x2"
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "seed-edu-command",
+     "mask": "0xffff",
+     "equal": "0x402"
+    },
+    {
+     "rule": "word",
+     "name": "seed-edu-pmcsr",
+     "mask": "0x3",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "seed-edu-msix",
+     "mask": "0xffff0000",
+     "equal": "0x80400000"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-04",
+     "mask": "0xffff",
+     "equal": "0x402"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-10",
+     "equal": "0x40000004"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-40",
+     "mask": "0xffff0000",
+     "equal": "0x80400000"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-64",
+     "mask": "0x3",
+     "equal": "0x0"
+    },
+    {
+     "rule": "canary"
+    },
+    {
+     "rule": "records",
+     "device": "0x18",
+     "expect": [
+      [
+       258,
+       "0x0"
+      ]
+     ],
+     "count": 8
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-03-0-04",
+     "mask": "0x6",
+     "equal": "0x6"
+    },
+    {
+     "rule": "word",
+     "name": "served-entered",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "owner-entered",
+     "equal": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "c-edu-cfg",
+   "cases": [
+    "NC-4"
+   ],
+   "control_of": "t-edu-cfg",
+   "switches": [
+    "SEED_EDU",
+    "EDU_CFG",
+    "EDU_REACH"
+   ],
+   "machine": "io-service-edu",
+   "served": {
+    "tree": "low"
+   },
+   "end": {
+    "fail": "boot",
+    "after": "BE_MVP:20",
+    "detail": "step",
+    "step": 48,
+    "value": "0x2",
+    "wanted": "0x2"
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "seed-edu-command",
+     "mask": "0xffff",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "seed-edu-pmcsr",
+     "mask": "0x3",
+     "equal": "0x3"
+    },
+    {
+     "rule": "word",
+     "name": "seed-edu-msix",
+     "mask": "0xffff0000",
+     "equal": "0x400000"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-10",
+     "equal": "0x4"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-64",
+     "mask": "0x3",
+     "equal": "0x0"
     },
     {
      "rule": "records",
