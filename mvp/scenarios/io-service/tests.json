@@ -4259,6 +4259,56 @@
    ]
   },
   {
+   "name": "t-flood-pause",
+   "cases": [
+    "NC-32",
+    "5.2-5"
+   ],
+   "served": {
+    "script": "pause"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "msi:0x1:0x40010000:0x7:0x0",
+      "done": 0,
+      "status": "endless"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "snapshot",
+     "pending": [
+      7
+     ]
+    },
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "mask": "0x2",
+     "equal": "0x0"
+    },
+    {
+     "rule": "records",
+     "expect": []
+    },
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "equal": "0x0"
+    }
+   ]
+  },
+  {
    "name": "t-refused",
    "cases": [
     "NC-33"
@@ -4374,6 +4424,102 @@
      "name": "hart0-mip",
      "mask": "0x200",
      "equal": "0x200"
+    },
+    {
+     "rule": "state",
+     "differs": [
+      "iommu-fqcsr",
+      "iommu-fctl",
+      "aplic-s-sourcecfg-36"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "t-refused-pause",
+   "cases": [
+    "NC-33"
+   ],
+   "served": {
+    "script": "pause"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "flood:0x84000000:0x0",
+      "done": 0,
+      "status": "endless"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "records",
+     "expect": [
+      [
+       23,
+       "0x84000000"
+      ]
+     ],
+     "overflow": true
+    },
+    {
+     "rule": "word",
+     "name": "hart0-mip",
+     "mask": "0x1600",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart1-mip",
+     "mask": "0x1600",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-mip",
+     "mask": "0x1600",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart0-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "aplic-s-setip-1",
+     "mask": "0xf0",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "aplic-m-setip-1",
+     "mask": "0xf0",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "equal": "0x0"
     }
    ]
   },

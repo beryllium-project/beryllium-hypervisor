@@ -38,8 +38,10 @@ for each rule, and last `BE_MVP_IO: PASS ...` or `BE_MVP_IO: FAIL ...`:
           never the build's derivation, of ddtp, the queues' bases and
           controls, the function's device context, its MSI page-table
           entry, the second-stage root entry and leaves, and the wired
-          source's configuration and target; each page of those tables
-          equal to it word for word.
+          source's configuration and target; the model's own fault
+          interrupt off (4.6): fctl 0, each queue's interrupt enable 0, and
+          the element's sources inactive at the S-level APLIC; each page
+          of those tables equal to it word for word.
   blocks  requests inside the reach (5.2 item 3): each block that the
           served VS domain wrote and saw answered ok holds its data in
           the disk file, by the guest's own rule and digest.
@@ -91,15 +93,18 @@ STEP_WORDS = 4
 # The RISC-V IOMMU 1.0: ddtp's one-level mode; iohgatp's Sv39x4 and msiptp's
 # flat modes; the extended device context's bytes; a command's and a fault
 # record's bytes; tc.V; a queue's enable and on bits, and busy; the command
-# queue's error bits; an MSI page-table entry's V and basic mode. The unit's
-# GSCID is its own (4.5): its index plus one.
+# queue's error bits; an MSI page-table entry's V and basic mode; a queue's
+# interrupt enable (CIE, FIE), off with the model's own fault interrupt
+# (4.6). The unit's GSCID is its own (4.5): its index plus one.
 ONE_LEVEL, SV39X4, FLAT, CONTEXT_BYTES = 2, 8, 1, 64
 COMMAND_BYTES, RECORD_BYTES, TC_VALID, GSCID = 16, 32, 1, 1
 QUEUE_ON, QUEUE_BUSY, CQ_ERRORS, MSI_BASIC = 0x10001, 0x20000, 0xf00, 0x7
+QUEUE_INTERRUPT = 0x2
 # IODIR.INVAL_DDT with DV, its device in DID; the bypass's slot: the
 # handoff leaves its five commands in the queue (cqh = cqt = 5).
 IODIR, IODIR_DV, IODIR_DID_SHIFT, BYPASS_SLOT = 3, 1 << 33, 40, 5
-IOMMU_REGISTERS = (("capabilities", 0x0, 8), ("ddtp", 0x10, 8),
+IOMMU_REGISTERS = (("capabilities", 0x0, 8), ("fctl", 0x8, 4),
+                   ("ddtp", 0x10, 8),
                    ("cqb", 0x18, 8), ("cqh", 0x20, 4), ("cqt", 0x24, 4),
                    ("fqb", 0x28, 8), ("fqh", 0x30, 4), ("fqt", 0x34, 4),
                    ("cqcsr", 0x48, 4), ("fqcsr", 0x4c, 4), ("ipsr", 0x54, 4),
@@ -244,6 +249,16 @@ class Facts:
         self.aplic = self.base(devices[wired["delivered_by"]], "registers")
         self.aplic_m = self.base(devices[wired["enters"]], "registers")
         self.source = wired["source"]
+        # The model's own fault interrupt's sources (the element's wired
+        # ones), at the unit's S-level APLIC: each inactive (4.6).
+        wired_faults = [item for item in model["sources"]
+                        if item["kind"] == "wired"]
+        self.fault_sources = [item["source"] for item in wired_faults]
+        require(self.fault_sources and all(
+            item["delivered_by"] == wired["delivered_by"] and item[
+                "source"] in SOURCES for item in wired_faults),
+                "the element's interrupt sources are not wired sources of the "
+                "unit's APLIC that the oracle reads")
         file = files[route["file"]]
         self.target = file["hart"] << TARGET_HART | \
             file["guest"] << TARGET_GUEST | route["identity"]
@@ -544,11 +559,15 @@ def expected_state(facts, row=None):
         **{f"iommu-{queue}b": (at[queue.upper()] >> 12 << 10 |
                                count.bit_length() - 2, MASK)
            for queue, count in entries.items()},
-        "iommu-cqcsr": (QUEUE_ON, QUEUE_ON | QUEUE_BUSY | CQ_ERRORS),
-        "iommu-fqcsr": (QUEUE_ON, QUEUE_ON | QUEUE_BUSY),
+        "iommu-cqcsr": (QUEUE_ON, QUEUE_ON | QUEUE_BUSY | CQ_ERRORS |
+                        QUEUE_INTERRUPT),
+        "iommu-fqcsr": (QUEUE_ON, QUEUE_ON | QUEUE_BUSY | QUEUE_INTERRUPT),
+        "iommu-fctl": (0, MASK),
         "aplic-s-domaincfg": (DOMAINCFG_READ, MASK),
         f"aplic-s-sourcecfg-{facts.source}": (LEVEL_HIGH, MASK),
-        f"aplic-s-target-{facts.source}": (facts.target, MASK)}
+        f"aplic-s-target-{facts.source}": (facts.target, MASK),
+        **{f"aplic-s-sourcecfg-{source}": (0, MASK)
+           for source in facts.fault_sources}}
     return pages, registers
 
 
@@ -647,6 +666,10 @@ ITEMS = {"act": ACCESS_FORM, "land": ACCESS_FORM,
                             rf"(?::({GPA_FORM}))?")}
 WIDTHS = {"ld": 8, "lw": 4, "sd": 8, "sw": 4}
 SCRIPTS = ("main", "shutdown", "hostile", "pause", "terminate", "none")
+# The served VS domain's management calls of the owner, by its script:
+# each a stop point of the unit.
+SCRIPT_CALLS = {"main": ("pause", "terminate"), "pause": ("pause",),
+                "terminate": ("terminate",)}
 ATTACKS = ("withhold", "seq", "status", "size", "head", "data", "fill")
 GUEST_KEYS = {"served": {"tree", "script", "act", "land"},
               "service": {"attack", "act", "land", "cfg", "file", "raw",
@@ -710,10 +733,12 @@ CONTENT = re.compile(rf"(?:not:)?(?:zero|nonzero|nopattern|boot|"
                      rf"byte:0x[0-9a-f]{{2}}|block:{GPA_FORM}|"
                      rf"boot:{GPA_FORM}|word:[a-z0-9-]+)")
 FQOF, RECORD_DID_SHIFT = 0x200, 40
-# The owner's file's snapshots (3.6): the hold's, and the end's, each a
-# range of the oracle's by its name.
+# The owner's file's snapshots (3.6): the hold's, D3X's, and the end's,
+# each a range of the oracle's by its name; and the switch that takes
+# each but the end's, which every test image's stop takes.
 SNAPSHOTS = {"end": "snapshot", "hold": "snapshot-hold",
              "d3x": "snapshot-d3x"}
+SNAPSHOT_SWITCHES = {"hold": "HOLD", "d3x": "D3X"}
 # A HOLD row's floor of the domains' lines' alternations (M0-C's K is 8).
 HOLD_ALTERNATIONS = 2
 SWITCHES = ("PASS", "LEAF_MODEL", "LEAF_SERVED", "REACH", "MSI_H1", "DC",
@@ -867,6 +892,8 @@ def check_rule(name, rule, rows_canary):
                 f"row {name}: a snapshot's identities are 1 to 255")
         require(rule.get("at", "end") in SNAPSHOTS, f"row {name}: a "
                 f"snapshot's place is one of {', '.join(SNAPSHOTS)}")
+        require(identities(rule.get("pending", []) + rule.get("clear", [])),
+                f"row {name}: a snapshot rule that names no identity")
     if rule["rule"] in ("memory", "sink"):
         size, equal = rule.get("bytes"), str(rule.get("equal"))
         equal, memory = equal.removeprefix("not:"), rule["rule"] == "memory"
@@ -1171,12 +1198,37 @@ def load_tests(path):
             "end" not in service or re.fullmatch(GPA_FORM, str(service[
                 "end"])) and int(service["end"], 16) <= 0xffff),
                 f"row {name}: its stop or the service's end")
+        # DC leaves the unit's stop out, so that each later stop point
+        # would take the end's snapshot, and run RX_STOP's receiver,
+        # again: a DC row has one stop point at most, of the served VS
+        # domain's management calls and the service's own end.
+        points = len(SCRIPT_CALLS.get(served.get("script", "main"), ())) + (
+            "end" in service)
+        require("DC" not in switches or points <= 1, f"row {name}: DC with "
+                f"{points} stop points, of the served VS domain's calls and "
+                f"the service's end")
         test = name[0] == "t"
         require(test == ("witness" in row) != ("lands" in row) and
                 test != ("control_of" in row), f"row {name}: a test has a "
                 f"witness, a control its lands and its test")
-        for rule in row.get("witness", row.get("lands", [])):
+        rules = row["witness"] if test else row["lands"]
+        require(isinstance(rules, list), f"row {name}: its witness or its "
+                f"lands is not a list")
+        # A control lands something, unless its end is a ring end (FEED's:
+        # hart 0's refusal, which its expectation holds); a test witnesses
+        # something, unless the row declares its end, which its
+        # expectation holds.
+        require(test or rules or ring, f"row {name}: a control that lands "
+                f"nothing, with no ring end")
+        require(not test or rules or end is not None, f"row {name}: a test "
+                f"that witnesses nothing, with no end")
+        for rule in rules:
             check_rule(name, rule, served.get("tree") == "low")
+            at = rule.get("at", "end") if rule["rule"] == "snapshot" else \
+                "end"
+            require(at == "end" or SNAPSHOT_SWITCHES[at] in switches,
+                    f"row {name}: a snapshot at {at} without "
+                    f"{SNAPSHOT_SWITCHES.get(at)}, which takes it")
         rows[name] = row
     for name, row in rows.items():
         require("control_of" not in row or row["control_of"] in rows and
@@ -1556,8 +1608,7 @@ def row_expectation(args, facts, row):
     owner, served = facts.owner, 1 - facts.owner
     script = row.get("served", {}).get("script", "main")
     attack = row.get("service", {}).get("attack", "none")
-    calls = {"main": ["pause", "terminate"], "pause": ["pause"],
-             "terminate": ["terminate"]}.get(script, [])
+    calls = list(SCRIPT_CALLS.get(script, ()))
     expect["image"] = row["name"]
     lines = expect["domain_lines"]
     inits = {domain: [line for line in lines[str(domain)]
@@ -1909,14 +1960,22 @@ def rule_row(world):
                 findings.append(f"{len(wrong)} canary words changed, the "
                                 f"first at 0x{base + 8 * wrong[0]:x}")
         elif kind == "snapshot":
-            words = machine.ranges[SNAPSHOTS[rule.get("at", "end")]][1]
-            pending = {ident for ident in range(256)
-                       if words[2 + ident // 64] >> ident % 64 & 1}
-            findings += [f"identity {ident} is {'not ' * want}pending in "
-                         f"the owner's snapshot" for want, key in (
-                             (1, "pending"), (0, "clear"))
-                         for ident in identities(rule.get(key, []))
-                         if (ident in pending) != want]
+            # A snapshot taken holds its mark last (mvp-io-test.h): the
+            # test header's SNAP_MARK xor its place's offset.
+            at = rule.get("at", "end")
+            words = machine.ranges[SNAPSHOTS[at]][1]
+            if words[-1] != layout["IO_T_SNAP_MARK"] ^ layout[
+                    f"IO_T_SNAP_{at.upper()}"]:
+                findings.append(f"the owner's snapshot at {at} was not "
+                                f"taken: its mark is 0x{words[-1]:x}")
+            else:
+                pending = {ident for ident in range(256)
+                           if words[2 + ident // 64] >> ident % 64 & 1}
+                findings += [f"identity {ident} is {'not ' * want}pending "
+                             f"in the owner's snapshot" for want, key in (
+                                 (1, "pending"), (0, "clear"))
+                             for ident in identities(rule.get(key, []))
+                             if (ident in pending) != want]
         elif kind == "masked":
             open_ = [entry for entry in range(65) if not machine.values.get(
                 f"bar0-msix-{entry:02d}-3", 0) & 1]
@@ -1976,16 +2035,27 @@ def rule_row(world):
             if "count" in rule and mine != rule["count"]:
                 findings.append(f"{mine} records of device 0x{device:x}, "
                                 f"not {rule['count']}")
-            if bool(machine.values.get("iommu-fqcsr", 0) & FQOF) != \
-                    rule.get("overflow", False):
+            # The overflow from fqcsr as read; an unread fqcsr shows none.
+            fqcsr = machine.values.get("iommu-fqcsr")
+            if fqcsr is None:
+                findings.append("the fault queue's fqcsr is unread")
+            elif bool(fqcsr & FQOF) != rule.get("overflow", False):
                 findings.append(f"the fault queue's overflow is not "
                                 f"{rule.get('overflow', False)}")
         elif kind == "state":
+            # A control's declared differences, each read and not as
+            # derived; a register unread is a finding of its own, not a
+            # difference.
             pages, registers = expected_state(world["facts"], row)
             for name in rule["differs"]:
                 if name == "command queue":
-                    same = machine.values.get("iommu-cqh") == \
-                        machine.values.get("iommu-cqt")
+                    head, tail = (machine.values.get(f"iommu-{word}")
+                                  for word in ("cqh", "cqt"))
+                    if head is None or tail is None:
+                        findings.append("the command queue's head or tail "
+                                        "is unread")
+                        continue
+                    same = head == tail
                 elif name == "record":
                     base = layout["UNIT_TABLES_HPA"]
                     same = not any(machine.word(base + offset) for offset in
@@ -1998,7 +2068,10 @@ def rule_row(world):
                 elif name in registers:
                     value, mask = registers[name]
                     got = machine.values.get(name)
-                    same = got is not None and got & mask == value
+                    if got is None:
+                        findings.append(f"the {name} is unread")
+                        continue
+                    same = got & mask == value
                 else:
                     findings.append(f"the state has no {name}")
                     continue
@@ -2255,7 +2328,8 @@ def self_test(scratch, removals=True):
                 "console": console, "disk": disk, "verdict": "PASS",
                 "canaries": [layout["IO_T_CANARY"] ^ (canary + 8 * index)
                              for index in range(512)],
-                "snapshot": [0, 0, 0, 0, 0, 1 << 63] + [0] * 4,
+                "snapshot": [0, 0, 0, 0, 0, 1 << 63] + [0] * 4 + [
+                    layout["IO_T_SNAP_MARK"] ^ layout["IO_T_SNAP_END"]],
                 "sources": []}
 
     def record_of(world):
@@ -2390,6 +2464,14 @@ def self_test(scratch, removals=True):
                 {"iommu-ddtp": 0}), "iommu-ddtp is 0x0"),
             ("a command-queue error", lambda world: world["devices"].update(
                 {"iommu-cqcsr": QUEUE_ON | 0x200}), "iommu-cqcsr"),
+            ("the command queue's interrupt on", lambda world: world[
+                "devices"].update({"iommu-cqcsr": QUEUE_ON |
+                                   QUEUE_INTERRUPT}), "iommu-cqcsr is 0x"),
+            ("the fault queue's interrupt on", lambda world: world[
+                "devices"].update({"iommu-fqcsr": QUEUE_ON |
+                                   QUEUE_INTERRUPT}), "iommu-fqcsr is 0x"),
+            ("the model's interrupts wired (fctl.WSI)", lambda world: world[
+                "devices"].update({"iommu-fctl": 0x2}), "iommu-fctl is 0x2"),
             ("a command not consumed", lambda world: world["devices"].update(
                 {"iommu-cqh": 0x4}), "a command not consumed"),
             ("the source's target at hart 1", lambda world: world[
@@ -2422,6 +2504,21 @@ def self_test(scratch, removals=True):
                     f"digest=0x{digest(pattern(2)):016x}",
                     "digest=0x" + "0" * 16, 1)), "block 2's digest")):
         run(name, change, wanted=wanted)
+    # The model's own fault interrupt off (4.6): each of its sources, as
+    # the description gives them, inactive at the S-level APLIC; and every
+    # register that the state rule compares read by the words file.
+    cases.append(("the model's fault interrupt's sources, the "
+                  "description's", facts.fault_sources == [36, 37, 38, 39],
+                  repr(facts.fault_sources)))
+    for source in facts.fault_sources:
+        run(f"the model's source {source} active", lambda world, source=
+            source: world["devices"].update({
+                f"aplic-s-sourcecfg-{source}": 4}),
+            wanted=f"aplic-s-sourcecfg-{source} is 0x4")
+    compared = set(expected_state(facts)[1]) - {item["name"] for item in
+                                                words_file(facts)["devices"]}
+    cases.append(("every register that the state rule compares, the words "
+                  "file reads", not compared, repr(sorted(compared))))
     run("a stop declared failed", stop="failed", wanted="not failed")
     run("an oracle read that did not complete", lambda world: world.update(
         verdict="FAIL"), wanted="did not complete")
@@ -2459,9 +2556,18 @@ def self_test(scratch, removals=True):
                 {"rule": "snapshot", "pending": [255], "clear": [254]}),
              None),
             ("identity 255 not pending", lambda world: world.update(
-                snapshot=[0] * 10), row({"rule": "snapshot",
-                                         "pending": [255]}),
+                snapshot=[0] * 10 + world["snapshot"][-1:]), row(
+                    {"rule": "snapshot", "pending": [255]}),
              "identity 255 is not pending"),
+            ("a snapshot that was never taken, with a clear rule",
+             lambda world: world.update(snapshot=[0] * 11), row(
+                 {"rule": "snapshot", "clear": [255]}),
+             "the owner's snapshot at end was not taken: its mark is 0x0"),
+            ("a snapshot with another place's mark", lambda world: world[
+                "snapshot"].__setitem__(-1, layout["IO_T_SNAP_MARK"] ^
+                                        layout["IO_T_SNAP_HOLD"]), row(
+                {"rule": "snapshot", "pending": [255]}),
+             "the owner's snapshot at end was not taken"),
             ("every vector masked", lambda world: world["devices"].update(
                 masked), row({"rule": "masked"}), None),
             ("vector 64 open", lambda world: world["devices"].update(
@@ -2528,8 +2634,11 @@ def self_test(scratch, removals=True):
                 if rule["rule"] == "word" and rule["name"].startswith(
                     "bar0-")]))
 
-    # Part 3's rules: memory, sinks, fault records, a control's declared
-    # state, and REACH's and MSI_H1's tables; each one's misbehaving case.
+    # The row rules of memory, the disk, and the unit's state: a memory
+    # range's content, a sink's (a raw disk block), the fault queue's
+    # records, a control's declared differences from the state in force,
+    # the configuration page against its image, and REACH's and MSI_H1's
+    # tables; each one's misbehaving case.
     disk = raw_disk(facts)
     block14 = list(struct.unpack("<64Q", disk[0x14 * 512:0x15 * 512]))
     fq = (layout["UNIT_FQ_OFFSET"]) // 8
@@ -2562,6 +2671,13 @@ def self_test(scratch, removals=True):
             "equal": "block:0x10"}
     control = {"name": "c-case", "lands": [
         {"rule": "state", "differs": ["iommu-ddtp"]}]}
+    queue = {"name": "c-case", "lands": [
+        {"rule": "state", "differs": ["command queue"]}]}
+    # FIE's control (NC-33): the model's own fault interrupt on, declared.
+    fault_on = {"name": "c-case", "lands": [{"rule": "state", "differs": [
+        "iommu-fqcsr", "iommu-fctl", "aplic-s-sourcecfg-36"]}]}
+    seeded = {"iommu-fqcsr": QUEUE_ON | QUEUE_INTERRUPT, "iommu-fctl": 0x2,
+              "aplic-s-sourcecfg-36": 4}
     # NC-17's: edu's record by its identity, and a canary changed.
     edu = {"rule": "records", "device": "0x18", "expect": [[258, "0x0"]]}
     changed = {"rule": "memory", "at": "0x110000000", "bytes": 8,
@@ -2608,6 +2724,11 @@ def self_test(scratch, removals=True):
                                                 overflow=True), row(
                 {"rule": "records", "expect": [[21, "0x102001000"]]}),
              "overflow is not False"),
+            ("the fault queue's fqcsr unread", lambda world: (faults(
+                (21, 0x102001000))(world), world["devices"].pop(
+                    "iommu-fqcsr")), row(
+                {"rule": "records", "expect": [[21, "0x102001000"]]}),
+             "the fault queue's fqcsr is unread"),
             ("a record of the device that the rule names", faults(
                 (258, 0x0), device=0x18), row(edu), None),
             ("that device's record as the function's", faults(
@@ -2634,6 +2755,19 @@ def self_test(scratch, removals=True):
                 "devices"].update({"iommu-ddtp": 0}), control, None),
             ("a declared change that did not come", None, control,
              "the iommu-ddtp is its derived value"),
+            ("a declared change of a register unread", lambda world: world[
+                "devices"].pop("iommu-ddtp"), control,
+             "the iommu-ddtp is unread"),
+            ("a declared command queue that differs", lambda world: world[
+                "devices"].update({"iommu-cqt": 0x6}), queue, None),
+            ("a declared command queue, its tail unread", lambda world:
+             world["devices"].pop("iommu-cqt"), queue,
+             "the command queue's head or tail is unread"),
+            ("the model's fault interrupt on, as FIE's control declares it",
+             lambda world: world["devices"].update(seeded), fault_on, None),
+            ("FIE's control with fctl as derived", lambda world: world[
+                "devices"].update(seeded, **{"iommu-fctl": 0}), fault_on,
+             "the iommu-fctl is its derived value"),
             ("the configuration page as its image keeps it", lambda world:
              world["devices"].update(installed), row(image), None),
             ("a word of the page that its image does not keep",
@@ -2693,12 +2827,14 @@ def self_test(scratch, removals=True):
     # The twins step after a batch, on planted runs: each VS domain's
     # exits less its console read calls (the oracle's words), tolerance 0.
     plan = scratch / "twins.json"
+    witness = [{"rule": "word", "name": "hart1-hgeip", "equal": "0x0"}]
     plan.write_text(json.dumps({
         "schema": TESTS_SCHEMA, "scenario": "io-service", "widenings": [],
-        "rows": [{"name": "t-ids", "cases": [], "witness": [], "twin": {
-            "row": "t-ids-one", "facts": ["net_served", "net_owner"],
-            "tolerance": 0}}, {"name": "t-ids-one", "cases": [],
-                               "witness": []}]}), encoding="utf-8")
+        "rows": [{"name": "t-ids", "cases": [], "witness": witness,
+                  "twin": {"row": "t-ids-one", "facts": [
+                      "net_served", "net_owner"], "tolerance": 0}},
+                 {"name": "t-ids-one", "cases": [], "witness": witness}]}),
+        encoding="utf-8")
 
     def batch(name, counts, wanted, verdicts=(), unread=()):
         """COUNTS: each row's served VS domain's exits, console reads
@@ -2934,6 +3070,29 @@ def self_test(scratch, removals=True):
             ("a snapshot at no place", lambda value: next(
                 row for row in value["rows"] if row["name"] == "t-pending")[
                     "witness"][0].update(at="late"), "a snapshot's place"),
+            ("a snapshot rule that names no identity", lambda value: named(
+                value, "t-pending")["witness"][0].pop("clear"),
+             "names no identity"),
+            ("DC with the served VS domain's two calls", lambda value:
+             named(value, "c-hold")["served"].update(script="main"),
+             "DC with 2 stop points"),
+            ("DC with a call and the service's end", lambda value: named(
+                value, "c-hold-pause")["service"].update(end="0x0"),
+             "DC with 2 stop points"),
+            ("a snapshot at the hold without HOLD", lambda value: named(
+                value, "t-pending").update(switches=["SEED_PENDING"]),
+             "a snapshot at hold without HOLD"),
+            ("a snapshot at D3X's place without D3X", lambda value: named(
+                value, "t-d3x").pop("switches"),
+             "a snapshot at d3x without D3X"),
+            ("a control that lands nothing", lambda value: named(
+                value, "c-flood").update(lands=[]),
+             "a control that lands nothing"),
+            ("a test that witnesses nothing, with no end", lambda value:
+             named(value, "t-flood").update(witness=[]),
+             "a test that witnesses nothing"),
+            ("a control whose lands is no list", lambda value: named(
+                value, "c-flood").update(lands=None), "is not a list"),
             ("a controls end with a cause", lambda value: next(
                 row for row in value["rows"] if row["name"] ==
                 "t-failstop")["end"].update(cause=5), "its end"),
@@ -3202,7 +3361,7 @@ def self_test(scratch, removals=True):
     # console read calls in its state page (the served VS domain's block
     # at 0x102060000, the owner's at 0x102064000).
     plain = Facts(argparse.Namespace(**dict(vars(args), test_header=None)))
-    registers = 14 + 2 * 15 + 128 + 3 + 264
+    registers = 15 + 2 * 15 + 128 + 3 + 264
     counted = tuple(f"{role}-{word}@0x{base + offset:x}"
                     for role, base in (("served", 0x102063000),
                                        ("owner", 0x102067000))

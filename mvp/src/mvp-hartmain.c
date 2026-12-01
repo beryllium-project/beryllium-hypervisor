@@ -305,11 +305,11 @@ static struct be_mvp_unit_owner *unit_owner(struct be_mvp_hart_page *page)
 
 #if defined(BE_MVP_IO_TEST)
 /* A test image (M15-3f): the owner's guest interrupt file read into its
- * unit state's test area at @offset: the hold's, or the end's, before the
- * stop. */
+ * unit state's test area at @offset (the hold's, D3X's, or the end's,
+ * before the stop), then the snapshot's mark, last. */
 static void test_snapshot(struct be_mvp_unit_owner *unit, be_u64 offset)
 {
-	static const be_u64 registers[BE_MVP_IO_T_SNAP_WORDS] = {
+	static const be_u64 registers[BE_MVP_IO_T_SNAP_WORDS - 1U] = {
 		BE_MVP_I32_EIDELIVERY, BE_MVP_I32_EITHRESHOLD,
 		BE_MVP_I32_EIP0, BE_MVP_I32_EIP0 + 2U,
 		BE_MVP_I32_EIP0 + 4U, BE_MVP_I32_EIP0 + 6U,
@@ -319,9 +319,10 @@ static void test_snapshot(struct be_mvp_unit_owner *unit, be_u64 offset)
 	be_u64 *snapshot = (be_u64 *)(void *)((be_u64)(void *)unit + offset);
 	be_u64 index;
 
-	for (index = 0U; index < BE_MVP_IO_T_SNAP_WORDS; ++index)
+	for (index = 0U; index < BE_MVP_IO_T_SNAP_WORDS - 1U; ++index)
 		snapshot[index] = be_mvp_exec_unit_file(registers[index], 0U,
 							0U);
+	snapshot[index] = BE_MVP_IO_T_SNAP_MARK ^ offset;
 }
 #endif
 

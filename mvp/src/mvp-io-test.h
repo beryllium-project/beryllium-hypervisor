@@ -54,10 +54,13 @@
 /*
  * The owner's guest interrupt file read into its unit state's test area,
  * in mvp-unit.c's register order (eidelivery, eithreshold, eip0 to eip6,
- * eie0 to eie6): at its stop, before the stop (END).
+ * eie0 to eie6), then, last, the snapshot's mark, SNAP_MARK xor the
+ * area's offset, so that a snapshot that was never taken shows none: at
+ * its stop, before the stop (END).
  */
 #define BE_MVP_IO_T_SNAP_END		BE_MVP_C(0x180)
-#define BE_MVP_IO_T_SNAP_WORDS		BE_MVP_C(10)
+#define BE_MVP_IO_T_SNAP_WORDS		BE_MVP_C(11)
+#define BE_MVP_IO_T_SNAP_MARK		BE_MVP_C(0x534e415000000000)
 
 /*
  * HOLD: the owner waits this many ticks after its route's controls and
@@ -260,7 +263,7 @@ _Static_assert(BE_MVP_I32_MSI_PTE - BE_MVP_IO_T_MSI_H1_PTE == 8U << 10,
  * stop claims what is left.
  */
 #define BE_MVP_IO_T_MONFILE_PTE		BE_MVP_C(0xa004007)
-#define BE_MVP_IO_T_MONFILE_COUNT	BE_MVP_C(0x1d0)
+#define BE_MVP_IO_T_MONFILE_COUNT	BE_MVP_C(0x1d8)
 #define BE_MVP_IO_T_SIE_SEIE		BE_MVP_C(0x200)
 #define BE_MVP_IO_T_SEI_CAUSE		BE_MVP_C(0x8000000000000009)
 #define BE_MVP_IO_T_MONFILE_CLAIMS	BE_MVP_C(2047)
