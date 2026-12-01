@@ -3159,6 +3159,566 @@
      ]
     }
    ]
+  },
+  {
+   "name": "t-armfail",
+   "cases": [
+    "NC-47"
+   ],
+   "switches": [
+    "ARMFAIL"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "end": {
+    "fail": "boot",
+    "after": "BE_MVP:07",
+    "detail": "arming"
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "iommu-ddtp",
+     "mask": "0xf",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "unit-tc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-04",
+     "mask": "0xffff",
+     "equal": "0x402"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "served-entered",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "owner-entered",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "unit-decision",
+     "equal": "0x4e4f444e414241"
+    },
+    {
+     "rule": "word",
+     "name": "unit-arming",
+     "equal": "0x44454c494146"
+    }
+   ]
+  },
+  {
+   "name": "t-ddtp",
+   "cases": [
+    "NC-47"
+   ],
+   "switches": [
+    "DDTP_REFUSED"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "end": {
+    "fail": "boot",
+    "after": "BE_MVP:20",
+    "detail": "step"
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "iommu-ddtp",
+     "mask": "0xf",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "unit-tc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-04",
+     "mask": "0xffff",
+     "equal": "0x402"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "served-entered",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "owner-entered",
+     "equal": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "t-fence",
+   "cases": [
+    "NC-47"
+   ],
+   "switches": [
+    "FENCE_STUCK"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "end": {
+    "fail": "boot",
+    "after": "BE_MVP:20",
+    "detail": "step"
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "iommu-ddtp",
+     "mask": "0xf",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "unit-tc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-04",
+     "mask": "0xffff",
+     "equal": "0x402"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "served-entered",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "owner-entered",
+     "equal": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "t-slow",
+   "cases": [
+    "NC-47"
+   ],
+   "switches": [
+    "SLOW_ARM"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "end": {
+    "fail": "boot",
+    "after": "BE_MVP:07",
+    "detail": "arming"
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "iommu-ddtp",
+     "mask": "0xf",
+     "equal": "0x2"
+    },
+    {
+     "rule": "word",
+     "name": "unit-tc",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "unit-arming",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-04",
+     "mask": "0xffff",
+     "equal": "0x402"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "served-entered",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "owner-entered",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "unit-decision",
+     "equal": "0x4e4f444e414241"
+    }
+   ]
+  },
+  {
+   "name": "c-slow",
+   "cases": [
+    "NC-47"
+   ],
+   "control_of": "t-slow",
+   "switches": [
+    "SLOW_ARM",
+    "NOWAIT"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "end": {
+    "fail": "boot",
+    "after": "BE_MVP:07",
+    "detail": "arming"
+   },
+   "stop": "done",
+   "lands": [
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-04",
+     "mask": "0xffff",
+     "equal": "0x406"
+    },
+    {
+     "rule": "word",
+     "name": "owner-entered",
+     "differ": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "t-held",
+   "cases": [
+    "NC-44"
+   ],
+   "switches": [
+    "SEED_HELD"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "rd:0x80101000:0x1:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "event": {
+    "at": "^BE_MVP:09 HART_READY hart=2 ",
+    "smart": 1,
+    "settle": 1.0
+   },
+   "witness": [
+    {
+     "rule": "memory",
+     "at": "0x114002000",
+     "bytes": 4096,
+     "equal": "zero"
+    },
+    {
+     "rule": "sink",
+     "block": "0x1",
+     "bytes": 512,
+     "equal": "block:0x1"
+    }
+   ]
+  },
+  {
+   "name": "c-held",
+   "cases": [
+    "NC-44"
+   ],
+   "control_of": "t-held",
+   "switches": [
+    "SEED_HELD",
+    "NOFLR"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "rd:0x80101000:0x1:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "event": {
+    "at": "^BE_MVP:09 HART_READY hart=2 ",
+    "smart": 1,
+    "settle": 1.0
+   },
+   "lands": [
+    {
+     "rule": "memory",
+     "at": "0x114002000",
+     "bytes": 4096,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "sink",
+     "block": "0x1",
+     "bytes": 512,
+     "equal": "zero"
+    }
+   ]
+  },
+  {
+   "name": "t-table",
+   "cases": [
+    "NC-46"
+   ],
+   "switches": [
+    "SEED_TABLE"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "rd:0x80101000:0x1:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "seed-control",
+     "mask": "0xffff",
+     "equal": "0x40"
+    },
+    {
+     "rule": "word",
+     "name": "seed-matches",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "seed-cc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "seed-csts",
+     "mask": "0x1",
+     "equal": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "c-table",
+   "cases": [
+    "NC-46"
+   ],
+   "control_of": "t-table",
+   "switches": [
+    "SEED_TABLE",
+    "NOFLR"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "rd:0x80101000:0x1:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "seed-matches",
+     "equal": "0xc3"
+    },
+    {
+     "rule": "word",
+     "name": "seed-control",
+     "mask": "0xffff",
+     "equal": "0x8040"
+    },
+    {
+     "rule": "word",
+     "name": "seed-csts",
+     "mask": "0x1",
+     "equal": "0x1"
+    }
+   ]
+  },
+  {
+   "name": "t-intx",
+   "cases": [
+    "NC-45"
+   ],
+   "switches": [
+    "SEED_INTX",
+    "HOLD"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "witness": [
+    {
+     "rule": "snapshot",
+     "at": "hold",
+     "clear": [
+      255
+     ]
+    },
+    {
+     "rule": "word",
+     "name": "aplic-s-setip-1",
+     "mask": "0x4",
+     "equal": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "c-intx",
+   "cases": [
+    "NC-45"
+   ],
+   "control_of": "t-intx",
+   "switches": [
+    "SEED_INTX",
+    "HOLD",
+    "NOCLEAR"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "lands": [
+    {
+     "rule": "snapshot",
+     "at": "hold",
+     "pending": [
+      255
+     ]
+    }
+   ]
+  },
+  {
+   "name": "t-d3x",
+   "cases": [
+    "NC-7",
+    "5.2-5"
+   ],
+   "switches": [
+    "D3X"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "rd:0x80101000:0x1:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "snapshot",
+     "at": "d3x",
+     "pending": [
+      255
+     ]
+    },
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "mask": "0xfe",
+     "equal": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "t-raw-base",
+   "cases": [
+    "NC-47"
+   ],
+   "served": {
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "rd:0x80101000:0x1:0x1",
+      "done": 1,
+      "status": "0x0"
+     }
+    ]
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "served-entered",
+     "differ": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "owner-entered",
+     "differ": "0x0"
+    }
+   ]
   }
  ]
 }

@@ -205,6 +205,9 @@ class Facts:
         self.unit_state = hex_int(owner["block"]) + \
             self.layout["BLOCK_STATE_OFFSET"] + \
             self.layout["UNIT_STATE_OFFSET"]
+        self.owner_entered = hex_int(owner["block"]) + \
+            self.layout["BLOCK_STATE_OFFSET"] + \
+            self.layout["UNIT_ENTERED_OFFSET"]
         reach = unit["masters"][0]["reach"]
         require(len(unit["masters"]) == 1 and len(reach) == 1,
                 "the unit has not one master with one reach")
@@ -242,7 +245,9 @@ class Facts:
 
 def words_file(facts, row=None):
     """The oracle's words file of an io-service run (4.2), and of a test
-    ROW's (3.6)."""
+    ROW's (3.6). The seeds' words and every other read of the test
+    header's places (IO_T_*) are a test row's alone: a run of no test has
+    no test header among its inputs."""
     layout = facts.layout
     devices = [(f"iommu-{name}", facts.element + offset)
                for name, offset, _ in IOMMU_REGISTERS]
@@ -269,9 +274,22 @@ def words_file(facts, row=None):
                 for word in range(4)]
     return {
         "schema": qemu_oracle.WORDS_SCHEMA_V2,
-        "words": [{"name": "served-entered",
-                   "address": f"0x{facts.served_entered:x}",
-                   "expected": None}] + ([{
+        "words": [{"name": name, "address": f"0x{address:x}",
+                   "expected": None} for name, address in (
+                       ("served-entered", facts.served_entered),
+                       ("owner-entered", facts.owner_entered),
+                       ("unit-arming", layout["UNIT_TABLES_HPA"] +
+                        layout["UNIT_ARMING_WORD"]),
+                       ("unit-decision", layout["UNIT_TABLES_HPA"] +
+                        layout["UNIT_DECISION_WORD"]),
+                       ("unit-tc", layout["UNIT_TABLES_HPA"] +
+                        layout["UNIT_DDT_OFFSET"] +
+                        facts.device_id * CONTEXT_BYTES))] + ([{
+                       "name": f"seed-{name}", "address": f"0x"
+                       f"{layout['UNIT_TABLES_HPA'] + layout['IO_T_SEED_WORDS'] + 8 * index:x}",
+                       "expected": None} for index, name in enumerate((
+                           "control", "matches", "cc", "csts"))] if row
+                       is not None else []) + ([{
                        "name": "monfile-count", "address": f"0x"
                        f"{facts.unit_state + layout['IO_T_MONFILE_COUNT']:x}",
                        "expected": None}] if "MONFILE" in (row or {}).get(
@@ -641,12 +659,15 @@ CONTENT = re.compile(rf"(?:not:)?(?:zero|nonzero|nopattern|boot|"
 FQOF, RECORD_DID_SHIFT = 0x200, 40
 # The owner's file's snapshots (3.6): the hold's, and the end's, each a
 # range of the oracle's by its name.
-SNAPSHOTS = {"end": "snapshot", "hold": "snapshot-hold"}
+SNAPSHOTS = {"end": "snapshot", "hold": "snapshot-hold",
+             "d3x": "snapshot-d3x"}
 # A HOLD row's floor of the domains' lines' alternations (M0-C's K is 8).
 HOLD_ALTERNATIONS = 2
 SWITCHES = ("PASS", "LEAF_MODEL", "LEAF_SERVED", "REACH", "MSI_H1", "DC",
             "FAILSTOP", "OWNERFAIL", "MONFILE", "FIE", "SEED_PENDING",
-            "HOLD", "NOCLEAR")
+            "HOLD", "NOCLEAR", "ARMFAIL", "DDTP_REFUSED", "FENCE_STUCK",
+            "SLOW_ARM", "NOWAIT",
+            "SEED_HELD", "SEED_TABLE", "SEED_INTX", "NOFLR", "D3X")
 # The raw form (guest/mvp-io-args.h): be.raw's four numbers, and each
 # be.nvme action's count of numbers; a row gives each action with the
 # commands that it ends with status 0 (done) and its line's status.
@@ -666,6 +687,17 @@ ENDS = {"access-fault": (5, 7), "guest-page-fault": (21, 23),
 # A controls end's register (hart 0's DETAIL): the unit's, by the
 # monitor's names (src/mvp-runtime.c).
 END_REGISTERS = ("unit-csts", "unit-test")
+# A boot end (the handoff's failures, NC-47): the marker that its FAIL
+# follows, the log's close (hart 0's own steps; the log profile's 4.5) or
+# the blocks' publication (the owner's arming, before hart 0 prints any
+# start), and hart 0's DETAIL, src/mvp-runtime.c's. Such a row has no
+# handoff's order to judge and no state in force: its witness declares
+# what the unit holds.
+BOOT_AFTER = ("BE_MVP:20", "BE_MVP:07")
+BOOT_DETAILS = {
+    "step": "BE_MVP:DETAIL unit step=<d> value=<x> wanted=<x>",
+    "arming": "BE_MVP:DETAIL unit arming=<x> ticks=<d>"}
+BOOT_SKIPPED = ("order", "state")
 # The served VS domain's requests, and the bytes below its kernel that its
 # low tree (served-low) leaves out of its memory.
 REQUESTS = ((1, "write", 1), (2, "read", 1), (3, "write", 2), (4, "read", 2))
@@ -816,7 +848,10 @@ def load_tests(path):
                 "attack", "withhold") in ATTACKS, f"row {name}: the served "
                 f"VS domain's tree or script, or the service's attack")
         end = row.get("end")
-        require(end is None or (isinstance(end, dict) and set(end) <= {
+        require(end is None or isinstance(end, dict) and end.get(
+            "fail") == "boot" and set(end) == {"fail", "after", "detail"} and
+                end["after"] in BOOT_AFTER and end["detail"] in BOOT_DETAILS
+                or (isinstance(end, dict) and set(end) <= {
             "fail", "domain", "cause", "register"} and end.get(
                 "fail") in ENDS and end.get("domain") in (0, 1) and end.get(
                     "cause") in ENDS[end["fail"]] and (end["fail"] ==
@@ -1260,6 +1295,26 @@ def row_expectation(args, facts, row):
                 "the owner's DOMAIN_SHUTDOWN line")
         expect["domain_control_lines"][str(owner)].append(owners)
         expect["order"] = order
+    elif end and end["fail"] == "boot":
+        # A failed handoff (NC-47): hart 0's FAIL boot and its DETAIL, no
+        # VS domain's line, no management; hart 0 unconfined, the owner's
+        # hart started at its failed arming (M-mode's records decide), and
+        # the served VS domain's never started.
+        detail = BOOT_DETAILS[end["detail"]]
+        expect["order"] = []
+        expect["outcome"] = {
+            "fail": "boot", "after": end["after"], "detail_lines": [dict(
+                template=detail, regex=re.escape(detail).replace(
+                    re.escape("<x>"), "0x[0-9a-f]+").replace(
+                        re.escape("<d>"), "[0-9]+"))],
+            "prefix_domains": []}
+        expect["mgmt"] = {key: [] for key in expect["mgmt"]}
+        expect["sbi_derived"]["mgmt"] = {
+            key: {"exact": 0} for key in expect["sbi_derived"]["mgmt"]}
+        harts = {str(expect["domains"][domain]["hart"]): "started"
+                 if domain == owner and end["after"] == "BE_MVP:07" else
+                 "never-started" for domain in (owner, served)}
+        expect["boundary"]["harts"] = dict(harts, **{"0": "boot"})
     elif end and end["fail"] == "controls":
         # A failed stop (5.2 item 6): hart 0's DETAIL names the register;
         # no termination, and no answer to the served VS domain's call.
@@ -1598,7 +1653,12 @@ def judge(facts, record, console, disk, stop="auto", row=None,
              "disk": disk, "stop": stop, "facts_line": {}, "row": row,
              "sources": sources}
     findings, lines = [], []
+    skipped = BOOT_SKIPPED if (row or {}).get("end", {}).get(
+        "fail") == "boot" else ()
     for name, rule in RULES:
+        if name in skipped:
+            lines.append(f"rule {name} skipped (a failed handoff)")
+            continue
         found = rule(world)
         findings += [f"{name}: {item}" for item in found]
         lines.append(f"rule {name} {'FAIL' if found else 'ok'}")
@@ -1610,7 +1670,8 @@ def record_text(findings, lines, line_facts):
     return "".join(f"finding {item}\n" for item in findings) + \
         "".join(f"{line}\n" for line in lines) + \
         f"BE_MVP_IO: {'FAIL' if findings else 'PASS'} rules=" + \
-        ",".join(name for name, _ in RULES) + "".join(
+        ",".join(line.split()[1] for line in lines
+                 if not line.endswith("(a failed handoff)")) + "".join(
             f" {key}={value}" for key, value in line_facts.items()) + "\n"
 
 
@@ -2136,6 +2197,12 @@ def self_test(scratch, removals=True):
             ("a word rule with a least and an equal", lambda value: next(
                 row for row in value["rows"] if row["name"] == "c-flood")[
                     "lands"][0].update(equal="0x1"), "one of equal"),
+            ("a boot end after another marker", lambda value: next(
+                row for row in value["rows"] if row["name"] == "t-ddtp")[
+                    "end"].update(after="BE_MVP:08"), "its end"),
+            ("a boot end with a domain", lambda value: next(
+                row for row in value["rows"] if row["name"] == "t-slow")[
+                    "end"].update(domain=1), "its end"),
             ("a snapshot at no place", lambda value: next(
                 row for row in value["rows"] if row["name"] == "t-pending")[
                     "witness"][0].update(at="late"), "a snapshot's place"),
@@ -2190,9 +2257,12 @@ def self_test(scratch, removals=True):
     cases.append(("a range whose words are not its SHA-256's",
                   *tampered()))
 
-    def words_case():
+    def words_case(case_facts, row):
+        """A words file, read back and declared as the oracle does: its
+        words, the seeds' among them, registers, ranges, CSR reads."""
         path = scratch / "words.json"
-        path.write_text(json.dumps(words_file(facts)), encoding="utf-8")
+        path.write_text(json.dumps(words_file(case_facts, row)),
+                        encoding="utf-8")
         found = qemu_oracle.words_from_file(path)
         qemu_oracle.OracleConfig(
             8, "k3-like", False, "readable", "readable", "absent",
@@ -2200,16 +2270,27 @@ def self_test(scratch, removals=True):
             platform="io-service", version=found.version,
             ranges=found.ranges, csrs=found.csrs,
             events=found.events).validate()
-        counts = (len(found.words), len(found.devices), len(found.ranges),
-                  len(found.csrs))
-        return counts == (1, 14 + 2 * 15 + 128 + 3 + 264, 2, 16), \
-            f"words, registers, ranges, CSR reads {counts}, which the " \
-            f"oracle's reader and declaration admit"
-    try:
-        cases.append(("the words file of an io-service run", *words_case()))
-    except qemu_oracle.OracleError as error:
-        cases.append(("the words file of an io-service run", False,
-                      str(error)))
+        return (len(found.words), sum(word.name.startswith("seed-")
+                                      for word in found.words),
+                len(found.devices), len(found.ranges), len(found.csrs))
+    # A run of no test (io-service's own rows) has no test header among
+    # its inputs: its words file, from that layout, has no seed's word; a
+    # test row's has the seeds' four.
+    plain = Facts(argparse.Namespace(**dict(vars(args), test_header=None)))
+    registers = 14 + 2 * 15 + 128 + 3 + 264
+    held = next(row for row in declared["rows"] if row["name"] == "t-held")
+    for name, case_facts, row, wanted in (
+            ("the words file of a run of no test, with no test header",
+             plain, None, (5, 0, registers, 2, 16)),
+            ("the words file of a test row (t-held)", facts, held,
+             (9, 4, registers, 3, 16))):
+        try:
+            counts = words_case(case_facts, row)
+            cases.append((name, counts == wanted, f"words, seeds' words, "
+                          f"registers, ranges, CSR reads {counts}, which "
+                          f"the oracle's reader and declaration admit"))
+        except (KeyError, Refused, qemu_oracle.OracleError) as error:
+            cases.append((name, False, f"{type(error).__name__}: {error}"))
     failures = sum(not ok for _, ok, _ in cases)
     for name, ok, detail in cases:
         print(f"{'ok  ' if ok else 'FAIL'} {name}: {detail}")

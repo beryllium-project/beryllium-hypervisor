@@ -48,6 +48,198 @@ void be_mvp_io_test_boot(void)
 	be_mvp_exec_io_test_arm_boot();
 }
 
+#if defined(BE_MVP_IO_TEST_SEED)
+/* The seed's admin queues: the next slot, the next completion's, and its
+ * phase. */
+struct seed {
+	be_u32 tail;
+	be_u32 head;
+	be_u32 phase;
+};
+
+static void seed_w32(be_u64 address, be_u64 value)
+{
+	*(volatile be_u32 *)(void *)address = (be_u32)value;
+}
+
+static be_u32 seed_r32(be_u64 address)
+{
+	return *(volatile be_u32 *)(void *)address;
+}
+
+static be_u64 seed_bar(be_u64 offset)
+{
+	return BE_MVP_UNIT_BAR_GPA + offset;
+}
+
+/* Waits, bounded, until the word at @address under @mask reads @want;
+ * returns 1 when the bound passes. */
+static int seed_wait(be_u64 address, be_u32 mask, be_u32 want)
+{
+	be_u64 begin = be_mvp_exec_read_time();
+
+	while ((seed_r32(address) & mask) != want)
+		if (be_mvp_exec_read_time() - begin > BE_MVP_IO_T_SEED_TICKS)
+			return 1;
+	return 0;
+}
+
+#if defined(BE_MVP_IO_TEST_SEED_HELD)
+static void seed_pause(be_u64 ticks)
+{
+	be_u64 begin = be_mvp_exec_read_time();
+
+	while (be_mvp_exec_read_time() - begin < ticks)
+		;
+}
+#endif
+
+/* One admin command into the next slot; the doorbell rung if @ring. */
+static void seed_command(struct seed *s, be_u32 opcode, be_u32 nsid,
+			 be_u64 page, be_u32 dw10, be_u32 dw11, int ring)
+{
+	be_u64 entry = BE_MVP_IO_T_SEED_HPA + 64U * s->tail;
+	be_u64 index;
+
+	for (index = 0U; index < 16U; ++index)
+		seed_w32(entry + 4U * index, 0U);
+	seed_w32(entry, opcode | s->tail << 16);
+	seed_w32(entry + 4U, nsid);
+	seed_w32(entry + 24U, page & 0xffffffffU);
+	seed_w32(entry + 28U, page >> 32);
+	seed_w32(entry + 40U, dw10);
+	seed_w32(entry + 44U, dw11);
+	s->tail = (s->tail + 1U) % BE_MVP_IO_T_SEED_SQ_ENTRIES;
+	if (ring) {
+		be_mvp_exec_fence_w_o();
+		seed_w32(seed_bar(BE_MVP_IO_T_NVME_SQ0TDBL), s->tail);
+	}
+}
+
+#if !defined(BE_MVP_IO_TEST_SEED_INTX)
+/* The next completion, waited on, then its head doorbell rung. */
+static void seed_completion(struct seed *s)
+{
+	be_u64 entry = BE_MVP_IO_T_SEED_HPA + 0x1000U + 16U * s->head;
+
+	if (seed_wait(entry + 12U, 0x10000U, s->phase << 16))
+		return;
+	s->head = (s->head + 1U) % BE_MVP_IO_T_SEED_CQ_ENTRIES;
+	s->phase ^= s->head == 0U;
+	seed_w32(seed_bar(BE_MVP_IO_T_NVME_CQ0HDBL), s->head);
+}
+#endif
+
+/* Hart 0's seed, before its first step (mvp-io-test.h). */
+void be_mvp_io_test_seed(void)
+{
+	struct seed s = { 0U, 0U, 1U };
+	be_u64 index;
+
+	for (index = 0U; index < 0x5000U; index += 4U)
+		seed_w32(BE_MVP_IO_T_SEED_HPA + index, 0U);
+	seed_w32(BE_MVP_I32_FUNCTION_HPA + BE_MVP_I32_BAR_OFFSET,
+		 BE_MVP_UNIT_BAR_GPA & 0xffffffffU);
+	seed_w32(BE_MVP_I32_FUNCTION_HPA + BE_MVP_I32_BAR_OFFSET + 4U,
+		 BE_MVP_UNIT_BAR_GPA >> 32);
+#if defined(BE_MVP_IO_TEST_SEED_INTX)
+	seed_w32(BE_MVP_I32_FUNCTION_HPA + BE_MVP_I32_COMMAND_OFFSET, 0x6U);
+#else
+	seed_w32(BE_MVP_I32_FUNCTION_HPA + BE_MVP_I32_COMMAND_OFFSET, 0x406U);
+#endif
+	be_mvp_unit_seed_window(1);
+	seed_w32(seed_bar(BE_MVP_IO_T_NVME_AQA),
+		 (BE_MVP_IO_T_SEED_CQ_ENTRIES - 1U) << 16 |
+		 (BE_MVP_IO_T_SEED_SQ_ENTRIES - 1U));
+	seed_w32(seed_bar(BE_MVP_IO_T_NVME_ASQ), BE_MVP_IO_T_SEED_IOVA);
+	seed_w32(seed_bar(BE_MVP_IO_T_NVME_ASQ + 4U), 0U);
+	seed_w32(seed_bar(BE_MVP_IO_T_NVME_ACQ),
+		 BE_MVP_IO_T_SEED_IOVA + 0x1000U);
+	seed_w32(seed_bar(BE_MVP_IO_T_NVME_ACQ + 4U), 0U);
+	seed_w32(seed_bar(BE_MVP_I32_CC_OFFSET), BE_MVP_IO_T_SEED_CC);
+	(void)seed_wait(seed_bar(BE_MVP_I32_CSTS_OFFSET),
+			BE_MVP_I32_CSTS_READY, BE_MVP_I32_CSTS_READY);
+#if defined(BE_MVP_IO_TEST_SEED_HELD)
+	/* SMART warnings' events on; three event requests, then a fourth,
+	 * holding every request slot; an Identify into the data page and a
+	 * Format queued behind them. */
+	seed_command(&s, 0x09U, 0U, 0U, 0x0bU, 0xffU, 1);
+	seed_completion(&s);
+	seed_command(&s, 0x0cU, 0U, 0U, 0U, 0U, 0);
+	seed_command(&s, 0x0cU, 0U, 0U, 0U, 0U, 0);
+	seed_command(&s, 0x0cU, 0U, 0U, 0U, 0U, 1);
+	seed_pause(BE_MVP_IO_T_SEED_FETCH_TICKS);
+	seed_command(&s, 0x0cU, 0U, 0U, 0U, 0U, 0);
+	seed_command(&s, 0x06U, 0U, BE_MVP_IO_T_SEED_IOVA + 0x2000U, 1U, 0U,
+		     0);
+	seed_command(&s, 0x80U, 1U, 0U, 0U, 0U, 1);
+	seed_pause(BE_MVP_IO_T_SEED_FETCH_TICKS);
+#elif defined(BE_MVP_IO_TEST_SEED_TABLE)
+	/* An I/O queue pair, then MSI-X on and its 65 entries' words. */
+	seed_command(&s, 0x05U, 0U, BE_MVP_IO_T_SEED_IOVA + 0x3000U,
+		     3U << 16 | 1U, 1U, 1);
+	seed_completion(&s);
+	seed_command(&s, 0x01U, 0U, BE_MVP_IO_T_SEED_IOVA + 0x4000U,
+		     3U << 16 | 1U, 1U << 16 | 1U, 1);
+	seed_completion(&s);
+	seed_w32(BE_MVP_I32_FUNCTION_HPA + BE_MVP_I32_MSIX_OFFSET,
+		 seed_r32(BE_MVP_I32_FUNCTION_HPA + BE_MVP_I32_MSIX_OFFSET) |
+		 BE_MVP_I32_MSIX_ENABLE);
+	for (index = 0U; index < 3U * BE_MVP_I32_VECTORS; ++index)
+		seed_w32(seed_bar(BE_MVP_I32_TABLE_OFFSET +
+				  index / 3U * BE_MVP_I32_ENTRY_BYTES +
+				  4U * (index % 3U)),
+			 BE_MVP_IO_T_SEED_PATTERN | index);
+#else
+	/* Source 34 level-high and not enabled, so that the function's INTx
+	 * leaves it pending; the command's completion raises INTx; 255 in the
+	 * owner's guest file. */
+	seed_w32(BE_MVP_I32_APLIC_HPA + BE_MVP_I32_SOURCECFG_OFFSET,
+		 BE_MVP_I32_SOURCECFG);
+	seed_command(&s, 0x0aU, 0U, 0U, 0x07U, 0U, 1);
+	(void)seed_wait(BE_MVP_IO_T_SEED_HPA + 0x1000U + 12U, 0x10000U,
+			0x10000U);
+	seed_w32(BE_MVP_IO_T_OWNER_FILE, 255U);
+#endif
+	be_mvp_unit_seed_window(0);
+	seed_w32(BE_MVP_I32_FUNCTION_HPA + BE_MVP_I32_COMMAND_OFFSET, 0U);
+	seed_w32(BE_MVP_I32_FUNCTION_HPA + BE_MVP_I32_BAR_OFFSET, 0U);
+	seed_w32(BE_MVP_I32_FUNCTION_HPA + BE_MVP_I32_BAR_OFFSET + 4U, 0U);
+}
+
+static be_u64 seed_word(be_u64 index)
+{
+	return BE_MVP_UNIT_TABLES_HPA + BE_MVP_IO_T_SEED_WORDS + 8U * index;
+}
+
+/* SEED_TABLE: the MSI-X control after the reset step. */
+void be_mvp_io_test_seed_reset(void)
+{
+	*(volatile be_u64 *)(void *)seed_word(0U) =
+		seed_r32(BE_MVP_I32_FUNCTION_HPA + BE_MVP_I32_MSIX_OFFSET) >> 16;
+}
+
+/* SEED_TABLE: the table's words that hold the pattern, CC, and CSTS, after
+ * the decode step. */
+void be_mvp_io_test_seed_decode(void)
+{
+	be_u64 index;
+	be_u64 matches = 0U;
+
+	for (index = 0U; index < 3U * BE_MVP_I32_VECTORS; ++index)
+		matches += seed_r32(seed_bar(BE_MVP_I32_TABLE_OFFSET +
+					     index / 3U *
+					     BE_MVP_I32_ENTRY_BYTES +
+					     4U * (index % 3U))) ==
+			   (BE_MVP_IO_T_SEED_PATTERN | index);
+	*(volatile be_u64 *)(void *)seed_word(1U) = matches;
+	*(volatile be_u64 *)(void *)seed_word(2U) =
+		seed_r32(seed_bar(BE_MVP_I32_CC_OFFSET));
+	*(volatile be_u64 *)(void *)seed_word(3U) =
+		seed_r32(seed_bar(BE_MVP_I32_CSTS_OFFSET));
+}
+#endif
+
 #if defined(BE_MVP_IO_TEST_PASS) || defined(BE_MVP_IO_TEST_LEAF_MODEL) || \
 	defined(BE_MVP_IO_TEST_REACH)
 #define TEST_LEAF	(BE_MVP_PTE_V | BE_MVP_PTE_R | BE_MVP_PTE_W | \

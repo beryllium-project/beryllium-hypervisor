@@ -71,6 +71,30 @@
 #define NO_VENDOR	BE_U64_C(0xffff)
 /* The MSI-X control's half of its capability's first dword. */
 #define CONTROL_SHIFT	16U
+
+/* D3X (M15-3f): MSI-X left off and INTx enabled, in hart 0's decode and the
+ * owner's bus mastering. SEED_TABLE: its read-backs after two steps. */
+#if defined(BE_MVP_IO_TEST_D3X)
+#define UNIT_MSIX_ENABLE	0U
+#define UNIT_MSIX_CONTROL	(BE_MVP_I32_MSIX_CONTROL & \
+				 ~(BE_MVP_I32_MSIX_ENABLE >> CONTROL_SHIFT))
+#define UNIT_COMMAND		(BE_MVP_I32_COMMAND & \
+				 ~BE_MVP_IO_T_INTX_DISABLE)
+#define UNIT_MASTER		(BE_MVP_I32_COMMAND_MASTER & \
+				 ~BE_MVP_IO_T_INTX_DISABLE)
+#else
+#define UNIT_MSIX_ENABLE	BE_MVP_I32_MSIX_ENABLE
+#define UNIT_MSIX_CONTROL	BE_MVP_I32_MSIX_CONTROL
+#define UNIT_COMMAND		BE_MVP_I32_COMMAND
+#define UNIT_MASTER		BE_MVP_I32_COMMAND_MASTER
+#endif
+#if defined(BE_MVP_IO_TEST_SEED_TABLE)
+#define TEST_RESET()		(be_mvp_io_test_seed_reset(), 0)
+#define TEST_DECODE()		(be_mvp_io_test_seed_decode(), 0)
+#else
+#define TEST_RESET()		0
+#define TEST_DECODE()		0
+#endif
 /* A command of the model's queue: two doublewords. */
 #define COMMAND_WORDS	2U
 /* The APLIC's domaincfg, its first word. */
@@ -353,7 +377,13 @@ static int unit_reset(struct installer *in)
 	be_u64 low = unit_function(BE_MVP_I32_BAR_OFFSET);
 	be_u64 value;
 
+#if defined(BE_MVP_IO_TEST_NOFLR)
+	/* NOFLR (M15-3f): the FLR replaced by BAR0's clearing. */
+	unit_write32(low, 0U);
+	unit_write32(low + 4U, 0U);
+#else
 	unit_write32(unit_function(BE_MVP_I32_FLR_OFFSET), BE_MVP_I32_FLR);
+#endif
 	value = unit_wait32(unit_function(BE_MVP_I32_COMMAND_OFFSET),
 			    COMMAND_MASK, 0U);
 	if ((value & COMMAND_MASK) != 0U)
@@ -433,16 +463,16 @@ static int unit_decode(struct installer *in)
 	be_u64 value;
 	be_u64 index;
 
-	unit_write32(msix, unit_read32(msix) | BE_MVP_I32_MSIX_ENABLE);
+	unit_write32(msix, unit_read32(msix) | UNIT_MSIX_ENABLE);
 	value = unit_read32(msix) >> CONTROL_SHIFT;
-	if (value != BE_MVP_I32_MSIX_CONTROL)
+	if (value != UNIT_MSIX_CONTROL)
 		return unit_step(in, BE_MVP_UNIT_STEP_DECODE, 1U, value,
-				 BE_MVP_I32_MSIX_CONTROL);
-	unit_write32(command, BE_MVP_I32_COMMAND);
+				 UNIT_MSIX_CONTROL);
+	unit_write32(command, UNIT_COMMAND);
 	value = unit_read32(command) & COMMAND_MASK;
-	if (value != BE_MVP_I32_COMMAND)
+	if (value != UNIT_COMMAND)
 		return unit_step(in, BE_MVP_UNIT_STEP_DECODE, 2U, value,
-				 BE_MVP_I32_COMMAND);
+				 UNIT_COMMAND);
 	for (index = 0U; index < BE_MVP_I32_VECTORS; ++index) {
 		value = unit_read32(unit_bar(BE_MVP_I32_TABLE_OFFSET +
 					     index * BE_MVP_I32_ENTRY_BYTES +
@@ -459,14 +489,16 @@ static int unit_decode(struct installer *in)
 			return unit_step(in, BE_MVP_UNIT_STEP_DECODE, 4U,
 					 value, 0U);
 	}
+#if !defined(BE_MVP_IO_TEST_NOFLR)
 	value = unit_read32(unit_bar(BE_MVP_I32_CC_OFFSET));
 	if ((value & BE_MVP_I32_CC_ENABLE) != 0U)
 		return unit_step(in, BE_MVP_UNIT_STEP_DECODE, 5U, value, 0U);
 	value = unit_read32(unit_bar(BE_MVP_I32_CSTS_OFFSET));
 	if ((value & BE_MVP_I32_CSTS_READY) != 0U)
 		return unit_step(in, BE_MVP_UNIT_STEP_DECODE, 6U, value, 0U);
+#endif
 	return unit_step(in, BE_MVP_UNIT_STEP_DECODE, BE_MVP_UNIT_PASS,
-			 BE_MVP_I32_COMMAND, 0U);
+			 UNIT_COMMAND, 0U);
 }
 
 /* The model's capabilities: its version, Sv39x4, flat MSI tables, and its
@@ -511,6 +543,39 @@ static int unit_tables_written(struct installer *in)
 			 unit_read64(context), 0U);
 }
 
+#if defined(BE_MVP_IO_TEST_SEED)
+/* The seed's window (mvp-io-test.h): the tables as unit_tables_written()
+ * writes them, the context valid, ddtp one-level; or ddtp Off. */
+void be_mvp_unit_seed_window(int on)
+{
+	be_u64 context = unit_tables(BE_MVP_UNIT_DDT_OFFSET +
+				     BE_MVP_I32_DC_OFFSET);
+	be_u64 index;
+
+	if (on) {
+		for (index = 0U; index < BE_MVP_I32_DC_COUNT; ++index)
+			unit_write64(context + 8U * index,
+				     be_mvp_unit_context[index]);
+		unit_write64(context, be_mvp_unit_context[0] |
+			     BE_MVP_I32_TC_VALID);
+		unit_write64(unit_tables(BE_MVP_UNIT_MSI_OFFSET), UNIT_MSI_PTE);
+		unit_write64(unit_tables(BE_MVP_UNIT_ROOT_OFFSET +
+					 8U * BE_MVP_I32_ROOT_INDEX),
+			     BE_MVP_I32_ROOT_ENTRY);
+		for (index = 0U; index < BE_MVP_I32_LEAVES_COUNT; ++index)
+			unit_write64(unit_tables(BE_MVP_UNIT_LEVEL1_OFFSET +
+						 8U * (BE_MVP_I32_LEVEL1_INDEX +
+						       index)),
+				     be_mvp_unit_leaves[index]);
+		be_mvp_exec_fence_w_o();
+	}
+	unit_write64(unit_element(BE_MVP_I32_REG_DDTP),
+		     on ? BE_MVP_I32_DDTP : 0U);
+	(void)unit_wait64(unit_element(BE_MVP_I32_REG_DDTP),
+			  BE_MVP_I32_DDTP_BUSY, 0U);
+}
+#endif
+
 /* A queue's control register enabled, waited on until on and not busy. */
 static be_u64 unit_queue_on(be_u64 control)
 {
@@ -525,6 +590,12 @@ static int unit_queues(struct installer *in, struct be_mvp_unit_hart0 *hart0)
 {
 	be_u64 value;
 
+#if defined(BE_MVP_IO_TEST_FIE)
+	/* FIE (M15-3f): interrupts wired, before any queue comes on and with
+	 * ddtp Off, where the specification defines a change of fctl. */
+	unit_write32(unit_element(BE_MVP_IO_T_FCTL_OFFSET),
+		     BE_MVP_IO_T_FCTL_WSI);
+#endif
 	unit_write64(unit_element(BE_MVP_I32_REG_CQB), BE_MVP_I32_CQB);
 	unit_write32(unit_element(BE_MVP_I32_REG_CQT), 0U);
 	unit_write64(unit_element(BE_MVP_I32_REG_FQB), BE_MVP_I32_FQB);
@@ -542,9 +613,7 @@ static int unit_queues(struct installer *in, struct be_mvp_unit_hart0 *hart0)
 		return unit_step(in, BE_MVP_UNIT_STEP_QUEUES, 2U, value,
 				 BE_MVP_I32_QUEUE_ON);
 #if defined(BE_MVP_IO_TEST_FIE)
-	/* FIE (M15-3f): the fault queue's interrupt, wired, on. */
-	unit_write32(unit_element(BE_MVP_IO_T_FCTL_OFFSET),
-		     BE_MVP_IO_T_FCTL_WSI);
+	/* FIE (M15-3f): the fault queue's interrupt on. */
 	unit_write32(unit_element(BE_MVP_I32_REG_FQCSR),
 		     BE_MVP_I32_QUEUE_ENABLE | BE_MVP_IO_T_FQCSR_FIE);
 #endif
@@ -558,7 +627,12 @@ static int unit_ddtp(struct installer *in)
 	be_u64 ddtp = unit_element(BE_MVP_I32_REG_DDTP);
 	be_u64 value;
 
+#if defined(BE_MVP_IO_TEST_DDTP_REFUSED)
+	/* DDTP_REFUSED (M15-3f): a mode that the model refuses. */
+	unit_write64(ddtp, BE_MVP_I32_DDTP | BE_MVP_IO_T_DDTP_MODE);
+#else
 	unit_write64(ddtp, BE_MVP_I32_DDTP);
+#endif
 	value = unit_wait64(ddtp, BE_MVP_I32_DDTP_BUSY, 0U);
 	return unit_step(in, BE_MVP_UNIT_STEP_DDTP,
 			 value != BE_MVP_I32_DDTP ? 1U : BE_MVP_UNIT_PASS,
@@ -589,7 +663,12 @@ static int unit_invalidated(struct installer *in)
 		unit_write64(entry + 8U, 0U);
 	}
 	be_mvp_exec_fence_w_o();
+#if defined(BE_MVP_IO_TEST_FENCE_STUCK)
+	/* FENCE_STUCK (M15-3f): the fence, the last command, not submitted. */
+	unit_write32(unit_element(BE_MVP_I32_REG_CQT), count - 1U);
+#else
 	unit_write32(unit_element(BE_MVP_I32_REG_CQT), count);
+#endif
 	value = unit_wait32(unit_element(BE_MVP_I32_REG_CQH), 0xffffffffU,
 			    count);
 	if (value != count)
@@ -665,6 +744,9 @@ int be_mvp_unit_install(struct be_mvp_unit_hart0 *hart0,
 	struct installer in = { failure, 0U, BE_MVP_UNIT_HART0_STEPS };
 	be_u64 offset;
 
+#if defined(BE_MVP_IO_TEST_SEED)
+	be_mvp_io_test_seed();
+#endif
 	hart0->flag = 1U;
 	for (offset = 0U; offset < BE_MVP_UNIT_TABLES_BYTES; offset += 8U)
 		unit_write64(unit_tables(offset), 0U);
@@ -675,8 +757,9 @@ int be_mvp_unit_install(struct be_mvp_unit_hart0 *hart0,
 	(void)unit_step_at(&in, BE_MVP_UNIT_STEP_DDTP_OFF, hart0->ddtp_time,
 			   BE_MVP_UNIT_PASS, hart0->ddtp, 0U);
 	if (unit_identity(&in) || unit_bar_size(&in) || unit_reset(&in) ||
-	    unit_bar_placed(&in) || unit_copy(&in) || unit_host_copy(&in) ||
-	    unit_decode(&in) || unit_model(&in) ||
+	    TEST_RESET() || unit_bar_placed(&in) || unit_copy(&in) ||
+	    unit_host_copy(&in) || unit_decode(&in) || TEST_DECODE() ||
+	    unit_model(&in) ||
 	    unit_tables_written(&in) || unit_queues(&in, hart0) ||
 	    unit_ddtp(&in) || unit_invalidated(&in) ||
 	    unit_sources_off(&in) || unit_source_routed(&in))
@@ -822,6 +905,10 @@ static int owner_valid(struct installer *in)
 
 	unit_write64(context, wanted);
 	value = unit_read64(context);
+#if defined(BE_MVP_IO_TEST_ARMFAIL)
+	/* ARMFAIL (M15-3f): the read-back seeded wrong. */
+	value &= ~(be_u64)BE_MVP_I32_TC_VALID;
+#endif
 	be_mvp_exec_fence_w_o();
 	return unit_step(in, BE_MVP_UNIT_STEP_VALID,
 			 value != wanted ? 1U : BE_MVP_UNIT_PASS, value,
@@ -966,17 +1053,17 @@ static void owner_master(struct installer *in)
 	be_u64 command = unit_function(BE_MVP_I32_COMMAND_OFFSET);
 	be_u64 value;
 
-	unit_write32(command, BE_MVP_I32_COMMAND_MASTER);
+	unit_write32(command, UNIT_MASTER);
 	value = unit_read32(command) & COMMAND_MASK;
 	owner->master = value;
 	owner->master_failed = 0U;
-	if (value != BE_MVP_I32_COMMAND_MASTER) {
-		unit_write32(command, BE_MVP_I32_COMMAND);
+	if (value != UNIT_MASTER) {
+		unit_write32(command, UNIT_COMMAND);
 		owner->master_failed = 1U;
 	}
 	(void)unit_step(in, BE_MVP_UNIT_STEP_MASTER,
-			value != BE_MVP_I32_COMMAND_MASTER ? 1U :
-			BE_MVP_UNIT_PASS, value, BE_MVP_I32_COMMAND_MASTER);
+			value != UNIT_MASTER ? 1U :
+			BE_MVP_UNIT_PASS, value, UNIT_MASTER);
 	owner_count(in);
 }
 
@@ -999,15 +1086,26 @@ int be_mvp_unit_handoff(void)
 			     BE_MVP_UNIT_FAILED);
 		return 1;
 	}
+#if defined(BE_MVP_IO_TEST_SLOW_ARM)
+	/* SLOW_ARM (M15-3f): the arming written past hart 0's bound. */
+	word = be_mvp_exec_read_time();
+	while (be_mvp_exec_read_time() - word < BE_MVP_IO_T_SLOW_TICKS)
+		;
+#endif
 	(void)unit_step(&in, BE_MVP_UNIT_STEP_ARMED, BE_MVP_UNIT_PASS,
 			BE_MVP_UNIT_ARMED, 0U);
 	be_mvp_exec_fence_w_w();
 	unit_write64(unit_record(BE_MVP_UNIT_ARMING_WORD), BE_MVP_UNIT_ARMED);
+#if defined(BE_MVP_IO_TEST_NOWAIT)
+	/* NOWAIT (M15-3f): the wait for hart 0's decision left out. */
+	word = BE_MVP_UNIT_GO;
+#else
 	/* Hart 0's decision, with no bound of the owner's: hart 0's bound
 	 * ensures that the word is written (4.8). */
 	do
 		word = unit_read64(unit_record(BE_MVP_UNIT_DECISION_WORD));
 	while (word != BE_MVP_UNIT_GO && word != BE_MVP_UNIT_ABANDON);
+#endif
 	(void)unit_step(&in, BE_MVP_UNIT_STEP_DECIDED, BE_MVP_UNIT_PASS, word,
 			0U);
 	if (word != BE_MVP_UNIT_GO) {

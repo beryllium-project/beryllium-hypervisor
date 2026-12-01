@@ -474,7 +474,11 @@ and on no other:
    barrier's `:20` immediately precede `BE_MVP:07 BLOCKS_PUBLISHED`; in a
    Linux-guest image each domain's `BE_MVP:06 LAUNCH` line, printed at its
    gate, immediately precedes the block, after the `:06 PAYLOAD_PLACED`
-   lines.
+   lines. In an image with an assignment unit, hart 0's part of the unit's
+   handoff runs between the barrier's `:20` and `BE_MVP:07`; when that
+   part fails, `BE_MVP:07` is not printed, the terminal `:20` line follows
+   the barrier's at once, and hart 0's `BE_MVP:FAIL boot` and its `DETAIL`
+   line follow it.
 2. **On a failed gate**: the `:06 LAUNCH` line of each domain whose gate
    passed, the block (state `open`, through the `gated-fail` record), then
    `BE_MVP:FAIL measurement` and its `DETAIL` line. No `:20` line.

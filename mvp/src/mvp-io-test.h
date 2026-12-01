@@ -71,6 +71,15 @@
 #define BE_MVP_IO_T_SEED_ID		BE_MVP_C(200)
 
 /*
+ * The handoff's failures (NC-47): DDTP_REFUSED's mode, reserved, which
+ * the model refuses; SLOW_ARM's delay of the arming, twice hart 0's
+ * bound; NOWAIT's hold of hart 0's shutdown after its failure.
+ */
+#define BE_MVP_IO_T_DDTP_MODE		BE_MVP_C(0xf)
+#define BE_MVP_IO_T_SLOW_TICKS		BE_MVP_C(0x2000000)
+#define BE_MVP_IO_T_NOWAIT_TICKS	BE_MVP_C(0x4000000)
+
+/*
  * OWNERFAIL: the owner's hart fails (class controls, the test register
  * unit-test) at the exit after this many, its count the DETAIL's
  * readback.
@@ -204,6 +213,63 @@ _Static_assert(BE_MVP_I32_MSI_PTE - BE_MVP_IO_T_MONFILE_PTE == 1U << 10 &&
 #define BE_MVP_IO_T_FQCSR_FIE		BE_MVP_C(0x2)
 #define BE_MVP_IO_T_FQ_SOURCE		BE_MVP_C(36)
 #define BE_MVP_IO_T_SETIENUM		BE_MVP_C(0x1edc)
+
+/*
+ * Hart 0's seeds (SEED_HELD, SEED_TABLE, SEED_INTX), at the start of its
+ * part of the handoff, after the windows' clearing (BE_MVP:05) and the
+ * payloads: with BAR0 placed and the device context briefly valid, the
+ * controller on, its admin queues in the owner's window's first pages
+ * (below its guest's memory, which starts at the kernel), each wait
+ * bounded; at the end, ddtp Off, COMMAND 0, and BAR0 cleared. NOFLR (the
+ * controls of SEED_HELD and SEED_TABLE): the FLR replaced by BAR0's
+ * clearing, and the decode step's checks of the controller left out.
+ * SEED_TABLE's read-backs: the MSI-X control after the reset step; the
+ * table's words that hold the pattern, CC, and CSTS after the decode
+ * step, at SEED_WORDS in the tables' last page, past the fault queue. D3X:
+ * MSI-X off and INTx enabled; the owner's boot code has one admin command
+ * raise INTx, then snapshots its file at SNAP_D3X.
+ */
+#if defined(BE_MVP_IO_TEST_SEED_HELD) || defined(BE_MVP_IO_TEST_SEED_TABLE) || \
+	defined(BE_MVP_IO_TEST_SEED_INTX)
+#define BE_MVP_IO_TEST_SEED		1
+#endif
+#define BE_MVP_IO_T_SEED_HPA		BE_MVP_G1_HPA
+#define BE_MVP_IO_T_SEED_IOVA		BE_MVP_GUEST_GPA
+#define BE_MVP_IO_T_SEED_SQ_ENTRIES	BE_MVP_C(4)
+#define BE_MVP_IO_T_SEED_CQ_ENTRIES	BE_MVP_C(16)
+#define BE_MVP_IO_T_SEED_TICKS		BE_MVP_C(0x1000000)
+#define BE_MVP_IO_T_SEED_FETCH_TICKS	BE_MVP_C(0x100000)
+#define BE_MVP_IO_T_SEED_CC		BE_MVP_C(0x00460001)
+#define BE_MVP_IO_T_SEED_PATTERN	BE_MVP_C(0x5eed0000)
+#define BE_MVP_IO_T_SEED_WORDS		BE_MVP_C(0x1ff00)
+#define BE_MVP_IO_T_INTX_DISABLE	BE_MVP_C(0x400)
+#define BE_MVP_IO_T_SNAP_D3X		BE_MVP_C(0x200)
+#define BE_MVP_IO_T_NVME_AQA		BE_MVP_C(0x24)
+#define BE_MVP_IO_T_NVME_ASQ		BE_MVP_C(0x28)
+#define BE_MVP_IO_T_NVME_ACQ		BE_MVP_C(0x30)
+#define BE_MVP_IO_T_NVME_SQ0TDBL	BE_MVP_C(0x1000)
+#define BE_MVP_IO_T_NVME_CQ0HDBL	BE_MVP_C(0x1004)
+
+_Static_assert(BE_MVP_UNIT_OWNER_DOMAIN == 1U &&
+	       BE_MVP_IO_T_SEED_IOVA + 0x5000U <= BE_MVP_KERNEL_GPA &&
+	       BE_MVP_IO_T_SEED_WORDS >= BE_MVP_UNIT_FQ_OFFSET +
+	       BE_MVP_UNIT_FQ_BYTES &&
+	       BE_MVP_IO_T_SEED_WORDS + 32U <= BE_MVP_UNIT_TABLES_BYTES &&
+	       BE_MVP_IO_T_SNAP_D3X >= BE_MVP_IO_T_MONFILE_COUNT + 8U &&
+	       BE_MVP_IO_T_SNAP_D3X + 8U * BE_MVP_IO_T_SNAP_WORDS <=
+	       BE_MVP_UNIT_STATE_BYTES,
+	       "the seeds' pages are the owner's, below its guest's memory; "
+	       "their words follow the record; D3X's snapshot the count");
+
+#if defined(BE_MVP_IO_TEST_SEED)
+/* mvp-io-test.c: hart 0's seed; SEED_TABLE's read-backs, by step. */
+void be_mvp_io_test_seed(void);
+void be_mvp_io_test_seed_reset(void);
+void be_mvp_io_test_seed_decode(void);
+/* mvp-unit.c: the derived tables with the context valid, and ddtp
+ * one-level (ON 1); or ddtp Off (ON 0). */
+void be_mvp_unit_seed_window(int on);
+#endif
 
 /* mvp-io-test.c: hart 0's canaries and receivers, before the barrier. */
 void be_mvp_io_test_boot(void);

@@ -138,6 +138,12 @@ BARRIER_LINE = re.compile(
 TERMINAL_LINE = re.compile(
     rf"BE_MVP:20 REGISTERS at=terminal r0={DIG} r1={DIG} r2={DIG} "
     rf"r3={DIG}")
+# M15 (planning/mvp-m15-design.md, 4.8; the profile's 4.5): hart 0's DETAIL
+# line when its part of an assignment unit's handoff fails, its own step
+# or the owner's arming (src/mvp-runtime.c).
+UNIT_DETAIL_LINE = re.compile(
+    r"BE_MVP:DETAIL unit (?:step=[0-9]+ value=0x[0-9a-f]+ "
+    r"wanted=0x[0-9a-f]+|arming=0x[0-9a-f]+ ticks=[0-9]+)")
 HEX = r"(0x(?:0|[1-9a-f][0-9a-f]{0,15}))"
 LAUNCH_LINE = re.compile(
     rf"BE_MVP:06 LAUNCH domain={DEC} hart={DEC} register={DIG} "
@@ -1821,6 +1827,36 @@ def launch_findings(rebuilt, monitor, expect, reference, contract):
     return out
 
 
+def unit_failure_findings(rebuilt, monitor, texts, expect, run):
+    """4.5's sentence for an image with an assignment unit: hart 0's part
+    of the unit's handoff runs between the barrier's :20 and BE_MVP:07,
+    and when it fails the terminal :20 follows the barrier's at once,
+    then hart 0's BE_MVP:FAIL boot and the unit's DETAIL line, and no
+    BE_MVP:07. None when the barrier's line is not followed at once by
+    the terminal's; else that sequence's findings, [] for none."""
+    at = rebuilt.barrier[0]
+    if at + 1 >= len(texts) or not TERMINAL_LINE.fullmatch(texts[at + 1]):
+        return None
+    number = monitor[at].number
+    if "units" not in expect:
+        return [f"line {number}: the terminal registers line follows the "
+                f"barrier's at once in an image without an assignment "
+                f"unit"]
+    tail, found = texts[at + 2:at + 4], []
+    if run != "post-launch-failure" or tail[:1] != ["BE_MVP:FAIL boot"]:
+        found.append(f"line {number}: the barrier's and the terminal "
+                     f"registers lines are not followed by hart 0's "
+                     f"BE_MVP:FAIL boot")
+    elif len(tail) < 2 or not UNIT_DETAIL_LINE.fullmatch(tail[1]):
+        found.append(f"line {number}: the BE_MVP:FAIL boot after the "
+                     f"barrier has no DETAIL line of the unit's step or "
+                     f"arming")
+    if any(text.startswith("BE_MVP:07 ") for text in texts):
+        found.append(f"line {number}: BE_MVP:07 in a run whose unit's "
+                     f"handoff failed after the barrier")
+    return found
+
+
 def class_findings(rebuilt, monitor, texts, expect, reference, contract):
     """3.2's per-class lines beside the block: the barrier and the
     terminal registers, BE_MVP:07 after the barrier, a gate-fail's
@@ -1861,9 +1897,13 @@ def class_findings(rebuilt, monitor, texts, expect, reference, contract):
                        f"expected= differ elsewhere than bit 0 of the "
                        f"first byte (Q16)")
         return out
+    unit = None if rebuilt.barrier is None else unit_failure_findings(
+        rebuilt, monitor, texts, expect, run)
     if rebuilt.barrier is None:
         out.append(f"log: no barrier registers line, which the {run} class "
                    f"requires")
+    elif unit is not None:
+        out += unit
     elif rebuilt.barrier[0] + 1 >= len(texts) or not texts[
             rebuilt.barrier[0] + 1].startswith("BE_MVP:07 "):
         out.append(f"line {monitor[rebuilt.barrier[0]].number}: BE_MVP:07 "
@@ -1939,6 +1979,8 @@ HART_STARTED = ("BE_MVP:08 HART_STARTED hart={1} domain={0} result=0 "
 RUN_COMPLETE = ("BE_MVP:13 RUN_COMPLETE domains=2 records=146 wakes=2 "
                 "idle_ticks=0x10 overlap_ticks=0x100 ticks=0x1000")
 SHUTDOWN = "BE_MVP:14 SHUTDOWN type=0 reason=0"
+UNIT_STEP = "BE_MVP:DETAIL unit step=12 value=0x0 wanted=0x46040402"
+UNIT_ARMING = "BE_MVP:DETAIL unit arming=0x0 ticks=16777216"
 EXIT_DETAIL = ("BE_MVP:DETAIL domain=0 hart=1 cause=0x8 pc=0x80200000 "
                "tval=0x0 htval=0x0 htinst=0x0 spvp=1 vsatp=0x0 exits=64")
 # The example's and the syntheses' R2 ranges (5.4's bases and lengths).
@@ -2519,6 +2561,14 @@ def synthesis_kinds():
     overflow[3].header.update(state="overflow", count=40)
     overflow[3].shape = "log-failure"
     two = synthesis("v1", "post-launch-failure", image="exit-budget")
+    # A unit's handoff failing after the barrier (4.5's sentence).
+    two_texts = two[3].texts()
+    unit_at = next(index for index, text in enumerate(two_texts)
+                   if text.startswith("BE_MVP:20 REGISTERS at=barrier "))
+    unit_texts = two_texts[:unit_at + 1] + [
+        registers_line("terminal", replay(two[3].records)),
+        "BE_MVP:FAIL boot", UNIT_STEP]
+    unit = {"units": [{"name": "unit"}]}
     fallback = synthesis("v1", "post-launch-failure", image="ring-full",
                          fallback=True)
     fallback[3].shape = "fallback"
@@ -2584,6 +2634,27 @@ def synthesis_kinds():
              "no terminal registers line"),
         case("accept", "ring-full's fallback: the barrier, no terminal",
              fallback, fallback_texts),
+        case("accept", "a unit's handoff failed after the barrier",
+             two, unit_texts, expect=unit),
+        case("accept", "a unit's handoff failure, its arming's DETAIL",
+             two, unit_texts[:-1] + [UNIT_ARMING], expect=unit),
+        case("accept", "the unit's sequence in an image without a unit, "
+             "refused", two, unit_texts, "in an image without an "
+             "assignment unit"),
+        case("accept", "a line between the barrier's and the terminal "
+             "registers, refused", two, unit_texts[:unit_at + 1] +
+             [HART_STARTED.format(0, 1)] + unit_texts[unit_at + 1:],
+             "BE_MVP:07 does not immediately follow", expect=unit),
+        case("accept", "the unit's sequence with another class, refused",
+             two, unit_texts[:-2] + ["BE_MVP:FAIL exit-budget",
+                                     unit_texts[-1]],
+             "not followed by hart 0's BE_MVP:FAIL boot", expect=unit),
+        case("accept", "the unit's sequence with another DETAIL, refused",
+             two, unit_texts[:-1] + [EXIT_DETAIL], "no DETAIL line of the "
+             "unit's", expect=unit),
+        case("accept", "the unit's sequence then BE_MVP:07, refused", two,
+             unit_texts + [PUBLISHED], "BE_MVP:07 in a run whose unit's",
+             expect=unit),
         case("accept", "ring-full's fallback with terminal registers, "
              "refused", fallback, fallback_texts[:-2] + [terminal] +
              fallback_texts[-2:], "in the ring-full fallback"),

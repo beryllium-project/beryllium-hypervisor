@@ -325,6 +325,57 @@ static void test_snapshot(struct be_mvp_unit_owner *unit, be_u64 offset)
 }
 #endif
 
+#if defined(BE_MVP_IO_TEST_D3X)
+static void test_w32(be_u64 address, be_u64 value)
+{
+	*(volatile be_u32 *)(void *)address = (be_u32)value;
+}
+
+static void test_wait(be_u64 address, be_u32 mask, be_u32 want)
+{
+	be_u64 start = be_mvp_exec_read_time();
+
+	while ((*(volatile be_u32 *)(void *)address & mask) != want &&
+	       be_mvp_exec_read_time() - start < BE_MVP_IO_T_SEED_TICKS)
+		;
+}
+
+/* D3X (M15-3f): with MSI-X off and INTx enabled, one admin command (Get
+ * Features, the number of queues) whose completion raises the function's
+ * INTx, each wait bounded; the owner's file read into the test area; then
+ * the controller off again. */
+static void test_intx(struct be_mvp_unit_owner *unit)
+{
+	be_u64 bar = BE_MVP_UNIT_BAR_GPA;
+	be_u64 queues = BE_MVP_IO_T_SEED_HPA;
+	be_u64 index;
+
+	for (index = 0U; index < 0x2000U; index += 4U)
+		test_w32(queues + index, 0U);
+	test_w32(queues, 0x0aU);
+	test_w32(queues + 40U, 0x07U);
+	test_w32(bar + BE_MVP_IO_T_NVME_AQA,
+		 (BE_MVP_IO_T_SEED_CQ_ENTRIES - 1U) << 16 |
+		 (BE_MVP_IO_T_SEED_SQ_ENTRIES - 1U));
+	test_w32(bar + BE_MVP_IO_T_NVME_ASQ, BE_MVP_IO_T_SEED_IOVA);
+	test_w32(bar + BE_MVP_IO_T_NVME_ASQ + 4U, 0U);
+	test_w32(bar + BE_MVP_IO_T_NVME_ACQ, BE_MVP_IO_T_SEED_IOVA + 0x1000U);
+	test_w32(bar + BE_MVP_IO_T_NVME_ACQ + 4U, 0U);
+	test_w32(bar + BE_MVP_I32_CC_OFFSET, BE_MVP_IO_T_SEED_CC);
+	test_wait(bar + BE_MVP_I32_CSTS_OFFSET, BE_MVP_I32_CSTS_READY,
+		  BE_MVP_I32_CSTS_READY);
+	be_mvp_exec_fence_w_o();
+	test_w32(bar + BE_MVP_IO_T_NVME_SQ0TDBL, 1U);
+	test_wait(queues + 0x1000U + 12U, 0x10000U, 0x10000U);
+	index = be_mvp_exec_read_time();
+	while (be_mvp_exec_read_time() - index < BE_MVP_IO_T_SEED_FETCH_TICKS)
+		;
+	test_snapshot(unit, BE_MVP_IO_T_SNAP_D3X);
+	test_w32(bar + BE_MVP_I32_CC_OFFSET, 0U);
+	test_wait(bar + BE_MVP_I32_CSTS_OFFSET, BE_MVP_I32_CSTS_READY, 0U);
+}
+#endif
+
 /*
  * The unit's stop (4.9), on its owner's hart alone, once: the controller
  * disabled (CC.EN 0), CSTS.RDY waited on until 0 within the stop's bound,
@@ -998,6 +1049,11 @@ void be_mvp_hart_main(be_u64 hart_id, be_u64 block)
 			;
 		test_snapshot(unit_owner(page), BE_MVP_IO_T_SNAP_HOLD);
 	}
+#endif
+#if defined(BE_MVP_IO_TEST_D3X)
+	/* D3X: the function raises INTx once, after bus mastering. */
+	if (published->desc.domain == BE_MVP_UNIT_OWNER_DOMAIN)
+		test_intx(unit_owner(page));
 #endif
 #endif
 #endif

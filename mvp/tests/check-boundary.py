@@ -158,6 +158,12 @@ STATES = ("confined", "boot", "never-started", "started")
 # the control hart's boot code prints after the barrier (C-1 for hart 0).
 CONTROL_HART = ("boot", "confined")
 BOOT_FAILURES = ("boundary", "hart-start")
+# M15 (planning/mvp-m15-design.md, 4.8): an io-service image's FAIL boot
+# after BE_MVP:07 with the unit's arming DETAIL (src/mvp-runtime.c): hart
+# 0 failed in its boot code with the owner's hart started and no line
+# printed for it, and the served VS domain's hart never started.
+UNIT_ARMING = re.compile(r"BE_MVP:DETAIL unit arming=0x[0-9a-f]+ "
+                         r"ticks=[0-9]+")
 FAIL_CLASS = re.compile(r"BE_MVP:FAIL ([a-z0-9-]+)")
 BARRIER = "BE_MVP:07 "
 # A-1 and C-1 (M11-7's review): a VS-domain hart may be declared started,
@@ -329,18 +335,49 @@ def lifecycle(text):
     return seen
 
 
-def effective_states(expect, states, seen, findings):
+def unit_arming_owner(expect, text):
+    """The owner's hart when the capture is an image with one assignment
+    unit whose run failed after BE_MVP:07 with hart 0's FAIL boot and the
+    unit's arming DETAIL at once after it, else None."""
+    outcome, units = expect.get("outcome") or {}, expect.get("units") or []
+    if len(units) != 1 or outcome.get("fail") != "boot" or \
+            outcome.get("after") != "BE_MVP:07":
+        return None
+    lines = text.replace("\r", "").split("\n")
+    fails = [index for index, line in enumerate(lines)
+             if FAIL_CLASS.match(line)]
+    if not fails or lines[fails[0]] != "BE_MVP:FAIL boot" or \
+            fails[0] + 1 >= len(lines) or \
+            not UNIT_ARMING.fullmatch(lines[fails[0] + 1]):
+        return None
+    return expect["domains"][units[0]["owner_index"]]["hart"]
+
+
+def effective_states(expect, states, seen, findings, owner=None):
     """The state each hart is judged in: a started hart's by its lines in
     the capture (its READY, confined; its start alone, started; neither,
     never started); each other VS-domain hart's declared state checked
-    against them."""
+    against them. At an assignment unit's failed arming (OWNER, the
+    owner's hart), the owner's hart is started, M-mode's records deciding
+    as they do, and the other VS-domain hart never started."""
     outcome = expect.get("outcome") or {}
     starting = "fail" in outcome and outcome.get("after") in STARTING
     out = dict(states)
     for hart in VS_HARTS:
         lines, state = seen.get(hart, set()), states[hart]
         what = f"hart {hart} ({state})"
-        if state == "started":
+        if owner is not None and state != ("started" if hart == owner
+                                           else "never-started"):
+            findings.append(f"{what}: at the unit's failed arming the "
+                            f"owner's hart is declared started and the "
+                            f"other never started")
+        elif owner == hart:
+            out[hart] = "started"
+            if lines:
+                findings.append(f"{what}: the capture has its "
+                                f"{sorted(lines)} lines, which the unit's "
+                                f"failed arming precedes")
+        elif state == "started":
             if not starting:
                 findings.append(f"{what}: started is declared only where "
                                 f"the outcome fails after BE_MVP:07, :08, "
@@ -360,7 +397,7 @@ def effective_states(expect, states, seen, findings):
     return out
 
 
-def control_findings(boundary, text, seen):
+def control_findings(boundary, text, seen, owner=None):
     """C-1 for the control hart (M11-8), from the run's own lines (under
     a step-1 tree it is boot, which declaration() requires): under a
     step-2 tree, declared boot, the run failed in its boot code (its first
@@ -376,7 +413,8 @@ def control_findings(boundary, text, seen):
     barrier = any(line.startswith(BARRIER) for line in lines)
     what = f"hart 0 ({state})"
     if state == "boot":
-        if barrier and not (failed and failed[0] in BOOT_FAILURES):
+        if barrier and not (failed and (failed[0] in BOOT_FAILURES or
+                                        owner is not None)):
             return [f"{what}: the capture passed BE_MVP:07 and its first "
                     f"FAIL is {failed[0] if failed else 'none'}, not "
                     f"boundary or hart-start"]
@@ -576,8 +614,10 @@ def judge(expect, record, text, tables, mode, authority, symbols,
     declared_states.update({hart: "never-started"
                             for hart in range(3, HARTS)})
     seen = lifecycle(text)
-    states = effective_states(expect, declared_states, seen, findings)
-    findings += control_findings(boundary, text, seen)
+    owner = unit_arming_owner(expect, text)
+    states = effective_states(expect, declared_states, seen, findings,
+                              owner)
+    findings += control_findings(boundary, text, seen, owner)
     committed = set()
     for hart in range(HARTS):
         fields, cfg, addr = decode(words[hart])
@@ -748,8 +788,9 @@ def judge_board(expect, board, text, tables, authority):
     digests, shown_lines = printed(text)
     declared = {int(hart): state for hart, state in boundary["harts"].items()}
     seen = lifecycle(text)
-    states = effective_states(expect, declared, seen, findings)
-    findings += control_findings(boundary, text, seen)
+    owner = unit_arming_owner(expect, text)
+    states = effective_states(expect, declared, seen, findings, owner)
+    findings += control_findings(boundary, text, seen, owner)
     roles = {hart["hartid"]: hart["role"] for hart in board["harts"]}
     committed, others = set(), {}
     for hart, role in roles.items():
@@ -1634,6 +1675,48 @@ def self_test(scratch):
                       {"fail": "payload", "after": "BE_MVP:03"}),
         change=lambda oracle, tables, expect, text:
         text.replace("BE_MVP:07 ", "BE_MVP:FAIL payload ", 1))
+    # M15: an assignment unit's failed arming (FAIL boot after BE_MVP:07,
+    # the unit's arming DETAIL), and each refusal of its case.
+    arming = {0: "boot", 1: "never-started", 2: "boot"}
+    unit_harts = {"0": "boot", "1": "never-started", "2": "started"}
+
+    def failed_arming(detail="BE_MVP:DETAIL unit arming=0x0 ticks=16777216",
+                      units=True):
+        def change(oracle, tables, expect, text):
+            if units:
+                expect.update(units=[{"owner_index": 1}],
+                              domains=[{"hart": 1}, {"hart": 2}])
+            return text + f"BE_MVP:FAIL boot\n{detail}\n"
+        return change
+    unit_outcome = {"fail": "boot", "after": "BE_MVP:07"}
+    run("step 2: a unit's failed arming, the owner's hart started",
+        states=arming, seen={1: (), 2: ()}, control_hart="confined",
+        expect=second(unit_harts, unit_outcome), change=failed_arming())
+    run("step 2: the failed arming's capture without a unit",
+        states=arming, seen={1: (), 2: ()}, control_hart="confined",
+        expect=second(unit_harts, unit_outcome),
+        change=failed_arming(units=False),
+        want="hart 0 (boot): the capture passed BE_MVP:07 and its first "
+        "FAIL is boot")
+    run("step 2: a unit's FAIL boot with its step's DETAIL",
+        states=arming, seen={1: (), 2: ()}, control_hart="confined",
+        expect=second(unit_harts, unit_outcome), change=failed_arming(
+            "BE_MVP:DETAIL unit step=12 value=0x0 wanted=0x1"),
+        want="hart 0 (boot): the capture passed BE_MVP:07")
+    run("step 2: the failed arming with the served hart's BE_MVP:08",
+        states=arming, seen={1: ("08",), 2: ()}, control_hart="confined",
+        expect=second(unit_harts, unit_outcome), change=failed_arming(),
+        want="hart 1 (never-started): the capture has its BE_MVP:08")
+    run("step 2: the failed arming with the served hart committed",
+        states={0: "boot", 1: "confined", 2: "boot"},
+        seen={1: (), 2: ()}, control_hart="confined",
+        expect=second(unit_harts, unit_outcome), change=failed_arming(),
+        want="hart 1 (never-started)")
+    run("step 2: the failed arming with the owner declared never started",
+        states=arming, seen={1: (), 2: ()}, control_hart="confined",
+        expect=second({"0": "boot", "1": "never-started",
+                       "2": "never-started"}, unit_outcome),
+        change=failed_arming(), want="the owner's hart is declared started")
     run("step 1: hart 0 declared confined",
         expect=expectation(harts={"0": "confined", "1": "confined",
                                   "2": "confined"}),
