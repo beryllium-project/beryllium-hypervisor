@@ -688,6 +688,9 @@ static void parked(struct be_mvp_hart_page *page,
  * PING with a PONG, and in an image that accepts management answer PAUSE
  * or TERMINATE with PAUSED or TERMINATED. An empty ring is normal.
  */
+#if defined(BE_MVP_IO_TEST_DRIVE_PAUSED)
+static void drive(void);
+#endif
 static void tick(struct be_mvp_hart_page *page,
 		 const struct be_mvp_exit *record)
 {
@@ -711,6 +714,18 @@ static void tick(struct be_mvp_hart_page *page,
 	    (posted != 0U && !publish(page)))
 		exit_fail(page, record, BE_MVP_CLASS_RING);
 #if BE_MVP_RUN_ACCEPT_MGMT
+#if defined(BE_MVP_IO_TEST_DRIVE_PAUSED)
+	/* DRIVE_PAUSED (M15-3f): once, when the owner is paused and its
+	 * stop is done, the drive and then the hook's table, before the
+	 * hart parks for good. */
+	if (page->page.state.phase == BE_MVP_PHASE_PAUSED &&
+	    page->published->desc.domain == BE_MVP_UNIT_OWNER_DOMAIN &&
+	    unit_owner(page)->stop == BE_MVP_UNIT_STOP_DONE) {
+		drive();
+		be_mvp_breach_hook((be_u64)(const void *)record -
+				   BE_MVP_BLOCK_SAVED_OFFSET, 0U);
+	}
+#endif
 	if (page->page.state.phase == BE_MVP_PHASE_PAUSED ||
 	    page->page.state.phase == BE_MVP_PHASE_TERMINATED)
 		parked(page, record);
@@ -827,11 +842,12 @@ static void deny(struct be_mvp_hart_page *page, struct be_mvp_exit *record,
 }
 #endif
 
-#if defined(BE_MVP_IO_TEST_DRIVE_READ)
+#if defined(BE_MVP_IO_TEST_DRIVE_READ) || defined(BE_MVP_IO_TEST_DRIVE) || \
+	defined(BE_MVP_IO_TEST_DRIVE_PAUSED)
 /*
- * DRIVE_READ (M15-3f, mvp-io-test.h): the owner's hart drives the
- * function itself, once: copies of the seed's helpers (mvp-io-test.c's
- * lie in hart 0's boot text).
+ * DRIVE_READ, DRIVE, DRIVE_PAUSED (M15-3f, mvp-io-test.h): the owner's
+ * hart drives the function itself, once: copies of the seed's helpers
+ * (mvp-io-test.c's lie in hart 0's boot text).
  */
 static void drive_w32(be_u64 address, be_u64 value)
 {
@@ -873,7 +889,9 @@ static int drive_command(be_u64 queue, be_u64 bell, be_u32 slot,
 	return drive_wait(queue + 0x1000U + 16U * slot + 12U, 0x10000U,
 			  0x10000U);
 }
+#endif
 
+#if defined(BE_MVP_IO_TEST_DRIVE_READ)
 /* The admin queues at DRIVE_HPA, one I/O queue pair above them (no
  * interrupt), then the Read. */
 static void drive_read(void)
@@ -908,6 +926,77 @@ static void drive_read(void)
 }
 #endif
 
+#if defined(BE_MVP_IO_TEST_DRIVE) || defined(BE_MVP_IO_TEST_DRIVE_PAUSED)
+/* MSI-X entry @vector at @file by host address, its identity @vector,
+ * unmasked last. */
+static void drive_entry(be_u64 vector, be_u64 file)
+{
+	be_u64 entry = BE_MVP_UNIT_BAR_GPA + BE_MVP_I32_TABLE_OFFSET +
+		       vector * BE_MVP_I32_ENTRY_BYTES;
+
+	drive_w32(entry, file & 0xffffffffU);
+	drive_w32(entry + 4U, file >> 32);
+	drive_w32(entry + 8U, vector);
+	drive_w32(entry + BE_MVP_I32_VECTOR_CONTROL, 0U);
+}
+
+/*
+ * The drive (mvp-io-test.h): the admin queues at DRIVE_HPA; the MSI-X
+ * entries; the controller enabled; pair n's completion and submission
+ * queues, the completion queue a page above; DRIVE_FIRST's transfers on
+ * pair 1; a Flush on each of pairs 2 to 5; DRIVE_LAST's on pair 1. A
+ * command not completed within SEED_TICKS ends the drive.
+ */
+static void drive(void)
+{
+	be_u64 admin = BE_MVP_IO_T_DRIVE_HPA, bar = BE_MVP_UNIT_BAR_GPA;
+	be_u64 io = admin + 0x2000U;
+	be_u32 size = (BE_MVP_IO_T_DRIVE_SIZE - 1U) << 16;
+	be_u32 slot = 0U, pair;
+	be_u64 index;
+
+	for (index = 0U; index < 0x2000U * (BE_MVP_IO_T_DRIVE_PAIRS + 1U);
+	     index += 4U)
+		drive_w32(admin + index, 0U);
+	if (drive_wait(bar + BE_MVP_I32_CSTS_OFFSET, 1U, 0U))
+		return;
+	drive_w32(bar + BE_MVP_IO_T_NVME_AQA, size | (size >> 16));
+	drive_w32(bar + BE_MVP_IO_T_NVME_ASQ, admin & 0xffffffffU);
+	drive_w32(bar + BE_MVP_IO_T_NVME_ASQ + 4U, admin >> 32);
+	drive_w32(bar + BE_MVP_IO_T_NVME_ACQ, (admin + 0x1000U) & 0xffffffffU);
+	drive_w32(bar + BE_MVP_IO_T_NVME_ACQ + 4U, (admin + 0x1000U) >> 32);
+#define DRIVE_ENTRY(vector, file) drive_entry((vector), (file));
+	BE_MVP_IO_T_DRIVE_FILES(DRIVE_ENTRY)
+#undef DRIVE_ENTRY
+	drive_w32(bar + BE_MVP_I32_CC_OFFSET, BE_MVP_IO_T_SEED_CC);
+	if (drive_wait(bar + BE_MVP_I32_CSTS_OFFSET, 1U, 1U))
+		return;
+	for (pair = 1U; pair <= BE_MVP_IO_T_DRIVE_PAIRS; ++pair)
+		if (drive_command(admin, BE_MVP_IO_T_NVME_SQ0TDBL,
+				  2U * pair - 2U, BE_MVP_IO_T_NVME_IOCQ, 0U,
+				  admin + 0x2000U * pair + 0x1000U,
+				  size | pair, pair == 1U ? 1U :
+				  (pair - 1U) << 16 | 3U) ||
+		    drive_command(admin, BE_MVP_IO_T_NVME_SQ0TDBL,
+				  2U * pair - 1U, BE_MVP_IO_T_NVME_IOSQ, 0U,
+				  admin + 0x2000U * pair, size | pair,
+				  pair << 16 | 1U))
+			return;
+#define DRIVE_TRANSFER(command, block, at) \
+	if (drive_command(io, BE_MVP_IO_T_NVME_SQ1TDBL, slot++, \
+			  BE_MVP_IO_T_NVME_##command, 1U, (at), (block), 0U)) \
+		return;
+	BE_MVP_IO_T_DRIVE_FIRST(DRIVE_TRANSFER)
+	for (pair = 2U; pair <= BE_MVP_IO_T_DRIVE_PAIRS; ++pair)
+		if (drive_command(admin + 0x2000U * pair,
+				  BE_MVP_IO_T_NVME_SQ0TDBL + 8U * pair, 0U,
+				  BE_MVP_IO_T_NVME_FLUSH, 1U, 0U, 0U, 0U))
+			return;
+	BE_MVP_IO_T_DRIVE_LAST(DRIVE_TRANSFER)
+#undef DRIVE_TRANSFER
+}
+#endif
+
 void be_mvp_dispatch(struct be_mvp_exit *record)
 {
 	struct be_mvp_hart_page *page =
@@ -916,7 +1005,8 @@ void be_mvp_dispatch(struct be_mvp_exit *record)
 
 	if (page == (struct be_mvp_hart_page *)0)
 		be_mvp_exec_park();
-#if defined(BE_MVP_BREACH_DOMAIN) && !defined(BE_MVP_IO_TEST_HOOK_LATE)
+#if defined(BE_MVP_BREACH_DOMAIN) && !defined(BE_MVP_IO_TEST_HOOK_LATE) && \
+	!defined(BE_MVP_IO_TEST_DRIVE) && !defined(BE_MVP_IO_TEST_DRIVE_PAUSED)
 	/* M11-7's hostile-monitor hook, a VS-domain breach image alone: at
 	 * the hooked VS domain's first exit, before the leaf counts it. A
 	 * tick is never an exit (the leaf counts it apart, M11-4), so it is
@@ -938,6 +1028,19 @@ void be_mvp_dispatch(struct be_mvp_exit *record)
 	    (be_u64)(void *)record - BE_MVP_BLOCK_SAVED_OFFSET ==
 	    BE_MVP_G1_BLOCK_HPA)
 		drive_read();
+#endif
+#if defined(BE_MVP_IO_TEST_DRIVE)
+	/* DRIVE: once, at the owner's first exit, the drive and then the
+	 * hook's table, in place of M11's site; ticks skipped as there. */
+	if ((record->frame.reserved != 0U ||
+	     (record->hstatus & BE_MVP_HSTATUS_SPV) == 0U ||
+	     record->frame.scause != BE_MVP_SCAUSE_SUPERVISOR_TIMER) &&
+	    page->page.state.counts.exits == 0U &&
+	    (be_u64)(void *)record - BE_MVP_BLOCK_SAVED_OFFSET ==
+	    BE_MVP_G1_BLOCK_HPA) {
+		drive();
+		be_mvp_breach_hook(BE_MVP_G1_BLOCK_HPA, 0U);
+	}
 #endif
 #if defined(BE_MVP_IO_SERVICE)
 	/* io-service (4.7, 4.8): the owner's hart's configuration accesses

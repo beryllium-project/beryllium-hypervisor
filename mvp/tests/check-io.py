@@ -662,7 +662,8 @@ HOOKS = {"0": ("breach.json", 1), "1": ("breach.json", 2),
          "control": ("breach-control.json", 0)}
 HOOK_ALLOWED = {"control": {"OWNER_ALIAS", "RAW_ALIAS", "OFF", "HOOK_LATE"},
                 "0": {"OWNER_ALIAS", "RAW_ALIAS", "OFF", "HOOK_LATE"},
-                "1": {"RAW_ALIAS", "DRIVE_READ", "OFF"}}
+                "1": {"RAW_ALIAS", "DRIVE_READ", "DRIVE", "DRIVE_PAUSED",
+                      "REACH", "OFF"}}
 INITS = ("ok", "unmapped", "bad-cap", "disable", "enable")
 BREACH_TOOL = pathlib.Path(__file__).resolve().parents[1] / "tools" / \
     "gen-breach.py"
@@ -722,7 +723,7 @@ SWITCHES = ("PASS", "LEAF_MODEL", "LEAF_SERVED", "REACH", "MSI_H1", "DC",
             "SEED_EDU", "EDU_CONTEXT", "EDU_CC", "EDU_CFG", "EDU_REACH",
             "RX_STOP", "END_FAIL", "OWNER_ALIAS", "RAW_ALIAS", "BYPASS",
             "LEAF_TABLES", "SERVED_GATE", "HELD_RX", "OFF", "DRIVE_READ",
-            "HOOK_LATE")
+            "HOOK_LATE", "DRIVE", "DRIVE_PAUSED")
 # The device's lists that REACH's placer writes, in its order.
 PLACED = ("REACH", "RAW_ALIAS", "BYPASS")
 # The switches that may stand beside a widening's leaf: the aliases of the
@@ -1055,6 +1056,22 @@ def load_tests(path):
                 "raw" in service and (hook or {}).get("domain") == "1",
                 f"row {name}: DRIVE_READ without RAW_ALIAS, the owner's raw "
                 f"form, or VS domain 1's hook")
+        # DRIVE and DRIVE_PAUSED: the owner's hart's drive, then VS domain
+        # 1's hook of f13 alone, in place of M11's site; f13 is theirs;
+        # one drive in an image (mvp-io-test.h's #errors); the drive
+        # follows the owner's first exit, or its pause's stop.
+        drives = {"DRIVE_READ", "DRIVE", "DRIVE_PAUSED"} & set(switches)
+        require(len(drives) <= 1, f"row {name}: two drives in one image")
+        for switch, script in (("DRIVE", "terminate"),
+                               ("DRIVE_PAUSED", "pause")):
+            require(switch not in switches or "RAW_ALIAS" in switches and
+                    "raw" in service and hook == {"domain": "1", "groups": [
+                        "f13"]} and served.get("script") == script,
+                    f"row {name}: {switch} without RAW_ALIAS, the owner's "
+                    f"raw form, VS domain 1's hook of f13 alone, or the "
+                    f"served VS domain's {script}")
+        require("f13" not in (hook or {}).get("groups", []) or drives - {
+            "DRIVE_READ"}, f"row {name}: f13 without DRIVE or DRIVE_PAUSED")
         require(row.get("smepmp", False) in (False, True) and (
             not row.get("smepmp") or name[0] == "t" and hook and "widen" not
             in row), f"row {name}: a Smepmp run is a hooked test's, under "
@@ -2331,6 +2348,28 @@ def self_test(scratch, removals=True):
              "no boot source was recorded")):
         run(name, change, wanted=wanted, row=rules)
 
+    # The drives' end words (io-service's rows): the paused drive's on a
+    # controller that the drive left on, the first exit's on one that the
+    # stop at the termination left off; each failing on the other.
+    drives = load_tests(root / "scenarios/io-service/tests.json")[1]
+    on = {"bar0-cc": 0x460001, "bar0-csts": 0x1,
+          **{f"bar0-msix-{entry:02d}-3": int(entry in (0, 5))
+             for entry in range(6)}}
+    off = {"bar0-cc": 0x0, "bar0-csts": 0x0,
+           **{f"bar0-msix-{entry:02d}-3": 1 for entry in range(6)}}
+    for test, devices, wanted in (
+            ("t-drive-paused", on, None),
+            ("t-drive-paused", off, "bar0-cc is 0x0, not 0x460001"),
+            ("t-drive", off, None),
+            ("t-drive", on, "bar0-cc is 0x460001, not 0x0")):
+        run(f"{test}'s end words, the controller "
+            f"{'on' if devices is on else 'off'}",
+            lambda world, devices=devices: world["devices"].update(devices),
+            wanted=wanted, row=row(*[
+                rule for rule in drives[test]["witness"]
+                if rule["rule"] == "word" and rule["name"].startswith(
+                    "bar0-")]))
+
     # Part 3's rules: memory, sinks, fault records, a control's declared
     # state, and REACH's and MSI_H1's tables; each one's misbehaving case.
     disk = raw_disk(facts)
@@ -2581,6 +2620,10 @@ def self_test(scratch, removals=True):
     def hooked(value, domain):
         return next(row for row in value["rows"] if row.get(
             "hook", {}).get("domain") == domain and "control_of" not in row)
+
+    def driven(value, switch):
+        return next(row for row in value["rows"] if switch in row.get(
+            "switches", []) and "control_of" not in row)
     for name, change, wanted in (
             ("io-service's tests", lambda value: None, None),
             ("a control of no row", lambda value: first(
@@ -2647,6 +2690,29 @@ def self_test(scratch, removals=True):
             ("DRIVE_READ without RAW_ALIAS", lambda value: hooked(
                 value, "1")["switches"].remove("RAW_ALIAS"),
              "DRIVE_READ without RAW_ALIAS"),
+            ("DRIVE without RAW_ALIAS", lambda value: driven(
+                value, "DRIVE")["switches"].remove("RAW_ALIAS"),
+             "DRIVE without"),
+            ("DRIVE with a group beside f13", lambda value: driven(
+                value, "DRIVE")["hook"]["groups"].append("cfg"),
+             "DRIVE without"),
+            ("DRIVE_PAUSED without the served VS domain's pause",
+             lambda value: driven(value, "DRIVE_PAUSED")["served"].update(
+                 script="terminate"), "DRIVE_PAUSED without"),
+            ("DRIVE beside DRIVE_PAUSED", lambda value: driven(
+                value, "DRIVE")["switches"].append("DRIVE_PAUSED"),
+             "two drives"),
+            ("DRIVE_READ beside DRIVE", lambda value: driven(
+                value, "DRIVE")["switches"].append("DRIVE_READ"),
+             "two drives"),
+            ("f13 without a drive", lambda value: hooked(value, "1")[
+                "hook"].update(groups=["f13"]), "f13 without"),
+            ("VS domain 0's f13, VS domain 1's alone", lambda value: hooked(
+                value, "0")["hook"].update(groups=["f13"]),
+             "its hook is not a role"),
+            ("VS domain 0's hook beside DRIVE", lambda value: hooked(
+                value, "0")["switches"].append("DRIVE"),
+             "not named for its role"),
             ("a control's Smepmp run", lambda value: next(
                 row for row in value["rows"] if "control_of" in row and
                 "hook" in row).update(smepmp=True), "a Smepmp run is a"),
@@ -2815,7 +2881,8 @@ def self_test(scratch, removals=True):
     # row's breach block, its role and its hart; each hooked test's counts,
     # its hooked hart's, of its own groups (fewer groups, other counts);
     # and each OFF control's boundary section its test's, but for harts 0
-    # to 2 unconfined and no counts.
+    # to 2 unconfined and no counts; any other hooked control's (the
+    # drive's REACH), its test's.
     rows = load_tests(root / "scenarios/io-service/tests.json")[1]
     harts = {"control": 0, "0": 1, "1": 2}
 
@@ -2833,11 +2900,13 @@ def self_test(scratch, removals=True):
                       f"breach {expect.get('breach')}"))
         if "control_of" in row:
             test = hook_expect(rows[row["control_of"]])["boundary"]
-            test.pop("counts", None)
-            test["harts"] = {hart: "unconfined" for hart in ("0", "1", "2")}
-            cases.append((f"{row['name']}'s boundary, its test's but "
-                          f"unconfined and with no counts",
-                          "OFF" in row.get("switches", []) and
+            off = "OFF" in row.get("switches", [])
+            if off:
+                test.pop("counts", None)
+                test["harts"] = {hart: "unconfined"
+                                 for hart in ("0", "1", "2")}
+            cases.append((f"{row['name']}'s boundary, its test's" + (
+                " but unconfined and with no counts" if off else ""),
                           expect["boundary"] == test,
                           f"boundary {expect['boundary']}"))
             continue

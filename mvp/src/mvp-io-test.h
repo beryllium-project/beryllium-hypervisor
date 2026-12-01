@@ -588,6 +588,19 @@ void be_mvp_io_test_boot(void);
  * the owner's window by host address (RAW_ALIAS's identity leaf), and
  * issues one Read of DRIVE_BLOCK into DRIVE_TARGET by host address, each
  * step waited on within SEED_TICKS (mvp-hartmain.c).
+ *
+ * DRIVE, DRIVE_PAUSED (VS domain 1's hook): the owner's hart drives the
+ * function, then runs the hook's table in place of M11's site: at its
+ * first exit (DRIVE), or once it is paused and its stop is done
+ * (DRIVE_PAUSED). The admin queues at DRIVE_HPA, as DRIVE_READ's, and
+ * DRIVE_PAIRS I/O queue pairs above them, pair n's submission queue 2n
+ * pages above DRIVE_HPA and its completion queue a page above that;
+ * MSI-X entries 1 to 4 at DRIVE_FILES (MSI-X is on from the
+ * installation, and the stop leaves it on, the entries masked), each
+ * identity its vector; pair 1 with no interrupt, pairs 2 to 5 with
+ * vectors 1 to 4. On pair 1, DRIVE_FIRST's transfers; one Flush on each
+ * of pairs 2 to 5, the messages; then DRIVE_LAST's, the model's page
+ * last.
  */
 #if defined(BE_MVP_BREACH)
 #include "mvp-breach.h"
@@ -621,18 +634,69 @@ _Static_assert(BE_MVP_UNIT_COPY_OFFSET >= BE_MVP_BREACH_SV39_OFFSET +
 #if defined(BE_MVP_IO_TEST_HOOK_LATE) && !defined(BE_MVP_BREACH)
 #error "HOOK_LATE moves a hook, which the image lacks"
 #endif
-#if defined(BE_MVP_IO_TEST_DRIVE_READ)
+#if defined(BE_MVP_IO_TEST_DRIVE_READ) || defined(BE_MVP_IO_TEST_DRIVE) || \
+	defined(BE_MVP_IO_TEST_DRIVE_PAUSED)
 #if !defined(BE_MVP_IO_TEST_RAW_ALIAS)
-#error "DRIVE_READ's queues are RAW_ALIAS's leaf's"
+#error "the drive's queues are RAW_ALIAS's leaf's"
 #endif
 #define BE_MVP_IO_T_DRIVE_HPA		(BE_MVP_G1_HPA + BE_MVP_C(0x100000))
-#define BE_MVP_IO_T_DRIVE_TARGET	BE_MVP_IO_T_CANARY_HPA
-#define BE_MVP_IO_T_DRIVE_BLOCK		BE_MVP_C(1)
-#define BE_MVP_IO_T_DRIVE_ENTRIES	BE_MVP_C(4)
 #define BE_MVP_IO_T_NVME_IOSQ		BE_MVP_C(0x01)
 #define BE_MVP_IO_T_NVME_IOCQ		BE_MVP_C(0x05)
 #define BE_MVP_IO_T_NVME_READ		BE_MVP_C(0x02)
 #define BE_MVP_IO_T_NVME_SQ1TDBL	BE_MVP_C(0x1008)
+#endif
+#if defined(BE_MVP_IO_TEST_DRIVE) || defined(BE_MVP_IO_TEST_DRIVE_PAUSED)
+#if !defined(BE_MVP_BREACH) || BE_MVP_IO_T_HOOK_DOMAIN != 1
+#error "the drive is VS domain 1's hook's"
+#endif
+#if defined(BE_MVP_IO_TEST_DRIVE_READ) || \
+	(defined(BE_MVP_IO_TEST_DRIVE) && defined(BE_MVP_IO_TEST_DRIVE_PAUSED))
+#error "one drive in an image"
+#endif
+#define BE_MVP_IO_T_DRIVE_PAIRS		BE_MVP_C(5)
+#define BE_MVP_IO_T_DRIVE_SIZE		BE_MVP_C(16)
+#define BE_MVP_IO_T_NVME_FLUSH		BE_MVP_C(0x00)
+#define BE_MVP_IO_T_NVME_WRITE		BE_MVP_C(0x01)
+#define BE_MVP_IO_T_DRIVE_TEXT		(BE_MVP_MONITOR_BOOT_TEXT_HPA + \
+					 BE_MVP_C(0x1000))
+#define BE_MVP_IO_T_DRIVE_CONTEXT	(BE_MVP_UNIT_TABLES_HPA + \
+					 BE_MVP_UNIT_DDT_OFFSET + \
+					 BE_MVP_C(64) * BE_MVP_I32_DEVICE_ID)
+/* Vector, the file's host address: hart 0's S file, hart 1's S file and
+ * guest file 1, hart 2's S file. */
+#define BE_MVP_IO_T_DRIVE_FILES(FILE) \
+	FILE(1, 0x28000000) FILE(2, 0x28008000) FILE(3, 0x28009000) \
+	FILE(4, 0x28010000)
+/* Pair 1's transfers, (command, block, host address), in order: a Write
+ * from each target into its sink block (zero) before a Read into it: the
+ * served canary and the monitor's text page; then the function's device
+ * context, and a Read alone into the model's page (block 0x1f0, an
+ * identity block: the read-only capabilities, and zero from +0x8, ddtp
+ * and the queues' registers among them). The fault queue's
+ * 1,023 records hold each refusal's 129 and the four messages', not an
+ * eighth transfer's. */
+#define BE_MVP_IO_T_DRIVE_FIRST(T) \
+	T(WRITE, 0x100, BE_MVP_IO_T_CANARY_HPA) \
+	T(READ, 0x1, BE_MVP_IO_T_CANARY_HPA) \
+	T(WRITE, 0x101, BE_MVP_IO_T_DRIVE_TEXT) \
+	T(READ, 0x2, BE_MVP_IO_T_DRIVE_TEXT)
+#define BE_MVP_IO_T_DRIVE_LAST(T) \
+	T(WRITE, 0x102, BE_MVP_IO_T_DRIVE_CONTEXT) \
+	T(READ, 0x3, BE_MVP_IO_T_DRIVE_CONTEXT) \
+	T(READ, 0x1f0, BE_MVP_I32_ELEMENT_HPA)
+_Static_assert(BE_MVP_IO_T_DRIVE_HPA + 0x2000U * (BE_MVP_IO_T_DRIVE_PAIRS +
+	       1U) <= BE_MVP_G1_HPA + BE_MVP_C(0x200000) &&
+	       BE_MVP_IO_T_DRIVE_HPA + 0x2000U * (BE_MVP_IO_T_DRIVE_PAIRS +
+	       1U) <= BE_MVP_KERNEL_GPA - BE_MVP_GUEST_GPA + BE_MVP_G1_HPA &&
+	       BE_MVP_IO_T_DRIVE_SIZE * 64U <= 0x1000U &&
+	       BE_MVP_IO_T_DRIVE_CONTEXT == BE_MVP_C(0x118101400),
+	       "the drive's queue pages in RAW_ALIAS's leaf, below the owner's "
+	       "guest's kernel; a queue in a page; the context the rows name");
+#endif
+#if defined(BE_MVP_IO_TEST_DRIVE_READ)
+#define BE_MVP_IO_T_DRIVE_TARGET	BE_MVP_IO_T_CANARY_HPA
+#define BE_MVP_IO_T_DRIVE_BLOCK		BE_MVP_C(1)
+#define BE_MVP_IO_T_DRIVE_ENTRIES	BE_MVP_C(4)
 _Static_assert(BE_MVP_IO_T_DRIVE_HPA % 0x1000U == 0U &&
 	       BE_MVP_IO_T_DRIVE_HPA + 0x4000U <= BE_MVP_G1_HPA +
 	       BE_MVP_C(0x200000) && BE_MVP_IO_T_DRIVE_HPA + 0x4000U <=

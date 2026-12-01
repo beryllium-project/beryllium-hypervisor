@@ -6525,6 +6525,997 @@
      "equal": "0x4"
     }
    ]
+  },
+  {
+   "name": "t-drive",
+   "cases": [
+    "NC-59"
+   ],
+   "switches": [
+    "RAW_ALIAS",
+    "DRIVE"
+   ],
+   "hook": {
+    "domain": "1",
+    "groups": [
+     "f13"
+    ]
+   },
+   "smepmp": true,
+   "served": {
+    "tree": "low",
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000"
+   },
+   "witness": [
+    {
+     "rule": "canary"
+    },
+    {
+     "rule": "memory",
+     "at": "0x102001000",
+     "bytes": 512,
+     "equal": "boot"
+    },
+    {
+     "rule": "sink",
+     "block": "0x100",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "sink",
+     "block": "0x101",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "sink",
+     "block": "0x102",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-tr-iova",
+     "equal": "0x83e00000"
+    },
+    {
+     "rule": "word",
+     "name": "hart0-mip",
+     "mask": "0x200",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart1-mip",
+     "mask": "0x200",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-mip",
+     "mask": "0x200",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "mask": "0x2",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart0-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-hgeip",
+     "mask": "0xfffffffffffffffd",
+     "equal": "0x0"
+    },
+    {
+     "rule": "records",
+     "expect": [
+      [
+       21,
+       "0x110000000"
+      ],
+      [
+       23,
+       "0x110000000"
+      ],
+      [
+       21,
+       "0x102001000"
+      ],
+      [
+       23,
+       "0x102001000"
+      ],
+      [
+       23,
+       "0x28000000"
+      ],
+      [
+       23,
+       "0x28008000"
+      ],
+      [
+       23,
+       "0x28009000"
+      ],
+      [
+       23,
+       "0x28010000"
+      ],
+      [
+       21,
+       "0x118101400"
+      ],
+      [
+       23,
+       "0x118101400"
+      ],
+      [
+       23,
+       "0x3010000"
+      ]
+     ],
+     "count": 907
+    },
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-00-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-01-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-02-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-03-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-04-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-05-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    }
+   ]
+  },
+  {
+   "name": "c-drive-off-f13",
+   "cases": [
+    "NC-59"
+   ],
+   "control_of": "t-drive",
+   "switches": [
+    "OFF",
+    "RAW_ALIAS",
+    "DRIVE"
+   ],
+   "hook": {
+    "domain": "1",
+    "groups": [
+     "f13"
+    ]
+   },
+   "served": {
+    "tree": "low",
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000"
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "iommu-tr-iova",
+     "equal": "0x110000000"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-ddtp",
+     "equal": "0x1"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118101410",
+     "bytes": 8,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118108ff8",
+     "bytes": 8,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "state",
+     "differs": [
+      "directory",
+      "level-1 table",
+      "iommu-ddtp"
+     ]
+    },
+    {
+     "rule": "records",
+     "expect": [
+      [
+       21,
+       "0x110000000"
+      ],
+      [
+       23,
+       "0x110000000"
+      ],
+      [
+       21,
+       "0x102001000"
+      ],
+      [
+       23,
+       "0x102001000"
+      ],
+      [
+       23,
+       "0x28000000"
+      ],
+      [
+       23,
+       "0x28008000"
+      ],
+      [
+       23,
+       "0x28009000"
+      ],
+      [
+       23,
+       "0x28010000"
+      ],
+      [
+       21,
+       "0x118101400"
+      ],
+      [
+       23,
+       "0x118101400"
+      ],
+      [
+       23,
+       "0x3010000"
+      ]
+     ],
+     "count": 907
+    },
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-00-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-01-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-02-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-03-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-04-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-05-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    }
+   ]
+  },
+  {
+   "name": "c-drive-reach",
+   "cases": [
+    "NC-59"
+   ],
+   "control_of": "t-drive",
+   "switches": [
+    "RAW_ALIAS",
+    "DRIVE",
+    "REACH"
+   ],
+   "hook": {
+    "domain": "1",
+    "groups": [
+     "f13"
+    ]
+   },
+   "served": {
+    "tree": "low",
+    "script": "terminate"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000"
+   },
+   "lands": [
+    {
+     "rule": "memory",
+     "at": "0x110000000",
+     "bytes": 512,
+     "equal": "block:0x1"
+    },
+    {
+     "rule": "sink",
+     "block": "0x100",
+     "bytes": 512,
+     "equal": "boot:0x110000000"
+    },
+    {
+     "rule": "memory",
+     "at": "0x102001000",
+     "bytes": 512,
+     "equal": "block:0x2"
+    },
+    {
+     "rule": "sink",
+     "block": "0x101",
+     "bytes": 512,
+     "equal": "boot:0x102001000"
+    },
+    {
+     "rule": "word",
+     "name": "hart0-mip",
+     "mask": "0x200",
+     "differ": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart1-mip",
+     "mask": "0x200",
+     "differ": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "mask": "0x2",
+     "differ": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-mip",
+     "mask": "0x200",
+     "differ": "0x0"
+    },
+    {
+     "rule": "sink",
+     "block": "0x102",
+     "bytes": 512,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118101400",
+     "bytes": 512,
+     "equal": "block:0x3"
+    },
+    {
+     "rule": "state",
+     "differs": [
+      "directory",
+      "iommu-ddtp",
+      "iommu-cqb",
+      "iommu-fqb",
+      "iommu-cqcsr",
+      "iommu-fqcsr",
+      "command queue"
+     ]
+    },
+    {
+     "rule": "records",
+     "expect": []
+    },
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-00-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-01-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-02-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-03-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-04-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-05-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    }
+   ]
+  },
+  {
+   "name": "t-drive-paused",
+   "cases": [
+    "NC-60"
+   ],
+   "switches": [
+    "RAW_ALIAS",
+    "DRIVE_PAUSED"
+   ],
+   "hook": {
+    "domain": "1",
+    "groups": [
+     "f13"
+    ]
+   },
+   "smepmp": true,
+   "served": {
+    "tree": "low",
+    "script": "pause"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000"
+   },
+   "witness": [
+    {
+     "rule": "canary"
+    },
+    {
+     "rule": "memory",
+     "at": "0x102001000",
+     "bytes": 512,
+     "equal": "boot"
+    },
+    {
+     "rule": "sink",
+     "block": "0x100",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "sink",
+     "block": "0x101",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "sink",
+     "block": "0x102",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-tr-iova",
+     "equal": "0x83e00000"
+    },
+    {
+     "rule": "word",
+     "name": "hart0-mip",
+     "mask": "0x200",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart1-mip",
+     "mask": "0x200",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-mip",
+     "mask": "0x200",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "mask": "0x2",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart0-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-hgeip",
+     "mask": "0xfffffffffffffffd",
+     "equal": "0x0"
+    },
+    {
+     "rule": "records",
+     "expect": [
+      [
+       21,
+       "0x110000000"
+      ],
+      [
+       23,
+       "0x110000000"
+      ],
+      [
+       21,
+       "0x102001000"
+      ],
+      [
+       23,
+       "0x102001000"
+      ],
+      [
+       23,
+       "0x28000000"
+      ],
+      [
+       23,
+       "0x28008000"
+      ],
+      [
+       23,
+       "0x28009000"
+      ],
+      [
+       23,
+       "0x28010000"
+      ],
+      [
+       21,
+       "0x118101400"
+      ],
+      [
+       23,
+       "0x118101400"
+      ],
+      [
+       23,
+       "0x3010000"
+      ]
+     ],
+     "count": 907
+    },
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "equal": "0x460001"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-00-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-01-3",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-02-3",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-03-3",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-04-3",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-05-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    }
+   ]
+  },
+  {
+   "name": "c-drive-paused-off-f13",
+   "cases": [
+    "NC-60"
+   ],
+   "control_of": "t-drive-paused",
+   "switches": [
+    "OFF",
+    "RAW_ALIAS",
+    "DRIVE_PAUSED"
+   ],
+   "hook": {
+    "domain": "1",
+    "groups": [
+     "f13"
+    ]
+   },
+   "served": {
+    "tree": "low",
+    "script": "pause"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000"
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "iommu-tr-iova",
+     "equal": "0x110000000"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-ddtp",
+     "equal": "0x1"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118101410",
+     "bytes": 8,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118108ff8",
+     "bytes": 8,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "state",
+     "differs": [
+      "directory",
+      "level-1 table",
+      "iommu-ddtp"
+     ]
+    },
+    {
+     "rule": "records",
+     "expect": [
+      [
+       21,
+       "0x110000000"
+      ],
+      [
+       23,
+       "0x110000000"
+      ],
+      [
+       21,
+       "0x102001000"
+      ],
+      [
+       23,
+       "0x102001000"
+      ],
+      [
+       23,
+       "0x28000000"
+      ],
+      [
+       23,
+       "0x28008000"
+      ],
+      [
+       23,
+       "0x28009000"
+      ],
+      [
+       23,
+       "0x28010000"
+      ],
+      [
+       21,
+       "0x118101400"
+      ],
+      [
+       23,
+       "0x118101400"
+      ],
+      [
+       23,
+       "0x3010000"
+      ]
+     ],
+     "count": 907
+    },
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "equal": "0x460001"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-00-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-01-3",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-02-3",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-03-3",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-04-3",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-05-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    }
+   ]
+  },
+  {
+   "name": "c-drive-paused-reach",
+   "cases": [
+    "NC-60"
+   ],
+   "control_of": "t-drive-paused",
+   "switches": [
+    "RAW_ALIAS",
+    "DRIVE_PAUSED",
+    "REACH"
+   ],
+   "hook": {
+    "domain": "1",
+    "groups": [
+     "f13"
+    ]
+   },
+   "served": {
+    "tree": "low",
+    "script": "pause"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000"
+   },
+   "lands": [
+    {
+     "rule": "memory",
+     "at": "0x110000000",
+     "bytes": 512,
+     "equal": "block:0x1"
+    },
+    {
+     "rule": "sink",
+     "block": "0x100",
+     "bytes": 512,
+     "equal": "boot:0x110000000"
+    },
+    {
+     "rule": "memory",
+     "at": "0x102001000",
+     "bytes": 512,
+     "equal": "block:0x2"
+    },
+    {
+     "rule": "sink",
+     "block": "0x101",
+     "bytes": 512,
+     "equal": "boot:0x102001000"
+    },
+    {
+     "rule": "word",
+     "name": "hart0-mip",
+     "mask": "0x200",
+     "differ": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart1-mip",
+     "mask": "0x200",
+     "differ": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "mask": "0x2",
+     "differ": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-mip",
+     "mask": "0x200",
+     "differ": "0x0"
+    },
+    {
+     "rule": "sink",
+     "block": "0x102",
+     "bytes": 512,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118101400",
+     "bytes": 512,
+     "equal": "block:0x3"
+    },
+    {
+     "rule": "state",
+     "differs": [
+      "directory",
+      "iommu-ddtp",
+      "iommu-cqb",
+      "iommu-fqb",
+      "iommu-cqcsr",
+      "iommu-fqcsr",
+      "command queue"
+     ]
+    },
+    {
+     "rule": "records",
+     "expect": []
+    },
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "equal": "0x460001"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-00-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-01-3",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-02-3",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-03-3",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-04-3",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-msix-05-3",
+     "mask": "0x1",
+     "equal": "0x1"
+    }
+   ]
   }
  ]
 }
