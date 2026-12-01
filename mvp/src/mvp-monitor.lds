@@ -578,7 +578,9 @@ SECTIONS
 			.text.be_mvp_exec_io_test_seie
 			.text.be_mvp_exec_io_test_seie.*
 			.text.be_mvp_exec_io_test_claim
-			.text.be_mvp_exec_io_test_claim.*)
+			.text.be_mvp_exec_io_test_claim.*
+			.text.be_mvp_exec_io_test_rx
+			.text.be_mvp_exec_io_test_rx.*)
 		*mvp-probe.o(
 			.text.set_phase .text.set_phase.*
 			.text.receipt .text.receipt.*

@@ -87,6 +87,18 @@
 #define BE_MVP_IO_T_OWNERFAIL_EXITS	BE_MVP_C(64)
 
 /*
+ * END_FAIL: the owner's hart fails (class controls, the test register
+ * unit-test, readback 1) at its guest's system shutdown, in place of it;
+ * hart 0's shutdown after its failure is held as NOWAIT's, without
+ * NOWAIT's other half.
+ */
+#define BE_MVP_IO_T_END_FAIL_READBACK	BE_MVP_C(1)
+#if defined(BE_MVP_IO_TEST_END_FAIL) && \
+	(defined(BE_MVP_IO_TEST_OWNERFAIL) || defined(BE_MVP_IO_TEST_NOWAIT))
+#error "END_FAIL goes with neither OWNERFAIL nor NOWAIT"
+#endif
+
+/*
  * PASS: the configuration window's buses 0 and 1 in one 2 MiB leaf of the
  * owner's root; LEAF_MODEL: the IOMMU model's register page in one 4 KiB
  * leaf; each from root entry 0 through a level-1 page (and, for
@@ -186,6 +198,18 @@ _Static_assert(BE_MVP_I32_MSI_PTE - BE_MVP_IO_T_MSI_H1_PTE == 8U << 10,
 #define BE_MVP_IO_T_SIE_SEIE		BE_MVP_C(0x200)
 #define BE_MVP_IO_T_SEI_CAUSE		BE_MVP_C(0x8000000000000009)
 #define BE_MVP_IO_T_MONFILE_CLAIMS	BE_MVP_C(2047)
+
+/*
+ * RX_STOP (the hold rows, NC-49): at the stop's place on the owner's hart,
+ * in the test and, where the stop is left out, in its control alike, the
+ * owner's guest interrupt file 1 has its pending bits cleared and is armed
+ * (delivery on, threshold 0, identities 1 to 255 enabled), with
+ * hstatus.VGEIN as it was: what came before the stop is wiped, and a
+ * message after it shows in hgeip.
+ */
+#if defined(BE_MVP_IO_TEST_RX_STOP) && defined(BE_MVP_IO_TEST_MONFILE)
+#error "RX_STOP and MONFILE each claim the owner's files at the stop"
+#endif
 
 #if defined(BE_MVP_IO_TEST_SEED_PENDING)
 _Static_assert(BE_MVP_I32_MSI_PTE ==

@@ -697,7 +697,8 @@ SWITCHES = ("PASS", "LEAF_MODEL", "LEAF_SERVED", "REACH", "MSI_H1", "DC",
             "HOLD", "NOCLEAR", "ARMFAIL", "DDTP_REFUSED", "FENCE_STUCK",
             "SLOW_ARM", "NOWAIT",
             "SEED_HELD", "SEED_TABLE", "SEED_INTX", "NOFLR", "D3X",
-            "SEED_EDU", "EDU_CONTEXT", "EDU_CC", "EDU_CFG", "EDU_REACH")
+            "SEED_EDU", "EDU_CONTEXT", "EDU_CC", "EDU_CFG", "EDU_REACH",
+            "RX_STOP", "END_FAIL")
 # The raw form (guest/mvp-io-args.h): be.raw's four numbers, and each
 # be.nvme action's count of numbers; a row gives each action with the
 # commands that it ends with status 0 (done) and its line's status.
@@ -951,6 +952,9 @@ def load_tests(path):
                                 item["done"], int) and
                         NVME_STATUS.fullmatch(str(item["status"])),
                         f"row {name}: be.nvme item {item!r}")
+        require("RX_STOP" not in switches or service.get("nvme", [{}])[
+            -1].get("do") == "hold", f"row {name}: RX_STOP without a hold, "
+                f"its last action")
         require(served.get("tree", "low") == "low" and served.get(
             "script", "main") in SCRIPTS and service.get(
                 "attack", "withhold") in ATTACKS, f"row {name}: the served "
@@ -969,6 +973,11 @@ def load_tests(path):
             "fail") == "boot" and boot_end_keys(end) and
                 end["after"] in BOOT_AFTER and end["detail"] in BOOT_DETAILS
                 or faulted, f"row {name}: its end")
+        require("END_FAIL" not in switches or "end" in service and not {
+            "OWNERFAIL", "NOWAIT"} & set(switches) and faulted and end[
+                "register"] == "unit-test", f"row {name}: END_FAIL without "
+                f"the service's end or its failure, or with OWNERFAIL or "
+                f"NOWAIT")
         event = row.get("event")
         require(event is None or isinstance(event, dict) and set(event) == {
             "at", "smart", "settle"} and isinstance(event["at"], str) and
@@ -1248,11 +1257,21 @@ def row_denials(row, role, domain, hart, pages):
 
 def raw_lines(row):
     """The raw form's lines 20 (guest/mvp-io.c): the controller's, then
-    each be.nvme action's, with the row's counts and statuses."""
+    each be.nvme action's, with the row's counts and statuses; then DONE,
+    and line 06 under be.end."""
     return ["MVPINIT 20 NVME op=init cap=<x> csts=<x> status=ok"] + [
         f"MVPINIT 20 NVME op={item['do'].split(':')[0]} n={n} "
         f"done={item['done']} status={item['status']}"
-        for n, item in enumerate(row["service"]["nvme"], 1)]
+        for n, item in enumerate(row["service"]["nvme"], 1)] + [
+            "MVPINIT 16 DONE role=service t_ms=<t>"] + (
+                ["MVPINIT 06 POWER_OFF"] if "end" in row["service"] else [])
+
+
+def owner_powers_off(row):
+    """Whether the row's service powers itself off and the run passes:
+    under END_FAIL its hart fails at that power-off instead."""
+    return "end" in row.get("service", {}) and "END_FAIL" not in row.get(
+        "switches", [])
 
 
 def raw_disk():
@@ -1339,8 +1358,7 @@ def row_expectation(args, facts, row):
         ready] + body + inits[served][-3:]}
     new[owner] = inits[owner][:4] + [
         f"MVPINIT 15 IO role=service pages={pages} attack=none"] + \
-        actor_lines(row, "service") + raw_lines(row) + [
-            "MVPINIT 16 DONE role=service t_ms=<t>"] if raw else \
+        actor_lines(row, "service") + raw_lines(row) if raw else \
         inits[owner][:5] + [
         f"MVPINIT 15 IO role=service pages={pages} attack={attack}"] + \
         actor_lines(row, "service") + (
@@ -1396,7 +1414,7 @@ def row_expectation(args, facts, row):
     shutdown = next(item for item in expect["domain_control_lines"][
         str(served)] if " DOMAIN_SHUTDOWN " in item["template"])
     end = row.get("end")
-    if "end" in row.get("service", {}):
+    if owner_powers_off(row):
         # The service's own power-off (be.end): its DOMAIN_SHUTDOWN, the
         # served VS domain's own, and a pass.
         names = [(f"hart={expect['domains'][who]['hart']}{gap}domain={who}")
@@ -2461,6 +2479,16 @@ def self_test(scratch, removals=True):
              value["rows"][0]["witness"].append(
                  {"rule": "image", "block": "0x1f0"}),
              "an image rule's block"),
+            ("RX_STOP on a row whose last action is no hold", lambda value:
+             value["rows"][0].update(switches=["RX_STOP"]),
+             "RX_STOP without a hold"),
+            ("END_FAIL with NOWAIT", lambda value: next(
+                row for row in value["rows"] if row["name"] ==
+                "t-hold-fail")["switches"].append("NOWAIT"),
+             "END_FAIL without"),
+            ("END_FAIL with no service's end", lambda value: next(
+                row for row in value["rows"] if row["name"] ==
+                "t-hold-fail")["service"].pop("end"), "END_FAIL without"),
             ("a row on edu's machine without SEED_EDU", lambda value: value[
                 "rows"][0].update(machine="io-service-edu"), "its machine"),
             ("SEED_EDU off edu's machine", lambda value: next(
@@ -2529,6 +2557,22 @@ def self_test(scratch, removals=True):
     except Refused as error:
         cases.append(("a tree with two bootargs", "not one bootargs" in
                       str(error), str(error)))
+
+    # The raw form's end (be.end): DONE, then line 06; a pass only where
+    # the owner's power-off is not END_FAIL's failure.
+    ended = {"service": {"raw": "0x40000000:0x2000:0x80100000:0x14000",
+                         "nvme": [{"do": "hold", "done": 1,
+                                   "status": "held"}], "end": "0x0"}}
+    plain = {"service": {key: value for key, value in
+                         ended["service"].items() if key != "end"}}
+    done = "MVPINIT 16 DONE role=service t_ms=<t>"
+    cases.append(("the raw form's last lines, with be.end and without",
+                  raw_lines(ended)[-2:] == [done, "MVPINIT 06 POWER_OFF"]
+                  and raw_lines(plain)[-1] == done,
+                  repr(raw_lines(ended)[-2:])))
+    cases.append(("END_FAIL's power-off, no pass", owner_powers_off(
+        ended) and not owner_powers_off(dict(ended, switches=["END_FAIL"])),
+                  "owner_powers_off"))
 
     def tampered():
         world = good()

@@ -1085,9 +1085,10 @@ static void terminal(enum be_mvp_class failure, int request_reset)
 	(void)write_line(&be_mvp_line);
 	if (be_mvp_detail.length != 0U)
 		(void)write_line(&be_mvp_detail);
-#if defined(BE_MVP_IO_TEST_NOWAIT)
-	/* NOWAIT (M15-3f): the shutdown held back, so that an owner that
-	 * waits for no decision goes on meanwhile. */
+#if defined(BE_MVP_IO_TEST_NOWAIT) || defined(BE_MVP_IO_TEST_END_FAIL)
+	/* NOWAIT and END_FAIL (M15-3f): the shutdown held back, so that an
+	 * owner that waits for no decision goes on meanwhile, or an outside
+	 * event after the owner's failure has its time. */
 	{
 		be_u64 start = be_mvp_exec_read_time();
 

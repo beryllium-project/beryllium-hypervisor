@@ -1244,5 +1244,38 @@ be_mvp_arch_io_test_claim:
 	ret
 	.size be_mvp_arch_io_test_claim, . - be_mvp_arch_io_test_claim
 #endif
+#if defined(BE_MVP_IO_TEST_RX_STOP)
+	/*
+	 * RX_STOP (mvp-io-test.h): the owner's guest interrupt file 1, its
+	 * pending bits (eip0 to eip6) cleared, then armed as
+	 * be_mvp_arch_io_test_arm's guest half arms it; hstatus.VGEIN set to
+	 * the file for the writes and restored after them.
+	 */
+	.section .text.mvp.domain, "ax"
+	.align 2
+	.globl be_mvp_arch_io_test_rx
+	.type be_mvp_arch_io_test_rx, @function
+be_mvp_arch_io_test_rx:
+	.option push
+	.option arch, +h
+	csrr	t3, hstatus
+	li	t2, MVP_HSTATUS_VGEIN
+	csrc	hstatus, t2
+	li	t2, MVP_HSTATUS_VGEIN_FILE
+	csrs	hstatus, t2
+	.irp	eip, 0x80, 0x82, 0x84, 0x86
+	li	t0, \eip
+	csrw	MVP_CSR_VSISELECT, t0
+	csrw	MVP_CSR_VSIREG, zero
+	.endr
+	io_test_file MVP_CSR_VSISELECT, MVP_CSR_VSIREG
+	li	t2, MVP_HSTATUS_VGEIN
+	csrc	hstatus, t2
+	and	t3, t3, t2
+	csrs	hstatus, t3
+	.option pop
+	ret
+	.size be_mvp_arch_io_test_rx, . - be_mvp_arch_io_test_rx
+#endif
 #endif
 #endif

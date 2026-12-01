@@ -52,6 +52,9 @@ void be_mvp_arch_io_test_arm_boot(void);
 void be_mvp_arch_io_test_seie(void);
 be_u64 be_mvp_arch_io_test_claim(void);
 #endif
+#if defined(BE_MVP_IO_TEST_RX_STOP)
+void be_mvp_arch_io_test_rx(void);
+#endif
 #endif
 #endif
 
@@ -278,6 +281,12 @@ void be_mvp_exec_io_test_seie(void)
 be_u64 be_mvp_exec_io_test_claim(void)
 {
 	return be_mvp_arch_io_test_claim();
+}
+#endif
+#if defined(BE_MVP_IO_TEST_RX_STOP)
+void be_mvp_exec_io_test_rx(void)
+{
+	be_mvp_arch_io_test_rx();
 }
 #endif
 #endif

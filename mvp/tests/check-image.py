@@ -768,6 +768,13 @@ IO_TEST_CSR_WRITERS = {"siselect": {IO_TEST_ARM, IO_TEST_ARM_BOOT},
                        "hstatus": {IO_TEST_ARM}}
 MONFILE_CSR_ACCESS = {"stopei": {IO_TEST_CLAIM}}
 MONFILE_CSR_WRITERS = {"sie": {IO_TEST_SEIE}, "stopei": {IO_TEST_CLAIM}}
+# RX_STOP's images alone link the owner's hart's clearing and arming of its
+# guest interrupt file 1 at the stop's place: vsiselect and vsireg, and
+# hstatus's VGEIN set for them and restored.
+IO_TEST_RX = "be_mvp_arch_io_test_rx"
+RX_CSR_ACCESS = {"vsiselect": {IO_TEST_RX}, "vsireg": {IO_TEST_RX}}
+RX_CSR_WRITERS = {"vsiselect": {IO_TEST_RX}, "vsireg": {IO_TEST_RX},
+                  "hstatus": {IO_TEST_RX}}
 HIDELEG_VSEI, UNIT_HSTATEEN0 = 0x400, 0x1C00000000000000
 BOUNDARY_SYMBOLS = (MVP_CONFINE_ENTRY, EXEC_CONFINE, EXEC_IDENTITY,
                     MVP_PARTITION_IDENTITY, CONTROL_ENTRY, CONTROL_CONFINED)
@@ -2435,15 +2442,18 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
         csr_writers.update(UNIT_CSR_WRITERS)
     # M15-3f: a test image's receivers' writes, and their file accesses.
     if IO_TEST:
-        monfile = "MONFILE" in IO_TEST.get("row", {}).get("switches", [])
-        access = {name: IO_TEST_CSR_ACCESS.get(name, set()) | (
-            MONFILE_CSR_ACCESS.get(name, set()) if monfile else set())
-                  for name in set(IO_TEST_CSR_ACCESS) | set(
-                      MONFILE_CSR_ACCESS if monfile else ())}
+        switches = IO_TEST.get("row", {}).get("switches", [])
+        extra = [(MONFILE_CSR_ACCESS, MONFILE_CSR_WRITERS)] * (
+            "MONFILE" in switches) + [(RX_CSR_ACCESS, RX_CSR_WRITERS)] * (
+                "RX_STOP" in switches)
+        access = dict(IO_TEST_CSR_ACCESS)
+        for more, _ in extra:
+            access = {name: access.get(name, set()) | more.get(name, set())
+                      for name in set(access) | set(more)}
         exempt = {name: exempt.get(name, set()) | access.get(name, set())
                   for name in set(exempt) | set(access)}
-        for name, owners in list(IO_TEST_CSR_WRITERS.items()) + (
-                list(MONFILE_CSR_WRITERS.items()) if monfile else []):
+        for name, owners in list(IO_TEST_CSR_WRITERS.items()) + [
+                item for _, more in extra for item in more.items()]:
             csr_writers[name] = csr_writers.get(name, set()) | owners
     sites = {kind: {} for kind in INSTRUCTION_SITES}
     writers = {}

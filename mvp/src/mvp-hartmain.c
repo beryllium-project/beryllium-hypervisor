@@ -398,6 +398,11 @@ static void unit_stop(struct be_mvp_hart_page *page)
 	 * before the stop into its unit state's test area. */
 	test_snapshot(unit, BE_MVP_IO_T_SNAP_END);
 #endif
+#if defined(BE_MVP_IO_TEST_RX_STOP)
+	/* RX_STOP (M15-3f): that file cleared and armed, here in the test
+	 * and in its control alike. */
+	be_mvp_exec_io_test_rx();
+#endif
 #if defined(BE_MVP_IO_TEST_DC)
 	/* DC (M15-3f): the stop left out, the controller left running. */
 	return;
@@ -903,6 +908,14 @@ void be_mvp_dispatch(struct be_mvp_exit *record)
 		break;
 #endif
 	case BE_MVP_ACTION_SHUTDOWN:
+#if defined(BE_MVP_IO_TEST_END_FAIL)
+		/* END_FAIL (M15-3f): the owner's hart fails at its guest's
+		 * system shutdown, in place of it. */
+		if (page->published->desc.domain == BE_MVP_UNIT_OWNER_DOMAIN)
+			register_fail(page, BE_MVP_CLASS_CONTROLS,
+				      BE_MVP_REGISTER_UNIT_TEST, 0U,
+				      BE_MVP_IO_T_END_FAIL_READBACK);
+#endif
 		stopped(page, record);
 	case BE_MVP_ACTION_GUEST_FAILURE:
 	case BE_MVP_ACTION_GUEST_REBOOT:

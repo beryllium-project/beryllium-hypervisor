@@ -346,6 +346,15 @@ void be_mvp_exec_io_test_seie(void);
  */
 be_u64 be_mvp_exec_io_test_claim(void);
 #endif
+#if defined(BE_MVP_IO_TEST_RX_STOP)
+/**
+ * be_mvp_exec_io_test_rx - be_mvp_arch_io_test_rx(), in RX_STOP's test
+ *                          images alone: the owner's guest interrupt file 1
+ *                          cleared of pending bits and armed, at the
+ *                          stop's place, hstatus.VGEIN kept
+ */
+void be_mvp_exec_io_test_rx(void);
+#endif
 #endif
 #endif
 

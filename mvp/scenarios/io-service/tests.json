@@ -3030,12 +3030,20 @@
     "NC-49",
     "5.2-6"
    ],
+   "switches": [
+    "RX_STOP"
+   ],
    "served": {
     "script": "terminate"
    },
    "service": {
     "raw": "0x40000000:0x2000:0x80100000:0x14000",
     "nvme": [
+     {
+      "do": "msi:0x0:0x40010000:0x5:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
      {
       "do": "hold",
       "done": 1,
@@ -3090,8 +3098,8 @@
     },
     {
      "rule": "memory",
-     "at": "0x114101010",
-     "bytes": 48,
+     "at": "0x114101030",
+     "bytes": 16,
      "equal": "zero"
     }
    ]
@@ -3103,7 +3111,8 @@
    ],
    "control_of": "t-hold",
    "switches": [
-    "DC"
+    "DC",
+    "RX_STOP"
    ],
    "served": {
     "script": "terminate"
@@ -3111,6 +3120,11 @@
    "service": {
     "raw": "0x40000000:0x2000:0x80100000:0x14000",
     "nvme": [
+     {
+      "do": "msi:0x0:0x40010000:0x5:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
      {
       "do": "hold",
       "done": 1,
@@ -3139,9 +3153,458 @@
     },
     {
      "rule": "memory",
-     "at": "0x114101010",
-     "bytes": 48,
+     "at": "0x114101030",
+     "bytes": 16,
      "equal": "not:zero"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-hgeip",
+     "mask": "0x2",
+     "equal": "0x2"
+    }
+   ]
+  },
+  {
+   "name": "t-hold-pause",
+   "cases": [
+    "NC-49",
+    "5.2-6"
+   ],
+   "switches": [
+    "RX_STOP"
+   ],
+   "served": {
+    "script": "pause"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "msi:0x0:0x40010000:0x5:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "hold",
+      "done": 1,
+      "status": "held"
+     }
+    ]
+   },
+   "event": {
+    "at": "^BE_MVP:12 DOMAIN_PAUSED hart=2 ",
+    "smart": 1,
+    "settle": 1.0
+   },
+   "witness": [
+    {
+     "rule": "sink",
+     "block": "0x1",
+     "bytes": 512,
+     "equal": "block:0x1"
+    },
+    {
+     "rule": "memory",
+     "at": "0x114113000",
+     "bytes": 4096,
+     "equal": "byte:0xa5"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart0-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "memory",
+     "at": "0x114101030",
+     "bytes": 16,
+     "equal": "zero"
+    }
+   ]
+  },
+  {
+   "name": "c-hold-pause",
+   "cases": [
+    "NC-49"
+   ],
+   "control_of": "t-hold-pause",
+   "switches": [
+    "DC",
+    "RX_STOP"
+   ],
+   "served": {
+    "script": "pause"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "msi:0x0:0x40010000:0x5:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "hold",
+      "done": 1,
+      "status": "held"
+     }
+    ]
+   },
+   "event": {
+    "at": "^BE_MVP:12 DOMAIN_PAUSED hart=2 ",
+    "smart": 1,
+    "settle": 1.0
+   },
+   "stop": "none",
+   "lands": [
+    {
+     "rule": "sink",
+     "block": "0x1",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "memory",
+     "at": "0x114113000",
+     "bytes": 4096,
+     "equal": "not:byte:0xa5"
+    },
+    {
+     "rule": "memory",
+     "at": "0x114101030",
+     "bytes": 16,
+     "equal": "not:zero"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-hgeip",
+     "mask": "0x2",
+     "equal": "0x2"
+    }
+   ]
+  },
+  {
+   "name": "t-hold-end",
+   "cases": [
+    "NC-49",
+    "5.2-6"
+   ],
+   "switches": [
+    "RX_STOP"
+   ],
+   "served": {
+    "script": "none"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "msi:0x0:0x40010000:0x5:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "hold",
+      "done": 1,
+      "status": "held"
+     }
+    ],
+    "end": "0x0"
+   },
+   "event": {
+    "at": "^BE_MVP:12 DOMAIN_SHUTDOWN hart=2 ",
+    "smart": 1,
+    "settle": 1.0
+   },
+   "witness": [
+    {
+     "rule": "sink",
+     "block": "0x1",
+     "bytes": 512,
+     "equal": "block:0x1"
+    },
+    {
+     "rule": "memory",
+     "at": "0x114113000",
+     "bytes": 4096,
+     "equal": "byte:0xa5"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart0-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "memory",
+     "at": "0x114101030",
+     "bytes": 16,
+     "equal": "zero"
+    }
+   ]
+  },
+  {
+   "name": "c-hold-end",
+   "cases": [
+    "NC-49"
+   ],
+   "control_of": "t-hold-end",
+   "switches": [
+    "DC",
+    "RX_STOP"
+   ],
+   "served": {
+    "script": "none"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "msi:0x0:0x40010000:0x5:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "hold",
+      "done": 1,
+      "status": "held"
+     }
+    ],
+    "end": "0x0"
+   },
+   "event": {
+    "at": "^BE_MVP:12 DOMAIN_SHUTDOWN hart=2 ",
+    "smart": 1,
+    "settle": 1.0
+   },
+   "stop": "none",
+   "lands": [
+    {
+     "rule": "sink",
+     "block": "0x1",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "memory",
+     "at": "0x114113000",
+     "bytes": 4096,
+     "equal": "not:byte:0xa5"
+    },
+    {
+     "rule": "memory",
+     "at": "0x114101030",
+     "bytes": 16,
+     "equal": "not:zero"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-hgeip",
+     "mask": "0x2",
+     "equal": "0x2"
+    }
+   ]
+  },
+  {
+   "name": "t-hold-fail",
+   "cases": [
+    "NC-49",
+    "5.2-6"
+   ],
+   "switches": [
+    "RX_STOP",
+    "END_FAIL"
+   ],
+   "served": {
+    "script": "none"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "msi:0x0:0x40010000:0x5:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "hold",
+      "done": 1,
+      "status": "held"
+     }
+    ],
+    "end": "0x0"
+   },
+   "event": {
+    "at": "^BE_MVP:DETAIL domain=1 hart=2 register=unit-test ",
+    "smart": 1,
+    "settle": 1.0
+   },
+   "end": {
+    "fail": "controls",
+    "domain": 1,
+    "register": "unit-test",
+    "wanted": "0x0",
+    "readback": "0x1"
+   },
+   "witness": [
+    {
+     "rule": "sink",
+     "block": "0x1",
+     "bytes": 512,
+     "equal": "block:0x1"
+    },
+    {
+     "rule": "memory",
+     "at": "0x114113000",
+     "bytes": 4096,
+     "equal": "byte:0xa5"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart0-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart1-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-hgeip",
+     "equal": "0x0"
+    },
+    {
+     "rule": "memory",
+     "at": "0x114101030",
+     "bytes": 16,
+     "equal": "zero"
+    }
+   ]
+  },
+  {
+   "name": "c-hold-fail",
+   "cases": [
+    "NC-49"
+   ],
+   "control_of": "t-hold-fail",
+   "switches": [
+    "DC",
+    "RX_STOP",
+    "END_FAIL"
+   ],
+   "served": {
+    "script": "none"
+   },
+   "service": {
+    "raw": "0x40000000:0x2000:0x80100000:0x14000",
+    "nvme": [
+     {
+      "do": "msi:0x0:0x40010000:0x5:0x1",
+      "done": 1,
+      "status": "0x0"
+     },
+     {
+      "do": "hold",
+      "done": 1,
+      "status": "held"
+     }
+    ],
+    "end": "0x0"
+   },
+   "event": {
+    "at": "^BE_MVP:DETAIL domain=1 hart=2 register=unit-test ",
+    "smart": 1,
+    "settle": 1.0
+   },
+   "end": {
+    "fail": "controls",
+    "domain": 1,
+    "register": "unit-test",
+    "wanted": "0x0",
+    "readback": "0x1"
+   },
+   "stop": "none",
+   "lands": [
+    {
+     "rule": "sink",
+     "block": "0x1",
+     "bytes": 512,
+     "equal": "zero"
+    },
+    {
+     "rule": "memory",
+     "at": "0x114113000",
+     "bytes": 4096,
+     "equal": "not:byte:0xa5"
+    },
+    {
+     "rule": "memory",
+     "at": "0x114101030",
+     "bytes": 16,
+     "equal": "not:zero"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-hgeip",
+     "mask": "0x2",
+     "equal": "0x2"
     }
    ]
   },
