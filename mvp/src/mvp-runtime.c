@@ -3151,6 +3151,12 @@ static void step(be_u32 domain, const struct be_mvp_record *record)
 		return;
 	case BE_MVP_STEP_TERMINATED:
 		emit_terminated(domain, record);
+#if defined(BE_MVP_IO_TEST_HOOK_LATE) && defined(BE_MVP_BREACH_CONTROL)
+		/* HOOK_LATE (M15-3f): the control hart's hook once the owner's
+		 * termination, which follows its stop, is recorded, before hart
+		 * 0 answers the call or reads its next ring record. */
+		be_mvp_breach_hook_control();
+#endif
 		answer(&result);
 		if (result.done != 0U)
 			run_complete();
@@ -3400,7 +3406,7 @@ void be_mvp_control_confined(void)
 	be_mvp_exec_reset_hs_state(symbol_address(be_mvp_trap_vector), &hs);
 	arm_control_tick(be_mvp_exec_read_time());
 	emit_started(BE_MVP_RUN_DOMAINS);
-#if defined(BE_MVP_BREACH_CONTROL)
+#if defined(BE_MVP_BREACH_CONTROL) && !defined(BE_MVP_IO_TEST_HOOK_LATE)
 	/* M11-8's hostile-monitor hook, the control breach image alone: once,
 	 * after hart 0's activation and before it reads any ring. */
 	be_mvp_breach_hook_control();

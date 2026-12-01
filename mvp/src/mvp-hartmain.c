@@ -916,7 +916,7 @@ void be_mvp_dispatch(struct be_mvp_exit *record)
 
 	if (page == (struct be_mvp_hart_page *)0)
 		be_mvp_exec_park();
-#if defined(BE_MVP_BREACH_DOMAIN)
+#if defined(BE_MVP_BREACH_DOMAIN) && !defined(BE_MVP_IO_TEST_HOOK_LATE)
 	/* M11-7's hostile-monitor hook, a VS-domain breach image alone: at
 	 * the hooked VS domain's first exit, before the leaf counts it. A
 	 * tick is never an exit (the leaf counts it apart, M11-4), so it is
@@ -997,6 +997,14 @@ void be_mvp_dispatch(struct be_mvp_exit *record)
 #if BE_MVP_RUN_ACCEPT_MGMT
 	case BE_MVP_ACTION_MGMT:
 		mgmt_call(page, record, &result);
+#if defined(BE_MVP_IO_TEST_HOOK_LATE) && defined(BE_MVP_BREACH_DOMAIN)
+		/* HOOK_LATE (M15-3f): VS domain 0's hook once its call is
+		 * answered (a terminate's answer follows the owner's
+		 * TERMINATED, after its stop), before it re-enters its guest;
+		 * once, by its record's state. */
+		be_mvp_breach_hook((be_u64)(void *)record -
+				   BE_MVP_BLOCK_SAVED_OFFSET, 0U);
+#endif
 		break;
 #endif
 	case BE_MVP_ACTION_SHUTDOWN:

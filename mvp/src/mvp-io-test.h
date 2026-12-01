@@ -576,6 +576,13 @@ void be_mvp_io_test_boot(void);
  * firmware enters from the device tree, and stays in the boot OpenSBI
  * domain.
  *
+ * HOOK_LATE (role c's or VS domain 0's hook): the hook at its late site
+ * in place of M11's: hart 0's once it records the owner's
+ * DOMAIN_TERMINATED, before it answers the call (mvp-runtime.c); VS
+ * domain 0's once its call is answered, before it re-enters its guest
+ * (mvp-hartmain.c). Both follow the unit's stop, which the owner makes
+ * before it posts its TERMINATED.
+ *
  * DRIVE_READ: at the owner's first exit, after the hook's table, its
  * hart enables the function with admin and I/O queues at DRIVE_HPA, in
  * the owner's window by host address (RAW_ALIAS's identity leaf), and
@@ -598,6 +605,9 @@ void be_mvp_io_test_boot(void);
 #if BE_MVP_IO_T_HOOK_DOMAIN == 0 && defined(BE_MVP_IO_TEST_SERVED_GATE)
 #error "a hook whose pages are VS domain 0's mailbox's, and SERVED_GATE"
 #endif
+#if BE_MVP_IO_T_HOOK_DOMAIN != 0 && defined(BE_MVP_IO_TEST_HOOK_LATE)
+#error "HOOK_LATE moves the control hart's hook or VS domain 0's alone"
+#endif
 _Static_assert(BE_MVP_UNIT_COPY_OFFSET >= BE_MVP_BREACH_SV39_OFFSET +
 	       0x1000U && BE_MVP_UNIT_COPY_OFFSET + BE_MVP_UNIT_COPY_BYTES <=
 	       BE_MVP_UNIT_HOST_COPY_OFFSET &&
@@ -607,6 +617,9 @@ _Static_assert(BE_MVP_UNIT_COPY_OFFSET >= BE_MVP_BREACH_SV39_OFFSET +
 	       BE_MVP_HART_REGION_BYTES,
 	       "the configuration copies between the hook's Sv39 root and its "
 	       "forged root; the tables' extent outside the hart region");
+#endif
+#if defined(BE_MVP_IO_TEST_HOOK_LATE) && !defined(BE_MVP_BREACH)
+#error "HOOK_LATE moves a hook, which the image lacks"
 #endif
 #if defined(BE_MVP_IO_TEST_DRIVE_READ)
 #if !defined(BE_MVP_IO_TEST_RAW_ALIAS)

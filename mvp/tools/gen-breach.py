@@ -98,7 +98,7 @@ READS = ("load", "hlv")
 WRITES = ("store", "amoadd", "lrsc", "cbo.zero", "hsv")
 WIDTHS = (1, 4, 8)
 ROW_KEYS = {"row", "target", "op", "width", "mode", "at", "value",
-            "outcome", "error", "witness", "call", "group"}
+            "outcome", "error", "witness", "call", "group", "domains"}
 CALL_KEYS = {"eid", "fid", "a0", "a1", "a2"}
 DEVICE_KEYS = {"uart", "aplic-m", "aplic-s", "aplic-source", "imsic-m",
                "imsic-m-stride", "imsic-s", "imsic-s-stride", "test", "mtime",
@@ -449,7 +449,8 @@ def declared_rows(declaration, domain, groups=None):
     """The declaration's rows for the hooked role DOMAIN: VS domain 1's own
     in place; a control declaration (its role CONTROL) the control hart's
     alone, and a VS-domain one never the control hart's; one that names
-    its VS domain (M11-B) that domain's alone."""
+    its VS domain (M11-B) that domain's alone; a row that names its VS
+    domains (domains, M15-3f) theirs alone."""
     role = declaration.get("role", "vs-domain")
     want = CONTROL if domain == CONTROL else "vs-domain"
     require(role == want, f"the declaration is the {role} role's, not "
@@ -475,7 +476,12 @@ def declared_rows(declaration, domain, groups=None):
         row = own.get(row["row"], row)
         require(isinstance(row, dict) and set(row) <= ROW_KEYS,
                 f"row {row.get('row')!r} has a key outside {sorted(ROW_KEYS)}")
-        out.append(row)
+        require("domains" not in row or role == "vs-domain" and isinstance(
+            row["domains"], list) and row["domains"] and set(
+                row["domains"]) <= {0, 1}, f"row {row['row']!r}: its "
+                f"domains are not some of VS domains 0 and 1")
+        if domain in row.get("domains", (domain,)):
+            out.append(row)
     # M15-3f: a declaration whose rows each name a group gives the rows of
     # GROUPS alone, in its own order; one that names none, no GROUPS.
     grouped = {row.get("group") for row in out}
@@ -1765,12 +1771,39 @@ def io_service_cases(case, cases, layout, header, symbols, inputs):
          "a declaration of no groups")
     case("refused: one row of a declaration of groups without one",
          lambda: declared_rows(dict(vs, rows=vs["rows"] + [{
-             key: value for key, value in vs["rows"][0].items()
+             key: value for key, value in next(
+                 row for row in vs["rows"] if "domains" not in row).items()
              if key != "group"} | {"row": "X"}]), 1, ["cfg"]),
          "names none")
     case("refused: a unit's name with no unit",
          lambda: resolve(vs, facts(1, ["cfg"], False)),
          "no address is named")
+    late = ["LATE1", "CFG1", "CFG10", "CFG11"] + [
+        f"CFG{n}" for n in range(2, 10)] + ["FLR1"]
+    for who, declaration, domain in (("VS domain 0's", vs, 0),
+                                     ("the control hart's", control,
+                                      CONTROL)):
+        rows = case(f"io-service: {who} late, cfg, and flr",
+                    lambda: resolve(declaration, facts(
+                        domain, ["late", "cfg", "flr"])))
+        cases.append((f"io-service: {who} late, cfg, and flr, 13 rows, the "
+                      f"FLR last, the MSI-X control and PMCSR among them",
+                      [row["row"] for row in rows or []] == late and
+                      expected_counts(scenario / (
+                          "breach-control.json" if domain == CONTROL else
+                          "breach.json"), domain, ["late", "cfg", "flr"]) ==
+                      {"pmp_faults": 13, "blocked_calls": 0,
+                       "failed_calls": 0}, str(rows and len(rows))))
+    case("refused: VS domain 1's late, VS domain 0's alone",
+         lambda: resolve(vs, facts(1, ["late"])), "are not some of")
+    case("refused: a row's domains naming no VS domain",
+         lambda: declared_rows(dict(vs, rows=vs["rows"] + [dict(
+             vs["rows"][0], row="X", domains=[2])]), 0, ["cfg"]),
+         "are not some of VS domains")
+    case("refused: a control declaration's row that names domains",
+         lambda: declared_rows(dict(control, rows=control["rows"] + [dict(
+             control["rows"][0], row="X", domains=[0])]), CONTROL, ["25"]),
+         "are not some of VS domains")
     cases.append(("io-service: the counts of VS domain 1's three groups and "
                   "the control hart's two",
                   expected_counts(scenario / "breach.json", 1,

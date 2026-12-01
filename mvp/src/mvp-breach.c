@@ -46,6 +46,18 @@ _Static_assert(BE_MVP_BREACH_ROWS <= BE_MVP_BREACH_ROLE_SLOTS,
 	       "a slot for every row");
 
 /*
+ * M15-3f: a test image's table of one row (one group), whose mode a
+ * compiler would fold into the loop, and then drop the modes and the
+ * translation that the image rules require: its kind read through a
+ * volatile lvalue, as the values below are.
+ */
+#if defined(BE_MVP_IO_TEST) && BE_MVP_BREACH_ROWS == 1U
+#define BREACH_KIND(row)	(*(const volatile be_u64 *)&(row)->kind)
+#else
+#define BREACH_KIND(row)	((row)->kind)
+#endif
+
+/*
  * The hook's three 64-bit values, read from its own constants through a
  * volatile lvalue so that no compiler folds them into a pooled literal: a
  * pool's mergeable section is merged with the control role's and placed
@@ -197,7 +209,7 @@ BE_MVP_BREACH_TEXT void be_mvp_breach_hook_control(void)
 		const struct be_mvp_breach_attempt *row =
 			&be_mvp_breach_attempts[index];
 		struct be_mvp_breach_slot *slot = &record->slots[index];
-		be_u64 wanted = (row->kind >> 8) & 0xffU;
+		be_u64 wanted = (BREACH_KIND(row) >> 8) & 0xffU;
 
 		if (wanted >= BE_MVP_BREACH_CONTROL_MODES)
 			break;
@@ -247,7 +259,7 @@ void be_mvp_breach_hook(be_u64 block, be_u64 exits)
 		const struct be_mvp_breach_attempt *row =
 			&be_mvp_breach_attempts[index];
 		struct be_mvp_breach_slot *slot = &record->slots[index];
-		be_u64 wanted = (row->kind >> 8) & 0xffU;
+		be_u64 wanted = (BREACH_KIND(row) >> 8) & 0xffU;
 
 		if (wanted >= BE_MVP_BREACH_MODES)
 			break;

@@ -817,12 +817,16 @@ IO_TEST = {}
 BREACH = {}
 # M15-3f: a hooked io-service test image's unit constants and
 # groups (tools/gen-breach.py's Facts), by image; its unit-state header.
+# Under HOOK_LATE the control hart's hook is called once by step(), at the
+# owner's DOMAIN_TERMINATED, or by drain(), into which a compiler folds it
+# (BREACH_LATE_CALLERS); VS domain 0's stays the dispatch's.
 BREACH_UNIT = {}
 UNIT_STATE_H = []
 BREACH_HOOK = "be_mvp_breach_hook"
 BREACH_CONTROL = "control"
 BREACH_CONTROL_HOOK = "be_mvp_breach_hook_control"
 BREACH_OFF_CALLERS = ("start_run", "be_mvp_runtime_main")
+BREACH_LATE_CALLERS = ("step", "drain")
 BREACH_ENTER = "be_mvp_breach_arch_enter"
 BREACH_TRANSLATE = "be_mvp_breach_arch_translate"
 BREACH_ATTEMPT = "be_mvp_breach_arch_attempt"
@@ -7412,9 +7416,10 @@ def hook_mutation_test(toolchain, elf_path, bin_path, boot_path, pins,
     (breach_mutations); its table's first row a row of a group of its
     declaration that the row does not name; for an OFF control's image,
     its stand-in's tail of the hart entry retargeted to the park, a third
-    target; and for a test's, the image checked under its row with OFF.
-    The rules that every test image shares are the first row's
-    (mutation_test)."""
+    target; for a test's, the image checked under its row with OFF; and
+    for the control hart's hook at M11's site, under its row with
+    HOOK_LATE. The rules that every test image shares are the first
+    row's (mutation_test)."""
     elf_data = open(elf_path, "rb").read()
     flat = open(bin_path, "rb").read()
     boot_img = open(boot_path, "rb").read()
@@ -7470,11 +7475,19 @@ def hook_mutation_test(toolchain, elf_path, bin_path, boot_path, pins,
         [(label, "monitor", address, value, expected)
          for label, address, value, expected in mutations],
         map_text=map_text, scenario=scenario)
-    # A test image under its row with OFF (the stand-in's rule).
+    # A test image under its row with OFF (the stand-in's rule); a hook of
+    # the control hart's at M11's site under its row with HOOK_LATE (the
+    # late site's rule).
     saved = dict(IO_TEST)
+    switches = row.get("switches", [])
     cases = [] if off else [("the image under its row with OFF", dict(
-        saved, row=dict(row, switches=row.get("switches", []) + ["OFF"])),
+        saved, row=dict(row, switches=switches + ["OFF"])),
                              f"OFF's {EXEC_CONFINE} names")]
+    if row["hook"]["domain"] == BREACH_CONTROL and "HOOK_LATE" not in \
+            switches:
+        cases.append(("M11's site under its row with HOOK_LATE", dict(
+            saved, row=dict(row, switches=switches + ["HOOK_LATE"])),
+                      f"from {' or '.join(BREACH_LATE_CALLERS)}"))
     for label, value, expected in cases:
         IO_TEST.clear()
         IO_TEST.update(value)
@@ -9053,13 +9066,16 @@ def check_breach_code(functions, found, symbols, map_text, role=0,
     (mvp-breach.o) alone. M11-8: the control hart's (ROLE BREACH_CONTROL)
     in MVP control text, its one call from hart 0's confined entry, or in
     its -off copy (not BOUNDARY) from start_run() or the main it is folded
-    into."""
+    into; M15-3f: under an io-service test row's HOOK_LATE, from step()
+    or the drain() it is folded into."""
     control = role == BREACH_CONTROL
     text = "MVP_CONTROL_TEXT" if control else "MVP_DOMAIN_TEXT"
     low = LAYOUT[f"{text}_HPA"]
     high = low + LAYOUT[f"{text}_BYTES"]
     hook = BREACH_CONTROL_HOOK if control else BREACH_HOOK
-    callers = ((CONTROL_CONFINED,) if boundary else BREACH_OFF_CALLERS) \
+    late = "HOOK_LATE" in IO_TEST.get("row", {}).get("switches", [])
+    callers = (BREACH_LATE_CALLERS if late else (CONTROL_CONFINED,)
+               if boundary else BREACH_OFF_CALLERS) \
         if control else (MVP_DISPATCH,)
     named = (hook, BREACH_VECTOR) + BREACH_ARCH + tuple(
         breach_executor(helper) for helper in BREACH_ARCH)

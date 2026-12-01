@@ -660,8 +660,8 @@ GUEST_KEYS = {"served": {"tree", "script", "act", "land"},
 # is named here; the raw form's init statuses (guest/mvp-io.c).
 HOOKS = {"0": ("breach.json", 1), "1": ("breach.json", 2),
          "control": ("breach-control.json", 0)}
-HOOK_ALLOWED = {"control": {"OWNER_ALIAS", "RAW_ALIAS", "OFF"},
-                "0": {"OWNER_ALIAS", "RAW_ALIAS", "OFF"},
+HOOK_ALLOWED = {"control": {"OWNER_ALIAS", "RAW_ALIAS", "OFF", "HOOK_LATE"},
+                "0": {"OWNER_ALIAS", "RAW_ALIAS", "OFF", "HOOK_LATE"},
                 "1": {"RAW_ALIAS", "DRIVE_READ", "OFF"}}
 INITS = ("ok", "unmapped", "bad-cap", "disable", "enable")
 BREACH_TOOL = pathlib.Path(__file__).resolve().parents[1] / "tools" / \
@@ -721,7 +721,8 @@ SWITCHES = ("PASS", "LEAF_MODEL", "LEAF_SERVED", "REACH", "MSI_H1", "DC",
             "SEED_HELD", "SEED_TABLE", "SEED_INTX", "NOFLR", "D3X",
             "SEED_EDU", "EDU_CONTEXT", "EDU_CC", "EDU_CFG", "EDU_REACH",
             "RX_STOP", "END_FAIL", "OWNER_ALIAS", "RAW_ALIAS", "BYPASS",
-            "LEAF_TABLES", "SERVED_GATE", "HELD_RX", "OFF", "DRIVE_READ")
+            "LEAF_TABLES", "SERVED_GATE", "HELD_RX", "OFF", "DRIVE_READ",
+            "HOOK_LATE")
 # The device's lists that REACH's placer writes, in its order.
 PLACED = ("REACH", "RAW_ALIAS", "BYPASS")
 # The switches that may stand beside a widening's leaf: the aliases of the
@@ -918,10 +919,14 @@ def controls_detail(end, hart):
 
 
 def hook_groups(domain):
-    """The groups of the hook declaration of role DOMAIN (HOOKS)."""
+    """The groups of the hook declaration of role DOMAIN (HOOKS), of its
+    rows that are that role's (a row that names its VS domains is
+    theirs, tools/gen-breach.py)."""
     rows = read_json(BREACH_TOOL.parents[1] / "scenarios" / "io-service" /
                      HOOKS[domain][0]).get("rows", [])
-    return {row.get("group") for row in rows if isinstance(row, dict)}
+    return {row.get("group") for row in rows if isinstance(row, dict) and (
+        domain == "control" or int(domain) in row.get(
+            "domains", [int(domain)]))}
 
 
 def hook_counts(row):
@@ -1039,6 +1044,13 @@ def load_tests(path):
                 f"beside a hook, whose counts are its table's")
         require("OFF" not in switches or "control_of" in row and hook,
                 f"row {name}: OFF is a hooked control's switch")
+        # HOOK_LATE's hart-1 site follows the served VS domain's call,
+        # which must be its terminate (after the owner's stop).
+        require("HOOK_LATE" not in switches or hook and hook[
+            "domain"] in ("control", "0") and served.get(
+                "script") == "terminate", f"row {name}: HOOK_LATE without "
+                f"the control hart's or VS domain 0's hook, or without the "
+                f"served VS domain's terminate")
         require("DRIVE_READ" not in switches or "RAW_ALIAS" in switches and
                 "raw" in service and (hook or {}).get("domain") == "1",
                 f"row {name}: DRIVE_READ without RAW_ALIAS, the owner's raw "
@@ -2612,6 +2624,19 @@ def self_test(scratch, removals=True):
             ("a hooked test that declares counts", lambda value: hooked(
                 value, "1").update(counts={"2": {"pmp_faults": 1}}),
              "counts beside a hook"),
+            ("VS domain 1's hook beside HOOK_LATE", lambda value: hooked(
+                value, "1")["switches"].append("HOOK_LATE"),
+             "not named for its role"),
+            ("HOOK_LATE with no hook", lambda value: value["rows"][0]
+             .setdefault("switches", []).append("HOOK_LATE"),
+             "HOOK_LATE without"),
+            ("HOOK_LATE without the served VS domain's terminate",
+             lambda value: next(row for row in value["rows"] if
+                                "HOOK_LATE" in row.get("switches", []))[
+                 "served"].update(script="main"), "HOOK_LATE without"),
+            ("VS domain 1's late group, VS domain 0's alone",
+             lambda value: hooked(value, "1")["hook"].update(
+                 groups=["late"]), "its hook is not a role"),
             ("OFF on a test", lambda value: hooked(value, "0")[
                 "switches"].append("OFF"), "OFF is a hooked control's"),
             ("OFF on a control with no hook", lambda value: next(

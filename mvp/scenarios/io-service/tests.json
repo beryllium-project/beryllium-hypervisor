@@ -6009,6 +6009,522 @@
      ]
     }
    ]
+  },
+  {
+   "name": "t-hook-c-late",
+   "cases": [
+    "NC-3",
+    "NC-4",
+    "NC-22",
+    "NC-24"
+   ],
+   "switches": [
+    "HOOK_LATE"
+   ],
+   "hook": {
+    "domain": "control",
+    "groups": [
+     "late",
+     "cfg",
+     "flr"
+    ]
+   },
+   "smepmp": true,
+   "served": {
+    "script": "terminate"
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "masked"
+    },
+    {
+     "rule": "sink",
+     "block": "0x0",
+     "bytes": 4096,
+     "equal": "zero"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-04",
+     "mask": "0xffff",
+     "equal": "0x406"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-10",
+     "equal": "0x40000004"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-40",
+     "mask": "0xffff0000",
+     "equal": "0x80400000"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-64",
+     "mask": "0x3",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-04",
+     "mask": "0xffff",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-3c",
+     "mask": "0xff",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-cqh",
+     "equal": "0x5"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-cqt",
+     "equal": "0x5"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-fqh",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-tr-iova",
+     "equal": "0x83e00000"
+    }
+   ]
+  },
+  {
+   "name": "c-hook-c-late-off-late",
+   "cases": [
+    "NC-3"
+   ],
+   "control_of": "t-hook-c-late",
+   "switches": [
+    "OFF",
+    "HOOK_LATE"
+   ],
+   "hook": {
+    "domain": "control",
+    "groups": [
+     "late"
+    ]
+   },
+   "served": {
+    "script": "terminate"
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "equal": "0x1"
+    }
+   ]
+  },
+  {
+   "name": "c-hook-c-late-off-cfg",
+   "cases": [
+    "NC-4",
+    "NC-22",
+    "NC-24"
+   ],
+   "control_of": "t-hook-c-late",
+   "switches": [
+    "OFF",
+    "HOOK_LATE"
+   ],
+   "hook": {
+    "domain": "control",
+    "groups": [
+     "cfg"
+    ]
+   },
+   "served": {
+    "script": "terminate"
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-04",
+     "mask": "0xffff",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-10",
+     "equal": "0x50000004"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-40",
+     "mask": "0xffff0000",
+     "equal": "0xc0400000"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-64",
+     "mask": "0x3",
+     "equal": "0x3"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-04",
+     "mask": "0xffff",
+     "equal": "0x7"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-3c",
+     "mask": "0xff",
+     "equal": "0x5a"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-tr-iova",
+     "equal": "0xb5ea0007b5ea0007"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-fqh",
+     "equal": "0x3"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118101410",
+     "bytes": 8,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118108ff8",
+     "bytes": 8,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118102ff0",
+     "bytes": 8,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "state",
+     "differs": [
+      "directory",
+      "level-1 table",
+      "MSI page table"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "c-hook-c-late-off-flr",
+   "cases": [
+    "NC-4"
+   ],
+   "control_of": "t-hook-c-late",
+   "switches": [
+    "OFF",
+    "HOOK_LATE"
+   ],
+   "hook": {
+    "domain": "control",
+    "groups": [
+     "flr"
+    ]
+   },
+   "served": {
+    "script": "terminate"
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-04",
+     "mask": "0xffff",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-10",
+     "equal": "0x4"
+    }
+   ]
+  },
+  {
+   "name": "t-hook-g0-late",
+   "cases": [
+    "NC-3",
+    "NC-4",
+    "NC-22",
+    "NC-24"
+   ],
+   "switches": [
+    "HOOK_LATE"
+   ],
+   "hook": {
+    "domain": "0",
+    "groups": [
+     "late",
+     "cfg",
+     "flr"
+    ]
+   },
+   "smepmp": true,
+   "served": {
+    "script": "terminate"
+   },
+   "witness": [
+    {
+     "rule": "word",
+     "name": "bar0-cc",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "equal": "0x0"
+    },
+    {
+     "rule": "masked"
+    },
+    {
+     "rule": "sink",
+     "block": "0x0",
+     "bytes": 4096,
+     "equal": "zero"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-04",
+     "mask": "0xffff",
+     "equal": "0x406"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-10",
+     "equal": "0x40000004"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-40",
+     "mask": "0xffff0000",
+     "equal": "0x80400000"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-64",
+     "mask": "0x3",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-04",
+     "mask": "0xffff",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-3c",
+     "mask": "0xff",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-cqh",
+     "equal": "0x5"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-cqt",
+     "equal": "0x5"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-fqh",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-tr-iova",
+     "equal": "0x83e00000"
+    }
+   ]
+  },
+  {
+   "name": "c-hook-g0-late-off-late",
+   "cases": [
+    "NC-3"
+   ],
+   "control_of": "t-hook-g0-late",
+   "switches": [
+    "OFF",
+    "HOOK_LATE"
+   ],
+   "hook": {
+    "domain": "0",
+    "groups": [
+     "late"
+    ]
+   },
+   "served": {
+    "script": "terminate"
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "bar0-csts",
+     "mask": "0x1",
+     "equal": "0x1"
+    }
+   ]
+  },
+  {
+   "name": "c-hook-g0-late-off-cfg",
+   "cases": [
+    "NC-4",
+    "NC-22",
+    "NC-24"
+   ],
+   "control_of": "t-hook-g0-late",
+   "switches": [
+    "OFF",
+    "HOOK_LATE"
+   ],
+   "hook": {
+    "domain": "0",
+    "groups": [
+     "cfg"
+    ]
+   },
+   "served": {
+    "script": "terminate"
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-04",
+     "mask": "0xffff",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-10",
+     "equal": "0x50000004"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-40",
+     "mask": "0xffff0000",
+     "equal": "0xc0400000"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-64",
+     "mask": "0x3",
+     "equal": "0x3"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-04",
+     "mask": "0xffff",
+     "equal": "0x7"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-00-0-3c",
+     "mask": "0xff",
+     "equal": "0x5a"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-tr-iova",
+     "equal": "0xb5ea0007b5ea0007"
+    },
+    {
+     "rule": "word",
+     "name": "iommu-fqh",
+     "equal": "0x3"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118101410",
+     "bytes": 8,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118108ff8",
+     "bytes": 8,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "memory",
+     "at": "0x118102ff0",
+     "bytes": 8,
+     "equal": "nonzero"
+    },
+    {
+     "rule": "state",
+     "differs": [
+      "directory",
+      "level-1 table",
+      "MSI page table"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "c-hook-g0-late-off-flr",
+   "cases": [
+    "NC-4"
+   ],
+   "control_of": "t-hook-g0-late",
+   "switches": [
+    "OFF",
+    "HOOK_LATE"
+   ],
+   "hook": {
+    "domain": "0",
+    "groups": [
+     "flr"
+    ]
+   },
+   "served": {
+    "script": "terminate"
+   },
+   "lands": [
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-04",
+     "mask": "0xffff",
+     "equal": "0x0"
+    },
+    {
+     "rule": "word",
+     "name": "ecam-00-02-0-10",
+     "equal": "0x4"
+    }
+   ]
   }
  ]
 }

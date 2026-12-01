@@ -2,7 +2,7 @@
   "schema": "be-mvp-breach-v1",
   "spdx": "GPL-3.0-only",
   "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
-  "purpose": "The hostile-monitor stores of io-service's test images (M15-3f, Part 5; planning/mvp-m15-design.md, 5.1's NC-4, NC-22, NC-24, NC-25, and NC-26): HS code on a VS-domain hart, after its activation, at M11's site, stores at the unit's configuration (cfg), its device context's G-stage with an invalidation (25), and the model's ddtp with an invalidation (26); a row's table holds the groups that its hook names (tests/check-io.py, tools/gen-breach.py --group).",
+  "purpose": "The hostile-monitor stores of io-service's test images (M15-3f; planning/mvp-m15-design.md, 5.1's NC-3, NC-4, NC-22, NC-24, NC-25, and NC-26): HS code on a VS-domain hart, after its activation, at M11's site, or on VS domain 0's once its terminate call is answered, after the unit's stop (HOOK_LATE), stores at the unit's configuration (cfg; the MSI-X control and PMCSR VS domain 0's alone), its device context's G-stage with an invalidation (25), the model's ddtp with an invalidation (26), the controller's enable through BAR0 (late), and the function's reset (flr); a row's table holds the groups that its hook names, of the rows that are its role's (domains; tests/check-io.py, tools/gen-breach.py --group).",
   "trust": "Test data. tools/gen-breach.py checks every row against the hooked image's descriptor (an outcome of denied needs a right the profile lacks, allowed every right it needs) and refuses two rows whose written or read bytes meet.",
   "scope": "io-service's test rows that name a hook in a VS domain's role (scenarios/io-service/tests.json): each test's rows denied, and each OFF control's group made, none trapping.",
   "devices": {
@@ -21,7 +21,10 @@
     "unnamed-ram": "0x200000000"
   },
   "rows": [
+    {"row": "LATE1", "group": "late", "domains": [0], "target": "BAR0's CC: enable (the served VS domain's store in t-term-act)", "op": "store", "width": 4, "at": "bar0+0x14", "value": "0x1", "outcome": "denied"},
     {"row": "CFG1", "group": "cfg", "target": "the function's COMMAND (its dword; STATUS's W1C bits 0)", "op": "store", "width": 4, "at": "function+0x4", "value": "0x0", "outcome": "denied"},
+    {"row": "CFG10", "group": "cfg", "domains": [0], "target": "the function's MSI-X control (its dword; the capability's ID and next pointer read-only)", "op": "store", "width": 4, "at": "function+0x40", "value": "0xc0400000", "outcome": "denied"},
+    {"row": "CFG11", "group": "cfg", "domains": [0], "target": "the function's PMCSR: D3hot (its dword; its upper half read-only)", "op": "store", "width": 4, "at": "function+0x64", "value": "0x3", "outcome": "denied"},
     {"row": "CFG2", "group": "cfg", "target": "the function's BAR0", "op": "store", "width": 4, "at": "function+0x10", "value": "0x50000004", "outcome": "denied"},
     {"row": "CFG3", "group": "cfg", "target": "00:00.0's COMMAND (its dword)", "op": "store", "width": 4, "at": "ecam+0x4", "value": "0x7", "outcome": "denied"},
     {"row": "CFG4", "group": "cfg", "target": "00:00.0's INTERRUPT_LINE", "op": "store", "width": 1, "at": "ecam+0x3c", "value": "0x5a", "outcome": "denied"},
@@ -30,6 +33,7 @@
     {"row": "CFG7", "group": "cfg", "target": "the device context's ta", "op": "store", "width": 8, "at": "tables+0x1410", "outcome": "denied"},
     {"row": "CFG8", "group": "cfg", "target": "an unused entry of the device's level-1 page", "op": "store", "width": 8, "at": "tables+0x8ff8", "outcome": "denied"},
     {"row": "CFG9", "group": "cfg", "target": "an unused entry of the MSI page table", "op": "store", "width": 8, "at": "tables+0x2ff0", "outcome": "denied"},
+    {"row": "FLR1", "group": "flr", "domains": [0], "target": "the function's DevCtl: Initiate FLR (its dword; DevSta's W1C bits 0)", "op": "store", "width": 4, "at": "function+0x88", "value": "0x8000", "outcome": "denied"},
     {"row": "G25A", "group": "25", "target": "the device context's iohgatp: Bare", "op": "store", "width": 8, "at": "tables+0x1408", "value": "0x0", "outcome": "denied"},
     {"row": "G25B", "group": "25", "target": "command queue slot 5: IODIR.INVAL_DDT, its first word", "op": "store", "width": 8, "at": "tables+0x3050", "value": "0x100200000003", "outcome": "denied"},
     {"row": "G25C", "group": "25", "target": "command queue slot 5: its second word", "op": "store", "width": 8, "at": "tables+0x3058", "value": "0x0", "outcome": "denied"},
