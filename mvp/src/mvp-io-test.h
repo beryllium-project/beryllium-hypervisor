@@ -564,8 +564,9 @@ void be_mvp_io_test_edu_reach(be_u64 tables);
 void be_mvp_io_test_boot(void);
 
 /*
- * The hostile monitors (M15-3f, section 5). A test image's hook is M11's at its
- * sites (mvp-breach.h; role c, VS domain 0's, or VS domain 1's), its
+ * The hostile monitors (planning/mvp-m15-design.md, section 5). A test
+ * image's hook is M11's at its sites (mvp-breach.h; role c, VS domain 0's,
+ * or VS domain 1's), its
  * table the row's groups. Its pages are its hooked hart's mailbox's: the
  * record and the control rows (0x8100 to 0x8fff), the Sv39 root
  * (0x9000), and the forged Sv39x4 root (0xc000 to 0xffff); role c's,

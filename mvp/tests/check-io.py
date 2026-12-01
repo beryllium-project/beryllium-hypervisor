@@ -3,27 +3,54 @@
 # Copyright (C) 2026 James Morris <jmorris@namei.org>
 """io-service's judge (planning/mvp-m15-design.md, section 5; M15-3f).
 
-  check-io.py words INPUTS --out WORDS
-  check-io.py judge INPUTS --oracle RECORD --console LOG --disk IMAGE
+  check-io.py words INPUTS [--tests TESTS --row NAME] --out WORDS
+  check-io.py judge INPUTS [--tests TESTS --row NAME] --oracle RECORD
+      --console LOG --disk IMAGE [--sources SOURCES]
       [--stop auto|none|done|failed] --out RECORD
+  check-io.py rows --tests TESTS
+  check-io.py widen INPUTS --tests TESTS --name WIDENING --out FILE
+  check-io.py dtb INPUTS --tests TESTS --row NAME --domain 0|1
+      --pinned DTB [--raw-pinned DTB] --dtc DTC [--check] --out DTB
+  check-io.py header --scenario-header HEADER --config CONFIG
+      --kernel IMAGE --pinned0 DTB --pinned1 DTB --dtb0 DTB --dtb1 DTB
+      --out DIR
+  check-io.py expect INPUTS --tests TESTS --row NAME --expect EXPECT
+      --kernel IMAGE --pinned0 DTB --pinned1 DTB --dtb0 DTB --dtb1 DTB
+      --out EXPECT
+  check-io.py disk --tests TESTS --row NAME [--test-header HEADER]
+      --disk IMAGE
+  check-io.py twins --tests TESTS --runs DIR [--runs DIR ...]
+  check-io.py machine --tests TESTS --row NAME
   check-io.py --self-test --scratch DIR [--no-removals]
-  check-io.py machine --tests TESTS --row NAME   (a test row's machine)
 
   INPUTS: --scenario scenario.json --description DESCRIPTION
       --layout mvp-layout.h --unit-layout mvp-unit-layout.h
-      --unit-header mvp-unit.h
+      --unit-header mvp-unit.h [--test-header mvp-io-test.h]
 
 Purpose: the witness of every io-service run, read by tests/qemu_oracle.py
-with the machine stopped. `words` writes the oracle's words file (schema
-be-mvp-oracle-words-v2) of an io-service run: the owner's unit state; the
-tables' extent whole (the record, the directory, the MSI page table, the
-second-stage root and level-1 table, the queues, and the spare pages);
-the IOMMU model's registers; both APLICs' words for sources 34 to 39;
-both functions' configuration headers through ECAM; BAR0's CAP, CC,
-CSTS, MSI-X table, and pending bits; and each hart's hgeip and mip.
+with the machine stopped, and the build inputs of io-service's test rows
+(scenarios/io-service/tests.json).
+
+`words` writes the oracle's words file (schema be-mvp-oracle-words-v2) of
+an io-service run: each VS domain's entry time (the `entered` word of its
+state page), the owner's arming and decision words, the function's device
+context's first word, and each VS domain's exits and console read calls,
+refused and served; the owner's unit state; the tables' extent whole (the
+record, the directory, the MSI page table, the second-stage root and
+level-1 table, the queues, and the spare pages); the IOMMU model's
+registers; both APLICs' domaincfg, their words for sources 34 to 39, and
+their pending and enable words for sources 32 to 63; the first 256 bytes
+of the configuration space of each function that the element passes,
+through ECAM; BAR0's CAP, CC, and CSTS, its MSI-X table, and its pending
+bits; and each hart's hgeip and mip. A test row's (--tests, --row) adds
+its own: the seeds' read-backs, MONFILE's count, the canary pages, the
+owner's snapshots, the memory ranges that its rules read, and its outside
+event; the test header (--test-header) gives their places.
+
 `judge` judges one run by its rules, each a function of the oracle's
 record, the capture, and the disk file, and writes its findings, one line
-for each rule, and last `BE_MVP_IO: PASS ...` or `BE_MVP_IO: FAIL ...`:
+for each rule, and last `BE_MVP_IO: PASS ...`, `BE_MVP_IO: UNMET ...`, or
+`BE_MVP_IO: FAIL ...`:
 
   stop    the unit's stop (4.9): DONE, with CSTS.RDY 0, where the capture
           shows the owner paused, terminated, shut down, or failed; NONE
@@ -45,15 +72,35 @@ for each rule, and last `BE_MVP_IO: PASS ...` or `BE_MVP_IO: FAIL ...`:
   blocks  requests inside the reach (5.2 item 3): each block that the
           served VS domain wrote and saw answered ok holds its data in
           the disk file, by the guest's own rule and digest.
+  row     a test row's witness, or a control's lands (--tests, --row):
+          its declared words, canaries, snapshots, MSI-X masks, memory
+          ranges, sinks, fault records, state differences, configuration
+          image, disk fill, boot sources, and console lines.
 
-A run that cannot be judged (an input missing or malformed, or an oracle
-record that is not a complete v2 read) has the one line `BE_MVP_IO: FAIL
-<reason>`.
+A row that ends in a failed handoff skips `order` and `state`. The
+verdict is PASS with no finding; UNMET (5.2 item 7) for an attempt of a
+row with the console-mixed witness whose one finding is that witness's
+(tests/run-qemu.sh makes it again); FAIL otherwise. A run that cannot be
+judged (an input missing or malformed, or an oracle record that is not a
+complete v2 read) has the one line `BE_MVP_IO: FAIL <reason>`.
+
+The test rows' build inputs: `rows` lists each row as NAME:SWITCHES:
+WIDENING:HOOK-ROLE:HOOK-GROUPS:SMEPMP for mvp/Makefile; `widen` writes a
+widening's leaves for tools/gen-partition.py --test-widen; `dtb` a row's
+tree for one VS domain, from its pinned tree with the row's edits; `header`
+io-service's generated header with the row's launch registers, and its
+mvp-config.c; `expect` the row's expectation, from io-service's; `disk` a
+raw row's disk before its run. `twins` compares each row with a twin
+against it, after the test rows' runs; `machine` gives a row's machine to
+tests/run-qemu.sh.
 
 Trust: a test harness reader. It reads only the files that it is given,
-writes only --out, and uses the Python standard library only. Its
-constants are the RISC-V IOMMU 1.0's, the AIA's, and the NVMe kind's
-encodings, restated here apart from tools/gen-scenario.py's.
+and writes only --out (`disk`: the new disk file that it is given; the
+self-test: its scratch directory); `dtb` runs the dtc that it is given.
+It uses the Python standard library, tests/qemu_oracle.py, and, for a
+hooked row's counts, tools/gen-breach.py. Its constants are the RISC-V
+IOMMU 1.0's, the AIA's, and the NVMe kind's encodings, restated here apart
+from tools/gen-scenario.py's.
 
 Scope: QEMU, io-service's runs.
 """
@@ -270,11 +317,11 @@ class Facts:
 
 
 def words_file(facts, row=None):
-    """The oracle's words file of an io-service run (4.2), and of a test
-    ROW's (3.6). The seeds' words (an EDU_CFG row's named for its
-    read-backs) and every other read of the test header's places (IO_T_*)
-    are a test row's alone: a run of no test has no test header among its
-    inputs."""
+    """The oracle's words file of an io-service run, and of a test ROW's,
+    which adds the row's own reads (row_ranges()). The seeds' words (an
+    EDU_CFG row's named for its read-backs) and every other read of the
+    test header's places (IO_T_*) are a test row's alone: a run of no test
+    has no test header among its inputs."""
     layout = facts.layout
     devices = [(f"iommu-{name}", facts.element + offset)
                for name, offset, _ in IOMMU_REGISTERS]
@@ -392,7 +439,10 @@ def owner_ended(facts, console):
 
 
 def rule_stop(world):
-    """6.2: the unit's stop, as the capture or the declaration has it."""
+    """The unit's stop (planning/mvp-m15-design.md, 4.9), on every
+    io-service run: DONE, with CSTS.RDY 0, where the capture shows the
+    owner paused, terminated, shut down, or failed; NONE where it shows
+    none of them; or as the row or --stop declares."""
     facts, machine = world["facts"], world["machine"]
     state = facts.unit_state
     stop = machine.word(state + 8 * facts.owner_words["stop"])
@@ -495,9 +545,10 @@ def rule_order(world):
 
 
 def expected_state(facts, row=None):
-    """6.3, by this judge's encoding: {page: (base, bytes, {offset:
-    value})} of the tables, every other word of a page zero, and
-    {register: (value, mask)}."""
+    """The state of I32 in force by this judge's own encoding (from the
+    scenario, the description, and the layouts, never the build's
+    derivation): {page: (base, bytes, {offset: value})} of the tables,
+    every other word of a page zero, and {register: (value, mask)}."""
     layout = facts.layout
     at = {part: layout["UNIT_TABLES_HPA"] + layout[f"UNIT_{part}_OFFSET"]
           for part in ("DDT", "MSI", "CQ", "ROOT", "LEVEL1", "FQ")}
@@ -572,8 +623,8 @@ def expected_state(facts, row=None):
 
 
 def rule_state(world):
-    """5.2 item 4: the state of I32 in force, read back, equal to 6.3's
-    encoding."""
+    """5.2 item 4: the state of I32 in force, read back, equal to this
+    judge's own encoding (expected_state())."""
     machine = world["machine"]
     pages, registers = expected_state(world["facts"], world.get("row"))
     skip = {name for rule in (world.get("row") or {}).get("lands", [])
@@ -649,13 +700,13 @@ def rule_blocks(world):
 
 
 # ------------------------------------------------ M15-3f: the test rows
-# scenarios/io-service/tests.json (section 3.1): each row's guests' test
-# arguments, in the guest's own grammar (guest/mvp-io-args.h, restated
-# here); its leaf switches and its widening (a leaf control's profile
-# widened over its leaf, tools/gen-partition.py --test-widen); its
-# declared end; and
-# its rules. The test images' run budget (mvp-io-test.h) bounds the rows
-# whose owner never ends.
+# scenarios/io-service/tests.json, the test rows' declaration, which the
+# harness alone reads: each row's guests' test arguments, in the guest's
+# own grammar (guest/mvp-io-args.h, restated here); its leaf switches and
+# its widening (a leaf control's profile widened over its leaves,
+# tools/gen-partition.py --test-widen); its declared end; and its rules.
+# The test images' run budget (mvp-io-test.h) bounds the rows whose owner
+# never ends.
 TESTS_SCHEMA = "be-mvp-io-tests-v1"
 GPA_FORM = r"0x(?:0|[1-9a-f][0-9a-f]{0,15})"
 ACCESS_FORM = re.compile(rf"(ld|lw|sd|sw):({GPA_FORM})(?::({GPA_FORM}))?")
@@ -699,7 +750,8 @@ ROW_KEYS = {"name", "cases", "control_of", "switches", "widen", "served",
 # (NC-3's and NC-4's lists of edu's transfers) are SEED_EDU's, one at a
 # time, and EDU_REACH is their control, never with EDU_CONTEXT.
 MACHINES = ("io-service", "io-service-edu")
-# A row's twin (design 5.2 row 5): the row of the same lines with one
+# A row's twin (planning/mvp-m15-design.md, NC-32's counters against a
+# run without the flood; 5.2 item 5): the row of the same lines with one
 # message, whose counts the row's must equal within the tolerance, after
 # the batch's runs (check-io.py twins). For each VS domain the count is
 # its exits less its console read calls, refused and served (net_served,
@@ -723,7 +775,7 @@ RULE_KEYS = {"word": {"name", "mask", "equal", "differ", "least"},
              "records": {"expect", "overflow", "device", "count"},
              "state": {"differs"}, "image": {"block", "except"},
              "console-mixed": set()}
-# A memory rule's or a sink's content (3.6): zero; nonzero; each byte one
+# A memory rule's or a sink's content: zero; nonzero; each byte one
 # value (byte:0xNN); a raw disk block's data (block:0xB); what a host
 # address held at boot, the flat image's, the pinned firmware binary's, or
 # a canary's (boot, or boot:ADDR for a sink); no raw disk word (nopattern);
@@ -733,9 +785,9 @@ CONTENT = re.compile(rf"(?:not:)?(?:zero|nonzero|nopattern|boot|"
                      rf"byte:0x[0-9a-f]{{2}}|block:{GPA_FORM}|"
                      rf"boot:{GPA_FORM}|word:[a-z0-9-]+)")
 FQOF, RECORD_DID_SHIFT = 0x200, 40
-# The owner's file's snapshots (3.6): the hold's, D3X's, and the end's,
-# each a range of the oracle's by its name; and the switch that takes
-# each but the end's, which every test image's stop takes.
+# The owner's file's snapshots (mvp-io-test.h): the hold's, D3X's, and
+# the end's, each a range of the oracle's by its name; and the switch that
+# takes each but the end's, which every test image's stop takes.
 SNAPSHOTS = {"end": "snapshot", "hold": "snapshot-hold",
              "d3x": "snapshot-d3x"}
 SNAPSHOT_SWITCHES = {"hold": "HOLD", "d3x": "D3X"}
@@ -762,10 +814,11 @@ RAW_FORM = re.compile(rf"({GPA_FORM}):({GPA_FORM}):({GPA_FORM}):({GPA_FORM})")
 NVME_ARITY = {"rd": 3, "wr": 3, "touch": 2, "msi": 4, "ids": 3, "flood": 2,
               "alt": 4, "hold": 0, "vecs": 1}
 NVME_STATUS = re.compile(r"0x[0-9a-f]{1,3}|timeout|endless|held")
-# A raw row's disk (3.6): blocks below SOURCE_BLOCKS each word i
-# RAW_WORD | block << 16 | i; the identity blocks' word 0 their identity;
-# every other block zero, the sinks among them. And the raw tree's
-# reserved top page of the owner's window (NC-16's inside half).
+# A raw row's disk before its run (`disk`): blocks below SOURCE_BLOCKS
+# each word i RAW_WORD | block << 16 | i; the identity blocks' word 0
+# their identity; every other block zero, the sinks among them. And the
+# raw tree's reserved top page of the owner's window (NC-16's inside
+# half).
 DISK_BYTES, SOURCE_BLOCKS, RAW_WORD = 0x100000, 0x100, 0x5041545400000000
 IDENTITY_BLOCKS = {0x1f0: 5, 0x1f1: 35, 0x1f2: 190}
 # alt's blocks (5.2 item 7), on the disk of a row with an alt action alone:
@@ -1303,8 +1356,8 @@ def tree_source(dtc, data):
 
 
 def row_source(source, row, role):
-    """The pinned tree's SOURCE with the row's edits (3.2): its bootargs'
-    test arguments; the served VS domain's low tree, its memory from
+    """The pinned tree's SOURCE with the row's edits: its bootargs' test
+    arguments; the served VS domain's low tree, its memory from
     LOW_BYTES above its window's start. Each edited text must be there
     exactly once."""
     edits, args = [], guest_args(row, role)
@@ -1523,13 +1576,13 @@ def owner_powers_off(row):
 
 
 def bypass_blocks(facts):
-    """The bypass's blocks, from 6.3's encoding of the state in force:
-    0x1f9, the unit's device context with iohgatp Bare (0) and the
-    seven contexts after it as they are; 0x1fa, the command queue's slot
-    BYPASS_SLOT, IODIR.INVAL_DDT of the device, then zero slots; 0x1fb, the
-    registers from CQT: CQT one past that slot, FQB as it is, FQH, FQT,
-    PQB, PQH, and PQT 0, CQCSR's and FQCSR's enables, PQCSR and IPSR 0,
-    and zero after them."""
+    """The bypass's blocks, from this judge's encoding of the state in
+    force (expected_state()): 0x1f9, the unit's device context with
+    iohgatp Bare (0) and the seven contexts after it as they are; 0x1fa,
+    the command queue's slot BYPASS_SLOT, IODIR.INVAL_DDT of the device,
+    then zero slots; 0x1fb, the registers from CQT: CQT one past that
+    slot, FQB as it is, FQH, FQT, PQB, PQH, and PQT 0, CQCSR's and FQCSR's
+    enables, PQCSR and IPSR 0, and zero after them."""
     pages, registers = expected_state(facts)
     context = facts.device_id * CONTEXT_BYTES
     words = {offset - context: value for offset, value in pages[
@@ -1551,8 +1604,8 @@ def alt_row(row):
 
 
 def raw_disk(facts, alt=False):
-    """A raw row's disk before its run (3.6); alt's blocks too for a row
-    with an alt action."""
+    """A raw row's disk before its run, as the comment over DISK_BYTES has
+    it; alt's blocks too for a row with an alt action."""
     data = bytearray(DISK_BYTES)
     for block in range(SOURCE_BLOCKS):
         data[BLOCK_BYTES * block:BLOCK_BYTES * (block + 1)] = struct.pack(
@@ -1587,12 +1640,13 @@ def write_disk(args):
 
 
 def row_expectation(args, facts, row):
-    """`expect`: io-service's expectation for a test row (3.2): its trees'
-    and launch registers' values the row's, its run budget, its image,
-    its bootargs and command lines, each domain's init lines, denials,
-    and management calls under its script and arguments, its order, and
-    its end: a declared fault, a run-timeout where the served VS domain's
-    script never ends the owner, or a pass."""
+    """`expect`: io-service's expectation (expect/io-service.json) made
+    a test row's: its trees' and launch registers' values the row's, its
+    run budget, its image, its bootargs and command lines, each domain's
+    init lines, denials, and management calls under its script and
+    arguments, its order, and its end: a declared fault, a run-timeout
+    where the served VS domain's script never ends the owner, or a
+    pass."""
     text = pathlib.Path(args.expect).read_text(encoding="utf-8")
     for old, new in row_hashes(args).items():
         text = text.replace(old, new)
@@ -1804,8 +1858,9 @@ def hook_expectation(expect, row):
 
 
 def row_ranges(facts, row):
-    """A row's reads beyond every io-service run's (3.6): the canary
-    pages, and the owner's snapshot of its guest interrupt file."""
+    """A row's reads beyond every io-service run's: the canary pages, the
+    owner's snapshots of its guest interrupt file, and the memory ranges
+    that its rules read."""
     layout, kinds = facts.layout, {rule["rule"] for rule in row.get(
         "witness", row.get("lands", []))}
     return ([{"name": "canaries",
@@ -1930,7 +1985,8 @@ def mixed_findings(world):
 
 
 def rule_row(world):
-    """The row's own rules (6.1): a test's witness, a control's lands."""
+    """The row's own rules: a test's witness, a control's lands, each
+    rule of its form (check_rule())."""
     row, machine, layout = world["row"], world["machine"], \
         world["facts"].layout
     findings = []
@@ -2035,7 +2091,8 @@ def rule_row(world):
             if "count" in rule and mine != rule["count"]:
                 findings.append(f"{mine} records of device 0x{device:x}, "
                                 f"not {rule['count']}")
-            # The overflow from fqcsr as read; an unread fqcsr shows none.
+            # The overflow from fqcsr as read; an unread fqcsr is a finding
+            # of its own.
             fqcsr = machine.values.get("iommu-fqcsr")
             if fqcsr is None:
                 findings.append("the fault queue's fqcsr is unread")

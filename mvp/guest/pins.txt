@@ -54,7 +54,9 @@
 # host at src/mvp-unit-layout.h's addresses), and that domain's io-raw.
 # Since M15's negative cases (planning/mvp-m15-design.md, 5.2): the plain
 # guest's be-mgmt.ko with its test write, a second ioctl; and the init's
-# be.end, hold's event set-up, and vecs.
+# be.end, hold's event set-up, vecs, and alt, one process whose every
+# round makes one test write while one Read of many blocks rewrites alt's
+# page once for each 4 KiB.
 # tools/guest-pins.py checks them; `build-guest.sh --unpinned` prints the
 # output lines for a deliberate update.
 source busybox version=1.36.1 tag=1_36_1 commit=1a64f6a20aaf6ea4dbba68bbfa8cc1ab7e5c57c4 url=https://busybox.net/downloads/busybox-1.36.1.tar.bz2 sha256=b8cc24c9574d809e7279c3be349795c5d5ceb6fdf19ca709f80cde50e47de314 signature=https://busybox.net/downloads/busybox-1.36.1.tar.bz2.sig key=guest/keys/busybox.asc fingerprint=C9E9416F76E610DBD09D040F47B70C55ACC9965B license=GPL-2.0-only

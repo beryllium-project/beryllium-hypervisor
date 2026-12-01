@@ -373,9 +373,10 @@ IO_LINE = re.compile(r"BE_MVP_IO: (?:PASS|FAIL) .*")
 # M15-3f: io-service's test runs (tests/run-qemu.sh's io-test/gcc/NAME,
 # make io-test-check) under BUILD/qemu/io-tests: their runs the rows of
 # IO_TESTS, each hooked test's Smepmp run (NAME-smepmp, its row's image)
-# among them; every attempt judged, and an UNMET one (5.2 item 7) admitted
-# in this suite alone; beside the checks' records, the test images' check
-# and the twins' comparison.
+# among them; every attempt judged, and an UNMET one
+# (planning/mvp-m15-design.md, 5.2 item 7) admitted in this suite alone;
+# beside the checks' records, the test images' check and the twins'
+# comparison.
 IO_TESTS = MVP_DIR / "scenarios" / "io-service" / "tests.json"
 TEST_ELF_FORM = re.compile(r"^gcc/io-tests/([a-z0-9][a-z0-9.-]{0,63})/"
                            r"be-mvp-boot\.elf$")
@@ -947,7 +948,8 @@ def io_row(attempt, row, suite, tests=False):
     """M15-3f: an attempt of an io-service run has its judge's record,
     whose last line is BE_MVP_IO:'s; no other attempt has one. In
     io-service's test suite (TESTS) every attempt has one, and an UNMET
-    verdict (5.2 item 7) is admitted there alone."""
+    verdict (planning/mvp-m15-design.md, 5.2 item 7) is admitted there
+    alone."""
     record = suite / f"{attempt['stem']}.io.txt"
     judged = tests or attempt["run"].startswith("io-service")
     text = record.read_text(encoding="utf-8") if record.is_file() else ""

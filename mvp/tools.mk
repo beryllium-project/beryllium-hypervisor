@@ -288,7 +288,8 @@ breach-check:
 # build's inputs: each rule's misbehaving cases, its encoding's pinned
 # values, the words file that the oracle admits, and each rule removed in
 # a copy, whose self-test must then fail; then tests/run-qemu.sh's attempt
-# loop and its UNMET attempt (5.2 item 7) on planted attempts and records.
+# loop and its UNMET attempt (planning/mvp-m15-design.md, 5.2 item 7) on
+# planted attempts and records.
 io-check:
 	$(PYTHON) -I -B $(MVP_DIR)/tests/check-io.py --self-test \
 		--scratch $(TMPDIR)/io-self-test

@@ -15,11 +15,14 @@ routes' sources, after own-timer, in its owner's hart's interrupts.
 
 A test image of io-service (M15-3f; --test-widen FILE, from
 tests/check-io.py widen) has one hart's profile widened, read and write,
-over exactly one leaf of its row: refused unless its output directory is
-a test image's (io-tests/<its name>), its one --image is its name, and its
-extent is one of the leaves FILE lists; a new extent, test-<name>, or the
-unit's own; a shared row of kind test-widen where two harts then hold it;
-and the widening recorded in the descriptor, so in its identity.
+over each of the leaves that FILE lists, its row's leaf switch's (one,
+or SERVED_GATE's two): refused unless its output directory is a test
+image's (io-tests/<its name>), its one --image is its name, and FILE's
+extent is one of those leaves; each leaf an extent that is that leaf
+already (the unit's own), or a new one, test-<name>, then test-<name>-2
+and on; a shared row of kind test-widen for each such extent that two
+harts then hold; and the widening recorded in the descriptor, so in its
+identity.
 """
 
 import argparse

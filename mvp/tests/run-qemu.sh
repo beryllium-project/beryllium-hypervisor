@@ -146,13 +146,14 @@
 # each token checked before use; the run adds only its own options. The
 # function's disk is a new raw file of 1 MiB of zeros beside the attempt's
 # capture (OUT_DIR/TOOLCHAIN-NAME.ATTEMPT.drive.img, mode 0600), kept.
-# M15-3f (section 5): the oracle reads io-service's state, by the words
-# that tests/check-io.py words gives (STEM.io-words.json, merged by the
-# boundary's words), on its platform's device list; tests/check-io.py
-# judge then judges the run (STEM.io.txt, last its BE_MVP_IO: line), and
-# a run whose judge does not pass fails. Its test rows (scenarios/
-# io-service/tests.json), each run only when named, io-test/gcc/NAME, with
-# GCC on k3-like: the boot image BUILD_DIR/gcc/io-tests/NAME/, the
+# M15-3f (planning/mvp-m15-design.md, section 5): the oracle reads
+# io-service's state, by the words that tests/check-io.py words gives
+# (STEM.io-words.json, merged by the boundary's words), on its platform's
+# device list; tests/check-io.py judge then judges the run (STEM.io.txt,
+# last its BE_MVP_IO: line), and a run whose judge does not pass fails.
+# Its test rows (scenarios/io-service/tests.json), each run only when
+# named, io-test/gcc/NAME, with GCC on k3-like: the boot image
+# BUILD_DIR/gcc/io-tests/NAME/, the
 # expectation and the reference where the build made them (BUILD_DIR/gen/
 # io-service/tests/NAME/expect/NAME.json, BUILD_DIR/io-tests/references/
 # gcc/NAME.json), a widened tree's own partition authority, and the row's

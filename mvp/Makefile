@@ -1415,21 +1415,22 @@ partition-check: partition-base-check partition-base-check-io \
 		$(call partition_record,$(m),clang,$(s),$(i));)))
 	@echo "BE_MVP_PARTITION_CHECK: PASS scenarios=$(words $(PARTITION_SCENARIOS)) modes=2"
 # --- io-service's test rows (M15-3f; planning/mvp-m15-design.md, section 5)
-# Each row of scenarios/io-service/tests.json, NAME:SWITCHES:WIDENING as
-# tests/check-io.py rows gives it: its DTBs (check-io.py dtb, io-service's
-# pinned DTBs, or the owner's io-raw for a row of the raw form, with the
-# row's edits, which it decompiles again: the
-# test-tree rule); its header directory (check-io.py header: io-service's
-# generated header with the row's launch registers, and its mvp-config.c);
-# its monitor, io-service's with BE_MVP_IO_TEST and its switches, GCC
-# alone; its boot image, expectation (check-io.py expect), and reference
-# (with io-service's authority report beside its header, where
-# tools/gen-reference.py reads a scenario's);
-# and each widening's descriptor (tools/gen-partition.py --test-widen, from
-# check-io.py widen: a leaf control's profile widened over its leaf),
-# tree, and partition record, k3-like's plain mode. Nothing in check
-# builds them: io-tests does, and io-test-check
-# runs them (tests/run-qemu.sh's io-test/gcc/NAME rows).
+# Each row of scenarios/io-service/tests.json, as tests/check-io.py rows
+# gives it (NAME:SWITCHES:WIDENING:HOOK-ROLE:HOOK-GROUPS:SMEPMP): its DTBs
+# (check-io.py dtb, io-service's pinned DTBs, or the owner's io-raw for a
+# row of the raw form, with the row's edits, which it decompiles again:
+# the test-tree rule); its header directory (check-io.py header:
+# io-service's generated header with the row's launch registers, and its
+# mvp-config.c); its monitor, io-service's with BE_MVP_IO_TEST and its
+# switches, GCC alone; its boot image, expectation (check-io.py expect),
+# and reference (with io-service's authority report beside its header,
+# where tools/gen-reference.py reads a scenario's); and each widening's
+# descriptor (tools/gen-partition.py --test-widen, from check-io.py widen:
+# a leaf control's profile widened over its leaves), tree, and partition
+# record, k3-like's plain mode. io-tests builds them. check builds and
+# runs them (IO_TEST_CHECKS, below): io-test-image-check checks each
+# image, and io-test-check runs every row under QEMU (tests/run-qemu.sh's
+# io-test/gcc/NAME rows), then compares each row with its twin.
 ifneq ($(filter io-service,$(MVP_SCENARIOS)),)
 IO_TESTS := $(MVP_DIR)/scenarios/io-service/tests.json
 IO_CHECK_PY := $(MVP_DIR)/tests/check-io.py
