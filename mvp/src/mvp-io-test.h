@@ -313,6 +313,13 @@ _Static_assert(BE_MVP_I32_MSI_PTE - BE_MVP_IO_T_MONFILE_PTE == 1U << 10 &&
  * bounded; at the end, ddtp Off, COMMAND 0, and BAR0 cleared. NOFLR (the
  * controls of SEED_HELD and SEED_TABLE): the FLR replaced by BAR0's
  * clearing, and the decode step's checks of the controller left out.
+ * HELD_RX (with SEED_HELD): the seed also sets vector 0's entry to the
+ * owner's guest interrupt file at HELD_IDENTITY, unmasked, and turns MSI-X
+ * on before the controller, so that its admin queue is made with vector 0
+ * in use (QEMU's model marks a vector used only then); with NOFLR the
+ * decode step's check of the vectors is left out too; and the owner's
+ * hart arms that file before READY (be_mvp_arch_io_test_rx), so that the
+ * held request's completion shows in its hgeip.
  * SEED_TABLE's read-backs: the MSI-X control after the reset step; the
  * table's words that hold the pattern, CC, and CSTS after the decode
  * step, at SEED_WORDS in the tables' last page, past the fault queue. D3X:
@@ -323,6 +330,10 @@ _Static_assert(BE_MVP_I32_MSI_PTE - BE_MVP_IO_T_MONFILE_PTE == 1U << 10 &&
 	defined(BE_MVP_IO_TEST_SEED_INTX)
 #define BE_MVP_IO_TEST_SEED		1
 #endif
+#if defined(BE_MVP_IO_TEST_HELD_RX) && !defined(BE_MVP_IO_TEST_SEED_HELD)
+#error "HELD_RX goes with SEED_HELD"
+#endif
+#define BE_MVP_IO_T_HELD_IDENTITY	BE_MVP_C(5)
 #define BE_MVP_IO_T_SEED_HPA		BE_MVP_G1_HPA
 #define BE_MVP_IO_T_SEED_IOVA		BE_MVP_GUEST_GPA
 #define BE_MVP_IO_T_SEED_SQ_ENTRIES	BE_MVP_C(4)

@@ -4700,20 +4700,14 @@
     "NC-44"
    ],
    "switches": [
-    "SEED_HELD"
+    "SEED_HELD",
+    "HELD_RX"
    ],
    "served": {
     "script": "terminate"
    },
    "service": {
-    "raw": "0x40000000:0x2000:0x80100000:0x14000",
-    "nvme": [
-     {
-      "do": "rd:0x80101000:0x1:0x1",
-      "done": 1,
-      "status": "0x0"
-     }
-    ]
+    "raw": "0x40000000:0x2000:0x80100000:0x14000"
    },
    "event": {
     "at": "^BE_MVP:09 HART_READY hart=2 ",
@@ -4758,20 +4752,14 @@
    "control_of": "t-held",
    "switches": [
     "SEED_HELD",
-    "NOFLR"
+    "NOFLR",
+    "HELD_RX"
    ],
    "served": {
     "script": "terminate"
    },
    "service": {
-    "raw": "0x40000000:0x2000:0x80100000:0x14000",
-    "nvme": [
-     {
-      "do": "rd:0x80101000:0x1:0x1",
-      "done": 1,
-      "status": "0x0"
-     }
-    ]
+    "raw": "0x40000000:0x2000:0x80100000:0x14000"
    },
    "event": {
     "at": "^BE_MVP:09 HART_READY hart=2 ",
@@ -4790,6 +4778,12 @@
      "block": "0x1",
      "bytes": 512,
      "equal": "zero"
+    },
+    {
+     "rule": "word",
+     "name": "hart2-hgeip",
+     "mask": "0x2",
+     "equal": "0x2"
     }
    ]
   },

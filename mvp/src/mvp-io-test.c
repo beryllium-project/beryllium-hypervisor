@@ -158,6 +158,24 @@ void be_mvp_io_test_seed(void)
 	seed_w32(seed_bar(BE_MVP_IO_T_NVME_ACQ),
 		 BE_MVP_IO_T_SEED_IOVA + 0x1000U);
 	seed_w32(seed_bar(BE_MVP_IO_T_NVME_ACQ + 4U), 0U);
+#if defined(BE_MVP_IO_TEST_HELD_RX)
+	/* HELD_RX: vector 0's entry to the owner's guest interrupt file,
+	 * unmasked, and MSI-X on before the controller, so that its admin
+	 * queue is made with vector 0 in use: the Set Features completion's
+	 * message reaches that file during the seed (the owner's handoff
+	 * clears it), and the held request's completion's after READY. */
+	seed_w32(seed_bar(BE_MVP_I32_TABLE_OFFSET),
+		 BE_MVP_UNIT_FILE_GPA & 0xffffffffU);
+	seed_w32(seed_bar(BE_MVP_I32_TABLE_OFFSET + 4U),
+		 BE_MVP_UNIT_FILE_GPA >> 32);
+	seed_w32(seed_bar(BE_MVP_I32_TABLE_OFFSET + 8U),
+		 BE_MVP_IO_T_HELD_IDENTITY);
+	seed_w32(seed_bar(BE_MVP_I32_TABLE_OFFSET + BE_MVP_I32_VECTOR_CONTROL),
+		 0U);
+	seed_w32(BE_MVP_I32_FUNCTION_HPA + BE_MVP_I32_MSIX_OFFSET,
+		 seed_r32(BE_MVP_I32_FUNCTION_HPA + BE_MVP_I32_MSIX_OFFSET) |
+		 BE_MVP_I32_MSIX_ENABLE);
+#endif
 	seed_w32(seed_bar(BE_MVP_I32_CC_OFFSET), BE_MVP_IO_T_SEED_CC);
 	(void)seed_wait(seed_bar(BE_MVP_I32_CSTS_OFFSET),
 			BE_MVP_I32_CSTS_READY, BE_MVP_I32_CSTS_READY);

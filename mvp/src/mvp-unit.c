@@ -484,6 +484,8 @@ static int unit_decode(struct installer *in)
 	if (value != UNIT_COMMAND)
 		return unit_step(in, BE_MVP_UNIT_STEP_DECODE, 2U, value,
 				 UNIT_COMMAND);
+#if !defined(BE_MVP_IO_TEST_NOFLR) || !defined(BE_MVP_IO_TEST_HELD_RX)
+	/* HELD_RX's control (M15-3f) leaves vector 0 unmasked. */
 	for (index = 0U; index < BE_MVP_I32_VECTORS; ++index) {
 		value = unit_read32(unit_bar(BE_MVP_I32_TABLE_OFFSET +
 					     index * BE_MVP_I32_ENTRY_BYTES +
@@ -493,6 +495,7 @@ static int unit_decode(struct installer *in)
 			return unit_step(in, BE_MVP_UNIT_STEP_DECODE, 3U,
 					 value, BE_MVP_I32_VECTOR_MASKED);
 	}
+#endif
 	for (index = 0U; index < BE_MVP_I32_PBA_WORDS; ++index) {
 		value = unit_read32(unit_bar(BE_MVP_I32_PBA_OFFSET +
 					     4U * index));

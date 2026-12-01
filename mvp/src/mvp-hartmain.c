@@ -1047,6 +1047,12 @@ void be_mvp_hart_main(be_u64 hart_id, be_u64 block)
 	 * VS domain's hart its guest interrupt file 1 too. */
 	be_mvp_exec_io_test_arm(published->desc.domain !=
 				BE_MVP_UNIT_OWNER_DOMAIN ? 1U : 0U);
+#if defined(BE_MVP_IO_TEST_HELD_RX)
+	/* HELD_RX: the owner's guest interrupt file too, after the handoff
+	 * cleared it, hstatus.VGEIN kept. */
+	if (published->desc.domain == BE_MVP_UNIT_OWNER_DOMAIN)
+		be_mvp_exec_io_test_rx();
+#endif
 #if defined(BE_MVP_IO_TEST_MONFILE)
 	/* MONFILE: the owner's hart takes its S-level file's interrupts. */
 	if (published->desc.domain == BE_MVP_UNIT_OWNER_DOMAIN)

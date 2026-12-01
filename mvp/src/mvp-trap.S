@@ -1244,10 +1244,10 @@ be_mvp_arch_io_test_claim:
 	ret
 	.size be_mvp_arch_io_test_claim, . - be_mvp_arch_io_test_claim
 #endif
-#if defined(BE_MVP_IO_TEST_RX_STOP)
+#if defined(BE_MVP_IO_TEST_RX_STOP) || defined(BE_MVP_IO_TEST_HELD_RX)
 	/*
-	 * RX_STOP (mvp-io-test.h): the owner's guest interrupt file 1, its
-	 * pending bits (eip0 to eip6) cleared, then armed as
+	 * RX_STOP and HELD_RX (mvp-io-test.h): the owner's guest interrupt
+	 * file 1, its pending bits (eip0 to eip6) cleared, then armed as
 	 * be_mvp_arch_io_test_arm's guest half arms it; hstatus.VGEIN set to
 	 * the file for the writes and restored after them.
 	 */

@@ -705,7 +705,7 @@ SWITCHES = ("PASS", "LEAF_MODEL", "LEAF_SERVED", "REACH", "MSI_H1", "DC",
             "SEED_HELD", "SEED_TABLE", "SEED_INTX", "NOFLR", "D3X",
             "SEED_EDU", "EDU_CONTEXT", "EDU_CC", "EDU_CFG", "EDU_REACH",
             "RX_STOP", "END_FAIL", "OWNER_ALIAS", "RAW_ALIAS", "BYPASS",
-            "LEAF_TABLES", "SERVED_GATE")
+            "LEAF_TABLES", "SERVED_GATE", "HELD_RX")
 # The device's lists that REACH's placer writes, in its order.
 PLACED = ("REACH", "RAW_ALIAS", "BYPASS")
 # The switches that may stand beside a widening's leaf: the aliases of the
@@ -952,13 +952,16 @@ def load_tests(path):
                 check_items(role, key, guest[key])
         served, service = row.get("served", {}), row.get("service", {})
         if {"raw", "nvme"} & set(service):
+            # HELD_RX's raw form has no action, so that it issues no admin
+            # command after the handoff; every other has one to eight.
             require(isinstance(service.get("raw"), str) and
-                    RAW_FORM.fullmatch(service["raw"]) and isinstance(
-                        service.get("nvme"), list) and
-                    0 < len(service["nvme"]) <= 8 and not {
+                    RAW_FORM.fullmatch(service["raw"]) and (
+                        "nvme" not in service if "HELD_RX" in switches
+                        else isinstance(service.get("nvme"), list) and
+                        0 < len(service["nvme"]) <= 8) and not {
                         "attack", "cfg", "file"} & set(service),
                     f"row {name}: its raw form")
-            for item in service["nvme"]:
+            for item in service.get("nvme", []):
                 parts = item.get("do", "").split(":") if isinstance(
                     item, dict) else []
                 require(parts and set(item) == {"do", "done", "status"} and
@@ -971,6 +974,9 @@ def load_tests(path):
         require("RX_STOP" not in switches or service.get("nvme", [{}])[
             -1].get("do") == "hold", f"row {name}: RX_STOP without a hold, "
                 f"its last action")
+        require("HELD_RX" not in switches or "SEED_HELD" in switches and
+                "raw" in service, f"row {name}: HELD_RX without SEED_HELD "
+                f"or a raw form")
         require(served.get("tree", "low") == "low" and served.get(
             "script", "main") in SCRIPTS and service.get(
                 "attack", "withhold") in ATTACKS, f"row {name}: the served "
@@ -1288,7 +1294,7 @@ def raw_lines(row):
     return ["MVPINIT 20 NVME op=init cap=<x> csts=<x> status=ok"] + [
         f"MVPINIT 20 NVME op={item['do'].split(':')[0]} n={n} "
         f"done={item['done']} status={item['status']}"
-        for n, item in enumerate(row["service"]["nvme"], 1)] + [
+        for n, item in enumerate(row["service"].get("nvme", []), 1)] + [
             "MVPINIT 16 DONE role=service t_ms=<t>"] + (
                 ["MVPINIT 06 POWER_OFF"] if "end" in row["service"] else [])
 
@@ -2580,6 +2586,17 @@ def self_test(scratch, removals=True):
             ("a widened row with REACH beside its leaf", lambda value: first(
                 value, "widen").update(switches=["PASS", "REACH"]),
              "an alias, or BYPASS"),
+            ("HELD_RX without SEED_HELD", lambda value: next(
+                row for row in value["rows"] if row["name"] == "t-held")
+             .update(switches=["HELD_RX"]), "HELD_RX without SEED_HELD"),
+            ("HELD_RX with a raw form's action", lambda value: next(
+                row for row in value["rows"] if row["name"] == "t-held")[
+                    "service"].update(nvme=[{"do": "rd:0x80101000:0x1:0x1",
+                                             "done": 1, "status": "0x0"}]),
+             "its raw form"),
+            ("a raw form with no action, without HELD_RX", lambda value: next(
+                row for row in value["rows"] if row["name"] == "t-held")
+             .update(switches=["SEED_HELD"]), "its raw form"),
             ("END_FAIL with NOWAIT", lambda value: next(
                 row for row in value["rows"] if row["name"] ==
                 "t-hold-fail")["switches"].append("NOWAIT"),

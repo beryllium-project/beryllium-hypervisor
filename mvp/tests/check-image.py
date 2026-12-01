@@ -768,9 +768,10 @@ IO_TEST_CSR_WRITERS = {"siselect": {IO_TEST_ARM, IO_TEST_ARM_BOOT},
                        "hstatus": {IO_TEST_ARM}}
 MONFILE_CSR_ACCESS = {"stopei": {IO_TEST_CLAIM}}
 MONFILE_CSR_WRITERS = {"sie": {IO_TEST_SEIE}, "stopei": {IO_TEST_CLAIM}}
-# RX_STOP's images alone link the owner's hart's clearing and arming of its
-# guest interrupt file 1 at the stop's place: vsiselect and vsireg, and
-# hstatus's VGEIN set for them and restored.
+# RX_STOP's and HELD_RX's images alone link the owner's hart's clearing and
+# arming of its guest interrupt file 1, at the stop's place or before
+# READY: vsiselect and vsireg, and hstatus's VGEIN set for them and
+# restored.
 IO_TEST_RX = "be_mvp_arch_io_test_rx"
 RX_CSR_ACCESS = {"vsiselect": {IO_TEST_RX}, "vsireg": {IO_TEST_RX}}
 RX_CSR_WRITERS = {"vsiselect": {IO_TEST_RX}, "vsireg": {IO_TEST_RX},
@@ -2445,7 +2446,7 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
         switches = IO_TEST.get("row", {}).get("switches", [])
         extra = [(MONFILE_CSR_ACCESS, MONFILE_CSR_WRITERS)] * (
             "MONFILE" in switches) + [(RX_CSR_ACCESS, RX_CSR_WRITERS)] * (
-                "RX_STOP" in switches)
+                bool({"RX_STOP", "HELD_RX"} & set(switches)))
         access = dict(IO_TEST_CSR_ACCESS)
         for more, _ in extra:
             access = {name: access.get(name, set()) | more.get(name, set())
