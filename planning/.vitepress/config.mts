@@ -688,6 +688,10 @@ export default defineConfig({
             link: '/mvp-m17-plan'
           },
           {
+            text: 'Architecture Model 0.3: the generalized model (M17; proposed 2026-12-02)',
+            link: '/architecture-model-0.3'
+          },
+          {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',
             link: '/h57-scaling-analysis'
           },
@@ -1432,6 +1436,10 @@ export default defineConfig({
             link: '/mvp-m17-plan'
           },
           {
+            text: 'Architecture Model 0.3: the generalized model (M17; proposed 2026-12-02)',
+            link: '/architecture-model-0.3'
+          },
+          {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',
             link: '/h57-scaling-analysis'
           },
@@ -2059,6 +2067,10 @@ export default defineConfig({
           {
             text: 'MVP M17 plan: Model 0.3, the generalized model (proposed 2026-12-01)',
             link: '/mvp-m17-plan'
+          },
+          {
+            text: 'Architecture Model 0.3: the generalized model (M17; proposed 2026-12-02)',
+            link: '/architecture-model-0.3'
           },
           {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',

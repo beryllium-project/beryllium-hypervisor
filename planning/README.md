@@ -1928,8 +1928,31 @@ public push now.
   stop (e) is left to the page's sign-off), and twelve accepted rules
   read; and Q1 to Q15. Its acceptance would authorize the
   characterization, in scratch, and the writing of the model's page,
-  and no committed proof, tool, or test. Proposed 2026-12-01; accepted
-  by the responsible human's sign-off of its commit.
+  and no committed proof, tool, or test. Proposed 2026-12-01, and
+  accepted on 2026-12-01 at `9048d061`.
+- `architecture-model-0.3.md`: the model's page of M17 (M17-2), after a
+  characterization in scratch, which is evidence for no claim. The
+  facts that it rests on; the twelve decisions that the plan leaves to
+  it: twelve new modules beside the accepted ones; an inventory and a
+  proposal as lists of records over binary naturals; the validator's
+  forty rules, each with the accepted function that it reads, and four
+  differences by design from the monitor's validator; Model 0.2's
+  phases without the switch, the access check and each hart's one
+  entry, the obligations with their classes, five narrowings, and a
+  lineage table of Model 0.2's 24 theorems; the binding built from the
+  sealed state and the generated layout; the four scenarios' core
+  configurations as instances generated at each build; the bridges to
+  stage 1 and to the policy layer for `te-poc` and `anchor`; a
+  differential check of 365 cases against the ported validator; the
+  gate's one new script and each line that an accepted file gains; the
+  words of the ledger's rows for the result; the soft limits; and what
+  is left to later plans. Then the requirements M17-R1 to M17-R12, each
+  met; the build's packages M17-3a to M17-3f and M17-4, with their
+  gates; what its sign-off decides (S3-C's stop (e) for the enumerated
+  list, the narrowings, the differences by design, and its own length);
+  and four questions with defaults. Its acceptance would authorize the
+  build, which is presented after M15's result. Proposed 2026-12-02;
+  accepted by the responsible human's sign-off of its commit.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its
