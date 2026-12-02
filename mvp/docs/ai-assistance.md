@@ -1350,3 +1350,76 @@ named what it might read. None had the board.
 
 No AI system accepted a result, re-set a limit, added a
 `Signed-off-by`, or pushed.
+
+## 26. After the release: M17's plan and Model 0.3's page
+
+This section covers the plan of M17, the generalized model (Model 0.3),
+of 2026-12-01, and the model's page, of 2026-12-02, on the workstation.
+Two owner sessions made them, both on `claude-fable-5.2`: the second
+session of section 25, which wrote the plan beside M15-3f; and a new
+session, from 2026-12-02, which made the page. Every sub-agent ran on
+`claude-opus-5.5`, but for the page's reviewer, which ran on
+`gemini-4-neon`. Each worked under a brief that named what it might
+read, and wrote only in scratch, outside the project's repositories.
+None had the board.
+
+- **The plan.** A read-only sub-agent read the accepted model, the
+  modules added beside it since, and what the accepted texts say of
+  Model 0.3, and wrote notes. The owner session wrote the plan, and
+  checked in the tree each citation that the plan rests on. A sub-agent that had seen none of that work
+  reviewed the first candidate (35 findings, none a blocker and eight
+  major) and then the second, in what had changed (twelve small
+  points). The owner session took each in the next candidate. The
+  responsible human signed off the third.
+- **The characterization (M17-2).** A sub-agent tried the generalized
+  model in scratch: Rocq modules beside the accepted ones, which it
+  did not edit; generators of the four scenarios' instances and of the
+  differential check's cases; and a harness around the validator that
+  the monitor runs. The first such sub-agent stopped on a network
+  error, with three of thirteen trial files compiled; a second
+  continued from those files. The owner session accepted the trial's
+  plan, read its records, and decided each question that it raised.
+  The trial is scratch, outside the project's repositories, and is
+  evidence for no claim: the build writes its modules and tools
+  afresh, and its gate establishes each result again.
+- **The page.** The trial's second sub-agent drafted the page's
+  factual parts from its records (the facts, the validator's rules,
+  the table of obligations, the instances and the two bridges, the
+  differential check, the gate's lines, and what is left), with a list
+  of each statement's source. The owner session wrote the decisions,
+  the representation, the words of the ledger's rows, the limits, the
+  requirements' table, the build, what the sign-off decides, and the
+  questions; read every drafted part against the records and the tree,
+  and edited it; and tried the gate's design in scratch itself (the
+  gate's own copy of the port, the harness under the model's compiler
+  flags, and the lines that the evidence gains).
+- **The review.** One further sub-agent, on another model family,
+  which had written none of the page, read it read-only against the
+  plan, the accepted tree, and the trial's records, in one round:
+  sixteen findings, three of them blockers and three major. The owner
+  session checked each against the tree, the port, or the trial's
+  files; took fifteen in the page, and gave its reason for the
+  sixteenth; and checked its own answers. The page did not go back to
+  the reviewer.
+- **The two analyses.** The scaling and residual-risk analyses of
+  2026-12-01 were made in the plan's session, in the same way, and no
+  section of their own covers them: two read-only sub-agents read for
+  them, the owner session wrote the pages, and a sub-agent that had
+  seen none of that work reviewed both once (61 findings, one a
+  blocker and twelve major). The owner session took every finding, and
+  wrote both pages again whole.
+- **The held results.** Nothing of them is in these pages, and no
+  sub-agent had them.
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| The M17 plan | The owner session, with one reader's notes and two review passes by a sub-agent | The responsible human's word of 2026-12-01 |
+| The characterization | Two sub-agents in turn, in scratch; its plan and its report accepted by the owner session | M17-2 |
+| The page's factual parts | A sub-agent's drafts, read against the records and the tree and edited by the owner session | M17-2 |
+| The page's decisions, its other parts, the gate's trial, and this section | The owner session | M17-2 |
+| The review of the page | A further sub-agent, read-only, in one round | M17-2 |
+| The two analyses | The owner session, with two readers' notes and one review by a sub-agent | The responsible human's word of 2026-12-01 |
+| Every sign-off, and every push to the public repository | The responsible human alone | Each his own act |
+
+No AI system accepted a result, re-set a limit, added a
+`Signed-off-by`, or pushed.
