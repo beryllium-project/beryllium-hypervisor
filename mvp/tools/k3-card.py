@@ -99,6 +99,7 @@ Scope: M11-B's card. Exit 0 pass, 1 refused, 2 usage.
 import argparse
 import contextlib
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -1308,11 +1309,12 @@ def self_test(scratch, dtc, sfdisk, sfdisk_sha256, outputs=None):
     pass, and give the same bytes twice."""
     shutil.rmtree(scratch, ignore_errors=True)
     scratch.mkdir(parents=True)
-    results, numbers = [], iter(range(10000))
+    results, numbers, printed = [], iter(range(10000)), []
 
     def case(name, condition):
         results.append(bool(condition))
-        print(f"{'ok  ' if condition else 'FAIL'} {name}")
+        printed.append(f"{'ok  ' if condition else 'FAIL'} {name}")
+        print(printed[-1])
 
     def run(*argv):
         output = io.StringIO()
@@ -1592,6 +1594,18 @@ def self_test(scratch, dtc, sfdisk, sfdisk_sha256, outputs=None):
                                          firmware))
     gate_tests(scratch, run, case, (board, made_up, numbers), dtc, (
         good_fit, good_environment, firmware, default, seeded))
+    # A record of the gates keeps each line that this self-test prints
+    # (tools/rc-record.py, which holds it to the bundle's rule and the
+    # ledger's): none may be identifying data by the bundle's rule
+    # (tools/evidence.py's PRIVATE, a serial number's value among it).
+    spec = importlib.util.spec_from_file_location(
+        "mvp_evidence", pathlib.Path(__file__).resolve().with_name(
+            "evidence.py"))
+    evidence = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(evidence)
+    case("no line of this self-test is identifying data by the bundle's "
+         "rule", not [line for line in printed
+                      if evidence.PRIVATE.search(line)])
     shutil.rmtree(scratch, ignore_errors=True)
     failed = results.count(False)
     print(f"BE_MVP_K3_CARD_SELF_TEST: {'FAIL' if failed else 'PASS'} "
@@ -1757,7 +1771,7 @@ def environment_tests(scratch, run, put, case, board, outputs, numbers):
             [*small, "t_big=" + "x" * (filler - len("t_big=") - 1)])},
          "more than"),
     ]
-    refusals += [(f"the identity variable {name}", {"blob": image(
+    refusals += [(f"{name}, an identity variable", {"blob": image(
         [*entries, f"{name}=1"])}, f"holds {name}") for name in (
             "serial#", "part#", "ethaddr", "eth1addr", "ipaddr",
             "product_name", "manufacture_date", "manufacturer", "wifi_addr",

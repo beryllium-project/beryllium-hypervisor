@@ -2195,8 +2195,8 @@
           },
           {
             "path": "mvp/tools/k3-card.py",
-            "sha256": "89f94724008347434b5819dffdc63d589d7d8c844239593d613c615227f20e5c",
-            "note": "The card image's maker: the vendor's published boot chain, each file by its SHA-256 (k3/published-pins.txt); in the firmware's place, the project's build in a FIT of the published FIT's structure; and an environment made from the published one, without its flashing variables."
+            "sha256": "8fd98d1fbba03d13387a85dd81f4cef29a0a2d1f95929eced1029a7b654d2fc0",
+            "note": "The card image's maker: the vendor's published boot chain, each file by its SHA-256 (k3/published-pins.txt); in the firmware's place, the project's build in a FIT of the published FIT's structure; and an environment made from the published one, without its flashing variables. M15-4: its self-test names each identity variable's case with the variable first and a comma after it (env: NAME, an identity variable: refused), and its last case holds every line that the self-test prints to the bundle's identifying-data patterns (tools/evidence.py's PRIVATE). The earlier label read, for serial#, as a serial number's value to the record tool, which refused a record of the gates for that line. The maker's rules and its outputs are unchanged."
           },
           {
             "path": "mvp/tests/check-capture.py",
