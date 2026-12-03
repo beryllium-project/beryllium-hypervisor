@@ -990,8 +990,54 @@ plan, "Architecture" and "The triggers for Instance 3").
   the monitor's sources, the `Makefile`, the scenarios, and the guest
   again; the first range's new Image moves one recorded symbol, so the
   record is derived again at M15-4's candidate (the design's 7.2; open
-  item 153). No claim changes. M15-3g (the re-proof and the gates) and
-  M15-4 (the words and the gates) follow.
+  item 153). None of it changes a claim. In M15-3g, the re-proof,
+  `./mvp/mvp verify` ran with every suite on a scratch commit over the
+  signed `11c681b2` that held the proofs' records derived again in
+  place, and gave each suite the M11 candidate's record's verdict (item
+  153); M15-4 gives the device path a claim of its own (the next
+  bullet).
+- **The first device path's claim (M15-4)** (the design's 4.17 and 7.3;
+  the M15 plan's section 10). MVP 1.0's claim, `docs/claim.md`, and the
+  M11 candidate's, `docs/claim-boundary.md`, do not change. The M15
+  candidate's claim is a page of its own, `docs/claim-device.md`: one
+  clause and its required limit, in the design's words but for two
+  changes (the clause's last statement speaks of the canaries in the
+  served VS domain's private memory, where the design spoke of that
+  memory; and eight sentences are added to the limit), each listed on
+  the page with its reason. The responsible human decided on
+  2026-12-02 that the statement is narrowed and that the limit gains
+  sentences on six subjects; seven of the eight are on those, one of
+  them wider than its subject, and the eighth is the page's own. The
+  sign-off of M15's result decides the page as it stands. Five of the
+  clause's statements are counts ("each of [n]
+  tested ..."), written `[n]` until the gates have run at the candidate.
+  The claim ledger holds the page's rows as a third set, in a list of
+  further sets (`candidates`) of `docs/claim-ledger.json`, rendered as
+  `docs/claim-ledger-device.md`: seven claim rows, the parts of the
+  clause, and one non-claim row for each sentence of the limit.
+  `tools/claim-ledger.py` holds each further set to every rule of the
+  second set, keeps the sets apart (no text of one names a row of
+  another), and holds a cited file inside a gates' record to that
+  record; it requires each count of the clause to be `[n]` until a
+  clause row cites the gates' record, and then one of them to cite the
+  record's `MANIFEST.sha256` and each count to be its kind's total in
+  that record's `host/records/io-counts.txt`. `tests/check-io.py counts`
+  writes that record in `check`: each unit of each count by row, run,
+  and the design's case, the units that the counts leave out listed
+  apart (those that the claim's limit names), each with a word for its
+  reason, and each test run that gives no unit other than a boot, with
+  the counts that its cases feed. The judge, the image check, and the
+  bundle hold the test declaration to `tests/io-cases.json` where they
+  load it, and every `make` whose build has io-service first loads it
+  through the judge (item 163): the list of the design's 45 tested
+  negative cases and 5.2's nine items, each with the least test rows and
+  control rows that name it and the witness kinds that its test rows
+  must use, and, apart, the test rows' units that the counts leave out
+  where no rule of the counter sets them apart, each with a word for its
+  reason and why. The buffer test's control counts only where hart 0's
+  refusal comes within the test's own rounds; an attempt whose refusal
+  comes later is `UNMET`, and is made again. The development bundle
+  requires the counts' record and io-service's own image check's record.
 - **Hart region** (port rule `hart-region`, `src/mvp-layout.h`). A NOLOAD
   region of two 64 KiB blocks at `0x1_0204_4000`, right after B7's pool,
   in the pool's segment (Q1). Each block holds the hart's 8 KiB trusted
@@ -1466,7 +1512,7 @@ plan, "Architecture" and "The triggers for Instance 3").
 | `src/mvp-breach.{h,c}`, `src/mvp-breach-arch.S` | The test hook of the breach images: its record, its walk of the table, and the attempt helper with the hook's own trap vector; linked into the breach images and no other (new); the control role's hook, record, and page tables, in sections of their own (M11-8); in a test image whose table holds one row, each row's kind read through a volatile lvalue (M15-3f) | M11-7, M11-8, M15-3f |
 | `tests/boundary-negatives.py` | The boundary negatives' device trees, each made from `two-guests`' tree by one named edit; the record of the independent checker's refusal of each; and every tree tried against every run through the gate (new); the control hart's five, from the step-2 tree, and `boundary-control-absent` from step 1's (M11-8) | M11-7, M11-8 |
 | `docs/claim-boundary.md`, `docs/claim-ledger-boundary.md` | The M11 candidate's claim on a page of its own, the clause and its required limit in the M11 plan's words; and the table of the ledger's second set, rendered from `docs/claim-ledger.json` (new). `docs/claim.md` and `docs/claim-ledger.md`, MVP 1.0's, do not change (M11-9). The page's paragraph about the runs on one board, in the board addendum's words (B-11); the limit's second sentence as B-11 has it, and its six sentences about the board; and a section that names the board's four records (M11-B6) | M11-9, M11-B6 |
-| `tools/claim-ledger.py`, `docs/claim-ledger.json` | The ledger's tool and its source (M4-1; the release's rows and their ten checks, unchanged); the second set, the key `candidate`: seven claim rows that are the parts of the page's clause and non-claim rows that are the sentences of its limit, eleven at M11-9; its eight checks (form, methods, evidence, tree, OpenSBI commit, rendering, page, and the three words), each with seeded mutations of its own; `render` writes both tables (M11-9); the second set's method for a diagnostic board run: a board row cites a board record and no clause row does, every board row comes after every clause row, and the page then has a paragraph about the board; with no board row every check and the rendering are as before (M11-B1); a cited record of a sitting must have been made by its source's own tool (its bundle's `tool_tree=source`) (M11-B4); the set's three board rows, the parts of the page's paragraph about the board, and its seventeen non-claim rows, with no change to the tool (M11-B6) | M4-1, M11-9, M11-B1, M11-B4, M11-B6 |
+| `tools/claim-ledger.py`, `docs/claim-ledger.json` | The ledger's tool and its source (M4-1; the release's rows and their ten checks, unchanged); the second set, the key `candidate`: seven claim rows that are the parts of the page's clause and non-claim rows that are the sentences of its limit, eleven at M11-9; its eight checks (form, methods, evidence, tree, OpenSBI commit, rendering, page, and the three words), each with seeded mutations of its own; `render` writes both tables (M11-9); the second set's method for a diagnostic board run: a board row cites a board record and no clause row does, every board row comes after every clause row, and the page then has a paragraph about the board; with no board row every check and the rendering are as before (M11-B1); a cited record of a sitting must have been made by its source's own tool (its bundle's `tool_tree=source`) (M11-B4); the set's three board rows, the parts of the page's paragraph about the board, and its seventeen non-claim rows, with no change to the tool (M11-B6); a list of further sets (`candidates`), each held to every rule of the second set, and the self-test's cases run on each, the sets kept apart (neither the name nor the page of one is another's, and no text of one names a row of another), and a cited file inside a gates' record held to that record; each count of a set's clause `[n]` until its clause rows cite a gates' record, and then, with one of them citing the record's `MANIFEST.sha256`, its kind's total in the record's `host/records/io-counts.txt`; `render` writes each further set's table beside the other two; the M15 candidate's set, the third (M15-4) | M4-1, M11-9, M11-B1, M11-B4, M11-B6, M15-4 |
 | `tools/rc-record.py` | The record of the gates at a candidate (M4-4); `--kind candidate`, for a milestone's candidate that is no release candidate (M11-9) | M4-4, M11-9 |
 | `tests/run-qemu.sh` | The eight-hart QEMU driver (from B7's): provisional at M0-3, each attempt judged by the capture checker and a REFUSED attempt made again at M0-4; te-poc's runs and variants (M1-4); anchor's runs and four runtime negatives with the measured inputs (M2-5); the QEMU oracle at each attempt's end (`tests/qemu_oracle.py`, new), the firmware base for every run, and the earlier firmware, pinned and required, for `firmware-version` alone (M11-2); a boundary-on run under its pair's step-1 tree (`-dtb`), admitted only by the partition record, with the oracle's boundary-on read, `tests/check-boundary.py`'s check of each attempt, and four columns in `attempts.tsv`; the off copies for the rows without the boundary; the `k3-like` rows with Smepmp; the twelve breach runs; and the fourteen negative runs, `boundary-absent` under the firmware without the extension (M11-7); the control hart's ten negative runs and `breach-c`'s six, and the step in `attempts.tsv` (M11-8); a run whose machine halts ended at a declared last line (`tests/qemu_oracle.py`'s `--halt-line` and `--halt-settle`); the firmware addition's five rows and the board's two hostile-monitor images, each only where `check` made its expectation; and, after the board images' runs, each banner's root regions compared with the partition backend's (M11-B1); the shim's FAIL line a terminal marker (item 137); io-service's rows, where the build made its expectation: `k3-like` for each toolchain and `k3-like-smepmp` with GCC (runs `io-service/TOOLCHAIN/ROW`), under the boundary and judged with its authority report, on the machine of its declaration (`platform/io-service.json`) as `tools/gen-platform.py argv` gives it for the row, twelve tokens, each of the declaration's forms, checked before use; the NVMe function's disk a new 1 MiB raw file of zeros beside the attempt's capture, mode 0600, kept (M15-3d); each io-service run read by the oracle's v2 words of `tests/check-io.py` (`tests/qemu_oracle.py`'s schema v2: ranges of RAM words, CSRs of a closed list on named harts, outside events, and the platform's device registers) and judged by that tool; io-service's test rows, each run only when named (`io-test/gcc/NAME`, and a hooked test's `NAME-smepmp` on `k3-like-smepmp`), on the row's machine, a raw row's disk written first, a widened row under its own partition authority; and an `UNMET` attempt made again within the bound, a boundary-on run's too, whose refused attempt still is not, with `--loop-self-test` (M15-3f) | M0-3, M0-4, M1-4, M2-5, M11-2, M11-7, M11-8, M11-B1, debt sweep 6, M15-3d, M15-3f |
 | `tests/check-capture.py`, `tests/fixtures/` | The capture checker, its self-test and mutations, and its fixtures (new); the regenerated fixtures and the board's stop-6 capture (M0-C.2); schema-v2 expectations, the denials, the channel, the report, and M1's fixtures (M1-4, M1-5, M1-B); schema-v3 expectations, the pages, the measurement, the requests' HMACs, the management log, the transitions and their order, M2's fixtures, and M1's judged against M1's pins (M2-5); M9's retained captures against the pinned era set `tests/fixtures/pre-m11/`, and the recomputation cases on synthetic stand-ins made from them (M11-2); the stand-ins' layout-derived lines from the current expectation (M11-3); the current images' rules beside the earlier images', chosen by the expectation: the tick and wake bounds, the tick probe's ordered times with its latency recorded and not judged, and the stand-ins' current signalling lines (M11-4); for an expectation that declares the boundary, the boundary-on forms of `BE_MVP:02`, `BE_MVP:08`, and DETAIL, the firmware's commit-digest line, and M-mode's commit records cut from the capture's end; `--check-image` by the image's expectation; and the refused stand-in on `two-guests-off` (M11-7); the boundary-on stand-in under both steps, `confine=<error>` in the boundary class's DETAIL, and stand-ins and mutations of the control hart's negatives (M11-8); no commit record in a run whose firmware has no reset device; the card mode (`--mode card`, `--board`, `--memory`, `--observed`): the form of a boot of the board from a card under the project's firmware, the facts that it writes out, and the stop of the addendum that each finding names; `rom_lines()` and `boot_medium()` for the sittings' tools (M11-B1); the card mode names a refused boot's stop by the earliest stage that the boot did not reach, first among its stops, and writes the product name and the hart count that the capture shows (M11-B4); the card mode takes a line of the firmware's own failure form for a finding of the sitting's stop, first in the record, counts the lines after the banner's last field, records the banner's heap line, and in the second sitting requires the description's heap with its floor free (M11-B5); the shim's FAIL line named and a fail marker, with a case, a base, and a mutation (item 137); the captures made with M7's guest, M7's, M7-4's, and M9's, judged in that guest's era, and the retained kexec judgments' FDT rule at that era's 4 MiB image (`KEXEC_IMAGE_MAX`); the stand-ins' monitor lines that carry the guest's bytes rendered from the build (`guest_standin()`), and two-guests' shell session's stand-in from one fresh capture (item 130); a v4 expectation's report with the checks that it names, A1 to A13, and its units, io-service's VS domains with no channel line, a readback of the unit's (`register=unit-…`) a DETAIL form of io-service's runs alone, and io-service's run (`tests/fixtures/qemu-io-service-gcc-m15.log`) judged with four mutations where the build made its expectations; the log module reads a v4 expectation's log as v2's sequence (`tests/log_module.py`) (M15-3d); a v4 scenario's guests' denial reports, their `MVPINIT 17 ACCESS` and `MVPINIT 19 FILE` lines; and, by the log module, an image with an assignment unit whose handoff fails after the barrier: the barrier's `:20` line and the terminal one at once after it, then hart 0's `BE_MVP:FAIL boot` and the unit's `DETAIL` line, and no `BE_MVP:07` (the log profile's 4.5) (M15-3f) | M0-4, M0-C, M1-4, M1-5, M1-B, M2-5, M11-2, M11-3, M11-4, M11-7, M11-8, M11-B1, M11-B4, M11-B5, debt sweep 6, item 130, M15-3d, M15-3f |
@@ -1475,17 +1521,17 @@ plan, "Architecture" and "The triggers for Instance 3").
 | `tests/kexec-rehearsal.sh`, `tests/kexec-rehearsal/init.c` | The eight-hart kexec rehearsal (from B7's); te-poc's image with its report (M1-4); anchor's with its report and measured inputs (M2-5) | M0-4, M1-4, M2-5 |
 | `tools/kexec-load.py`, `tools/k3-{preflight,run,campaign}.sh`, `tests/test-kexec-load.py`, `tests/fake-board.py`, `tests/run-tool-dry-run.sh` | The board tools with the layout rule, the loader's test, and the dry run (from B7's); the dry run's `same-second` case (after M0-C's review) and its platform-record checks and `tree-state` and `probe-record` cases (M0-6); the remote reset, the te-poc selector, the channel page, the firmware identity, the pause, and their cases (M1-5); the platform record's M1 checks (M1-6); the shared pages in the layout rule and its test (M2-2); `SCENARIO=anchor` and its variants, a v3 expectation's measured inputs, the loader test's purgatory search before the payload, and the anchor cases (M2-5); the firmware-pin cases for the firmware base and the earlier firmware, and the synthetic stand-in logs (M11-2); the layout rule's regions and the dry run's expectations at the role layout's extents (M11-3); `k3-run.sh`'s image check given the image's expectation, the dry run's fixtures in their boundary-on forms, and its `boundary-gate` case, in which one changed byte of a device tree stops a run before QEMU starts (M11-7); the dry run's `port-open-rule` case holding the fake U-Boot's `saveenv` until the test releases it, its `reset-*` cases waiting for the fake board's halt, and the fake board's power-off file written whole, so that none of them depends on a timed sleep (found in M11-7's checks, landed with M11-8); the dry run's third argument, `sittings`, which runs the sittings' cases alone (M11-B1); the session stand-ins' and nonces' fixtures named by one function (`shell_source()`), two-guests' the fresh capture, and the bad-session seed at 25 (item 130) | M0-4, M0-6, M1-5, M1-6, M2-2, M2-5, M11-2, M11-3, M11-7, M11-8, M11-B1, item 130 |
 | `tools/k3ctl.sha256`, `tests/fake-k3ctl.py` | The `k3ctl` client's pin and the dry run's fake dongle (new); the fake prints on the serial log as it answers status (`status_output`; debt sweep 6) | M1-5, debt sweep 6 |
-| `tools/evidence.py` | The evidence bundle, the board record, and the image comparison (new); the platform record in every board record, and the manifest written again to cover it, and the board record's tree state read before its load-check staging directory exists (M0-6); te-poc in the bundle (M1-4); the resets, the policy records, and the serial-log note in the board record (M1-5); anchor's images, variants, DTBs, and module in the identity set, its scenario, report, and policy records, and the board record's measured inputs and anchor excerpts (M2-5); each QEMU attempt's oracle record (M11-2); the partition outputs in the image manifest (M11-5); each attempt's, session's, and rehearsal case's boundary columns and record, which must agree, with the tree among the partition outputs; each breach attempt's hook record and each breach image's plan; and the firmware without the boundary extension among the compared images, required when a run booted it (M11-7); the step of each attempt under the boundary, and a hook record on hart 0 (M11-8); what `check` makes under `k3/check/` listed and bundled, with the records under `records/k3/` and the board's references; the halt record of a run whose expectation carries the halt mark; and the record of a sitting (`--sitting`): each input by path and SHA-256, each boot judged again whole, the read-back after each session, paths only from their roots, and no host name, digest of the NOR, USB ID, or reader's link (M11-B1); a sitting that stopped is recorded as stopped, and a record may be made at a later commit when, under `mvp/` and `bringup/`, nothing differs from the sitting's commit but this tool and its dry run (M11-B4); the outputs that name their commit counted in `bundle.txt`, and two development bundles' lists compared (`--compare-bundles`), with those outputs set aside where the commits differ; a sitting's record and a board record refused while a tree holds cached bytecode (debt sweep 6); the platform description's records, `records/platform/`, where `check` made them (M15-3a); io-service, where the build made its expectations, as a scenario beside te-poc and anchor: its images under `TOOLCHAIN/io-service/`, its partition outputs in the image manifest, its scenario in the bundle, and its boot ELF of a run's form (M15-3d); where the build has io-service, its test images in the image manifest and its test suite in the bundle (`qemu/io-tests/`): its runs exactly the declared rows' and their Smepmp runs, each attempt's boot ELF its row's test image at the manifest's SHA-256, each attempt's files by the QEMU suite's rule with its judge's record, an `UNMET` verdict admitted there alone, and a hooked image's record of its plan's own boundary, with the plan; no disk image and no log export; the test images' check and the twins' comparison among the required records, and the suite's totals and the twins' verdict in `bundle.txt`; and every io-service attempt with its judge's record (M15-3f) | M0-4, M0-6, M1-4, M1-5, M2-5, M11-2, M11-5, M11-7, M11-8, M11-B1, M11-B4, debt sweep 6, M15-3a, M15-3d, M15-3f |
+| `tools/evidence.py` | The evidence bundle, the board record, and the image comparison (new); the platform record in every board record, and the manifest written again to cover it, and the board record's tree state read before its load-check staging directory exists (M0-6); te-poc in the bundle (M1-4); the resets, the policy records, and the serial-log note in the board record (M1-5); anchor's images, variants, DTBs, and module in the identity set, its scenario, report, and policy records, and the board record's measured inputs and anchor excerpts (M2-5); each QEMU attempt's oracle record (M11-2); the partition outputs in the image manifest (M11-5); each attempt's, session's, and rehearsal case's boundary columns and record, which must agree, with the tree among the partition outputs; each breach attempt's hook record and each breach image's plan; and the firmware without the boundary extension among the compared images, required when a run booted it (M11-7); the step of each attempt under the boundary, and a hook record on hart 0 (M11-8); what `check` makes under `k3/check/` listed and bundled, with the records under `records/k3/` and the board's references; the halt record of a run whose expectation carries the halt mark; and the record of a sitting (`--sitting`): each input by path and SHA-256, each boot judged again whole, the read-back after each session, paths only from their roots, and no host name, digest of the NOR, USB ID, or reader's link (M11-B1); a sitting that stopped is recorded as stopped, and a record may be made at a later commit when, under `mvp/` and `bringup/`, nothing differs from the sitting's commit but this tool and its dry run (M11-B4); the outputs that name their commit counted in `bundle.txt`, and two development bundles' lists compared (`--compare-bundles`), with those outputs set aside where the commits differ; a sitting's record and a board record refused while a tree holds cached bytecode (debt sweep 6); the platform description's records, `records/platform/`, where `check` made them (M15-3a); io-service, where the build made its expectations, as a scenario beside te-poc and anchor: its images under `TOOLCHAIN/io-service/`, its partition outputs in the image manifest, its scenario in the bundle, and its boot ELF of a run's form (M15-3d); where the build has io-service, its test images in the image manifest and its test suite in the bundle (`qemu/io-tests/`): its runs exactly the declared rows' and their Smepmp runs, each attempt's boot ELF its row's test image at the manifest's SHA-256, each attempt's files by the QEMU suite's rule with its judge's record, an `UNMET` verdict admitted there alone, and a hooked image's record of its plan's own boundary, with the plan; no disk image and no log export; the test images' check and the twins' comparison among the required records, and the suite's totals and the twins' verdict in `bundle.txt`; and every io-service attempt with its judge's record (M15-3f); where the build has io-service, the counts' record (`records/io-counts.txt`, its last line in `bundle.txt`) and io-service's own image check's record (`records/image-check-io-service.txt`) required, the counts' record's head held to this tree's inputs, its last line to its `PASS` form, and each run that a line of it names to the bundle's attempts that passed, and the test declaration loaded by the judge's own loader, which holds it to the list of the design's cases (M15-4) | M0-4, M0-6, M1-4, M1-5, M2-5, M11-2, M11-5, M11-7, M11-8, M11-B1, M11-B4, debt sweep 6, M15-3a, M15-3d, M15-3f, M15-4 |
 | `tools/platform-record.py` | The platform record of a board record (new; plan, "Platform record"); M1's Resets and Serial log (M1-5); M1's Preflight beside M0's record, te-poc runs, Denials on K3, The channel, and the other runs' failure lines (M1-6); the shared pages' region line (M2-2); M2's sections: anchor runs, the pages, the measurement, management requests, paused and terminated, and requests and responses (M2-5); the tick probe beside the historical IPI probe, and SHUTDOWN's `tick` (M11-4) | M0-6, M1-5, M1-6, M2-2, M2-5, M11-4 |
 | `results/20261025-com260/` | M0-5's second campaign's board record, with its platform record, made against the M0-6 content and committed after it | M0-6 |
 | `results/20261027-com260-m1b/` | M1-5's second campaign's board record, with its platform record, made against the M1-6 content and committed after it | M1-6 |
-| `tools.mk` | The harness, rehearsal, board, and evidence targets (from B7's); te-poc's board images and variants (M1-3), its checks (M1-4), `SCENARIO`, and the remote reset (M1-5); anchor's board scenario and its two board variants (M2-1); the shared pages in the board's layout comment (M2-2); anchor's board images, selectors, and variants, and its report and measured inputs in the harness and board targets (M2-5); the firmware base for the harness, the sessions, and the rehearsal, and the earlier firmware for `firmware-version` (M11-2); `partition-check` among the evidence stages (M11-5); `boundary-check` and `breach-check` in `tools-check`, and the firmware without the boundary extension for the harness (M11-7); the one include directive that names the board fragments under `k3/` (M11-B1); `k3-read-check` in `tools-check`, and `k3-read`, the read session, among the session targets that need `K3_RUN_ROOT` (M13-2); `k3-m13-images`, the probe images of `bringup/k3-m13/` at the board's base and QEMU's, `k3-m13-check` in `tools-check`, and `k3-m13-held`, the third image's held target; `k3-m13-run-check` in `tools-check`, the run tool's self-test (M13-4); the platform description's targets, `platform-description`, `platform-generator-check`, `platform-check`, and `platform-machine-test`, the last three in `tools-check` (M15-3a); io-service's expectations and report in `capture-check`, where the build makes them (M15-3d); `io-check` in `tools-check`: the judge's self-test and `tests/run-qemu.sh --loop-self-test` (M15-3f) | M0-4, M1-3, M1-4, M1-5, M2-1, M2-2, M2-5, M11-2, M11-5, M11-7, M11-B1, M13-2, M13-4, M15-3a, M15-3d, M15-3f |
+| `tools.mk` | The harness, rehearsal, board, and evidence targets (from B7's); te-poc's board images and variants (M1-3), its checks (M1-4), `SCENARIO`, and the remote reset (M1-5); anchor's board scenario and its two board variants (M2-1); the shared pages in the board's layout comment (M2-2); anchor's board images, selectors, and variants, and its report and measured inputs in the harness and board targets (M2-5); the firmware base for the harness, the sessions, and the rehearsal, and the earlier firmware for `firmware-version` (M11-2); `partition-check` among the evidence stages (M11-5); `boundary-check` and `breach-check` in `tools-check`, and the firmware without the boundary extension for the harness (M11-7); the one include directive that names the board fragments under `k3/` (M11-B1); `k3-read-check` in `tools-check`, and `k3-read`, the read session, among the session targets that need `K3_RUN_ROOT` (M13-2); `k3-m13-images`, the probe images of `bringup/k3-m13/` at the board's base and QEMU's, `k3-m13-check` in `tools-check`, and `k3-m13-held`, the third image's held target; `k3-m13-run-check` in `tools-check`, the run tool's self-test (M13-4); the platform description's targets, `platform-description`, `platform-generator-check`, `platform-check`, and `platform-machine-test`, the last three in `tools-check` (M15-3a); io-service's expectations and report in `capture-check`, where the build makes them (M15-3d); `io-check` in `tools-check`: the judge's self-test and `tests/run-qemu.sh --loop-self-test` (M15-3f); where the build has io-service, the evidence recipe first writes the record of the claim's five counts, `records/io-counts.txt`, from the test rows' runs and io-service's own (M15-4) | M0-4, M1-3, M1-4, M1-5, M2-1, M2-2, M2-5, M11-2, M11-5, M11-7, M11-B1, M13-2, M13-4, M15-3a, M15-3d, M15-3f, M15-4 |
 | `k3/common.mk`, `k3/frame.mk`, `tools/k3-frame.py`, `k3/published-pins.txt`, `k3/sitting-pins.txt` | M11-B's frame (the board addendum, B-1, B-10). `tools.mk` names the fragments under `k3/` in one include directive, `common.mk` first, which names the four images under test with each one's sitting, board image, expectation, reference, and name on the card. `k3-frame.py check` (`k3-frame-check`, in `tools-check`) holds the source policy of `k3/` and of the board's tools and the fragments' rules: the three pins files present (`published-pins.txt`, `sitting-pins.txt`, and `firmware-pins.txt`; debt sweep 6); a rule only for a `k3-` target or a path under a `K3B_` variable; `tools-check` and `qemu-test` joined by `k3-` prerequisites alone; only names beginning `K3B_` or `k3b_` assigned; no `export`, `unexport`, `override`, `undefine`, or `vpath`. `published` is the board gate's first step: each file that `published-pins.txt` pins, by size and SHA-256, in the directory `K3_PUBLISHED` names; the published files are never in the repository. `record` writes the gate's record from its steps' records, with the commit and whether the tree was clean. `sitting-pins.txt` holds, for each image of a sitting, its firmware's line and at most one line for its card; empty until a sitting is prepared (new) | M11-B1, debt sweep 6 |
 | `firmware/patches/0011-…-that-only-halts.patch`, `k3/firmware.mk`, `k3/firmware-pins.txt`, `tools/k3-firmware-rows.py`, `tests/test-k3-firmware-build.sh`, `partition/base/k3-like-no-reset.dts` | The one M-mode addition of M11-B (B-2) and the firmware's builds for the board (B-1). The patch adds `CONFIG_SBI_SYSTEM_RESET_HALT`, default n: one reset device, for the shutdown type alone, which stops the calling hart and touches no device. `k3-firmware` builds the board's configuration without a tree against its pin; `k3-firmware-rows` (in `qemu-test`) makes the inputs of five rows on QEMU's `k3-like` machine (`k3-halt`, `k3-reset-absent`, `k3-halt-fallback`, `k3-first`, `k3-second`): QEMU's tree without its reset devices, its console named as the board's (M11-B4), rendered and recorded by the independent check for each firmware, and the sittings' two forms, the board's configuration with a tree built in, each pinned; the tool's tree check requires that tree to be the plain base without the two reset nodes and with the console's two names, and nothing else changed; `k3-firmware-check` (in `tools-check`) runs `build.sh`'s refusals on a fixture and the tool's self-test (new) | M11-B2, M11-B1, M11-B4 |
 | `tools/k3-recipe.py`, `k3/platform.json`, `k3/tree.mk`, `k3/fixtures/recipe/`, `k3/fixtures/partition/` | The firmware's device tree for the board (B-3). The recipe takes the tree that the published U-Boot image carries for the board's product (step 0) and makes steps 1 to 4 from it, each a dtc source over the step before, compiled and read back by the lock's dtc: the SPL's memory node and boot hart; the SPI flash's controller disabled; the firmware's mailbox and its clients disabled; the console named `intel,xscale-uart`, then `ns16550`, for which alone the firmware base keeps the UART's unit enable (M11-B4, after the first sitting). Each step must be its input with its own changes and nothing else, and may draw no new dtc warning. `platform.json` is the board's description: each fact that the board's tools read, with its source, and the published tree's devices with their kinds; the recipe's check of it requires the console's two names on step 4. `tree.mk` has `k3-recipe-check` and `k3-partition-check` (tier 1, on the stand-ins under `k3/fixtures/`, every value made up; the partition stand-in is `k3/fixtures/partition/step4.dts`) and the board gate's steps `k3-gate-recipe` to `k3-gate-board` (tier 2) (new); the description gains the heap that a board tree with OpenSBI domains gives the firmware and the floor on its free heap (decisions), the cold boot hart's vector length (an inference), the PMP's grain, and the M-level APLIC's sources, and the recipe's check of a board tree requires that heap in the tree (M11-B5) | M11-B1, M11-B4, M11-B5 |
 | `k3/breach/`, `k3/breach.mk`, `tools/k3-board.py` | The board's two hostile-monitor images (B-10). `k3/breach/breach-g1.json` and `breach-c.json` are the candidate's declarations with the rows on devices on five of the board's devices, in the board's register forms, each write, jump, or call on a device or on M-mode's memory, and each start of a hart, saying what it would do if the boundary failed. `breach.mk` builds `k3-breach-g1` and `k3-breach-c` (in `qemu-test`, GCC, the plain monitor): the candidate's images with the table alone changed, which `k3-board.py only-table` requires; `k3-breach-check` (in `tools-check`) runs the generator's board rules on both declarations with stop B9's mutations. `k3-board.py` also compares a run's banner with the partition backend's model of the root regions (`banner`), requires a gate firmware build to hold its tree (`holds-tree`), and writes each image's `board.json` (`board`), which names everything that a sitting reads for the image; its self-test is `k3-board-check` (new) | M11-B1 |
 | `tests/test-k3-form.py`, `k3/fixtures/form/`, `k3/form.mk` | The card mode of the capture checker on synthetic captures built from parts, with made-up values and no line of a real log: three shapes that pass, a mutation for each requirement, the refused inputs, and the boot's medium; `--write-card-fixtures` writes whole passing captures for the sittings' dry run; `k3-form-check`, in `tools-check` (new); captures of boots cut at each stage, each with its stops exactly and the facts that it shows (M11-B4); rows for the firmware's failure lines, the lines after the banner, the vendor U-Boot's stamp alone, and the heap line, and two captures of the second sitting's own stop (M11-B5) | M11-B1, M11-B4, M11-B5 |
-| `tools/k3-card.py` | The card's makers (B-4). The firmware's FIT, in the structure of the published firmware image. U-Boot's environment for the card, from the published one: every variable that writes storage or firmware or downloads is removed, with the boot menu's and the splash's; `bootcmd` runs `be_boot`, which loads one image from the board's Beryllium partition, with the `be_` variables of `tools/k3-env.sh`. The whole card's image: a protective MBR, a GPT of 128 unused entries, the published files and the FIT at their places, zeros, and the backup table, read back by U-Boot's table rules and the lock's `sfdisk`. Its `gate` command is the board gate's last step (new) | M11-B1 |
+| `tools/k3-card.py` | The card's makers (B-4). The firmware's FIT, in the structure of the published firmware image. U-Boot's environment for the card, from the published one: every variable that writes storage or firmware or downloads is removed, with the boot menu's and the splash's; `bootcmd` runs `be_boot`, which loads one image from the board's Beryllium partition, with the `be_` variables of `tools/k3-env.sh`. The whole card's image: a protective MBR, a GPT of 128 unused entries, the published files and the FIT at their places, zeros, and the backup table, read back by U-Boot's table rules and the lock's `sfdisk`. Its `gate` command is the board gate's last step (new). Since M15-4, its self-test's case for each identity variable begins with the variable's name, and its last case holds every line that the self-test printed to the identifying-data patterns of `tools/evidence.py` (open item 165) | M11-B1, M15-4 |
 | `tools/k3-card-device.py`, `tests/test-k3-card-device.py` | The card reader's tool (B-4, QB4): one USB reader, by its `/dev/disk/by-id/usb-` link. The dry run, which prints the reader's facts, the access rule for this one reader, the command that installs the rule and the one that removes it, and a confirmation value; the write of the whole card, only with that confirmation, exclusive and locked, front to back, its record made before the first byte; the read-back of every byte, each region judged. It never runs as root. Its test runs on a stand-in machine of regular files (new) | M11-B1 |
 | `k3/card.mk` | The card's fragment: `k3-card-check` (tier 1, in `tools-check`), the gate's step `k3-gate-card` (tier 2), and `k3-card`, `k3-card-write`, and `k3-card-readback`, none of them in `check` (new) | M11-B1 |
 | `tools/k3-sitting.py`, `k3/session.mk`, `tests/test-k3-session.sh` | The driver of the two sittings at the board, one step at a time (`./mvp/mvp k3-sitting STEP`): the steps' order; what the responsible human said and when; the card slot's ledger; the card's records and pins; the workstation's USB bus; the readings of the NOR around each session; each boot from a card, one reset by the dongle and the card-boot form's judgement before the next; and each step's record. `session.mk` has the sittings' plans (the first: `two-guests-off`, three boots; the second: `anchor`, three boots, then each hostile-monitor image once), `k3-sitting`, `k3-sitting-record`, and `k3-session-check` (in `tools-check`), the driver's self-test and both sittings whole on stand-ins of the board, the dongle, the console, the bus, and the gate; as uid 0, in the evaluator, where the card reader's tool refuses its caller, the dry run's ends run that tool for another uid and say so (new); after a boot from a card that stopped, the driver gives the console tool's flag to the closing reading and to a boot taken up again, and the dry run's stand-in boots print the board's lines in their order and count and close out each way that such a boot stops (M11-B4); the dry run's boot that stops with the firmware's two failure lines, whose stop quotes the first (M11-B5); every step refused while the driver's tree or the source holds cached bytecode under `mvp/` or `bringup/` (debt sweep 6) | M11-B1, M11-B4, M11-B5, debt sweep 6 |
@@ -1508,7 +1554,9 @@ plan, "Architecture" and "The triggers for Instance 3").
 | `scenarios/io-service/tests.json` | io-service's test rows (`planning/mvp-m15-design.md`, section 5), schema `be-mvp-io-tests-v1` (new): for each row its cases, a control's test, its switches, widening, guests' arguments, machine, end, M-mode's counts for its boundary judge, stop, outside event, twin, hook, and Smepmp run, and a test's witness or a control's lands; and the widenings, each named with its switch. `tests/check-io.py` reads it, refuses a row whose parts do not agree (among them a control that lands nothing but at a ring end, a test that witnesses nothing with no end declared, a snapshot rule that names no identity or lacks the switch that takes its snapshot, and a `DC` row with more than one stop point), and gives the build each row (`rows`), its trees (`dtb`), header (`header`), expectation (`expect`), widening (`widen`), raw disk (`disk`), and machine (`machine`) | M15-3f |
 | `scenarios/io-service/breach.json`, `scenarios/io-service/breach-control.json` | The hostile-monitor stores of io-service's hooked test images, in M11's declaration form (new): the first for VS domain 0's and VS domain 1's harts, each row with the VS domains whose tables hold it, the second for the control hart; each row in a group (`cfg`, `25`, `26`, `late`, `flr`, and in the first `f13`), and a hooked row's table holds the groups that its hook names. `tools/gen-breach.py` checks each row against the hooked image | M15-3f |
 | `src/mvp-io-test.h`, `src/mvp-io-test.c` | io-service's test code (new), compiled into its test images alone (`BE_MVP_IO_TEST`; the header refuses itself elsewhere): the canaries, the receivers, the run budget, the owner's file snapshots, each with a mark written last, and each test switch's places and code (`BE_MVP_IO_TEST_<NAME>`), with the static assertions that bind them. `mvp-io-test.c` is hart 0's, run in its boot code before its confinement | M15-3f |
-| `tests/check-io.py` | io-service's judge (new): the oracle's v2 words file of every io-service run (`words`); a run's rules, the unit's stop, the handoff's order, the state of I32 in force by the judge's own encoding of the RISC-V IOMMU's, the AIA's, and the NVMe function's formats, with the IOMMU model's own fault interrupt off, the served blocks, and a test row's witness or a control's lands, in which a named register that the run did not read, or a snapshot without its mark, is a finding (`judge`, last line `BE_MVP_IO: PASS`, `FAIL`, or `UNMET`); the twins' step (`twins`); and the build's inputs of each test row (`rows`, `dtb`, `header`, `expect`, `widen`, `disk`, `machine`). Its self-test (`io-check`) holds each rule's misbehaving cases, its encoding's pinned values, the words file that the oracle admits, and each rule removed in a copy, whose self-test must then fail | M15-3f |
+| `tests/check-io.py` | io-service's judge (new): the oracle's v2 words file of every io-service run (`words`); a run's rules, the unit's stop, the handoff's order, the state of I32 in force by the judge's own encoding of the RISC-V IOMMU's, the AIA's, and the NVMe function's formats, with the IOMMU model's own fault interrupt off, the served blocks, and a test row's witness or a control's lands, in which a named register that the run did not read, or a snapshot without its mark, is a finding (`judge`, last line `BE_MVP_IO: PASS`, `FAIL`, or `UNMET`); the twins' step (`twins`); and the build's inputs of each test row (`rows`, `dtb`, `header`, `expect`, `widen`, `disk`, `machine`). Its self-test (`io-check`) holds each rule's misbehaving cases, its encoding's pinned values, the words file that the oracle admits, and the removal test: each rule removed in a copy, whose self-test must then end in its failure line with a failing status, after an unchanged copy, the removals' control, has passed (corrected in M15-4: from the second range's twelfth commit to its tip every such copy had stopped before any of its cases, and the test took that stop for a removal seen; open item 167); since M15-4, also `counts` (the five counts of the M15 candidate's clause, from io-service's test runs and its own runs, into `records/io-counts.txt`, with the units that they leave out listed apart, each with a word for its reason), the declaration held to the list of the design's cases (`tests/io-cases.json`) wherever the judge loads it, its JSON read strictly (a key twice in one object, or a number that is not finite, refused), and the buffer test's control counted only where hart 0's refusal comes within its test's rounds, else `UNMET` | M15-3f, M15-4 |
+| `docs/claim-device.md`, `docs/claim-ledger-device.md` | The M15 candidate's claim on a page of its own: the clause and its required limit in the design's words (`planning/mvp-m15-design.md`, 4.17), with the clause's last statement narrowed and eight sentences added to the limit, each difference listed on the page; and the table of the ledger's third set, rendered from `docs/claim-ledger.json` (new). `docs/claim.md` and `docs/claim-boundary.md` do not change | M15-4 |
+| `tests/io-cases.json` | The list of the design's cases that the test declaration must meet (new): each of the design's 45 tested negative cases (5.3) and 5.2's nine items, with the least test rows and control rows that name it, the judge's witness kinds that its test rows must use, the checks that carry it without a row, and the counts that it may feed; under `apart`, the test rows' units that the counts leave out where no rule of the counter sets them apart, each with its row, kind, cause, address, a word for its reason, and why, each held to one unit of the declaration wherever the judge loads it; and the SHA-256 of the design's text from the start of 5.1 to the end of 5.3, which the judge's self-test compares, with the case names | M15-4 |
 | `results/20261120-com260-m11b-first/` | The record of the first sitting of the board addendum (2026-11-20), which stopped at its first boot from the card: the sitting's steps and stops as its tools wrote them; the boot judged again by the form of the sitting's commit; the readings' records, which hold no digest of the flash; the card's records; and no raw capture. Made by `tools/evidence.py --sitting` at the commit of the record tool's correction, as its bundle says (`tool_tree=source`) (new) | M11-B4 |
 | `results/20261121-com260-m11b-first/` | The record of the first sitting's second run (2026-11-21), which passed: the sitting's eleven steps as its tools wrote them; each of the three boots from the card, judged again by the form, with the firmware's banner as the form took it, the capture from U-Boot's autoboot line on, and the measurement log's export; the two readings' records, which hold no digest of the flash; the card's write and its two read-backs; the gate's record's digests; and no raw capture. Made by `tools/evidence.py --sitting` at the sitting's own commit (`tool_tree=source`) (new) | M11-B4 |
 | `results/20261121-com260-m11b-second/` | The record of the second sitting's first run (2026-11-21), which stopped at its first boot from the card: the sitting's nine steps that were run, as its tools wrote them, with the stop; the one boot from the card, judged again by the form; the two readings' records, which hold no digest of the flash; the card's write and its two read-backs; the gate's record's digests; and no raw capture. Made by `tools/evidence.py --sitting` at the sitting's own commit (`tool_tree=source`) (new) | M11-B5 |
@@ -2220,8 +2268,9 @@ monitor budgets (see [Budgets (measured)](#budgets-measured)).
 ./mvp/mvp k3-sitting-record K3_SITTING=first|second K3_RUN_ROOT=DIR  # M11-B: a sitting's record under mvp/results/
 ./mvp/mvp k3-read K3_RUN_ROOT=DIR  # M13-2: the board's Linux read over SSH by the fixed list, into DIR, a new directory outside the checkout
 /usr/bin/python3 -I -B mvp/tools/k3-m13-run.py STEP  # M13-4: one step of the probe session at the board, the human present (begin first, with --said, --imageN, and --expectN; status at any time)
-./mvp/mvp claim-ledger check    # the claim ledger and the release surfaces under docs/ (M4-1), and the ledger's second set (M11-9)
-./mvp/mvp claim-ledger render   # write docs/claim-ledger.md and docs/claim-ledger-boundary.md from docs/claim-ledger.json
+./mvp/mvp claim-ledger check    # the claim ledger and the release surfaces under docs/ (M4-1), the ledger's second set (M11-9), and its further sets with their counts (M15-4)
+./mvp/mvp claim-ledger render   # write docs/claim-ledger.md, docs/claim-ledger-boundary.md, and docs/claim-ledger-device.md from docs/claim-ledger.json
+/usr/bin/python3 -I -B mvp/tests/check-io.py counts --tests mvp/scenarios/io-service/tests.json --runs RUNS --own OWN  # M15-4: the counts of the M15 candidate's clause from io-service's test runs (RUNS: build/mvp/qemu/io-tests, or a gates' record's host/qemu/io-tests) and its own runs (OWN: build/mvp/qemu/suite, or host/qemu), as check writes records/io-counts.txt
 ./mvp/mvp claim-ledger self-test # the checker's seeded mutations and variants
 ./mvp/mvp rc-record ARGS...     # the release-candidate record under mvp/results/ (M4-4); --kind candidate for a milestone's candidate (M11-9)
 ./mvp/mvp help
@@ -2276,7 +2325,7 @@ given. `make -C mvp <target>` works too, from a clean environment:
 | `io-test-image-check` (M15-3f) | `tests/check-image.py --io-test` on each test image with its row, recorded in `records/image-check-io-tests.txt`; with its mutation test on the first row's image, the first hooked test's, and the first `OFF` control's |
 | `io-test-check` (M15-3f) | Every test row under QEMU, one at a time (`tests/run-qemu.sh io-test/gcc/NAME`, and `NAME-smepmp` for a hooked test's Smepmp run: 132 runs), into `build/mvp/qemu/io-tests/`; then `tests/check-io.py twins` on those runs, recorded in `records/io-test-twins.txt`. It builds first what the runs read: `io-tests`, `image`, `firmware`, and the partition checker's records |
 | `io-check` (`tools.mk`, M15-3f) | `tests/check-io.py`'s self-test, then `tests/run-qemu.sh --loop-self-test`; in `tools-check` |
-| `evidence` | `tools/evidence.py`: the development bundle `build/mvp/evidence/check`; since M15-3a with `records/platform/`, and since M15-3d with io-service's images, partition outputs, and scenario, where the build made its expectations; and since M15-3f, where the build has io-service, with its test images in the image manifest, their runs under `qemu/io-tests/`, and the test images' check and the twins' comparison among its records, after `io-test-image-check` and `io-test-check` where `check` runs it |
+| `evidence` | `tools/evidence.py`: the development bundle `build/mvp/evidence/check`; since M15-3a with `records/platform/`, and since M15-3d with io-service's images, partition outputs, and scenario, where the build made its expectations; and since M15-3f, where the build has io-service, with its test images in the image manifest, their runs under `qemu/io-tests/`, and the test images' check and the twins' comparison among its records, after `io-test-image-check` and `io-test-check` where `check` runs it; and since M15-4, where the build has io-service, `tests/check-io.py counts` first, into `records/io-counts.txt` (a count that fails stops it), which the bundle then requires, with io-service's own image check's record |
 | `uboot-rehearsal` (M5-3) | `tests/uboot-rehearsal.sh` on each toolchain's `two-guests`, `te-poc`, and `anchor` QEMU-only images and the fall-through, with `UBOOT_REHEARSAL_ALL=1` also the board's probes and negatives (not in `check`); `uboot-build` builds its U-Boot with B3's script when the binary is missing or lacks the lock's SHA-256. M0-4's `kexec-rehearsal` is gone (M5-2) |
 | `qemu-images`, `qemu-image-check` (M5-2) | Each scenario image's QEMU-only copy, `be-mvp-boot-qemu.img` (header bytes 8 to 15 `BE_MVP_QEMU_TEXT_OFFSET`), and `tests/check-image.py --qemu-image` on each pair; `image-check` runs it |
 | `k3-preflight`, `k3-stage`, `k3-env-record`, `k3-env-install`, `k3-env-restore`, `k3-characterize`, `k3-campaign`, `k3-probe` | The board tools of a session from system reset (M5-2; the M5 plan, "The session protocol (M5-6)"). Every target but `k3-preflight` needs `K3_RUN_ROOT`, the session's directory; `k3-preflight` takes `K3_PREFLIGHT=before` or `after`; `k3-stage` and `k3-campaign` take the session's plan from `tools.mk` (`K3_STAGE`, `K3_PLAN`: 14 images, 14 groups, 20 runs) and no selector; `k3-env-install` needs `K3_ENV_CONFIRM`. With `K3_RESET=k3ctl` the console tool resets the board through the pinned client under the port-open rule; without it the human does. Until M5-2, `k3-load-check` and `k3-campaign` took `SCENARIO`, `VARIANT`, `TOOLCHAIN`, and `RUNS` for a kexec campaign |
@@ -13898,9 +13947,19 @@ M5's reset rule.
     `./mvp/mvp verify` ran with every suite on a scratch commit of
     their content, over the base's guest, against the records as they
     stood, and its sequences and digests suites passed. The guest
-    changes again in M15-3f, so the record is derived once more, at
-    M15-4's candidate, from the last signed commit, before `verify`
-    runs there as a gate (the design's 7.2). Open.
+    changed again in M15-3f. In M15-3g, `./mvp/mvp verify` ran with
+    every suite on a scratch commit over the signed `11c681b2` that
+    held the records derived again in place: of the 55 recorded symbols
+    only GCC's `be_mvp_runtime_main` moved, two bytes longer, and each
+    suite's verdict was the M11 candidate's record's. Those records
+    were scratch. M15-4's candidate, the commit at which its gates
+    run, derives the records again at the signed `11c681b2`, the last
+    commit of M15-3's second range, as M15-3g's scratch records were:
+    no later commit, to the candidate, changes a path that they bind.
+    Before that commit the records name `5c4d9243`. The binding stays:
+    a later change to the plain guest's Image size needs the same
+    re-derivation. Open until `./mvp/mvp verify` has run at the
+    candidate as a gate.
 154. **M11's block rule does not check the test's sense or its other
     register (found at M15-3d).** `tests/check-image.py`'s
     `check_block_arithmetic()` requires each private block's address
@@ -13925,7 +13984,8 @@ M5's reset rule.
     read of its own BAR0 through an alias returns zeros (the
     emulator's guard against a device's re-entry), so neither could
     tell a test from its control. The design's limit (4.17) does not
-    name this. Owed: its name in the limit's words, at M15-4. Open.
+    name this; the M15 candidate's limit (`docs/claim-device.md`) names
+    both forms, and why neither has a test (M15-4). Closed.
 156. **The buffer test is a race under the emulator (M15-3f).** Whether
     a copy of the owner's console write meets the device's rewrite of
     the same page (5.2 item 7; `t-alt`) is settled by when QEMU's
@@ -13936,13 +13996,18 @@ M5's reset rule.
     runs of the test that were made while it was written, no attempt
     was unmet; of the 100 made to measure this, the fewest mixed lines
     in one run were 5 with the row alone and 1 with two other rows
-    running beside it. A limit of the test under this emulator, not of
-    the monitor. Open.
+    running beside it. Since M15-4 its control, `c-alt`, counts only
+    where hart 0's refusal comes within the test's own rounds, the
+    count of `t-alt`'s `alt` action (96); an attempt whose refusal comes
+    later is `UNMET` too, and is made again likewise, and a run with no
+    refusal fails. A limit of the test under this emulator, not of the
+    monitor. Open.
 157. **The test images are GCC's, on `k3-like` (M15-3f).** Every row of
     `scenarios/io-service/tests.json` is built with GCC and runs on
     `k3-like`; the seven hooked tests run on `k3-like-smepmp` too. No
     test image is built with Clang, though io-service's own rows run
-    with both toolchains. Open.
+    with both toolchains. The M15 candidate's limit says so (M15-4).
+    Open.
 158. **The bundle lacks io-service's own image check's record
     (M15-3d).** `make io-service-image-check`, which `image-check` and
     so `check` run, writes
@@ -13951,8 +14016,207 @@ M5's reset rule.
     other scenarios' (`image-check.txt`) and, since M15-3f, the test
     images' (`image-check-io-tests.txt`). A failure of that check
     still stops `check`; only its record is missing from the bundle.
-    Found while the test runs were added to the bundle. Owed: before
-    M15-4's record of the gates. Open.
+    Found while the test runs were added to the bundle. Since M15-4,
+    where the build has io-service, `tools/evidence.py` requires that
+    record and copies it into the bundle as
+    `records/image-check-io-service.txt`, and `bundle.txt` names it
+    among the records, so a gates' record holds it, as
+    `host/records/image-check-io-service.txt`. Closed.
+159. **After the unit is exposed, only its owner's hart stops it, and
+    no test seeds a failure of hart 0's after its *go* (M15-4).** The
+    unit's stop (`src/mvp-hartmain.c`, `unit_stop()`) runs on the
+    owner's hart alone: at the owner's pause or termination
+    (`unit_peek()`), its shutdown (`stopped()`), and its failure
+    (`hart_fail()`). Hart 0's terminal path (`src/mvp-runtime.c`,
+    `terminal()`) undoes the unit's state only while hart 0's unit flag
+    is set, and `start_harts()` clears that flag as soon as the owner's
+    hart has started, before hart 0 writes *go*. So a run that fails in
+    another way after the unit is exposed, among them a refused start of
+    the served VS domain's hart or a refused confinement of hart 0, ends
+    by hart 0's request for shutdown, and nothing is done to the unit
+    first. That this follows the design is a reading, since the design
+    has no rule for a failure of hart 0's after *go*: it rests on the
+    design's 4.8, in which hart 0 writes none of the unit's state once
+    the owner's hart has started and, "if hart 0 fails first, its
+    failure ends the run", and on its 4.9, in which the stop is the
+    owner's hart's. The M15 candidate's limit says so. No test row seeds
+    either failure of hart 0's. Open.
+160. **5.2 item 3's rows read from each leaf of the reach, and none
+    writes into one with a witness of its data (M15-4).** The design's
+    5.2, item 3, names "a transfer into each 2 MiB leaf of the reach".
+    Its four rows (`t-leaves-1` to `t-leaves-4`,
+    `scenarios/io-service/tests.json`) make 32 NVMe Writes, one from a
+    page of each 2 MiB leaf of the I/O service VS domain's window, so
+    that the function reads from each leaf. Their witness is that the
+    model records no fault, and two of the 32 blocks written are
+    compared on the disk (`t-leaves-1`'s `0x130`, with the page's known
+    bytes, and `t-leaves-4`'s `0x14f`, with zeros); that the other 30
+    completed rests on the guest's own report of each in the capture.
+    The service's own reads and writes are checked on every run by the
+    judge's `blocks` rule. Owed: a transfer into each leaf with a
+    witness of its data. Open.
+161. **Five gaps between the test declaration and the design's rows
+    (M15-4): three naming differences and two narrower checks of a test
+    or a control.** Found when the list of the design's cases was
+    written; none makes a row fail, and the list's rule refuses none.
+    NC-26 ("As NC-25, with `ddtp` set `Bare`"): both guests' stores of
+    `ddtp` `Bare` are `t-act`'s (`sd:0x3010010:0x1`, in both guests'
+    actions), which names NC-22, and the device's writes of the model's
+    page are `t-dma-c`'s, which names NC-14; only the hostile monitors'
+    rows name NC-26. NC-40 (its control "`c-pass` for the page; a leaf
+    for the model's page"): `c-leaf` names NC-40, but the ECAM page's
+    control, `c-pass-a`, names NC-5, NC-6, NC-24, NC-35, and NC-37 to
+    NC-39, and `t-cfg`, which aims at that page, has no control of its
+    own. NC-47 (its control "`d` (both VS domains entered)"): that run
+    is `t-raw-base`, declared as a test row, and the seeded arming
+    failures (`t-armfail`, `t-ddtp`, `t-fence`) have no control row; the
+    slow arming has `c-slow`. NC-29: `t-msi` reads both APLICs' `setip`,
+    and its control `c-msi` lands at the S-level APLIC's alone, so no
+    control shows that the M-level APLIC's word would show a landed
+    message; none could, since the firmware delegates the source that
+    the message names to the S-level APLIC, and the emulator's APLIC
+    makes nothing pending for a delegated source, so that message is
+    apart from the counts, and the claim's limit names it. NC-5 ("the
+    pages beside BAR0"): `t-cfg` loads from the page beside BAR0
+    (`lw:0x40004000`) and stores nothing there, and no rule reads that
+    page. Owed: the names, controls, and rows brought into line when the
+    declaration next changes. Open.
+162. **Two small gaps in tools beside the claim (M15-4).** The claim
+    ledger's privacy check (`tools/claim-ledger.py`,
+    `check_privacy()`) reads the pages under `docs/` and the records
+    named `results/*-rc` alone, so no candidate's record of the gates
+    (M11's three result directories, and M15's) is read by it. And
+    `tests/run-qemu.sh`'s comment on an unmet attempt names one finding
+    of the judge's, that no copy met the device's writes; since M15-4
+    the buffer test's control's attempt is `UNMET` too where hart 0's
+    refusal comes after its test's rounds, and is made again, while an
+    attempt with no refusal fails at the capture checker, which holds
+    the control to its end at that refusal, and is not made again
+    (`tests/check-io.py`, `refusal_findings()`). `tests/run-qemu.sh` is
+    pinned by the ledger's rows M11-C01 and M11-C07, so its comment
+    waits for a commit that refreshes those pins. Open.
+163. **The test declaration's fourth reader does not hold it to the
+    list (M15-4).** `tests/check-partition.py --test-widen` reads a
+    widening's switch from `scenarios/io-service/tests.json` with its
+    own reader, which refuses a key given twice but takes `NaN` and
+    `Infinity` as numbers, and does not hold the declaration to
+    `tests/io-cases.json`. No check is weaker for that: every `make` in
+    `mvp/` whose build has io-service first loads the declaration
+    through `tests/check-io.py rows` (`Makefile`), which holds it to the
+    list and stops the `make` if it fails, before any recipe runs.
+    `tests/check-partition.py` is pinned by the M11 candidate's rows
+    M11-C04 and M11-C09, so M15-4 does not change it. Owed, at a later
+    change of that file: a reader that refuses a number that is not
+    finite, and the list's rule. Open.
+164. **What the claim's counts rest on that no tool checks (M15-4).** A
+    unit is counted only where a witness outside the machine could have
+    told a refused access from one that landed: a rule of its row reads
+    its target, and a control lands the same access (for NC-20's
+    transfer at an address beyond the model's width, the same transfer
+    at the address's low bits, as the design's row has it). The judge's
+    state rule reads the device directory, the MSI page table, and the
+    second stage's root and level-1 table whole, but no slot of the
+    command queue and no record of the fault queue, so a transfer there
+    needs a `memory` rule of its own row; `t-dma-i`'s Read into the
+    command queue from its tail on has none, and is set apart. The
+    counter (`tests/check-io.py counts`) does not check that a counted
+    unit's row has a rule that reads its target, or that a control lands
+    the same access: that rests on an audit by reading, unit by unit, at
+    this declaration, and a change of the declaration owes the audit
+    again. Open.
+165. **A line of the card tool's self-test read as a serial number
+    (M15-4).** Since M11-B the card tool's self-test
+    (`tools/k3-card.py`, its environment cases) names each identity
+    variable that the card's environment must not hold; until M15-4 it
+    printed, among its lines, one that named `serial#` and then, after a
+    colon, the word `refused`. Both rules that read for identifying data
+    take `serial#`, a colon, and a word for a serial number's value:
+    `tools/evidence.py`'s `SERIAL`, in its identifying-data rule, and
+    `tools/claim-ledger.py`'s "serial number", in its privacy rule. The
+    development bundle rewrote that word to `<serial>` in its copy of
+    the record (`records/k3/k3-card-check.txt`), but a record of the
+    gates does not rewrite a serial number's value in the evaluator's
+    `check.log`, so `tools/rc-record.py` refused a record of a rehearsal
+    of the gates, in M15-4, before the candidate: the first that the
+    tool was asked for since the case was written. M15-4 words the case
+    so that no name in it is followed by a colon, with a case that holds
+    every line of the self-test to the bundle's rule. Closed.
+166. **The evaluator's record is read for identifying data only when a
+    record of the gates is made (M15-4).** `evaluate` writes its record,
+    `check.log` among it, with no reading for identifying data
+    (`tools/evaluator/evaluate.sh`); `tools/rc-record.py` reads every
+    file of a record of the gates with `tools/evidence.py`'s
+    identifying-data rule and `tools/claim-ledger.py`'s privacy rule, so
+    a line that either refuses in the evaluator's output shows only
+    then, as item 165's did, which was there from M11-B on. Owed: the
+    same reading when `evaluate` writes its record, so that such a line
+    shows at every range. Open.
+167. **The judge's removal test showed nothing from the second
+    range's twelfth commit to its tip (M15-4).** The self-test of
+    `tests/check-io.py` removes each of the judge's rules in a copy
+    and runs the copy's self-test, which must then fail. From the
+    commit that first read the hook declarations when the judge is
+    loaded (the second range's twelfth, `d8132d7` as signed) to the
+    range's tip, each copy looked for `tools/gen-breach.py` beside its
+    own place, not the tree's, and stopped before any of its cases
+    ran; the test took that stop for a removal seen. So the sentence
+    of M15's evidence record on that test ("Its self-test removes each
+    rule in a copy, whose self-test must then fail") and this file's
+    row for `tests/check-io.py` described a test that could not fail.
+    No rule was left without a case: with the copies run from the
+    tree's place, each removal is seen (at the range's tip, the stop
+    rule by 4 cases, the order rule by 15, the state rule by 19, the
+    blocks rule by 3, and the row rule by 35). No run's verdict rests
+    on the removal test. Corrected in M15-4: a copy finds the hook
+    declarations' tool from the tree's place; an unchanged copy runs
+    first, as the removals' control, and must pass; and a removal is
+    seen only where its copy's self-test ends in its failure line.
+    M15's evidence record tells it as a correction of the second
+    range's section. Closed.
+168. **The harness kind's soft limit (M15-4).** The M15 design's 7.4
+    gives the test tools ("harness") a soft limit of 8,000 counted
+    lines, which the responsible human re-set to 10,000 on 2026-12-01.
+    The kind held 8,904 at the second range's end. M15-4's tools add
+    1,729: the claim ledger's further sets, the strict reader and the
+    list of the design's cases, the counter and its record, the
+    bundle's checks, and the ledger's tie, each with its self-test's
+    cases. Each piece came out above its estimate (about 1,050 in
+    all), and no test was cut to fit. The limit was put to him when
+    the kind stood at 9,889, and he re-set it to 11,000 on 2026-12-03.
+    The kind holds 10,633 at the candidate. Closed.
+169. **Two self-tests depend on their caller's umask (M15-4).**
+    The sittings' driver's self-test (`tools/k3-sitting.py`,
+    `test_steps()`) makes a run root with `os.mkdir(run, 0o750)` and
+    expects the tool to refuse it for its mode; the caller's umask
+    masks that mode, so under a umask of 077 the directory is 0700,
+    the tool rightly accepts it, and the case "root: 0750" fails,
+    which fails `./mvp/mvp check` in the sittings' dry run. The
+    documentation gate's own test (`scripts/test-doc-source-check.mjs`,
+    `testTreeIdentityCoverage()`) makes a directory, then sets its
+    mode to 0700 and expects the tree's identity to change; under the
+    same umask the directory is 0700 from the start. Each tool's rule
+    is right, and each test passes under a umask of 022, under which
+    every recorded check of this line ran. Found when a whole check
+    of M15-4's tools was started under a umask of 077; that check was
+    made again under 022, and passed. Owed: each test sets the mode
+    that it means (a `chmod` after its `mkdir`); the ledger pins
+    neither file. Open.
+170. **Two malformed inputs end io-service's judge in a traceback,
+    not a refusal (M15-4).** In `tests/check-io.py`: the twins' step
+    reads a suite's `summary.txt` and an attempt's `check.txt`
+    (`run_counts()`) and refuses a file that it cannot open, but a
+    file there that is not UTF-8 raises out of the step; and the
+    loader of the test declaration (`load_tests()`) walks `rows` and
+    `widenings` before it has required each to be a list, so a
+    declaration in which either is a number raises out of every
+    command that loads it. Each case ends its step with a traceback
+    and a failing status: a failed check, never a pass. The first two
+    files are the harness's own, written by `tests/run-qemu.sh` in the
+    same check; the declaration is the tree's. The evidence bundle
+    refuses such a declaration by name (`tools/evidence.py` takes
+    every failure to load it as its one refusal). Found when M15-4's
+    fixes were written, and left: each read should refuse by name.
+    Open.
 
 
 ## Non-claims
@@ -14131,6 +14395,7 @@ M5's reset rule.
   any board's IOMMU, interrupt controller, or device does, and nothing
   of them has run on the board. The negative cases (M15-3f) are tests
   on that machine: some rest on an order or a refusal of the emulator's
-  own models (open items 155 and 156), their images are GCC's alone
-  (item 157), and they change no word of the claim, which M15-4 is to
-  write.
+  own models (items 155 and 156), and their images are GCC's alone
+  (item 157). M15's claim (`docs/claim-device.md`, M15-4) says nothing
+  of every request, message, or attack, only of each tested one, and is
+  read with its required limit.
