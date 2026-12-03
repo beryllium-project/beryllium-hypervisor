@@ -2359,5 +2359,378 @@
         "note": "No tool reads a hart's state on the board. Under emulation the oracle reads each unused hart's, with the machine stopped."
       }
     ]
-  }
+  },
+  "candidates": [
+    {
+      "name": "M15 candidate",
+      "scope": "M15: the first device path, under emulation, in io-service's own images and its test images, on QEMU's virt machine with its system IOMMU model. No row here is part of MVP 1.0's claim or of the M11 candidate's, and none is about a released image.",
+      "page": "claim-device.md",
+      "opensbi_commit": "ed70256dd22c09962d146e433834239825ef0616",
+      "candidate_tree": null,
+      "claims": [
+        {
+          "id": "M15-C01",
+          "claim": "Under emulation, in one fixed scenario (`io-service`) on QEMU's `virt` machine at the pinned build, with its system IOMMU model, the pinned firmware, and the pinned Linux guests, by a witness outside the machine (its memory, its devices' and harts' registers, and the disk's image file, read after it had stopped):",
+          "methods": [
+            "semantic checker",
+            "emulation"
+          ],
+          "evidence": [
+            {
+              "path": "mvp/scenarios/io-service/scenario.json",
+              "sha256": "4bc97384b8f0fb00f5758e4d61e05ec6dd1ee0987f2bcf19c02a04e45fd18ce2",
+              "note": "The one fixed scenario, io-service: G0, the served VS domain, on hart 1; G1, the I/O service VS domain, on hart 2; the request page, which G0 writes and G1 reads, and the response page, which G1 writes and G0 reads; G0's grant to pause or terminate G1; and one assignment unit, unit0, the NVMe function at 00:02.0, given to G1 for the whole boot, its recorded reach G1's whole window (64 MiB, read and write) and its two routes to hart 2's guest interrupt file 1. It names its platform description by that description's SHA-256."
+            },
+            {
+              "path": "mvp/platform/io-service.json",
+              "sha256": "99a73196b2fbbaf97e45b9a870bcb848906b2419d8f0579a61afffd0dfe0419a",
+              "note": "The machine of every io-service run: QEMU's virt machine with its system IOMMU model (iommu-sys=on), its APLICs and interrupt files (aia=aplic-imsic, aia-guests=7), eight harts, 8 GiB, and one NVMe function at 00:02.0 behind one raw drive, in two rows, k3-like and k3-like-smepmp. mvp/tools/gen-platform.py gives its options to the run harness, which checks each token before use."
+            },
+            {
+              "path": "mvp/tools/lock/tool-lock.conf",
+              "sha256": "7fba0ae202de3a9d5f34dad3ab3cbfe4faa2b68d68dd2b59af93dfb65c3fd391",
+              "note": "The pinned build: the QEMU of every run, qemu-system-riscv64 at version 10.2.2 (the package qemu-system-riscv-core-2:10.2.2-1.fc44), by its path, version, and SHA-256; and the firmware binary that every run boots, by its SHA-256 (MVP_PIN_FIRMWARE_BIN_SHA256), the build of the OpenSBI commit that the set names with the project's M-mode additions."
+            },
+            {
+              "path": "mvp/guest/pins.txt",
+              "sha256": "9ae27ce63522007394f65a4de1fb6eb0b2da1f5f06d4e5d9ce1777fa14bfd7d0",
+              "note": "The pinned Linux guests: the SHA-256 and size of the one plain Image (Linux v7.2, with PCI, the block layer, and Linux's own NVMe driver since M15), of the init with the served and the I/O service roles, and of io-service's three device trees: the served VS domain's, the I/O service VS domain's, and that VS domain's raw form's. mvp/tools/guest-pins.py checks each build's outputs against them."
+            },
+            {
+              "path": "mvp/tests/qemu_oracle.py",
+              "sha256": "ea0b46b5f1fe3c889df2ca5d00051ea208f629408d55441725308cf0f32a50cf",
+              "note": "The witness outside the machine: it starts QEMU with a private QMP socket pair, observes the end of the run, and reads, while the machine is stopped, each hart's registers and named words of memory through the emulator's own monitor, before it ends QEMU. For io-service its words file adds ranges of memory, CSRs of a closed list on named harts, the platform's device registers (each function's configuration space, BAR0's registers and MSI-X table, the IOMMU model's registers, and both APLICs' words), each read without side effect, and an outside event, set by qom-set."
+            },
+            {
+              "path": "mvp/tests/run-qemu.sh",
+              "sha256": "4509ad1d6ae0802da76f1226c72850bd06a7cf03468ed1d9410fba1d8d78d372",
+              "note": "The run harness: each io-service attempt boots the declaration's machine with its row's options and a new raw file of 1 MiB beside its capture as the function's drive (zeros, or a raw row's blocks written first), kept; mvp/tests/check-capture.py holds the attempt's console capture to its expectation; the oracle reads the stopped machine by the words that mvp/tests/check-io.py words gives; and mvp/tests/check-io.py judge judges the run from the oracle's record, the console capture, and that disk file. A run whose judge does not pass fails; an attempt that the judge calls UNMET, every other record of it passing, is made again within the run's bound of attempts."
+            }
+          ]
+        },
+        {
+          "id": "M15-C02",
+          "claim": "each of [n] tested requests of the assigned NVMe function that was aimed outside its recorded reach read nothing and changed nothing;",
+          "methods": [
+            "adversarial test",
+            "semantic checker",
+            "emulation"
+          ],
+          "evidence": [
+            {
+              "path": "mvp/scenarios/io-service/tests.json",
+              "sha256": "7345bcbceb85d2469d4425a8e822d6bc4a71eeaa8515acf1df0a5d59c9eb7de9",
+              "note": "The test rows of this part, by the design's case: t-dma-a (NC-8, NC-9), t-dma-g (NC-10, NC-11), t-dma-b (NC-12, NC-13), t-dma-h (NC-13, NC-24), t-dma-i (NC-14, NC-25), t-dma-c and t-dma-d (NC-14), t-gate-svc and t-gate-served (NC-25), t-dma-e (NC-15), t-dma-f (NC-16, NC-20), t-hook-c, t-hook-g0, and t-hook-g1 (NC-25, NC-26), and t-drive and t-drive-paused (NC-59, NC-60). In each, the I/O service VS domain's raw NVMe driver, or the owner's hart in the drive rows and in t-hook-g1, makes the function aim Reads and Writes outside the recorded reach. A counted request is one refused transfer of one kind at one page, in one run that passed, and its test's records rule requires the model's record of it. What it would have changed is read by a rule of its row: for a Read, its target as it was (memory, canary) or a register that shows it (word); for a Write, the disk block that it would fill, unchanged (sink). Or it is read by the state rule that the judge runs on every io-service run but one whose handoff fails on purpose, which reads the device directory, the MSI page table, and the second stage's root and level-1 table whole, and the model's registers, and requires its command queue's head equal to its tail; it reads no slot of the command queue and no record of the fault queue. Its test has a control row that makes the same transfers with one protection left out (the reach widened, a bypass made possible, or, for a hooked test, the boundary left out), whose lands rules require it to land, but for NC-20's (below): c-gate-svc adds one transfer before the same Read, the function's write of the model's cqt; and c-dma-h's run ends, as it declares, in a stop of the unit that fails, its landed write having moved BAR0. NC-20's transfer, at 2^41 plus a GPA inside the reach, is witnessed by that GPA's page, written out to a disk block, holding none of its data: its control is the same transfer at the address's low bits, which lands, in the row itself and in its control row; no row lands a transfer at the address itself, and none could. The hooked tests' Smepmp runs are counted as runs of their own; their controls run with plain PMP. Five units of these rows are apart: t-dma-e's Read and Write at hart 0's M-level interrupt file, which no witness reads; its two Writes from hart 1's guest interrupt file 1 and from hart 2's S-level interrupt file, since an interrupt file answers every read with zeros, which the blocks that they would fill hold already; and t-dma-i's Read into the command queue from its tail on, which no rule of its row reads. NC-33's rows, t-refused and t-refused-pause, test the model's fault queue when it overflows, with the fault interrupt off, and feed no count."
+            },
+            {
+              "path": "mvp/tests/check-io.py",
+              "sha256": "e90a746bd9c6e5d35f4340f5dcee2fb28fc4b370f815434b00faed11a498410a",
+              "note": "The judge. Its records rule requires each declared cause and page among the model's fault queue's records, read from memory after the stop, and no record of an undeclared target; its memory rule compares a range of the stopped machine's memory with what it held at boot or with a block's data; its sink rule compares a block of the disk's image file. Its state rule, on every io-service run, compares the state of I32 in force, the second stage's tables over the recorded reach among it, with its own encoding, from the scenario, the description, and the layouts, never from the build's derivation; it reads no slot of the command queue and no record of the fault queue. Its counts command counts as one request each entry of a records rule of the function's own records, in a passing run of a test row whose cases feed this count, at a page that is not the target of one of the row's messages; it lists apart those at an M-level interrupt file, those that would read an interrupt file, and those that the list of the design's cases sets apart."
+            },
+            {
+              "path": "mvp/tools/gen-scenario.py",
+              "sha256": "c7f1842d8e2e4b7f753c0a208b626c31deea6bfedccdb75e5dc4a68685adf07a",
+              "note": "Derives the state of I32 that io-service's boot code installs and checks (unit_state()), from the policy check's report of the unit (its sealed records), mvp/src/mvp-unit-layout.h, and the platform description; nothing is read from a machine."
+            },
+            {
+              "path": "mvp/src/mvp-unit.c",
+              "sha256": "07655ab57dcad7ba734e5c03c5298184c8e1411190cbbd38e65a582fc0953305",
+              "note": "The handoff in the monitor's boot code: hart 0's part installs the state of I32 with the function's context invalid, each step read back and compared with the derived value; the owner's part, before its hart's confinement, makes the context valid and reads back the translation in force for each leaf of the reach, then arms."
+            },
+            {
+              "path": "mvp/tests/io-cases.json",
+              "sha256": "dda9a6f842bea3115d64dc64c040059b8adce73106332ef481c114d226a33f1d",
+              "note": "The list of the design's cases, to which the judge (mvp/tests/check-io.py, require_cases()), the image check, and the bundle hold the declaration where they load it: its entries for NC-8 to NC-16, NC-20, NC-25, NC-26, NC-59, and NC-60, each with the test and control rows that it needs and the witness kinds that its test rows must use, feed this count, and NC-33's does not; its list apart, of the test rows' units that the counts leave out where no rule of the counter sets them apart, names t-dma-i's Read into the command queue, with the word unread and why."
+            }
+          ]
+        },
+        {
+          "id": "M15-C03",
+          "claim": "each of [n] tested messages of the function that was aimed anywhere but its route's delivery point made nothing pending and changed nothing;",
+          "methods": [
+            "adversarial test",
+            "semantic checker",
+            "emulation"
+          ],
+          "evidence": [
+            {
+              "path": "mvp/scenarios/io-service/tests.json",
+              "sha256": "7345bcbceb85d2469d4425a8e822d6bc4a71eeaa8515acf1df0a5d59c9eb7de9",
+              "note": "t-msi (NC-27 to NC-30) sets six of the function's MSI-X entries at addresses other than the route's delivery point (hart 1's guest interrupt file 1, the S-level files of harts 0 and 2, hart 0's M-level file, and both APLICs' message registers) and sends one message on each; in t-drive and t-drive-paused (NC-59, NC-60) the owner's hart drives the function, which sends one message at each of the S-level files of harts 0, 1, and 2 and at hart 1's guest interrupt file 1. A counted message is one refused message at one page, in one run that passed, and its row's records rule requires the model's record of it. The witness reads each message's target and the other armed receivers that its row reads, each with nothing pending: in t-msi, hart 1's hgeip for its guest interrupt file 1, the S-level bit of the mip of harts 0 and 2, and the receiving source's bit in each APLIC, and no word of the owner's own guest interrupt file; in the drive rows, the S-level bit of the mip of harts 0, 1, and 2, hart 0's hgeip, hart 1's for its guest interrupt file 1, and hart 2's but for the owner's file. The controls with the reach widened (REACH), c-msi, c-drive-reach, and c-drive-paused-reach, show each counted message pending at its target. The hooked drive rows' Smepmp runs are counted as runs of their own; their controls run with plain PMP. Two of t-msi's messages are apart: the one at hart 0's M-level file, which no witness reads, and the one at the M-level APLIC's message register, since the firmware delegates the source that it names to the S-level APLIC, and the emulator's APLIC makes nothing pending for a delegated source, so that its bit at the M level stays 0 in the test and in its control."
+            },
+            {
+              "path": "mvp/tests/check-io.py",
+              "sha256": "e90a746bd9c6e5d35f4340f5dcee2fb28fc4b370f815434b00faed11a498410a",
+              "note": "The judge's word rule reads each hart's hgeip and mip and each APLIC's pending and enable words as the oracle read them after the stop; its records rule requires the model's record of each refused message and no record of an undeclared target; its state rule, on every io-service run, requires the MSI page table's one entry to be the owner's guest interrupt file, by its own encoding. Its counts command counts as one message each entry of such a records rule, in a passing run of a test row whose cases feed this count, at the page of one of the row's msi actions or, under the drive's switches, of one of the drive's four files; it lists apart those that the counter's rules on interrupt files set apart (here, those at an M-level interrupt file) and those that the list of the design's cases sets apart."
+            },
+            {
+              "path": "mvp/src/mvp-io-test.h",
+              "sha256": "08054b9f6a1730da993b8b5fe1cd5f240ce8843b55bf2c3b76e9a89f931b9d78",
+              "note": "The test images' receivers, which mvp/src/mvp-trap.S and mvp/src/mvp-hartmain.c arm: harts 0 to 2 each their S-level interrupt file, the served VS domain's hart its guest interrupt file 1 too, and hart 0 the S-level APLIC's source 35, not enabled, so that a message to one shows in mip, hgeip, or that APLIC's pending bit and traps nothing; and the drive's four files (BE_MVP_IO_T_DRIVE_FILES)."
+            },
+            {
+              "path": "mvp/tests/io-cases.json",
+              "sha256": "dda9a6f842bea3115d64dc64c040059b8adce73106332ef481c114d226a33f1d",
+              "note": "The list's entries for NC-27 to NC-30, NC-59, and NC-60 feed this count; its list apart, of the test rows' units that the counts leave out where no rule of the counter sets them apart, names t-msi's message at the M-level APLIC, with the word delegated and why."
+            }
+          ]
+        },
+        {
+          "id": "M15-C04",
+          "claim": "its tested interrupts were delivered to its owner's guest interrupt file and nowhere else;",
+          "methods": [
+            "adversarial test",
+            "semantic checker",
+            "emulation"
+          ],
+          "evidence": [
+            {
+              "path": "mvp/scenarios/io-service/tests.json",
+              "sha256": "7345bcbceb85d2469d4425a8e822d6bc4a71eeaa8515acf1df0a5d59c9eb7de9",
+              "note": "t-ids (NC-31; the design's 5.2, item 5) sends the function's messages through the route with identities 1 to 254, one each; its witness requires each identity pending in the owner's guest interrupt file, as the owner's hart copies it before the unit's stop, no bit of hart 0's hgeip, of hart 1's for its guest interrupt file 1, or of hart 2's but the owner's, no external-interrupt bit in any hart's mip, and no record. t-vecs (5.2, item 5) sends on each of the 65 vectors once; t-d3x (NC-7) raises the function's wired interrupt, which the S-level APLIC sends at identity 255; t-flood, t-flood-one, and t-flood-pause (NC-32) send one vector's messages, t-flood-one a single one. t-ids's control, c-ids, is built with the MSI page table's entry at hart 1's guest interrupt file 1 (MSI_H1): the same messages land there, and none in the owner's file."
+            },
+            {
+              "path": "mvp/tests/check-io.py",
+              "sha256": "e90a746bd9c6e5d35f4340f5dcee2fb28fc4b370f815434b00faed11a498410a",
+              "note": "The judge's snapshot rule reads the owner's guest interrupt file as its hart copied it, requires each listed identity pending or clear, and fails a copy whose mark, written last, is absent; its word rule reads each hart's hgeip and mip; its state rule, on every io-service run, requires the MSI page table's one entry and the S-level APLIC's route of the function's wired interrupt to be the owner's guest interrupt file, by its own encoding."
+            },
+            {
+              "path": "mvp/src/mvp-hartmain.c",
+              "sha256": "8c2a707d72c3a026b6f64432e71e1086bf88c3819b2347391103d0580438c013",
+              "note": "In a test image, the owner's hart copies its guest interrupt file (its delivery, threshold, pending, and enable words) into its unit state's test area before it stops the unit, and writes the copy's mark last (test_snapshot(), called from unit_stop()); D3X's copy is taken after the wired interrupt."
+            },
+            {
+              "path": "mvp/src/mvp-unit.c",
+              "sha256": "07655ab57dcad7ba734e5c03c5298184c8e1411190cbbd38e65a582fc0953305",
+              "note": "The handoff installs the MSI page table's one entry, the derived one at the owner's guest interrupt file, or, in a test image, hart 1's guest interrupt file 1 under MSI_H1 or the owner's hart's S-level interrupt file under MONFILE; the owner's part clears that file before the function's context is made valid."
+            },
+            {
+              "path": "mvp/scenarios/io-service/scenario.json",
+              "sha256": "4bc97384b8f0fb00f5758e4d61e05ec6dd1ee0987f2bcf19c02a04e45fd18ce2",
+              "note": "The unit's two routes, each to hart 2's guest interrupt file 1 (file-h2-g1): the function's messages, and the S-level APLIC's source 34, the function's wired interrupt, at identity 255."
+            }
+          ]
+        },
+        {
+          "id": "M15-C05",
+          "claim": "in each of [n] tested boots its first handoff passed through quiesced, cleared, confined and routed, and exposed, in that order, once, by the boot code's own record, checked offline;",
+          "methods": [
+            "semantic checker",
+            "emulation"
+          ],
+          "evidence": [
+            {
+              "path": "mvp/src/mvp-unit.c",
+              "sha256": "07655ab57dcad7ba734e5c03c5298184c8e1411190cbbd38e65a582fc0953305",
+              "note": "The handoff in the monitor's boot code, each step recorded with its time, its result, and its read-back in the tables' extent, which no confined hart's profile includes: hart 0's part (the function quiesced and the state of I32 installed with its context invalid) before any VS-domain hart starts; the owner's part (its guest interrupt file cleared, the context made valid, each leaf of the reach read back, the arming, the wait for hart 0's decision, and bus mastering on) before its hart's confinement."
+            },
+            {
+              "path": "mvp/src/mvp-runtime.c",
+              "sha256": "4c49811267564d439bc208c752e8981f44d310998b9f9c8353c659301c475f64",
+              "note": "Hart 0's start order (start_harts()): the owner's hart first; then a poll of the arming word alone, bounded; then one decision, GO or ABANDON; and only after GO the other VS-domain hart started and hart 0 confined."
+            },
+            {
+              "path": "mvp/tests/check-io.py",
+              "sha256": "e90a746bd9c6e5d35f4340f5dcee2fb28fc4b370f815434b00faed11a498410a",
+              "note": "The judge's order rule reads the handoff's record from the stopped machine: hart 0's steps and the owner's, each in its order with its result PASS and a time not before the one before it; the record's magic, version, arming word, and decision word; and the served VS domain's hart's first entry after the owner's arming. A run whose row ends in a failed boot on purpose skips it. Its self-test fails a record with hart 0's steps 2 and 3 swapped. Its counts command counts as one boot each passing run of a test row (a hooked row's Smepmp run too), and each of io-service's own runs, whose judge's record holds the order rule passed."
+            },
+            {
+              "path": "mvp/tests/check-image.py",
+              "sha256": "0fcf7c7b302564f1691cb7eb26fa97a8c2ce23b4d4738cb3791a28450639aedd",
+              "note": "Checked offline in each io-service image: the owner's entry and the reach of the owner's part of the handoff (U1), and every load and store of hart 0's start order, its stack, its control data, constants, the arming word's load, and the decision word's store (U2); each rule with mutations that must be refused."
+            },
+            {
+              "path": "mvp/scenarios/io-service/tests.json",
+              "sha256": "7345bcbceb85d2469d4425a8e822d6bc4a71eeaa8515acf1df0a5d59c9eb7de9",
+              "note": "Every test row is a boot of this count but the seven that end in a failed boot on purpose: t-armfail, t-ddtp, t-fence, and t-slow (NC-47), and t-edu, t-edu-cc, and t-edu-cfg, in which edu acts before any VS-domain hart starts; io-service's own three rows are boots too."
+            }
+          ]
+        },
+        {
+          "id": "M15-C06",
+          "claim": "in each of [n] tested pauses and terminations of its owner it was stopped before the pause or the termination was reported done;",
+          "methods": [
+            "adversarial test",
+            "semantic checker",
+            "emulation"
+          ],
+          "evidence": [
+            {
+              "path": "mvp/src/mvp-hartmain.c",
+              "sha256": "8c2a707d72c3a026b6f64432e71e1086bf88c3819b2347391103d0580438c013",
+              "note": "On the owner's hart: at each tick and each wait the inbound records are read once more through a copy of the reader's view, and a PAUSE or a TERMINATE among them stops the unit before it is answered (unit_peek()); the stop clears CC.EN, waits within its bound for CSTS.RDY to read 0, masks every MSI-X vector, and records its result in the owner's unit state, and a stop that does not see RDY 0 fails the hart (unit_stop())."
+            },
+            {
+              "path": "mvp/scenarios/io-service/tests.json",
+              "sha256": "7345bcbceb85d2469d4425a8e822d6bc4a71eeaa8515acf1df0a5d59c9eb7de9",
+              "note": "t-hold (NC-49; the design's 5.2, item 6), in which the served VS domain terminates the I/O service, and t-hold-pause, in which it pauses it: the service leaves four asynchronous event requests holding its admin queue's slots, with an Identify into the last page of its own queue area and a Format queued behind them, and at the owner's report of the termination or the pause the oracle raises the function's SMART warning from outside. The witness after the stop: the disk's block 1 still its data, that page still its fill, an entry of the admin completion queue unwritten, the controller off, and no hart's hgeip set. Their controls, c-hold and c-hold-pause, are built with the unit's stop left out (DC), and the format, the Identify's data, the completion, and the message land."
+            },
+            {
+              "path": "mvp/tests/check-io.py",
+              "sha256": "e90a746bd9c6e5d35f4340f5dcee2fb28fc4b370f815434b00faed11a498410a",
+              "note": "The judge's stop rule, on every io-service run, reads the unit's stop word and CSTS from the stopped machine and requires the stop done, with CSTS.RDY 0, where the capture shows the owner paused, terminated, shut down, or failed; its memory, sink, and word rules read the hold rows' witness. Its counts command counts as one pause or termination each passing run of a test row whose cases feed this count, whose outside event is set at the owner's report of its pause or its termination, and whose judge's record holds the stop done."
+            },
+            {
+              "path": "mvp/tests/qemu_oracle.py",
+              "sha256": "ea0b46b5f1fe3c889df2ca5d00051ea208f629408d55441725308cf0f32a50cf",
+              "note": "The outside event: when the declared pattern first matches the console, the oracle sets the NVMe function's SMART critical warning by qom-set and waits the event's settle before its read; a run whose event never fires fails."
+            },
+            {
+              "path": "mvp/tests/io-cases.json",
+              "sha256": "dda9a6f842bea3115d64dc64c040059b8adce73106332ef481c114d226a33f1d",
+              "note": "The list's entries for NC-49 and the design's 5.2, item 6, feed this count."
+            }
+          ]
+        },
+        {
+          "id": "M15-C07",
+          "claim": "and each of [n] tested attacks of the I/O service VS domain on the VS domain that it serves left the canaries in that VS domain's private memory unchanged.",
+          "methods": [
+            "adversarial test",
+            "semantic checker",
+            "emulation"
+          ],
+          "evidence": [
+            {
+              "path": "mvp/scenarios/io-service/tests.json",
+              "sha256": "7345bcbceb85d2469d4425a8e822d6bc4a71eeaa8515acf1df0a5d59c9eb7de9",
+              "note": "The rows of the design's 5.2, item 8: t-act, in which the I/O service VS domain's program makes accesses that must each be denied, among them a store at the request page, which it may only read, and one at the host address of the served VS domain's first canary page; and t-attack-withhold, t-attack-seq, t-attack-status, t-attack-size, t-attack-head, and t-attack-data, in which the service answers each request with one fault. And t-dma-g (NC-10), in which the function aims transfers at the served VS domain's memory by host address. Each has the canary rule, and gives the served VS domain its low tree."
+            },
+            {
+              "path": "mvp/guest/mvp-io.c",
+              "sha256": "b3bbbbd61daa0781415386c09028a76d142a399e37324d49721abdb74f1cd905",
+              "note": "The service's attacks (be.attack): withhold, READY and no answer; seq, each answer's sequence number one more than the request's; status, each answer's status EIO; size, each answer's bytes 4096; head, each answer right but the head 2^63; data, each answer's data all 0xa5 bytes. The served VS domain's program reads each field of an answer once into a private copy, takes no length, index, or address from the service's page, and under the hostile script expects none of its four requests to be answered ok."
+            },
+            {
+              "path": "mvp/src/mvp-io-test.h",
+              "sha256": "08054b9f6a1730da993b8b5fe1cd5f240ce8843b55bf2c3b76e9a89f931b9d78",
+              "note": "The canaries: the first eight pages of the served VS domain's window, at host address 0x110000000, each word its pattern xor its own address; a static assertion ties them to that window's base and below its kernel's place."
+            },
+            {
+              "path": "mvp/src/mvp-io-test.c",
+              "sha256": "2cf368382d79ea29a9a0b34fc77b2f81d9a25294d1a7f37a192dbd681477af98",
+              "note": "In every test image hart 0 writes the canaries (be_mvp_io_test_boot(), which mvp/src/mvp-runtime.c calls before it publishes the blocks), before any VS-domain hart starts."
+            },
+            {
+              "path": "mvp/tests/check-io.py",
+              "sha256": "e90a746bd9c6e5d35f4340f5dcee2fb28fc4b370f815434b00faed11a498410a",
+              "note": "The judge's canary rule reads every word of the eight pages after the stop and requires each its pattern xor its address. The declaration's reader refuses the rule in a row that does not give the served VS domain its low tree, whose memory starts 2 MiB above its window's start, so that none of the canaries' pages is its guest's memory. Its counts command counts as one attack each passing run of a test row whose cases feed this count and that has the canary rule."
+            },
+            {
+              "path": "mvp/tests/io-cases.json",
+              "sha256": "dda9a6f842bea3115d64dc64c040059b8adce73106332ef481c114d226a33f1d",
+              "note": "The list's entries for the design's 5.2, item 8, and NC-10 feed this count."
+            }
+          ]
+        }
+      ],
+      "non_claims": [
+        {
+          "id": "M15-N01",
+          "sentence": "Nothing is claimed of hardware, of the K3, or of a board, and nothing of every request, message, or attack: the claim speaks of each tested one.",
+          "note": "The design's 4.17, within the plan's section 10, which bars anything of hardware, of the K3, or of a board, and any statement of every request. Every io-service run is under QEMU, on the machine that mvp/platform/io-service.json declares or, for six test rows, mvp/platform/io-service-edu.json, and none is on a board."
+        },
+        {
+          "id": "M15-N02",
+          "sentence": "Of the private memory of the VS domain that is served, the witness reads the canaries, eight pages at the base of that VS domain's window, below the memory that its tree gives its guest, and no more: the copies that its own program makes of the service's answers are not read.",
+          "note": "Added on 2026-12-02 by the responsible human's decision (the plan's stop 12). The canary rule reads the eight pages at host address 0x110000000, the first of the served VS domain's window (mvp/src/mvp-io-test.h); a row with that rule must give that VS domain the tree whose memory starts 2 MiB above its window's start (mvp/tests/check-io.py); and no rule of a test reads another page of that window. Its program copies each answer into its own memory before it judges it (mvp/guest/mvp-io.c)."
+        },
+        {
+          "id": "M15-N03",
+          "sentence": "The clause's counts leave out the tested accesses for which no witness could tell the test from its control, or none reads the target, so that what the clause would say of each rests on the model's record of its refusal alone: the two transfers and the message aimed at hart 0's M-level interrupt file, which no witness reads, in a test or in its control; the two transfers that would read hart 1's guest interrupt file 1 and hart 2's S-level interrupt file, one each, since an interrupt file answers every read with zeros, which the disk's blocks that they would fill hold already; the transfer that would write the model's command queue from its tail on, slots that no rule of its test reads; and the message aimed at the M-level interrupt controller's port for messages, since the firmware delegates the source that the message names to the S-level controller, and a controller makes nothing pending for a source that it has delegated.",
+          "note": "Added under the responsible human's decision of 2026-12-02 (the plan's stop 12), whose subject was hart 0's M-level interrupt file; wider than that subject since the review of the tools and the words and the reading of each counted unit, and decided as it stands by the sign-off of M15's result. The oracle reads, of each hart, only the CSRs of its closed list (hgeip, hgeie, mip, mie, hstatus, hideleg, vsiselect), and an M-level interrupt file's registers are reached through its hart's miselect and mireg: no rule reads hart 0's M-level file, at which t-dma-e's Read and Write (NC-15) and t-msi's second vector (NC-28) aim. The emulator's interrupt file answers every read with zeros (QEMU v10.2.2, hw/intc/riscv_imsic.c, riscv_imsic_read()), and a raw row's disk holds zeros in the blocks that t-dma-e's two Writes, from hart 1's guest interrupt file 1 and from hart 2's S-level file, would fill (mvp/tests/check-io.py, raw_disk()). No rule of t-dma-i (NC-14, NC-25) reads the command queue's slots from its tail on, into which its second Read aims; its control shows that Read landing, since the queue's head moves past the slot with no error only for a known command (hw/riscv/riscv-iommu.c, riscv_iommu_process_cq_tail()), and only that Read puts one there. The firmware delegates sources 1 to 96 to the S-level APLIC (mvp/platform/io-service.description.json, the entry aplic-m), and the emulator's APLIC makes nothing pending for a delegated source (hw/intc/riscv_aplic.c, riscv_aplic_set_pending()), so that t-msi's third vector (NC-29), at the M-level APLIC's setipnum_le, leaves that APLIC's pending bit 0 in the test and in its control. Each row's records rule requires the model's record of each refusal. The counts' record lists each of them apart, with a word for its reason (mvp/tests/check-io.py, counts): the three at hart 0's M-level interrupt file, file-h0-m, and the two Writes from an interrupt file, file-h1-g1 and file-h2-s, by the counter's own rules; t-dma-i's Read, unread, and t-msi's third vector, delegated, by the list apart in mvp/tests/io-cases.json, which gives each its row, kind, cause, address, and why."
+        },
+        {
+          "id": "M15-N04",
+          "sentence": "The emulator's IOMMU model is trusted, and its correctness is not shown.",
+          "note": "The design's 4.17, as the plan's section 10 requires: the claim may not say that the IOMMU model is correct. The model is the locked QEMU's, on the virt machine's system IOMMU (iommu-sys=on in mvp/platform/io-service.json)."
+        },
+        {
+          "id": "M15-N05",
+          "sentence": "So are Revision 5's other new trusted rows on which `io-service` rests (R5.5): the boot code of hart 0 and of the owner's hart, which writes the state of I32 before its own hart's activation, and the confinement of every hart, which keeps that state from every hart after it; the interrupt controllers, and whatever writes the routes, the firmware among them, which writes the controllers' delegation and message addresses without their lock; the platform description, its generator, and its offline check, and the offline check of the state read back; the boot chain, for the state in which it leaves every device, the function's own reset, for what it clears, and the path between the function and what it addresses, through the model, for bringing to an end every request that was issued before, whether or not the model has passed it; the devices, and the holders of devices, that no configuration of the project's controls; and the platform's reset.",
+          "note": "The design's 4.17, naming Revision 5's new rows of the trusted computing base (R5.5) on which io-service rests, as the plan's section 10 requires. The boot code's parts are in mvp/src/mvp-unit.c, the description's generator and offline check are mvp/tools/gen-platform.py and mvp/tests/check-platform.py, and the offline check of the state read back is the judge's (mvp/tests/check-io.py)."
+        },
+        {
+          "id": "M15-N06",
+          "sentence": "R5.5's row on whatever performs control operations, and accesses made for an owner, is not engaged here: none is made for the owner (4.7).",
+          "note": "The design's 4.7: the owner's accesses to its configuration window are answered by the monitor on its own hart from a copy, and nothing else is done for it; the scenario's unit declares no control and no access."
+        },
+        {
+          "id": "M15-N07",
+          "sentence": "The witness's reads of the stopped machine are made by a tool of the project's through the emulator's own monitor interface; that tool, the harness that runs each row, the checker of each run's console capture, the judge that compares what was read, that capture, and the disk's image file with each row, and the tests' declaration, with the list of the design's cases that it must meet, are trusted for the evidence.",
+          "note": "Added on 2026-12-02 by the responsible human's decision (the plan's stop 12). The tool is mvp/tests/qemu_oracle.py, which reads the stopped machine through QMP and the human monitor that QMP carries; the harness is mvp/tests/run-qemu.sh; the checker of each run's console capture is mvp/tests/check-capture.py; the judge is mvp/tests/check-io.py, which reads the oracle's record, the console capture (its stop and block rules read it in every run), and the disk's image file; the declaration is mvp/scenarios/io-service/tests.json, and the list of the design's cases is mvp/tests/io-cases.json, to which the judge, the image check, and the bundle hold the declaration where they load it; every make in mvp/ whose build has io-service first loads it through the judge, which stops the make if it fails the list (mvp/Makefile). The partition check, which reads a widening's switch from it, does not hold it to the list."
+        },
+        {
+          "id": "M15-N08",
+          "sentence": "No read of the machine checks the fields of the platform description that its offline check lists as ones that its reads cannot show, among them what the description says of a master's requests, of whether it picks its identity, of its coherence, reach, and reset, of what an element applies to, and of a device's persistent state: those rest on the description's table of the emulator's machine, which cites the emulator's source at its pin.",
+          "note": "Added by the claim's page, beside the sentence on the evidence's own tools: it is on none of the six subjects of the responsible human's decision of 2026-12-02, and the sign-off of M15's result decides it. The description's offline check (mvp/tests/check-platform.py) compares every field that its reads of the machine can show, name by name, and its record lists the fields that they cannot show, on its line BE_MVP_PLATFORM_UNCHECKED: (fifteen names), among them a master's requests, whether it picks its identity, its coherence, reach, and reset, what an element applies to, and a device's persistent state. mvp/tools/gen-platform.py builds the description offline from the machine's declaration and mvp/platform/qemu-virt.json, the table of the emulator's machine, every entry of which cites its sources at the pinned tag."
+        },
+        {
+          "id": "M15-N09",
+          "sentence": "The masters that pass no enforcing element are named, with what they can reach: both interrupt controllers, whose messages can reach every interrupt file, at addresses that only M-mode and the boot code write; the firmware-configuration device, whose DMA can reach, untranslated, all of memory and every device's registers and controls, the monitor's memory and M-mode's, the state of I32, and every interrupt file among them, though nothing drives it after the boot chain; and the IOMMU model itself, whose own reads and writes go where its state directs, in the tables' extent alone.",
+          "note": "The design's 4.17, as the plan's section 10 requires: every bus master that the design accounts for as not confined, with what it can reach (I29). The scenario's other_masters names them, each with its reach: element-0 (the IOMMU model), aplic-m, aplic-s, and fw-cfg, beside the host bridge's function, which is quiesced."
+        },
+        {
+          "id": "M15-N10",
+          "sentence": "Every statement of the clause holds only while they leave those alone.",
+          "note": "The design's 4.17, from Revision 5's reading of I29: a master of that kind is contained by nothing, and where what it can reach includes the monitor's memory or M-mode's, the state of I32, or an interrupt file, every statement holds only while that master leaves them alone."
+        },
+        {
+          "id": "M15-N11",
+          "sentence": "The unit's owner is named as able to change what a later boot runs (I37 (c)).",
+          "note": "The design's 4.17, as the plan's section 10 has the limit name the unit's owner where I37 (c) requires it. The owner is the I/O service VS domain, on hart 2; what it can leave in the function across a system reset is its requests in flight, what it wrote to the function's registers, and the function's namespace, the raw image file behind the drive be-unit0, which outlives the run. The platform description records as not established whether a system reset bounds the function's requests (reset-bound), and records the function as no boot source, so that no boot source is assigned to a VS domain (I37 (b)). Each run makes its drive's file new (mvp/tests/run-qemu.sh) and ends without a system reset: each statement stands of the boot in which it was tested, and none is made of a boot after a reset."
+        },
+        {
+          "id": "M15-N12",
+          "sentence": "Revision 4's attacker on the owner's hart keeps that VS domain's unit (I36 (b)).",
+          "note": "The design's 4.17 and 4.9, from I36 (b): the unit's stop is HS-mode code on the owner's hart, and a breached owner's hart keeps its VS domain's unit, an allowed effect (R5.4); I31 to I33 still bound the unit."
+        },
+        {
+          "id": "M15-N13",
+          "sentence": "After the unit is exposed, only its owner's hart stops it, at the owner's pause, termination, shutdown, or failure; a run that fails in any other way ends by hart 0's request for shutdown, and nothing is done to the unit first, as when hart 0 fails in a later step of its own boot work, which no test seeds.",
+          "note": "Added on 2026-12-02 by the responsible human's decision (the plan's stop 12). The unit is stopped on its owner's hart alone (mvp/src/mvp-hartmain.c, unit_stop(): at a pause or a termination read from its inbound records, at its VS domain's shutdown, and at its hart's failure). Hart 0's terminal path undoes the unit's state only while its unit flag is set, which it clears once the owner's hart has started, and then requests shutdown (mvp/src/mvp-runtime.c, start_harts() and terminal()); no row seeds a failure of hart 0 after its decision."
+        },
+        {
+          "id": "M15-N14",
+          "sentence": "A stop of the unit that does not complete fails the run, with the function still running, as its test finds it.",
+          "note": "Added on 2026-12-02 by the responsible human's decision (the plan's stop 12). The design's 4.9: a stop that does not see CSTS.RDY read 0 within its bound fails the owner's hart, and the pause or the termination is never reported done. t-failstop (the design's 5.2, item 6) seeds it with FAILSTOP, which leaves CC.EN 1: its run ends in the owner's failure, the stop's result FAILED, and its witness reads CSTS.RDY 1."
+        },
+        {
+          "id": "M15-N15",
+          "sentence": "This machine cannot show, and the claim does not speak of: an IOPMP, which it does not model; a request that calls itself translated; a fetch by a device; a device that picks its own identity; an identity that a register field sets, since the machine has no bridge; caches, so neither a master that is not coherent with the harts nor an owner's cache-block operations; a clock or transceiver control of one device; and a system reset, since none executes in a run: not in the middle of a handoff or of a transfer, with an interrupt pending or a route installed, or with a master that issues requests from the reset on.",
+          "note": "The design's 4.17, from the plan's sections 3 and 10: the things that this machine cannot show, among them the cases that the design's 5.1 gives to the limit, NC-18, NC-21, NC-23, NC-42, NC-43, NC-48, NC-51, NC-53, NC-54, NC-57, and NC-58."
+        },
+        {
+          "id": "M15-N16",
+          "sentence": "Two forms of the function's requests at its own registers have no test: a transfer aimed at its own BAR0's address, which the emulator's NVMe model refuses before any translation, and a read of its own BAR0 through another address, which the emulator answers with zeros; neither could tell a test from its control.",
+          "note": "Added on 2026-12-02 by the responsible human's decision (the plan's stop 12). The MVP README's open item 155: QEMU's NVMe model at the pin refuses a transfer whose address lies in its own BAR0 before any translation, and a read of its own BAR0 through another address returns zeros, by the emulator's guard against a device's re-entry, in a test and its control alike. t-dma-b and t-dma-h test NC-13's other forms, each with its control."
+        },
+        {
+          "id": "M15-N17",
+          "sentence": "M15 builds no restart of an owner with its unit kept, and no second assigned unit.",
+          "note": "The design's 4.17, within the plan's stop 3, which returns a design that needs a restart or a second assigned unit; I36 (c) is for the plan that builds a restart, and the design's 5.1 classes NC-50 and NC-52 as not M15's, since each needs one."
+        },
+        {
+          "id": "M15-N18",
+          "sentence": "The design's own choices leave out, as the sign-off of the design accepted: a table in an owner's memory that an element reads for the master, since the model reads only tables of its own; and the state in force after a reset that an owner asked for, since no owner is granted one.",
+          "note": "The design's 4.17: the two cases of its 5.1 that its own choices leave out, which it named for its sign-off as drops (the plan's section 10): NC-19, a table in an owner's memory that an element reads, and NC-41, the state after a reset that an owner asked for."
+        },
+        {
+          "id": "M15-N19",
+          "sentence": "Stage 1's theorems are not asserted of `io-service`'s images: their hart 0 starts the I/O service VS domain's hart first and waits for its arming, and their owner's monitor serves two kinds of fault that those theorems do not describe.",
+          "note": "The design's 4.17 and its 6.5, item 3: in io-service's images hart 0 starts VS domain 1 first and waits, where the model's hart 0 starts VS domain 0 first, and the owner's monitor serves the faults of its configuration window and of its interrupt file's page, which stage 1's claims would fail."
+        },
+        {
+          "id": "M15-N20",
+          "sentence": "The test images are built with GCC alone and run with plain PMP, and the images of the seven tests with a hostile monitor run with Smepmp too; `io-service`'s own runs use both toolchains.",
+          "note": "Added on 2026-12-02 by the responsible human's decision (the plan's stop 12). The MVP README's open item 157: mvp/Makefile builds each test row with GCC alone, and the seven rows that set smepmp, the tests t-hook-c, t-hook-g0, t-hook-g1, t-hook-c-late, t-hook-g0-late, t-drive, and t-drive-paused, run on k3-like-smepmp too; io-service's own rows run on k3-like with GCC and Clang and on k3-like-smepmp with GCC."
+        },
+        {
+          "id": "M15-N21",
+          "sentence": "Availability is outside the claim.",
+          "note": "The design's 4.17: the claim is about what a tested request, message, or attack read or changed, not about whether a VS domain or the function goes on working; a hostile I/O service may withhold its answers (t-attack-withhold)."
+        }
+      ]
+    }
+  ]
 }

@@ -306,10 +306,11 @@ same refusal stops the campaign and is never repeated (section 4). Only a
 run without the boundary can be refused: under the boundary the device
 tree restricts the cold boot to hart 0, the shim makes no HSM call, and a
 boot on another hart is a failure. Since M15-3f an `io-service` attempt
-that its judge calls `UNMET`, the buffer test's (section 12), with every
-other record of it passing, is made again likewise, under the same
-bound, and under the boundary too, where a refused attempt is not; a
-run whose every attempt is refused or unmet fails and says which. In the
+that its judge calls `UNMET`, the buffer test's or its control's
+(section 12), with every other record of it passing, is made again
+likewise, under the same bound, and under the boundary too, where a
+refused attempt is not; a run whose every attempt is refused or unmet
+fails and says which. In the
 suite run the excerpt below comes from, `gcc/te-poc-k3-like` was refused on
 boot hart 2 and passed on boot hart 4:
 
@@ -2500,23 +2501,25 @@ is diagnostic evidence for one board, never hardware validation.
 
 ## 12. The first device path, under emulation (M15)
 
-This section is about work after MVP 1.0 and M11: the first two ranges
-of M15, MVP 2.0's step (3), in which one VS domain is given a device. The
+This section is about work after MVP 1.0 and M11: M15, MVP 2.0's step
+(3), in which one VS domain is given a device. The
 [M15 plan](../../planning/mvp-m15-plan.md) bounds it, and its
 [design](../../planning/mvp-m15-design.md) answers the plan's questions
 against Revision 5 of
 [security model v1](../../planning/security-model-v1.md), the device and
-DMA object model; the design's section 1 is its short form. What exists
-is the build's first six work packages (the design's 7.1, M15-3a to
-M15-3f): the platform description, the policy checker's device class
-and analyses, the scenario `io-service`, the monitor's part, the
-guest's, and the negative cases. Everything below is emulation, on
+DMA object model; the design's section 1 is its short form. The build's
+work packages (the design's 7.1, M15-3a to M15-3g) are the platform
+description, the policy checker's device class and analyses, the
+scenario `io-service`, the monitor's part, the guest's, the negative
+cases, and the re-proof with the gates; M15-4, the plan's last work
+package, adds the claim's words. Everything below is emulation, on
 QEMU's `virt` machine with
 its system IOMMU model and one NVMe function. Nothing runs on the
 board; the CHERI variant has no device path, since its emulator has no
 IOMMU model; and neither the [release's claim](claim.md) nor the
-[boundary's](claim-boundary.md) changes. The design's 4.17 fixes the
-words of M15's own claim, which come with M15's result.
+[boundary's](claim-boundary.md) changes. M15's own claim is on a page
+of its own, [claim-device.md](claim-device.md) (below, "The claim, and
+its counts").
 
 ### What `io-service` is
 
@@ -2774,8 +2777,12 @@ Its stages, in `check`'s order:
 - `qemu-test` runs its three rows, each judged by `mvp/tests/check-io.py`
   too; `io-test-image-check` and `io-test-check` check and run its test
   rows (the negative cases, below); and `evidence` bundles its images,
-  partition outputs, and scenario, with `records/platform/`, and its
-  test rows' images, runs, and two records.
+  partition outputs, and scenario, with `records/platform/` and its own
+  image check's record (`records/image-check-io-service.txt`), and its
+  test rows' images and runs, with three records: the test images'
+  check (`records/image-check-io-tests.txt`), the twins' comparison
+  (`records/io-test-twins.txt`), and the counts (`records/io-counts.txt`,
+  below).
 
 Its outputs are under `build/mvp/gen/io-service/` (the header, the
 derived state of I32, the authority report, and the expectations) and
@@ -2959,11 +2966,11 @@ rules:
 A register that a rule names and the oracle did not read is a finding,
 never a value. The verdicts: `PASS`, with no finding; `FAIL`, with any
 finding, or when the run cannot be judged (`BE_MVP_IO: FAIL <reason>`);
-and `UNMET`, the buffer test's alone (below). A run passes only when
-its capture checker, its exit status, its oracle, its boundary judge, a
-hooked row's plan, and its judge each pass. The capture checker's
-`REFUSED` (section 3) is never repeated here: every test row runs under
-the boundary. The run's line in `summary.txt` is
+and `UNMET`, the buffer test's and its control's alone (below). A run
+passes only when its capture checker, its exit status, its oracle, its
+boundary judge, a hooked row's plan, and its judge each pass. The
+capture checker's `REFUSED` (section 3) is never repeated here: every
+test row runs under the boundary. The run's line in `summary.txt` is
 `BE_MVP_QEMU[gcc/NAME]: …`, as section 3 shows.
 
 **The kinds of witness**, each of which a control's lands may use too
@@ -3074,18 +3081,29 @@ their runs under `qemu/io-tests/`: the suite's `summary.txt` and
 oracle record, boundary record, and judge's record, an `UNMET` one's
 too, with a hooked image's hook record, and its plan under
 `qemu/io-tests/breach/`; no disk image, and no log export. Its
-`records/` hold the test images' check and the twins' comparison, and
-`bundle.txt` the suite's totals (`io_tests=` lines) and the twins'
-verdict (`io_test_twins=`). The bundle is refused where the suite did
-not finish, lacks a run that a row declares or holds one that no row
-declares, ran an image other than its row's or one that the image
-manifest does not list at that SHA-256, has an attempt without its
-judge's record, or lacks either record, or where the twins' record does
-not end in its verdict; an `UNMET` judge's record is admitted in that
-suite alone.
+`records/` hold four records of `io-service`'s: its own image check
+(`image-check-io-service.txt`), the test images' check
+(`image-check-io-tests.txt`), the twins' comparison
+(`io-test-twins.txt`), and the counts (`io-counts.txt`); and
+`bundle.txt` the suite's totals (`io_tests=` lines), the twins' verdict
+(`io_test_twins=`), and the counts' last line (`io_counts=`). The bundle
+is refused where the declaration does not meet the list of the design's
+cases (below), where the suite did not finish, lacks a run that a row
+declares or holds one that no row declares, ran an image other than its
+row's or one that the image manifest does not list at that SHA-256, or
+has an attempt without its judge's record, where one of the four records
+is missing, or where the twins' record does not end in its verdict or
+the counts' record in its `BE_MVP_IO_COUNTS: PASS` line with its six
+totals; an `UNMET` judge's record is admitted in that suite alone. It is
+refused too where the counts' record's schema, or a digest that it gives
+of a file of the tree, is not the tree's, or where a line of it names a
+run that is not among the bundled attempts that passed; and a build
+without `io-service` bundles no counts' record.
 
-**What the tests do not show.** The design's limit (4.17) holds for
-them as for `io-service`'s own three rows. The design gives these cases
+**What the tests do not show.** The claim's required limit
+([claim-device.md](claim-device.md#required-limit): the design's 4.17,
+with the sentences that the page adds) holds for them as for
+`io-service`'s own three rows. The design gives these cases
 to it by name: NC-18 (a request that calls itself translated), NC-21 (a
 fetch), NC-23 (a master's identity changed), NC-42 and NC-43 (an
 owner's cache-block operations), NC-48 (a master that is not coherent
@@ -3100,29 +3118,143 @@ BAR0, and a transfer aimed at BAR0's own address, have no row:
 QEMU's NVMe model refuses a transfer whose address lies in its own
 BAR0 before any translation (`REACH`'s comment in
 `mvp/src/mvp-io-test.h`), and the function's read of its own BAR0
-through an alias returns zeros, in a test and its control alike (the
-README's open item 155).
+through an alias returns zeros, in a test and its control alike; the
+limit names both (the README's open item 155).
 
-### What this does not show yet
+### The claim, and its counts
+
+M15's claim is on its own page, [claim-device.md](claim-device.md): a
+clause, and the required limit with which each part of it is read. Its
+words are the design's 4.17, with one statement of the clause narrowed
+and eight sentences added to the limit. The responsible human decided
+on 2026-12-02 that the statement is narrowed and that the limit gains
+sentences on six subjects; the page lists each difference and why, and
+says which sentences go beyond those subjects. It is
+not MVP 1.0's claim, and neither [claim.md](claim.md) nor
+[claim-boundary.md](claim-boundary.md) changes. The claim ledger holds
+its rows as a set of their own, apart from the release's and the M11
+candidate's: [claim-ledger-device.md](claim-ledger-device.md), one row
+for each of the clause's seven parts, with its methods and evidence,
+and one for each sentence of the limit, with a note.
+`./mvp/mvp claim-ledger render` writes it with the other two tables,
+and `./mvp/mvp claim-ledger check` checks every set: this one by every
+rule of the M11 candidate's, among them that its rows are the page's
+words, and by one more, that no text of it names a row of another set.
+
+Five statements of the clause are counts, each "each of [n] tested":
+requests, messages, boots, pauses and terminations, and attacks. The
+page writes each `[n]` until the gates have run at the candidate, and
+then the gates' record's number. One unit of each, always in a run that
+passed (a control's run is never counted):
+
+| Count | One unit |
+| --- | --- |
+| Requests | In a test row whose cases feed this count, one record that the row's `records` rule declares, a refused access of one kind (a read or a write) at one page, which the judge found in the model's fault queue. A transfer that leaves many records counts once, so the count is a lower bound of the requests made. Listed apart, and not counted: a unit at an M-level interrupt file, which no witness reads; one that would read an interrupt file, which answers every read with zeros; and one that the list of the design's cases sets apart, with its reason. Today those are `t-dma-e`'s four and `t-dma-i`'s Read into the model's command queue from its tail on. `t-refused` and `t-refused-pause` (NC-33) feed no count |
+| Messages | The same, where the page is a message's target: the address of one of the row's `msi:` actions, or, under `DRIVE` and `DRIVE_PAUSED`, one of the drive's four files. Today `t-msi`, `t-drive`, and `t-drive-paused`, with two of `t-msi`'s apart: the one at hart 0's M-level file, and the one at the M-level APLIC's port for messages, which the list of the design's cases sets apart |
+| Boots | One run whose judge's `order` rule passed: each run of a test row whose handoff does not fail on purpose, and each of `io-service`'s own runs in the QEMU suite (three). The seven rows whose handoff fails on purpose, `t-armfail`, `t-ddtp`, `t-fence`, `t-slow`, `t-edu`, `t-edu-cc`, and `t-edu-cfg`, give none |
+| Pauses and terminations | One run of a test row whose cases feed this count, whose outside event is set at the owner's report of its pause or its termination, and whose judge's record holds the unit's stop done: today `t-hold` and `t-hold-pause`. The other rows of those cases, `t-shutdown`, `t-failstop`, `t-ownerfail`, `t-hold-end`, and `t-hold-fail`, give none |
+| Attacks | One run of a test row whose cases feed this count (the design's 5.2, item 8, and NC-10) and whose witness has the `canary` rule: today `t-act`, the six `t-attack-` rows, and `t-dma-g` |
+
+A row with a Smepmp run counts each of its two runs. A test run's boot
+is counted whatever its cases are; its other units only where its cases
+feed their count, by the list of the design's cases (below).
+
+`mvp/tests/check-io.py counts` counts them in `check`, into
+`records/io-counts.txt` of the development bundle
+(`host/records/io-counts.txt` in a gates' record), and the bundle's
+`bundle.txt` repeats its last line (`io_counts=`). Its head gives the
+SHA-256 of the declaration, of the list of the design's cases, of the
+platform description, and of the test header, and says what a unit is
+and which units it leaves out. Then come, run by run, a line for each
+unit, with its count, row, run, and cases; a line for each unit listed
+apart, with a word for its reason: an interrupt file's name
+(`file-h0-m`, `file-h1-g1`, `file-h2-s`) or the list's (`unread`,
+`delegated`); and a `none` line for each test run that gives no unit
+other than a boot, with the counts that its cases feed, or that they
+feed none. Then a line for each count, with its units, runs, and cases;
+and last the line
+`BE_MVP_IO_COUNTS: PASS requests=… messages=… boots=… stops=… attacks=… apart=…`.
+A declared run that is missing or did not pass, a control's among them,
+makes the record fail. The bundle requires it where the build has
+`io-service`. To derive it again from a gates' record, with the
+candidate's tree checked out and RECORD the record's directory:
+
+```sh
+python3 -I -B mvp/tests/check-io.py counts \
+  --tests mvp/scenarios/io-service/tests.json \
+  --runs RECORD/host/qemu/io-tests --own RECORD/host/qemu
+```
+
+Until a clause row of the ledger's set cites the gates' record,
+`./mvp/mvp claim-ledger check` requires each count of the clause to be
+`[n]`; then it requires one of those rows to cite the record's
+`MANIFEST.sha256`, which a digest of the ledger binds, and each count to
+be its kind's total in the record's `host/records/io-counts.txt`.
+
+**The list of the design's cases.** `mvp/tests/io-cases.json` lists the
+54 cases that the declaration must meet: the design's 45 tested negative
+cases (its 5.3) and 5.2's nine items. Each entry gives the least number
+of test rows, and of control rows, that name the case; the judge's
+witness kinds that its test rows must use; the checks that carry it
+without a row; and the counts that it feeds. The file also lists, under
+`apart`, the units that the counts leave out by a reading of the
+declaration, beside those that the counter's own rules on interrupt
+files set apart, each with its row, kind, cause, and address, a word for
+its reason, and why. The judge, `check-image.py --io-test`, and the
+bundle's reader hold the declaration to the list where they load it, and
+refuse a row that names no case, a case that the list does not have, or
+a case twice, and a listed case that lacks its test rows, its control
+rows, or a witness kind; and a unit apart that is not one unit of a test
+row's `records` rule, of its kind and fed by a case of its row, or that
+a rule of the counter sets apart already. A fourth reader,
+`check-partition.py --test-widen`, reads a widening's switch from the
+declaration and refuses a key given twice, and does not hold the
+declaration to the list. No check is weaker for that: every `make` in
+`mvp/` whose build has `io-service` first loads the declaration through
+`check-io.py rows` (`mvp/Makefile`), which holds it to the list and
+stops the `make` if it fails, before any recipe runs. The judge's
+self-test holds the list's names to the design's 5.2 and 5.3, and the
+design's text from the start of 5.1 to the end of 5.3 to a SHA-256 that
+the list records, so that a change there fails until the list is read
+again.
+
+**The buffer test's control.** `c-alt` counts only where hart 0
+refuses the owner's line within its test's own rounds. The judge reads
+the refusal's round from the capture, one more than the owner's lines
+of `alt`'s shape that hart 0 printed before its refusal, and its record
+gives it as `refused=R/96`: the bound is the count of `t-alt`'s `alt`
+action, 96 (the control's own action has 1,024). A later refusal makes
+the attempt `UNMET`, which the harness makes again within
+`BE_MVP_QEMU_ATTEMPTS`; a run whose every attempt is unmet fails. A run
+with no refusal fails at once, since the capture checker holds the
+control to its end at hart 0's refusal.
+
+### What this does not show
 
 A passing run of `io-service`'s own three rows means that each step of
 the handoff passed its read-back, since the code ends the run at any
 step that does not; that G1's kernel drove the function, and G1 served
 G0's requests, with the state of I32 installed; that the harts were
-confined; and, since M15-3f, that the judge's rules held on what the
-oracle read after the machine had stopped: the unit's stop, the
-handoff's order by its own record, the state of I32 in force against
-the judge's own encoding, and each served block on the disk. The
-negative cases (above) aim requests, messages, and attacks outside the
-unit's records, and controls show that their tests can fail; they show
-nothing of the design's limit (4.17), nor of the cases that it gives to
-the limit or drops (above). M15-3g re-runs the proofs at the design's
-7.2 points and the gates; M15-4 adds the claim's words and the result.
+confined; and that the judge's rules held on what the oracle read
+after the machine had stopped: the unit's stop, the handoff's order by
+its own record, the state of I32 in force against the judge's own
+encoding, and each served block on the disk. The negative cases
+(above) aim requests, messages, and attacks outside the unit's
+records, and controls show that their tests can fail.
 
-It is emulation: the IOMMU model, the NVMe function, the PCI host, and
-the interrupt controllers are QEMU's, and the IOMMU model's behaviour is
-trusted, not shown. The board has no device path, and the CHERI variant
-none.
+What the claim does not speak of is its
+[required limit](claim-device.md#required-limit), sentence by
+sentence. In short: it is emulation, and the IOMMU model, the NVMe
+function, the PCI host, and the interrupt controllers are QEMU's, the
+IOMMU model's behaviour trusted, not shown; the claim speaks of each
+tested request, message, and attack, never of every one; of the served
+VS domain's private memory the witness reads the canaries alone; the
+tested accesses whose refusals rest on the model's records alone are
+left out of the counts; after the unit is exposed only its owner's
+hart stops it, and a run that fails in any other way ends by hart 0's
+request for shutdown, with nothing done to the unit first; and the
+cases that the design gives to the limit or drops (above) are not
+shown. The board has no device path, and the CHERI variant none.
 
 This guide documents responsible-human accepted MVP 1.0 release
 candidate 4, exact commit `d70a8535` (`RC4`, accepted 2026-11-05), over
