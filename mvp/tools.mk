@@ -433,11 +433,17 @@ sessions: variants firmware $(MVP_EXPECT_STAMP) $(TE_POC_EXPECT_STAMP) \
 # rehearsal (M5-3) made on the current QEMU-only image, under one SHA-256
 # manifest.
 # In `check` it follows every stage it records; alone, it bundles the last
-# check's records and refuses stale or missing ones.
+# check's records and refuses stale or missing ones. Where the build has
+# io-service, it first writes the record of the claim's five counts from
+# the test rows' runs and io-service's own (tests/check-io.py counts).
 EVIDENCE_STAGES := $(if $(filter check,$(MAKECMDGOALS)),tool-lock-check firmware \
 	lint policy-negatives image-check partition-check variants probes tools-check \
 	qemu-test sessions budgets)
 evidence: $(EVIDENCE_STAGES)
+	$(if $(filter io-service,$(MVP_SCENARIOS)),mkdir -p $(RECORDS) && \
+		set -o pipefail; $(IO_CHECK) counts --tests $(IO_TESTS) --runs \
+		$(BUILD)/qemu/io-tests --own $(BUILD)/qemu/suite | tee \
+		$(RECORDS)/io-counts.txt)
 	$(EVIDENCE) --build $(BUILD) --out $(BUILD)/evidence/check
 
 # ---------------------------------------------------------------- board

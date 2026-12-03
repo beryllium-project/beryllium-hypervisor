@@ -77,9 +77,13 @@ the last step of `check`) holds:
                     and records/policy/, the policy check on te-poc and on
                     anchor, each with its report, its self-test and
                     mutations, and the build-time negatives; where the
-                    build has io-service (M15-3f), its test images' check
-                    (image-check-io-tests.txt) and the twins' comparison
-                    of its test runs (io-test-twins.txt)
+                    build has io-service, its own image check
+                    (image-check-io-service.txt), and (M15-3f) its test
+                    images' check (image-check-io-tests.txt), the
+                    twins' comparison of its test runs (io-test-twins.txt),
+                    and the claim's counts from its runs (io-counts.txt),
+                    its head this tree's inputs and each run that it names
+                    an attempt of the bundle that passed
   qemu/             every QEMU attempt's capture, checker output, checker
                     record, oracle record (a full read, or CHERI's fixed
                     NOT-ATTACHED record), and boundary record
@@ -254,6 +258,7 @@ prefixes alone and refuses either.
 
 import argparse
 import contextlib
+import functools
 import hashlib
 import importlib.util
 import io
@@ -378,12 +383,23 @@ IO_LINE = re.compile(r"BE_MVP_IO: (?:PASS|FAIL) .*")
 # beside the checks' records, the test images' check and the twins'
 # comparison.
 IO_TESTS = MVP_DIR / "scenarios" / "io-service" / "tests.json"
+# The list of the design's cases that every load of IO_TESTS is held to,
+# by the judge's own loader (tests/check-io.py, load_tests()).
+IO_CASES = MVP_DIR / "tests" / "io-cases.json"
+IO_JUDGE = MVP_DIR / "tests" / "check-io.py"
 TEST_ELF_FORM = re.compile(r"^gcc/io-tests/([a-z0-9][a-z0-9.-]{0,63})/"
                            r"be-mvp-boot\.elf$")
 SMEPMP_RUN = "-smepmp"
 IO_TEST_LINE = re.compile(r"BE_MVP_IO: (?:PASS|FAIL|UNMET) .*")
-IO_TEST_RECORDS = ("image-check-io-tests", "io-test-twins")
+IO_TEST_RECORDS = ("image-check-io-tests", "io-test-twins", "io-counts")
+# io-service's own image check (mvp/Makefile's io-service-image-check, a
+# part of image-check), whose record a build with io-service has.
+IO_SERVICE_RECORDS = ("image-check-io-service",)
 TWINS_LINE = re.compile(r"BE_MVP_IO_TWINS: (?:PASS|FAIL) rows=\d+ failed=\d+")
+# The counts' record's last line (tests/check-io.py counts): PASS alone,
+# with its six counts; the recipe stops at a FAIL (set -o pipefail).
+COUNTS_END = re.compile(r"BE_MVP_IO_COUNTS: PASS requests=\d+ messages=\d+ "
+                        r"boots=\d+ stops=\d+ attacks=\d+ apart=\d+")
 BOUNDARY_ON = re.compile(r"BE_MVP_BOUNDARY: (?:PASS|FAIL) image=\S+ pair=\S+ "
                          r"pmp_mode=(plain|smepmp) "
                          r"control_hart=(boot|confined) .*")
@@ -800,25 +816,69 @@ def compare_bundles(first, second):
 
 
 # ------------------------------------------------------- development bundle
-def test_runs(build, tests=IO_TESTS):
+@functools.cache
+def io_judge():
+    """The judge (IO_JUDGE, tests/check-io.py) as a module, loaded once."""
+    spec = importlib.util.spec_from_file_location("mvp_check_io", IO_JUDGE)
+    judge = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(judge)
+    return judge
+
+
+def test_runs(build, tests=IO_TESTS, cases=IO_CASES):
     """M15-3f: {run: its row} of io-service's test rows (TESTS), each
-    hooked test's Smepmp run among them where its row declares one; or
-    None where BUILD has no io-service (the CHERI variant's), whose check
-    makes no test runs."""
+    hooked test's Smepmp run among them where its row declares one, the
+    declaration loaded by the judge's own loader (load_tests()), which
+    holds it to the list of the design's cases CASES; or None where BUILD
+    has no io-service (the CHERI variant's), whose check makes no test
+    runs."""
     if "io-service" not in scenario_images(build):
         return None
-    runs = {}
+    judge, runs = io_judge(), {}
     try:
-        for row in json.loads(pathlib.Path(tests).read_text(
-                encoding="utf-8"))["rows"]:
-            for run in (row["name"], row["name"] + SMEPMP_RUN)[
+        for name, row in judge.load_tests(tests, cases)[1].items():
+            for run in (name, name + SMEPMP_RUN)[
                     :1 + (row.get("smepmp") is True)]:
                 if not NAME_FORM.match(run) or run in runs:
                     raise ValueError(f"the run {run!r}")
-                runs[run] = row["name"]
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        raise Refused(f"{tests} gives no test rows ({error})") from error
+                runs[run] = name
+    except (judge.Refused, OSError, ValueError, KeyError, TypeError,
+            AttributeError) as error:
+        raise Refused(f"{tests} is not a declaration that the judge loads "
+                      f"({error})") from error
     return runs
+
+
+def io_counts(path, tests, cases, attempts):
+    """M15-4: the counts' record at PATH (tests/check-io.py counts) held to
+    this tree and to the bundle: its head the schema and the SHA-256 of
+    TESTS, CASES, and the judge's description and test header; each run
+    that a unit, apart, or none line names an attempt of ATTEMPTS that
+    passed; its last line COUNTS_END. Its last line."""
+    judge = io_judge()
+    inputs = judge.repository_inputs()
+    # A byte that is not UTF-8 is replaced, so that its line meets none of
+    # the forms below.
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    if lines[:5] != [f"schema={judge.COUNTS_SCHEMA}"] + [
+            f"{name}_sha256={file_sha(source)}" for name, source in (
+                ("tests", tests), ("cases", cases), (
+                    "description", inputs.description), (
+                        "test_header", inputs.test_header))]:
+        raise Refused(f"the counts' record is not this tree's: its head "
+                      f"{lines[:5]!r}")
+    passed = {attempt["stem"] for attempt in attempts
+              if attempt["verdict"] == "PASS"}
+    for words in map(str.split, lines):
+        at = {"unit": 3, "apart": 3, "none": 2}.get("".join(words[:1]))
+        if at and "".join(words[at:at + 1]) not in passed:
+            raise Refused(f"the counts' record names "
+                          f"{''.join(words[at:at + 1]) or 'no run'}, which "
+                          f"is no bundled attempt that passed")
+    last = lines[-1] if lines else ""
+    if not COUNTS_END.fullmatch(last):
+        raise Refused(f"the counts' record did not finish: {last!r}")
+    return last
 
 
 def qemu_attempts(build, runs=None, images=()):
@@ -1239,12 +1299,13 @@ def log_export(result, known, label):
     return key, export
 
 
-def development(build, out, home, tests=IO_TESTS):
+def development(build, out, home, tests=IO_TESTS, cases=IO_CASES):
     expect_dir = build / "gen" / "expect"
     # M15-3f: io-service's test runs (TESTS's rows) and their records,
     # where the build has io-service.
-    declared = test_runs(build, tests)
-    records = RECORDS + IO_TEST_RECORDS * (declared is not None)
+    declared = test_runs(build, tests, cases)
+    records = RECORDS + (IO_SERVICE_RECORDS + IO_TEST_RECORDS) * (
+        declared is not None)
     missing = [name for name in records
                if not (build / "records" / f"{name}.txt").is_file()]
     missing += [f"capture/{name}" for name in CAPTURE_RECORDS
@@ -1268,6 +1329,9 @@ def development(build, out, home, tests=IO_TESTS):
     if declared is not None and not TWINS_LINE.fullmatch(twins):
         raise Refused(f"the twins' comparison did not finish: {twins!r}; "
                       "run make -C mvp io-test-check")
+    counted = io_counts(build / "records" / "io-counts.txt", tests, cases,
+                        attempts + test_attempts) \
+        if declared is not None else ""
     sessions_root, sessions_summary, sessions = session_attempts(build)
     boundary_trees(sessions, images)
     made = rehearsal_cases(build, images)
@@ -1415,7 +1479,8 @@ def development(build, out, home, tests=IO_TESTS):
     totals += [f"io_tests={line}" for line in test_summary.splitlines()
                if line.startswith(("BE_MVP_QEMU_UNMET: ",
                                    "BE_MVP_QEMU_TOOLCHAIN[", "BE_MVP_QEMU: "))]
-    totals += [f"io_test_twins={twins}"] * (declared is not None)
+    totals += [f"io_test_twins={twins}", f"io_counts={counted}"] * (
+        declared is not None)
     totals.append("sessions=" + sessions_summary.rstrip().splitlines()[-1])
     bundle = [
         f"schema={SCHEMA}",
@@ -3702,9 +3767,11 @@ def io_test_cases(scratch, plain, case, refused):
     a row whose first attempt was UNMET (t-b); each rule's misbehaving
     input refused. PLAIN, a bundle of a build without io-service, holds
     none of it."""
-    case("a build without io-service bundles no test suite and is asked for "
-         "none", not (plain / "qemu" / "io-tests").exists() and
-         "io_test" not in (plain / "bundle.txt").read_text(encoding="ascii"))
+    text = (plain / "bundle.txt").read_text(encoding="ascii")
+    case("a build without io-service bundles no test suite, and is asked for "
+         "none of io-service's records", not (plain / "qemu" / "io-tests")
+         .exists() and not any(word in text for word in (
+             "io_test", "io_counts", "io-counts", *IO_SERVICE_RECORDS)))
     build, home = synthetic_build(scratch), str(scratch)
     expect = build / "gen" / "io-service" / "expect"
     expect.mkdir(parents=True)
@@ -3713,9 +3780,22 @@ def io_test_cases(scratch, plain, case, refused):
         f"scenario io-service sha256={file_sha(source)}\n"
         "expect io-service.json\n", encoding="ascii")
     (expect / "io-service.json").write_text("{}\n", encoding="ascii")
-    tests = scratch / "tests.json"
-    tests.write_text('{"rows": [{"name": "t-a", "smepmp": true}, '
-                     '{"name": "c-a"}, {"name": "t-b"}]}\n', encoding="ascii")
+    tests, cases = scratch / "tests.json", scratch / "io-cases.json"
+    hook, fill = {"domain": "1", "groups": ["25"]}, [{"rule": "fill"}]
+    tests.write_text(json.dumps({
+        "schema": "be-mvp-io-tests-v1", "scenario": "io-service",
+        "widenings": [], "rows": [
+            {"name": "t-a", "cases": ["NC-1"], "hook": hook,
+             "smepmp": True, "witness": fill},
+            {"name": "c-a", "cases": ["NC-1"], "control_of": "t-a",
+             "switches": ["OFF"], "hook": hook, "lands": fill},
+            {"name": "t-b", "cases": ["NC-2"], "witness": fill}]}) + "\n",
+        encoding="ascii")
+    cases.write_text(json.dumps(dict(json.loads(IO_CASES.read_text(
+        encoding="utf-8")), apart=[], cases=[
+            {"case": "NC-1", "tests": 1, "controls": 1},
+            {"case": "NC-2", "tests": 0, "controls": 0,
+             "offline": ["platform-check"]}])), encoding="utf-8")
     tree = build / "partition" / "two-guests" / "payload" / "plain" / \
         "payload.dtb"
     suite, rows = build / "qemu" / "io-tests", {}
@@ -3763,11 +3843,31 @@ def io_test_cases(scratch, plain, case, refused):
     twins = build / "records" / "io-test-twins.txt"
     twins.write_text("BE_MVP_IO_TWINS: PASS rows=0 failed=0\n",
                      encoding="ascii")
-    (build / "records" / "image-check-io-tests.txt").write_text(
-        "BE_MVP_IMAGE_CHECK: PASS images=2\n", encoding="ascii")
+    counted, end = build / "records" / "io-counts.txt", (
+        "BE_MVP_IO_COUNTS: PASS requests=0 messages=0 boots=3 stops=0 "
+        "attacks=0 apart=1")
+    inputs = io_judge().repository_inputs()
+    given = (("tests", tests), ("cases", cases), ("description",
+             inputs.description), ("test_header", inputs.test_header))
+    # Each kind of line that names a run: a unit of the ordinary suite's
+    # attempt (the synthetic suite has no io-service run of its own), and
+    # a unit, an apart, and a none line of the test suite's.
+    counted.write_text("\n".join(
+        [f"schema={io_judge().COUNTS_SCHEMA}"] +
+        [f"{name}_sha256={file_sha(path)}" for name, path in given] +
+        ["unit boots anchor-k3-like gcc-anchor-k3-like.1 - order",
+         "unit boots t-a gcc-t-a.1 NC-1 order", "apart requests t-a "
+         "gcc-t-a-smepmp.1 NC-1 cause=23 address=0x24000000 file-h0-m",
+         "unit boots t-b gcc-t-b.2 NC-2 order",
+         "none t-b gcc-t-b.2 NC-2 its cases feed no count", end]) + "\n",
+        encoding="ascii")
+    for name, images in (("image-check-io-tests", 2),
+                         ("image-check-io-service", 1)):
+        (build / "records" / f"{name}.txt").write_text(
+            f"BE_MVP_IMAGE_CHECK: PASS images={images}\n", encoding="ascii")
     out, printed = scratch / "bundle", io.StringIO()
     with contextlib.redirect_stdout(printed):
-        failed = refused(development, build, out, home, tests)
+        failed = refused(development, build, out, home, tests, cases)
     held = sorted(path.relative_to(out / "qemu" / "io-tests").as_posix()
                   for path in (out / "qemu" / "io-tests").rglob("*")
                   if path.is_file()) if failed is None else [failed]
@@ -3782,16 +3882,20 @@ def io_test_cases(scratch, plain, case, refused):
                      "t-b" not in stem))]))
     text = (out / "bundle.txt").read_text(encoding="ascii") \
         if failed is None else ""
-    case("its records join the bundle, bundle.txt has its totals and the "
-         "twins' verdict on lines of their own, and the last line counts "
-         "its attempts", all((out / "records" / f"{name}.txt").is_file()
-                             for name in IO_TEST_RECORDS) and all(
-             f"\n{line}\n" in text for line in (
-                 "io_tests=BE_MVP_QEMU_UNMET: unmet=1",
-                 "io_tests=BE_MVP_QEMU_TOOLCHAIN[gcc]: runs=4 attempts=5 "
-                 "refused=0", "io_tests=BE_MVP_QEMU: PASS runs=4 attempts=5 "
-                 "refused=0", "io_test_twins=BE_MVP_IO_TWINS: PASS rows=0 "
-                 "failed=0")) and " io_test_attempts=5 " in printed.getvalue())
+    case("its records join the bundle, io-service's image check's among "
+         "them, and bundle.txt names them; it has its totals, the twins' "
+         "verdict, and the counts' line on lines of their own, and the last "
+         "line counts its attempts", all((out / "records" / f"{name}.txt").is_file()
+                         for name in IO_SERVICE_RECORDS + IO_TEST_RECORDS) and
+         all(f"\n{line}\n" in text for line in (
+             "records=" + ",".join(
+                 RECORDS + IO_SERVICE_RECORDS + IO_TEST_RECORDS),
+             "io_tests=BE_MVP_QEMU_UNMET: unmet=1",
+             "io_tests=BE_MVP_QEMU_TOOLCHAIN[gcc]: runs=4 attempts=5 "
+             "refused=0", "io_tests=BE_MVP_QEMU: PASS runs=4 attempts=5 "
+             "refused=0", "io_test_twins=BE_MVP_IO_TWINS: PASS rows=0 "
+             "failed=0", f"io_counts={end}")) and
+         " io_test_attempts=5 " in printed.getvalue())
 
     def edited(path, old, new=""):
         """The bundle's refusal with OLD in PATH made NEW, or PATH gone
@@ -3804,7 +3908,7 @@ def io_test_cases(scratch, plain, case, refused):
         try:
             with contextlib.redirect_stdout(io.StringIO()):
                 return refused(development, build, scratch / "bundle-2",
-                               home, tests) or ""
+                               home, tests, cases) or ""
         finally:
             path.write_bytes(original)
     plan = build / "gcc" / "io-tests" / "c-a" / BREACH_PLAN
@@ -3828,18 +3932,64 @@ def io_test_cases(scratch, plain, case, refused):
              "do not agree"),
             ("a hooked image's plan that names no boundary", plan,
              '"boundary"', '"other"', "names no boundary"),
-            ("a declared run that the suite lacks", tests, '{"name": "c-a"}',
-             '{"name": "c-a"}, {"name": "t-c"}', "has no run of t-c"),
-            ("a run that no row declares", tests, ', {"name": "t-b"}', "",
-             "the test run t-b is not a run"),
+            ("a declared run that the suite lacks", tests, '{"name": "t-b", ',
+             '{"name": "t-c", "cases": ["NC-2"], "witness": [{"rule": '
+             '"fill"}]}, {"name": "t-b", ', "has no run of t-c"),
+            ("a run that no row declares", tests,
+             ', {"name": "t-b", "cases": ["NC-2"], "witness": [{"rule": '
+             '"fill"}]}', "", "the test run t-b is not a run"),
+            ("a declaration that the list of the design's cases refuses "
+             "(NC-1 without its test row)", tests, '"t-a", "cases": ["NC-1"]',
+             '"t-a", "cases": ["NC-2"]', "is not a declaration that the "
+             "judge loads (NC-1: test rows 0, control rows 1"),
+            ("a declaration with a key twice", tests, '"rows": ',
+             '"rows": [], "rows": ', "is not a declaration that the judge "
+             "loads (tests.json is not readable JSON: the key 'rows' twice "
+             "in one object)"),
+            ("a control whose test is not a row", tests,
+             '"control_of": "t-a"', '"control_of": "t-z"',
+             "loads (row c-a: its test is not a test row)"),
+            ("a list whose unit apart is no unit of the declaration", cases,
+             '"apart": []', '"apart": [{"row": "t-a", "kind": "requests", '
+             '"cause": 23, "address": "0x102002000", "reason": "unread", '
+             '"why": "-"}]', "loads (the list's unit apart t-a cause=23 "
+             "address=0x102002000: no unit of a test row's records rule)"),
             ("a Smepmp run that its row does not declare", tests,
              '"smepmp": true', '"smepmp": false',
              "the test run t-a-smepmp is not a run"),
             ("no twins' record", twins, None, "",
              "records missing: io-test-twins"),
+            ("no counts' record", counted, None, "",
+             "records missing: io-counts"),
+            ("a counts' record that did not finish", counted, end + "\n",
+             "", "the counts' record did not finish: 'none t-b"),
+            ("a counts' record whose digest is stale (the list's line)",
+             counted, f"cases_sha256={file_sha(cases)}",
+             f"cases_sha256={'0' * 64}", "the counts' record is not this "
+             "tree's: its head"),
+            ("a counts' record that names a run not bundled", counted,
+             "gcc-t-a.1 ", "gcc-t-a.9 ", "the counts' record names "
+             "gcc-t-a.9, which is no bundled attempt that passed"),
+            ("a counts' record that names an attempt that did not pass",
+             counted, "gcc-t-b.2", "gcc-t-b.1", "the counts' record names "
+             "gcc-t-b.1, which is no bundled attempt that passed"),
+            ("a counts' apart line that names a run not bundled", counted,
+             "smepmp.1", "smepmp.9", "names gcc-t-a-smepmp.9, which is no"),
+            ("a counts' none line that names a run not bundled", counted,
+             "none t-b gcc-t-b.2", "none t-b gcc-t-b.9", "names gcc-t-b.9,"),
+            ("a counts' unit line that names an ordinary run not bundled",
+             counted, "like.1", "like.9", "names gcc-anchor-k3-like.9,"),
+            ("a counts' record whose last line is not of its form", counted,
+             end, "BE_MVP_IO_COUNTS: PASS boots=1", "did not finish: "
+             "'BE_MVP_IO_COUNTS: PASS boots=1'"),
+            ("a counts' record that ends FAIL", counted, ": PASS", ": FAIL",
+             "did not finish: 'BE_MVP_IO_COUNTS: FAIL"),
             ("no test images' check record",
              build / "records" / "image-check-io-tests.txt", None, "",
              "records missing: image-check-io-tests"),
+            ("no record of io-service's own image check",
+             build / "records" / "image-check-io-service.txt", None, "",
+             "records missing: image-check-io-service"),
             ("a twins' record that did not finish", twins,
              "BE_MVP_IO_TWINS: PASS rows=0 failed=0\n",
              "BE_MVP_IO_TWIN[t-x]: PASS\n", "the twins' comparison did not "
@@ -3850,7 +4000,8 @@ def io_test_cases(scratch, plain, case, refused):
               if path != "gcc/io-tests/t-b/be-mvp-boot.elf"]
     case("io-service's test suite: an image that the manifest does not list "
          "refuses, though its file is there", "which is missing now" in (
-             refused(qemu_attempts, build, test_runs(build, tests), images)
+             refused(qemu_attempts, build, test_runs(build, tests, cases),
+                     images)
              or ""))
     record = scratch / "gcc-io-service-k3-like.1.io.txt"
     record.write_text("BE_MVP_IO: UNMET x\n", encoding="ascii")
