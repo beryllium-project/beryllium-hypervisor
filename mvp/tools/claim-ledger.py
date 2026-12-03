@@ -58,7 +58,14 @@ rows three, their parts the second, the limit with a sentence that the
 board's evidence is diagnostic and not hardware validation, and each of its
 sentences that names the emulator starting "Under emulation,"; once the
 set names its tree, the page names it too); and the plan's three words,
-never used of the boundary. join adds records to a
+never used of the boundary. A further candidate's set (a later milestone's
+claim on a page of its own) goes in the list "candidates", which is absent
+or not empty: each set is held to the second set's rules, its checks named
+with its prefix (candidate M15 schema); neither its name nor its page is
+an earlier set's, and no text of it names another set's row. A cited
+file inside a gates' record (a directory above it holds MANIFEST.sha256
+and rc.txt) is held as a cited MANIFEST.sha256 of the record is: the
+record verifies, and its rc.txt names the set's tree. join adds records to a
 verified bundle under records/claim-ledger/ and writes its manifest again
 (`check` runs it after the bundle). --self-test: seeded single-defect
 mutations of a copy, each failing exactly its own check (S1 H39), variants
@@ -68,11 +75,15 @@ its tree's cases in another scratch repository and a shallow clone of it.
 The second set's board cases run on a board base: the docs themselves where
 the set has board rows; else the docs with two made-up board rows, their
 paragraph, "Under emulation," in the limit, and its diagnostic sentence, so
-that every case holds before the board's rows exist and after.
+that every case holds before the board's rows exist and after. Each
+further set's cases run likewise on a base of their own: the docs where
+the ledger has further sets, else the docs with a made-up one (M99).
 """
 
 import argparse
+import contextlib
 import hashlib
+import io
 import json
 import os
 import pathlib
@@ -177,6 +188,11 @@ CANDIDATE_PAGE = re.compile(r"claim-(?!ledger)[a-z0-9]+(?:-[a-z0-9]+)*\.md")
 CANDIDATE_METHODS = ["host unit test", "adversarial test", "semantic checker",
                      "emulation", BOARD_RUN]
 RELEASE_ROW = re.compile(r"(?<![A-Za-z0-9-])[CU]-[0-9]{2,}")
+# The further sets, in the order that they came; each is kept apart from
+# every other set, as the second set is from the release's rows.
+FURTHER = "candidates"
+SET_ROW = re.compile(r"(?<![A-Za-z0-9-])(M[1-9][0-9]*)-[CN][0-9]{2,}")
+ORDINALS = ("second", "third", "fourth", "fifth", "sixth", "seventh")
 # The words that the plan's "Claim text" never uses of the boundary: whole,
 # or in a hyphenated compound, in any case ("unverified" is another word).
 WORDS = ("isolated", "sandboxed", "verified")
@@ -309,8 +325,12 @@ def check_schema(context):
     def one_line(value):
         return isinstance(value, str) and value.strip() == value != "" and \
             not re.search(r"[|\x00-\x1f]", value)
-    if not shape(data, "ledger", "ledger"):
+    if not shape({key: value for key, value in data.items() if key != FURTHER}
+                 if isinstance(data, dict) else data, "ledger", "ledger"):
         return out, ""
+    further = data.get(FURTHER, [None])
+    want(isinstance(further, list) and further, FURTHER,
+         "is not a non-empty list of sets (with none, the key is left out)")
     want(data["schema"] == SCHEMA, "schema", f"is not {SCHEMA}")
     want(data["method_vocabulary"] == VOCABULARY, "method_vocabulary",
          "is not the fixed vocabulary")
@@ -632,11 +652,30 @@ def rendering_name(candidate):
     return "claim-ledger-" + candidate["page"][len("claim-"):]
 
 
+def candidate_sets(data):
+    """[(label, place, set, the sets before it)]: the second set (label "",
+    place 2), then each further set (place 3 on), labelled by its name's
+    prefix where the name is well formed, else by its place (#3)."""
+    further = data.get(FURTHER) if isinstance(data, dict) else None
+    sets = [data.get("candidate") if isinstance(data, dict) else None,
+            *(further if isinstance(further, list) else [])]
+    out = []
+    for place, candidate in enumerate(sets, 2):
+        name = candidate.get("name") if isinstance(candidate, dict) else None
+        name = CANDIDATE_NAME.fullmatch(name) if isinstance(name, str) \
+            else None
+        out.append(("" if place == 2 else name.group(1) if name else
+                    f"#{place}", place, candidate, sets[:place - 2]))
+    return out
+
+
 def check_candidate_schema(context):
-    """The second set's form: its keys, name, page, OpenSBI commit, and
+    """A candidate set's form: its keys, name, page, OpenSBI commit, and
     tree; its rows, with their IDs in order; and its texts, each one line
-    and none naming a row of the first set (the sets are kept apart)."""
-    candidate, out = context["data"].get("candidate"), []
+    and none naming a row of the first set or of another candidate's set;
+    and neither its name nor its page an earlier set's (the sets are kept
+    apart)."""
+    candidate, out = context["set"], []
 
     def keys(value, kind, where):
         if isinstance(value, dict) and set(value) == set(KEYS[kind].split()):
@@ -702,6 +741,14 @@ def check_candidate_schema(context):
             out += [f"{where} names {match.group(0)}, a row of MVP 1.0's set; "
                     "the sets are kept apart"
                     for match in RELEASE_ROW.finditer(text)]
+            out += [f"{where} names {match.group(0)}, a row of another "
+                    "candidate's set; the sets are kept apart"
+                    for match in SET_ROW.finditer(text)
+                    if match.group(1) != prefix]
+    out += [f"candidate: {key} {candidate[key]} is an earlier set's; the "
+            "sets are kept apart" for earlier in context.get("earlier", [])
+            for key in ("name", "page") if isinstance(earlier, dict) and
+            earlier.get(key) == candidate[key]]
     return out, (f"candidate={prefix} claims={len(candidate['claims'])} "
                  f"non_claims={len(candidate['non_claims'])}")
 
@@ -718,7 +765,7 @@ def check_candidate_methods(context):
     repeated; evidence for every row; and every board row after every
     clause row, so that the page is cut by method."""
     out, board = [], None
-    for row in context["data"]["candidate"]["claims"]:
+    for row in context["set"]["claims"]:
         if BOARD_RUN in row["methods"]:
             board = board or row
         elif board:
@@ -762,16 +809,31 @@ def board_record(repo, relative):
         "kind=board" in lines
 
 
+def gates_record(repo, path):
+    """The gates' record that PATH, a file of the repository REPO, lies in:
+    the nearest directory above it, below REPO, that holds MANIFEST.sha256
+    and rc.txt; else None."""
+    for directory in path.parents:
+        if directory == repo or not directory.is_relative_to(repo):
+            return None
+        if (directory / "MANIFEST.sha256").is_file() and \
+                (directory / "rc.txt").is_file():
+            return directory
+    return None
+
+
 def check_candidate_evidence(context):
     """The release's evidence rules over the set's rows; a board row cites a
     board record, and no clause row cites one (the clause is about
     emulation); and a cited gates' record (a MANIFEST.sha256 beside an
-    rc.txt) only once the set names its tree, which the record's rc.txt
-    names on its one candidate_tree= line."""
-    candidate, repo = context["data"]["candidate"], context["repo"].resolve()
+    rc.txt), or a cited file inside one, only once the set names its tree,
+    which the record's rc.txt names on its one candidate_tree= line; a
+    file inside one is held to its record, which must verify, as a cited
+    MANIFEST.sha256 is."""
+    candidate, repo = context["set"], context["repo"].resolve()
     out, detail = check_evidence({"repo": repo,
                                   "data": {"claims": candidate["claims"]}})
-    tree = candidate["candidate_tree"]
+    tree, verified = candidate["candidate_tree"], {}
     for row in candidate["claims"]:
         cited = any(board_record(repo, entry["path"])
                     for entry in row["evidence"])
@@ -783,10 +845,17 @@ def check_candidate_evidence(context):
         for index, entry in enumerate(row["evidence"], 1):
             where = f"{row['id']} evidence {index}"
             path = repository_file(repo, entry["path"])
-            if path is None or path.name != "MANIFEST.sha256" or \
-                    not path.with_name("rc.txt").is_file():
+            record = gates_record(repo, path) if path else None
+            if record is None:
                 continue
-            named = record_trees(path)
+            manifest = record / "MANIFEST.sha256"
+            if path != manifest:
+                if record not in verified:
+                    verified[record] = evidence_tool().verify(record)
+                out += [f"{where}: {entry['path']} lies in the gates' record "
+                        f"{record.relative_to(repo)}: {finding}"
+                        for finding in verified[record]]
+            named = record_trees(manifest)
             if tree is None:
                 out.append(f"{where}: cites a gates' record while the set "
                            "names no candidate tree")
@@ -821,7 +890,7 @@ def check_candidate_tree(context):
     found, it passes there as anywhere."""
     if context["git"]:
         raise Skip(context["git"])
-    tree = context["data"]["candidate"]["candidate_tree"]
+    tree = context["set"]["candidate_tree"]
     repo = context["repo"]
     if tree is None:
         return [], "tree=none (not named yet)"
@@ -849,7 +918,7 @@ def check_candidate_tree(context):
 def check_candidate_firmware(context):
     """The set's OpenSBI commit is the firmware build's: the one
     MVP_FIRMWARE_COMMIT line of mvp/firmware/pins.mk."""
-    commit = context["data"]["candidate"]["opensbi_commit"]
+    commit = context["set"]["opensbi_commit"]
     pins = context["repo"] / PINS
     pinned = FIRMWARE_COMMIT.findall(pins.read_text(encoding="utf-8")) \
         if pins.is_file() else []
@@ -863,9 +932,9 @@ def check_candidate_firmware(context):
 
 
 def check_candidate_rendering(context):
-    name = rendering_name(context["data"]["candidate"])
-    return stale(context["docs"] / name, render_candidate(context["data"])), \
-        name
+    name = rendering_name(context["set"])
+    return stale(context["docs"] / name, render_candidate(
+        context["set"], context["place"])), name
 
 
 def blockquotes(text):
@@ -913,7 +982,7 @@ def check_candidate_page(context):
     validation, and each of whose sentences that names the emulator starts
     "Under emulation,". Once the set names its tree, the page names it, by
     its first eight hex digits in backticks or in full."""
-    candidate = context["data"]["candidate"]
+    candidate = context["set"]
     page = context["docs"] / candidate["page"]
     if page.is_symlink() or not page.is_file():
         return [f"{page.name} is not a regular file in docs/"], ""
@@ -961,11 +1030,10 @@ def check_candidate_page(context):
 
 
 def check_candidate_words(context):
-    """The plan's three words, never used of the boundary: not on the set's
-    page, not in its table, and not in any text of the set."""
-    candidate, docs, out = context["data"]["candidate"], context["docs"], []
-    why = ('is not used of the boundary (planning/mvp-m11-plan.md, '
-           '"Claim text")')
+    """The plan's three words, never used of a candidate's claim: not on
+    the set's page, not in its table, and not in any text of the set."""
+    candidate, docs, out = context["set"], context["docs"], []
+    why = "is not used of a candidate's claim"
     for name in (candidate["page"], rendering_name(candidate)):
         path = docs / name
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
@@ -990,30 +1058,28 @@ CHECKS = (("schema", check_schema), ("methods", check_methods),
           ("rendering", check_rendering), ("release surfaces", check_release),
           ("guide commands", check_guide),
           ("phrasing", check_phrasing), ("privacy", check_privacy),
-          ("headers", check_headers)) + CANDIDATE_CHECKS
+          ("headers", check_headers))
 LEDGER_CHECKS = ("methods", "evidence", "commits", "rendering",
-                 "release surfaces") + tuple(
-    name for name, _ in CANDIDATE_CHECKS)
-# The second set's checks after its schema, skipped when that fails.
-CANDIDATE_LATER = tuple(name for name, _ in CANDIDATE_CHECKS[1:])
+                 "release surfaces")
 
 
 def run_checks(ledger, docs, repo, git_reason):
     """[(check, PASS|FAIL|skipped, findings, detail)], and the ledger;
-    GIT_REASON is None, or why the commit check and the set's tree check
-    cannot run."""
+    GIT_REASON is None, or why the commit check and the sets' tree checks
+    cannot run. Each candidate set's checks follow the first set's, the
+    second set's under their own names and a further set's with its label;
+    a set's checks after its schema are skipped when that fails."""
     context = {"docs": docs, "repo": repo, "git": git_reason, "data": None}
     try:
         context["data"] = json.loads(ledger.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         context["error"] = str(error)
-    results = []
-    for name, function in CHECKS:
+    results, ledger_ = [], isinstance(context["data"], dict)
+
+    def run(name, function, skip):
         try:
-            if name in LEDGER_CHECKS and not isinstance(context["data"], dict):
-                raise Skip("no ledger")
-            if name in CANDIDATE_LATER and context.get("candidate failed"):
-                raise Skip("the candidate set's schema failed")
+            if skip:
+                raise Skip(skip)
             findings, detail = function(context)
             status = "FAIL" if findings else "PASS"
         except Skip as reason:
@@ -1021,9 +1087,19 @@ def run_checks(ledger, docs, repo, git_reason):
         except (OSError, ValueError, KeyError, TypeError,
                 AttributeError) as error:
             status, findings, detail = "FAIL", [repr(error)], ""
-        if name == "candidate schema" and status != "PASS":
-            context["candidate failed"] = True
         results.append((name, status, findings, detail))
+        return status
+    for name, function in CHECKS:
+        run(name, function, "no ledger" if name in LEDGER_CHECKS and
+            not ledger_ else None)
+    for label, place, candidate, earlier in candidate_sets(context["data"]):
+        context.update({"set": candidate, "place": place, "earlier": earlier})
+        failed = None if ledger_ else "no ledger"
+        for name, function in CANDIDATE_CHECKS:
+            if run(name.replace("candidate", f"candidate {label}".rstrip(), 1),
+                   function, failed) != "PASS" and \
+                    function is check_candidate_schema:
+                failed = failed or "the candidate set's schema failed"
     return results, context["data"]
 
 
@@ -1080,14 +1156,23 @@ def render(data):
     return "\n".join(lines) + "\n"
 
 
-def render_candidate(data):
-    """The second set's table (rendering_name): the candidate, its claim
+def render_candidate(candidate, place=2):
+    """A candidate set's table (rendering_name): the candidate, its claim
     rows (the parts of its page's clause, and a board row's of its
     paragraph about the board), its non-claim rows (the sentences of the
-    limit), and each artifact's full identity."""
-    candidate = data["candidate"]
+    limit), and each artifact's full identity. PLACE is the set's place
+    among the ledger's sets, the second set's 2, which the table names."""
     tree = candidate["candidate_tree"]
     named = f"`{tree}`" if tree else "not named yet"
+    ordinal = ORDINALS[place - 2] if place - 2 < len(ORDINALS) else \
+        f"{place}th"
+    apart = [
+        "[the MVP 1.0 claim ledger](claim-ledger.md). No row here names one",
+        "of those, and nothing here is part of MVP 1.0's claim. Each claim"
+    ] if place == 2 else [
+        "[the MVP 1.0 claim ledger](claim-ledger.md) and from every other",
+        "candidate's set. No row here names one of those, and nothing here is",
+        "part of their claims. Each claim"]
     parts = [
         "row without the board method is a part of the page's clause, in",
         "order, and those parts are the whole clause; each board row, a",
@@ -1102,10 +1187,9 @@ def render_candidate(data):
         "This file is rendered from [`claim-ledger.json`](claim-ledger.json)",
         "by `tools/claim-ledger.py render`, and `tools/claim-ledger.py check`",
         "fails if the two differ: edit the JSON, then render. It is the",
-        f"ledger's second set: the rows of [the page]({candidate['page']})",
+        f"ledger's {ordinal} set: the rows of [the page]({candidate['page']})",
         "that states the claim, kept apart from MVP 1.0's rows in",
-        "[the MVP 1.0 claim ledger](claim-ledger.md). No row here names one",
-        "of those, and nothing here is part of MVP 1.0's claim. Each claim",
+        *apart,
         *parts,
         "in order, and every sentence has its row. Every part is read with",
         "the whole limit. Each artifact's full SHA-256 is under",
@@ -1155,30 +1239,44 @@ def check(ledger, docs, repo, no_git):
     name = CANDIDATE_NAME.fullmatch(str(candidate.get("name")))
     sizes += [len(candidate[key]) if isinstance(candidate.get(key), list)
               else 0 for key in ("claims", "non_claims")]
+    further = [(label, *(len(set_[key]) if isinstance(set_, dict) and
+                         isinstance(set_.get(key), list) else 0
+                         for key in ("claims", "non_claims")))
+               for label, _, set_, _ in candidate_sets(data)[1:]]
     print(f"BE_MVP_CLAIM_LEDGER: {'FAIL' if failed else 'PASS'} checks="
           f"{sum(status == 'PASS' for _, status, _, _ in results)} "
           f"claims={sizes[0]} boundary={sizes[1]} "
           f"candidate={name.group(1) if name else 'none'} "
-          f"candidate_claims={sizes[2]} candidate_non_claims={sizes[3]}")
+          f"candidate_claims={sizes[2]} candidate_non_claims={sizes[3]}" +
+          (f" candidates={','.join(label for label, *_ in further)}" +
+           "".join(f" {label}_claims={claims} {label}_non_claims={rest}"
+                   for label, claims, rest in further)) * bool(further))
     return int(failed)
 
 
 def render_command(ledger, out):
+    """claim-ledger.md (OUT) and each candidate set's table beside it, each
+    written only once every set's page is a claim-<name>.md and no two
+    sets have one page (they would write one table)."""
     data = json.loads(ledger.read_text(encoding="utf-8"))
-    out.write_text(render(data), encoding="utf-8")
-    print(f"claim ledger render: PASS {out.name} claims={len(data['claims'])}"
-          f" boundary={len(data['unproved_boundary'])}")
-    candidate = data["candidate"]
-    if not CANDIDATE_PAGE.fullmatch(str(candidate["page"])):
-        print("claim ledger render: FAIL the candidate set's page is not a "
-              "claim-<name>.md")
+    sets = candidate_sets(data)
+    pages = [str(candidate["page"]) for _, _, candidate, _ in sets]
+    if not all(CANDIDATE_PAGE.fullmatch(page) for page in pages) or \
+            len(set(pages)) != len(pages):
+        print("claim ledger render: FAIL a candidate set's page is not a "
+              "claim-<name>.md, or is another set's")
         return 1
-    table = out.parent / rendering_name(candidate)
-    table.write_text(render_candidate(data), encoding="utf-8")
-    print(f"claim ledger render: PASS {table.name} "
-          f"candidate={candidate['name'].split()[0]} "
-          f"claims={len(candidate['claims'])} "
-          f"non_claims={len(candidate['non_claims'])}")
+    outputs = [(out, render(data), f"claims={len(data['claims'])} "
+                f"boundary={len(data['unproved_boundary'])}")] + [
+        (out.parent / rendering_name(candidate),
+         render_candidate(candidate, place),
+         f"candidate={candidate['name'].split()[0]} "
+         f"claims={len(candidate['claims'])} "
+         f"non_claims={len(candidate['non_claims'])}")
+        for _, place, candidate, _ in sets]
+    for path, text, detail in outputs:
+        path.write_text(text, encoding="utf-8")
+        print(f"claim ledger render: PASS {path.name} {detail}")
     return 0
 
 
@@ -1204,7 +1302,7 @@ def join(bundle, records):
 # --------------------------------------------------------------- self-test
 def mutate(work, kind, argument):
     """A ledger edit, ARGUMENT(data), or for "both" ARGUMENT(data, work),
-    which may edit a surface too, both tables rendered again so that only
+    which may edit a surface too, every table rendered again so that only
     the edit differs; or a surface's text edit: (name, old, new), or new
     appended."""
     if kind in ("ledger", "both"):
@@ -1216,8 +1314,9 @@ def mutate(work, kind, argument):
         (work / "claim-ledger.json").write_text(json.dumps(data, indent=2)
                                                 + "\n", encoding="utf-8")
         (work / "claim-ledger.md").write_text(render(data), encoding="utf-8")
-        (work / rendering_name(data["candidate"])).write_text(
-            render_candidate(data), encoding="utf-8")
+        for _, place, candidate, _ in candidate_sets(data):
+            (work / rendering_name(candidate)).write_text(
+                render_candidate(candidate, place), encoding="utf-8")
     elif kind == "text":
         path, old, new = work / argument[0], argument[1], argument[2]
         text = path.read_text("utf-8") if path.is_file() else "\n".join(
@@ -1226,16 +1325,20 @@ def mutate(work, kind, argument):
                         f"{text}\n{new}\n", encoding="utf-8")
 
 
-def candidate_cases(head_tree, claims):
-    """The second set's cases for self_test's loop, as its own: (name,
-    expected check or None, (target, kind, argument)), with picks from a
-    generator of their own, so that the first set's do not move; a gates'
-    record that the release's rows CLAIMS cite, with an evidence entry for
-    it; and a board record that they cite, for board_base(). HEAD_TREE is a
-    tree on this line."""
-    rng = random.Random(SEED + 11)
-    candidate = json.loads((DOCS / "claim-ledger.json").read_text("utf-8"))[
-        "candidate"]
+def candidate_cases(head_tree, claims, base, place):
+    """A candidate set's cases for self_test's loop, as its own: (name,
+    expected check or None, (target, kind, argument)), on the set at PLACE
+    (the second set's 2) of the ledger in the base BASE, with picks from a
+    generator of their own, so that the first set's do not move and the
+    second set's are as they were; a gates' record that the release's rows
+    CLAIMS cite, with an evidence entry for it; and a board record that
+    they cite, for board_base(). HEAD_TREE is a tree on this line."""
+    rng = random.Random(SEED + 9 + place)
+    label, _, candidate, earlier = candidate_sets(json.loads((
+        base / "claim-ledger.json").read_text("utf-8")))[place - 2]
+
+    def get(data):
+        return candidate_sets(data)[place - 2][2]
     parts, sentences = candidate["claims"], candidate["non_claims"]
     prefix, page = candidate["name"].split()[0], candidate["page"]
     # Drawn from the clause rows (every row until the set has board rows),
@@ -1260,7 +1363,7 @@ def candidate_cases(head_tree, claims):
         entry_["path"] for claim in claims for entry_ in claim["evidence"]
         if board_record(REPO, entry_["path"])}))
     # The first line of each of the page's blockquotes, with a word added.
-    lines = (DOCS / page).read_text("utf-8").splitlines()
+    lines = (base / page).read_text("utf-8").splitlines()
     starts = [f"\n{line}\n" for number, line in enumerate(lines)
               if line.startswith(">") and not (
                   number and lines[number - 1].startswith(">"))]
@@ -1273,15 +1376,15 @@ def candidate_cases(head_tree, claims):
 
     def row(number, change):
         return (parts[number]["id"], "ledger", lambda data: change(
-            data["candidate"]["claims"][number]))
+            get(data)["claims"][number]))
 
     def note(number, change):
         return (sentences[number]["id"], "ledger", lambda data: change(
-            data["candidate"]["non_claims"][number]))
+            get(data)["non_claims"][number]))
 
     def artifact(pick, key, change):
         def edit(data):
-            item = data["candidate"]["claims"][pick[0]]["evidence"][pick[1]]
+            item = get(data)["claims"][pick[0]]["evidence"][pick[1]]
             item[key] = change(item[key])
         return (f"{parts[pick[0]]['id']} evidence {pick[1] + 1}", "ledger",
                 edit)
@@ -1290,7 +1393,7 @@ def candidate_cases(head_tree, claims):
         return ("", "text", (name, old, new))
 
     def swapped(data):
-        first, second = (data["candidate"]["claims"][number]
+        first, second = (get(data)["claims"][number]
                          for number in swap)
         first["id"], second["id"] = second["id"], first["id"]
 
@@ -1299,9 +1402,9 @@ def candidate_cases(head_tree, claims):
         the page names too; with None, the set names no tree, whatever the
         ledger named."""
         def edit(data, work):
-            data["candidate"]["claims"][number]["evidence"].append(
+            get(data)["claims"][number]["evidence"].append(
                 dict(entry))
-            data["candidate"]["candidate_tree"] = tree
+            get(data)["candidate_tree"] = tree
             if tree:
                 path = work / page
                 path.write_text(path.read_text("utf-8") + f"\nIts tree is "
@@ -1315,7 +1418,7 @@ def candidate_cases(head_tree, claims):
         punctuation; the second half a new row after it, with the rest
         copied, and the rows from it numbered again."""
         def edit(data):
-            rows_, last = data["candidate"][key], data["candidate"][key][at]
+            rows_, last = get(data)[key], get(data)[key][at]
             words = last[field]
             cut = min((index for index, char in enumerate(words)
                        if char == " " and words[index - 1] not in ".,;:!?"),
@@ -1333,12 +1436,22 @@ def candidate_cases(head_tree, claims):
         name it, else HEAD_TREE; and wherever the page named that tree,
         in full or by its first eight hex digits in backticks, it names
         flip()'s tree instead, in the same form."""
-        tree = data["candidate"]["candidate_tree"] or head_tree
-        data["candidate"]["candidate_tree"] = tree
+        tree = get(data)["candidate_tree"] or head_tree
+        get(data)["candidate_tree"] = tree
         other, path = flip(tree), work / page
         path.write_text(path.read_text("utf-8").replace(tree, other).replace(
             f"`{tree[:8]}`", f"`{other[:8]}`"), encoding="utf-8")
-    return [
+
+    def renamed(data):
+        """The set named as the second set, its rows' IDs with that name's
+        prefix."""
+        name = data["candidate"]["name"]
+        get(data)["name"] = name
+        for key, letter in (("claims", "C"), ("non_claims", "N")):
+            for number, row_ in enumerate(get(data)[key], 1):
+                row_["id"] = f"{name.split()[0]}-{letter}{number:02d}"
+    another = "M98" if prefix != "M98" else "M97"
+    cases = [
         ("an extra key in a candidate row", "candidate schema", row(
             rows[0], lambda part: part.update(extra=True))),
         ("two candidate rows' IDs swapped", "candidate schema",
@@ -1363,8 +1476,8 @@ def candidate_cases(head_tree, claims):
         ("a cited record while the set names no tree", "candidate evidence",
          cites(rows[6], None)),
         ("an OpenSBI commit that is not the build's", "candidate firmware",
-         ("", "ledger", lambda data: data["candidate"].update(
-             opensbi_commit=flip(data["candidate"]["opensbi_commit"])))),
+         ("", "ledger", lambda data: get(data).update(
+             opensbi_commit=flip(get(data)["opensbi_commit"])))),
         ("a stale candidate table", "candidate rendering",
          text(rendering_name(candidate), "A row the JSON does not hold.")),
         ("a word added to the page's clause", "candidate page",
@@ -1392,7 +1505,20 @@ def candidate_cases(head_tree, claims):
                         "release's text.")),
         ('"unverified", "isolation", and "verify" on the page', None,
          text(page, "The unverified parts, the isolation, and how to verify "
-                    "them are elsewhere."))], (record, entry), board
+                    "them are elsewhere.")),
+        ("a candidate note naming another candidate's row",
+         "candidate schema", note(notes[0], lambda row_: row_.update(
+             note=row_["note"] + f" ({another}-C01)")))]
+    cases = [(f"{label}: {name}" if label else name, expected and
+              expected.replace("candidate", f"candidate {label}".rstrip(), 1),
+              change) for name, expected, change in cases]
+    # A further set named as an earlier set: its checks then bear that
+    # set's prefix, and its schema fails alone.
+    if earlier:
+        cases.append((f"{label}: a set named as an earlier set", "candidate "
+                      f"{earlier[0]['name'].split()[0]} schema",
+                      ("", "ledger", renamed)))
+    return cases, (record, entry), board
 
 
 def quote_spans(lines):
@@ -1423,6 +1549,54 @@ def requote(path, index, text):
     first, end = quote_spans(lines)[index]
     lines[first:end] = quoted(text)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def further_base(base):
+    """The further sets' cases' base, the copy of the docs BASE: as it is
+    where the ledger has further sets; else with one made-up set, M99, on a
+    page of its own, claim-example.md: five rows of a clause, each holding
+    one count of the kind that a clause may state, two sentences of a
+    limit, rows citing two files of the tree, and its table rendered."""
+    if FURTHER in json.loads((base / "claim-ledger.json").read_text("utf-8")):
+        return
+
+    def cites(path, note):
+        return [{"path": path, "sha256": file_sha(REPO / path), "note": note}]
+    declaration = ("mvp/scenarios/io-service/tests.json",
+                   "The declaration of the example's runs.")
+    judge = ("mvp/tests/check-io.py", "The judge of the example's runs.")
+    parts = (("In the self-test's example, each of [n] tested requests of "
+              "its device was refused,", ["adversarial test", "emulation"],
+              declaration),
+             ("each of [n] tested messages of its device was refused,",
+              ["adversarial test", "emulation"], declaration),
+             ("each of [n] tested boots passed its handoff in order,",
+              ["semantic checker", "emulation"], judge),
+             ("each of [n] tested pauses and terminations stopped its device "
+              "first,", ["adversarial test"], declaration),
+             ("and each of [n] tested attacks left the canaries unchanged.",
+              ["adversarial test", "semantic checker"], judge))
+    sentences = ("The example is made up, and its page is no claim of the "
+                 "project.", "Its rows and its page are written by the "
+                 "self-test alone.")
+    example = {
+        "name": "M99 candidate", "page": "claim-example.md",
+        "scope": "The self-test's made-up example of a further set.",
+        "opensbi_commit": FIRMWARE_COMMIT.findall((REPO / PINS).read_text(
+            encoding="utf-8"))[0], "candidate_tree": None,
+        "claims": [{"id": f"M99-C{number:02d}", "claim": claim,
+                    "methods": methods, "evidence": cites(*evidence)}
+                   for number, (claim, methods, evidence) in enumerate(
+                       parts, 1)],
+        "non_claims": [{"id": f"M99-N{number:02d}", "sentence": sentence,
+                        "note": "A made-up sentence of the example."}
+                       for number, sentence in enumerate(sentences, 1)]}
+    (base / example["page"]).write_text("\n".join([
+        *HEADER, "", "# A made-up claim", "",
+        "The self-test's example of a further set's page. Its clause:", "",
+        *quoted(" ".join(part for part, _, _ in parts)), "", "Its limit:", "",
+        *quoted(" ".join(sentences))]) + "\n", encoding="utf-8")
+    mutate(base, "ledger", lambda data: data.update({FURTHER: [example]}))
 
 
 def board_base(base, record):
@@ -1556,15 +1730,18 @@ def board_cases(base):
          "names the emulator without 'Under emulation,'"))]
 
 
-def candidate_direct_cases(scratch, record):
-    """The second set's cases that call one check alone: its tree's, in a
+def candidate_direct_cases(scratch, record, further):
+    """The candidate sets' cases that call one check alone: the tree's, in a
     scratch repository whose line is a first commit and its child (HEAD),
     with a side branch from the first, and in a shallow clone of that line;
-    a cited gates' record whose rc.txt names the set's tree; and board
-    records made here, each cited alone (the evidence check alone).
+    a cited gates' record whose rc.txt names the set's tree; board records
+    made here, each cited alone (the evidence check alone); a gates' record
+    made here, a file in it cited alone; and, of the further sets' base
+    FURTHER, the first further set's page the second set's (the schema
+    check alone), and its table, which names its place.
     [(name, the outcome wanted, the outcome, findings, detail, the detail
     wanted or None)], a skip's detail its reason in parentheses, as check
-    prints it."""
+    prints it; a FAIL wanted is a FAIL by the one finding wanted."""
     line = scratch / "line"
     line.mkdir()
     git(line, "-c", "init.defaultBranch=main", "init", "-q")
@@ -1605,17 +1782,17 @@ def candidate_direct_cases(scratch, record):
              "skipped", shallow, ids["first tree"], f"({SHALLOW})")):
         out.append((name, wanted, *run(check_candidate_tree, {
             "git": None, "repo": repo,
-            "data": {"candidate": {"candidate_tree": tree}}}), detail))
+            "set": {"candidate_tree": tree}}), detail))
     path, entry = record
     out.append(("a cited record whose rc.txt names the set's tree (the "
                 "evidence check alone)", "PASS", *run(
                     check_candidate_evidence, {
-                        "repo": REPO, "data": {"candidate": {
+                        "repo": REPO, "set": {
                             "candidate_tree": (record_trees(REPO / path) +
                                                [None])[0],
                             "claims": [{"id": "M11-C01",
                                         "methods": ["emulation"],
-                                        "evidence": [entry]}]}}}), None))
+                                        "evidence": [entry]}]}}), None))
     # A board record of its own, cited alone, each its bundle's lines and
     # its manifest: a sitting's made by another tree's tool, or naming no
     # tree, fails by the rule alone; the source's own, or a record of no
@@ -1642,6 +1819,97 @@ def candidate_direct_cases(scratch, record):
                     wanted, outcome if alone or not findings else
                     "FAIL by another finding", findings, detail, None if
                     findings else "artifacts=1 records=1"))
+
+    def only(result, finding):
+        """RESULT, a FAIL by another finding than FINDING so called."""
+        outcome, findings, detail = result
+        return ("FAIL by another finding" if findings and findings != [
+            finding] else outcome), findings, detail
+    # A gates' record of its own, a file in it cited alone: held to the
+    # record as its MANIFEST.sha256 is, so that a citation fails where the
+    # set names no tree or another, or the record does not verify.
+    tree = "a" * 40
+    for name, trees in (("gates", 1), ("gates-changed", 1),
+                        ("gates-none", 0), ("gates-two", 2)):
+        (scratch / name / "host" / "records").mkdir(parents=True)
+        (scratch / name / "rc.txt").write_text(
+            f"candidate_tree={tree}\n" * trees, encoding="utf-8")
+        (scratch / name / "host" / "records" / "counts.txt").write_text(
+            "A record of the gates.\n", encoding="utf-8")
+        evidence_tool().write_manifest(scratch / name)
+    (scratch / "gates-changed" / "host" / "records" / "later.txt"
+     ).write_text("A file written after the manifest.\n", encoding="utf-8")
+    where = "M99-C01 evidence 1"
+    for name, record_, tree_, finding in (
+            ("whose rc.txt names the set's tree", "gates", tree, None),
+            ("while the set names no tree", "gates", None, f"{where}: cites "
+             "a gates' record while the set names no candidate tree"),
+            ("whose rc.txt names another tree", "gates", "b" * 40,
+             f"{where}: the record's rc.txt names the tree {tree[:8]}, not "
+             f"the set's candidate tree {'b' * 8}"),
+            ("that its manifest does not cover", "gates-changed", tree,
+             f"{where}: gates-changed/host/records/counts.txt lies in the "
+             "gates' record gates-changed: host/records/later.txt is not "
+             "listed"),
+            ("whose rc.txt names no tree", "gates-none", tree, f"{where}: "
+             "the record's rc.txt holds 0 candidate_tree= lines, not one"),
+            ("whose rc.txt names two trees", "gates-two", tree, f"{where}: "
+             "the record's rc.txt holds 2 candidate_tree= lines, not one")):
+        cited = f"{record_}/host/records/counts.txt"
+        out.append((f"a cited file of a gates' record {name} (the evidence "
+                    "check alone)", "FAIL" if finding else "PASS", *only(run(
+                        check_candidate_evidence, {"repo": scratch, "set": {
+                            "candidate_tree": tree_, "claims": [{
+                                "id": "M99-C01", "methods": ["emulation"],
+                                "evidence": [{
+                                    "path": cited, "note": "A file.",
+                                    "sha256": file_sha(scratch / cited)}]}]}}),
+                        finding), None))
+    sets = candidate_sets(json.loads((further / "claim-ledger.json"
+                                      ).read_text("utf-8")))
+    second, later = sets[0][2], sets[1][2]
+    for name, candidate, finding in (
+            ("apart from the second set", later, None),
+            ("whose page the second set has", dict(later, page=second["page"]),
+             f"candidate: page {second['page']} is an earlier set's; the "
+             "sets are kept apart")):
+        out.append((f"a further set {name} (the schema check alone)",
+                    "FAIL" if finding else "PASS", *only(run(
+                        check_candidate_schema, {"set": candidate,
+                                                 "earlier": [second]}),
+                        finding), None))
+    table = (further / rendering_name(later)).read_text("utf-8")
+    missing = [words for words in ("ledger's third set", "and from every "
+                                   "other") if words not in table]
+    out.append(("a further set's table, which names its place and the other "
+                "sets", "PASS", "FAIL" if missing else "PASS",
+                [f"no {words!r}" for words in missing], "", None))
+    # render on the further sets' base: no table written while a set's page
+    # is not a claim-<name>.md, or is another set's; else each its
+    # renderer's, byte for byte.
+    work, text = scratch / "render", (further / "claim-ledger.json").read_text(
+        "utf-8")
+    for name, page, wanted in (
+            ("whose page is not a claim-<name>.md", "claims.md", "FAIL"),
+            ("whose page the second set has", second["page"], "FAIL"),
+            ("apart from the second set", later["page"], "PASS")):
+        shutil.rmtree(work, ignore_errors=True)
+        work.mkdir()
+        data = json.loads(text)
+        data[FURTHER][0]["page"] = page
+        (work / "claim-ledger.json").write_text(json.dumps(data), "utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            status = render_command(work / "claim-ledger.json",
+                                    work / "claim-ledger.md")
+        written = {path.name: path.read_text("utf-8")
+                   for path in work.glob("*.md")}
+        tables = {} if status else {"claim-ledger.md": render(data)} | {
+            rendering_name(set_): render_candidate(set_, place)
+            for _, place, set_, _ in candidate_sets(data)}
+        out.append((f"render, a further set {name}", wanted, (
+            "FAIL" if status else "PASS") if written == tables else
+                    "tables not the renderers'", [], f"status={status} "
+                    f"tables={len(written)}", None))
     return out
 
 
@@ -1758,13 +2026,31 @@ def self_test(scratch):
                                 "<mac> and serial#=<serial>.")),
         ("a guide of wrapper commands and kernel-repro", None, text(
             "guide.md", "```sh\n./mvp/mvp check\n"
-            "make -C mvp kernel-repro LINUX_GIT=<mirror>\n```"))]
+            "make -C mvp kernel-repro LINUX_GIT=<mirror>\n```")),
+        ("an empty list of further sets", "schema", ("", "ledger", lambda
+                                                     data: data.update(
+            {FURTHER: []}))),
+        ("further sets given as an object, not a list", "schema", (
+            "", "ledger", lambda data: data.update({FURTHER: {
+                "name": "M99 candidate"}})))]
     # The second set's cases follow the first's, counted apart; its board
-    # cases run on a base of their own, each naming a part of its finding.
-    second, record, board = candidate_cases(tree.strip() or "e" * 40, claims)
+    # cases run on a base of their own, each naming a part of its finding;
+    # and each further set's on the further sets' base (further_base()).
+    head_tree = tree.strip() or "e" * 40
+    second, record, board = candidate_cases(head_tree, claims,
+                                            scratch / "base", 2)
     shutil.copytree(scratch / "base", scratch / "board")
     board_base(scratch / "board", board)
     second += board_cases(scratch / "board")
+    shutil.copytree(scratch / "base", scratch / "further")
+    further_base(scratch / "further")
+    second.append(("the further sets' base as it is", None, ("", None, None),
+                   "further", None))
+    for place in range(3, len(candidate_sets(json.loads((
+            scratch / "further" / "claim-ledger.json").read_text(
+                "utf-8")))) + 2):
+        second += [(*case, "further", None) for case in candidate_cases(
+            head_tree, claims, scratch / "further", place)[0]]
     passed, counts = [], [0, 0, 0, 0]
     for number, (name, expected, (target, kind, argument), *within) in \
             enumerate(cases + second):
@@ -1844,7 +2130,7 @@ def self_test(scratch):
     # The second set's direct cases: a FAIL wanted is a mutation, a PASS or
     # a skip a variant (as the first set counts a well-formed marker's).
     for name, wanted, outcome, findings, detail, details in \
-            candidate_direct_cases(scratch, record):
+            candidate_direct_cases(scratch, record, scratch / "further"):
         passed.append(outcome == wanted and details in (None, detail))
         counts[2 + (wanted != "FAIL")] += 1
         print(f"{'ok  ' if passed[-1] else 'FAIL'} {name}: {outcome} "
