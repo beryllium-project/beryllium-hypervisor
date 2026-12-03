@@ -1905,8 +1905,7 @@ public push now.
   the characterization, in scratch, and the writing of the revision
   and the design, and no committed code, tool, test, or proof. Its
   build does not begin before M15's result is accepted. Proposed
-  2026-12-01; accepted by the responsible human's sign-off of its
-  commit.
+  2026-12-01, and accepted on 2026-12-01 at `dd7eb991`.
 - `mvp-m17-plan.md`: the bounded plan of milestone M17: Model 0.3, the
   generalized model, which the MVP plan lists among MVP 2.0's contents
   apart from its seven steps (S3-C.2; the claim ledger's U-13). The
@@ -1951,8 +1950,8 @@ public push now.
   gates; what its sign-off decides (S3-C's stop (e) for the enumerated
   list, the narrowings, the differences by design, and its own length);
   and four questions with defaults. Its acceptance would authorize the
-  build, which is presented after M15's result. Proposed 2026-12-02;
-  accepted by the responsible human's sign-off of its commit.
+  build, which is presented after M15's result. Proposed 2026-12-02,
+  and accepted on 2026-12-03 at `829f5204`.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its
@@ -1965,8 +1964,8 @@ public push now.
   code, with cases of drift. Eight findings, each a proposal for a
   later decision; none is made there. It reads the tree at the end of
   M15's first range, changes no accepted text, and makes no claim.
-  Proposed 2026-12-01; accepted, as the analysis and as of that tree,
-  by the responsible human's sign-off of its commit.
+  Proposed 2026-12-01, and accepted on 2026-12-01 at `a7025418`, as
+  the analysis and as of that tree.
 - `h58-residual-risk-analysis.md`: the second of the two: the
   synthesis's row H58, the risks that the pathfinder left standing
   (optional CSRs and microarchitectural state, side channels, and the
@@ -1978,7 +1977,7 @@ public push now.
   rows of the security model's first table that have aged, and
   processor state that nothing in the monitor sets. It measures
   nothing, changes no accepted text, and makes no claim. Proposed
-  2026-12-01; accepted likewise.
+  2026-12-01, and accepted likewise, on 2026-12-01 at `a7025418`.
 - `security-model-v1-revision-2-review-summary.md`: the decision packet
   for security model v1's Revision 2, the console path (M7-5's Part 1
   revision, appended to the accepted text; I17, I18, the operator and
