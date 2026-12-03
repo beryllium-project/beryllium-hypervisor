@@ -37,10 +37,10 @@ candidate's); each ./mvp/mvp command in guide.md's code against `mvp/mvp help`;
 claim.md's "Forbidden phrasings", its list's single source and only allowed
 place, over mvp/docs/*.md; the privacy rule over mvp/docs/*.md and
 mvp/results/*-rc/; and the SPDX and copyright lines. Then the second set's
-eight checks: its schema (exactly its keys; its name, M<number> candidate,
+nine checks: its schema (exactly its keys; its name, M<number> candidate,
 whose first word prefixes its IDs, in order; its page, a claim-<name>.md;
 its tree null or 40 hex digits; no text naming a row of the first set), and
-if that fails, the other seven skip; its methods (host unit test,
+if that fails, the other eight skip; its methods (host unit test,
 adversarial test, semantic checker, and emulation alone, and in a board row
 the release's diagnostic board run (M11-B, B-11), every board row after
 every clause row; and evidence for every row); its evidence, by the
@@ -57,12 +57,17 @@ first, and the non-claim rows' sentences, one each, the second; with board
 rows three, their parts the second, the limit with a sentence that the
 board's evidence is diagnostic and not hardware validation, and each of its
 sentences that names the emulator starting "Under emulation,"; once the
-set names its tree, the page names it too); and the plan's three words,
-never used of the boundary. A further candidate's set (a later milestone's
-claim on a page of its own) goes in the list "candidates", which is absent
-or not empty: each set is held to the second set's rules, its checks named
-with its prefix (candidate M15 schema); neither its name nor its page is
-an earlier set's, and no text of it names another set's row. A cited
+set names its tree, the page names it too); the plan's three words,
+never used of the boundary; and the clause's counts (each "each of N
+tested KIND", for requests, messages, boots, pauses and terminations, and
+attacks, once each, in that order, N [n] until a clause row cites a gates'
+record, then its kind's total in that record's host/records/io-counts.txt,
+skipped where the set's methods or evidence fail). A further candidate's
+set (a later milestone's claim on a page of its own) goes in the list
+"candidates", which is absent or not empty: each set is held to the second
+set's rules, its checks named with its prefix (candidate M15 schema);
+neither its name nor its page is an earlier set's, and no text of it names
+another set's row. A cited
 file inside a gates' record (a directory above it holds MANIFEST.sha256
 and rc.txt) is held as a cited MANIFEST.sha256 of the record is: the
 record verifies, and its rc.txt names the set's tree. join adds records to a
@@ -205,6 +210,21 @@ SHALLOW = ("a shallow clone: the commit that has the candidate's tree may be "
            "absent (fetch the history to check it)")
 SITTING_TOOL = ("a sitting's record that its source's own tool did not make "
                 "(its bundle does not say tool_tree=source)")
+# The clause's counts (planning/mvp-m15-design.md, 4.17): each "each of N
+# tested KIND", N "[n]" or a number, each KIND once, in this order, each
+# the name of its total in a counts' record (tests/check-io.py counts) in
+# a gates' record (rc-record.py's: the bundle under host/).
+COUNT_SLOT = re.compile(r"each of (\S+) tested (requests|messages|boots|"
+                        r"pauses and terminations|attacks)\b")
+COUNT_KINDS = {"requests": "requests", "messages": "messages",
+               "boots": "boots", "pauses and terminations": "stops",
+               "attacks": "attacks"}
+COUNT_TOKEN = re.compile(r"\[n\]|[1-9][0-9]*")
+COUNTS = "host/records/io-counts.txt"
+COUNTS_HEAD = "schema=be-mvp-io-counts-v1"
+COUNTS_LAST = re.compile(r"BE_MVP_IO_COUNTS: PASS requests=([0-9]+) "
+                         r"messages=([0-9]+) boots=([0-9]+) stops=([0-9]+) "
+                         r"attacks=([0-9]+) apart=[0-9]+")
 
 
 class Skip(Exception):
@@ -1045,6 +1065,69 @@ def check_candidate_words(context):
     return out, f"words={len(WORDS)}"
 
 
+def check_candidate_counts(context):
+    """The clause's counts: each "each of N tested KIND" of the clause rows'
+    parts, joined by one space, whose every "each of" with "tested" before
+    the next . , ; or : is one; the kinds of COUNT_KINDS, once each, in that
+    order; each N "[n]" while no clause row cites a file of a gates' record,
+    and, once one does, its kind's total in that one record's counts'
+    record (COUNTS), which ends PASS and has as many unit lines of each
+    kind as its total, and one row cites the record's MANIFEST.sha256,
+    which a digest of the ledger binds. A clause with no count passes."""
+    repo = context["repo"].resolve()
+    rows = [row for row in context["set"]["claims"]
+            if BOARD_RUN not in row["methods"]]
+    clause = " ".join(row["claim"] for row in rows)
+    found = COUNT_SLOT.findall(clause)
+    out = [f"{span!r} is no count of the clause" for span in (
+        re.match(r"[^.,;:]*", clause[match.start():]).group(0)
+        for match in re.finditer(r"\beach of\b", clause))
+        if re.search(r"\btested\b", span) and not COUNT_SLOT.match(span)]
+    if not found:
+        return out, "slots=0"
+    if [kind for _, kind in found] != list(COUNT_KINDS):
+        out.append(f"the clause counts {', '.join(kind for _, kind in found)}"
+                   f", not {', '.join(COUNT_KINDS)} once each, in that order")
+    out += [f"the count {token} of {kind} is neither [n] nor a number"
+            for token, kind in found if not COUNT_TOKEN.fullmatch(token)]
+    slots = [(token, kind) for token, kind in found
+             if COUNT_TOKEN.fullmatch(token)]
+    records = {gates_record(repo, path) for row in rows
+               for entry in row["evidence"]
+               for path in [repository_file(repo, entry["path"])]
+               if path} - {None}
+    if len(records) > 1:
+        return out + [f"the clause rows cite {len(records)} gates' records, "
+                      "not one"], ""
+    if not records:
+        return out + [f"the count {token} of {kind} is given while no clause "
+                      "row cites a gates' record" for token, kind in slots
+                      if token != "[n]"], f"slots={len(found)} record=none"
+    record = records.pop()
+    manifest = f"{record.relative_to(repo)}/MANIFEST.sha256"
+    if manifest not in {entry["path"] for row in rows
+                        for entry in row["evidence"]}:
+        return out + [f"no clause row cites {manifest}, so the ledger does "
+                      "not bind its counts' record"], ""
+    path = repository_file(repo, f"{record.relative_to(repo)}/{COUNTS}")
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines() \
+        if path else []
+    last = COUNTS_LAST.fullmatch(lines[-1] if lines else "")
+    where = f"{record.relative_to(repo)}/{COUNTS}"
+    if lines[:1] != [COUNTS_HEAD] or not last:
+        return out + [f"{where} is not a counts' record that passed"], ""
+    totals = dict(zip(COUNT_KINDS.values(), last.groups()))
+    for name, total in totals.items():
+        units = sum(line.split()[:2] == ["unit", name] for line in lines)
+        if units != int(total):
+            out.append(f"{where}: its {name} total {total} is not its "
+                       f"{units} unit lines")
+    out += [f"the count {token} of {kind} is not the record's total "
+            f"{totals[COUNT_KINDS[kind]]}" for token, kind in slots
+            if token != totals[COUNT_KINDS[kind]]]
+    return out, f"slots={len(found)} record={record.relative_to(repo)}"
+
+
 CANDIDATE_CHECKS = (("candidate schema", check_candidate_schema),
                     ("candidate methods", check_candidate_methods),
                     ("candidate evidence", check_candidate_evidence),
@@ -1052,7 +1135,8 @@ CANDIDATE_CHECKS = (("candidate schema", check_candidate_schema),
                     ("candidate firmware", check_candidate_firmware),
                     ("candidate rendering", check_candidate_rendering),
                     ("candidate page", check_candidate_page),
-                    ("candidate words", check_candidate_words))
+                    ("candidate words", check_candidate_words),
+                    ("candidate counts", check_candidate_counts))
 CHECKS = (("schema", check_schema), ("methods", check_methods),
           ("evidence", check_evidence), ("commits", check_commits),
           ("rendering", check_rendering), ("release surfaces", check_release),
@@ -1068,7 +1152,9 @@ def run_checks(ledger, docs, repo, git_reason):
     GIT_REASON is None, or why the commit check and the sets' tree checks
     cannot run. Each candidate set's checks follow the first set's, the
     second set's under their own names and a further set's with its label;
-    a set's checks after its schema are skipped when that fails."""
+    a set's checks after its schema are skipped when that fails, and its
+    counts check when its methods or its evidence check fails (the record
+    that the counts are held to is not trusted then)."""
     context = {"docs": docs, "repo": repo, "git": git_reason, "data": None}
     try:
         context["data"] = json.loads(ledger.read_text(encoding="utf-8"))
@@ -1094,12 +1180,16 @@ def run_checks(ledger, docs, repo, git_reason):
             not ledger_ else None)
     for label, place, candidate, earlier in candidate_sets(context["data"]):
         context.update({"set": candidate, "place": place, "earlier": earlier})
-        failed = None if ledger_ else "no ledger"
+        failed, untrusted = None if ledger_ else "no ledger", None
         for name, function in CANDIDATE_CHECKS:
-            if run(name.replace("candidate", f"candidate {label}".rstrip(), 1),
-                   function, failed) != "PASS" and \
-                    function is check_candidate_schema:
+            status = run(name.replace("candidate", f"candidate {label}"
+                                      .rstrip(), 1), function, failed or (
+                untrusted if function is check_candidate_counts else None))
+            if status != "PASS" and function is check_candidate_schema:
                 failed = failed or "the candidate set's schema failed"
+            if status == "FAIL" and function in (check_candidate_methods,
+                                                 check_candidate_evidence):
+                untrusted = "the candidate set's methods or evidence failed"
     return results, context["data"]
 
 
@@ -1160,8 +1250,10 @@ def render_candidate(candidate, place=2):
     """A candidate set's table (rendering_name): the candidate, its claim
     rows (the parts of its page's clause, and a board row's of its
     paragraph about the board), its non-claim rows (the sentences of the
-    limit), and each artifact's full identity. PLACE is the set's place
-    among the ledger's sets, the second set's 2, which the table names."""
+    limit), and each artifact's full identity; where the clause has
+    counts, a sentence on the record that they are held to. PLACE is the
+    set's place among the ledger's sets, the second set's 2, which the
+    table names."""
     tree = candidate["candidate_tree"]
     named = f"`{tree}`" if tree else "not named yet"
     ordinal = ORDINALS[place - 2] if place - 2 < len(ORDINALS) else \
@@ -1182,6 +1274,15 @@ def render_candidate(candidate, place=2):
     ] if board_rows(candidate) else [
         "row is a part of the page's clause, in order, and the parts are the",
         "whole clause. Each non-claim row is a sentence of the page's limit,"]
+    counts = [
+        "Each count of the clause (each of N tested requests, messages,",
+        "boots, pauses and terminations, or attacks) is `[n]` until the",
+        "clause rows cite the candidate's gates' record, one of them by its",
+        "`MANIFEST.sha256`, and then the total of its kind in that record's",
+        "`host/records/io-counts.txt`, which `tests/check-io.py counts`",
+        "writes: the ledger's check holds each count to that record."
+    ] if COUNT_SLOT.search(" ".join(row["claim"] for row in candidate[
+        "claims"] if BOARD_RUN not in row["methods"])) else []
     lines = HEADER + [
         "", f"# The claim ledger: the {candidate['name']}", "",
         "This file is rendered from [`claim-ledger.json`](claim-ledger.json)",
@@ -1196,6 +1297,7 @@ def render_candidate(candidate, place=2):
         "[Evidence](#evidence), with a note. The evidence is the candidate's",
         "own, at the tree that the table below names once the gates have",
         "passed at it.",
+        *counts,
         "", "## Candidate", "", "| Field | Value |", "| --- | --- |",
         f"| Name | {candidate['name']} |",
         f"| Scope | {candidate['scope']} |",
@@ -1509,6 +1611,39 @@ def candidate_cases(head_tree, claims, base, place):
         ("a candidate note naming another candidate's row",
          "candidate schema", note(notes[0], lambda row_: row_.update(
              note=row_["note"] + f" ({another}-C01)")))]
+    # The clause's counts, where it has them: the first count's row edited,
+    # and the page's clause written again from the clause rows, so that the
+    # counts check alone fails; with that row's evidence gone too, the
+    # methods check alone (the counts check is not run on such a set).
+    first = next((number for number in clause if COUNT_SLOT.search(
+        parts[number]["claim"])), None)
+
+    def count(change, bare=False):
+        def edit(data, work):
+            row_ = get(data)["claims"][first]
+            row_["claim"] = COUNT_SLOT.sub(change, row_["claim"], count=1)
+            row_["evidence"] = [] if bare else row_["evidence"]
+            requote(work / page, 0, " ".join(
+                get(data)["claims"][number]["claim"] for number in clause))
+        return (parts[first]["id"], "both", edit)
+
+    def bumped(match):
+        """A count's slot with its count not the record's: [n] made 7, and
+        a number made the next."""
+        return "each of {} tested {}".format(7 if match.group(1) == "[n]" else
+                                             int(match.group(1)) + 1,
+                                             match.group(2))
+    cases += [
+        ("a count that is not the record's", "candidate counts",
+         count(bumped)),
+        ("a count [m]", "candidate counts", count(
+            lambda match: f"each of [m] tested {match.group(2)}")),
+        ("a kind of count named twice", "candidate counts", count(
+            lambda match: f"each of {match.group(1)} tested " + (
+                "attacks" if match.group(2) != "attacks" else "requests"))),
+        ("a row without evidence whose count is not the record's",
+         "candidate methods", count(bumped, True))
+    ] if first is not None else []
     cases = [(f"{label}: {name}" if label else name, expected and
               expected.replace("candidate", f"candidate {label}".rstrip(), 1),
               change) for name, expected, change in cases]
@@ -1736,9 +1871,11 @@ def candidate_direct_cases(scratch, record, further):
     with a side branch from the first, and in a shallow clone of that line;
     a cited gates' record whose rc.txt names the set's tree; board records
     made here, each cited alone (the evidence check alone); a gates' record
-    made here, a file in it cited alone; and, of the further sets' base
-    FURTHER, the first further set's page the second set's (the schema
-    check alone), and its table, which names its place.
+    made here, a file in it cited alone; clauses and gates' records with
+    counts' records made here (the counts check alone); and, of the further
+    sets' base FURTHER, the first further set's page the second set's (the
+    schema check alone), its table, which names its place, and render on
+    it.
     [(name, the outcome wanted, the outcome, findings, detail, the detail
     wanted or None)], a skip's detail its reason in parentheses, as check
     prints it; a FAIL wanted is a FAIL by the one finding wanted."""
@@ -1865,6 +2002,91 @@ def candidate_direct_cases(scratch, record, further):
                                     "path": cited, "note": "A file.",
                                     "sha256": file_sha(scratch / cited)}]}]}}),
                         finding), None))
+    # The clause's counts (the counts check alone), on a clause and gates'
+    # records of their own: each [n] while no clause row cites a gates'
+    # record, and each its kind's total once one does.
+    totals = {"requests": 5, "messages": 4, "boots": 3, "stops": 2,
+              "attacks": 1}
+    lines = [COUNTS_HEAD] + [f"unit {kind} t-x gcc-t-x.1 NC-1 rule"
+                             for kind, total in totals.items()
+                             for _ in range(total)] + [
+        "BE_MVP_IO_COUNTS: PASS " + " ".join(f"{kind}={total}" for kind, total
+                                             in totals.items()) + " apart=0"]
+    for name, given in (("counts", lines), ("counts-two", lines),
+                        ("counts-fail", lines[:-1] + [lines[-1].replace(
+                            "PASS", "FAIL")]),
+                        ("counts-short", lines[:1] + lines[2:]),
+                        ("counts-long", lines[:2] + lines[1:]),
+                        ("counts-head", [COUNTS_HEAD[:-1] + "0"] + lines[1:]),
+                        ("counts-none", None)):
+        (scratch / name / COUNTS).parent.mkdir(parents=True)
+        (scratch / name / "rc.txt").write_text(f"candidate_tree={tree}\n",
+                                               encoding="utf-8")
+        if given:
+            (scratch / name / COUNTS).write_text("\n".join(given) + "\n",
+                                                 encoding="utf-8")
+        evidence_tool().write_manifest(scratch / name)
+    numbers, kinds = ["5", "4", "3", "2", "1"], list(COUNT_KINDS)
+    for name, tokens, said, cited, finding in (
+            ("each [n] while no row cites a gates' record", ["[n]"] * 5,
+             kinds, (), "slots=5 record=none"),
+            ("a number while no row cites a gates' record", ["3"] + [
+                "[n]"] * 4, kinds, (), "the count 3 of requests is given "
+             "while no clause row cites a gates' record"),
+            ("[n] while a row cites a gates' record", ["[n]"] + numbers[1:],
+             kinds, ("counts",), "the count [n] of requests is not the "
+             "record's total 5"),
+            ("each its kind's total in the cited record", numbers, kinds, (
+                "counts",), "slots=5 record=counts"),
+            ("a number that is not its kind's total", ["4"] + numbers[1:],
+             kinds, ("counts",), "the count 4 of requests is not the "
+             "record's total 5"),
+            ("a gates' record cited by its rc.txt alone", numbers, kinds, (
+                "counts/rc.txt",), "no clause row cites counts/MANIFEST.sha256"
+             ", so the ledger does not bind its counts' record"),
+            ("a gates' record without its counts' record", numbers, kinds, (
+                "counts-none",), f"counts-none/{COUNTS} is not a counts' "
+             "record that passed"),
+            ("a counts' record that ends FAIL", numbers, kinds, (
+                "counts-fail",), f"counts-fail/{COUNTS} is not a counts' "
+             "record that passed"),
+            ("a counts' record of another schema", numbers, kinds, (
+                "counts-head",), f"counts-head/{COUNTS} is not a counts' "
+             "record that passed"),
+            ("a counts' record whose unit lines are not its totals", numbers,
+             kinds, ("counts-short",), f"counts-short/{COUNTS}: its requests "
+             "total 5 is not its 4 unit lines"),
+            ("a counts' record with a unit line more than its total", numbers,
+             kinds, ("counts-long",), f"counts-long/{COUNTS}: its requests "
+             "total 5 is not its 6 unit lines"),
+            ("two gates' records cited", numbers, kinds, (
+                "counts", "counts-two"), "the clause rows cite 2 gates' "
+             "records, not one"),
+            ("an each of ... tested that is no count", ["[n]"] * 6, kinds + [
+                "devices"], (), "'each of [n] tested devices' is no count of "
+             "the clause"),
+            ("an each of ... tested, the clause's only one, that is no count",
+             ["[n]"], ["devices"], (), "'each of [n] tested devices' is no "
+             "count of the clause"),
+            ("the kinds out of order", ["[n]"] * 5, kinds[1::-1] + kinds[2:],
+             (), "the clause counts messages, requests, boots, pauses and "
+             "terminations, attacks, not requests, messages, boots, pauses "
+             "and terminations, attacks once each, in that order"),
+            ("a count 07", ["07"] + ["[n]"] * 4, kinds, (), "the count 07 of "
+             "requests is neither [n] nor a number")):
+        passes = finding.startswith("slots=")
+        outcome, findings, detail = only(run(check_candidate_counts, {
+            "repo": scratch, "set": {"claims": [{
+                "id": "M99-C01", "methods": ["emulation"], "claim": " ".join(
+                    f"each of {token} tested {kind}," for token, kind in zip(
+                        tokens, said)), "evidence": [{
+                            "path": record_ + "/MANIFEST.sha256" * (
+                                "/" not in record_)}
+                            for record_ in cited]}]}}),
+            None if passes else finding)
+        out.append((f"the clause's counts: {name} (the counts check alone)",
+                    "PASS" if passes else "FAIL", outcome, findings, detail,
+                    finding if passes else None))
     sets = candidate_sets(json.loads((further / "claim-ledger.json"
                                       ).read_text("utf-8")))
     second, later = sets[0][2], sets[1][2]
