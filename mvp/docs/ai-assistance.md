@@ -1423,3 +1423,90 @@ None had the board.
 
 No AI system accepted a result, re-set a limit, added a
 `Signed-off-by`, or pushed.
+
+## 27. After the release: M15-3g and M15-4, the re-proof, the words, and the gates
+
+This section covers the end of M15, the first device path under
+emulation: M15-3g, the re-proof (2026-12-01 and 2026-12-02), and M15-4,
+the claim's words, the gates, and the result (from 2026-12-02), on the
+workstation. Two owner sessions made it, both on `claude-fable-5.2`:
+one ran the re-proof, and the next did the rest. Every sub-agent that
+wrote code or drafted words ran on `claude-opus-5.5`, each in a clone of
+its own whose pushes were disabled, under a brief that named what it
+might read. None had the board, and nothing ran on one. This section is
+written in two parts: what stands at the candidate, below; and the
+gates, the result page, and its review, which are added with the
+result.
+
+- **The re-proof (M15-3g).** The owner session derived the proofs'
+  records in a scratch clone at the signed tip of M15-3's second range
+  (`11c681b2`), ran `./mvp/mvp verify` there, and compared its records
+  with the earlier ones. No sub-agent took part.
+- **A security review.** At the responsible human's request, one
+  sub-agent on an `unlisted` model read the device path's code
+  read-only, and wrote a report with eight findings. It changed
+  nothing. The owner session checked each finding against the code and
+  the signed design, and answered it. One finding was on the claim's
+  words; the responsible human then decided that one statement of the
+  clause is narrowed, and that the limit gains sentences on six
+  subjects. The sentences' words are the owner session's. Seven of the
+  eight are on those subjects, one of them wider than its subject
+  since the review below; the eighth is on a subject that he did not
+  name. The sign-off of M15's result decides them.
+- **The tools.** One sub-agent wrote M15-4's tools: a design first,
+  which the owner session answered; then parts (the claim ledger's
+  further sets; the judge's strict reader and its list of the design's
+  cases; the rule for the buffer test's control; the record of
+  `io-service`'s own image check in the bundle; the counter of the
+  clause's five counts, its record, and the ledger's check of the
+  claim page's numbers against it). The owner session read every line
+  of each part, ran checks of its own, among them seeded defects, and
+  accepted the part or asked for changes. The sub-agent found that the
+  judge's removal test had shown nothing since M15-3's second range;
+  the owner session confirmed it and placed the commit at which it
+  began.
+- **The words.** A second sub-agent drafted the claim's page, the
+  ledger's set with its notes, the guide's section, the README's rows
+  and open items, and the glossary's and the roadmaps' lines, and
+  listed the place in the tree behind each statement. The owner session
+  wrote the limit's added sentences and four of the README's open
+  items, read each drafted statement against the code, and had each
+  one that it found inexact changed.
+- **The review.** One sub-agent on `gemini-4-neon` read the tools'
+  commits and the words' drafts, read-only, before the candidate was
+  cut, and reported fifteen findings. The owner session checked each
+  against the tree and took all fifteen. The fixes are the tools'
+  sub-agent's code and the words' sub-agent's drafts, each read by the
+  owner session; the work did not go back to the reviewer. At the owner
+  session's word, the words' sub-agent then read each counted unit of
+  the clause against the test declaration, for a rule that reads its
+  target and a control that lands the same access, and reported three
+  findings. The owner session checked each against the declaration, the
+  judge, and the emulator's source, set two units apart, and kept one.
+- **The landing and the candidate.** The owner session composed the
+  range from the working commits, wrote each commit's message and the
+  ledger's notes, ran each code commit's whole check, and derived the
+  proofs' records at that same signed commit, `11c681b2`. Before the
+  candidate it rehearsed the gates and their record twice on scratch
+  commits.
+- **The held results.** Nothing of them is in this range, and no
+  sub-agent had them (the M15 plan's rule 16).
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| The re-proof's run and its comparison | The owner session | M15-3g |
+| The security review of the device path's code | A sub-agent on an `unlisted` model, read-only; each finding answered by the owner session | His request of 2026-12-02 |
+| M15-4's tools and their self-tests | One sub-agent; every part read by the owner session | M15-4 |
+| The claim's page, the ledger's set, the guide's section, the README's rows and items, the smaller pages | A sub-agent's drafts, read against the code by the owner session; the limit's added sentences and four of the README's items the owner session's | M15-4 |
+| The review of the tools and the words | A sub-agent on `gemini-4-neon`, read-only; each finding answered by the owner session | The one review round, before the candidate |
+| The fixes that the review asked for | The tools' and the words' sub-agents; every line read by the owner session | M15-4 |
+| The reading of each counted unit against the declaration | The words' sub-agent; each finding decided by the owner session | The owner session's word, after the review |
+| The range's composition, the commit messages, the ledger's notes, the candidate, and this section | The owner session | M15-4 |
+| One statement of the claim narrowed, and six subjects for the limit's added sentences | The responsible human | His words of 2026-12-02 |
+| The words of the limit's eight added sentences, one of them wider than its subject and one on a subject that he did not name | The owner session, for the responsible human's decision at the result's sign-off | M15-4 |
+| The reviewers' model | The responsible human | His words of 2026-12-02 |
+| The harness's soft limit, re-set from 10,000 to 11,000 lines | The responsible human | His words of 2026-12-03 |
+| Every sign-off, and every push to the public repository | The responsible human alone | Each his own act |
+
+No AI system accepted a result, re-set a limit, changed the claim's
+words, added a `Signed-off-by`, or pushed.
