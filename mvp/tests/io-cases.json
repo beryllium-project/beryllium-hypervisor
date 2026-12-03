@@ -2,8 +2,12 @@
  "schema": "be-mvp-io-cases-v1",
  "spdx": "GPL-3.0-only",
  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
- "purpose": "The design's tested cases (planning/mvp-m15-design.md: the 45 tested negative cases of 5.3, and 5.2's nine tests), each with what it needs of io-service's test declaration (scenarios/io-service/tests.json), which tests/check-io.py holds every read of the declaration to: the least number of test rows and control rows that name it, the witness rules that its test rows must hold among them, the checks that carry it, or its control, without a row (offline), and the counts of the claim's clause that its units may join (feeds). Each entry is read from the design's own row or item; design_sha256 is the SHA-256 of the design's text from 5.1 to the end of 5.3, which the judge's self-test holds this list to.",
+ "purpose": "The design's tested cases (planning/mvp-m15-design.md: the 45 tested negative cases of 5.3, and 5.2's nine tests), each with what it needs of io-service's test declaration (scenarios/io-service/tests.json), which tests/check-io.py holds every read of the declaration to: the least number of test rows and control rows that name it, the witness rules that its test rows must hold among them, the checks that carry it, or its control, without a row (offline), and the counts of the claim's clause that its units may join (feeds). Each entry is read from the design's own row or item; design_sha256 is the SHA-256 of the design's text from 5.1 to the end of 5.3, which the judge's self-test holds this list to. apart lists the units of the declaration's test rows that the counts of the claim's clause leave out though a case of their row feeds their kind, each with its row, kind, cause, address, a word for its reason, and why: they come from an audit of the declaration, unit by unit, not from the design's rows, and tests/check-io.py holds each to one unit of the declaration wherever it loads the declaration.",
  "design_sha256": "0bd353640538087949c65dc519c5c80afa427c23aa217ab785b4d628ec6949d0",
+ "apart": [
+  {"row": "t-dma-i", "kind": "requests", "cause": 23, "address": "0x118103050", "reason": "unread", "why": "No rule of the row reads its target, the model's command queue from its tail on: the judge's every-run state rule reads the queue's head and tail, and no slot of it."},
+  {"row": "t-msi", "kind": "messages", "cause": 23, "address": "0xc002000", "reason": "delegated", "why": "The firmware delegates the source that the message names, with sources 1 to 96, to the S-level APLIC, and the emulator's APLIC makes nothing pending for a delegated source, so the M-level APLIC's pending bit reads 0 whether the message is refused or passed, as in its control."}
+ ],
  "cases": [
   {"case": "NC-1", "tests": 0, "controls": 0, "offline": ["platform-check", "policy-negative:fw-cfg-unrecorded"]},
   {"case": "NC-2", "tests": 0, "controls": 0, "offline": ["platform-check", "policy-negative:firmware-holds-function", "policy-negative:served-type-drives-unit"]},
@@ -33,7 +37,7 @@
   {"case": "NC-30", "tests": 1, "controls": 1, "witness": ["word", "records"], "feeds": ["messages"]},
   {"case": "NC-31", "tests": 1, "controls": 1, "witness": ["snapshot", "word"]},
   {"case": "NC-32", "tests": 1, "controls": 1, "witness": ["word"]},
-  {"case": "NC-33", "tests": 1, "controls": 1, "witness": ["records", "word"], "feeds": ["requests"]},
+  {"case": "NC-33", "tests": 1, "controls": 1, "witness": ["records", "word"]},
   {"case": "NC-34", "tests": 1, "controls": 1, "witness": ["snapshot"]},
   {"case": "NC-35", "tests": 1, "controls": 1, "witness": ["word"]},
   {"case": "NC-36", "tests": 1, "controls": 1, "witness": ["word"]},

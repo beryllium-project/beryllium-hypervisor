@@ -20,6 +20,7 @@
   check-io.py disk --tests TESTS --row NAME [--test-header HEADER]
       --disk IMAGE
   check-io.py twins --tests TESTS --runs DIR [--runs DIR ...]
+  check-io.py counts --tests TESTS --runs DIR --own DIR [--cases LIST]
   check-io.py machine --tests TESTS --row NAME
   check-io.py --self-test --scratch DIR [--no-removals]
 
@@ -83,25 +84,30 @@ A row that ends in a failed handoff skips `order` and `state`. The
 verdict is PASS with no finding; UNMET (5.2 item 7) for an attempt of a
 row with the console-mixed witness whose one finding is that witness's,
 or of its control whose one finding is that hart 0's refusal came past
-its test's rounds, or not at all (tests/run-qemu.sh makes it again);
-FAIL otherwise. A run that cannot be
-judged (an input missing or malformed, or an oracle record that is not a
-complete v2 read) has the one line `BE_MVP_IO: FAIL <reason>`.
+its test's rounds, or not at all; FAIL otherwise. tests/run-qemu.sh
+makes an UNMET attempt again only where every other record of it
+passed: a control's attempt with no refusal fails its capture check (its
+expectation's ring end is absent), and is not made again. A run that
+cannot be judged (an input missing or malformed, or an oracle record
+that is not a complete v2 read) has the one line `BE_MVP_IO: FAIL
+<reason>`.
 
 The test rows' build inputs: `rows` lists each row as NAME:SWITCHES:
 WIDENING:HOOK-ROLE:HOOK-GROUPS:SMEPMP for mvp/Makefile; `widen` writes a
 widening's leaves for tools/gen-partition.py --test-widen; `dtb` a row's
-tree for one VS domain, from its pinned tree with the row's edits; `header`
-io-service's generated header with the row's launch registers, and its
-mvp-config.c; `expect` the row's expectation, from io-service's; `disk` a
-raw row's disk before its run. `twins` compares each row with a twin
-against it, after the test rows' runs; `machine` gives a row's machine to
-tests/run-qemu.sh. Every command that reads tests.json holds it to
-tests/io-cases.json, the list of the design's tested cases (5.2 and 5.3):
-each row names cases of the list alone, and each case has at least the
-test rows, control rows, and witness rules that it needs. Every JSON input
-is read strictly: a key twice in one object, or a non-finite number, is
-refused.
+tree for one VS domain, from its pinned tree with the row's edits;
+`header` io-service's generated header with the row's launch registers,
+and its mvp-config.c; `expect` the row's expectation, from io-service's;
+`disk` a raw row's disk before its run. `twins` compares each row with a
+twin against it, after the test rows' runs; `counts` writes the record of
+the clause's counts (4.17) from the test rows' runs and io-service's own,
+each unit a rule that the judge ran in a run that passed; `machine` gives
+a row's machine to tests/run-qemu.sh. Every command that reads tests.json
+holds it to tests/io-cases.json, the list of the design's tested cases
+(5.2 and 5.3): each row names cases of the list alone, and each case has
+at least the test rows, control rows, and witness rules that it needs.
+Every JSON input is read strictly: a key twice in one object, or a
+non-finite number, is refused.
 
 Trust: a test harness reader. It reads only the files that it is given and
 tests/io-cases.json (its self-test, the repository's own inputs, among
@@ -259,6 +265,8 @@ class Facts:
             for name, value in DEFINE.findall(text)}
         self.lists = {name: reach_leaves(texts["test_header"], name)
                       for name in PLACED}
+        self.drive_files = {int(at, 16) >> 12 for at in DRIVE_FILE.findall(
+            texts["test_header"])}
         self.stops = {name.lower(): int(value) for name, value in
                       STOP_DEFINE.findall(texts["unit_header"])}
         body = OWNER_STRUCT.search(texts["unit_header"])
@@ -316,6 +324,9 @@ class Facts:
                       hex_int(reach[0]["bytes"]), reach[0]["rights"])
         devices = {device["name"]: device for device in platform["devices"]}
         files = {item["name"]: item for item in platform["interrupt_files"]}
+        self.files = {hex_int(item["base"]) >> 12: (
+            item["name"], item["level"]) for item in files.values()}
+        self.rows = platform["rows"]
         function = devices[unit["devices"][0]]
         element = platform["elements"][0]
         model = devices[element["device"]]
@@ -752,13 +763,17 @@ TESTS_SCHEMA = "be-mvp-io-tests-v1"
 # row (a target of mvp/tools.mk or mvp/Makefile, a seeded defect of
 # scenarios/io-service/negatives/, a rule that this judge runs on every
 # io-service run, or a case of its self-test), and the counts that its
-# units may join. Every read of the declaration is held to it.
+# units may join; and the units that the counts leave out though a case
+# of their row feeds their kind (apart, from an audit of the declaration,
+# unit by unit), each with its reason. Every read of the declaration is
+# held to it.
 CASES = HERE / "io-cases.json"
 CASES_SCHEMA = "be-mvp-io-cases-v1"
 CASE_NAME = re.compile(r"NC-[1-9][0-9]?|5\.2-[1-9]")
 OFFLINE = re.compile(r"platform-check|policy-negatives|policy-negative:"
                      r"[a-z0-9-]+|judge-rule:[a-z]+|judge-case:\S.*")
 FEEDS = ("requests", "messages", "stops", "attacks")
+APART_KEYS = {"row", "kind", "cause", "address", "reason", "why"}
 DESIGN = HERE.parents[1] / "planning" / "mvp-m15-design.md"
 GPA_FORM = r"0x(?:0|[1-9a-f][0-9a-f]{0,15})"
 ACCESS_FORM = re.compile(rf"(ld|lw|sd|sw):({GPA_FORM})(?::({GPA_FORM}))?")
@@ -819,6 +834,41 @@ TWIN_FACTS = ("net_served", "net_owner", "denials_g0", "denials_g1",
 RUN_LINE = re.compile(r"^BE_MVP_QEMU\[gcc/([a-z0-9-]+)\]: ([A-Z]+) "
                       r"attempts=([0-9]+)", re.M)
 COUNTS_LINE = re.compile(r"^BE_MVP_COUNTS: (.*)$", re.M)
+# The clause's counts (counts_record()): a suite's verdict line of a run,
+# any toolchain's (io-service's own runs are io-service-ROW, ROW a machine
+# row); the record's form; DRIVE's interrupt files, the test header's.
+SUITE_LINE = re.compile(r"^BE_MVP_QEMU\[([a-z]+)/([a-z0-9-]+)\]: ([A-Z]+) "
+                        r"attempts=([0-9]+)", re.M)
+# io-service's own runs in the ordinary suite, (toolchain, row), as
+# tests/run-qemu.sh makes them: each row of its machine (io_rows) with the
+# suite's toolchains, GCC and Clang, but the Smepmp row with GCC alone.
+OWN_RUNS = (("clang", "k3-like"), ("gcc", "k3-like"),
+            ("gcc", "k3-like-smepmp"))
+COUNTED = ("requests", "messages", "boots", "stops", "attacks")
+COUNTS_SCHEMA = "be-mvp-io-counts-v1"
+DRIVE_FILE = re.compile(r"(?<![A-Z_])FILE\([0-9]+, (0x[0-9a-f]+)\)")
+# The IOMMU's fault causes of a read or an instruction fetch (the
+# specification's table of cause encodings: an access fault, a misaligned
+# address, a page fault, a guest-page fault); a write's are 6, 7, 15, and
+# 23. An interrupt file returns zero to every read (QEMU v10.2.2's
+# riscv_imsic_read()), so no witness tells such a read that was refused
+# from one that landed: the counts set it apart (apart_file()). A cause of
+# the IOMMU's own (256 and above: a device context's, an MSI page table's,
+# and so on) names neither a read nor a write; apart_file() takes such a
+# unit at an interrupt file as it takes a write's: counted at an S-level or
+# a guest file, set apart at an M-level one. In the declaration no records
+# rule without a device has one (258 appears with a device alone, which
+# gives no unit).
+READ_CAUSES = (1, 4, 5, 12, 13, 20, 21)
+COUNT_READINGS = [
+    "# a unit: a rule that the judge ran in a run that passed; a refused",
+    "# access of one kind at one page counts once, so a count is a lower",
+    "# bound of what was tested; apart, and in no count: an M-level",
+    "# interrupt file's units (nothing outside M-mode reads that file), a",
+    "# read of any interrupt file (a file returns zero to a read, so no",
+    "# witness tells a read that landed from one refused), and each unit",
+    "# that the list of the design's cases sets apart, with its reason",
+    "# there; a none line names a test run that gives no unit but its boot"]
 RULE_KEYS = {"word": {"name", "mask", "equal", "differ", "least"},
              "canary": set(),
              "snapshot": {"pending", "clear", "at"}, "masked": set(),
@@ -1340,9 +1390,20 @@ def load_tests(path, cases=CASES):
             require(at == "end" or SNAPSHOT_SWITCHES[at] in switches,
                     f"row {name}: a snapshot at {at} without "
                     f"{SNAPSHOT_SWITCHES.get(at)}, which takes it")
+        # The judge matches a record by its cause and page (rule_row()),
+        # and the counter counts each once: one cause at one page once in a
+        # row's records rules of one device. A device is compared as
+        # written, so a rule that named the unit's own identity would be
+        # another device here, though not to the judge; no row does so.
+        units = [(rule.get("device"), cause, hex_int(at) >> 12) for rule in
+                 rules if rule["rule"] == "records" for cause, at in rule[
+                     "expect"]]
+        require(len(set(units)) == len(units), f"row {name}: a cause at one "
+                f"page twice in its records rules of one device")
         rows[name] = row
     for name, row in rows.items():
-        require("control_of" not in row or row["control_of"] in rows and
+        require("control_of" not in row or isinstance(
+            row["control_of"], str) and row["control_of"] in rows and
                 row["control_of"][0] == "t", f"row {name}: its test is not "
                 f"a test row")
         twin = row.get("twin")
@@ -1361,11 +1422,11 @@ def read_cases(path=CASES):
     """The list of the design's cases at PATH: {case: its entry}."""
     listed = read_json(path)
     require(isinstance(listed, dict) and set(listed) == {
-        "schema", "spdx", "copyright", "purpose", "design_sha256",
-        "cases"} and listed["schema"] == CASES_SCHEMA and re.fullmatch(
-            r"[0-9a-f]{64}", str(listed["design_sha256"])) and isinstance(
-                listed["cases"], list), f"{pathlib.Path(path).name} is not "
-            f"a list of the design's cases")
+        "schema", "spdx", "copyright", "purpose", "design_sha256", "cases",
+        "apart"} and listed["schema"] == CASES_SCHEMA and re.fullmatch(
+            r"[0-9a-f]{64}", str(listed["design_sha256"])) and all(
+                isinstance(listed[key], list) for key in ("cases", "apart")),
+            f"{pathlib.Path(path).name} is not a list of the design's cases")
     cases = {}
     for entry in listed["cases"]:
         name = entry.get("case") if isinstance(entry, dict) else None
@@ -1394,7 +1455,8 @@ def require_cases(rows, path=CASES):
     design's cases at PATH: each row names a case or more, each of the
     list's, and none twice; each case has at least its test rows and
     control rows, and each witness rule that it needs among its test rows'
-    rules (a control's are not counted)."""
+    rules (a control's are not counted); and the list's units apart are
+    held to ROWS (apart_units())."""
     cases = read_cases(path)
     found = {case: ([], [], set()) for case in cases}
     for name, row in rows.items():
@@ -1420,6 +1482,49 @@ def require_cases(rows, path=CASES):
         missing = sorted(set(entry.get("witness", [])) - kinds)
         require(not missing, f"{case}: no test row with the witness rule "
                 f"{', '.join(missing)}")
+    apart_units(rows, path)
+
+
+def apart_units(rows, path=CASES, facts=None):
+    """The list's units apart held to ROWS, the declaration's: each one
+    unit, an entry of a test row's records rule without a device at its
+    cause and address (as the declaration writes it), of the entry's kind
+    and fed by a case of its row; none twice, nor one that a rule sets
+    apart (apart_file()). The entries; FACTS, where there are any, this
+    tree's (repository_inputs())."""
+    cases, listed, seen = read_cases(path), read_json(path)["apart"], set()
+    facts = facts or (Facts(repository_inputs()) if listed else None)
+    for entry in listed:
+        require(isinstance(entry, dict) and set(entry) == APART_KEYS and
+                entry["kind"] in COUNTED[:2] and type(entry["cause"]) is int
+                and all(isinstance(entry[key], str) and re.fullmatch(
+                    form, entry[key]) for key, form in (
+                        ("row", r"[tc]-[a-z0-9-]+"),
+                        ("address", r"0x[0-9a-f]+"),
+                        ("reason", r"[a-z][a-z0-9-]*"), ("why", r"\S.*"))),
+                f"the list's unit apart {entry!r} is not of its form")
+        name, cause, at = entry["row"], entry["cause"], entry["address"]
+        row, unit = rows.get(name, {}), f"{name} cause={cause} address={at}"
+        # A control's rules are its lands (load_tests()): a test row's
+        # witness alone holds a unit.
+        require([cause, at] in [
+            item for rule in row.get("witness", []) if rule.get("rule") ==
+            "records" and "device" not in rule for item in rule["expect"]],
+                f"the list's unit apart {unit}: no unit of a test row's "
+                f"records rule")
+        kind = "messages" if hex_int(at) >> 12 in targets(row, facts)[0] \
+            else "requests"
+        require(kind == entry["kind"] and any(kind in cases[case].get(
+            "feeds", []) for case in row["cases"]), f"the list's unit apart "
+                f"{unit}: of another kind ({kind}), or none that its row "
+                f"feeds")
+        require((name, cause, at) not in seen, f"the list's unit apart "
+                f"{unit}: twice")
+        held = apart_file(facts, hex_int(at) >> 12, cause)
+        require(not held, f"the list's unit apart {unit}: set apart by a "
+                f"rule already ({held})")
+        seen.add((name, cause, at))
+    return listed
 
 
 def design_cases(design):
@@ -2371,15 +2476,20 @@ def run_counts(directories, name):
             require(found, f"{path.name} has no counts")
             counts = {key: int(value) for key, value in re.findall(
                 r"(\w+)=([0-9]+)(?=\s|$)", found.group(1))}
+            # An absent oracle record gives no values (the twin's facts are
+            # then not counted); one that cannot be read or does not load
+            # is refused.
+            path = directory / f"gcc-{name}.{attempts}.oracle.json"
             try:
-                record = strict_loads((directory / f"gcc-{name}.{attempts}."
-                                       f"oracle.json").read_text(
-                                           encoding="utf-8"))
-                values = {item["name"]: int(item["value"], 16)
-                          for item in record["words"]
-                          if item.get("value") is not None}
-            except (OSError, ValueError, KeyError, TypeError):
+                values = {item["name"]: int(item["value"], 16) for item in
+                          strict_loads(path.read_text(encoding="utf-8"))[
+                              "words"] if item.get("value") is not None}
+            except FileNotFoundError:
                 values = {}
+            except (OSError, ValueError, KeyError, TypeError,
+                    AttributeError) as error:
+                raise Refused(f"{path.name} is not an oracle's record") \
+                    from error
             for role in ("served", "owner"):
                 words = [values.get(f"{role}-{word}") for word in
                          COUNT_WORDS]
@@ -2423,6 +2533,174 @@ def twins(tests, directories, cases=CASES):
     return "\n".join(lines) + "\n", not failed
 
 
+def suite_runs(directory):
+    """{(toolchain, run): (verdict, attempts)} of a suite's summary.txt,
+    which names each run once and ends in its PASS line over them all."""
+    try:
+        text = (directory / "summary.txt").read_text(encoding="utf-8")
+    except OSError as error:
+        raise Refused(f"{directory} has no summary.txt") from error
+    found = SUITE_LINE.findall(text)
+    runs = {(chain, run): (verdict, attempts) for chain, run, verdict,
+            attempts in found}
+    require(len(runs) == len(found), f"{directory}/summary.txt names a run "
+            f"twice")
+    require(re.fullmatch(rf"BE_MVP_QEMU: PASS runs={len(found)} attempts="
+                         rf"\d+ refused=\d+", (text.splitlines() or [""])[
+                             -1]), f"{directory}/summary.txt does not end in "
+            f"its PASS line over its {len(found)} runs")
+    return runs
+
+
+def targets(row, facts):
+    """ROW's (message pages, transfer pages): the pages of its msi actions'
+    targets, with DRIVE's interrupt files under DRIVE or DRIVE_PAUSED, and
+    of its rd, wr, and flood actions'."""
+    acts = [item["do"].split(":") for item in row.get("service", {}).get(
+        "nvme", [])]
+    return ({int(part[2], 16) >> 12 for part in acts if part[0] == "msi"} |
+            (facts.drive_files if {"DRIVE", "DRIVE_PAUSED"} & set(row.get(
+                "switches", [])) else set()), {
+                    int(part[1], 16) >> 12 for part in acts
+                    if part[0] in ("rd", "wr", "flood")})
+
+
+def apart_file(facts, page, cause):
+    """The interrupt file at PAGE whose unit a rule sets apart, by its
+    name: an M-level file's (nothing outside M-mode reads it), and any
+    file's to a read (it reads zero, refused or not); else ""."""
+    name, level = facts.files.get(page, ("", ""))
+    return name if level == "m" or name and cause in READ_CAUSES else ""
+
+
+def counts_record(rows, cases, facts, runs, own, apart=()):
+    """The clause's counts (4.17) from the test rows' runs in RUNS and
+    io-service's own in OWN (the ordinary suite): (the record's lines,
+    whether it passes). Each unit is a rule that the judge ran in a run
+    that passed, never a control's: requests and messages, a records
+    rule's entries of the unit's function (a message's where the page is
+    the target of one of the row's msi actions, or of DRIVE's files);
+    boots, the order rule; stops, the owner's pause or termination
+    reported at the row's outside event, the unit's stop done; attacks,
+    the canary rule. A row's units join a count only where one of its
+    cases feeds it (the list's feeds); a unit that a rule sets apart
+    (apart_file()), or that APART names (the list's apart), is apart, in
+    no count. Every declared run must pass, and its judge's record name
+    its row (an own run's, none); io-service's own runs are exactly
+    OWN_RUNS, over the description's rows, each with its order rule."""
+    feeds = {case: set(entry.get("feeds", [])) for case, entry in
+             cases.items()}
+    listed = {(entry["row"], entry["cause"], hex_int(entry["address"])):
+              entry["reason"] for entry in apart}
+    lines, wrong = [], []
+    totals = {kind: [] for kind in COUNTED + ("apart",)}
+    report = {f"^BE_MVP:12 DOMAIN_{what} hart={facts.owner_hart} ": what
+              for what in ("PAUSED", "TERMINATED")}
+
+    def judged(suite, chain, run, verdict, attempts, row=None):
+        stem = f"{chain}-{run}.{attempts}"
+        try:
+            record = (suite / f"{stem}.io.txt").read_text(
+                encoding="utf-8").splitlines() if verdict == "PASS" else []
+        except OSError:
+            record = []
+        if verdict != "PASS" or not record or "rule row ok" not in record \
+                or not record[-1].startswith("BE_MVP_IO: PASS "):
+            wrong.append(f"{chain}/{run} {verdict}" if verdict != "PASS"
+                         else f"{stem}: its judge's record does not pass")
+            return stem, None
+        named = re.search(r" row=(\S+) ", record[-1] + " ")
+        if (named and named.group(1)) != row:
+            wrong.append(f"{stem}: its judge's record is not its row's")
+            return stem, None
+        return stem, record
+
+    def add(word, kind, name, stem, named, detail):
+        totals[kind if word == "unit" else "apart"].append((stem, named))
+        lines.append(f"{word} {kind} {name} {stem} {','.join(named) or '-'}"
+                     f" {detail}")
+    mine = suite_runs(own)
+    if sorted({row for _, row in OWN_RUNS}) != sorted(facts.rows):
+        wrong.append("io-service's own runs are not the description's rows")
+    for chain, row in OWN_RUNS:
+        run = f"io-service-{row}"
+        stem, record = judged(own, chain, run, *mine.get((chain, run), (
+            "absent", 0)))
+        if record and "rule order ok" in record:
+            add("unit", "boots", run, stem, [], "order")
+        elif record:
+            wrong.append(f"{stem}: its order rule did not run")
+    wrong += [f"{chain}/{run} is not one of io-service's own runs" for
+              chain, run in mine if run.startswith("io-service-") and (
+                  chain, run.removeprefix("io-service-")) not in OWN_RUNS]
+    tested = suite_runs(runs)
+    for name, row in rows.items():
+        # A row's Smepmp run is NAME-smepmp (tests/run-qemu.sh).
+        for run in (name, name + "-smepmp")[:1 + (row.get("smepmp") is True)]:
+            stem, record = judged(runs, "gcc", run, *tested.get(
+                ("gcc", run), ("absent", 0)), name)
+            if not record or "control_of" in row:
+                continue
+            named = {kind: [case for case in row["cases"]
+                            if kind in feeds[case]] for kind in COUNTED}
+            if "rule order ok" in record:
+                add("unit", "boots", name, stem, row["cases"], "order")
+            before = len(lines)
+            messages, transfers = targets(row, facts)
+            for rule in row.get("witness", []):
+                for cause, at in rule.get("expect", []) if rule[
+                        "rule"] == "records" and "device" not in rule else []:
+                    page = hex_int(at) >> 12
+                    kind = "messages" if page in messages else "requests"
+                    if page in messages and page in transfers:
+                        wrong.append(f"{stem}: the page {at} is a message's "
+                                     f"and a transfer's target")
+                    elif named[kind]:
+                        why = apart_file(facts, page, cause) or listed.get(
+                            (name, cause, hex_int(at)), "")
+                        add("apart" if why else "unit", kind, name, stem,
+                            named[kind], f"cause={cause} address={at} {why}"
+                            .rstrip())
+            what = report.get(row.get("event", {}).get("at"))
+            if named["stops"] and what and " stop=done " in record[-1] + " ":
+                add("unit", "stops", name, stem, named["stops"], what)
+            if named["attacks"] and any(rule["rule"] == "canary"
+                                        for rule in row.get("witness", [])):
+                add("unit", "attacks", name, stem, named["attacks"], "canary")
+            if len(lines) == before:
+                fed = sorted(kind for kind in COUNTED if named[kind])
+                lines.append(f"none {name} {stem} {','.join(row['cases'])} " +
+                             (f"no unit of {','.join(fed)}" if fed else
+                              "its cases feed no count"))
+    for kind in COUNTED:
+        lines.append(f"count {kind} units={len(totals[kind])} runs="
+                     f"{len({stem for stem, _ in totals[kind]})} cases=" +
+                     (",".join(sorted({case for _, named in totals[kind]
+                                       for case in named})) or "-"))
+    lines.append("BE_MVP_IO_COUNTS: " + (
+        f"FAIL {wrong[0]} ({len(wrong)} findings)" if wrong else "PASS " +
+        " ".join(f"{kind}={len(totals[kind])}"
+                 for kind in COUNTED + ("apart",))))
+    return lines, not wrong
+
+
+def counts(tests, runs, own, cases=CASES):
+    """`counts`: the record of the clause's counts (counts_record()), its
+    head its inputs' digests and its readings."""
+    inputs = repository_inputs()
+    rows, facts = load_tests(tests, cases)[1], Facts(inputs)
+    body, passed = counts_record(
+        rows, read_cases(cases), facts, pathlib.Path(runs),
+        pathlib.Path(own), apart_units(rows, cases, facts))
+    head = [f"schema={COUNTS_SCHEMA}"] + [
+        f"{name}_sha256="
+        f"{hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()}"
+        for name, path in (("tests", tests), ("cases", cases), (
+            "description", inputs.description), ("test_header",
+                                                inputs.test_header))]
+    return "\n".join(head + COUNT_READINGS + body) + "\n", passed
+
+
 def judge(facts, record, console, disk, stop="auto", row=None,
           sources=(), test=None):
     """(findings, lines, facts) of one run; ROW a test row's, TEST its
@@ -2451,10 +2729,11 @@ def io_verdict(findings, row):
     """A run's verdict: PASS with no finding; UNMET (5.2 item 7) for an
     attempt of a row with the console-mixed witness whose one finding is
     the witness's MIXED_NONE, or of a control whose one finding is its
-    refusal's, past its test's rounds or none (refusal_findings()), which
-    tests/run-qemu.sh makes again, as a refused one, if every other record
-    of the attempt passes; FAIL for anything else, and for those findings
-    on another row."""
+    refusal's, past its test's rounds or none (refusal_findings()); FAIL
+    for anything else, and for those findings on another row.
+    tests/run-qemu.sh makes an UNMET attempt again, as a refused one, only
+    where every other record of the attempt passed: a control's attempt
+    with no refusal fails its capture check, and is not made again."""
     if not findings:
         return "PASS"
     witnessed = any(rule.get("rule") == "console-mixed"
@@ -3118,7 +3397,7 @@ def self_test(scratch, removals=True):
     # exits less its console read calls (the oracle's words), tolerance 0.
     # Its declaration is held to a list of its own, NC-32's alone.
     plan, listed = scratch / "twins.json", scratch / "twins-cases.json"
-    head = read_json(CASES)
+    head = dict(read_json(CASES), apart=[])
     listed.write_text(json.dumps(dict(head, cases=[{
         "case": "NC-32", "tests": 1, "controls": 0, "witness": ["word"]}])),
         encoding="utf-8")
@@ -3131,10 +3410,10 @@ def self_test(scratch, removals=True):
                  {"name": "t-ids-one", "cases": ["NC-32"],
                   "witness": witness}]}), encoding="utf-8")
 
-    def batch(name, counts, wanted, verdicts=(), unread=()):
+    def batch(name, counts, wanted, verdicts=(), unread=(), corrupt=()):
         """COUNTS: each row's served VS domain's exits, console reads
         refused and served, then the owner's; UNREAD: rows whose oracle
-        record is missing."""
+        record is missing; CORRUPT: (row, its record made from its words)."""
         runs = scratch / f"runs-{len(cases)}"
         runs.mkdir()
         summary = []
@@ -3147,15 +3426,19 @@ def self_test(scratch, removals=True):
                 f"exits_g1={numbers[3]}\n", encoding="utf-8")
             if row_name in unread:
                 continue
-            (runs / f"gcc-{row_name}.1.oracle.json").write_text(json.dumps({
+            words = json.dumps({
                 "words": [{"name": f"{role}-{word}", "value": f"0x{value:x}"}
                           for (role, word), value in zip(
                               ((role, word) for role in ("served", "owner")
-                               for word in COUNT_WORDS), numbers)]}),
-                encoding="utf-8")
+                               for word in COUNT_WORDS), numbers)]})
+            (runs / f"gcc-{row_name}.1.oracle.json").write_bytes(dict(
+                corrupt).get(row_name, str.encode)(words))
         (runs / "summary.txt").write_text("\n".join(summary) + "\n",
                                           encoding="utf-8")
-        text, passed = twins(plan, [runs], listed)
+        try:
+            text, passed = twins(plan, [runs], listed)
+        except Refused as error:
+            text, passed = f"refused: {error}", False
         cases.append((name, passed if wanted is None else
                       not passed and wanted in text, text.splitlines()[0]))
     batch("a twin's counts equal", {"t-ids": (170, 45, 0, 125, 18, 0),
@@ -3185,6 +3468,253 @@ def self_test(scratch, removals=True):
         "t-ids": (170, 45, 0, 125, 18, 0),
         "t-ids-one": (170, 45, 0, 125, 18, 0)},
           "t-ids-one did not pass", (("t-ids-one", "FAIL"),))
+    same = {"t-ids": (170, 45, 0, 125, 18, 0),
+            "t-ids-one": (170, 45, 0, 125, 18, 0)}
+    batch("a twin's oracle record that does not load", same,
+          "gcc-t-ids-one.1.oracle.json is not an oracle's record", corrupt=((
+              "t-ids-one", lambda words: words.replace(
+                  '{"words"', '{"words": [], "words"').encode()),))
+    batch("a twin's oracle record that is not UTF-8", same,
+          "gcc-t-ids-one.1.oracle.json is not an oracle's record", corrupt=((
+              "t-ids-one", lambda words: b"\xff" + words.encode()),))
+
+    # The clause's counts (counts_record()), on rows, feeds, and suites of
+    # their own: a control's run, a failed handoff's, a row whose cases
+    # feed no count, and a records rule of another device give no unit; an
+    # M-level file's unit is apart, and so is a read of any interrupt file
+    # (an S-level file's request, a guest file's message), but not a write
+    # there; a unit that the list sets apart is apart, in each run of a
+    # row with two; DRIVE's files are messages; a stop needs its event at
+    # the report (a pause or a termination) and the unit's stop done; an
+    # attack, the canary rule; a Smepmp run counts; io-service's own runs
+    # are boots, its Smepmp row's among them. Each judge's record names
+    # its row (an own run's, none), and each summary ends in its PASS line.
+    # Each refusal: a summary that names a run twice, or that does not end
+    # so; a run failed, absent, or whose judge's record does not pass or
+    # is not its row's; an own run absent, more, or without its order
+    # rule; own runs over rows that the description does not list; a page
+    # that a message and a transfer (rd, wr, flood) both target.
+    hart, record = facts.owner_hart, "rule order ok\nrule row ok\n" \
+        "BE_MVP_IO: PASS rules=order,row stop=done row={}\n"
+    own_record = record.replace(" row={}", "")
+    fed = {"NC-8": {"feeds": ["requests"]}, "NC-49": {"feeds": ["stops"]},
+           "NC-59": {"feeds": ["requests", "messages"]}, "5.2-3": {},
+           "5.2-8": {"feeds": ["attacks"]}}
+    sinks = [{"rule": "records", "expect": [[21, "0x102001000"], [
+        23, "0x24000000"], [21, "0x28010000"], [23, "0x28010000"]]}]
+    tested = {"t-a": {"cases": ["NC-8"], "smepmp": True, "witness": sinks},
+              "c-a": {"cases": ["NC-8"], "control_of": "t-a"},
+              "t-m": {"cases": ["NC-59"], "switches": ["DRIVE"], "service": {
+                  "nvme": [{"do": "msi:0x1:0x28011000:0x5:0x1"}]},
+                      "witness": [{"rule": "records", "expect": [
+                          [23, "0x28011000"], [23, "0x28000000"],
+                          [21, "0x102001000"], [21, "0x28009000"]]}]},
+              "t-s": {"cases": ["NC-49"], "event": {
+                  "at": f"^BE_MVP:12 DOMAIN_PAUSED hart={hart} "}},
+              "t-t": {"cases": ["NC-49"], "event": {
+                  "at": f"^BE_MVP:12 DOMAIN_TERMINATED hart={hart} "}},
+              "t-e": {"cases": ["NC-49"], "event": {
+                  "at": f"^BE_MVP:12 DOMAIN_SHUTDOWN hart={hart} "}},
+              "t-k": {"cases": ["5.2-8"], "smepmp": True, "witness": [
+                  {"rule": "canary"}]},
+              "t-w": {"cases": ["5.2-8"]},
+              "t-n": {"cases": ["5.2-3"], "witness": sinks},
+              "t-v": {"cases": ["NC-8"], "witness": [
+                  {"rule": "records", "device": "0x18",
+                   "expect": [[23, "0x102003000"]]}]}}
+    apart = [{"row": "t-a", "kind": "requests", "cause": 21,
+              "address": "0x102001000", "reason": "unread", "why": "-"}]
+
+    def summary(runs, more=0):
+        """A suite's summary.txt of RUNS ((toolchain/run, attempts)), its
+        last line over MORE runs than it names."""
+        tried = sum(attempt for _, attempt in runs)
+        return "".join(f"BE_MVP_QEMU[{run}]: PASS attempts={attempt} "
+                       f"refused={attempt - 1}\n" for run, attempt in runs) \
+            + f"BE_MVP_QEMU: PASS runs={len(runs) + more} attempts=" \
+            f"{tried} refused={tried - len(runs)}\n"
+    run_names = list(tested) + ["t-a-smepmp", "t-k-smepmp"]
+    ours = [("gcc/two-guests-k3-like", 1), ("gcc/io-service-k3-like", 2),
+            ("clang/io-service-k3-like", 1),
+            ("gcc/io-service-k3-like-smepmp", 1)]
+    made = {f"tests/gcc-{run}.1.io.txt": record.format(run.removesuffix(
+        "-smepmp")) for run in run_names} | {
+            f"own/{run.replace('/', '-')}.{attempt}.io.txt": own_record
+            for run, attempt in ours[1:]}
+    made["tests/gcc-t-n.1.io.txt"] = record.format("t-n").replace(
+        "order ok", "order skipped (a failed handoff)")
+    made["tests/summary.txt"] = summary([(f"gcc/{run}", 1)
+                                         for run in run_names])
+    made["own/summary.txt"] = summary(ours)
+
+    def counted(edit=None):
+        given, files = json.loads(json.dumps(tested)), dict(made)
+        if edit:
+            edit(given, files)
+        shutil.rmtree(scratch / "counts", ignore_errors=True)
+        for path, text in files.items():
+            (scratch / "counts" / path).parent.mkdir(parents=True,
+                                                     exist_ok=True)
+            (scratch / "counts" / path).write_text(text, encoding="utf-8")
+        try:
+            return counts_record(
+                {name: dict(row, name=name) for name, row in given.items()},
+                fed, facts, scratch / "counts" / "tests", scratch / "counts"
+                / "own", apart)[0]
+        except Refused as error:
+            return [f"refused: {error}"]
+    lines = counted()
+    cases.append(("the clause's counts on rows and runs of their own",
+                  lines[-1] == "BE_MVP_IO_COUNTS: PASS requests=3 messages=2 "
+                  "boots=13 stops=2 attacks=2 apart=7" and all(
+                      line in lines for line in (
+                          "apart requests t-a gcc-t-a.1 NC-8 cause=23 "
+                          "address=0x24000000 file-h0-m",
+                          "apart requests t-a gcc-t-a.1 NC-8 cause=21 "
+                          "address=0x28010000 file-h2-s",
+                          "unit requests t-a gcc-t-a.1 NC-8 cause=23 "
+                          "address=0x28010000",
+                          *(f"apart requests t-a gcc-t-a{run}.1 NC-8 cause=21"
+                            f" address=0x102001000 unread"
+                            for run in ("", "-smepmp")),
+                          "apart messages t-m gcc-t-m.1 NC-59 cause=21 "
+                          "address=0x28009000 file-h1-g1",
+                          "unit messages t-m gcc-t-m.1 NC-59 cause=23 "
+                          "address=0x28000000", "none t-e gcc-t-e.1 NC-49 no "
+                          "unit of stops", "none t-n gcc-t-n.1 5.2-3 its "
+                          "cases feed no count",
+                          "none t-v gcc-t-v.1 NC-8 no unit of requests",
+                          "unit stops t-t gcc-t-t.1 NC-49 TERMINATED",
+                          "unit boots io-service-k3-like-smepmp "
+                          "gcc-io-service-k3-like-smepmp.1 - order")),
+                  lines[-1]))
+    own_run = "own/gcc-io-service-k3-like.2.io.txt"
+    for name, edit, wanted in (
+            ("a declared run that failed", lambda given, files: files.update(
+                {"tests/summary.txt": files["tests/summary.txt"].replace(
+                    "t-a]: PASS", "t-a]: FAIL")}), "FAIL gcc/t-a FAIL"),
+            ("a declared run that the suite lacks", lambda given, files:
+             given.update({"t-x": {"cases": ["5.2-3"]}}), "gcc/t-x absent"),
+            ("a passing run whose judge's record does not pass",
+             lambda given, files: files.update({
+                 "tests/gcc-t-k.1.io.txt": "rule row ok\nBE_MVP_IO: FAIL\n"}),
+             "gcc-t-k.1: its judge's record does not pass"),
+            ("a page that a message and a transfer both target",
+             lambda given, files: given["t-m"]["service"]["nvme"].append(
+                 {"do": "rd:0x28011000:0x1:0x1"}), "the page 0x28011000 is "
+             "a message's and a transfer's target"),
+            ("a page that a message and a flood both target",
+             lambda given, files: given["t-m"]["service"]["nvme"].append(
+                 {"do": "flood:0x28011000:0x0"}), "the page 0x28011000 is "
+             "a message's and a transfer's target"),
+            ("no run of io-service's own", lambda given, files: files.update(
+                {"own/summary.txt": summary(ours[:1])}),
+             "FAIL clang/io-service-k3-like absent (3 findings)"),
+            ("a stop whose unit's stop is not done", lambda given, files:
+             files.update({"tests/gcc-t-s.1.io.txt": record.format(
+                 "t-s").replace("stop=done", "stop=none")}), " stops=1 "),
+            ("a summary that names a run twice, failed and then passed",
+             lambda given, files: files.update({"tests/summary.txt": summary(
+                 [("gcc/t-a", 1)] + [(f"gcc/{run}", 1) for run in run_names])
+                 .replace("t-a]: PASS", "t-a]: FAIL", 1)}),
+             "summary.txt names a run twice"),
+            ("a summary without its last line", lambda given, files:
+             files.update({"tests/summary.txt": files[
+                 "tests/summary.txt"].rsplit("BE_MVP_QEMU: ", 1)[0]}),
+             "does not end in its PASS line over its 12 runs"),
+            ("a summary whose last line counts a run more", lambda given,
+             files: files.update({"tests/summary.txt": summary([(
+                 f"gcc/{run}", 1) for run in run_names], 1)}),
+             "does not end in its PASS line over its 12 runs"),
+            ("an own run absent", lambda given, files: files.update(
+                {"own/summary.txt": summary(ours[:-1])}),
+             "FAIL gcc/io-service-k3-like-smepmp absent (1 findings)"),
+            ("an own run more", lambda given, files: files.update({
+                "own/summary.txt": summary(ours + [(
+                    "clang/io-service-k3-like-smepmp", 1)]),
+                "own/clang-io-service-k3-like-smepmp.1.io.txt": own_record}),
+             "FAIL clang/io-service-k3-like-smepmp is not one of "
+             "io-service's own runs (1 findings)"),
+            ("an own run whose order rule did not run", lambda given, files:
+             files.update({own_run: own_record.replace(
+                 "order ok", "order skipped")}),
+             "FAIL gcc-io-service-k3-like.2: its order rule did not run"),
+            ("an own run whose judge's record is missing", lambda given,
+             files: files.pop(own_run), "FAIL gcc-io-service-k3-like.2: "
+             "its judge's record does not pass"),
+            ("an own run whose judge's record does not pass", lambda given,
+             files: files.update({own_run: own_record.replace(
+                 "PASS", "FAIL")}), "FAIL gcc-io-service-k3-like.2: its "
+             "judge's record does not pass"),
+            ("a test record that names another row", lambda given, files:
+             files.update({"tests/gcc-t-a.1.io.txt": record.format("t-m")}),
+             "FAIL gcc-t-a.1: its judge's record is not its row's"),
+            ("a test record that names no row", lambda given, files:
+             files.update({"tests/gcc-t-a.1.io.txt": own_record}),
+             "FAIL gcc-t-a.1: its judge's record is not its row's"),
+            ("an own record that names a row", lambda given, files:
+             files.update({own_run: record.format("t-a")}),
+             "FAIL gcc-io-service-k3-like.2: its judge's record is not its "
+             "row's"),
+            ("a passing record without its row rule", lambda given, files:
+             files.update({"tests/gcc-t-a.1.io.txt": record.format(
+                 "t-a").replace("rule row ok\n", "")}),
+             "FAIL gcc-t-a.1: its judge's record does not pass")):
+        last = counted(edit)[-1]
+        cases.append((f"the counts: {name}", wanted in last, last))
+    kept_rows, facts.rows = facts.rows, ["k3-like"]
+    last = counted()[-1]
+    facts.rows = kept_rows
+    cases.append(("the counts: own runs over rows that the description "
+                  "does not list", last == "BE_MVP_IO_COUNTS: FAIL "
+                  "io-service's own runs are not the description's rows "
+                  "(1 findings)", last))
+    # counts() whole, on the twins' plan and its list, with its two rows'
+    # runs and io-service's own: its head (the schema, the four inputs'
+    # digests), its readings, and its last line; with the own suite's
+    # summary gone, refused.
+    whole = scratch / "counts-whole"
+    for path, text in ({"tests/summary.txt": summary([
+            ("gcc/t-ids", 1), ("gcc/t-ids-one", 1)]),
+            "tests/gcc-t-ids.1.io.txt": record.format("t-ids"),
+            "tests/gcc-t-ids-one.1.io.txt": record.format("t-ids-one"),
+            "own/summary.txt": summary(ours[1:])} | {
+                f"own/{run.replace('/', '-')}.{attempt}.io.txt": own_record
+                for run, attempt in ours[1:]}).items():
+        (whole / path).parent.mkdir(parents=True, exist_ok=True)
+        (whole / path).write_text(text, encoding="utf-8")
+    text, passed = counts(plan, whole / "tests", whole / "own", listed)
+    lines, given = text.splitlines(), (
+        ("tests", plan), ("cases", listed), ("description", args.description),
+        ("test_header", args.test_header))
+    cases.append(("counts(): its head, its readings, and its last line",
+                  passed and lines[:13] == [f"schema={COUNTS_SCHEMA}"] + [
+                      f"{name}_sha256="
+                      f"{hashlib.sha256(path.read_bytes()).hexdigest()}"
+                      for name, path in given] + COUNT_READINGS and
+                  lines[-1] == "BE_MVP_IO_COUNTS: PASS requests=0 messages=0 "
+                  "boots=5 stops=0 attacks=0 apart=0", lines[-1]))
+    # counts() whole on a row of its own (t-ids, the counter's sinks): a
+    # unit that its list sets apart, two that a rule does, and one that
+    # counts.
+    plan.write_text(json.dumps(dict(read_json(plan), rows=[{
+        "name": "t-ids", "cases": ["NC-8"], "witness": sinks}])),
+        encoding="utf-8")
+    listed.write_text(json.dumps(dict(head, cases=[dict(
+        fed["NC-8"], case="NC-8", tests=1, controls=0)], apart=[dict(
+            apart[0], row="t-ids")])), encoding="utf-8")
+    got = counts(plan, whole / "tests", whole / "own", listed)[0].split(
+        "\n")[-2]
+    cases.append(("counts(): a unit that the list sets apart", got.endswith(
+        " requests=1 messages=0 boots=4 stops=0 attacks=0 apart=3"), got))
+    (whole / "own" / "summary.txt").unlink()
+    try:
+        counts(plan, whole / "tests", whole / "own", listed)
+        refusal = None
+    except Refused as error:
+        refusal = str(error)
+    cases.append(("counts(): no summary of io-service's own suite",
+                  "has no summary.txt" in str(refusal), f"refused: {refusal}"))
 
     # The strict reader (read_json): JSON that json.loads would take, but
     # that could be read two ways, refused; the accepted inputs read.
@@ -3209,6 +3739,22 @@ def self_test(scratch, removals=True):
             cases.append((name, not read_json(copy), "read"))
         except Refused as error:
             cases.append((name, wanted in str(error), f"refused: {error}"))
+    # The expectation's own strict read (row_expectation()), on a kernel
+    # and trees of a few bytes: a key twice, and NaN, refused.
+    for name, expect in (("a key twice", '{"log": {}, "log": {}}'),
+                         ("NaN", '{"log": NaN}')):
+        given = {key: scratch / f"expect-{key}" for key in (
+            "expect", "kernel", "pinned0", "dtb0", "pinned1", "dtb1")}
+        for key, path in given.items():
+            path.write_text(expect if key == "expect" else key,
+                            encoding="utf-8")
+        try:
+            row_expectation(argparse.Namespace(**given), facts, {})
+            refusal = None
+        except (ValueError, KeyError, TypeError) as error:
+            refusal = error
+        cases.append((f"an expectation with {name}", isinstance(
+            refusal, Ambiguous), f"refused: {refusal!r}"))
     accepted = [inputs / name for name in (
         "tests.json", "scenario.json", "breach.json", "breach-control.json")]
     accepted += [root / "platform" / f"{name}.description.json"
@@ -3584,7 +4130,32 @@ def self_test(scratch, removals=True):
                 value, "t-dma-a").update(witness=[
                     rule for rule in named(value, "t-dma-a")["witness"]
                     if rule["rule"] != "sink"]),
-             "NC-8: no test row with the witness rule sink")):
+             "NC-8: no test row with the witness rule sink"),
+            # The list's units apart (apart_units()): a stale entry.
+            ("t-dma-i's listed unit gone from its records rule",
+             lambda value: next(rule for rule in named(value, "t-dma-i")[
+                 "witness"] if rule["rule"] == "records")["expect"].remove(
+                     [23, "0x118103050"]), "the list's unit apart t-dma-i "
+             "cause=23 address=0x118103050: no unit"),
+            # One cause at one page once in a row's records rules of one
+            # device: at two addresses of a page, and in a second rule.
+            ("a cause at one page twice in t-dma-a's records rule",
+             lambda value: next(rule for rule in named(value, "t-dma-a")[
+                 "witness"] if rule["rule"] == "records")["expect"].append(
+                     [21, "0x102001008"]), "row t-dma-a: a cause at one "
+             "page twice in its records rules of one device"),
+            ("t-dma-a's cause and page in a second records rule",
+             lambda value: named(value, "t-dma-a")["witness"].append({
+                 "rule": "records", "expect": [[23, "0x12001b000"]]}),
+             "row t-dma-a: a cause at one page twice in its records rules "
+             "of one device"),
+            ("t-dma-a's cause and page in a records rule of another device",
+             lambda value: named(value, "t-dma-a")["witness"].append({
+                 "rule": "records", "device": "0x18", "expect": [[
+                     23, "0x12001b000"]]}), None),
+            ("a control_of that is a list", lambda value: named(
+                value, "c-dma-a").update(control_of=["t-dma-a"]),
+             "row c-dma-a: its test is not a test row")):
         declaration(name, change, wanted)
     # The list's rule on rows that no loader has read (the bundle's): a
     # case's witness kind held by its control alone, and a case named
@@ -3613,6 +4184,111 @@ def self_test(scratch, removals=True):
         except Refused as error:
             cases.append((name, wanted is not None and wanted in str(error),
                           f"refused: {error}"))
+    # The list's units apart (apart_units()) on rows of its own: an entry
+    # of a test row's records rule without a device, of its unit's kind and
+    # fed by a case of its row, met; each other entry refused.
+    apart_list = scratch / "apart-cases.json"
+    entry = {"row": "t-x", "kind": "requests", "cause": 23,
+             "address": "0x102001000", "reason": "unread", "why": "-"}
+    apart_rows = {
+        "t-x": {"name": "t-x", "cases": ["NC-1"], "witness": [
+            {"rule": "records", "expect": [[23, "0x102001000"], [
+                23, "0x24000000"], [21, "0x28009000"]]},
+            {"rule": "records", "device": "0x18",
+             "expect": [[23, "0x102002000"]]}]},
+        "c-x": {"name": "c-x", "cases": ["NC-1"], "control_of": "t-x",
+                "lands": [{"rule": "records",
+                           "expect": [[23, "0x102004000"]]}]},
+        "t-y": {"name": "t-y", "cases": ["NC-2"], "witness": [
+            {"rule": "records", "expect": [[23, "0x102003000"]]}]}}
+    listed_cases = [{"case": "NC-1", "tests": 1, "controls": 1,
+                     "feeds": ["requests"]}, {
+                         "case": "NC-2", "tests": 0, "controls": 0,
+                         "offline": ["platform-check"]}]
+    for name, given, wanted in (
+            ("an entry of a test row's records", [entry], None),
+            ("an entry that names no unit", [dict(
+                entry, address="0x102005000")], ": no unit"),
+            ("an entry of a records rule of another device", [dict(
+                entry, address="0x102002000")], ": no unit"),
+            ("an entry that names a control's unit", [dict(
+                entry, row="c-x", address="0x102004000")], ": no unit"),
+            ("an entry given twice", [entry, entry], ": twice"),
+            ("an entry of another kind than its unit's", [dict(
+                entry, kind="messages")], ": of another kind"),
+            ("an entry of a kind that no case of its row feeds", [dict(
+                entry, row="t-y", address="0x102003000")],
+             ": of another kind"),
+            ("an entry of an M-level file's unit", [dict(
+                entry, address="0x24000000")], "already (file-h0-m)"),
+            ("an entry of a read of an interrupt file", [dict(
+                entry, cause=21, address="0x28009000")],
+             "already (file-h1-g1)"),
+            ("an entry with a key more", [dict(entry, note="-")],
+             "is not of its form"),
+            ("an entry whose reason is not one word", [dict(
+                entry, reason="un read")], "is not of its form")):
+        apart_list.write_text(json.dumps(dict(
+            head, apart=given, cases=listed_cases)), encoding="utf-8")
+        try:
+            got = apart_units(apart_rows, apart_list, facts)
+            cases.append((f"the list's units apart: {name}",
+                          wanted is None and got == given, "met"))
+        except Refused as error:
+            cases.append((f"the list's units apart: {name}",
+                          wanted is not None and wanted in str(error),
+                          f"refused: {error}"))
+    # The list's reader (read_cases()) on one-case lists of its own: the
+    # list met; each part of its form, and of an entry's, refused alone.
+    one = scratch / "one-case.json"
+    list_form, entry_form = "is not a list of the design's cases", "is not of its form"
+    for name, change, wanted in (
+            ("a list of one case", lambda value, entry: None, None),
+            ("another schema", lambda value, entry: value.update(
+                schema="be-mvp-io-cases-v2"), list_form),
+            ("a key more at the top", lambda value, entry: value.update(
+                note="-"), list_form),
+            ("a digest of 63 digits", lambda value, entry: value.update(
+                design_sha256="0" * 63), list_form),
+            ("cases an object", lambda value, entry: value.update(
+                cases={}), list_form),
+            ("apart an object", lambda value, entry: value.update(
+                apart={}), list_form),
+            ("a case named twice", lambda value, entry: value[
+                "cases"].append(dict(entry)), entry_form),
+            ("an entry without its controls", lambda value, entry:
+             entry.pop("controls"), entry_form),
+            ("a case named NC-100", lambda value, entry: entry.update(
+                case="NC-100"), entry_form),
+            ("tests a boolean", lambda value, entry: entry.update(
+                tests=True), entry_form),
+            ("controls -1", lambda value, entry: entry.update(
+                controls=-1), entry_form),
+            ("a witness rule that is no rule's", lambda value, entry:
+             entry.update(witness=["cannary"]), entry_form),
+            ("an offline check that is none", lambda value, entry:
+             entry.update(offline=["make check"]), entry_form),
+            ("a feed of boots", lambda value, entry: entry.update(
+                feeds=["boots"]), entry_form),
+            ("no test row and no offline check", lambda value, entry:
+             entry.update(tests=0, witness=[]), entry_form),
+            ("no test row and a witness rule", lambda value, entry:
+             entry.update(tests=0, offline=["platform-check"]), entry_form),
+            ("a note that is not a string", lambda value, entry:
+             entry.update(note=1), entry_form),
+            ("a key more in an entry", lambda value, entry: entry.update(
+                at="-"), entry_form)):
+        value = dict(head, apart=[], cases=[{
+            "case": "NC-1", "tests": 1, "controls": 0, "witness": ["sink"]}])
+        change(value, value["cases"][0])
+        one.write_text(json.dumps(value), encoding="utf-8")
+        try:
+            got = read_cases(one)
+            cases.append((f"the list's reader: {name}", wanted is None and
+                          list(got) == ["NC-1"], "read"))
+        except Refused as error:
+            cases.append((f"the list's reader: {name}", wanted is not None
+                          and wanted in str(error), f"refused: {error}"))
     # The list against the design itself: its cases 5.3's tested ones and
     # 5.2's items; its digest the design's text's, 5.1 to 5.3; its checks
     # without a row each a target, a seeded defect, or a judge's rule.
@@ -3778,10 +4454,10 @@ def self_test(scratch, removals=True):
             ("the words file of a test row (t-held)", facts, held,
              (15, 4, counted, registers, 3, 16))):
         try:
-            counts = words_case(case_facts, row)
-            cases.append((name, counts == wanted, f"words, seeds' words, "
+            got = words_case(case_facts, row)
+            cases.append((name, got == wanted, f"words, seeds' words, "
                           f"the counts' places, registers, ranges, CSR "
-                          f"reads {counts}, which the oracle's reader and "
+                          f"reads {got}, which the oracle's reader and "
                           f"declaration admit"))
         except (KeyError, Refused, qemu_oracle.OracleError) as error:
             cases.append((name, False, f"{type(error).__name__}: {error}"))
@@ -3891,7 +4567,14 @@ def self_test(scratch, removals=True):
                 "unit's stop is done"], c_alt, "FAIL"),
             ("a late refusal on a test row", [
                 f"row: {REFUSAL_LATE} 97, past its test's 96"], mixed_row,
-             "FAIL")):
+             "FAIL"),
+            ("a control's absent refusal alone", [f"row: {REFUSAL_NONE}"],
+             c_alt, "UNMET"),
+            ("a control's absent refusal beside another finding", [
+                f"row: {REFUSAL_NONE}", "stop: the unit's stop is done"],
+             c_alt, "FAIL"),
+            ("an absent refusal on a test row", [f"row: {REFUSAL_NONE}"],
+             mixed_row, "FAIL")):
         got = io_verdict(findings, row_)
         last = record_text(findings, ["rule row FAIL"], {}, row_)
         cases.append((name, got == wanted and last.splitlines()[-1]
@@ -3913,11 +4596,13 @@ def self_test(scratch, removals=True):
 
 
 def removal_test(scratch, cases):
-    """A copy of this file unchanged, one with each rule removed, and one
-    with the list's rule (require_cases()) removed, each copy's self-test
-    run under a 60-second limit: the unchanged copy's must end in its PASS
-    line, the others' control, and each other copy's in its FAIL line (an
-    exit status shows nothing alone: a copy that cannot run exits 1 too).
+    """A copy of this file unchanged, one with each rule removed, one
+    with the list's rule (require_cases()) removed, and one with its units
+    apart unheld (apart_units()), each copy's self-test run under a
+    60-second limit: the unchanged copy's must end in its PASS line with
+    status 0, the others' control, and each other copy's in its FAIL line
+    with status 1 (neither shows enough alone: a copy that cannot run
+    exits 1 too, and a copy that times out has no status).
     Returns the count of copies that did not end so."""
     text = pathlib.Path(__file__).read_text(encoding="utf-8")
     place = "HERE = pathlib.Path(__file__).resolve().parent\n"
@@ -3928,7 +4613,9 @@ def removal_test(scratch, cases):
             *((name, f"the rule {name} removed", f"def rule_{name}(world):\n")
               for name, _ in RULES),
             ("cases", "the list's rule removed",
-             "def require_cases(rows, path=CASES):\n")):
+             "def require_cases(rows, path=CASES):\n"),
+            ("apart", "the list's units apart unheld",
+             "def apart_units(rows, path=CASES, facts=None):\n")):
         copy = scratch / f"copy-{key}.py"
         copy.write_text(text.replace(head, head + "    return []\n", 1)
                         if head else text, encoding="utf-8")
@@ -3937,15 +4624,16 @@ def removal_test(scratch, cases):
                 [sys.executable, "-I", "-B", str(copy), "--self-test",
                  "--scratch", str(scratch / copy.stem), "--no-removals"],
                 capture_output=True, text=True, timeout=60, check=False)
-            out, last = done.stdout.splitlines() or [""], (
-                done.stdout.strip() or done.stderr.strip()).split("\n")[-1]
+            out, last, status = done.stdout.splitlines() or [""], (
+                done.stdout.strip() or done.stderr.strip()).split("\n")[
+                    -1], done.returncode
         except subprocess.TimeoutExpired:
-            out, last = [""], "(a timeout)"
-        seen = out[-1].startswith("BE_MVP_IO_SELF_TEST: " + (
-            "FAIL " if head else "PASS ")) and (not head or text.count(
-                head) == 1)
+            out, last, status = [""], "(a timeout)", None
+        seen = status == (1 if head else 0) and out[-1].startswith(
+            "BE_MVP_IO_SELF_TEST: " + ("FAIL " if head else "PASS ")) and (
+                not head or text.count(head) == 1)
         unseen += not seen
-        detail = (f"its last line {last[:60]!r}, "
+        detail = (f"its status {status}, its last line {last[:60]!r}, "
                   f"{sum(line.startswith('FAIL ') for line in out)} of its "
                   f"cases failing")
         cases.append((label, seen, detail))
@@ -4002,10 +4690,12 @@ def main(argv):
     commands = parser.add_subparsers(dest="command")
     named = {name: commands.add_parser(name) for name in (
         "words", "judge", "rows", "widen", "dtb", "header", "expect",
-        "disk", "twins", "machine")}
+        "disk", "twins", "machine", "counts")}
     named["twins"].add_argument("--tests", required=True)
     named["twins"].add_argument("--runs", action="append", required=True)
     named["machine"].add_argument("--tests", required=True)
+    for option in ("tests", "runs", "own", "cases"):
+        named["counts"].add_argument(f"--{option}", required=option != "cases")
     named["machine"].add_argument("--row", required=True)
     for name in ("words", "judge", "widen", "dtb", "expect"):
         for option in ("scenario", "description", "layout", "unit-layout",
@@ -4072,6 +4762,14 @@ def main(argv):
                                               for path in args.runs])
         except (Refused, OSError) as error:
             text, passed = f"BE_MVP_IO_TWINS: FAIL {error}\n", False
+        sys.stdout.write(text)
+        return 0 if passed else 1
+    if args.command == "counts":
+        try:
+            text, passed = counts(args.tests, args.runs, args.own,
+                                  args.cases or CASES)
+        except (Refused, OSError) as error:
+            text, passed = f"BE_MVP_IO_COUNTS: FAIL {error}\n", False
         sys.stdout.write(text)
         return 0 if passed else 1
     if args.command == "disk":
