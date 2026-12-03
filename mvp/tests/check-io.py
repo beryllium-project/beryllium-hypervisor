@@ -75,12 +75,16 @@ for each rule, and last `BE_MVP_IO: PASS ...`, `BE_MVP_IO: UNMET ...`, or
   row     a test row's witness, or a control's lands (--tests, --row):
           its declared words, canaries, snapshots, MSI-X masks, memory
           ranges, sinks, fault records, state differences, configuration
-          image, disk fill, boot sources, and console lines.
+          image, disk fill, boot sources, and console lines; and, for the
+          buffer test's control (5.2 item 7), the round of hart 0's
+          refusal, which counts within its test's own rounds alone.
 
 A row that ends in a failed handoff skips `order` and `state`. The
 verdict is PASS with no finding; UNMET (5.2 item 7) for an attempt of a
-row with the console-mixed witness whose one finding is that witness's
-(tests/run-qemu.sh makes it again); FAIL otherwise. A run that cannot be
+row with the console-mixed witness whose one finding is that witness's,
+or of its control whose one finding is that hart 0's refusal came past
+its test's rounds, or not at all (tests/run-qemu.sh makes it again);
+FAIL otherwise. A run that cannot be
 judged (an input missing or malformed, or an oracle record that is not a
 complete v2 read) has the one line `BE_MVP_IO: FAIL <reason>`.
 
@@ -92,10 +96,17 @@ io-service's generated header with the row's launch registers, and its
 mvp-config.c; `expect` the row's expectation, from io-service's; `disk` a
 raw row's disk before its run. `twins` compares each row with a twin
 against it, after the test rows' runs; `machine` gives a row's machine to
-tests/run-qemu.sh.
+tests/run-qemu.sh. Every command that reads tests.json holds it to
+tests/io-cases.json, the list of the design's tested cases (5.2 and 5.3):
+each row names cases of the list alone, and each case has at least the
+test rows, control rows, and witness rules that it needs. Every JSON input
+is read strictly: a key twice in one object, or a non-finite number, is
+refused.
 
-Trust: a test harness reader. It reads only the files that it is given,
-and writes only --out (`disk`: the new disk file that it is given; the
+Trust: a test harness reader. It reads only the files that it is given and
+tests/io-cases.json (its self-test, the repository's own inputs, among
+them planning/mvp-m15-design.md), and writes only --out (`disk`: the new
+disk file that it is given; the
 self-test: its scratch directory); `dtb` runs the dtc that it is given.
 It uses the Python standard library, tests/qemu_oracle.py, and, for a
 hooked row's counts, tools/gen-breach.py. Its constants are the RISC-V
@@ -186,9 +197,36 @@ def require(condition, message):
         raise Refused(message)
 
 
+class Ambiguous(ValueError):
+    """JSON that two readers could take two ways: a key twice in one object,
+    or a non-finite number, which JSON's standard does not have."""
+
+
+def strict_pairs(pairs):
+    out = {}
+    for key, value in pairs:
+        if key in out:
+            raise Ambiguous(f"the key {key!r} twice in one object")
+        out[key] = value
+    return out
+
+
+def non_finite(name):
+    raise Ambiguous(f"the non-finite number {name}")
+
+
+def strict_loads(text):
+    """TEXT's JSON, refused (Ambiguous) where it could be read two ways."""
+    return json.loads(text, object_pairs_hook=strict_pairs,
+                      parse_constant=non_finite)
+
+
 def read_json(path):
     try:
-        return json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
+        return strict_loads(pathlib.Path(path).read_text(encoding="utf-8"))
+    except Ambiguous as error:
+        raise Refused(f"{pathlib.Path(path).name} is not readable JSON: "
+                      f"{error}") from error
     except (OSError, ValueError) as error:
         raise Refused(f"{pathlib.Path(path).name} is not readable JSON") \
             from error
@@ -708,6 +746,20 @@ def rule_blocks(world):
 # The test images' run budget (mvp-io-test.h) bounds the rows whose owner
 # never ends.
 TESTS_SCHEMA = "be-mvp-io-tests-v1"
+# tests/io-cases.json: the design's tested cases (5.2 and 5.3), each with
+# the least test rows and control rows that must name it, the witness
+# rules that its test rows must hold, the checks that carry it without a
+# row (a target of mvp/tools.mk or mvp/Makefile, a seeded defect of
+# scenarios/io-service/negatives/, a rule that this judge runs on every
+# io-service run, or a case of its self-test), and the counts that its
+# units may join. Every read of the declaration is held to it.
+CASES = HERE / "io-cases.json"
+CASES_SCHEMA = "be-mvp-io-cases-v1"
+CASE_NAME = re.compile(r"NC-[1-9][0-9]?|5\.2-[1-9]")
+OFFLINE = re.compile(r"platform-check|policy-negatives|policy-negative:"
+                     r"[a-z0-9-]+|judge-rule:[a-z]+|judge-case:\S.*")
+FEEDS = ("requests", "messages", "stops", "attacks")
+DESIGN = HERE.parents[1] / "planning" / "mvp-m15-design.md"
 GPA_FORM = r"0x(?:0|[1-9a-f][0-9a-f]{0,15})"
 ACCESS_FORM = re.compile(rf"(ld|lw|sd|sw):({GPA_FORM})(?::({GPA_FORM}))?")
 ITEMS = {"act": ACCESS_FORM, "land": ACCESS_FORM,
@@ -739,8 +791,9 @@ HOOK_ALLOWED = {"control": {"OWNER_ALIAS", "RAW_ALIAS", "OFF", "HOOK_LATE"},
                 "1": {"RAW_ALIAS", "DRIVE_READ", "DRIVE", "DRIVE_PAUSED",
                       "REACH", "OFF"}}
 INITS = ("ok", "unmapped", "bad-cap", "disable", "enable")
-BREACH_TOOL = pathlib.Path(__file__).resolve().parents[1] / "tools" / \
-    "gen-breach.py"
+# The hook declarations' tool, found from HERE (as every input of this
+# file is), so that a copy of this file run elsewhere reads this tree's.
+BREACH_TOOL = HERE.parent / "tools" / "gen-breach.py"
 ROW_KEYS = {"name", "cases", "control_of", "switches", "widen", "served",
             "service", "end", "counts", "witness", "lands", "twin",
             "stop", "event", "machine", "hook", "smepmp"}
@@ -837,8 +890,12 @@ ALT_RANGE, ALT_CHUNKS, DBCN_BYTES, ALT_MAX = (0x200, 0x5ff), 128, 256, 0x60
 # FEED alone, and ALT_FEED_MAX a FEED row, whose run ends at its landing.
 ALT_FEED_MAX = 0x400
 # The witness's one finding that makes an attempt UNMET (io_verdict()):
-# no copy met the device's writes, which shows nothing either way.
+# no owner line mixes the two blocks, which shows nothing either way.
 MIXED_NONE = "no owner line mixes alt's two blocks"
+# Its control's two such findings (refusal_findings()): hart 0's refusal
+# came past the test's own rounds, or not at all.
+REFUSAL_LATE, REFUSAL_NONE = ("hart 0's refusal came at round",
+                              "no refusal by hart 0")
 ALT_TEXT = b"".join(b"alt%02x-abcdefghij" % index for index in range(32))
 ALT_RAW = bytes((0x1b, 0x00, 0x07, 0x08, 0x7f, 0x1f, 0x01, 0x09) * 64)
 # The image blocks: a page's words as the installation leaves them, but
@@ -1059,8 +1116,9 @@ def hook_counts(row):
     return {name: value for name, value in counts.items() if value}
 
 
-def load_tests(path):
-    """tests.json's widenings ({name: switch}) and rows ({name: row})."""
+def load_tests(path, cases=CASES):
+    """tests.json's widenings ({name: switch}) and rows ({name: row}), held
+    to the list of the design's cases CASES (require_cases)."""
     tests = read_json(path)
     require(isinstance(tests, dict) and set(tests) == {
         "schema", "scenario", "widenings", "rows"} and tests["schema"] ==
@@ -1295,7 +1353,94 @@ def load_tests(path):
                 isinstance(twin["tolerance"], int) and
                 twin["tolerance"] >= 0, f"row {name}: its twin is not "
                 f"another row with counts and a tolerance")
+    require_cases(rows, cases)
     return widenings, rows
+
+
+def read_cases(path=CASES):
+    """The list of the design's cases at PATH: {case: its entry}."""
+    listed = read_json(path)
+    require(isinstance(listed, dict) and set(listed) == {
+        "schema", "spdx", "copyright", "purpose", "design_sha256",
+        "cases"} and listed["schema"] == CASES_SCHEMA and re.fullmatch(
+            r"[0-9a-f]{64}", str(listed["design_sha256"])) and isinstance(
+                listed["cases"], list), f"{pathlib.Path(path).name} is not "
+            f"a list of the design's cases")
+    cases = {}
+    for entry in listed["cases"]:
+        name = entry.get("case") if isinstance(entry, dict) else None
+        require(isinstance(name, str) and CASE_NAME.fullmatch(name) and
+                name not in cases and {"case", "tests", "controls"} <= set(
+                    entry) <= {"case", "tests", "controls", "witness",
+                               "offline", "feeds", "note"} and all(
+                    type(entry[key]) is int and entry[key] >= 0
+                    for key in ("tests", "controls")) and all(
+                    isinstance(entry.get(key, []), list) and all(
+                        isinstance(item, str) for item in entry.get(key, []))
+                    for key in ("witness", "offline", "feeds")) and set(
+                    entry.get("witness", [])) <= set(RULE_KEYS) and all(
+                    OFFLINE.fullmatch(item) for item in entry.get(
+                        "offline", [])) and set(entry.get("feeds", [])) <=
+                set(FEEDS) and (entry["tests"] or entry.get("offline")) and (
+                    entry["tests"] or not entry.get("witness")) and
+                isinstance(entry.get("note", ""), str),
+                f"the list's entry {name!r} is not of its form")
+        cases[name] = entry
+    return cases
+
+
+def require_cases(rows, path=CASES):
+    """ROWS ({name: row}, the declaration's) held to the list of the
+    design's cases at PATH: each row names a case or more, each of the
+    list's, and none twice; each case has at least its test rows and
+    control rows, and each witness rule that it needs among its test rows'
+    rules (a control's are not counted)."""
+    cases = read_cases(path)
+    found = {case: ([], [], set()) for case in cases}
+    for name, row in rows.items():
+        named = row.get("cases")
+        require(named and all(isinstance(case, str) and case in cases
+                              for case in named), f"row {name}: no case, "
+                f"or a case that the list of the design's cases lacks")
+        require(len(set(named)) == len(named), f"row {name}: a case twice")
+        for case in named:
+            tests, controls, kinds = found[case]
+            if "control_of" in row:
+                controls.append(name)
+                continue
+            tests.append(name)
+            kinds.update(rule.get("rule") for rule in row.get(
+                "witness", []) if isinstance(rule, dict))
+    for case, entry in cases.items():
+        tests, controls, kinds = found[case]
+        require(len(tests) >= entry["tests"] and len(controls) >=
+                entry["controls"], f"{case}: test rows {len(tests)}, "
+                f"control rows {len(controls)}; the design's case needs "
+                f"{entry['tests']} and {entry['controls']}")
+        missing = sorted(set(entry.get("witness", [])) - kinds)
+        require(not missing, f"{case}: no test row with the witness rule "
+                f"{', '.join(missing)}")
+
+
+def design_cases(design):
+    """The design's tested cases, as its text gives them: 5.3's tested
+    negative cases (its "Tested:" line's names and ranges) and the number
+    that it states, 5.2's numbered items, and the SHA-256 of its text from
+    5.1 to the end of 5.3."""
+    text = design.read_text(encoding="utf-8")
+    start = text.index("\n### 5.1 ") + 1
+    section = text[start:text.index("\n## ", start) + 1]
+    stated, spans = re.search(r"^- Tested: ([0-9]+) \(([^)]*)\)\.", section,
+                              re.M).groups()
+    names = []
+    for span in " ".join(spans.split()).split(", "):
+        first, _, last = span.partition(" to ")
+        names += [f"NC-{number}" for number in range(
+            int(first[3:]), int((last or first)[3:]) + 1)]
+    items = re.findall(r"^([1-9])\. \*\*", section[section.index(
+        "### 5.2"):section.index("### 5.3")], re.M)
+    return names, int(stated), [f"5.2-{item}" for item in items], \
+        hashlib.sha256(section.encode("utf-8")).hexdigest()
 
 
 def reach_leaves(text, name="REACH"):
@@ -1653,7 +1798,7 @@ def row_expectation(args, facts, row):
     budget = facts.layout["IO_T_RUN_BUDGET"]
     text = text.replace(f"budget_ticks=0x{facts.layout['RUN_BUDGET']:x}",
                         f"budget_ticks=0x{budget:x}")
-    expect = json.loads(text)
+    expect = strict_loads(text)
     # Each tree's source the row's own (tools/gen-reference.py reads it).
     for item in expect["log"]["ranges"]:
         if item["object"] == "device-tree":
@@ -1953,12 +2098,21 @@ def fault_records(world):
     return found
 
 
+def alt_shaped(body):
+    """Whether BODY, an owner line after its prefix, has the shape of one
+    of alt's DBCN writes: DBCN_BYTES characters, each a's in its place or a
+    '?' for a raw byte of b's."""
+    return len(body) == DBCN_BYTES and all(char in (want, "?") for char, want
+                                           in zip(body, ALT_TEXT.decode()))
+
+
 def mixed_findings(world):
     """5.2 item 7's witness: the capture holds no raw byte, and alt's text
     in no line but the owner's own; and at least one owner line mixes alt's
-    two blocks, its DBCN_BYTES characters each a's in its place or a '?'
-    for a raw byte of b's, both present: a write of the device's during the
-    monitor's copy of a DBCN write's buffer."""
+    two blocks: its DBCN_BYTES characters each a's in its place or a '?'
+    for a raw byte of b's, both present. Such a line shows that the bytes
+    that hart 0 printed came from both blocks; the rule does not time the
+    device's writes."""
     console, facts = world["console"], world["facts"]
     prefix, text = f"BE_MVP_G{facts.owner}: ", ALT_TEXT[:DBCN_BYTES].decode()
     findings, mixed, forged = [], 0, 0
@@ -1970,10 +2124,7 @@ def mixed_findings(world):
                           for index in range(0, DBCN_BYTES, 16))
             continue
         body = line[len(prefix):]
-        kinds = {char == want for char, want in zip(body, text)
-                 if char in (want, "?")}
-        mixed += len(body) == DBCN_BYTES and kinds == {True, False} and all(
-            char in (want, "?") for char, want in zip(body, text))
+        mixed += alt_shaped(body) and 0 < body.count("?") < DBCN_BYTES
     if raw:
         findings.append(f"the capture holds {raw} raw bytes")
     if forged:
@@ -1982,6 +2133,35 @@ def mixed_findings(world):
         findings.append(MIXED_NONE)
     world["facts_line"]["mixed"] = mixed
     return findings
+
+
+def refusal_findings(world):
+    """5.2 item 7's control (a control of a console-mixed test, under
+    FEED): hart 0's refusal, its ring end's DETAIL line, came at round R,
+    one more than the owner's lines of alt's shape (alt_shaped()) that hart
+    0 printed before it, as each round makes one DBCN write; the guest's
+    own lines about its rounds are not read. The control counts only where
+    R is within its test's own rounds, its test's alt action's count: a
+    later refusal, or none, is the finding of an UNMET attempt. A run with
+    no refusal is UNMET here, but the capture checker holds the control to
+    its ring end, so tests/run-qemu.sh makes no such attempt again: it
+    fails."""
+    facts, test = world["facts"], world["test"]
+    counts = [int(item["do"].rsplit(":", 1)[1], 16) for item in test.get(
+        "service", {}).get("nvme", []) if item["do"].startswith("alt:")]
+    if len(counts) != 1:
+        return [f"its test {test['name']} has {len(counts)} alt actions"]
+    lines = world["console"].replace("\r\n", "\n").split("\n")
+    detail = ring_detail({"domain": facts.owner}, facts.owner_hart)[0]
+    if detail not in lines:
+        world["facts_line"]["refused"] = f"none/{counts[0]}"
+        return [REFUSAL_NONE]
+    prefix = f"BE_MVP_G{facts.owner}: "
+    found = 1 + sum(line.startswith(prefix) and alt_shaped(line[len(
+        prefix):]) for line in lines[:lines.index(detail)])
+    world["facts_line"]["refused"] = f"{found}/{counts[0]}"
+    return [] if found <= counts[0] else [
+        f"{REFUSAL_LATE} {found}, past its test's {counts[0]}"]
 
 
 def rule_row(world):
@@ -2154,6 +2334,10 @@ def rule_row(world):
                     findings.append(f"the boot source {path} changed")
             if not world["sources"]:
                 findings.append("no boot source was recorded")
+    if "control_of" in (row or {}) and any(
+            rule.get("rule") == "console-mixed"
+            for rule in (world["test"] or {}).get("witness", [])):
+        findings += refusal_findings(world)
     if row:
         world["facts_line"]["row"] = row["name"]
     return findings
@@ -2188,9 +2372,9 @@ def run_counts(directories, name):
             counts = {key: int(value) for key, value in re.findall(
                 r"(\w+)=([0-9]+)(?=\s|$)", found.group(1))}
             try:
-                record = json.loads((directory / f"gcc-{name}.{attempts}."
-                                     f"oracle.json").read_text(
-                                         encoding="utf-8"))
+                record = strict_loads((directory / f"gcc-{name}.{attempts}."
+                                       f"oracle.json").read_text(
+                                           encoding="utf-8"))
                 values = {item["name"]: int(item["value"], 16)
                           for item in record["words"]
                           if item.get("value") is not None}
@@ -2205,10 +2389,10 @@ def run_counts(directories, name):
     return None, None
 
 
-def twins(tests, directories):
+def twins(tests, directories, cases=CASES):
     """`twins`: each row with a twin against it, after the batch: both
     passed, and each declared count within the tolerance."""
-    lines, failed, rows = [], 0, load_tests(tests)[1]
+    lines, failed, rows = [], 0, load_tests(tests, cases)[1]
     for name, row in rows.items():
         twin = row.get("twin")
         if not twin:
@@ -2240,14 +2424,15 @@ def twins(tests, directories):
 
 
 def judge(facts, record, console, disk, stop="auto", row=None,
-          sources=()):
-    """(findings, lines, facts) of one run; ROW a test row's, and
-    SOURCES its boot sources' (SHA-256, path) before its boot."""
+          sources=(), test=None):
+    """(findings, lines, facts) of one run; ROW a test row's, TEST its
+    test's where ROW is a control, and SOURCES its boot sources' (SHA-256,
+    path) before its boot."""
     if stop == "auto" and row and "stop" in row:
         stop = row["stop"]
     world = {"facts": facts, "machine": Machine(record), "console": console,
              "disk": disk, "stop": stop, "facts_line": {}, "row": row,
-             "sources": sources}
+             "sources": sources, "test": test}
     findings, lines = [], []
     skipped = BOOT_SKIPPED if (row or {}).get("end", {}).get(
         "fail") == "boot" else ()
@@ -2265,15 +2450,20 @@ def judge(facts, record, console, disk, stop="auto", row=None,
 def io_verdict(findings, row):
     """A run's verdict: PASS with no finding; UNMET (5.2 item 7) for an
     attempt of a row with the console-mixed witness whose one finding is
-    the witness's MIXED_NONE, which tests/run-qemu.sh makes again, as a
-    refused one, if every other record of the attempt passes; FAIL for
-    anything else, and for MIXED_NONE on a row without that witness."""
+    the witness's MIXED_NONE, or of a control whose one finding is its
+    refusal's, past its test's rounds or none (refusal_findings()), which
+    tests/run-qemu.sh makes again, as a refused one, if every other record
+    of the attempt passes; FAIL for anything else, and for those findings
+    on another row."""
     if not findings:
         return "PASS"
     witnessed = any(rule.get("rule") == "console-mixed"
                     for rule in (row or {}).get("witness", []))
-    return "UNMET" if witnessed and findings == [f"row: {MIXED_NONE}"] \
-        else "FAIL"
+    refused = "control_of" in (row or {}) and len(findings) == 1 and (
+        findings[0] == f"row: {REFUSAL_NONE}" or
+        findings[0].startswith(f"row: {REFUSAL_LATE} "))
+    return "UNMET" if refused or witnessed and findings == [
+        f"row: {MIXED_NONE}"] else "FAIL"
 
 
 def record_text(findings, lines, line_facts, row=None):
@@ -2289,6 +2479,8 @@ def judge_files(args):
     facts = Facts(args)
     record = read_json(args.oracle)
     row = test_row(args)
+    test = load_tests(args.tests)[1][row["control_of"]] \
+        if "control_of" in (row or {}) else None
     try:
         console = pathlib.Path(args.console).read_bytes().decode(
             "ascii", "replace")
@@ -2301,7 +2493,7 @@ def judge_files(args):
                       "readable") from error
     try:
         return record_text(*judge(facts, record, console, disk, args.stop,
-                                  row, sources), row)
+                                  row, sources, test), row)
     except (KeyError, IndexError, TypeError, ValueError) as error:
         raise Refused(f"the oracle record is not of its form ({error!r})") \
             from error
@@ -2669,6 +2861,47 @@ def self_test(scratch, removals=True):
             console=world["console"] + extra), wanted=wanted,
             row=row({"rule": "console-mixed"}))
 
+    # Its control (refusal_findings(), c-alt of tests.json's t-alt): hart
+    # 0's refusal counts at a round within its test's rounds, the last one
+    # too, and not past them; none is UNMET; the guest's own lines, the
+    # served VS domain's, and the owner's after the refusal are not counted;
+    # a test of other rounds sets the bound; a test without one alt action
+    # fails; a control of another test is asked for no refusal.
+    t_alt = load_tests(root / "scenarios/io-service/tests.json")[1]["t-alt"]
+    c_alt, alt_line = {"name": "c-alt", "control_of": "t-alt"}, \
+        owner_prefix + alt_text + "\r\n"
+    refusal = ring_detail({"domain": facts.owner}, facts.owner_hart)[0] + \
+        "\r\n"
+    for name, extra, test, verdict, fact in (
+            ("the control's refusal at round 24 of its test's 96",
+             alt_line * 23 + refusal, t_alt, "PASS", "refused=24/96"),
+            ("its refusal at its test's last round", alt_line * 95 + refusal,
+             t_alt, "PASS", "refused=96/96"),
+            ("its refusal past its test's rounds", alt_line * 96 + refusal,
+             t_alt, "UNMET", "refused=97/96"),
+            ("no refusal by hart 0", alt_line * 5, t_alt, "UNMET",
+             "refused=none/96"),
+            ("the guest's lines, the served VS domain's, and the owner's "
+             "after the refusal, not counted", owner_prefix + "round 3\r\n" +
+             f"BE_MVP_G{1 - facts.owner}: " + alt_text + "\r\n" + refusal +
+             alt_line * 120, t_alt, "PASS", "refused=1/96"),
+            ("a test of 16 rounds, a refusal at round 17", alt_line * 16 +
+             refusal, dict(t_alt, service={"nvme": [{
+                 "do": "alt:0x80110000:0x200:0x5ff:0x10"}]}), "UNMET",
+             "refused=17/16"),
+            ("a test without an alt action", refusal, dict(
+                t_alt, service={}), "FAIL", "row=c-alt"),
+            ("a control of a test without the witness, asked for no "
+             "refusal", "", dict(t_alt, witness=[{"rule": "canary"}]),
+             "PASS", "row=c-alt")):
+        world = good()
+        last = record_text(*judge(
+            facts, record_of(world), world["console"] + extra, bytes(world[
+                "disk"]), "auto", c_alt, world["sources"], test),
+            c_alt).splitlines()[-1]
+        cases.append((name, last.startswith(f"BE_MVP_IO: {verdict} ") and
+                      f" {fact} " in last + " ", last))
+
     # The drives' end words (io-service's rows): the paused drive's on a
     # controller that the drive left on, the first exit's on one that the
     # stop at the termination left off; each failing on the other.
@@ -2883,15 +3116,20 @@ def self_test(scratch, removals=True):
 
     # The twins step after a batch, on planted runs: each VS domain's
     # exits less its console read calls (the oracle's words), tolerance 0.
-    plan = scratch / "twins.json"
+    # Its declaration is held to a list of its own, NC-32's alone.
+    plan, listed = scratch / "twins.json", scratch / "twins-cases.json"
+    head = read_json(CASES)
+    listed.write_text(json.dumps(dict(head, cases=[{
+        "case": "NC-32", "tests": 1, "controls": 0, "witness": ["word"]}])),
+        encoding="utf-8")
     witness = [{"rule": "word", "name": "hart1-hgeip", "equal": "0x0"}]
     plan.write_text(json.dumps({
         "schema": TESTS_SCHEMA, "scenario": "io-service", "widenings": [],
-        "rows": [{"name": "t-ids", "cases": [], "witness": witness,
+        "rows": [{"name": "t-ids", "cases": ["NC-32"], "witness": witness,
                   "twin": {"row": "t-ids-one", "facts": [
                       "net_served", "net_owner"], "tolerance": 0}},
-                 {"name": "t-ids-one", "cases": [], "witness": witness}]}),
-        encoding="utf-8")
+                 {"name": "t-ids-one", "cases": ["NC-32"],
+                  "witness": witness}]}), encoding="utf-8")
 
     def batch(name, counts, wanted, verdicts=(), unread=()):
         """COUNTS: each row's served VS domain's exits, console reads
@@ -2917,7 +3155,7 @@ def self_test(scratch, removals=True):
                 encoding="utf-8")
         (runs / "summary.txt").write_text("\n".join(summary) + "\n",
                                           encoding="utf-8")
-        text, passed = twins(plan, [runs])
+        text, passed = twins(plan, [runs], listed)
         cases.append((name, passed if wanted is None else
                       not passed and wanted in text, text.splitlines()[0]))
     batch("a twin's counts equal", {"t-ids": (170, 45, 0, 125, 18, 0),
@@ -2947,6 +3185,40 @@ def self_test(scratch, removals=True):
         "t-ids": (170, 45, 0, 125, 18, 0),
         "t-ids-one": (170, 45, 0, 125, 18, 0)},
           "t-ids-one did not pass", (("t-ids-one", "FAIL"),))
+
+    # The strict reader (read_json): JSON that json.loads would take, but
+    # that could be read two ways, refused; the accepted inputs read.
+    inputs = root / "scenarios" / "io-service"
+    for name, path, old, new, wanted in (
+            ("a key twice in the declaration, with one value",
+             inputs / "tests.json", '"scenario": "io-service"',
+             '"scenario": "io-service", "scenario": "io-service"',
+             "the key 'scenario' twice"),
+            ("NaN in the scenario", inputs / "scenario.json", "{",
+             '{"x": NaN, ', "the non-finite number NaN"),
+            ("-Infinity in the scenario", inputs / "scenario.json", "{",
+             '{"x": -Infinity, ', "the non-finite number -Infinity"),
+            ("a key twice in an oracle record", None, '"schema": ',
+             f'"schema": "{qemu_oracle.SCHEMA}", "schema": ',
+             "the key 'schema' twice")):
+        copy = scratch / "strict.json"
+        copy.write_text((path.read_text(encoding="utf-8") if path else
+                         json.dumps(record_of(good()))).replace(old, new, 1),
+                        encoding="utf-8")
+        try:
+            cases.append((name, not read_json(copy), "read"))
+        except Refused as error:
+            cases.append((name, wanted in str(error), f"refused: {error}"))
+    accepted = [inputs / name for name in (
+        "tests.json", "scenario.json", "breach.json", "breach-control.json")]
+    accepted += [root / "platform" / f"{name}.description.json"
+                 for name in MACHINES] + [CASES]
+    try:
+        cases.append(("the accepted inputs, read strictly", all(
+            read_json(path) for path in accepted), f"{len(accepted)} files"))
+    except Refused as error:
+        cases.append(("the accepted inputs, read strictly", False,
+                      f"refused: {error}"))
 
     # The declaration's reader (load_tests): io-service's own, then each
     # misbehaving copy refused for its reason.
@@ -2981,6 +3253,10 @@ def self_test(scratch, removals=True):
 
     def alt_item(value, name, **update):
         named(value, name)["service"]["nvme"][0].update(update)
+
+    def dropped(value, *names):
+        value["rows"] = [row for row in value["rows"]
+                         if row["name"] not in names]
     for name, change, wanted in (
             ("io-service's tests", lambda value: None, None),
             ("a control of no row", lambda value: first(
@@ -3291,8 +3567,79 @@ def self_test(scratch, removals=True):
                 done=0x61), None),
             ("a FEED row's rounds past ALT_FEED_MAX", lambda value: alt_item(
                 value, "c-alt", do="alt:0x80110000:0x200:0x5ff:0x401",
-                done=0x401), "alt's blocks, page, or count")):
+                done=0x401), "alt's blocks, page, or count"),
+            # The list of the design's cases (require_cases): each copy
+            # loads whole without it.
+            ("NC-8's test and its control removed", lambda value: dropped(
+                value, "t-dma-a", "c-dma-a"), "NC-8: test rows 0"),
+            ("5.2 item 9's two tests removed", lambda value: dropped(
+                value, "t-file", "t-file-kload"), "5.2-9: test rows 0"),
+            ("NC-27's control removed", lambda value: dropped(
+                value, "c-msi"), "NC-27: test rows 1, control rows 0"),
+            ("a row that names a case of the limit", lambda value: value[
+                "rows"][0]["cases"].append("NC-18"), "a case that the list"),
+            ("a row that names no case", lambda value: value["rows"][
+                0].update(cases=[]), "no case"),
+            ("t-dma-a's sink rules removed", lambda value: named(
+                value, "t-dma-a").update(witness=[
+                    rule for rule in named(value, "t-dma-a")["witness"]
+                    if rule["rule"] != "sink"]),
+             "NC-8: no test row with the witness rule sink")):
         declaration(name, change, wanted)
+    # The list's rule on rows that no loader has read (the bundle's): a
+    # case's witness kind held by its control alone, and a case named
+    # twice by one row (counted twice, it would meet a case that needs
+    # two), each refused; the same rows, each kind and row their own, met.
+    own_list = scratch / "rule-cases.json"
+    own_list.write_text(json.dumps(dict(head, cases=[{
+        "case": "NC-1", "tests": 2, "controls": 1, "witness": ["sink"]}])),
+        encoding="utf-8")
+    met = {"t-x": {"name": "t-x", "cases": ["NC-1"],
+                   "witness": [{"rule": "sink"}]},
+           "t-y": {"name": "t-y", "cases": ["NC-1"]},
+           "c-x": {"name": "c-x", "cases": ["NC-1"], "control_of": "t-x"}}
+    for name, given, wanted in (
+            ("the list's rule on rows of its own", met, None),
+            ("a witness kind that the case's control alone holds", {
+                "t-x": {"name": "t-x", "cases": ["NC-1"]}, "t-y": met["t-y"],
+                "c-x": dict(met["c-x"], witness=[{"rule": "sink"}])},
+             "NC-1: no test row with the witness rule sink"),
+            ("a row that names a case twice", {"t-x": dict(
+                met["t-x"], cases=["NC-1", "NC-1"]), "c-x": met["c-x"]},
+             "row t-x: a case twice")):
+        try:
+            require_cases(given, own_list)
+            cases.append((name, wanted is None, "met"))
+        except Refused as error:
+            cases.append((name, wanted is not None and wanted in str(error),
+                          f"refused: {error}"))
+    # The list against the design itself: its cases 5.3's tested ones and
+    # 5.2's items; its digest the design's text's, 5.1 to 5.3; its checks
+    # without a row each a target, a seeded defect, or a judge's rule.
+    names, stated, items, design_digest = design_cases(DESIGN)
+    entries, targets = read_cases(), (root / "Makefile").read_text(
+        encoding="utf-8") + (root / "tools.mk").read_text(encoding="utf-8")
+    cases.append(("the list's cases: the design's tested negative cases and "
+                  "5.2's items", len(names) == stated and items == [
+                      f"5.2-{item}" for item in range(1, len(items) + 1)]
+                  and sorted(entries) == sorted(names + items),
+                  f"{len(names)} of {stated} and {len(items)} items, "
+                  f"{len(entries)} listed"))
+    cases.append(("the list read from the design's 5.1 to 5.3 as they stand",
+                  read_json(CASES)["design_sha256"] == design_digest,
+                  design_digest))
+    offline = [item for entry in entries.values()
+               for item in entry.get("offline", [])]
+    unresolved = [item for item in offline if not (
+        re.search(rf"^{re.escape(item)}:", targets, re.M) or
+        item.startswith("policy-negative:") and (
+            root / "scenarios/io-service/negatives" /
+            f"{item.partition(':')[2]}.json").is_file() or
+        item.startswith("judge-rule:") and item[11:] in dict(RULES) or
+        item.startswith("judge-case:"))]
+    cases.append(("the list's checks without a row: targets, seeded "
+                  "defects, and rules", not unresolved,
+                  f"{len(offline)} named, unresolved {unresolved}"))
 
     # The expectation's parts of a hook (hook_expectation), on io-service's
     # own rows and a boundary section of io-service's form: each hooked
@@ -3527,7 +3874,8 @@ def self_test(scratch, removals=True):
     unmet = f"row: {MIXED_NONE}"
     for name, findings, row_, wanted in (
             ("a run with no finding", [], mixed_row, "PASS"),
-            ("an attempt that no copy met", [unmet], mixed_row, "UNMET"),
+            ("an attempt with no mixed owner line", [unmet], mixed_row,
+             "UNMET"),
             ("unmet beside a raw byte", [unmet, "row: the capture holds 1 "
                                          "raw bytes"], mixed_row, "FAIL"),
             ("unmet beside a forged line", [unmet, "row: 1 lines hold alt's "
@@ -3537,12 +3885,23 @@ def self_test(scratch, removals=True):
                                                      "unit's stop is done"],
              mixed_row, "FAIL"),
             ("unmet on a row without the witness", [unmet], {
-                "name": "t-act", "witness": [{"rule": "canary"}]}, "FAIL")):
+                "name": "t-act", "witness": [{"rule": "canary"}]}, "FAIL"),
+            ("a control's late refusal beside another finding", [
+                f"row: {REFUSAL_LATE} 97, past its test's 96", "stop: the "
+                "unit's stop is done"], c_alt, "FAIL"),
+            ("a late refusal on a test row", [
+                f"row: {REFUSAL_LATE} 97, past its test's 96"], mixed_row,
+             "FAIL")):
         got = io_verdict(findings, row_)
         last = record_text(findings, ["rule row FAIL"], {}, row_)
         cases.append((name, got == wanted and last.splitlines()[-1]
                       .startswith(f"BE_MVP_IO: {wanted} "),
                       f"verdict {got}: {last.splitlines()[-1]}"))
+    # Each case of this self-test that the list names as a control.
+    absent = [item[11:] for item in offline if item.startswith(
+        "judge-case:") and item[11:] not in {case[0] for case in cases}]
+    cases.append(("the list's controls in this self-test, each one of its "
+                  "cases", not absent, f"absent: {absent}"))
     failures = sum(not ok for _, ok, _ in cases)
     for name, ok, detail in cases:
         print(f"{'ok  ' if ok else 'FAIL'} {name}: {detail}")
@@ -3554,32 +3913,43 @@ def self_test(scratch, removals=True):
 
 
 def removal_test(scratch, cases):
-    """Each rule removed in a copy of this file: the copy's self-test must
-    fail, run under a 60-second limit. Returns the count of rules whose
-    removal went unseen."""
+    """A copy of this file unchanged, one with each rule removed, and one
+    with the list's rule (require_cases()) removed, each copy's self-test
+    run under a 60-second limit: the unchanged copy's must end in its PASS
+    line, the others' control, and each other copy's in its FAIL line (an
+    exit status shows nothing alone: a copy that cannot run exits 1 too).
+    Returns the count of copies that did not end so."""
     text = pathlib.Path(__file__).read_text(encoding="utf-8")
     place = "HERE = pathlib.Path(__file__).resolve().parent\n"
     text = text.replace(place, f"HERE = pathlib.Path({str(HERE)!r})\n", 1)
     unseen = 0
-    for name, _ in RULES:
-        head = f"def rule_{name}(world):\n"
-        copy = scratch / f"without-{name}.py"
-        copy.write_text(text.replace(head, head + "    return []\n", 1),
-                        encoding="utf-8")
+    for key, label, head in (
+            ("unchanged", "an unchanged copy, the removals' control", ""),
+            *((name, f"the rule {name} removed", f"def rule_{name}(world):\n")
+              for name, _ in RULES),
+            ("cases", "the list's rule removed",
+             "def require_cases(rows, path=CASES):\n")):
+        copy = scratch / f"copy-{key}.py"
+        copy.write_text(text.replace(head, head + "    return []\n", 1)
+                        if head else text, encoding="utf-8")
         try:
-            status = subprocess.run(
+            done = subprocess.run(
                 [sys.executable, "-I", "-B", str(copy), "--self-test",
-                 "--scratch", str(scratch / f"without-{name}"),
-                 "--no-removals"], capture_output=True, timeout=60,
-                check=False).returncode
+                 "--scratch", str(scratch / copy.stem), "--no-removals"],
+                capture_output=True, text=True, timeout=60, check=False)
+            out, last = done.stdout.splitlines() or [""], (
+                done.stdout.strip() or done.stderr.strip()).split("\n")[-1]
         except subprocess.TimeoutExpired:
-            status = None
-        seen = status == 1 and text.count(head) == 1
+            out, last = [""], "(a timeout)"
+        seen = out[-1].startswith("BE_MVP_IO_SELF_TEST: " + (
+            "FAIL " if head else "PASS ")) and (not head or text.count(
+                head) == 1)
         unseen += not seen
-        cases.append((f"the rule {name} removed", seen,
-                      f"the copy's self-test returned {status}"))
-        print(f"{'ok  ' if seen else 'FAIL'} the rule {name} removed: the "
-              f"copy's self-test returned {status}")
+        detail = (f"its last line {last[:60]!r}, "
+                  f"{sum(line.startswith('FAIL ') for line in out)} of its "
+                  f"cases failing")
+        cases.append((label, seen, detail))
+        print(f"{'ok  ' if seen else 'FAIL'} {label}: {detail}")
     return unseen
 
 
