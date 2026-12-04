@@ -3148,3 +3148,432 @@ security_model_v1_revision_5_code_change=none
 security_model_v1_revision_5_model_change=none
 security_model_v1_revision_5_claim_change=none
 ```
+
+## Revision 6 (2026-12-04): mappings that change among declared states
+
+**Status.** Proposed by the commit that adds this section, on the public
+development line, where each commit is prepared unsigned and the
+responsible human signs it off and pushes it. If the commit that adds
+this section is on the public `main` with the responsible human's
+`Signed-off-by`, this revision is accepted as written. Any other answer
+needs a revised commit before the sign-off. The signed commit differs
+from the one reviewed only by that line and its committer date; if it
+must be rebased first, the internal record says so. The project's
+internal records keep both commit IDs and the instruction. This
+document's decision record, above, is not updated for a revision
+accepted this way: the signed commit on the public `main` is the
+record.
+
+This section belongs to the fourth of MVP 2.0's seven steps in the
+[MVP plan](mvp-plan.md) (S3-C.2, step (4)): the "serialized mapping and
+invalidation protocol". It is part of work package M16-2 of the accepted
+[M16 plan](mvp-m16-plan.md), whose acceptance decided, by name:
+"Security model v1 Revision 6, on mappings that change among declared
+states, is admitted, by name, to the exception of the MVP plan's stop
+condition 1". It comes before M16's design, which is the next commit.
+
+- It is appended to this document's accepted text, which it quotes and
+  does not edit. Every change below is an addition to a named part, or
+  a reading of an accepted sentence; R6.7 lists the readings. Parts 1
+  to 7, Revisions 1 to 5, and the analyses, instances, claims, and
+  status records above keep their text. One pin of the claim ledger
+  changes with it (R6.8).
+- To Part 1 it adds two object classes, seven invariants, what a change
+  holds against each of two accepted attackers, and four rows of the
+  trusted computing base. It adds no attacker, no class to Part 2's
+  notation, and no analysis. It says how Parts 3 to 7 read for a
+  configuration with declared states, and it evaluates both triggers
+  for one.
+- It changes nothing of Revision 5's invariants for a unit: no unit's
+  reach or routes change (I36 (a)), and what an enforcing element would
+  have to do for a change is named here and specified in M16's design,
+  for the plan that first needs it.
+- It selects no design. It says what any way of changing a VS domain's
+  mappings among declared states has to provide. M16's design chooses
+  how, on the facts. One thing is fixed before any design, by the
+  accepted boundary and not by this text: no confined hart can write a
+  G-stage table (I22 (d)), and a change comes after every hart is
+  confined. So each state's tables are built beforehand (I39 (d)), and
+  a change alters a VS domain's mappings through its hart's root
+  register alone.
+- It implements, runs, proves, and tests nothing. Its invariants are
+  specification, asserted of no image: no configuration changes a
+  mapping after boot.
+
+**Terms.** S3-D.2's, Revision 4's and Revision 5's, the M16 plan's, and
+these.
+
+- A **state** is one complete set of G-stage mappings for the VS
+  domains, declared with the configuration. The **state at boot** is
+  the one that is in force when the VS-domain harts start.
+- The **union configuration** gives each VS domain every mapping, and
+  every right, that some declared state gives it.
+- A **change** takes the system from one declared state to another. It
+  **withdraws** a mapping, or a right, from a VS domain when the state
+  that it leaves gives it and the state that it reaches does not; it
+  **gives** one in the reverse case. A VS domain whose mappings a
+  change alters is **changed** by it, and its hart is a **changed
+  hart**.
+- A hart's **invalidation** is its discarding of the translations that
+  it holds: the fence instructions of the privileged architecture. A VS
+  domain's **fence set** is every hart, and every enforcing element,
+  that may hold a translation of that VS domain's memory, together with
+  the monitor's own copies of the VS domain's mappings.
+- A **request** is what the control hart writes to ask a changed hart
+  for a state. A **record** is what a changed hart writes to say that
+  it has that state in force and has invalidated. Each request has a
+  **change number**, which names it: this is Part 6's "generation", for
+  mappings.
+- A declared state is **in force** on a hart when that hart's G-stage
+  root gives its VS domain the state's mappings for it. Two declared
+  states that give a VS domain the same mappings are in force on its
+  hart together. A change is **complete** when the control hart has
+  taken the record of every changed hart. The **state in force** is
+  the state that the last complete change reached, or the state at
+  boot: between changes it is in force on every VS-domain hart.
+
+**Facts.** *Fact* marks what a source shows. The sources: the accepted
+M16 plan's nineteen facts, each with its own source; the privileged
+architecture, version 20250508; and the MVP line at this revision's
+base, `8d823a23`, which this revision does not change. A
+characterization under emulation, in scratch outside the project's
+repositories, informed this text and is not evidence for it.
+
+- *Fact*: today no G-stage mapping changes after boot. The control hart
+  builds and walks every VS domain's tables before it publishes the
+  blocks, and each VS-domain hart installs its root once, at its entry
+  (`mvp/src/mvp-runtime.c`, `build_gstage`; the M16 plan, fact 1).
+- *Fact*: a store to a page table, and a write of `hgatp`, invalidate
+  nothing. Until a hart executes a fence that covers it, the hart may
+  use any translation that was valid at some time since its last such
+  fence, and a fence acts on the hart that executes it and on no other
+  (the M16 plan, fact 7).
+- *Fact*: the pinned emulator empties a hart's whole translation cache
+  at every fence, at every write that changes `hgatp`, and at every
+  passage between a guest and HS mode. So no run under it can show
+  that a fence is needed, or that it is wide enough (the M16 plan,
+  fact 10).
+
+### R6.1 Part 1, object classes: the state and the change
+
+Part 1's table gains two rows, and one accepted row grows in its
+instances column. The other rows are unchanged.
+
+| Class | Instances today | Authority recorded in |
+| --- | --- | --- |
+| `state` (new) | none beyond the one set of mappings that each configuration has for its whole boot | the configuration's declaration of its states, sealed with it; the G-stage roots that are built from each before the barrier |
+| `change` (new) | none | the configuration's list of changes, sealed with it. Nothing else can start one (I39) |
+| `root` (instances column, added) | … and, in a configuration with declared states, for each VS domain one G-stage root for each distinct set of mappings that a declared state gives it, each in a monitor-owned extent, each built before the barrier | unchanged, and the hart's own word for the state in force |
+
+Four things about these classes.
+
+- **A state is not policy.** No `allow` rule names a state, and no
+  type is added. The policy bounds the union configuration, as it
+  bounds a configuration without states; a state leaves out some of
+  what the union gives (R6.6).
+- **A state grants nothing of its own.** The order of authority stays
+  "policy, then manifest, then mappings". What is sealed is the union
+  configuration, and a state's mappings are a part of the mappings that
+  are derived from it (I39 (b)).
+- **A change is not a grant, and not a revocation, in Part 6's
+  sense.** It creates no authority, and it removes none from the sealed
+  configuration (R6.6).
+- **Identifiers are still not authority** (S1 H03). A state's index
+  and a change number each name something. Only the sealed declaration,
+  and the root that a hart has installed, give a guest anything.
+
+### R6.2 Part 1, invariants: I39 to I45
+
+Part 1's invariant table gains seven rows after Revision 5's I38.
+
+- **Scope.** Configurations whose sealed configuration declares more
+  than one state. None exists; M16's design defines the first. I39 to
+  I45 are not asserted of an image without declared states: there, the
+  accepted text holds as it stands, R1.2's sentence on the one switch
+  that each hart makes among it.
+- **Fixed-instance status:** "not applicable". The fixed profile
+  switches between two VS domains on one hart, each with one root, and
+  I7's obligations are stated for that switch. No Model 0.1 or 0.2
+  obligation speaks of two roots of one VS domain, or of two harts.
+- **Evidence:** none. R6.3 says what would show each. Until a result of
+  M16's is accepted, nothing here is claimed of any image.
+
+I39, I40, and I45 have clauses, which follow the table.
+
+| # | Invariant | Fixed-instance obligation | Status beyond the fixed instance |
+| --- | --- | --- | --- |
+| I39 | **Declared, checked, and fixed before any hart starts.** Every state that can come into force, and every change, is declared with the configuration and fixed before the barrier: clauses (a) to (e). A declaration that fails a check is a failed validation, and no hart starts (I6) | not applicable | none; M16 |
+| I40 | **One change at a time, and one writer for each word.** At most one change is in progress. The control hart alone starts a change, orders its steps, and counts it as complete: clauses (a) to (c) | not applicable | none; M16. The implementation plan's "One global control lock establishes a total order" is read as the control hart's one path, as D14 has it |
+| I41 | **I7, for every change.** On a changed hart, no guest instruction executes from the write of the root register that alters its VS domain's mappings there until that hart's invalidation is complete and the register has been read back. This holds where the change gives as where it withdraws. The monitor's own copies of those mappings change with them, each before the monitor next judges anything by it | not applicable (I7's obligations are of the fixed profile's one switch) | none; M16 |
+| I42 | **Withdraw, invalidate, record, and only then give.** Nothing that a change withdraws from a VS domain is given to any VS domain, and its frame is put to no other use, before everything in that VS domain's fence set has discarded what it holds of it, and the control hart has taken each such hart's own record of that | not applicable | none; M16. Part 6's "Revocation is a manifest transition that removes a grant and triggers the translation invalidation of I7" names the same order for the dynamic case |
+| I43 | **What a record is.** What the control hart takes as a changed hart's record is written by that hart, after its invalidation, in a place that this hart alone writes. It names the request that it answers. The control hart takes it for that request alone, once: a record of another request, or one that is offered again, is refused. Against Revision 4's attacker on the hart that writes it, a record shows nothing (R6.4) | not applicable | none; M16. I16 and I23 state the one-writer rule; Part 6 has "a stale generation" fail closed |
+| I44 | **Every wait has a bound, and every failure a result.** No step of a change waits on anything that code in VS or VU mode controls. A step that fails, or a bound that passes, leaves one of three results: the earlier state in force everywhere; the changed VS domain stopped; or the run failed. In none of them is anything that the change withdrew given to a VS domain, or put to another use | not applicable | none; M16. I6 has a failed validation publish no authority; this says the like of a failed change |
+| I45 | **Inside what was sealed, and under an unmoved boundary.** A change gives no VS domain a mapping or a right outside the union configuration, and it changes nothing below the G-stage: clauses (a) to (d) | not applicable | none; M16 |
+
+**The clauses.**
+
+| Clause | Text |
+| --- | --- |
+| I39 (a) | The union configuration is validated, sealed, and derived as a configuration without states is, and it passes the analyses that such a configuration passes, before sealing (Part 4). In it each private frame has one VS domain, and a frame that two VS domains ever map is a declared page of the policy's, with at most one VS domain that may write it |
+| I39 (b) | Each state gives each VS domain no mapping and no right beyond the union configuration's, and the union gives nothing that no state gives. Each state is checked against the mappings that are derived from the sealed configuration, before the barrier |
+| I39 (c) | Each change leaves a declared state and reaches a declared state, and is one for which the order of I42 can be kept. What starts each change is fixed with the declaration. Nothing that runs adds a state or a change, and no event that a guest causes starts one |
+| I39 (d) | The G-stage tables of every state, and whatever the monitor reads to know which root is a state's and what a state gives, are written before the barrier, checked there against the declaration, and written by nothing afterwards: no hart, confined or not, and no hardware walker. They are part of "the sealed configuration" of I22 (b) and (d) |
+| I39 (e) | The configuration identity covers the declared states and the changes. No measurement is added: the log's record of that identity stays informational and build-recorded, as Revision 5 has it, so the log names the configuration, and never the state in force (I19) |
+| I40 (a) | No change is started while another is in progress, and no word that two harts write decides the order of a change's steps |
+| I40 (b) | Every word that the monitor's harts share for a change has one writer: a request is written by the control hart alone, and a record by its changed hart alone |
+| I40 (c) | What a changed hart takes from a request is which declared state is asked for, and what names the request. It takes no address, no root, and no right from it, and it refuses a request for a state that was not declared (I9, I23) |
+| I45 (a) | At every moment, each guest reaches only what some declared state gives its VS domain |
+| I45 (b) | No physical access profile changes with a change, or within a boot (I25). Each hart's profile is built for the union configuration (I22 (a), as R6.7 reads it). M-mode takes no range, no profile, and no hart from HS-mode code for a change (I24), and no call is added to a confined hart's allowlist (I27) |
+| I45 (c) | Each VS domain keeps its hart and its VMID for the boot (I13, I14). No hart is started or stopped for a change. That a change is safe does not rest on the hardware's tagging of translations by VMID |
+| I45 (d) | No unit's assignment, registers, recorded reach, or routes change with a change (I36 (a)), and no frame of a unit's recorded reach is the subject of one |
+
+**Readings that keep these exact.**
+
+| Of | Reading |
+| --- | --- |
+| I39 (c), "can be kept" | A design may carry a change out as several steps on several harts. It then refuses, before boot, a change for which no order of its steps keeps I42, and says what a configuration declares in its place |
+| I41, "the monitor's own copies" | Whatever the monitor reads, in place of the tables, to decide what a VS domain's mappings give: on the changed hart, and on the control hart where it judges what a changed hart reports |
+| I42, "its frame is put to no other use" | The frame is not given to a holder that the state reached does not name, and not reused by the monitor. A declared page that passes between VS domains keeps its contents unless a design clears it: every flow that this makes is a declared flow of the union configuration (A6) |
+| I42, of the guests' own accesses | The order holds of the accesses themselves, and not only of the monitor's steps: every access that a guest made through a mapping that a change withdraws takes effect before any access that another guest makes through what the change gives. Where the harts of a machine do not share one order of memory accesses, a design says what orders them across the withdrawal, its record, and the give |
+| I42 and I44, with a VS domain that no longer runs | A hart whose VS domain is paused, terminated, shut down, or failed executes no guest instruction, but it may still hold translations, and a later entry would use them. A design says what such a hart does for a change that names its VS domain, or it fails the change (I44) |
+| I44, "the earlier state in force everywhere" | Where a design undoes the steps of a failed change, each undoing is itself a withdrawal or a give, under I41 and I42 |
+
+### R6.3 What would show each invariant
+
+No row here is evidence. Each says what kind of evidence a design is
+to name, in the claim ledger's vocabulary, and what no run under the
+pinned emulator can show.
+
+| Invariant | What would show it |
+| --- | --- |
+| I39 | The offline generator's checks, each with a declaration that it refuses; the boot code's check of each state against the derived mappings, with a seeded state that it refuses before any hart starts; the image checker's rules for what is written after the barrier; the physical access profiles, by the descriptor's check, for clause (d) against a confined hart |
+| I40 | Proof about an abstract model of the protocol (at most one change in progress; one writer for each word); the image checker's placement rules; for clause (c), an adversarial test in which a request asks for an undeclared state |
+| I41 | Proof about the abstract model, for the order of write, invalidation, and readback against the guest's steps; the image checker's rule for where the root register is written and where the fence stands. **No run under the pinned emulator shows that the invalidation is needed, or that its operands are wide enough** (the facts above); a design says so in its result. A run can show a write that does not take effect, by a value that the hart refuses, and each stale copy of the monitor's own, by a control that fails |
+| I42 | Proof about the abstract model, for the order; an adversarial test of the order between two harts, whose control (the give before the withdrawal's record) fails by a witness outside the monitor; for the order of the guests' own accesses, a check of the compiled sequences against the machine's memory model, which no run under the pinned emulator can replace |
+| I43 | Proof about the abstract model (a record is taken once, for its request); an adversarial test with a record for another request; for the last sentence, a hostile-monitor image whose hart writes a record without invalidating, which shows the limit and not a defence |
+| I44 | Proof about the abstract model that no step of the protocol is enabled or disabled by a guest's step; adversarial tests of each failure with its result, a hart that never answers among them; measurement of each change's time, which is evidence of the time under emulation and of nothing else |
+| I45 | (a): proof about the abstract model, and the offline check that each state is within the union. (b) and (c): the image checker, the descriptor's check, and the allowlist, unchanged by a change. (d): the configuration's declaration |
+
+### R6.4 Part 1, threat model: a change, against each attacker
+
+No attacker is added. A change is read against two that the accepted
+text has, and the lists below gain what follows. Nothing in them is
+removed or reworded.
+
+- **Code in VS or VU mode** ("Every non-Beryllium domain, from its
+  first instruction"). A change binds it. Once a change is complete, a
+  guest reaches what the state in force gives its VS domain, and no
+  more (I41, I42). While a change is in progress, a guest reaches what
+  the state left or the state reached gives its VS domain, and no
+  guest can use what the change gives while another can still use what
+  it withdraws (I42, I45 (a)).
+- **Revision 4's attacker on a VS-domain hart** (HS-mode code on a
+  confined hart, after that hart's activation). **A withdrawal does not
+  bind it, and no change alters what it reaches.** Its reach is its
+  hart's profile, which is built for the union configuration and is the
+  same before a change and after it (I45 (b)). It can keep, or install
+  again, any root that its profile lets its hart read; and it can write
+  a record without having invalidated. The control hart then goes on to
+  give, and the breached hart's own code still reaches what the union
+  gives its VS domain, as it did before.
+- **Revision 4's attacker on the control hart.** It reaches no VS
+  domain's memory, no declared page, and no state's tables (I22, I39
+  (d)). It can write any request, at any time and in any order, or
+  none. A changed hart takes from a request a declared state and
+  nothing else (I40 (c)), so each guest then still reaches only what
+  some declared state gives its VS domain (I45 (a)); but the order of
+  I42, and which state is in force when, are no longer kept. **Against
+  it the guests are bounded by the union configuration, and not by a
+  state.**
+- **Allowed effects** (added). A breached VS-domain hart may record an
+  invalidation that it did not make, and may keep using, in HS mode,
+  whatever its profile allows. A breached control hart may bring any
+  declared state into force on any VS-domain hart, in any order, or
+  start no change. A guest may slow a change, within I44's bound, by
+  what it makes its own hart and the control hart do; it cannot stop
+  one except by ending its own hart's run, as a guest can today.
+- **Required containment** (added). No act of a guest, and no act of a
+  breached, confined hart, gives any guest a mapping or a right outside
+  the union configuration, adds a state or a change, or alters a
+  state's tables or what the monitor reads of them. No guest reaches,
+  after a completed change, what the state in force does not give its
+  VS domain, unless the control hart or that VS domain's own hart is
+  breached.
+- **Deferred, unchanged**, with two named additions:
+  - what a real hart's translation cache keeps, and for how long, where
+    an invalidation is missing or too narrow; and its tagging of
+    translations by VMID. One board showed a translation kept after a
+    switch with no fence under a shared VMID, in a diagnostic board run
+    (the claim ledger's C-18). Nothing in this revision is tried on a
+    board;
+  - what a VS domain learns from a page's contents or from the timing
+    of a change. A page that passes between VS domains carries what its
+    earlier holder wrote, along a declared flow.
+
+### R6.5 Part 1, trusted computing base: what a change trusts
+
+The TCB table gains the rows below. The existing rows are unchanged,
+and Revision 3's distinction applies.
+
+| Trusted element | Evidence class today | Note |
+| --- | --- | --- |
+| The monitor's code that carries out a change: on the control hart, the order of the steps and the taking of each record; on each changed hart, the write of the root, the invalidation, the readback, and the record | none; M16 | running TCB, for I40 to I44 against code in VS or VU mode. R4.4's reading stands: the HS-mode code of a confined hart after its activation is not trusted for the containment that R4.3 adds, and R6.4 says what a change keeps without it |
+| The hart's translation hardware: that the invalidation which the monitor executes discards every translation that I41 and I42 need gone; that the root register reads back what is in force; and that no walker writes a table where the firmware's configuration says that it does not | none. Under the pinned emulator no run can show the first (the facts above) | running TCB. The accepted row "The RISC-V H-extension, Sv39x4, Sstc, and VMID tagging as implemented on K3" stands beside it; I45 (c) keeps a change from resting on the tagging |
+| The offline generator's checks of the declared states and changes, and the boot code's check of each state against the derived mappings, before any hart's activation | none; M16 | running TCB, by their output: a state outside the union, or a change whose order cannot be kept, weakens what a change holds with no sign at run time |
+| The offline analysis of the union configuration | as the accepted analyses' tool, for a configuration without states | offline evidence TCB |
+
+### R6.6 Parts 2 to 7, for a configuration with declared states
+
+**Part 2.** The notation gains no class and no rule form. "What the
+notation does not express in v1" names "Dynamic operations: creating
+domains, relabeling, revoking a grant"; a change among declared states
+is none of these, and the notation does not express it either. A
+policy says what the union configuration may give. Which state is in
+force is the monitor's mechanism, as the hart binding is (Revision 1).
+
+**Part 3.** The analyses run on the union configuration, as they run on
+a configuration without states (I39 (a)). No analysis takes a state.
+For a state that is within the union, each analysis that passes on the
+union still holds: A1 to A4, A6, and A7 read the policy, the labeling,
+and the need sets, which a state does not change; A8 requires of every
+right in the manifest a rule that allows it, and that stays true where
+a right is left out; A9 to A13 read a unit's records, which no change
+alters (I45 (d)). A5's report for a page that some change withdraws is
+the static one, "static, not revocable, single writer": nothing is
+removed from the sealed configuration, and against Revision 4's
+attacker nothing is withdrawn (R6.4).
+
+**Part 4.** "Validate" stands. The declaration of states and changes
+is part of what is checked before sealing; the manifest that A8 reads
+is the union configuration's. The authority report's schema is not
+changed here; the plan that builds a generator for a configuration with
+states says what the report then shows of them.
+
+**Part 5: the triggers.** U5, beside U1 to U4: a configuration whose
+declared pages change among states that are declared and sealed, by
+changes that are declared and sealed, with no request from a VS domain.
+
+| Trigger | Result for U5 | Evidence |
+| --- | --- | --- |
+| The capability trigger | does not fire | Every state and every change is a static record of the sealed configuration. Nothing is designated, delegated, attenuated, or transferred at run time, and no holder asks for or passes on a right. A withdrawal is not a revocation of a grant: the sealed configuration keeps the grant, and the union's rights bound each hart for the whole boot |
+| The runtime-check trigger | does not fire | Every denial under a state follows from derived state alone: from the absence of a leaf in the root in force, or from a leaf there that allows less. Which root is in force is decided by the declaration and the control hart's order, and never by a decision on an access that the mappings allow |
+
+A design in which a VS domain asks for a change, or in which a state
+is made while the system runs, is not U5: the plan that builds it
+evaluates both triggers again, as S3-C.2 has it for dynamic management.
+
+**Part 6.** Unchanged. A change among declared states is not "the
+dynamic case" of Part 6: no management request is made, no grant is
+created (item 3), and the "immutable authority ceiling" of item 1 is
+the policy and the sealed union configuration, as for a configuration
+without states. Of the vocabulary that Part 6 leaves undefined, this
+revision defines what a change needs and no more: a state; a change
+number, which is a "generation" for mappings, with what makes a record
+fresh (I43); and a hart's record of a change. The form of a management
+request, the delegation envelope, and the audit record of a request
+stay for step (5).
+
+**Part 7: the inventory, extended.** Nothing here is made.
+
+| Element | Change | Where it would land |
+| --- | --- | --- |
+| The abstract model | A model of the protocol: the harts' steps of a change, interleaved, with each hart's translations; an atomic model in which a change is one step; and the statements of R6.3. Model 0.2's switch has the single-hart form of I41. Model 0.3, which is of the configuration that is sealed at boot, is not changed by it | `model/proof/`, new modules; the accepted modules unchanged |
+| Stage 1 | None. Its statements are of images without declared states; a design says what it asserts of an image with them | |
+| The scenario's format | The declared pages as the union configuration; the states; the changes, each with what starts it | `mvp/scenarios/`, `scenario.json` |
+| The partition descriptor | For each changed hart, the extent that holds its further roots and what the monitor reads of them: read-only in the profile of each hart that reads them, and writable in none | The descriptor's rows; its schema as it is |
+| The executable model and the MVP's policy checker | The configuration identity's cover of the states and the changes (I39 (e)) | `mvp/tools/policy-check.py`, a path that the proofs' records bind |
+
+### R6.7 Scope, and what this revision does not say
+
+- **The readings.** This revision reads these accepted texts, and edits
+  none of them.
+
+  | Accepted text | Reading |
+  | --- | --- |
+  | I1: "Every private memory region has exactly one owning domain, and no other domain's root maps it"; A6; I23's "its one writer, if any"; the M11 plan's D-5 | Kept as written, of the union configuration (I39 (a)): a private frame has one VS domain in every state, and a frame that two VS domains ever map is a declared page with at most one writer. The M16 plan's acceptance read them so |
+  | I22 (a): "no frame and no right beyond what the sealed configuration's mappings give the VS domain bound to that hart"; Revision 4's required containment, "a declared page beyond its own VS domain's rights" | In both, "the sealed configuration's mappings", and a VS domain's rights, are the union configuration's (the M16 plan's Q7). So a page that a change withdraws from a VS domain stays inside its hart's profile, and R6.4 says what follows |
+  | I22 (b) and (d): "the sealed configuration"; "a G-stage table" | They include every state's tables and what the monitor reads of them (I39 (d)) |
+  | I7; and R1.2: "each hart writes `hgatp` once, fences, and reads it back before its domain runs" | I7 applies to each change (I41). R1.2's sentence describes images without declared states; of an image with them, I41 holds in its place |
+  | Part 1's `root` row: "one G-stage root per domain" | A description of the instances that it lists. R6.1 adds what a configuration with declared states has |
+  | I15's list of the words of a hart's state page that are private to it: "(`controls`, `state`, `entered`)" | A hart's word for the state in force, and whatever else it keeps of the requests that it has served, are private words of the same kind: written by that hart alone and read by no other. A design names each |
+  | I16: "after the barrier the shared words are of two kinds" | A request and a record are shared words of a third kind, outside the published data and the rings. Each has one writer after the barrier (I40 (b)), which is what I16 intends; I23's mailbox rule covers the extents that hold them |
+  | I17: console input is copied "only into a range inside the domain's own window" | Kept. A design that changes declared pages alone changes no window; one that changed a window would have to keep I17's range the same in every state, or say what holds |
+  | I19: "after the close no record is appended and no register is extended" | Kept. No change is measured (I39 (e)) |
+  | I25 | Kept as written (I45 (b)) |
+  | I36 (a); R5.8: "A design in which an owner changes its device's reach while it runs is not U4" | Kept (I45 (d)). What an element has to do when a mapping that it enforces is withdrawn is specified in M16's design and built by no plan yet |
+  | Part 6, items 3 and 5 | A change is neither a grant that management requests nor a revocation that removes one (R6.6) |
+  | The implementation plan's Stage 2: "Shared mutable state is limited to lifecycle, capability, grant/revoke, policy-generation, ownership-transfer, and global invalidation operations" | A change adds shared state for invalidation alone: the request and each record (I40 (b)) |
+
+- **What a change would make untrue.** Part 1's required containment,
+  "no flow exists between domains except declared channels in their
+  declared direction", stays true of a configuration with declared
+  states because the union configuration passes A6 (I39 (a)). I8, "The
+  sealed manifest is immutable after sealing", stays true because a
+  change writes nothing of what is sealed (I39 (d)).
+- **No design, and no mechanism.** "State", "change", "request",
+  "record", and "invalidation" are all that this text assumes. That a
+  change installs another root, and edits no table, is not a choice
+  made here: the accepted boundary lets no confined hart write a
+  G-stage table (I22 (d)), and I39 (d) says what follows for the
+  states' tables. Where the further roots lie, how many a VS domain
+  has, what a request and a record look like, and what starts a change
+  are for M16's design. The accepted claim boundary says that this
+  document does not "select a runtime mechanism"; that stays so.
+- **Not the dynamic case.** No VS domain asks for anything, nothing is
+  created, and no state is made while the system runs. Restart,
+  notifications, and a management vocabulary are step (5)'s.
+- **No device.** No unit's reach changes, and nothing here directs an
+  enforcing element.
+- **Not proved, and not tried on a board.** The invariants are
+  specification. Nothing here is a theorem of the abstract model, and
+  nothing here was run on hardware.
+- **CHERI.** Nothing here uses a capability. A state is a set of
+  bounded authorities, and a withdrawal takes one back from a holder
+  that may have kept a copy of it in a cache; how a capability machine
+  would do the like is a question for the CHERI platform line.
+- **Availability and side channels** are outside it, as they are
+  outside the accepted model, but for I44's bound.
+- **Evidence.** R6.3 says what would show each invariant. What a
+  breached hart records or prints shows nothing.
+
+### R6.8 What this revision does not change
+
+The text above this section is byte-identical to its accepted form:
+Parts 1 to 7, Revisions 1 to 5, the decision record, and the status
+records. This section is appended. No code, no model file, no tool, no
+scenario, no claim text, and no other accepted plan changes with it.
+The two tools that read this file find a policy by its heading, and
+this revision adds no heading that either would match.
+
+One accepted document does change, by one pin. Appending this section
+changes this file's SHA-256. The claim ledger records that value as
+evidence for its row on the launch gate (I19 and I20), and the ledger's
+check compares it. The same commit therefore refreshes that pin and its
+note, as the commits of Revisions 4 and 5 did, and as the M16 plan's
+section 12 has it. The row's claim, methods, and non-claim are
+unchanged.
+
+### Status record addendum (Revision 6)
+
+```text
+security_model_v1_revision_6=accepted-if-its-proposing-commit-is-on-the-public-main-with-the-responsible-human's-sign-off;otherwise-proposed
+security_model_v1_revision_6_base=8d823a232765bff92db80555fbca84c4ce1f298b
+security_model_v1_revision_6_plan=mvp-m16-plan.md;work-package-M16-2;MVP-2.0-step-4-of-S3-C.2;before-the-M16-design
+security_model_v1_revision_6_admitted_by=mvp-m16-plan.md-section-12;admitted-by-name-to-the-exception-of-the-MVP-plan's-stop-condition-1
+security_model_v1_revision_6_classes_added=state;change;root-instances-in-a-configuration-with-declared-states
+security_model_v1_revision_6_invariants_added=I39,I40,I41,I42,I43,I44,I45
+security_model_v1_revision_6_threat_model_added=no-attacker;a-change-read-against-code-in-VS-or-VU-mode-and-against-Revision-4's-attacker-on-a-VS-domain-hart-and-on-the-control-hart;allowed-effects-a-breached-hart-records-an-invalidation-that-it-did-not-make;a-breached-control-hart-brings-any-declared-state-into-force-in-any-order;containment-nothing-outside-the-union-configuration;no-state-or-change-added;no-state's-tables-altered;deferred-what-a-real-translation-cache-keeps;what-a-page's-contents-and-a-change's-timing-tell
+security_model_v1_revision_6_tcb_rows_added=the-monitor's-code-that-carries-out-a-change;the-hart's-translation-hardware;the-checks-of-the-declared-states-and-changes;the-offline-analysis-of-the-union-configuration
+security_model_v1_revision_6_notation_added=none
+security_model_v1_revision_6_analyses_added=none;A1-to-A13-on-the-union-configuration
+security_model_v1_revision_6_triggers_declared_states_case=capability-trigger-does-not-fire;runtime-check-trigger-does-not-fire
+security_model_v1_revision_6_part_6=unchanged;a-change-is-neither-a-grant-nor-a-revocation;a-change-number-is-a-generation-for-mappings
+security_model_v1_revision_6_readings=I1-A6-I23-and-D-5-of-the-union-configuration;I22a-and-the-required-containment-with-the-union's-mappings;I22b-and-d-with-every-state's-tables;I7-and-R1.2;the-root-row;I15's-list;I16's-two-kinds;I17;I19;I25;I36a-and-R5.8;Part-6's-items-3-and-5;the-implementation-plan's-shared-mutable-state
+security_model_v1_revision_6_scope=configurations-whose-sealed-configuration-declares-more-than-one-state;none-exists;images-without-declared-states-keep-the-accepted-text
+security_model_v1_revision_6_design=not-selected;chosen-in-the-M16-design
+security_model_v1_revision_6_units=Revision-5's-invariants-unchanged;no-unit's-reach-or-routes-change
+security_model_v1_revision_6_accepted_text_changed=none-in-this-document;the-claim-ledger's-pin-of-this-file-and-its-note-in-the-same-commit
+security_model_v1_revision_6_code_change=none
+security_model_v1_revision_6_model_change=none
+security_model_v1_revision_6_claim_change=none
+```
