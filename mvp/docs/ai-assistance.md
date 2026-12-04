@@ -1510,3 +1510,43 @@ result.
 
 No AI system accepted a result, re-set a limit, changed the claim's
 words, added a `Signed-off-by`, or pushed.
+
+
+**Added with the result.** The second part: the gates, the result
+page, and its review.
+
+- **The gates and their records.** The owner session ran the nine
+  gates and the board's own gate at the candidate, each from a clean
+  clone, made the three records with the record tool, read the
+  verifier's record against the two earlier ones, and derived the
+  clause's counts again from the committed record. No sub-agent took
+  part.
+- **The candidate named.** A scratch tool of the owner session's read
+  the gates' record, named the candidate's tree in the ledger's set,
+  wrote each count and each note's numbers from the record, and wrote
+  the claim page's section on the candidate; the owner session read
+  each note against the record.
+- **The result page and the evidence record's last two sections.** A
+  third sub-agent on `claude-opus-5.5` drafted them, in three turns,
+  from the lanes' reports, the commits' messages, and the checks' kept
+  logs, and listed the place behind each statement. The owner session
+  read each draft against its sources, wrote the final texts from them,
+  and filled each fact of the gates from the gates' own logs.
+- **The result's review.** One sub-agent on `gemini-4-neon` read the
+  candidate's commits and the drafts of the result page and of the
+  evidence record's last two sections, read-only, before the gates
+  ran, as the M15 plan's rule 13 asks: nineteen findings, each
+  answered by the owner session, and none sent back. Four were on the
+  candidate's own commits: the owner session corrected the words of
+  the claim's page, of two notes of the ledger, of the guide, of the
+  README, and of the first part of this section, and one commit's
+  message, and cut the candidate again before any gate ran.
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| The gates' runs, their records, and the counts derived again | The owner session | M15-4 |
+| The ledger's set in its result state, and the claim page's section on the candidate | A scratch tool of the owner session's, from the gates' record; each note read by the owner session | M15-4 |
+| The result page and the evidence record's last two sections | A sub-agent's drafts, read against their sources by the owner session, which wrote the final texts | M15-4 |
+| The review of the candidate's commits, of the result page, and of those sections | A sub-agent on `gemini-4-neon`, read-only; each finding answered by the owner session | The M15 plan's rule 13 |
+| The corrections to the candidate's words after that review | The owner session | M15-4 |
+| The second part of this section | The owner session | M15-4 |

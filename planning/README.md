@@ -1874,7 +1874,20 @@ public push now.
   guest; the re-proof points; the soft limits; the departures), and
   then M15-3f (the negative cases: the test rows and their witness,
   the checks at each commit, the review, the soft limits, and the
-  departures and readings).
+  departures and readings); and then M15-3g and M15-4 (the proofs
+  run again with every suite, the claim's words, and the gates at
+  one candidate: the commits and their checks, the claim's page and the
+  ledger's third set, the proofs' records at the candidate, the gates,
+  the clause's counts with a table of every counted unit, the records,
+  the soft limits, the rehearsals, the reviews, a correction of the
+  second range's record, and the departures and readings).
+- `mvp-m15-result.md`: M15's result: what was done; the claim, its five
+  counts, and what they rest on; the gates at the candidate; what the
+  result does not show; the departures, readings, and corrections since
+  the design; what it changes, and what follows; and what the sign-off
+  of its range decides, the claim's page as it stands and the plan's Q15
+  among it. Proposed on 2026-12-04; accepted when its commits are on
+  this `main` with the responsible human's sign-off.
 - `mvp-m16-plan.md`: the bounded plan of milestone M16: the serialized
   mapping and invalidation protocol, step (4) of MVP 2.0's seven
   (S3-C.2), which is the implementation plan's milestone 4. Today no

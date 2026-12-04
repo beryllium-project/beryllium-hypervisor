@@ -680,6 +680,10 @@ export default defineConfig({
             link: '/mvp-m15-evidence'
           },
           {
+            text: 'M15 result: the first device path, under emulation (proposed 2026-12-04)',
+            link: '/mvp-m15-result'
+          },
+          {
             text: 'MVP M16 plan: the serialized mapping and invalidation protocol (proposed 2026-12-01)',
             link: '/mvp-m16-plan'
           },
@@ -1428,6 +1432,10 @@ export default defineConfig({
             link: '/mvp-m15-evidence'
           },
           {
+            text: 'M15 result: the first device path, under emulation (proposed 2026-12-04)',
+            link: '/mvp-m15-result'
+          },
+          {
             text: 'MVP M16 plan: the serialized mapping and invalidation protocol (proposed 2026-12-01)',
             link: '/mvp-m16-plan'
           },
@@ -2059,6 +2067,10 @@ export default defineConfig({
           {
             text: 'MVP M15 evidence record',
             link: '/mvp-m15-evidence'
+          },
+          {
+            text: 'M15 result: the first device path, under emulation (proposed 2026-12-04)',
+            link: '/mvp-m15-result'
           },
           {
             text: 'MVP M16 plan: the serialized mapping and invalidation protocol (proposed 2026-12-01)',

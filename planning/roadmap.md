@@ -79,8 +79,8 @@ records are authoritative, with the signed commits of this repository's
 >   [result](mvp-m14-result.md), accepted on 2026-11-26 (`15f884f7`),
 >   reads the model against M13's record and against the emulated
 >   machine that the project's gates run on.
-> - **M15, the third step, is in its last work package**: the first
->   device path, under emulation. One assignment unit is given to one VS
+> - **M15, the third step, has its result proposed**: the first device
+>   path, under emulation. One assignment unit is given to one VS
 >   domain, the I/O service VS domain, which serves one other VS domain,
 >   on the emulated machine that the gates run on, with an IOMMU model
 >   of the emulator's in the path of the devices' requests, built
@@ -101,14 +101,15 @@ records are authoritative, with the signed commits of this repository's
 >   judges; each control lets the change that its test forbids happen,
 >   and must show that change. In M15-3g, the proofs ran again with
 >   every suite, and each suite's verdict was the M11 candidate's
->   record's (the MVP README's open item 153). M15-4 states the device
->   path's claim on a page of its own, `mvp/docs/claim-device.md`, read
->   with its required limit; the gates run at one candidate commit, and
->   the result follows them. The [evidence record](mvp-m15-evidence.md)
->   has what was run for each range.
-> - **Next:** the gates at that candidate, then M15's result, for the
->   responsible human's decision. M16's build begins only once that
->   result is accepted.
+>   record's. M15-4 states the device path's claim on a page of its own,
+>   `mvp/docs/claim-device.md`, read with its required limit, and ran
+>   the gates at one candidate (2026-12-03 and 2026-12-04). Its
+>   [result](mvp-m15-result.md) is proposed by its commits, and is
+>   accepted when they are on this `main` with the responsible human's
+>   sign-off. The [evidence record](mvp-m15-evidence.md) has what was
+>   run.
+> - **Next:** the responsible human's decision on M15's result. M16's
+>   build begins only once that result is accepted.
 > - **Step (4), the serialized mapping and invalidation protocol, has
 >   its plan** (M16). Today no G-stage mapping changes after boot. M16
 >   is to specify one control operation at a time, which takes the
@@ -168,7 +169,7 @@ M11: the physical boundary under the monitor ........ complete: emulation 2026-1
 M12: the supervisor-domain lane ..................... its steps ended; revision 2 (2026-11-21) waits on answers
 M13: the board's device facts ....................... complete: plan 2026-11-23 (ac3bd40f); result 2026-11-25 (d6d5492c)
 M14: the device and DMA object model ................ complete: plan 2026-11-25 (d0ec2aee); model 2026-11-26 (5206c07a); result 2026-11-26 (15f884f7)
-M15: the first device path, under emulation ......... plan 2026-11-27; design 2026-11-27 (5c4d9243); build 2026-11-30 (c1107fed) and 2026-12-01 (11c681b2); M15-4, the claim and the gates, under way  <- YOU ARE HERE
+M15: the first device path, under emulation ......... plan 2026-11-27; design 2026-11-27 (5c4d9243); build 2026-11-30 (c1107fed) and 2026-12-01 (11c681b2); result proposed 2026-12-04  <- YOU ARE HERE
 M16: the mapping and invalidation protocol .......... plan 2026-12-01 (dd7eb991)
 M17: Model 0.3, the generalized model ............... plan 2026-12-01 (9048d061); the model's page 2026-12-03 (829f5204)
 The H57 and H58 analyses ............................ accepted 2026-12-01 (a7025418)
@@ -258,7 +259,7 @@ repository's `main`.
 | MVP 2.0 | M12: the supervisor-domain lane | Plan accepted 2026-11-15, `5ea5243a`; M12-1 to M12-4, M12-7.1 to M12-7.6, and M12-5 (narrowed to its firmware half) ended by 2026-11-21; revision 2 accepted 2026-11-21, `87f13d56`: its steps wait on answers | [Plan](mvp-m12-plan.md), [revision 1](mvp-m12-plan-revision-1.md), [revision 2](mvp-m12-plan-revision-2.md) |
 | MVP 2.0 | M13: the board's device facts | Plan accepted 2026-11-23, `ac3bd40f`; result accepted 2026-11-25, `d6d5492c`: complete | [Plan](mvp-m13-plan.md), [record](k3-com260-devices.md), [result](mvp-m13-result.md) |
 | MVP 2.0 | M14: the device and DMA object model | Plan accepted 2026-11-25, `d0ec2aee`; the model, security model v1 Revision 5, accepted 2026-11-26, `5206c07a`; result accepted 2026-11-26, `15f884f7`: complete | [Plan](mvp-m14-plan.md), [model](security-model-v1.md#revision-5-2026-11-25-the-device-and-dma-object-model), [result](mvp-m14-result.md) |
-| MVP 2.0 | M15: the first device path, under emulation | Plan accepted 2026-11-27 (`4e0daa11`); design accepted 2026-11-27 (`5c4d9243`); the build's first range (M15-3a to M15-3e) accepted 2026-11-30 (`c1107fed`); its second range (M15-3f) accepted 2026-12-01 (`11c681b2`); M15-4, the claim and the gates, under way | [Plan](mvp-m15-plan.md), [design](mvp-m15-design.md), [evidence](mvp-m15-evidence.md); the claim, `mvp/docs/claim-device.md` |
+| MVP 2.0 | M15: the first device path, under emulation | Plan accepted 2026-11-27 (`4e0daa11`); design accepted 2026-11-27 (`5c4d9243`); the build's first range (M15-3a to M15-3e) accepted 2026-11-30 (`c1107fed`); its second range (M15-3f) accepted 2026-12-01 (`11c681b2`); its result proposed 2026-12-04, and accepted by the sign-off of its commits on `main` | [Plan](mvp-m15-plan.md), [design](mvp-m15-design.md), [evidence](mvp-m15-evidence.md), [result](mvp-m15-result.md); the claim, `mvp/docs/claim-device.md` |
 | MVP 2.0 | M16: the serialized mapping and invalidation protocol | Plan accepted 2026-12-01 (`dd7eb991`) | [Plan](mvp-m16-plan.md) |
 | MVP 2.0 | M17: Model 0.3, the generalized model | Plan accepted 2026-12-01 (`9048d061`); the model's page accepted 2026-12-03 (`829f5204`) | [Plan](mvp-m17-plan.md), [page](architecture-model-0.3.md) |
 | MVP 2.0 | The scaling and residual-risk analyses (H57, H58) | Accepted 2026-12-01 (`a7025418`), as analyses and as of the tree that they read | [Scaling](h57-scaling-analysis.md), [residual risk](h58-residual-risk-analysis.md) |
@@ -277,7 +278,7 @@ at its own commit, and none is authorized until then.
 | Beside M11 | M12: the supervisor-domain lane | The memory protection tables of the RISC-V Supervisor Domains Access Protection specification, under emulation and outside the claim: questions for its authors, directed tests, its model in the Sail RISC-V model, and review of others' series | Every step of its plan and its revision 1 has ended; revision 2's steps wait on answers |
 | (1) | M13: the board's device facts | The IOMMU and the IOPMPs, interrupts, reset, and device ownership of the K3 COM260 board, from documents, sources, the board's own Linux, and probe images | Complete (2026-11-25) |
 | (2) | M14: the device and DMA object model | What a device is to the security model, as an additive revision of it, with the synthesis's policy questions H06 ("authority without a mapping") and H07 (when a finer type has security meaning) answered where devices and the service VS domain make them concrete. It chooses no device and no mechanism | Complete (2026-11-26): its [result](mvp-m14-result.md) |
-| (3) | M15: one static pass-through device path and the I/O service VS domain | The implementation plan's milestone 5, under emulation first, and without the restart, which is step (5)'s. One assignment unit is to be given to one VS domain for a whole boot, with an IOMMU model in the path of its bus masters' requests; each invariant of Revision 5 is to be shown, or what cannot be shown named in the limit. A device path on the board needs a plan of its own afterwards | [Plan](mvp-m15-plan.md) accepted 2026-11-27 (`4e0daa11`); [design](mvp-m15-design.md) accepted 2026-11-27 (`5c4d9243`); the build's first range accepted 2026-11-30 (`c1107fed`), and its negative cases, M15-3f, 2026-12-01 (`11c681b2`); M15-4, the claim and the gates, under way |
+| (3) | M15: one static pass-through device path and the I/O service VS domain | The implementation plan's milestone 5, under emulation first, and without the restart, which is step (5)'s. One assignment unit is to be given to one VS domain for a whole boot, with an IOMMU model in the path of its bus masters' requests; each invariant of Revision 5 is to be shown, or what cannot be shown named in the limit. A device path on the board needs a plan of its own afterwards | [Plan](mvp-m15-plan.md) accepted 2026-11-27 (`4e0daa11`); [design](mvp-m15-design.md) accepted 2026-11-27 (`5c4d9243`); the build's first range accepted 2026-11-30 (`c1107fed`), and its negative cases, M15-3f, 2026-12-01 (`11c681b2`); its [result](mvp-m15-result.md) proposed 2026-12-04 |
 | (4) | M16: the serialized mapping and invalidation protocol | The implementation plan's milestone 4, which the device path and dynamic management both need, with its proof targets. One control operation at a time is to take the G-stage mappings in force for a VS domain from one declared state to another, under emulation, with the device side specified and not built | Its [plan](mvp-m16-plan.md) was accepted on 2026-12-01 (`dd7eb991`); its build does not begin before M15's result is accepted |
 | (5) | Dynamic management | Restart, notifications, and a management vocabulary, after the capability and runtime-check triggers (H08, H09) are evaluated for it | Planned |
 | (6) | The first non-Linux VS domain | Chosen by a bake-off of runtimes, LiteBox among them, after the service ABI is demonstrated | Planned |
@@ -450,11 +451,11 @@ m11=complete;plan-77eabce5;emulation-result-cf79de89-2026-11-18;board-result-489
 m12=plan-5ea5243a-2026-11-15;steps-M12-1-to-M12-5-and-M12-7.1-to-M12-7.6-ended;revision-2-87f13d56-2026-11-21-waits-on-answers
 m13=complete;plan-ac3bd40f-2026-11-23;result-d6d5492c-2026-11-25
 m14=complete;plan-d0ec2aee-2026-11-25;model-security-model-v1-Revision-5-5206c07a-2026-11-26;result-15f884f7-2026-11-26;no-device-and-no-mechanism-chosen
-m15=MVP-2.0-step-3;the-first-device-path;under-emulation;nothing-on-the-board;plan-4e0daa11-2026-11-27;design-5c4d9243-2026-11-27;build-first-range-M15-3a-to-M15-3e-c1107fed-2026-11-30;build-second-range-M15-3f-11c681b2-2026-12-01;claim-mvp/docs/claim-device.md;M15-4-the-claim-and-the-gates-under-way
+m15=MVP-2.0-step-3;the-first-device-path;under-emulation;nothing-on-the-board;plan-4e0daa11-2026-11-27;design-5c4d9243-2026-11-27;build-first-range-M15-3a-to-M15-3e-c1107fed-2026-11-30;build-second-range-M15-3f-11c681b2-2026-12-01;claim-mvp/docs/claim-device.md;result-proposed-2026-12-04
 m16=MVP-2.0-step-4;the-serialized-mapping-and-invalidation-protocol;under-emulation;plan-dd7eb991-2026-12-01;nothing-built;build-after-the-M15-result-is-accepted
 m17=MVP-2.0;Model-0.3-the-generalized-model;apart-from-the-seven-steps;plan-9048d061-2026-12-01;page-829f5204-2026-12-03;nothing-built
 h57_h58_analyses=MVP-2.0;apart-from-the-seven-steps;accepted-2026-12-01-a7025418;no-finding-decided
-next=the-gates-at-the-M15-candidate-then-its-result
+next=the-decision-on-the-M15-result
 board_results=diagnostic-evidence-from-one-board;not-hardware-validation
 kvm0=dropped-2026-10-08-records-retained
 r8_h1_h4=dropped-2026-10-08-never-authorized
@@ -476,10 +477,11 @@ r8_h1_h4=dropped-2026-10-08-never-authorized
   [M13 plan](mvp-m13-plan.md), its [record](k3-com260-devices.md), and
   its [result](mvp-m13-result.md); the [M14 plan](mvp-m14-plan.md)
   and its [result](mvp-m14-result.md); and the
-  [M15 plan](mvp-m15-plan.md), [design](mvp-m15-design.md), and
-  [evidence record](mvp-m15-evidence.md); the
-  [M16 plan](mvp-m16-plan.md); and the [M17 plan](mvp-m17-plan.md) and
-  the page of [Model 0.3](architecture-model-0.3.md)
+  [M15 plan](mvp-m15-plan.md), [design](mvp-m15-design.md),
+  [evidence record](mvp-m15-evidence.md), and
+  [result](mvp-m15-result.md); the [M16 plan](mvp-m16-plan.md); and the
+  [M17 plan](mvp-m17-plan.md) and the page of
+  [Model 0.3](architecture-model-0.3.md)
 - MVP 1.0's plans, records, and evidence: the MVP 1.0 rows of
   [milestone status](#milestone-status); its release record,
   `RELEASE.md`

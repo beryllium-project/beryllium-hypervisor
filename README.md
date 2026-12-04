@@ -5,7 +5,7 @@
 
 > **This is `main`, the development line after MVP 1.0.** MVP 1.0 is
 > the tag `mvp-1.0`, which this README describes. Since then, `main`
-> has gained two lines of work. Neither is evidence for MVP 1.0's
+> has gained the work below. None of it is evidence for MVP 1.0's
 > claim.
 >
 > **M11, the physical boundary under the monitor**, is the first
@@ -33,6 +33,21 @@
 > [`mvp/results/20261122-com260-m11b-second/`](mvp/results/20261122-com260-m11b-second/).
 > From M11's first commits on, every image that `main` builds
 > differs from MVP 1.0's: the release's images are the tag's.
+>
+> **M15, the first device path**, is the third of MVP 2.0's seven
+> steps ([its plan](planning/mvp-m15-plan.md)). In one fixed scenario
+> under emulation, with the boundary on, one NVMe function is given to
+> one VS domain for a whole boot, behind the emulator's IOMMU model.
+> What is claimed of it, with the limit that the claim is read with, is
+> [`mvp/docs/claim-device.md`](mvp/docs/claim-device.md); its result is
+> [`planning/mvp-m15-result.md`](planning/mvp-m15-result.md); its
+> evidence record is
+> [`planning/mvp-m15-evidence.md`](planning/mvp-m15-evidence.md); and
+> the records of its gates are
+> [`mvp/results/20261204-m15-candidate/`](mvp/results/20261204-m15-candidate/rc.txt)
+> and, beside it, `20261204-verify-m15-candidate/` and
+> `20261204-cheri-check-m15-candidate/`. Nothing of it ran on a board,
+> and the released images have no device path.
 >
 > **The project's CHERI platform work** came first, from the research
 > branch `cheri-platform`: a CHERI-aware variant of the monitor and
