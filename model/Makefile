@@ -78,6 +78,7 @@ proof:
 	tests/run-proofs.sh
 	tests/run-input-ring.sh
 	tests/run-concrete.sh
+	tests/run-model03.sh
 
 toolcheck:
 	tests/check-tools.sh

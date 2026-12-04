@@ -99,6 +99,42 @@ if [ -z "$differential" ]; then
 	exit 1
 fi
 
+# MVP M17: Model 0.3's generated inputs, its closed assumption reports,
+# and its differential's table; the MVP inputs that its generators read
+# across trees, and its own copy of the port.
+sha256sum \
+	build/model/model03/Model03Instances.v \
+	build/model/model03/Model03Names.v \
+	build/model/model03/Model03Cases.v \
+	build/model/model03/Model03Assumptions.log \
+	build/model/model03/differential.txt \
+	>"$output/model03-artifacts.sha256"
+sha256sum \
+	mvp/scenarios/two-guests/scenario.json \
+	mvp/scenarios/io-service/scenario.json \
+	bringup/k3-b2/scripts/port.py \
+	mvp/tools/port.py \
+	build/model/model03/port/PORT-MANIFEST.txt \
+	build/model/model03/port/include/be/manifest.h \
+	build/model/model03/port/include/be/state.h \
+	build/model/model03/port/virt/be/manifest.c \
+	build/model/model03/port/virt/be/state.c \
+	>"$output/model03-inputs.sha256"
+model03=$(
+	sed -n 's/^BE_MODEL03_DIFFERENTIAL: PASS //p' \
+		build/model/model03/differential.txt | tr ' =_' '---'
+)
+if [ -z "$model03" ]; then
+	printf 'no passing Model 0.3 differential in build/model/model03\n' >&2
+	exit 1
+fi
+{
+	printf 'model=architecture-model-0.3\n'
+	printf 'differential=model03-oracle-mvp-port-agree-%s-not-a-refinement\n' \
+		"$model03"
+} >"$output/model03-status.txt"
+printf 'Beryllium Architecture Model 0.3 evidence: PASS\n'
+
 {
 	printf 'model=architecture-model-0.2\n'
 	printf 'scope=abstract-single-hart-two-domain\n'
