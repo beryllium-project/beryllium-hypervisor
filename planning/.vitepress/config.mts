@@ -688,6 +688,10 @@ export default defineConfig({
             link: '/mvp-m16-plan'
           },
           {
+            text: 'MVP M16 design: the serialized mapping and invalidation protocol (proposed 2026-12-04)',
+            link: '/mvp-m16-design'
+          },
+          {
             text: 'MVP M17 plan: Model 0.3, the generalized model (proposed 2026-12-01)',
             link: '/mvp-m17-plan'
           },
@@ -1440,6 +1444,10 @@ export default defineConfig({
             link: '/mvp-m16-plan'
           },
           {
+            text: 'MVP M16 design: the serialized mapping and invalidation protocol (proposed 2026-12-04)',
+            link: '/mvp-m16-design'
+          },
+          {
             text: 'MVP M17 plan: Model 0.3, the generalized model (proposed 2026-12-01)',
             link: '/mvp-m17-plan'
           },
@@ -2075,6 +2083,10 @@ export default defineConfig({
           {
             text: 'MVP M16 plan: the serialized mapping and invalidation protocol (proposed 2026-12-01)',
             link: '/mvp-m16-plan'
+          },
+          {
+            text: 'MVP M16 design: the serialized mapping and invalidation protocol (proposed 2026-12-04)',
+            link: '/mvp-m16-design'
           },
           {
             text: 'MVP M17 plan: Model 0.3, the generalized model (proposed 2026-12-01)',

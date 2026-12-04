@@ -1919,6 +1919,29 @@ public push now.
   and the design, and no committed code, tool, test, or proof. Its
   build does not begin before M15's result is accepted. Proposed
   2026-12-01, and accepted on 2026-12-01 at `dd7eb991`.
+- `mvp-m16-design.md`: M16's design (its work package M16-2), the
+  second of the plan's three decisions. It comes with security model
+  v1 Revision 6, on mappings that change among declared states, which
+  the commit before the design's appends to `security-model-v1.md`.
+  One scenario of its own, `remap`, has two Linux VS domains and one
+  declared page, three declared states, and three changes among them.
+  Before the boot barrier the control hart builds a G-stage root for
+  each set of mappings that a state gives a VS domain, in memory that
+  no confined hart can write. Each changed hart then makes its own
+  step of a change, through the accepted install, and records it; and
+  the control hart orders the steps, every withdrawal and its record
+  before any give. No G-stage table is written after the barrier, no
+  physical access profile changes, no M-mode code is added, and no
+  guest can ask for a change. The page has the facts that it rests
+  on, with their evidence; the plan's twenty questions answered; the
+  evidence for each invariant of Revision 6, with each negative case's
+  attack, witness, and control; the protocol's model and its five
+  proof targets; the proof-impact review; the build's work packages,
+  gates, and soft limits; what its sign-off decides by name; and five
+  questions. The device side is specified, and not built. Its
+  acceptance would authorize M16-3, the build, and M16-4, the words
+  and the gates, under emulation, and nothing on the board. Proposed
+  2026-12-04.
 - `mvp-m17-plan.md`: the bounded plan of milestone M17: Model 0.3, the
   generalized model, which the MVP plan lists among MVP 2.0's contents
   apart from its seven steps (S3-C.2; the claim ledger's U-13). The
