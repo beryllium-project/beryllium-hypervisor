@@ -1550,3 +1550,76 @@ page, and its review.
 | The review of the candidate's commits, of the result page, and of those sections | A sub-agent on `gemini-4-neon`, read-only; each finding answered by the owner session | The M15 plan's rule 13 |
 | The corrections to the candidate's words after that review | The owner session | M15-4 |
 | The second part of this section | The owner session | M15-4 |
+
+## 28. After the release: M16's plan, Revision 6, and M16's design
+
+This section covers the plan of M16, the mapping and invalidation
+protocol, of 2026-12-01, and the work that followed it from
+2026-12-02, on the workstation: a characterization under emulation,
+Revision 6 of the security model, and M16's design. Two owner sessions
+made them, both on `claude-fable-5.2`: the second session of section
+25, which wrote the plan beside M15-3f; and a new session, from
+2026-12-02, which made the rest. That session also made Model 0.3's
+page (section 26) and the end of M15 (section 27). Every sub-agent ran
+on `claude-opus-5.5`, but for the reviewer of the revision and the
+design, which ran on `gemini-4-neon`. Each worked under a brief that
+named what it might read, and wrote only in scratch, outside the
+project's repositories. None had the board.
+
+- **The plan.** Three read-only sub-agents read for it: the accepted
+  texts and the code on mappings and invalidation; the privileged
+  architecture, the SBI and IOMMU specifications, and the emulator's
+  source; and two other systems' ways of invalidating. The owner
+  session wrote the plan, and checked in the tree and in the fetched
+  sources each citation that it rests on. A sub-agent that had seen
+  none of that work reviewed the first candidate once (36 findings,
+  none a blocker and six major); the owner session took each, and
+  wrote the plan again whole. The responsible human signed it off.
+- **The characterization (M16-2).** Sub-agents, one at a time, read
+  the plan's facts again in the tree and in the pinned sources,
+  measured what the pinned emulator shows of a fence, and built a
+  prototype of the protocol in a scratch clone, with its controls,
+  each run made twice. Three of them ended on a network error, and the
+  next went on from the files that the one before had left. The owner
+  session accepted the plan of runs, read the records and the
+  prototype's changes, and decided each question that they raised.
+  Where a decision departs from the prototype, the design says so (its
+  4.4, 4.5, and 6.2). The characterization is scratch, and is evidence
+  for no claim.
+- **Revision 6.** The owner session wrote it, from the plan and from
+  the characterization's facts.
+- **The design.** The characterization's sub-agent drafted parts of it
+  from its records (the facts, what the emulator shows, the candidates,
+  the prototype's changes by file), with a list of each statement's
+  source. A second sub-agent drafted the device side's order from the
+  IOMMU specification, with each quotation's place. A third tried the
+  protocol's model and its proofs in scratch. The owner session wrote
+  the decisions, the scenario, the protocol's words and steps, the
+  tests, the claim's words, the build, and what the sign-off decides;
+  read every drafted part against the records and the sources; and
+  edited it.
+- **The review.** One further sub-agent, on another model family,
+  which had written none of these texts, read the revision, the
+  design, and this section, read-only, against the plan, the accepted
+  tree, the pinned sources, and the characterization's records, in one
+  round: 26 findings, five of them blockers and eight major. The owner
+  session checked each against the sources, and took every one, one of
+  them in part, with its reason. For an order that a finding named and
+  no premise had, the characterization's sub-agent wrote one more
+  litmus test with its controls, and ran them. The owner session
+  checked its own answers. The texts did not go back to the reviewer.
+- **The held results.** Nothing of them is in these pages, and no
+  sub-agent had them.
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| The M16 plan | The owner session, with three readers' notes and one review by a sub-agent | The responsible human's word of 2026-12-01 |
+| The characterization and its prototype | Sub-agents, one at a time, in scratch; the plan of runs and the records accepted by the owner session | M16-2 |
+| Revision 6 of the security model | The owner session | M16-2 |
+| The design's drafted parts | Three sub-agents' drafts, read against the records and the sources and edited by the owner session | M16-2 |
+| The design's decisions and its other parts, and this section | The owner session | M16-2 |
+| The review of the revision and the design | A further sub-agent, read-only, in one round | M16-2 |
+| Every sign-off, and every push to the public repository | The responsible human alone | Each his own act |
+
+No AI system accepted a result, re-set a limit, added a
+`Signed-off-by`, or pushed.
