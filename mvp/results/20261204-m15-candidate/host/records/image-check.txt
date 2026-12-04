@@ -1,0 +1,21 @@
+gcc: text_end=0x10200c000 data_end=0x102012000 mvp_text_end=0x102080000 mvp_end=0x1020a4000 functions=264 words=14295 asserts=18 flat_bytes=0xa4000 boot_bytes=0x309000 dtb0_offset=0x307000 dtb1_offset=0x308000 bin_sha256=da68a3486c14ea83a7acc9575d84080b96a20bde5ea295719e0b439364a41f24 boot_sha256=1339840043b1a9df93b36d10d78a89c7c319ff39221a4044a11b86ca8a24a25a
+clang: text_end=0x10200c000 data_end=0x102012000 mvp_text_end=0x102080000 mvp_end=0x1020a4000 functions=260 words=15275 asserts=18 flat_bytes=0xa4000 boot_bytes=0x309000 dtb0_offset=0x307000 dtb1_offset=0x308000 bin_sha256=f9fd1552895880f0137c62f902709dba905bc1f8ccbe40030400a18704331172 boot_sha256=ea85c262d68fc44798ff9ee76d2006471b0c058bd0e37a5b8e5151b485f1d161
+BE_MVP_IMAGE_CHECK: PASS gcc clang
+gcc: mutations rejected: 161
+BE_MVP_IMAGE_CHECK: PASS mutations=161
+clang: mutations rejected: 161
+BE_MVP_IMAGE_CHECK: PASS mutations=161
+te-poc gcc: text_end=0x10200c000 data_end=0x102012000 mvp_text_end=0x102080000 mvp_end=0x1020a4000 functions=271 words=14764 asserts=18 flat_bytes=0xa4000 boot_bytes=0x309000 dtb0_offset=0x307000 dtb1_offset=0x308000 bin_sha256=275cf45211bb1c10f2e48cad51b3a6350251b90104e97da5f15c38fbe1fb6a4e boot_sha256=eccc0bcc88d015cc5eff1105b01a6a2d0bdfadb69113eabbe6585d1601bc9872
+te-poc clang: text_end=0x10200c000 data_end=0x102012000 mvp_text_end=0x102080000 mvp_end=0x1020a4000 functions=266 words=15746 asserts=18 flat_bytes=0xa4000 boot_bytes=0x309000 dtb0_offset=0x307000 dtb1_offset=0x308000 bin_sha256=7288000e3ba9a84ad7cc3fd1e08c13ff30be41806ccdfbdf4286d6575c63d6c1 boot_sha256=9cdb2a3f53933c9202eba07e995b63b911372922d1669a2d69239b5874094653
+BE_MVP_IMAGE_CHECK: PASS te-poc-gcc te-poc-clang
+te-poc gcc: mutations rejected: 165
+BE_MVP_IMAGE_CHECK: PASS mutations=165
+te-poc clang: mutations rejected: 165
+BE_MVP_IMAGE_CHECK: PASS mutations=165
+anchor gcc: text_end=0x10200c000 data_end=0x102012000 mvp_text_end=0x102080000 mvp_end=0x1020a4000 functions=280 words=15459 asserts=18 flat_bytes=0xa4000 boot_bytes=0x309000 dtb0_offset=0x307000 dtb1_offset=0x308000 bin_sha256=2f4baf1962d93d897d4896757a40fa4bdf87499f5091a59bd0d406ece693ca53 boot_sha256=cf26be2ea7b7e7fbe38d38f628a545ea0c4cc3e3fccfbd6b09dd67919c8fdefb
+anchor clang: text_end=0x10200c000 data_end=0x102012000 mvp_text_end=0x102080000 mvp_end=0x1020a4000 functions=275 words=16505 asserts=18 flat_bytes=0xa4000 boot_bytes=0x309000 dtb0_offset=0x307000 dtb1_offset=0x308000 bin_sha256=4b127b5f7241da7585154916c76027cdcd15014c69348f6a38e23948f8e45d65 boot_sha256=83c1f9098293afa15b35f0aca4fe4f919b0b35c9d9bfe33ecaf9e8a260579a32
+BE_MVP_IMAGE_CHECK: PASS anchor-gcc anchor-clang
+anchor gcc: mutations rejected: 176
+BE_MVP_IMAGE_CHECK: PASS mutations=176
+anchor clang: mutations rejected: 176
+BE_MVP_IMAGE_CHECK: PASS mutations=176

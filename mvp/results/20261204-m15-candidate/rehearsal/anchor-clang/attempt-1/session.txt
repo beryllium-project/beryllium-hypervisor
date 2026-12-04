@@ -1,0 +1,22 @@
+label=anchor/clang
+kind=scenario
+file=anchor-clang.img
+stage=done
+error=-
+qemu_exit=0
+oracle_verdict=PASS
+oracle=guest shutdown; read complete
+seconds=13.1
+sbi_version=3.0
+boot_hart=0
+uboot=U-Boot 2022.10 (Oct 03 2022 - 19:25:32 +0000)
+bytes_read=3182592
+crc32=c9803d9f
+fdt=0xff736790
+fdt_end=0xff73edd6
+rule_hart=0
+shim_fdt=0xff736790
+terminal=BE_MVP:14 SHUTDOWN type=0 reason=0
+console_bytes=36558
+console_sha256=ae4adc566df3a0e6a4725bab536f5a920680450d5dc69f9f82cd3be9938a6c11
+BE_MVP_UBOOT_SESSION[anchor/clang]: PASS boot_hart=0 qemu_exit=0 oracle=PASS fdt=0xff736790 crc32=c9803d9f seconds=13.1

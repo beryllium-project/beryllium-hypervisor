@@ -1,0 +1,24 @@
+label=two-guests/gcc
+image=gcc/be-mvp-boot.img
+image_sha256=1339840043b1a9df93b36d10d78a89c7c319ff39221a4044a11b86ca8a24a25a
+boundary=on
+pmp_mode=plain
+dtb=partition/two-guests/two-guests/plain/two-guests.dtb
+dtb_sha256=6028ec9377c4bea6eb0ed89a45cccf019e7de693a5907b15bd2b1890a3c066b0
+control_hart=confined
+qemu_image_bytes=3182592
+qemu_image_sha256=5da21b67f20969cfc8864fc3a6f2c45a75851055d897c7a0744fcdd800a518b2
+qemu_image_crc32=539fc4fc
+qemu_text_offset=0x88000000
+qemu_image_source=built
+qemu_image=gcc/be-mvp-boot-qemu.img
+disk_file=two-guests-gcc.img
+be_image=two-guests-gcc.img
+disk_sha256=fdaa0c385101087e00153495f03e4a40ddfee09ec4189070ef7d865b4619f087
+expect=gen/expect/two-guests.json
+expect_sha256=c8e6160adc9eff8a836fddbe1a3364e0c534043458523f98126e1907f4c88ae5
+report=-
+measured_kernel=-
+measured_dtb=-
+attempt=1 session=PASS check=PASS check_exit=0 boot_hart=0 qemu_exit=0 oracle=PASS boundary=PASS disk=same console_sha256=372a40af5bd0564fc16bf0782a41b6fb1314dfc8ac0ec3e68e210259aa64a8a7
+BE_MVP_UBOOT_REHEARSAL[two-guests/gcc]: PASS attempts=1 refused=0 boot_harts=0 session=PASS check=PASS check_exit=0 qemu_exit=0 oracle=PASS boundary=PASS image=5da21b67f209 crc32=539fc4fc

@@ -1,0 +1,437 @@
+{
+ "authority_report_sha256": "acfdb393c424c5bffc327e63e81e65c42093e54e3127c1b78774746b58fa612c",
+ "boot_image_sha256": "344e32146d979b4ae36e1f6ee3b7392f1f317c97bbf1e570f02bdd47d14dcc78",
+ "contract": {
+  "run": "post-launch-failure",
+  "sequence": "v2"
+ },
+ "elf_sha256": "fb04e1ab2844b63700dff0eecf56ba7c3445b5db22e97f8ea1eef3a758ffb21c",
+ "expected": {
+  "header": {
+   "capacity": 41,
+   "configuration_identity": "0627b241b5e3285177bda6bf5176df4d3381c043619185a39d7029796bc80c6f",
+   "count": 14,
+   "hashAlg": "sha256",
+   "header_length": 128,
+   "magic": "BEMVPLOG",
+   "record_length": 96,
+   "scenario_sha256": "512cc043e91f7583c6504935701d360f661a5cca07d11c696c6cb364ae5ba524",
+   "state": "closed",
+   "version": 1
+  },
+  "records": [
+   {
+    "content": {
+     "base": "0x0000000102000000",
+     "expected": 0,
+     "length": "0x000000000000c000",
+     "object": "monitor-text",
+     "outcome": "recorded",
+     "producer": 0,
+     "representation": "as-placed",
+     "type": "measured"
+    },
+    "content_type": "beryllium-log-v1",
+    "digests": [
+     {
+      "digest": "ed08455346dd06dd57c198e091cee16dbdc1a666fbae19fe1317c9f02163f08d",
+      "hashAlg": "sha256"
+     }
+    ],
+    "recnum": 0,
+    "register": 0,
+    "srec": 0
+   },
+   {
+    "content": {
+     "base": "0x000000010200c000",
+     "expected": 0,
+     "length": "0x0000000000003000",
+     "object": "monitor-rodata",
+     "outcome": "recorded",
+     "producer": 0,
+     "representation": "as-placed",
+     "type": "measured"
+    },
+    "content_type": "beryllium-log-v1",
+    "digests": [
+     {
+      "digest": "b9795316c4ac30c0c4cacd6922c485242bcbb86c0695748dd17b4223f375c1d1",
+      "hashAlg": "sha256"
+     }
+    ],
+    "recnum": 1,
+    "register": 0,
+    "srec": 1
+   },
+   {
+    "content": {
+     "base": "0x000000010200f000",
+     "expected": 0,
+     "length": "0x0000000000001000",
+     "object": "monitor-input",
+     "outcome": "recorded",
+     "producer": 0,
+     "representation": "as-placed",
+     "type": "measured"
+    },
+    "content_type": "beryllium-log-v1",
+    "digests": [
+     {
+      "digest": "b471c840942f828ba696986f19c7314ca2db9e52508458fe869b8da63e2f75f6",
+      "hashAlg": "sha256"
+     }
+    ],
+    "recnum": 2,
+    "register": 0,
+    "srec": 2
+   },
+   {
+    "content": {
+     "base": "0x0000000102068000",
+     "expected": 0,
+     "length": "0x0000000000018000",
+     "object": "mvp-text",
+     "outcome": "recorded",
+     "producer": 0,
+     "representation": "as-placed",
+     "type": "measured"
+    },
+    "content_type": "beryllium-log-v1",
+    "digests": [
+     {
+      "digest": "c500571ec195fce0b8e5ba1344d238474cfcc604fc54c7ef9c1eb470b105a1bb",
+      "hashAlg": "sha256"
+     }
+    ],
+    "recnum": 3,
+    "register": 0,
+    "srec": 3
+   },
+   {
+    "content": {
+     "base": "0x0000000102080000",
+     "expected": 0,
+     "length": "0x0000000000002000",
+     "object": "mvp-rodata",
+     "outcome": "recorded",
+     "producer": 0,
+     "representation": "as-placed",
+     "type": "measured"
+    },
+    "content_type": "beryllium-log-v1",
+    "digests": [
+     {
+      "digest": "4b98b30bf7413fa76bd99ba4e27e00e7495b1fa6af5ffb6a152ef0e67cee7cc9",
+      "hashAlg": "sha256"
+     }
+    ],
+    "recnum": 4,
+    "register": 0,
+    "srec": 4
+   },
+   {
+    "content": {
+     "base": "0x0000000000000000",
+     "expected": 0,
+     "length": "0x0000000000000000",
+     "object": "core-identity",
+     "outcome": "recorded",
+     "producer": 0,
+     "representation": "as-computed",
+     "type": "measured"
+    },
+    "content_type": "beryllium-log-v1",
+    "digests": [
+     {
+      "digest": "45c2aeac61cd6df421aeba879cc9c8241dcb029622f9318f38a490cff3ac3f6c",
+      "hashAlg": "sha256"
+     }
+    ],
+    "recnum": 5,
+    "register": 1,
+    "srec": 0
+   },
+   {
+    "content": {
+     "base": "0x0000000000000000",
+     "expected": 0,
+     "length": "0x0000000000000000",
+     "object": "console-grants",
+     "outcome": "recorded",
+     "producer": 0,
+     "representation": "as-computed",
+     "type": "measured"
+    },
+    "content_type": "beryllium-log-v1",
+    "digests": [
+     {
+      "digest": "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+      "hashAlg": "sha256"
+     }
+    ],
+    "recnum": 6,
+    "register": 1,
+    "srec": 1
+   },
+   {
+    "content": {
+     "base": "0x0000000000000000",
+     "expected": 0,
+     "length": "0x0000000000000000",
+     "object": "configuration-identity",
+     "outcome": "recorded",
+     "producer": 0,
+     "representation": "build-recorded",
+     "type": "informational"
+    },
+    "content_type": "beryllium-log-v1",
+    "digests": [
+     {
+      "digest": "0627b241b5e3285177bda6bf5176df4d3381c043619185a39d7029796bc80c6f",
+      "hashAlg": "sha256"
+     }
+    ],
+    "recnum": 7,
+    "register": 1,
+    "srec": 2
+   },
+   {
+    "content": {
+     "base": "0x0000000000000000",
+     "expected": 0,
+     "length": "0x0000000000000000",
+     "object": "policy-identity",
+     "outcome": "recorded",
+     "producer": 0,
+     "representation": "build-recorded",
+     "type": "informational"
+    },
+    "content_type": "beryllium-log-v1",
+    "digests": [
+     {
+      "digest": "4a1fac2bdea04cbcf4f3248c21cb41cf2823625b46d284c45d9c69b6a25b8b2d",
+      "hashAlg": "sha256"
+     }
+    ],
+    "recnum": 8,
+    "register": 1,
+    "srec": 3
+   },
+   {
+    "content": {
+     "base": "0x0000000110200000",
+     "expected": 0,
+     "length": "0x00000000002613a4",
+     "object": "kernel-image",
+     "outcome": "recorded",
+     "producer": 0,
+     "representation": "as-placed",
+     "type": "measured"
+    },
+    "content_type": "beryllium-log-v1",
+    "digests": [
+     {
+      "digest": "2369a641b381269dd286e0b99a09eb6eb8e193cf2b9457ab50615aff86e8c892",
+      "hashAlg": "sha256"
+     }
+    ],
+    "recnum": 9,
+    "register": 2,
+    "srec": 0
+   },
+   {
+    "content": {
+     "base": "0x0000000113e00000",
+     "expected": 0,
+     "length": "0x0000000000001000",
+     "object": "device-tree",
+     "outcome": "gated-pass",
+     "producer": 0,
+     "representation": "as-placed",
+     "type": "measured"
+    },
+    "content_type": "beryllium-log-v1",
+    "digests": [
+     {
+      "digest": "5aca65d93e8488f44f0c8a746993ce8ceb231542fc9aa64bd491ede90fb9156b",
+      "hashAlg": "sha256"
+     }
+    ],
+    "recnum": 10,
+    "register": 2,
+    "srec": 1
+   },
+   {
+    "content": {
+     "base": "0x0000000114200000",
+     "expected": 0,
+     "length": "0x00000000002613a4",
+     "object": "kernel-image",
+     "outcome": "recorded",
+     "producer": 0,
+     "representation": "as-placed",
+     "type": "measured"
+    },
+    "content_type": "beryllium-log-v1",
+    "digests": [
+     {
+      "digest": "2369a641b381269dd286e0b99a09eb6eb8e193cf2b9457ab50615aff86e8c892",
+      "hashAlg": "sha256"
+     }
+    ],
+    "recnum": 11,
+    "register": 3,
+    "srec": 0
+   },
+   {
+    "content": {
+     "base": "0x0000000117e00000",
+     "expected": 0,
+     "length": "0x0000000000001000",
+     "object": "device-tree",
+     "outcome": "gated-pass",
+     "producer": 0,
+     "representation": "as-placed",
+     "type": "measured"
+    },
+    "content_type": "beryllium-log-v1",
+    "digests": [
+     {
+      "digest": "d761366dce46edb1fe2ecf17bc517c84f79b4630c1af332d5be58855c3cafef0",
+      "hashAlg": "sha256"
+     }
+    ],
+    "recnum": 12,
+    "register": 3,
+    "srec": 1
+   },
+   {
+    "content": {
+     "base": "0x0000000000000000",
+     "expected": 14,
+     "length": "0x0000000000000000",
+     "object": "close",
+     "outcome": "none",
+     "producer": 0,
+     "representation": "none",
+     "type": "close"
+    },
+    "content_type": "beryllium-log-v1",
+    "digests": [
+     {
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hashAlg": "sha256"
+     }
+    ],
+    "recnum": 13,
+    "register": null,
+    "srec": 0
+   }
+  ],
+  "registers": [
+   "cff1b942f2965c8cf38ab7d7144a1cd84eb992532b1e30d3eeae84da6d05dedc",
+   "67fd8cf266bce4467715c7b1c25de4f71d399457b2ffa211a9979c9e128c77f8",
+   "dd41980d285a9f87eb1d37a61f861d9215281525d966a4fd8e402a0c18ac135f",
+   "96ca5263e2bf2aa3df4926efc10cad8ccfbd0a0b07e3949c294ed49c52fb2b69"
+  ]
+ },
+ "image": "no-inject",
+ "launch_expected": [
+  "dd41980d285a9f87eb1d37a61f861d9215281525d966a4fd8e402a0c18ac135f",
+  "96ca5263e2bf2aa3df4926efc10cad8ccfbd0a0b07e3949c294ed49c52fb2b69"
+ ],
+ "mutated_image_sha256": null,
+ "r2": "kept",
+ "ranges": [
+  {
+   "base": "0x0000000102000000",
+   "digest": "ed08455346dd06dd57c198e091cee16dbdc1a666fbae19fe1317c9f02163f08d",
+   "domain": null,
+   "image_offset": "0x0000000000001000",
+   "length": "0x000000000000c000",
+   "object": "monitor-text",
+   "source": "boot-image"
+  },
+  {
+   "base": "0x000000010200c000",
+   "digest": "b9795316c4ac30c0c4cacd6922c485242bcbb86c0695748dd17b4223f375c1d1",
+   "domain": null,
+   "image_offset": "0x000000000000d000",
+   "length": "0x0000000000003000",
+   "object": "monitor-rodata",
+   "source": "boot-image"
+  },
+  {
+   "base": "0x000000010200f000",
+   "digest": "b471c840942f828ba696986f19c7314ca2db9e52508458fe869b8da63e2f75f6",
+   "domain": null,
+   "image_offset": "0x0000000000010000",
+   "length": "0x0000000000001000",
+   "object": "monitor-input",
+   "source": "boot-image"
+  },
+  {
+   "base": "0x0000000102068000",
+   "digest": "c500571ec195fce0b8e5ba1344d238474cfcc604fc54c7ef9c1eb470b105a1bb",
+   "domain": null,
+   "image_offset": "0x0000000000069000",
+   "length": "0x0000000000018000",
+   "object": "mvp-text",
+   "source": "boot-image"
+  },
+  {
+   "base": "0x0000000102080000",
+   "digest": "4b98b30bf7413fa76bd99ba4e27e00e7495b1fa6af5ffb6a152ef0e67cee7cc9",
+   "domain": null,
+   "image_offset": "0x0000000000081000",
+   "length": "0x0000000000002000",
+   "object": "mvp-rodata",
+   "source": "boot-image"
+  },
+  {
+   "base": "0x0000000110200000",
+   "digest": "2369a641b381269dd286e0b99a09eb6eb8e193cf2b9457ab50615aff86e8c892",
+   "domain": 0,
+   "image_offset": null,
+   "length": "0x00000000002613a4",
+   "object": "kernel-image",
+   "source": "guest/Image"
+  },
+  {
+   "base": "0x0000000113e00000",
+   "digest": "5aca65d93e8488f44f0c8a746993ce8ceb231542fc9aa64bd491ede90fb9156b",
+   "domain": 0,
+   "image_offset": null,
+   "length": "0x0000000000001000",
+   "object": "device-tree",
+   "source": "guest/mvp-guest-g0-te-poc.dtb"
+  },
+  {
+   "base": "0x0000000114200000",
+   "digest": "2369a641b381269dd286e0b99a09eb6eb8e193cf2b9457ab50615aff86e8c892",
+   "domain": 1,
+   "image_offset": null,
+   "length": "0x00000000002613a4",
+   "object": "kernel-image",
+   "source": "guest/Image"
+  },
+  {
+   "base": "0x0000000117e00000",
+   "digest": "d761366dce46edb1fe2ecf17bc517c84f79b4630c1af332d5be58855c3cafef0",
+   "domain": 1,
+   "image_offset": null,
+   "length": "0x0000000000001000",
+   "object": "device-tree",
+   "source": "guest/mvp-guest-g1-te-poc.dtb"
+  }
+ ],
+ "scenario": "te-poc",
+ "schema": "be-mvp-log-reference-v1",
+ "source": {
+  "commit": "4a0bf3ba43b41dc496026b23d7f6503e4dc210ae",
+  "tree_state": "clean"
+ },
+ "toolchain": "clang",
+ "variant": "no-inject"
+}

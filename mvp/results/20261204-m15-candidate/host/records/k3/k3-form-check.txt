@@ -1,0 +1,210 @@
+ok   the off shape (off): PASS stops=none
+ok   the on shape (on): PASS stops=none
+ok   the hostile shape (hostile): PASS stops=none
+ok   the on shape, its own facts the first sitting's (on): PASS stops=none
+ok   C1: no boot ROM line (off): FAIL stops=B5
+ok   C1: other ROM lines than the first sitting's (on): FAIL stops=B6
+ok   C1: bm:4 (off): FAIL stops=B4
+ok   C1: nor m:0x00 d:0x0000 (off): FAIL stops=B4
+ok   C1: ERROR:   sd f! l:0 (off): FAIL stops=B4
+ok   C2: no SPL banner (off): FAIL stops=B4
+ok   C2: two SPL banners (off): FAIL stops=B3
+ok   C2: the SPL's environment (off): FAIL stops=B4
+ok   C3.1: no firmware banner (off): FAIL stops=B5
+ok   C3.1: two firmware banners (off): FAIL stops=B3
+ok   C3.2: a field missing (off): FAIL stops=B5
+ok   C3.2: a field twice (off): FAIL stops=B5
+ok   C3.2: fields out of order (off): FAIL stops=B5
+ok   C3.3: another line, the first sitting (off): PASS stops=none
+ok   C3.3: another line than the first sitting's (on): FAIL stops=B6
+ok   C3.3: another line after the banner's last field, the first sitting (off): PASS stops=none
+ok   C3.3: another line after the banner's last field than the first sitting's (on): FAIL stops=B6
+ok   C3.3: U-Boot's stamp alone at another time than the first sitting's (on): PASS stops=none
+ok   C3.5: a digest, the boundary off (off): FAIL stops=B5
+ok   C3.5: no digest, the boundary on (on): FAIL stops=B6
+ok   C3.5: another digest (on): FAIL stops=B6
+ok   C3.6: the root's name (off): FAIL stops=B5
+ok   C3.6: a root region (on): FAIL stops=B6
+ok   C3.6: a root region fewer (on): FAIL stops=B6
+ok   C3.7: a second OpenSBI domain, the boundary off (off): FAIL stops=B5
+ok   C3.7: a parked hart in none (on): FAIL stops=B6
+ok   C3.7: a VS-domain hart parked too (on): FAIL stops=B6
+ok   C3.4/8: Platform Name 'x' (off): FAIL stops=B5
+ok   C3.4/8: Platform HART Count '8' (off): FAIL stops=B5
+ok   C3.4/8: Platform HART Protection 'epmp' (on): FAIL stops=B6
+ok   C3.4/8: Platform Reboot Device 'halt' (off): FAIL stops=B5
+ok   C3.4/8: Platform Shutdown Device '---' (off): FAIL stops=B5
+ok   C3.4/8: Firmware Base '0x80000000' (off): FAIL stops=B5
+ok   C3.4/8: Runtime SBI Version '2.0' (off): FAIL stops=B5
+ok   C3.4/8: Experimental SBI Extensions '' (on): FAIL stops=B6
+ok   C3.4/8: Boot HART ID '1' (off): FAIL stops=B5
+ok   C3.4/8: Boot HART PMP Count '13' (off): FAIL stops=B5
+ok   C3.4/8: Boot HART PMP Granularity '13 bits' (off): FAIL stops=B5
+ok   C3.4/8: Boot HART Priv Version 'v1.11' (off): FAIL stops=B5
+ok   C3.9: Boot HART Priv Version, not the first sitting's (on): FAIL stops=B6
+ok   C3.9: Boot HART Base ISA, not the first sitting's (on): FAIL stops=B6
+ok   C3.9: Boot HART ISA Extensions, not the first sitting's (on): FAIL stops=B6
+ok   C3.9: Boot HART PMP Count, not the first sitting's (on): FAIL stops=B6
+ok   C3.9: Boot HART PMP Granularity, not the first sitting's (on): FAIL stops=B6
+ok   C3.9: Boot HART PMP Address Bits, not the first sitting's (on): FAIL stops=B6
+ok   C3.9: Boot HART MHPM Info, not the first sitting's (on): FAIL stops=B6
+ok   C3.9: Boot HART Debug Triggers, not the first sitting's (on): FAIL stops=B6
+ok   C3.9: Platform IPI Device, not the first sitting's (on): FAIL stops=B6
+ok   C3.9: Platform Timer Device, not the first sitting's (on): FAIL stops=B6
+ok   C3.9: Platform Console Device, not the first sitting's (on): FAIL stops=B6
+ok   C3.9: Platform HSM Device, not the first sitting's (on): FAIL stops=B6
+ok   C3.9: Platform PMU Device, not the first sitting's (on): FAIL stops=B6
+ok   C3.9: Platform Suspend Device, not the first sitting's (on): FAIL stops=B6
+ok   C3.9: Platform CPPC Device, not the first sitting's (on): FAIL stops=B6
+ok   C3.10: a line of the firmware's failure form among its fields (on): FAIL stops=B6
+ok   C3.11: the free heap below the floor (on): FAIL stops=B6
+ok   C3.11: the free heap at the floor (on): PASS stops=none
+ok   C3.11: a heap total other than the description's (on): FAIL stops=B6
+ok   C3.11: a heap total larger than the description's (on): FAIL stops=B6
+ok   C3.11: a heap line not of its form (on): FAIL stops=B6
+ok   C3.11: a free heap below the floor, the first sitting (off): PASS stops=none
+ok   C4/5: no 'U-Boot 2022' line (off): FAIL stops=B5
+ok   C4/5: no 'DRAM:' line (off): FAIL stops=B5
+ok   C4/5: no 'Loading Environment' line (off): FAIL stops=B3
+ok   C4/5: no 'TLV item' line (off): FAIL stops=B5
+ok   C4/5: no 'save DDR' line (off): FAIL stops=B5
+ok   C4/5: no 'Could not find' line (off): FAIL stops=B2
+ok   C4/5: no 'spacemit reboot: read PMIC reg 0xab' line (off): FAIL stops=B5
+ok   C4/5: no 'NO partition' line (off): FAIL stops=B5
+ok   C4: 'DRAM:  2 GiB' (off): FAIL stops=B5
+ok   C4: 'Loading Environment from mtdENV... OK' (off): FAIL stops=B3
+ok   C4: 'Loading Environment from MMC... *** Warning - bad CRC, using default environment' (off): FAIL stops=B3
+ok   C4: 'TLV item: product_name = other' (off): FAIL stops=B3
+ok   C4: 'spacemit reboot: read PMIC reg 0xab value 0x9' (off): FAIL stops=B11
+ok   C4.4: the environment's second shape (off): PASS stops=none
+ok   C4.4: the second shape with no OK (on): FAIL stops=B3
+ok   C4.4: its OK after the product name's line (on): FAIL stops=B3
+ok   C4.4: another source in the second shape (on): FAIL stops=B3
+ok   C4.4: the warning inside the second shape (on): FAIL stops=B3
+ok   C4.2: another memory than the first sitting's (on): FAIL stops=B6
+ok   C5.2: two no-device lines (off): FAIL stops=B5
+ok   C5.2: the no-device line before the save (off): FAIL stops=B5
+ok   C5.4: the power chip's register, its flag clear (off): PASS stops=none
+ok   C5.4: the power chip's line after the no-partition line (off): FAIL stops=B5
+ok   C6: SF: Detected stand-in with page size 256 Bytes (off): FAIL stops=B2
+ok   C6: write 38912byte to spinor @offset 65536 (off): FAIL stops=B2
+ok   C6: Removing MTD device #0 (nor0) with use count 1 (off): FAIL stops=B2
+ok   C6: reset tlv data (off): FAIL stops=B3
+ok   C6: write to tlv_data fail (off): FAIL stops=B3
+ok   C6: generate 4 random ethaddr. (off): FAIL stops=B3
+ok   C6: *** Warning - bad CRC, using default environment (off): FAIL stops=B3
+ok   C6: find_valid_gpt: *** ERROR: Invalid GPT *** (off): FAIL stops=B3
+ok   C6: find_valid_gpt: ***        Using Backup GPT *** (off): FAIL stops=B3
+ok   C6: write 38912byte to block device(0) @address 65536 (off): FAIL stops=B3
+ok   C6: find_valid_gpt: ERROR: Can't allocate 0x4000 bytes for GPT Entries (off): FAIL stops=B3
+ok   C6: spacemit reboot: get PMIC device failed: -19 (off): FAIL stops=B11
+ok   C6: spacemit reboot: PMIC read failed (off): FAIL stops=B11
+ok   C6: spacemit reboot: PMIC write failed (off): FAIL stops=B11
+ok   C6: USB init failed: -19 (off): FAIL stops=B11
+ok   C6: TCPM init failed: -110 (off): FAIL stops=B11
+ok   C6: USB cable not detected. (off): FAIL stops=B11
+ok   C6: Saving Environment to MMC... OK (off): FAIL stops=B11
+ok   C6: Can NOT find partition table partition_universal.json in card (off): FAIL stops=B3
+ok   C6: Cannot find partition: bootfs (off): FAIL stops=B3
+ok   C6: Failed to get partition index for bootfs (off): FAIL stops=B3
+ok   C6: Net:   No ethernet found. (off): FAIL stops=B3
+ok   C6: ## Error: "be_boot" not defined (off): FAIL stops=B3
+ok   C6: Try to boot from mmc0 ... (off): FAIL stops=B3
+ok   C6: load env_k3.txt from bootfs successful (off): FAIL stops=B3
+ok   C7: the firmware's banner after U-Boot's (off): FAIL stops=B5
+ok   C8: a second autoboot line (off): FAIL stops=B5
+ok   C8: another MD5 (off): FAIL stops=B5
+ok   C8: U-Boot's tree in G0's window (off): FAIL stops=B5
+ok   C8: a line after Starting kernel (off): FAIL stops=B5
+ok   C9: no shutdown line (off): FAIL stops=B5
+ok   C9: a start rule's line (off): FAIL stops=B5
+ok   C10: fifteen records (on): FAIL stops=B6
+ok   C10: two records out of order (on): FAIL stops=B6
+ok   C10: a record before the monitor's last line (on): FAIL stops=B6
+ok   C10: a seventeenth record (on): FAIL stops=B6
+ok   C10: a record, the boundary off (off): FAIL stops=B5
+ok   C11: a configuration byte (on): FAIL stops=B6
+ok   C11: an address (on): FAIL stops=B6
+ok   C11: a confined hart not committed (on): FAIL stops=B6
+ok   C11: CBIE set (on): FAIL stops=B6
+ok   C11: mseccfg under plain PMP (on): FAIL stops=B6
+ok   C11: a parked hart committed (on): FAIL stops=B6
+ok   C11: a parked hart's count (on): FAIL stops=B6
+ok   C11: a scenario's count (on): FAIL stops=B6
+ok   C11: a hostile image's sum (hostile): FAIL stops=B6
+ok   C11: BE_MVP:02's identity (on): FAIL stops=B6
+ok   C11: hart 1's BE_MVP:09 (on): FAIL stops=B6
+ok   C11: hart 2's BE_MVP:08 (on): FAIL stops=B6
+ok   C11: the authority's identity (on): FAIL stops=B6
+ok   C11: the tables of another image (on): FAIL stops=B6
+ok   the command line, a passing capture: exit 0
+ok   the command line, a boot from the NOR: exit 1
+ok   the command line, no --board: exit 2
+ok   the command line, --board in uboot mode: exit 2
+ok   the command line, a board.json of another schema: exit 2
+ok   the command line, a board.json whose boundary is not the expectation's: exit 2
+ok   the command line, an image that is not board.json's: exit 2
+ok   the command line, a memory size not as U-Boot prints it: exit 2
+ok   the command line, an observed.json not of its form: exit 2
+ok   the command line, two stops, in their order: exit 1
+ok   the command line, a passing capture, the boundary on: exit 0
+ok   the command line, the second sitting without --observed: exit 2
+ok   the command line, tables not of their SHA-256: exit 2
+ok   the command line, an authority not of its SHA-256: exit 2
+ok   the command line, tables outside the build root: exit 2
+ok   the command line, a declaration that no board image has: exit 2
+ok   the command line, board.json without image: exit 2
+ok   the command line, board.json without sitting: exit 2
+ok   the command line, board.json without toolchain: exit 2
+ok   the command line, board.json without boundary: exit 2
+ok   the command line, board.json without digest: exit 2
+ok   the command line, board.json without board_image: exit 2
+ok   the command line, board.json without firmware: exit 2
+ok   the command line, board.json without sbi_version: exit 2
+ok   the command line, board.json without sbi_extensions: exit 2
+ok   the command line, board.json without reset_device: exit 2
+ok   the command line, board.json without platform_name: exit 2
+ok   the command line, board.json without product_name: exit 2
+ok   the command line, board.json without root_regions: exit 2
+ok   the command line, board.json without harts: exit 2
+ok   the command line, board.json without tables: exit 2
+ok   the command line, board.json without partition_authority: exit 2
+ok   a whole capture: medium=card
+ok   cut after the SPL banner: medium=card
+ok   cut before it: medium=none
+ok   a boot from the NOR: medium=nor
+ok   no boot ROM line: medium=none
+ok   NULs, CRs, blank lines, spaces: medium=card
+ok   refused, a declaration with identity
+ok   refused, a declaration with phase
+ok   refused, a declaration with negative
+ok   refused, a declaration with refusal
+ok   refused, a declaration with fallthrough
+ok   refused, tables of another schema
+ok   refused, tables without plain PMP
+ok   refused, tables of the other step
+ok   refused, tables without hart 1's confined table
+ok   refused, an authority without the pair
+ok   writer, OUT the build root itself: exit 2
+ok   the writer: exit 0
+ok   the command line, the writer's two-guests-off: exit 0
+ok   the command line, the writer's anchor: exit 0
+ok   the command line, the writer's breach-g1: exit 0
+ok   the command line, the writer's breach-c: exit 0
+ok   the boot ROM's lines, the SPL's, then nothing (off): FAIL stops=B5 product=none harts=none
+ok   the same in the second sitting (on): FAIL stops=B6 product=none harts=none
+ok   cut after the firmware's banner (off): FAIL stops=B5 product=none harts=16
+ok   the boot ROM's lines alone (off): FAIL stops=B4,B5 product=none harts=none
+ok   no firmware banner, a flash after U-Boot's (off): FAIL stops=B5,B2 product=stand_in_product harts=none
+ok   a boot from the NOR with no firmware banner (off): FAIL stops=B4,B5 product=stand_in_product harts=none
+ok   cut after U-Boot's banner (off): FAIL stops=B5 product=none harts=16
+ok   cut after U-Boot's DRAM line (off): FAIL stops=B5 product=none harts=16
+ok   U-Boot's lines to its product name's, not its environment's (off): FAIL stops=B3,B5 product=stand_in_product harts=16
+ok   U-Boot's DRAM line, then its autoboot line (off): FAIL stops=B3,B5 product=none harts=16
+ok   U-Boot's environment's line twice, then nothing (off): FAIL stops=B3,B5 product=none harts=16
+ok   no U-Boot banner, its lines to its product name's, not its environment's (off): FAIL stops=B5 product=stand_in_product harts=16
+ok   U-Boot's DRAM line, then its no-partition line (off): FAIL stops=B3,B5 product=none harts=16
+ok   another product name (off): FAIL stops=B3 product=other harts=16
+ok   the firmware's digest line, then its two failure lines and nothing (on): FAIL stops=B6 product=none harts=none
+ok   the same in the first sitting, after the firmware's art (off): FAIL stops=B5 product=none harts=none
+BE_MVP_K3_FORM: PASS shapes=3 mutations=128 variants=11 inputs=32 medium=6 refusals=10 written=6 stops=16

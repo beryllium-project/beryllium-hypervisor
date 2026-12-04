@@ -1,0 +1,1 @@
+BE_MVP_POLICY: PASS scenario=anchor grants=12 flows=2 checks=8 config=e28c1539a8218f0d1c1c89d2b5b647321d6a5e8837392b42ce9c986adb925540

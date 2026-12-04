@@ -1,0 +1,33 @@
++0.317 2026-12-03T17:55:43.759Z ready line=196 {"monitor": "BE_MVP:15 INPUT_ARMED grants=g0,g1 prefix=0x7e"}
++0.317 2026-12-03T17:55:43.759Z ready line=197 {"monitor": "BE_MVP:16 FOCUS none"}
++0.505 2026-12-03T17:55:43.946Z ready line=312 {"contains": "MVPINIT 11 SHELL tty=/dev/hvc0", "domain": 0}
++0.505 2026-12-03T17:55:43.946Z ready line=313 {"contains": "MVPINIT 11 SHELL tty=/dev/hvc0", "domain": 1}
++0.505 2026-12-03T17:55:43.946Z step=0 focus "g0" keys=2
++0.530 2026-12-03T17:55:43.972Z step=0 line=314 {"monitor": "BE_MVP:16 FOCUS g0"}
++1.031 2026-12-03T17:55:44.472Z step=1 send "echo NONCE" keys=22
++1.293 2026-12-03T17:55:44.735Z step=1 line=315 {"domain": 0, "line": "# echo NONCE"}
++1.293 2026-12-03T17:55:44.735Z step=2 line=316 {"contains": "NONCE", "domain": 0}
++1.793 2026-12-03T17:55:45.235Z step=3 send "ls /bin | wc -l" keys=16
++2.002 2026-12-03T17:55:45.443Z step=3 line=317 {"domain": 0, "line": "# ls /bin | wc -l"}
++2.002 2026-12-03T17:55:45.443Z step=4 line=318 {"contains": "25", "domain": 0}
++2.002 2026-12-03T17:55:45.443Z step=5 focus "g1" keys=2
++2.028 2026-12-03T17:55:45.470Z step=5 line=319 {"monitor": "BE_MVP:16 FOCUS g1"}
++2.528 2026-12-03T17:55:45.970Z step=6 send "echo NONCE" keys=22
++2.790 2026-12-03T17:55:46.231Z step=6 line=320 {"domain": 1, "line": "# echo NONCE"}
++2.790 2026-12-03T17:55:46.231Z step=7 line=321 {"contains": "NONCE", "domain": 1}
++3.290 2026-12-03T17:55:46.732Z step=8 negative "bad-sequence" keys=2
++3.315 2026-12-03T17:55:46.756Z step=8 line=322 {"monitor": "BE_MVP:17 INPUT_DROP bad-sequence"}
++3.815 2026-12-03T17:55:47.257Z step=9 negative "literal" keys=20
++4.102 2026-12-03T17:55:47.543Z step=9 line=323 {"domain": 1, "line": "# ~/bin/echo literal"}
++4.102 2026-12-03T17:55:47.543Z step=9 line=324 {"domain": 1, "line": "literal"}
++4.102 2026-12-03T17:55:47.543Z step=10 focus "g0" keys=2
++4.128 2026-12-03T17:55:47.570Z step=10 line=325 {"monitor": "BE_MVP:16 FOCUS g0"}
++4.629 2026-12-03T17:55:48.070Z step=11 send "exit" keys=5
++4.732 2026-12-03T17:55:48.173Z step=11 line=326 {"domain": 0, "line": "# exit"}
++4.732 2026-12-03T17:55:48.173Z step=12 line=327 {"contains": "MVPINIT 11 SHELL exit=0", "domain": 0}
++4.732 2026-12-03T17:55:48.173Z step=13 focus "g1" keys=2
++4.758 2026-12-03T17:55:48.200Z step=13 line=332 {"monitor": "BE_MVP:16 FOCUS g1"}
++5.258 2026-12-03T17:55:48.700Z step=14 send "exit" keys=5
++5.337 2026-12-03T17:55:48.779Z step=14 line=333 {"domain": 1, "line": "# exit"}
++5.338 2026-12-03T17:55:48.779Z step=15 line=334 {"contains": "MVPINIT 11 SHELL exit=0", "domain": 1}
++5.338 2026-12-03T17:55:48.779Z session typed

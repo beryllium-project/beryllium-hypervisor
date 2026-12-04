@@ -1,0 +1,147 @@
+ok   the ledger and the surfaces as they are: passed
+ok   a wrong hash (C-58 evidence 5): failed evidence
+ok   a missing path (C-55 evidence 3): failed evidence
+ok   a record cited by its directory (C-47 evidence 6): failed evidence
+ok   an unknown method (C-38): failed methods
+ok   hardware validation as a method (C-44): failed methods
+ok   not run beside evidence (C-14): failed methods
+skip a tree named as a commit (release from 9d06b024)
+ok   a stale rendered table: failed rendering
+ok   a forbidden literal, "full isolation": failed phrasing
+ok   a conditional phrase without its condition: failed phrasing
+ok   a hyphen and space variant: failed phrasing
+ok   a case variant: failed phrasing
+ok   a home path: failed privacy
+ok   an IPv4 address: failed privacy
+ok   an ssh user and host: failed privacy
+ok   a guide command the wrapper lacks: failed guide commands
+ok   a surface describing another candidate: failed release surfaces
+ok   a release-candidate commit no surface names: failed release surfaces
+ok   a release named without its candidate's number: failed schema
+ok   an extra key (C-03): failed schema
+ok   review items unlike claim.md's: failed schema
+ok   a surface without its header: failed headers
+ok   reproduction and certified-free (word boundaries): passed
+ok   a conditional phrase with its condition: passed
+ok   an image digest and a package version (not an ssh target or an address): passed
+ok   an ssh target with a path: failed privacy
+ok   an address after a space: failed privacy
+ok   a MAC address: failed privacy
+ok   a serial# value: failed privacy
+ok   a time, a MAC's code name, and serial#'s (not a MAC or a serial number): passed
+ok   a guide of wrapper commands and kernel-repro: passed
+ok   an empty list of further sets: failed schema
+ok   further sets given as an object, not a list: failed schema
+ok   an extra key in a candidate row (M11-C05): failed candidate schema
+ok   two candidate rows' IDs swapped (M11-C03 and M11-C01): failed candidate schema
+ok   a candidate note naming a release row (M11-N14): failed candidate schema
+ok   a proof as a candidate method (M11-C02): failed candidate methods
+ok   not run as a candidate method (M11-C07): failed candidate methods
+ok   a candidate row without evidence (M11-C07): failed candidate methods
+ok   a wrong hash in a candidate row (M11-C02 evidence 5): failed candidate evidence
+ok   a missing path in a candidate row (M11-C05 evidence 3): failed candidate evidence
+ok   a cited record whose rc.txt names another tree (M11-C03 evidence 6): failed candidate evidence
+ok   a cited record while the set names no tree (M11-C05 evidence 6): failed candidate evidence
+ok   an OpenSBI commit that is not the build's: failed candidate firmware
+ok   a stale candidate table: failed candidate rendering
+ok   a word added to the page's clause: failed candidate page
+ok   a word added to the page's limit: failed candidate page
+ok   an extra blockquote on the page: failed candidate page
+ok   a sentence of the limit cut over two rows (M11-N17): failed candidate page
+ok   a part of the clause cut mid-phrase (M11-C07): failed candidate page
+ok   a named tree that the page does not name: failed candidate page
+ok   "isolated" in a candidate note (M11-N01): failed candidate words
+ok   "Sandboxed" on the page: failed candidate words
+ok   "verified" in a candidate evidence note (M11-C06 evidence 4): failed candidate words
+ok   the three words in a release surface: passed
+ok   "unverified", "isolation", and "verify" on the page: passed
+ok   a candidate note naming another candidate's row (M11-N14): failed candidate schema
+ok   the board base as it is: passed
+ok   a board row citing a board record and a plain file (M11-C08): passed
+ok   a board row with other methods beside the board's (M11-C10): passed
+ok   a board row without a board record (M11-C08): failed candidate evidence
+ok   a clause row citing a board record (M11-C07): failed candidate evidence
+ok   a board row before a clause row (M11-C08): failed candidate methods
+ok   a word added to the board's paragraph: failed candidate page
+ok   the board's paragraph missing: failed candidate page
+ok   the board's diagnostic sentence missing: failed candidate page
+ok   an emulator sentence unqualified (M11-N02): failed candidate page
+ok   the further sets' base as it is: passed
+ok   M15: an extra key in a candidate row (M15-C07): failed candidate M15 schema
+ok   M15: two candidate rows' IDs swapped (M15-C03 and M15-C06): failed candidate M15 schema
+ok   M15: a candidate note naming a release row (M15-N01): failed candidate M15 schema
+ok   M15: a proof as a candidate method (M15-C01): failed candidate M15 methods
+ok   M15: not run as a candidate method (M15-C05): failed candidate M15 methods
+ok   M15: a candidate row without evidence (M15-C07): failed candidate M15 methods
+ok   M15: a wrong hash in a candidate row (M15-C06 evidence 2): failed candidate M15 evidence
+ok   M15: a missing path in a candidate row (M15-C05 evidence 2): failed candidate M15 evidence
+ok   M15: a cited record whose rc.txt names another tree (M15-C04 evidence 6): failed candidate M15 evidence
+ok   M15: a cited record while the set names no tree (M15-C05 evidence 6): failed candidate M15 evidence
+ok   M15: an OpenSBI commit that is not the build's: failed candidate M15 firmware
+ok   M15: a stale candidate table: failed candidate M15 rendering
+ok   M15: a word added to the page's clause: failed candidate M15 page
+ok   M15: a word added to the page's limit: failed candidate M15 page
+ok   M15: an extra blockquote on the page: failed candidate M15 page
+ok   M15: a sentence of the limit cut over two rows (M15-N21): failed candidate M15 page
+ok   M15: a part of the clause cut mid-phrase (M15-C07): failed candidate M15 page
+ok   M15: a named tree that the page does not name: failed candidate M15 page
+ok   M15: "isolated" in a candidate note (M15-N10): failed candidate M15 words
+ok   M15: "Sandboxed" on the page: failed candidate M15 words
+ok   M15: "verified" in a candidate evidence note (M15-C02 evidence 2): failed candidate M15 words
+ok   M15: the three words in a release surface: passed
+ok   M15: "unverified", "isolation", and "verify" on the page: passed
+ok   M15: a candidate note naming another candidate's row (M15-N01): failed candidate M15 schema
+ok   M15: a count that is not the record's (M15-C02): failed candidate M15 counts
+ok   M15: a count [m] (M15-C02): failed candidate M15 counts
+ok   M15: a kind of count named twice (M15-C02): failed candidate M15 counts
+ok   M15: a row without evidence whose count is not the record's (M15-C02): failed candidate M15 methods
+ok   M15: a set named as an earlier set: failed candidate M11 schema
+ok   a well-formed marker (skipped): skipped snapshot of bbbbbbbb: the cited commits are the source repository's (SNAPSHOT.txt)
+ok   a marker without its schema: FAIL SNAPSHOT.txt: schema is not be-snapshot-v1
+ok   a marker with a short source commit: FAIL SNAPSHOT.txt: source_commit is not a full commit
+ok   a marker naming a commit of the repository itself: FAIL SNAPSHOT.txt: source_commit d2c3f5e6 is a commit of this repository, which is then no snapshot of it
+ok   a marker in a subdirectory, not the root (no marker): FAIL 4a0bf3ba43b41dc496026b23d7f6503e4dc210ae is not a commit in the repository
+ok   a well-formed release marker (skipped): skipped release from bbbbbbbb: the cited commits are the private internal repository's (RELEASE.txt)
+ok   a release marker without its schema: FAIL RELEASE.txt: schema is not be-release-v1
+ok   a release marker with a short source commit: FAIL RELEASE.txt: source_commit is not a full commit
+ok   a release marker naming a commit of the repository itself: FAIL RELEASE.txt: source_commit d2c3f5e6 is a commit of this repository, which is then no fresh-history release of it
+ok   a release marker in a subdirectory, not the root (no marker): FAIL 4a0bf3ba43b41dc496026b23d7f6503e4dc210ae is not a commit in the repository
+ok   a release marker beside a snapshot marker: FAIL SNAPSHOT.txt and RELEASE.txt are both at the root, and a repository carries one marker
+ok   a commit named where a tree is wanted: FAIL candidate_tree 4ec28b56 is not a tree in the repository
+ok   a tree that only a side branch's commit has: FAIL candidate_tree 6c2738d0 is the tree of no commit on this line (HEAD and its ancestors)
+ok   the tree of an ancestor of HEAD: PASS tree=2b5f92a4 commit=4c969da1
+ok   the first commit's tree in a shallow clone of the line: skipped (a shallow clone: the commit that has the candidate's tree may be absent (fetch the history to check it))
+ok   a cited record whose rc.txt names the set's tree (the evidence check alone): PASS artifacts=1 records=1
+ok   a cited board record, its bundle record=sitting tool_tree=other: FAIL M11-C08 evidence 1: sitting-other/MANIFEST.sha256: a sitting's record that its source's own tool did not make (its bundle does not say tool_tree=source)
+ok   a cited board record, its bundle record=sitting: FAIL M11-C08 evidence 1: sitting-none/MANIFEST.sha256: a sitting's record that its source's own tool did not make (its bundle does not say tool_tree=source)
+ok   a cited board record, its bundle record=sitting tool_tree=source: PASS artifacts=1 records=1
+ok   a cited board record, its bundle tool_tree=other: PASS artifacts=1 records=1
+ok   a cited file of a gates' record whose rc.txt names the set's tree (the evidence check alone): PASS artifacts=1 records=0
+ok   a cited file of a gates' record while the set names no tree (the evidence check alone): FAIL M99-C01 evidence 1: cites a gates' record while the set names no candidate tree
+ok   a cited file of a gates' record whose rc.txt names another tree (the evidence check alone): FAIL M99-C01 evidence 1: the record's rc.txt names the tree aaaaaaaa, not the set's candidate tree bbbbbbbb
+ok   a cited file of a gates' record that its manifest does not cover (the evidence check alone): FAIL M99-C01 evidence 1: gates-changed/host/records/counts.txt lies in the gates' record gates-changed: host/records/later.txt is not listed
+ok   a cited file of a gates' record whose rc.txt names no tree (the evidence check alone): FAIL M99-C01 evidence 1: the record's rc.txt holds 0 candidate_tree= lines, not one
+ok   a cited file of a gates' record whose rc.txt names two trees (the evidence check alone): FAIL M99-C01 evidence 1: the record's rc.txt holds 2 candidate_tree= lines, not one
+ok   the clause's counts: each [n] while no row cites a gates' record (the counts check alone): PASS slots=5 record=none
+ok   the clause's counts: a number while no row cites a gates' record (the counts check alone): FAIL the count 3 of requests is given while no clause row cites a gates' record
+ok   the clause's counts: [n] while a row cites a gates' record (the counts check alone): FAIL the count [n] of requests is not the record's total 5
+ok   the clause's counts: each its kind's total in the cited record (the counts check alone): PASS slots=5 record=counts
+ok   the clause's counts: a number that is not its kind's total (the counts check alone): FAIL the count 4 of requests is not the record's total 5
+ok   the clause's counts: a gates' record cited by its rc.txt alone (the counts check alone): FAIL no clause row cites counts/MANIFEST.sha256, so the ledger does not bind its counts' record
+ok   the clause's counts: a gates' record without its counts' record (the counts check alone): FAIL counts-none/host/records/io-counts.txt is not a counts' record that passed
+ok   the clause's counts: a counts' record that ends FAIL (the counts check alone): FAIL counts-fail/host/records/io-counts.txt is not a counts' record that passed
+ok   the clause's counts: a counts' record of another schema (the counts check alone): FAIL counts-head/host/records/io-counts.txt is not a counts' record that passed
+ok   the clause's counts: a counts' record whose unit lines are not its totals (the counts check alone): FAIL counts-short/host/records/io-counts.txt: its requests total 5 is not its 4 unit lines
+ok   the clause's counts: a counts' record with a unit line more than its total (the counts check alone): FAIL counts-long/host/records/io-counts.txt: its requests total 5 is not its 6 unit lines
+ok   the clause's counts: two gates' records cited (the counts check alone): FAIL the clause rows cite 2 gates' records, not one
+ok   the clause's counts: an each of ... tested that is no count (the counts check alone): FAIL 'each of [n] tested devices' is no count of the clause
+ok   the clause's counts: an each of ... tested, the clause's only one, that is no count (the counts check alone): FAIL 'each of [n] tested devices' is no count of the clause
+ok   the clause's counts: the kinds out of order (the counts check alone): FAIL the clause counts messages, requests, boots, pauses and terminations, attacks, not requests, messages, boots, pauses and terminations, attacks once each, in that order
+ok   the clause's counts: a count 07 (the counts check alone): FAIL the count 07 of requests is neither [n] nor a number
+ok   a further set apart from the second set (the schema check alone): PASS candidate=M15 claims=7 non_claims=21
+ok   a further set whose page the second set has (the schema check alone): FAIL candidate: page claim-boundary.md is an earlier set's; the sets are kept apart
+ok   a further set's table, which names its place and the other sets: PASS 
+ok   render, a further set whose page is not a claim-<name>.md: FAIL status=1 tables=0
+ok   render, a further set whose page the second set has: FAIL status=1 tables=0
+ok   render, a further set apart from the second set: PASS status=0 tables=3
+claim ledger self-test: PASS mutations=36 variants=8 candidate_mutations=82 candidate_variants=19

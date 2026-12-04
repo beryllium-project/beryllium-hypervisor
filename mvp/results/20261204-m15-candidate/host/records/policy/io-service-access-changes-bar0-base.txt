@@ -1,0 +1,2 @@
+BE_MVP_POLICY: FAIL A10: unit0's access to function-00:02.0:configuration is to a register that is not its own, or is state of I32 (I34 (b))
+BE_MVP_POLICY_NEGATIVE: PASS name=access-changes-bar0-base fails=A10 source_none=0 undeclared=0

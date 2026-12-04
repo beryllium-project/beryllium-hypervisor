@@ -1,0 +1,4 @@
+BE_MVP_POLICY: FAIL A8: unit0 unlabeled 0x3010000+0x1000 memory { read write }: read write allowed by no rule
+BE_MVP_POLICY: FAIL A10: unit0's reach at 0x3010000 is not mapped in G1's root with its rights (I31 (b))
+BE_MVP_POLICY: FAIL grant unit0 unlabeled 0x3010000+0x1000 memory { read write }: source none
+BE_MVP_POLICY_NEGATIVE: PASS name=reach-over-element-registers fails=A8,A10 source_none=1 undeclared=0

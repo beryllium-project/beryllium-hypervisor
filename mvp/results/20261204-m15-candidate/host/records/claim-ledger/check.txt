@@ -1,0 +1,29 @@
+claim ledger schema: PASS
+claim ledger methods: PASS
+claim ledger evidence: PASS artifacts=159 records=11
+claim ledger commits: skipped (release from 9d06b024: the cited commits are the private internal repository's (RELEASE.txt))
+claim ledger rendering: PASS
+claim ledger release surfaces: PASS candidate=4 commit=d70a8535
+claim ledger guide commands: PASS commands=57
+claim ledger phrasing: PASS surfaces=10 literals=35 conditionals=3 review_items=3
+claim ledger privacy: PASS files=555
+claim ledger headers: PASS surfaces=10
+claim ledger candidate schema: PASS candidate=M11 claims=10 non_claims=17
+claim ledger candidate methods: PASS
+claim ledger candidate evidence: PASS artifacts=53 records=3
+claim ledger candidate tree: PASS tree=7a826991 commit=101f85e0
+claim ledger candidate firmware: PASS commit=ed70256d
+claim ledger candidate rendering: PASS claim-ledger-boundary.md
+claim ledger candidate page: PASS page=claim-boundary.md parts=7 sentences=17 board=3
+claim ledger candidate words: PASS words=3
+claim ledger candidate counts: PASS slots=0
+claim ledger candidate M15 schema: PASS candidate=M15 claims=7 non_claims=21
+claim ledger candidate M15 methods: PASS
+claim ledger candidate M15 evidence: PASS artifacts=36 records=0
+claim ledger candidate M15 tree: PASS tree=none (not named yet)
+claim ledger candidate M15 firmware: PASS commit=ed70256d
+claim ledger candidate M15 rendering: PASS claim-ledger-device.md
+claim ledger candidate M15 page: PASS page=claim-device.md parts=7 sentences=21
+claim ledger candidate M15 words: PASS words=3
+claim ledger candidate M15 counts: PASS slots=5 record=none
+BE_MVP_CLAIM_LEDGER: PASS checks=27 claims=58 boundary=18 candidate=M11 candidate_claims=10 candidate_non_claims=17 candidates=M15 M15_claims=7 M15_non_claims=21

@@ -1,0 +1,19 @@
+schema=be-mvp-rc-record-v1
+kind=candidate
+candidate_tree_commit=4a0bf3ba43b41dc496026b23d7f6503e4dc210ae
+candidate_tree=c1ab1ee8774270d632934961ba7e092bebb112a1
+generated_utc=2026-12-04T01:34:18Z
+host_os=Fedora Linux 44 (Server Edition)
+host_arch=x86_64
+lock_sha256=7fba0ae202de3a9d5f34dad3ab3cbfe4faa2b68d68dd2b59af93dfb65c3fd391
+closure_sha256=87263109e66099d238da9b90e59fe5ca8d8e3bcbaaed0f09c2c9201f8c862866
+host_bundle_manifest_sha256=9585cc40b1e719495aa933dab39f1b8c54d80e925608d3b8c0d2f669008a41ca files_rewritten=0
+evaluator_record=20261203T182350Z
+references=111 log_exports=108 rehearsal_log_exports=6
+gate=tool-lock result=BE_MVP_LOCK: PASS roles=33 host_only_skipped=0 closure=259 lock_sha256=7fba0ae202de start_utc=2026-12-03T17:23:29Z end_utc=2026-12-03T17:23:32Z duration_s=3
+gate=check result=BE_MVP_CHECK: PASS start_utc=2026-12-03T17:23:32Z end_utc=2026-12-03T18:23:27Z duration_s=3595
+gate=evaluate result=BE_MVP_EVALUATE: PASS image=localhost/beryllium-mvp-evaluator:87263109e660-009c2eba5655 start_utc=2026-12-03T18:23:50Z end_utc=2026-12-03T19:24:58Z duration_s=3668
+gate=uboot-rehearsal result=BE_MVP_UBOOT_REHEARSAL: PASS cases=7 attempts=7 refused=0 uboot=d96d1c22c67b opensbi=fdab16e9c9dd qemu=10.2.2 start_utc=2026-12-03T19:24:58Z end_utc=2026-12-03T19:29:22Z duration_s=264
+gate=kernel-repro result=BE_MVP_KERNEL_REPRO: PASS outputs=26 identical; sysroot_files=1065 sysroot_sha256=c931b51b8789ec8c57c2169a954d421ec8cc7aa3e5c7e5a951ec08a241cc1df0; musl_tree=files=231 sha256=f40c5fdb71f1cab9af013fc36d1710d983b477bd3aec2492ff8956781b4896c4; kernel_build_seconds=32 start_utc=2026-12-03T19:29:22Z end_utc=2026-12-03T19:30:30Z duration_s=68
+gate=model-check result=Beryllium Architecture Model 0.2 evidence: PASS start_utc=2026-12-03T19:30:30Z end_utc=2026-12-03T19:32:34Z duration_s=124
+gate=model-evaluate result=BE_EVALUATION: Model 0.2 rootless evidence PASS start_utc=2026-12-03T19:32:34Z end_utc=2026-12-03T19:34:33Z duration_s=119

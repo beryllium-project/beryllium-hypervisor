@@ -1,0 +1,67 @@
+scenario two-guests sha256=4bda6abe6411e7414b2e0435f73cd90438ae6bbb0956aa44b00509d7a33157f5
+config mvp-config.c sha256=2b8ac4d5e959e4db77dbd05093d04c2ad01297f9cf1e414c399850eeb9f4d611 identity=ab7cf6b5675539aa72b7a43b4a15dbbb0b5c45cb17d8640e7b7fb85fbc9f1798
+session sessions/shell.json sha256=a4d160c576601cfc84c69b0d9d044ff05f0b7c6bbf4515689ee8b84acc1e764d image=two-guests-shell
+log image=boundary-absent sequence=v1 run=pre-measurement r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=boundary-control-absent sequence=v1 run=post-launch-failure r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=boundary-control-no-list sequence=v1 run=post-launch-failure r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=boundary-control-no-mailbox sequence=v1 run=post-launch-failure r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=boundary-control-two-narrow sequence=v1 run=post-launch-failure r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=boundary-control-wrong-boot sequence=v1 run=post-launch-failure r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=boundary-identity sequence=v1 run=pre-measurement r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=boundary-no-identity sequence=v1 run=pre-measurement r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=boundary-no-list sequence=v1 run=post-launch-failure r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=boundary-no-window sequence=v1 run=post-launch-failure r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=boundary-two-narrow sequence=v1 run=post-launch-failure r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=boundary-wrong-boot sequence=v1 run=post-launch-failure r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=exit-budget sequence=v1 run=post-launch-failure r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=firmware-version sequence=v1 run=pre-measurement r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=hart-start sequence=v1 run=post-launch-failure r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=hostile sequence=v1 run=complete r2=kept count=13 launch=a897c51787996d8b81c53598e918296d6f3d69fb624d9f4f9ea49b5027a5090a,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=init-exit sequence=v1 run=post-launch-failure r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,0bc816f66fadc8fee1f71a22373e24b5f8123c76bdae6f48896f99c6dd4586ec
+log image=no-sstc sequence=v1 run=pre-measurement r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=payload sequence=v1 run=pre-measurement r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=probe-console-input sequence=probe run=complete r2=kept count=9 launch=none
+log image=probe-platform sequence=probe run=complete r2=kept count=9 launch=none
+log image=probe-vmid-distinct sequence=probe run=complete r2=kept count=9 launch=none
+log image=probe-vmid-shared sequence=probe run=complete r2=kept count=9 launch=none
+log image=rdcycle sequence=v1 run=post-launch-failure r2=kept count=13 launch=1c7b85350a9a240c03d9537dae7d09e11bbe69f241570d5a275efb2afec75e95,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=ring-full sequence=v1 run=post-launch-failure r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=ring-full-off sequence=v1 run=post-launch-failure r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=run-timeout sequence=v1 run=post-launch-failure r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=sbi-time sequence=v1 run=complete r2=kept count=13 launch=b5370ec07358d97bdf731ea3438ca6a5f5a2a8f6ceeab5de9c3e8d4dbb32e06c,d08e84b6eae217bb4ec25d0c219da5b1a5ec1b213c15c62d47d514816686e451
+log image=shim-rule sequence=v1 run=complete r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=two-guests sequence=v1 run=complete r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=two-guests-off sequence=v1 run=complete r2=kept count=13 launch=3750e4f1da4d1ebcfc3a28fc2340aa7c7844fe304c45094fea0100da2d73c4c9,b23efa3776c03fa95d4a8bd1d0be4fe5d55b629510343baab77b55d6ca4b974a
+log image=two-guests-shell sequence=v1 run=complete r2=kept count=13 launch=ac26dcc209dcc0e553f57d94403b481903fca45c1bd8be9ad38bfbc7a86aa3f1,42fab91afcd58b404a60898a937a4344c229b71109c17ee10029ee2fa5d360fe
+expect boundary-absent.json
+expect boundary-control-absent.json
+expect boundary-control-no-list.json
+expect boundary-control-no-mailbox.json
+expect boundary-control-two-narrow.json
+expect boundary-control-wrong-boot.json
+expect boundary-identity.json
+expect boundary-no-identity.json
+expect boundary-no-list.json
+expect boundary-no-window.json
+expect boundary-two-narrow.json
+expect boundary-wrong-boot.json
+expect exit-budget.json
+expect firmware-version.json
+expect hart-start.json
+expect hostile.json
+expect init-exit.json
+expect no-sstc.json
+expect payload.json
+expect probe-console-input.json
+expect probe-platform.json
+expect probe-vmid-distinct.json
+expect probe-vmid-shared.json
+expect rdcycle.json
+expect ring-full.json
+expect ring-full-off.json
+expect run-timeout.json
+expect sbi-time.json
+expect shim-rule.json
+expect two-guests.json
+expect two-guests-off.json
+expect two-guests-shell.json

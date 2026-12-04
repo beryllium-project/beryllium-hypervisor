@@ -1,0 +1,3 @@
+BE_MVP_POLICY: FAIL A11: unit0 cannot be assigned (I30 (d)): function-00:02.0 is held at run
+BE_MVP_POLICY: FAIL A12: function-00:02.0 has 2 holders at run: firmware, its owner
+BE_MVP_POLICY_NEGATIVE: PASS name=firmware-holds-function fails=A11,A12 source_none=0 undeclared=0

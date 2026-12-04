@@ -1,0 +1,1 @@
+BE_MVP_BOUNDARY: PASS image=c-gate-served pair=wide-gate pmp_mode=plain control_hart=confined harts=0:confined,1:confined,2:confined,3-7:never-started identity=fd39732455dd

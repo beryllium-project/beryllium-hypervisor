@@ -1,0 +1,3 @@
+session=sessions/shell.json name=shell sha256=a4d160c576601cfc84c69b0d9d044ff05f0b7c6bbf4515689ee8b84acc1e764d steps=16
+expect=two-guests-shell.json image=two-guests-shell sha256=eb6df48ab25f968ea0b404d0e2dff92d52f7a5a4b791fcb25aa9c2606e5a54c7
+elf=<repo>/build/mvp/variants/clang/two-guests-shell/be-mvp-boot.elf sha256=f7d0e5f5bbaa518bba92c12052be3b83246aa27b7a8d1b35bedf95fde5676010

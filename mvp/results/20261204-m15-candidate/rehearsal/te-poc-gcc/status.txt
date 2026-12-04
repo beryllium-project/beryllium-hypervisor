@@ -1,0 +1,25 @@
+label=te-poc/gcc
+image=gcc/te-poc/be-mvp-boot.img
+image_sha256=eccc0bcc88d015cc5eff1105b01a6a2d0bdfadb69113eabbe6585d1601bc9872
+boundary=on
+pmp_mode=plain
+dtb=partition/te-poc/te-poc/plain/te-poc.dtb
+dtb_sha256=76516fbf69312af46d4b48e49cf8626eb14944ae43dffdafdbc6992e2e9fd6d6
+control_hart=confined
+qemu_image_bytes=3182592
+qemu_image_sha256=c224a24c2801d57c497af710641f414dda08a569550be44525f2770d00919d97
+qemu_image_crc32=9dcbd621
+qemu_text_offset=0x88000000
+qemu_image_source=built
+qemu_image=gcc/te-poc/be-mvp-boot-qemu.img
+disk_file=te-poc-gcc.img
+be_image=te-poc-gcc.img
+disk_sha256=728edd302d082f9132f2e6b909cf3c9912a5682d567f5d7139df6b14bb326fdb
+expect=gen/te-poc/expect/te-poc.json
+expect_sha256=6e3f883ccc73b4076b75f42d8fb5570c6a97158c345d7455db26ae524e1c4a16
+report=gen/te-poc/authority-report.json
+report_sha256=acfdb393c424c5bffc327e63e81e65c42093e54e3127c1b78774746b58fa612c
+measured_kernel=-
+measured_dtb=-
+attempt=1 session=PASS check=PASS check_exit=0 boot_hart=0 qemu_exit=0 oracle=PASS boundary=PASS disk=same console_sha256=b340e6deae0a3effa19b1ba47a1620eab97981fbe1ec90044737977134dbdbcb
+BE_MVP_UBOOT_REHEARSAL[te-poc/gcc]: PASS attempts=1 refused=0 boot_harts=0 session=PASS check=PASS check_exit=0 qemu_exit=0 oracle=PASS boundary=PASS image=c224a24c2801 crc32=9dcbd621
