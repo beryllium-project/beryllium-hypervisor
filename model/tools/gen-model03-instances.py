@@ -65,8 +65,9 @@ seeded defect in each copy, and compiles generated modules with Rocq
 (ROCQ, default rocq) against copies of model/proof/Binding.v and
 Model03Repr.v. Exit status: 0 PASS; 1 FAIL (a refusal, a file that
 cannot be written, or a failed self-test case); 2 usage, or an input that
-cannot be read (absent, not UTF-8, not JSON, or a policy-check.py that
-cannot be run).
+cannot be read (absent, not UTF-8, not JSON, a policy-check.py that
+cannot be run, or a layout header whose bytes, read again after
+read_layout has read it, are not the bytes recorded).
 """
 
 import argparse
@@ -463,8 +464,11 @@ def render(bounds, instances, inputs):
     return "\n".join(lines) + "\n"
 
 
-def generate(root):
-    """(the module's text, one summary line for each instance)."""
+def compute(root):
+    """(the bounds; for each scenario its name, its schema's version, the
+    SHA-256 core identity of its records, and its records; the inputs read,
+    each with its SHA-256; the codes). The cases' generator
+    (model/tools/gen-model03-cases.py) takes its scenarios from here."""
     inputs = []
 
     def read(relative):
@@ -480,12 +484,17 @@ def generate(root):
     read(LAYOUT)
     try:
         layout = policy.read_layout(root / LAYOUT)
+        again = hashlib.sha256((root / LAYOUT).read_bytes()).hexdigest()
+    except (OSError, UnicodeDecodeError) as why:
+        raise Unreadable(f"{LAYOUT}: {why}") from None
     except ValueError as why:
         raise Refusal(f"{LAYOUT}: {why}") from None
+    if (LAYOUT, again) != inputs[-1]:
+        raise Unreadable(f"{LAYOUT}: changed while it was read")
     codes = Codes(policy, read_header(read(HEADER)))
     bounds = [(field, codes.value(name)) for field, name in BOUNDS] + [
         ("b_word_bits", codes.width)]
-    instances, summaries = [], []
+    instances = []
     for name in SCENARIOS:
         relative = f"mvp/scenarios/{name}/scenario.json"
         try:
@@ -495,11 +504,18 @@ def generate(root):
         version, core, consoles = core_of(policy, layout, name, scenario)
         parts = instance(core, consoles, codes)
         instances.append((name, version, core["identity"], parts))
-        summaries.append(
-            f"{TAG}: {name} schema=v{version} resources={len(parts[1])} "
-            f"domains={len(parts[3])} requests={len(parts[4])} "
-            f"authorities={len(parts[5])} channels={len(parts[6])} "
-            f"core_identity={core['identity'][:16]}")
+    return bounds, instances, inputs, codes
+
+
+def generate(root):
+    """(the module's text, one summary line for each instance)."""
+    bounds, instances, inputs, _ = compute(root)
+    summaries = [
+        f"{TAG}: {name} schema=v{version} resources={len(parts[1])} "
+        f"domains={len(parts[3])} requests={len(parts[4])} "
+        f"authorities={len(parts[5])} channels={len(parts[6])} "
+        f"core_identity={identity[:16]}"
+        for name, version, identity, parts in instances]
     return render(bounds, instances, inputs), summaries, len(inputs)
 
 
@@ -740,6 +756,10 @@ def set_text(path, text):
     return edit
 
 
+# policy-check.py's read_layout opens the layout header itself, after the
+# bytes recorded were read: two cases change the file from inside it.
+LAYOUT_READ = ('    """Every BE_MVP_* literal of mvp-layout.h, as '
+               'integers."""\n')
 # (case, the edit, the exit status, what the FAIL line says).
 INPUT_CASES = (
     ("schema", edit_scenario("te-poc", lambda s: s.update(
@@ -770,6 +790,13 @@ INPUT_CASES = (
     ("policy-unrunnable", replace_once(POLICY, "\nimport argparse\n",
                                        "\nimport argparse\n1 // 0\n"), 2,
      f"{POLICY}: ZeroDivisionError"),
+    ("layout-changed", replace_once(POLICY, LAYOUT_READ, LAYOUT_READ + (
+        "    pathlib.Path(path).write_text(pathlib.Path(path).read_text("
+        "encoding='utf-8') + '\\n', encoding='utf-8')\n")), 2,
+     f"{LAYOUT}: changed while it was read"),
+    ("layout-removed", replace_once(POLICY, LAYOUT_READ, LAYOUT_READ +
+                                    "    pathlib.Path(path).unlink()\n"), 2,
+     f"{LAYOUT}: [Errno 2]"),
 )
 
 
