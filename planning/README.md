@@ -1941,7 +1941,7 @@ public push now.
   questions. The device side is specified, and not built. Its
   acceptance would authorize M16-3, the build, and M16-4, the words
   and the gates, under emulation, and nothing on the board. Proposed
-  2026-12-04.
+  2026-12-04, and accepted on 2026-12-04 at `d7531c0b`.
 - `mvp-m17-plan.md`: the bounded plan of milestone M17: Model 0.3, the
   generalized model, which the MVP plan lists among MVP 2.0's contents
   apart from its seven steps (S3-C.2; the claim ledger's U-13). The
@@ -1988,6 +1988,16 @@ public push now.
   and four questions with defaults. Its acceptance would authorize the
   build, which is presented after M15's result. Proposed 2026-12-02,
   and accepted on 2026-12-03 at `829f5204`.
+- `architecture-model-0.3-evidence.md`: M17's evidence record, of Model
+  0.3's build (M17-3) and its result (M17-4): the seventeen commits and
+  the checks at each; Model 0.3's 220 statements, and the lineage of
+  Model 0.2's 24 theorems with each counterpart's class; the four
+  instances and the two bridges, each statement with its class; the
+  differential check of 395 cases, its counts, and its two differences
+  by design; the gate, its steps, its PASS lines, and its self-tests;
+  the soft limits; the gates at the result; and what is not shown, with
+  what M17 leaves to later plans. Proposed on 2026-12-04; accepted when
+  its commits are on this `main` with the responsible human's sign-off.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its
