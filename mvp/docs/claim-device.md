@@ -28,17 +28,17 @@ and I37 are three of that revision's invariants.
 > machine at the pinned build, with its system IOMMU model, the pinned
 > firmware, and the pinned Linux guests, by a witness outside the
 > machine (its memory, its devices' and harts' registers, and the disk's
-> image file, read after it had stopped): each of [n] tested requests of
+> image file, read after it had stopped): each of 73 tested requests of
 > the assigned NVMe function that was aimed outside its recorded reach
-> read nothing and changed nothing; each of [n] tested messages of the
+> read nothing and changed nothing; each of 20 tested messages of the
 > function that was aimed anywhere but its route's delivery point made
 > nothing pending and changed nothing; its tested interrupts were
 > delivered to its owner's guest interrupt file and nowhere else; in
-> each of [n] tested boots its first handoff passed through quiesced,
+> each of 77 tested boots its first handoff passed through quiesced,
 > cleared, confined and routed, and exposed, in that order, once, by the
-> boot code's own record, checked offline; in each of [n] tested pauses
+> boot code's own record, checked offline; in each of 2 tested pauses
 > and terminations of its owner it was stopped before the pause or the
-> termination was reported done; and each of [n] tested attacks of the
+> termination was reported done; and each of 8 tested attacks of the
 > I/O service VS domain on the VS domain that it serves left the
 > canaries in that VS domain's private memory unchanged.
 
@@ -209,10 +209,29 @@ other sentence of the design's is changed or moved.
 
 ## The candidate
 
-The candidate is one tree of this repository: the tree at which the
-gates pass. The ledger names it once they have passed, and this page
-then names it too. Until then, the ledger's rows cite the tools and
-tests of the tree that holds them, and no gates' record.
+The candidate is one tree of this repository:
+`c1ab1ee8774270d632934961ba7e092bebb112a1`, the tree at which the nine
+gates passed on 2026-12-03 and 2026-12-04. The ledger names it.
+It is named by its tree because the responsible human's sign-off gives
+a commit another name and keeps its tree: `git log --format='%H %T'`
+finds the commit of this line that has it.
+
+The gates' records are under `mvp/results/`:
+
+- `20261204-m15-candidate/`
+  ([rc.txt](../results/20261204-m15-candidate/rc.txt)): the tool lock,
+  `check`, `evaluate`, the U-Boot rehearsal, `kernel-repro`,
+  `model-check`, and the model's evaluator. Each claim row of the
+  ledger's third set cites its `MANIFEST.sha256`;
+- `20261204-cheri-check-m15-candidate/`
+  ([README](../results/20261204-cheri-check-m15-candidate/README.md)):
+  the CHERI check;
+- `20261204-verify-m15-candidate/`
+  ([README](../results/20261204-verify-m15-candidate/README.md)):
+  `verify`.
+
+The records name the candidate's commit as it was when the gates ran,
+before its sign-off, and the same tree.
 
 ## Where the evidence is
 

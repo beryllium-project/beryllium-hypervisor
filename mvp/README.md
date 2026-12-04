@@ -1038,6 +1038,10 @@ plan, "Architecture" and "The triggers for Instance 3").
   refusal comes within the test's own rounds; an attempt whose refusal
   comes later is `UNMET`, and is made again. The development bundle
   requires the counts' record and io-service's own image check's record.
+  At the candidate, the litmus record and the target digests were
+  derived again at the signed commit `11c681b2` (item 153), and the nine
+  gates and the board's own gate (`./mvp/mvp k3-board-gate`) ran there
+  (2026-12-03 and 2026-12-04).
 - **Hart region** (port rule `hart-region`, `src/mvp-layout.h`). A NOLOAD
   region of two 64 KiB blocks at `0x1_0204_4000`, right after B7's pool,
   in the pool's segment (Q1). Each block holds the hart's 8 KiB trusted
@@ -13952,14 +13956,16 @@ M5's reset rule.
     held the records derived again in place: of the 55 recorded symbols
     only GCC's `be_mvp_runtime_main` moved, two bytes longer, and each
     suite's verdict was the M11 candidate's record's. Those records
-    were scratch. M15-4's candidate, the commit at which its gates
-    run, derives the records again at the signed `11c681b2`, the last
-    commit of M15-3's second range, as M15-3g's scratch records were:
-    no later commit, to the candidate, changes a path that they bind.
-    Before that commit the records name `5c4d9243`. The binding stays:
-    a later change to the plain guest's Image size needs the same
-    re-derivation. Open until `./mvp/mvp verify` has run at the
-    candidate as a gate.
+    were scratch. M15-4's candidate, the commit at which its gates ran,
+    derives the records again at the signed `11c681b2`, the last commit
+    of M15-3's second range, as M15-3g's scratch records were: no later
+    commit, to the candidate, changes a path that they bind (the
+    derivation moved the records' target lines, the two ELF files'
+    lines, one symbol's line and its excerpt, and L1's header). Before
+    that commit the records name `5c4d9243`. `./mvp/mvp verify` then ran
+    at the candidate with every suite, as a gate (2026-12-03 and
+    2026-12-04). The binding stays: a later change to the plain guest's
+    Image size needs the same re-derivation. Closed.
 154. **M11's block rule does not check the test's sense or its other
     register (found at M15-3d).** `tests/check-image.py`'s
     `check_block_arithmetic()` requires each private block's address

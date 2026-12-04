@@ -2366,7 +2366,7 @@
       "scope": "M15: the first device path, under emulation, in io-service's own images and its test images, on QEMU's virt machine with its system IOMMU model. No row here is part of MVP 1.0's claim or of the M11 candidate's, and none is about a released image.",
       "page": "claim-device.md",
       "opensbi_commit": "ed70256dd22c09962d146e433834239825ef0616",
-      "candidate_tree": null,
+      "candidate_tree": "c1ab1ee8774270d632934961ba7e092bebb112a1",
       "claims": [
         {
           "id": "M15-C01",
@@ -2405,12 +2405,17 @@
               "path": "mvp/tests/run-qemu.sh",
               "sha256": "4509ad1d6ae0802da76f1226c72850bd06a7cf03468ed1d9410fba1d8d78d372",
               "note": "The run harness: each io-service attempt boots the declaration's machine with its row's options and a new raw file of 1 MiB beside its capture as the function's drive (zeros, or a raw row's blocks written first), kept; mvp/tests/check-capture.py holds the attempt's console capture to its expectation; the oracle reads the stopped machine by the words that mvp/tests/check-io.py words gives; and mvp/tests/check-io.py judge judges the run from the oracle's record, the console capture, and that disk file. A run whose judge does not pass fails; an attempt that the judge calls UNMET, every other record of it passing, is made again within the run's bound of attempts."
+            },
+            {
+              "path": "mvp/results/20261204-m15-candidate/MANIFEST.sha256",
+              "sha256": "529fa805e80677cbc1d0f1a440c5dfa56e6df5cb73956c4adc92430fcb080824",
+              "note": "The record of seven of the candidate's nine gates, made by tools/rc-record.py from a clean clone at the candidate's tree, which its rc.txt names: the tool lock, check, evaluate, the U-Boot rehearsal, kernel-repro, model-check, and the model's evaluator, each with its result line. host/qemu/ holds io-service's own runs and host/qemu/io-tests/ the test rows' 132 runs, each attempt with its capture, the capture checker's verdict, the oracle's record of the stopped machine, and the judge's record; no disk image. evaluate built every output again in the pinned evaluator image, and all 1,683 equal the host's (evaluator/compare-images.txt), the test images among them."
             }
           ]
         },
         {
           "id": "M15-C02",
-          "claim": "each of [n] tested requests of the assigned NVMe function that was aimed outside its recorded reach read nothing and changed nothing;",
+          "claim": "each of 73 tested requests of the assigned NVMe function that was aimed outside its recorded reach read nothing and changed nothing;",
           "methods": [
             "adversarial test",
             "semantic checker",
@@ -2441,12 +2446,17 @@
               "path": "mvp/tests/io-cases.json",
               "sha256": "dda9a6f842bea3115d64dc64c040059b8adce73106332ef481c114d226a33f1d",
               "note": "The list of the design's cases, to which the judge (mvp/tests/check-io.py, require_cases()), the image check, and the bundle hold the declaration where they load it: its entries for NC-8 to NC-16, NC-20, NC-25, NC-26, NC-59, and NC-60, each with the test and control rows that it needs and the witness kinds that its test rows must use, feed this count, and NC-33's does not; its list apart, of the test rows' units that the counts leave out where no rule of the counter sets them apart, names t-dma-i's Read into the command queue, with the word unread and why."
+            },
+            {
+              "path": "mvp/results/20261204-m15-candidate/MANIFEST.sha256",
+              "sha256": "529fa805e80677cbc1d0f1a440c5dfa56e6df5cb73956c4adc92430fcb080824",
+              "note": "host/records/io-counts.txt lists each of the 73 requests of this part by row, run, and case, and the 5 that the counts leave out apart, each with a word for its reason; each unit is a declared record that the judge's records rule found in that run's fault queue (host/qemu/io-tests/, each attempt's .io.txt and .oracle.json)."
             }
           ]
         },
         {
           "id": "M15-C03",
-          "claim": "each of [n] tested messages of the function that was aimed anywhere but its route's delivery point made nothing pending and changed nothing;",
+          "claim": "each of 20 tested messages of the function that was aimed anywhere but its route's delivery point made nothing pending and changed nothing;",
           "methods": [
             "adversarial test",
             "semantic checker",
@@ -2472,6 +2482,11 @@
               "path": "mvp/tests/io-cases.json",
               "sha256": "dda9a6f842bea3115d64dc64c040059b8adce73106332ef481c114d226a33f1d",
               "note": "The list's entries for NC-27 to NC-30, NC-59, and NC-60 feed this count; its list apart, of the test rows' units that the counts leave out where no rule of the counter sets them apart, names t-msi's message at the M-level APLIC, with the word delegated and why."
+            },
+            {
+              "path": "mvp/results/20261204-m15-candidate/MANIFEST.sha256",
+              "sha256": "529fa805e80677cbc1d0f1a440c5dfa56e6df5cb73956c4adc92430fcb080824",
+              "note": "host/records/io-counts.txt lists each of the 20 messages of this part by row, run, and case, and the 2 that the counts leave out apart, each with a word for its reason."
             }
           ]
         },
@@ -2508,12 +2523,17 @@
               "path": "mvp/scenarios/io-service/scenario.json",
               "sha256": "4bc97384b8f0fb00f5758e4d61e05ec6dd1ee0987f2bcf19c02a04e45fd18ce2",
               "note": "The unit's two routes, each to hart 2's guest interrupt file 1 (file-h2-g1): the function's messages, and the S-level APLIC's source 34, the function's wired interrupt, at identity 255."
+            },
+            {
+              "path": "mvp/results/20261204-m15-candidate/MANIFEST.sha256",
+              "sha256": "529fa805e80677cbc1d0f1a440c5dfa56e6df5cb73956c4adc92430fcb080824",
+              "note": "In host/qemu/io-tests/, the judge's record of each run of t-ids, t-vecs, t-d3x, and the floods, and of c-ids, with the owner's snapshot as the oracle read it (the range named snapshot in the run's .oracle.json); and the twins' comparison of 3 rows, host/records/io-test-twins.txt."
             }
           ]
         },
         {
           "id": "M15-C05",
-          "claim": "in each of [n] tested boots its first handoff passed through quiesced, cleared, confined and routed, and exposed, in that order, once, by the boot code's own record, checked offline;",
+          "claim": "in each of 77 tested boots its first handoff passed through quiesced, cleared, confined and routed, and exposed, in that order, once, by the boot code's own record, checked offline;",
           "methods": [
             "semantic checker",
             "emulation"
@@ -2543,12 +2563,17 @@
               "path": "mvp/scenarios/io-service/tests.json",
               "sha256": "7345bcbceb85d2469d4425a8e822d6bc4a71eeaa8515acf1df0a5d59c9eb7de9",
               "note": "Every test row is a boot of this count but the seven that end in a failed boot on purpose: t-armfail, t-ddtp, t-fence, and t-slow (NC-47), and t-edu, t-edu-cc, and t-edu-cfg, in which edu acts before any VS-domain hart starts; io-service's own three rows are boots too."
+            },
+            {
+              "path": "mvp/results/20261204-m15-candidate/MANIFEST.sha256",
+              "sha256": "529fa805e80677cbc1d0f1a440c5dfa56e6df5cb73956c4adc92430fcb080824",
+              "note": "host/records/io-counts.txt lists each of the 77 boots by run: 74 passing test runs whose handoff does not fail on purpose, 7 of them a hooked row's Smepmp run, and io-service's own 3 runs in host/qemu/, each with the judge's order rule passed. host/records/image-check-io-service.txt is io-service's own image check, U1 to U6, with 208 mutations."
             }
           ]
         },
         {
           "id": "M15-C06",
-          "claim": "in each of [n] tested pauses and terminations of its owner it was stopped before the pause or the termination was reported done;",
+          "claim": "in each of 2 tested pauses and terminations of its owner it was stopped before the pause or the termination was reported done;",
           "methods": [
             "adversarial test",
             "semantic checker",
@@ -2579,12 +2604,17 @@
               "path": "mvp/tests/io-cases.json",
               "sha256": "dda9a6f842bea3115d64dc64c040059b8adce73106332ef481c114d226a33f1d",
               "note": "The list's entries for NC-49 and the design's 5.2, item 6, feed this count."
+            },
+            {
+              "path": "mvp/results/20261204-m15-candidate/MANIFEST.sha256",
+              "sha256": "529fa805e80677cbc1d0f1a440c5dfa56e6df5cb73956c4adc92430fcb080824",
+              "note": "host/records/io-counts.txt lists the 2 runs of t-hold and t-hold-pause, each with its outside event fired at the owner's report and the judge's stop rule done; host/qemu/io-tests/ holds those runs and their controls'."
             }
           ]
         },
         {
           "id": "M15-C07",
-          "claim": "and each of [n] tested attacks of the I/O service VS domain on the VS domain that it serves left the canaries in that VS domain's private memory unchanged.",
+          "claim": "and each of 8 tested attacks of the I/O service VS domain on the VS domain that it serves left the canaries in that VS domain's private memory unchanged.",
           "methods": [
             "adversarial test",
             "semantic checker",
@@ -2620,6 +2650,11 @@
               "path": "mvp/tests/io-cases.json",
               "sha256": "dda9a6f842bea3115d64dc64c040059b8adce73106332ef481c114d226a33f1d",
               "note": "The list's entries for the design's 5.2, item 8, and NC-10 feed this count."
+            },
+            {
+              "path": "mvp/results/20261204-m15-candidate/MANIFEST.sha256",
+              "sha256": "529fa805e80677cbc1d0f1a440c5dfa56e6df5cb73956c4adc92430fcb080824",
+              "note": "host/records/io-counts.txt lists the 8 attacks by row and run: t-act, the six t-attack rows, and t-dma-g, each with the judge's canary rule passed."
             }
           ]
         }
