@@ -1623,3 +1623,99 @@ project's repositories. None had the board.
 
 No AI system accepted a result, re-set a limit, added a
 `Signed-off-by`, or pushed.
+
+## 29. After the release: M17-3 and M17-4, Model 0.3's build and its result
+
+This section covers the build of Model 0.3, the generalized model
+(M17-3, 2026-12-03 and 2026-12-04), and its words and gates (M17-4,
+from 2026-12-04), on the workstation. One owner session made them, on
+`claude-fable-5.2`: the session from 2026-12-02 that sections 26 to 28
+name. Every sub-agent that wrote a module, a tool, a test, or a draft
+ran on `claude-opus-5.5`, in a clone of its own whose pushes were
+disabled, under a brief that named what it might read; the two
+reviewers ran on `gemini-4-neon`, read-only. None had the board, and
+nothing ran on one.
+
+- **The build (M17-3).** Six coding sub-agents, one after another, one
+  for each package of the page's section 6.1, wrote the modules, the
+  generators, and the tests in the repository, under the page. Most
+  of the modules, the generators, and the differential check's tools
+  began as the characterization's counterpart files (section 26),
+  which the plan's rule 6 and the page's section 6.1 allow: each
+  sub-agent kept what agreed with the page, and changed or wrote anew
+  what the page, its brief, or a review asked. Five of the six
+  packages' reports list what was taken and what was written anew. The
+  last package's report calls its three files new: the bundle and the
+  gate's script have no counterpart in the characterization, and the
+  reports' module shares no line with its counterpart, by the owner
+  session's comparison. Section 26 says that the build writes its
+  modules and tools afresh; that is so of the files in the repository,
+  and not of all their text. The gate establishes each result again,
+  and nothing of the characterization is evidence.
+  The owner session wrote each brief; read every line of each part,
+  taken text as the rest; made its own runs of each package's checks,
+  and its own changes of the tools, and of the inputs that the tools
+  and the modules read, to see that the checks fail, and the model
+  refuses, when they should; and wrote the commit messages. Two
+  sub-agents stopped, as their briefs required: one where the page's
+  exit for its package could not hold at that package alone, which the
+  owner session decided as a reading and told with the range; and one
+  at the margin that the owner session keeps below a soft limit, which
+  the owner session released for that one commit. The last package
+  would pass two soft limits; the owner session put them to the
+  responsible human, who re-set both.
+- **The build's review.** One further sub-agent, on another model
+  family, which had written none of it, read all twenty new files,
+  read-only, against the page and the accepted tree, in one round:
+  nine findings, two of them blockers and two major. Both blockers
+  were ways in which the gate could pass when it should not, and
+  neither was in a proof. The owner session checked each against the
+  tree and took all nine. Two coding sub-agents made the fixes, one of
+  them the last package's writer; the owner session read each line,
+  joined the two, ran `./be model-check` and the gate's self-test on
+  the result, and checked its own answers. The build did not go back
+  to the reviewer.
+- **The landing.** The owner session put the work on the public line's
+  working branch as seventeen commits in the page's order, the
+  statements' check that the review's fixes brought as a commit of its
+  own and each other fix folded into the commit that it corrects, and
+  checked each commit from a clean clone. The responsible human signed
+  them off.
+- **The words (M17-4).** A sub-agent applied the page's five changes
+  to the claim ledger in a scratch clone, word for word, and drafted
+  the evidence record and the lines that the smaller pages gain, with
+  a list of each statement's source. The owner session read each
+  against the page, the modules, and the gate's outputs, and wrote the
+  final texts, the result's commit messages, and this section.
+- **The gates.** The owner session ran them at one exact commit from
+  clean clones: the tool lock, `./be model-check`, the model's
+  evaluator, and one whole `./mvp/mvp check`. No sub-agent took part.
+- **The result's review.** One further sub-agent, on `gemini-4-neon`,
+  another model family than the words' writers', read the result's texts
+  in one round, read-only, before the build's sign-off: a trial of the
+  result's two commits over the build's last commit, with each fact that
+  did not yet exist left open (the build's signed commit, the gates, the
+  time), against the page, the build's files, and a copy of the gate's
+  outputs. It reported eleven findings, none a blocker: three major (a
+  count of citations given to the validator's rules alone; the gate
+  placed last in `./be model-check`; one module missing from a ledger
+  row's evidence), five minor, and three nits. The owner session checked
+  each against the tree and took all eleven; the sub-agent that drafted
+  the words applied those in its lines, and the owner session those in
+  this section. The texts did not go back to the reviewer.
+- **The held results.** Nothing of them is in these files, and no
+  sub-agent had them.
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| Model 0.3's modules, generators, and tests | Six sub-agents in turn, each part read line by line and checked by the owner session | M17-3 |
+| The review of the build | A further sub-agent, read-only, in one round | M17-3 |
+| The fixes that the review asked for | Two sub-agents, read and joined by the owner session | M17-3 |
+| The commit messages, the landing, and each commit's checks | The owner session | M17-3 |
+| The ledger's changes as applied, and the drafts of the evidence record and the smaller pages' lines | A sub-agent, read against the page and the gate's outputs by the owner session | M17-4 |
+| The final texts, the gates, and this section | The owner session | M17-4 |
+| The review of the result | A further sub-agent, read-only, in one round | M17-4 |
+| Every sign-off, every re-set limit, and every push to the public repository | The responsible human alone | Each his own act |
+
+No AI system accepted a result, re-set a limit, added a
+`Signed-off-by`, or pushed.

@@ -1042,6 +1042,34 @@ plan, "Architecture" and "The triggers for Instance 3").
   derived again at the signed commit `11c681b2` (item 153), and the nine
   gates and the board's own gate (`./mvp/mvp k3-board-gate`) ran there
   (2026-12-03 and 2026-12-04).
+- **The generalized model, Model 0.3 (M17)** (the M17 plan; the model's
+  page, `planning/architecture-model-0.3.md`; its evidence record,
+  `planning/architecture-model-0.3-evidence.md`). M17 changes nothing
+  that the monitor runs. Model 0.3 is an abstract model beside Model
+  0.2, in twelve new modules under `model/proof/` (`Model03*.v`), with
+  three generators under `model/tools/` and a gate,
+  `model/tests/run-model03.sh`, which `./be model-check` and `./be
+  evaluate` run. The gate reads this tree and edits nothing in it: it
+  makes its own copy of the port with the port's two scripts
+  (`tools/port.py` the second), as this tree's build makes it, and
+  compiles the port's `virt/be/manifest.c` and `virt/be/state.c` for
+  the host; it computes the four scenarios' core inventories and
+  proposals from each `scenario.json` and `src/mvp-layout.h` with the
+  functions of `tools/policy-check.py` that `tools/gen-scenario.py`
+  uses for the core profile; and its citation check reads
+  `tools/port.py`'s rules for `virt/be/manifest.c`. So `./be
+  model-check` checks a change to the port's rules, a scenario's file,
+  the layout header, or `tools/policy-check.py` too: each scenario's
+  core inventory and proposal must still be accepted by Model 0.3's
+  validator, by computation; the model's validator and derivation and
+  the ported ones must still agree on every case; and a rule of the
+  port for `virt/be/manifest.c` must be cited by one of the model's
+  definitions, or listed with its reason in
+  `model/tests/check-model03-citations.py`. Under `mvp/`, M17 changes
+  the claim ledger's two files (C-59, the model; C-60, the instances;
+  C-61, the agreement; U-13 replaced; one clause of C-40's non-claim
+  reworded), the guide (section 13), this file, and the disclosure. No
+  claim's page changes.
 - **Hart region** (port rule `hart-region`, `src/mvp-layout.h`). A NOLOAD
   region of two 64 KiB blocks at `0x1_0204_4000`, right after B7's pool,
   in the pool's segment (Q1). Each block holds the hart's 8 KiB trusted
@@ -1516,7 +1544,7 @@ plan, "Architecture" and "The triggers for Instance 3").
 | `src/mvp-breach.{h,c}`, `src/mvp-breach-arch.S` | The test hook of the breach images: its record, its walk of the table, and the attempt helper with the hook's own trap vector; linked into the breach images and no other (new); the control role's hook, record, and page tables, in sections of their own (M11-8); in a test image whose table holds one row, each row's kind read through a volatile lvalue (M15-3f) | M11-7, M11-8, M15-3f |
 | `tests/boundary-negatives.py` | The boundary negatives' device trees, each made from `two-guests`' tree by one named edit; the record of the independent checker's refusal of each; and every tree tried against every run through the gate (new); the control hart's five, from the step-2 tree, and `boundary-control-absent` from step 1's (M11-8) | M11-7, M11-8 |
 | `docs/claim-boundary.md`, `docs/claim-ledger-boundary.md` | The M11 candidate's claim on a page of its own, the clause and its required limit in the M11 plan's words; and the table of the ledger's second set, rendered from `docs/claim-ledger.json` (new). `docs/claim.md` and `docs/claim-ledger.md`, MVP 1.0's, do not change (M11-9). The page's paragraph about the runs on one board, in the board addendum's words (B-11); the limit's second sentence as B-11 has it, and its six sentences about the board; and a section that names the board's four records (M11-B6) | M11-9, M11-B6 |
-| `tools/claim-ledger.py`, `docs/claim-ledger.json` | The ledger's tool and its source (M4-1; the release's rows and their ten checks, unchanged); the second set, the key `candidate`: seven claim rows that are the parts of the page's clause and non-claim rows that are the sentences of its limit, eleven at M11-9; its eight checks (form, methods, evidence, tree, OpenSBI commit, rendering, page, and the three words), each with seeded mutations of its own; `render` writes both tables (M11-9); the second set's method for a diagnostic board run: a board row cites a board record and no clause row does, every board row comes after every clause row, and the page then has a paragraph about the board; with no board row every check and the rendering are as before (M11-B1); a cited record of a sitting must have been made by its source's own tool (its bundle's `tool_tree=source`) (M11-B4); the set's three board rows, the parts of the page's paragraph about the board, and its seventeen non-claim rows, with no change to the tool (M11-B6); a list of further sets (`candidates`), each held to every rule of the second set, and the self-test's cases run on each, the sets kept apart (neither the name nor the page of one is another's, and no text of one names a row of another), and a cited file inside a gates' record held to that record; each count of a set's clause `[n]` until its clause rows cite a gates' record, and then, with one of them citing the record's `MANIFEST.sha256`, its kind's total in the record's `host/records/io-counts.txt`; `render` writes each further set's table beside the other two; the M15 candidate's set, the third (M15-4) | M4-1, M11-9, M11-B1, M11-B4, M11-B6, M15-4 |
+| `tools/claim-ledger.py`, `docs/claim-ledger.json` | The ledger's tool and its source (M4-1; the release's rows and their ten checks, unchanged); the second set, the key `candidate`: seven claim rows that are the parts of the page's clause and non-claim rows that are the sentences of its limit, eleven at M11-9; its eight checks (form, methods, evidence, tree, OpenSBI commit, rendering, page, and the three words), each with seeded mutations of its own; `render` writes both tables (M11-9); the second set's method for a diagnostic board run: a board row cites a board record and no clause row does, every board row comes after every clause row, and the page then has a paragraph about the board; with no board row every check and the rendering are as before (M11-B1); a cited record of a sitting must have been made by its source's own tool (its bundle's `tool_tree=source`) (M11-B4); the set's three board rows, the parts of the page's paragraph about the board, and its seventeen non-claim rows, with no change to the tool (M11-B6); a list of further sets (`candidates`), each held to every rule of the second set, and the self-test's cases run on each, the sets kept apart (neither the name nor the page of one is another's, and no text of one names a row of another), and a cited file inside a gates' record held to that record; each count of a set's clause `[n]` until its clause rows cite a gates' record, and then, with one of them citing the record's `MANIFEST.sha256`, its kind's total in the record's `host/records/io-counts.txt`; `render` writes each further set's table beside the other two; the M15 candidate's set, the third (M15-4); in the first list, three rows of Model 0.3 (C-59 to C-61), U-13 replaced, and one clause of C-40's non-claim reworded, in the words of the model's page, with no change to the tool (M17) | M4-1, M11-9, M11-B1, M11-B4, M11-B6, M15-4, M17 |
 | `tools/rc-record.py` | The record of the gates at a candidate (M4-4); `--kind candidate`, for a milestone's candidate that is no release candidate (M11-9) | M4-4, M11-9 |
 | `tests/run-qemu.sh` | The eight-hart QEMU driver (from B7's): provisional at M0-3, each attempt judged by the capture checker and a REFUSED attempt made again at M0-4; te-poc's runs and variants (M1-4); anchor's runs and four runtime negatives with the measured inputs (M2-5); the QEMU oracle at each attempt's end (`tests/qemu_oracle.py`, new), the firmware base for every run, and the earlier firmware, pinned and required, for `firmware-version` alone (M11-2); a boundary-on run under its pair's step-1 tree (`-dtb`), admitted only by the partition record, with the oracle's boundary-on read, `tests/check-boundary.py`'s check of each attempt, and four columns in `attempts.tsv`; the off copies for the rows without the boundary; the `k3-like` rows with Smepmp; the twelve breach runs; and the fourteen negative runs, `boundary-absent` under the firmware without the extension (M11-7); the control hart's ten negative runs and `breach-c`'s six, and the step in `attempts.tsv` (M11-8); a run whose machine halts ended at a declared last line (`tests/qemu_oracle.py`'s `--halt-line` and `--halt-settle`); the firmware addition's five rows and the board's two hostile-monitor images, each only where `check` made its expectation; and, after the board images' runs, each banner's root regions compared with the partition backend's (M11-B1); the shim's FAIL line a terminal marker (item 137); io-service's rows, where the build made its expectation: `k3-like` for each toolchain and `k3-like-smepmp` with GCC (runs `io-service/TOOLCHAIN/ROW`), under the boundary and judged with its authority report, on the machine of its declaration (`platform/io-service.json`) as `tools/gen-platform.py argv` gives it for the row, twelve tokens, each of the declaration's forms, checked before use; the NVMe function's disk a new 1 MiB raw file of zeros beside the attempt's capture, mode 0600, kept (M15-3d); each io-service run read by the oracle's v2 words of `tests/check-io.py` (`tests/qemu_oracle.py`'s schema v2: ranges of RAM words, CSRs of a closed list on named harts, outside events, and the platform's device registers) and judged by that tool; io-service's test rows, each run only when named (`io-test/gcc/NAME`, and a hooked test's `NAME-smepmp` on `k3-like-smepmp`), on the row's machine, a raw row's disk written first, a widened row under its own partition authority; and an `UNMET` attempt made again within the bound, a boundary-on run's too, whose refused attempt still is not, with `--loop-self-test` (M15-3f) | M0-3, M0-4, M1-4, M2-5, M11-2, M11-7, M11-8, M11-B1, debt sweep 6, M15-3d, M15-3f |
 | `tests/check-capture.py`, `tests/fixtures/` | The capture checker, its self-test and mutations, and its fixtures (new); the regenerated fixtures and the board's stop-6 capture (M0-C.2); schema-v2 expectations, the denials, the channel, the report, and M1's fixtures (M1-4, M1-5, M1-B); schema-v3 expectations, the pages, the measurement, the requests' HMACs, the management log, the transitions and their order, M2's fixtures, and M1's judged against M1's pins (M2-5); M9's retained captures against the pinned era set `tests/fixtures/pre-m11/`, and the recomputation cases on synthetic stand-ins made from them (M11-2); the stand-ins' layout-derived lines from the current expectation (M11-3); the current images' rules beside the earlier images', chosen by the expectation: the tick and wake bounds, the tick probe's ordered times with its latency recorded and not judged, and the stand-ins' current signalling lines (M11-4); for an expectation that declares the boundary, the boundary-on forms of `BE_MVP:02`, `BE_MVP:08`, and DETAIL, the firmware's commit-digest line, and M-mode's commit records cut from the capture's end; `--check-image` by the image's expectation; and the refused stand-in on `two-guests-off` (M11-7); the boundary-on stand-in under both steps, `confine=<error>` in the boundary class's DETAIL, and stand-ins and mutations of the control hart's negatives (M11-8); no commit record in a run whose firmware has no reset device; the card mode (`--mode card`, `--board`, `--memory`, `--observed`): the form of a boot of the board from a card under the project's firmware, the facts that it writes out, and the stop of the addendum that each finding names; `rom_lines()` and `boot_medium()` for the sittings' tools (M11-B1); the card mode names a refused boot's stop by the earliest stage that the boot did not reach, first among its stops, and writes the product name and the hart count that the capture shows (M11-B4); the card mode takes a line of the firmware's own failure form for a finding of the sitting's stop, first in the record, counts the lines after the banner's last field, records the banner's heap line, and in the second sitting requires the description's heap with its floor free (M11-B5); the shim's FAIL line named and a fail marker, with a case, a base, and a mutation (item 137); the captures made with M7's guest, M7's, M7-4's, and M9's, judged in that guest's era, and the retained kexec judgments' FDT rule at that era's 4 MiB image (`KEXEC_IMAGE_MAX`); the stand-ins' monitor lines that carry the guest's bytes rendered from the build (`guest_standin()`), and two-guests' shell session's stand-in from one fresh capture (item 130); a v4 expectation's report with the checks that it names, A1 to A13, and its units, io-service's VS domains with no channel line, a readback of the unit's (`register=unit-…`) a DETAIL form of io-service's runs alone, and io-service's run (`tests/fixtures/qemu-io-service-gcc-m15.log`) judged with four mutations where the build made its expectations; the log module reads a v4 expectation's log as v2's sequence (`tests/log_module.py`) (M15-3d); a v4 scenario's guests' denial reports, their `MVPINIT 17 ACCESS` and `MVPINIT 19 FILE` lines; and, by the log module, an image with an assignment unit whose handoff fails after the barrier: the barrier's `:20` line and the terminal one at once after it, then hart 0's `BE_MVP:FAIL boot` and the unit's `DETAIL` line, and no `BE_MVP:07` (the log profile's 4.5) (M15-3f) | M0-4, M0-C, M1-4, M1-5, M1-B, M2-5, M11-2, M11-3, M11-4, M11-7, M11-8, M11-B1, M11-B4, M11-B5, debt sweep 6, item 130, M15-3d, M15-3f |
@@ -14223,6 +14251,23 @@ M5's reset rule.
     every failure to load it as its one refusal). Found when M15-4's
     fixes were written, and left: each read should refuse by name.
     Open.
+171. **The claim ledger's commits check is skipped on this line (M17).**
+    `tools/claim-ledger.py check` skips its commits check here:
+    `RELEASE.txt` names the private internal repository as the source of
+    the cited commits. Most rows of the first list cite that
+    repository's commits; C-21 cites one of this line's (`726d80f0`, the
+    release's step 4), and C-59 to C-61 cite the last commit of M17's
+    build. Nothing checks that a commit of this line that a row cites is
+    here. A change of the tool, or a decision that the skip stands, is
+    for later. Open.
+172. **The model's evidence hashes Model 0.2's pages and not Model
+    0.3's (M17).** `model/tests/generate-evidence.sh` records, in
+    `build/model/evidence/source.sha256`, the SHA-256 of every file
+    under `model/` and of Model 0.1's and Model 0.2's pages and evidence
+    records, among others; it does not record
+    `planning/architecture-model-0.3.md` or its evidence record. Adding
+    them is a line of that accepted script that the model's page (4.9)
+    does not enumerate, so M17 does not add it. Open.
 
 
 ## Non-claims
@@ -14389,9 +14434,12 @@ M5's reset rule.
   pages, and guest code are gone. What this does not say: the ported
   copies are the accepted mechanism changed by counted port rules, tested
   by the MVP's host tests on both compilers and not by the accepted R1
-  suite, and the Rocq model's proofs are about the abstract model's fixed
-  frames, not about this profile (M6-4 records why the model takes no
-  instance of it additively).
+  suite; Model 0.2's proofs are about its fixed frames, not about this
+  profile (M6-4 records why Model 0.2 takes no instance of it
+  additively); and since M17 the four scenarios' core inventories and
+  proposals are instances of Model 0.3, by computation, and the ported
+  copies' conformance to that model is by agreement on the cases
+  compared, not by proof (the claim ledger's U-13).
 - A REFUSED QEMU run (open item 13) shows only that `BE_MVP:02` refuses a
   STARTED domain hart; it exercises nothing of the run it replaced.
 - M15's ranges (io-service, and its negative cases) are emulation only:
@@ -14405,3 +14453,11 @@ M5's reset rule.
   (item 157). M15's claim (`docs/claim-device.md`, M15-4) says nothing
   of every request, message, or attack, only of each tested one, and is
   read with its required limit.
+- M17's Model 0.3 is an abstract model, and its results are of two
+  classes: proofs about the abstract model, some of them facts of the
+  four scenarios' instances by computation; and differential agreement
+  on 395 cases between the model's validator and derivation and the
+  ported ones, compiled for the host. The monitor's validator is not
+  proved, and the monitor does not refine the model. Nothing in Model
+  0.3 models a unit, a master, a device's registers, a mapping that
+  changes, or the board (the claim ledger's C-59 to C-61 and U-13).

@@ -11,7 +11,8 @@ release-candidate commit `RC4`, exact commit `d70a8535`, accepted
 (release candidate 3, exact commit `89ef04e9`, is accepted history). It is for a
 security researcher who has this repository and the open tools its
 lock pins (section 2) and has not read the development log, and it describes only what the
-harness under `mvp/` implements.
+harness under `mvp/` implements and, in section 13, the gate under
+`model/` that reads it.
 
 Commands run from the repository root, and paths are relative to it. Paths
 under `build/` are outputs the commands write; `build/` is not part of the
@@ -1409,9 +1410,19 @@ tests, and its report checks name the instances too. Adding an instance is
 therefore a source change in the model tree, followed by `./be model-check`,
 which runs the generator, the proofs, and the differential check.
 
+Since M17, Model 0.3's gate names the scenarios too (section 13):
+`model/tools/gen-model03-instances.py` takes `two-guests`, `te-poc`,
+`anchor`, and `io-service`, and the cases' generator takes its list;
+`model/tools/gen-model03-names.mjs` takes `te-poc` and `anchor`; and
+`model/proof/Model03Facts.v`, `Model03Stage1.v`, and `Model03Policy.v`
+state facts of those instances by name. A new scenario is an instance
+of Model 0.3 only once they name it.
+
 After a source change, the gates are the ordinary ones: `./mvp/mvp check`,
 `./mvp/mvp uboot-rehearsal`, and `./mvp/mvp evaluate` (section 8), and
-`make -C mvp kernel-repro` when the guest inputs change.
+`make -C mvp kernel-repro` when the guest inputs change; and `./be
+model-check` when `mvp/src/`, a scenario's file, `mvp/tools/policy-check.py`,
+or the port's rules change, since the model's gates read them.
 
 ## 6. Read the authority report
 
@@ -1832,8 +1843,9 @@ a fresh generation. The MVP distributes no binary of any of them.
   [security model v1](../../planning/security-model-v1.md), with its
   Revision 1 (the hart binding and Instance 3).
 - **The model**, `model/`: Model 0.2 with M3's policy layer, hart binding,
-  claim set, generator, and differential check, whose gates
-  `./be model-check` runs. Its proofs are about the abstract model.
+  claim set, generator, and differential check, and, since M17, Model
+  0.3 (section 13), whose gates `./be model-check` runs. Its proofs are
+  about the abstract model.
 - **The release surfaces**, beside this guide: the claim, its required limit,
   and its forbidden phrasings, [claim.md](claim.md); the
   [claim ledger](claim-ledger.md), which maps each claim to its method, its
@@ -3255,6 +3267,136 @@ hart stops it, and a run that fails in any other way ends by hart 0's
 request for shutdown, with nothing done to the unit first; and the
 cases that the design gives to the limit or drops (above) are not
 shown. The board has no device path, and the CHERI variant none.
+
+## 13. The generalized model, Model 0.3 (M17)
+
+This section is about work after MVP 1.0: M17, Architecture Model 0.3,
+which the MVP plan lists among MVP 2.0's contents apart from its seven
+steps. The [M17 plan](../../planning/mvp-m17-plan.md) bounds it, the
+[model's page](../../planning/architecture-model-0.3.md) decides how it
+is made, and its
+[evidence record](../../planning/architecture-model-0.3-evidence.md)
+holds what was run. It lives under `model/`, and nothing of it runs in
+the monitor or on the board. No claim's page changes: its results are
+rows C-59 to C-61 of the [claim ledger](claim-ledger.md), and its row
+U-13 says what is still not shown.
+
+### What it is
+
+Model 0.2, the accepted abstract model, is of one fixed profile: its
+types enumerate eleven frames and two guest-physical addresses, so the
+MVP's configurations are not instances of it. Model 0.3 is an abstract
+model beside it, in twelve new modules, `model/proof/Model03*.v`, which
+use modules of Model 0.2, of the policy layer and the hart binding, and
+of stage 1, and edit none of them. Its inventory, its proposal, and its sealed state are lists of
+records whose numbers are binary naturals, so that the configuration
+that hart 0 copies, validates, seals, and derives at boot (section 1)
+can be an instance of it. It has a validator of its own, whose forty
+rules each cite the function of the accepted mechanism that they were
+read against; Model 0.2's phases without the switch; an access check;
+and each hart's one entry into its VS domain.
+
+Its results are of two classes, in the ledger's evidence terms:
+
+- **Proof about the abstract model.** Model 0.2's obligations of
+  validation, of sealing and derivation, of isolation by the access
+  check, of each hart's entry, of the sealed state's immutability, and
+  of fail-closed behaviour hold for every input that the validator
+  accepts and every state that its operations reach, five of them in a
+  narrower form that the page names. Some statements are facts of one
+  instance, by computation: the core inventory and proposal of each of
+  the four scenarios, generated at each build from its `scenario.json`
+  and `mvp/src/mvp-layout.h` through the functions of
+  `mvp/tools/policy-check.py` that the scenario generator uses, are
+  accepted; and, for `te-poc` and `anchor`, the roots that stage 1's
+  instances start from are the roots that Model 0.3 derives, and the
+  policy layer's view of the sealed state is the generated policy
+  instance's, as sets, in every part.
+- **Differential agreement.** The model's validator and derivation,
+  computed in the proof assistant, and the monitor's ported ones,
+  compiled for the host by GCC and by Clang, agree on 395 cases: the
+  four instances and 391 seeded changes of them.
+
+### Run its gate
+
+```sh
+./be model-check
+```
+
+runs the model's gates, Model 0.3's among them
+(`model/tests/run-model03.sh`, the last line of `model/Makefile`'s
+`proof` target, before the policy layer's differential check and the
+evidence script), and `./be evaluate` runs them again in the model's
+rootless evaluator image. Model 0.3's gate writes only under
+`build/model/model03/`. In order, it runs its six tools' self-tests;
+makes its own copy of the MVP's port with the port's two scripts, as the
+MVP's build runs them; generates the instances, the policy bridge's
+names, and the cases, never committed, each file with its inputs'
+SHA-256 in its header; checks the citations; searches the generated
+files and the differential check's model side for an escape, with the
+accepted proofs script's pattern; compiles the modules and checks them;
+checks that each statement has its closed assumption report; and runs
+the differential check. It adds two and a half to three minutes to
+`./be model-check` on the development host, and more under load; the
+[evidence record](../../planning/architecture-model-0.3-evidence.md)
+has the times measured at the result.
+
+### Read its three PASS lines
+
+```text
+BE_MODEL03_CITATIONS: PASS reads=83 port_rules=52
+BE_MODEL03_DIFFERENTIAL: PASS cases=395 agree=395 accepted=31 refused=364 gcc_clang_equal=395
+BE_MODEL03: PASS statements=220 assumptions_closed=220
+```
+
+- `BE_MODEL03_CITATIONS`: each of the 83 `reads` comments names a
+  function of the file that it cites (the accepted `virt/be/manifest.c`
+  and `virt/be/state.c`, and `mvp/src/mvp-core.c`), and each of the 52
+  `port` comments a rule of `mvp/tools/port.py` that rewrites a function
+  that the same definition reads; every rule of the port for
+  `virt/be/manifest.c` is cited, or listed in the check with its
+  reason. A new rule of the port for that file that no definition cites
+  fails the check. A citation is a reading, not a proof of the C.
+- `BE_MODEL03_DIFFERENTIAL`: of the 395 cases, both sides accept 31 and
+  refuse 364, each case is an agreement, and GCC's and Clang's outputs
+  are equal in all 395. `build/model/model03/differential.txt` has a
+  line for each case, then the refusals by the C's result code, then
+  the two differences by design: `channel_order=3`, three accepted
+  cases in which the model's channels are the C's sorted by identifier,
+  so that the two sealed states and their identities differ and the
+  derived mappings do not; and `first_finding=1`, one refused case in
+  which the C's result is one of the model's findings, but not its
+  first.
+- `BE_MODEL03`: each of the 220 statements of the eleven proof modules
+  (86 theorems, 115 lemmas, and 19 corollaries) has an assumption
+  report that reads "Closed under the global context".
+
+After them the model's evidence script prints `Beryllium Architecture
+Model 0.3 evidence: PASS`, before Model 0.2's line, and writes
+`build/model/evidence/model03-status.txt`, `model03-artifacts.sha256`
+(the generated modules, the reports' log, and the differential's
+table), and `model03-inputs.sha256` (the inputs that the model's
+evidence did not already record: two scenario files, the port's two
+scripts, and the gate's copy of the port).
+
+### What this does not show
+
+Model 0.3's statements are about an abstract model, and not about the
+C: the monitor's validator is not proved, and the monitor does not
+refine the model. Its conformance to the model is by agreement on the
+395 cases compared, and nothing is said of an input that the cases do
+not hold. The instances' facts are facts of four instances, by
+computation, and not theorems about every configuration; the
+generators are trusted to pass on what the MVP's generator and the
+policy layer's generator compute. Model 0.3 has no switch, no pause,
+and no termination, and nothing in it models a unit, a master, a
+device's registers, a mapping that changes, or the board: `io-service`
+is an instance by its core inventory and proposal alone, and its unit
+is outside Model 0.3. Neither `two-guests` nor `io-service` has a
+policy instance or a stage-1 instance in it; stage 1's prepare step
+stays one abstract step, and Model 0.3 does not derive stage 1's
+management grants. What M17 leaves to later plans is in the page's
+section 4.12, and the ledger's U-13 names it.
 
 This guide documents responsible-human accepted MVP 1.0 release
 candidate 4, exact commit `d70a8535` (`RC4`, accepted 2026-11-05), over

@@ -1063,7 +1063,7 @@
           "note": "The widened validator on every scenario's generated configuration with GCC and Clang output identical (36 scenarios, 139 assertions), and 29 single defects each refused with its own error: an authority without a resource, overlapping ranges, a window owned by two domains, a channel in the wrong direction, a domain on the control hart, a count above a limit. M11-3's layout (planning/mvp-m11-plan.md, D-4 and D-5) revised it: its expected extents and roots are the role layout's; its counts, 42 scenarios and 180 assertions, GCC's output equal to Clang's, do not change. This SHA-256 is that revision's, which no internal commit holds."
         }
       ],
-      "non_claim": "The ported copies are the accepted mechanism changed by counted port rules, tested by the MVP's host tests and not by the accepted R1 suite; the Rocq model's validation, sealing, and derivation proofs are about the abstract model's fixed frames and take no instance of this profile (U-13). A domain hart is checked distinct from the control hart and from the other domain's, not against the platform's hart count, which the firmware probe (BE_MVP:02) enforces at run time; the probe images seal the two-guests configuration. The configuration identity is a name for the configuration, not a measurement or attestation. Since M9 the printed identity is also the log's core-identity record (stream 1), with the console grants measured beside it as their own record, so the log's registers and not the printed identity cover the grants (U-14).",
+      "non_claim": "The ported copies are the accepted mechanism changed by counted port rules, tested by the MVP's host tests and not by the accepted R1 suite; Model 0.2's validation, sealing, and derivation proofs are about its fixed frames; since M17 the four scenarios' core inventories and proposals are instances of Model 0.3, by computation, and the ported mechanism's conformance to that model is by agreement on the cases compared, not by proof (U-13). A domain hart is checked distinct from the control hart and from the other domain's, not against the platform's hart count, which the firmware probe (BE_MVP:02) enforces at run time; the probe images seal the two-guests configuration. The configuration identity is a name for the configuration, not a measurement or attestation. Since M9 the printed identity is also the log's core-identity record (stream 1), with the console grants measured beside it as their own record, so the log's registers and not the printed identity cover the grants (U-14).",
       "historical": false
     },
     {
@@ -1726,6 +1726,172 @@
       ],
       "non_claim": "The management SBI handler's C is not proved; the decisions are the model's over the sealed grants the instances carry; the HSM start and the IPI delivery are the firmware's, assumed.",
       "historical": false
+    },
+    {
+      "id": "C-59",
+      "claim": "After MVP 1.0 (M17): in Model 0.3, an abstract model beside Model 0.2 whose inventory, proposal, and sealed state are lists of records, the obligations that its page states hold for every inventory and proposal that its validator accepts and for every state that its operations reach: those of validation, of sealing and derivation, of isolation by the access check, of each hart's one entry into its VS domain, of the sealed state's immutability, and of fail-closed behaviour; each statement has a closed assumption report, 220 in all.",
+      "methods": [
+        "proof about the abstract model"
+      ],
+      "evidence": [
+        {
+          "path": "model/proof/Model03List.v",
+          "sha256": "601949482a7387e064961418540f2fc205a4a4c8926f7873ff6c1179bae5791b",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "The list facts that the other modules use: a check of every ordered pair of a list (pairwiseb_sound, pairwiseb_strongly_sorted), an insertion sort by a strict comparison, with its permutation, its order, and its uniqueness (isort_perm, isort_sorted, isort_unique), strict comparisons of numeric keys and of triples of numbers, counting under a permutation, and the equality of two lists of numbers; 21 statements, general, none of which fixes a list."
+        },
+        {
+          "path": "model/proof/Model03Repr.v",
+          "sha256": "e30b0fdac30b0284d6d3e760af518c400d0865d3c4d37c2646288ee242147374",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "The representation: the inventory and the proposal as records, each with the fields of the ported include/be/manifest.h's corresponding structure in its order, every number a binary natural and every count a list's length; the profile's numbers as bounds, which an instance fixes; and a typed sealed state, whose frames' classes and owners are constructors. It states nothing."
+        },
+        {
+          "path": "model/proof/Model03Validate.v",
+          "sha256": "955e24ca8906f9e959dad269860847708355fe4bda72a41371038578dc57dec5",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "The validator, the model's own: validate sorts the input's lists by their keys, checks the sorted input (rules 1 to 19), seals it with its 64-bit FNV-1a identity, and checks the sealed state (rules 20 to 40), refusing with every finding; each rule cites the accepted function of virt/be/manifest.c that it was read against and, where one rewrites it, the port's rule. validate_accepted_raw, validate_accepted_sealed_ok, validate_refused_nonempty, and validate_identity_once, for every input and every bounds."
+        },
+        {
+          "path": "model/proof/Model03Sound.v",
+          "sha256": "84b2a31b884c5aebb99b9603f7c8a24b28daf30577d70c41a538268129f6cbf3",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "What an acceptance gives (validate_inventory_closure, validate_monitor_resources, validate_published_zero, and validate_authorities_from_proposal), what a refusal gives (refused_publishes_nothing), and what holds of every sealed state that passes the sealed state's checks: disjoint frames, monitor exclusion, valid rights, private and shared frames, the bindings, and one guest-code authority for each VS domain; 48 statements, general."
+        },
+        {
+          "path": "model/proof/Model03Derive.v",
+          "sha256": "a640a25aac6994292c9ff7e84998303372cf23a37370176ee6d3aa16263f53e5",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "The derivation and the access check: derive_total (when twice the number of VS domains plus the bound on channels is at most the bound on mappings), derived_root_binding, derived_mappings_iff, access_sound, access_complete, access_iff, access_refused, access_never_monitor, access_own_private, access_shared_end, access_write_shared_by_source, and cross_domain_only_shared; 33 statements, general."
+        },
+        {
+          "path": "model/proof/Model03Machine.v",
+          "sha256": "a2e2cb8091c18e9eb76c838aa1ba784467e7507b69dee178a37c940e1e06c83f",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "The phases of the accepted runtime without the switch, and each hart's one entry (it writes a G-stage root and fences, and enters only if the root that it reads back is its own VS domain's and a fence followed the last write): reachable_inv, sealing_requires_validation, derivation_requires_sealing, failed_validation_no_publication, failed_terminal, refused_access_unchanged, refused_entry_fails, sealed_immutable, derivation_immutable, no_access_before_entry, pre_fence_entry_denied, entry_binding, entry_binding_unique, entry_freshness, and entered_saved_separate; 38 statements, general; each of its theorems is for every reachable state or every state."
+        },
+        {
+          "path": "model/proof/Model03Order.v",
+          "sha256": "9623e7195dfebd4c10007a35af70aa610050e43f0ca7cf7cc1bf09a34ae9d508",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "Independence of the records' order and of the source vocabulary: validate_order_independent, order_independent_identity_derivation, order_independent_refusal, and validate_vocabulary_independent, the channels' records among those permuted; 13 statements, general."
+        },
+        {
+          "path": "model/proof/Model03Claims.v",
+          "sha256": "840c0d5467ee1d40553e22e053345c0bff6de595c90baa1dfa405afb9ef111b0",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "The bundle: architecture_model_0_3_claim_set holds the counterparts of Model 0.2's 23 obligations in 45 fields, each a statement as its module states it, and architecture_model_0_3_claims fills each with that statement; rows 15, 16, 19, 22, and 23 of the lineage table are narrowed, as the page of Model 0.3 names them (planning/architecture-model-0.3.md, 4.4)."
+        },
+        {
+          "path": "model/proof/Model03Assumptions.v",
+          "sha256": "286d544f3d33a4ea497090471dd83b6d56b209c4fd73068e89c246a883bd6257",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "One Print Assumptions for each Theorem, Lemma, and Corollary of the eleven proof modules, by its qualified name, in the modules' order: 220 (86 theorems, 115 lemmas, and 19 corollaries); the gate requires each report to read Closed under the global context, and nothing else."
+        },
+        {
+          "path": "model/tests/check-model03-statements.py",
+          "sha256": "ba7a5fa828d71d1d99a3e62685e9a20fd6f6e3a82e89de70f28bfcda19ff60b1",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "The statements' check: every proof that the eleven proof modules close is a Theorem, Lemma, or Corollary at the start of its line, closed by Qed, and Model03Assumptions.v holds, after its Requires, one report for each, in order, and nothing else; on this tree BE_MODEL03_STATEMENTS: PASS statements=220 modules=11; its self-test, 59 cases."
+        },
+        {
+          "path": "model/tests/check-model03-citations.py",
+          "sha256": "fe001316f49c0765f9aba03f9d5250161b4fb8073352e40944b80f0dc897f6b6",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "The check of the model's citations: each reads comment names a function of the cited file (the accepted virt/be/manifest.c and virt/be/state.c, and mvp/src/mvp-core.c), and each port comment a rule of mvp/tools/port.py that rewrites a function that the same definition reads; every port rule of virt/be/manifest.c is cited, or listed with its reason; BE_MODEL03_CITATIONS: PASS reads=83 port_rules=52; its self-test, 26 cases. A citation is a reading, not a proof of the C."
+        },
+        {
+          "path": "model/tests/run-model03.sh",
+          "sha256": "5943f9c455d31b74bed2f9c8bb4aa9743016a4de81d99f30a883b12a15891fc6",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "Model 0.3's gate, the last step of make -C model proof, which ./be model-check runs: its own copy of the MVP's port, the three generators, the citation check, the search for an escape, the modules compiled and rocq check, the statements' check with one closed report for each, and the differential check; it ends BE_MODEL03_CITATIONS: PASS reads=83 port_rules=52, BE_MODEL03_DIFFERENTIAL: PASS cases=395 agree=395 accepted=31 refused=364 gcc_clang_equal=395, and BE_MODEL03: PASS statements=220 assumptions_closed=220."
+        }
+      ],
+      "non_claim": "A proof about an abstract model and not about the C: the monitor's validator is not proved, and the monitor does not refine the model. Model 0.3 has no switch, no pause, and no termination, and five of Model 0.2's obligations are restated in a narrower form, which its page names. Nothing in it models a unit, a master, a device's registers, a mapping that changes, or the board.",
+      "historical": false
+    },
+    {
+      "id": "C-60",
+      "claim": "After MVP 1.0 (M17): the core inventory and proposal of each of the four scenarios (two-guests, te-poc, anchor, io-service), generated at each build from the scenario's file and the layout header through the functions of the MVP's own generator, are accepted by Model 0.3's validator, by computation in the proof assistant on the generated terms. For te-poc and anchor, also by computation, the roots that stage 1's instances start from are the roots that Model 0.3 derives, and the policy layer's view of the Model 0.3 sealed state is the generated policy instance's.",
+      "methods": [
+        "proof about the abstract model"
+      ],
+      "evidence": [
+        {
+          "path": "model/tools/gen-model03-instances.py",
+          "sha256": "2f3bf0a8243358b74d7b990f316283bd5d2d0aa74561588d4324f81c372a46eb",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "The instances' generator, at each build: each scenario's core inventory and proposal from its scenario.json and mvp/src/mvp-layout.h by mvp/tools/policy-check.py's read_layout and core, after its manifest and core_inputs (two-guests, a v1 scenario, gives its VS domains' fields itself), that tool run unedited from the bytes that the generator records; the bounds and the codes from the ported include/be/manifest.h in the gate's own copy of the port; never committed, each input's SHA-256 in the generated module's header; BE_MODEL03_INSTANCES: PASS instances=4 inputs=7; its self-test, 54 cases."
+        },
+        {
+          "path": "model/proof/Model03Facts.v",
+          "sha256": "b8df6b2eab9d08dfbf21ce9234dff7e487c140c65722c5e82e01d06fc9681dbf",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "accepted_two_guests, accepted_te_poc, accepted_anchor, and accepted_io_service: each scenario's core inventory and proposal accepted under the profile's bounds, by computation on the generated terms; bounds_room_mvp and the four derivations; binding_of_h0 and binding_of_h1 (general), H2 of each scenario's binding by computation, binding_offsets_generated (Binding.v's block offsets and sizes are the generated layout's), and binding_literal_stale_anchor."
+        },
+        {
+          "path": "model/proof/Model03Stage1.v",
+          "sha256": "66b7d302badd87bd744ef155280bec30dfbadf8ec2731bc5122f020b433a26e8",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "walked_te_poc and walked_anchor, by computation: for each of the two VS domains, the walked root of the Model 0.3 derivation is stage 1's root_of_instance of instance2 and of instance3; model03_meets_stage1: a stage-1 configuration whose two roots are those walked roots meets the premise of stage 1's roots_from_instance and flow_is_declared_channel, whose conclusions model03_roots_from_instance and model03_flow_is_declared_channel carry to it, stage 1's modules unedited; walked_leaf_authority, general."
+        },
+        {
+          "path": "model/proof/Model03Policy.v",
+          "sha256": "fecdf681e9f594c94d8af3bc4d7197ef1c22206fcb6e586fac840977885cbe82",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "grouping_te_poc and grouping_anchor, view_te_poc and view_anchor (the policy layer's view of each sealed state is instance2's and instance3's, as sets, in every part), and policy_sealed_te_poc and policy_sealed_anchor, by computation; policy_seal03_requires_conformance, T5 restated over the Model 0.3 sealed state with Model 0.3's combined identity, which folds an identity of the further grants (anchor's management grant), and policy_sealed03_authorities_permitted, general; policy_seal03_binds_further, general (two policy seals of one sealed state, policy, labeling, and need sets, whose further grants' identities differ, have different identities), and anchor_grant_bound, by computation (anchor's two configurations that differ in its management grant alone each seal, to two identities)."
+        },
+        {
+          "path": "model/tools/gen-model03-names.mjs",
+          "sha256": "c4960a8fb2f97e16cf32916ab799eb4192baf81e92d8caa97d77024924fa99cb",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "The policy bridge's names, at each build, for te-poc and anchor: each policy object in the numbering of translate (model/tools/gen-policy-fixtures.mjs, imported unedited), a memory object with its extent and a channel object with its storage object, and the further grants, the view's grants of class domain (anchor's management grant); never committed; BE_MODEL03_NAMES: PASS instances=2 inputs=5; its self-test, 35 cases."
+        }
+      ],
+      "non_claim": "Facts of four instances, by computation, and not theorems about every configuration. io-service is an instance by its core inventory and proposal alone: its unit, and the leaves that its owner's root holds for the unit's registers, are outside Model 0.3, and neither it nor two-guests has a policy instance or a stage-1 instance. The generator is trusted to pass on what the MVP's generator computes. Stage 1's prepare step stays one abstract step, and Model 0.3 does not derive stage 1's management grants.",
+      "historical": false
+    },
+    {
+      "id": "C-61",
+      "claim": "After MVP 1.0 (M17): Model 0.3's validator and derivation, computed in the proof assistant, and the monitor's ported validator and derivation, compiled for the host by GCC and by Clang, agree on 395 cases, the four instances and 391 seeded changes of them: both refuse, with the C's result among the model's findings, or both accept, with the same derived mappings.",
+      "methods": [
+        "adversarial test",
+        "differential agreement"
+      ],
+      "evidence": [
+        {
+          "path": "model/tools/gen-model03-cases.py",
+          "sha256": "aabe1cc9588f5ac6e11682f955e35eba8754b24bec624e17a43da5ca1854103c",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "The differential's cases, from one list, as Rocq terms and as C initializers: the four scenarios' core inventories and proposals as the instances' generator computes them; 311 targeted defects of 85 kinds; and 80 random ones (seed 0x4d17), each one field of one record set to another value; each defect a change of one scenario; never committed; BE_MODEL03_CASES: PASS cases=395 kinds=85 inputs=8; its self-test, 25 cases."
+        },
+        {
+          "path": "model/tests/model03-harness.c",
+          "sha256": "0bb788c2872a46d92880b6c52bc8e319669e4ab33c02924844614fa63ecf5b8e",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "The C side: each case through the port's virt/be/manifest.c and virt/be/state.c, unedited, from the gate's own copy of the port, by the runtime's phases as the boot's seal_config runs them (copy the inventory, copy the proposal, validate, seal, derive); built by GCC and by Clang with model/Makefile's warning flags, -Werror among them; the two outputs equal in all 395 cases."
+        },
+        {
+          "path": "model/tests/Model03Oracle.v",
+          "sha256": "13d49ff5a22f45bbf1f25fe24981d71a2e9355f95f83fd1d80e5541f96348284",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "The model's side, test support and no part of the model: each case's validate and derive under the profile's bounds by vm_compute, in the C side's encoding; oracle_verdict, general, states that its result is the model's validate and derive, and has a closed report of its own."
+        },
+        {
+          "path": "model/tests/compare-model03.py",
+          "sha256": "9b8cc1a98d1a0d5131e41032af0ba5bc0997d9c526264ca8b2b27a639c3e8a08",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "The comparison: a case agrees when both sides refuse and the C's result is among the model's findings, or both accept with equal derived roots and an equal sealed state and identity, or both accept with equal derived roots where the model's channels are the C's sorted by identifier and its identity another; the two differences by design are counted apart (channel_order=3 first_finding=1); BE_MODEL03_DIFFERENTIAL: PASS cases=395 agree=395 accepted=31 refused=364 gcc_clang_equal=395; its self-test, 23 cases."
+        },
+        {
+          "path": "model/tests/run-model03.sh",
+          "sha256": "5943f9c455d31b74bed2f9c8bb4aa9743016a4de81d99f30a883b12a15891fc6",
+          "evidence_source_commit": "24afdea4ef46eb86d6bb415bf0dfc8b7c4d83b74",
+          "note": "Step 7 of Model 0.3's gate: the harness built by GCC and by Clang and run, the model's side evaluated, and the comparison, which must count every case that the cases' generator wrote, each an agreement and equal under the two compilers; then rocq check of the cases and the model's side, and one closed report for oracle_verdict."
+        }
+      ],
+      "non_claim": "Agreement on the cases compared, and no more: the monitor's validator is not proved, and no refinement is shown. By design the model sorts a proposal's channels by identifier where the C keeps their order, so that in 3 accepted cases the two sealed states and their identities differ and the derived mappings do not; and the model reports every finding where the C returns the first.",
+      "historical": false
     }
   ],
   "unproved_boundary": [
@@ -1836,12 +2002,12 @@
     },
     {
       "id": "U-13",
-      "item": "The MVP core profile against the model: Model 0.2's frame and guest-physical-address types enumerate the fixed single-hart profile (eleven frames, two addresses), so the MVP's inventory and proposal are not an instance of the model, and the model's validation, sealing, and derivation proofs do not speak about them (M6-4, deferred with its reason). Superseded as the M8 plan's Q35 states: the generalized model, Model 0.3, is MVP 2.0's (S3-C.4); M8's stage 1 abstracts the ported validate-seal-derive mechanism as its prepare step and inherits Binding.v's H0 to H2, so the profile's own validation proofs stay Model 0.2's over the fixed frames.",
+      "item": "The MVP core profile against the model, since M17: the monitor's ported validate-seal-derive mechanism conforms to Model 0.3 by agreement on the cases compared, and not by proof; the monitor's validator is not proved, and the monitor refines neither Model 0.3 nor Model 0.2. Not made by M17: a model of units, masters, the platform description, and the device class, which waits for a plan of its own; a model of the management operations, which stay stage 1's, for its instances; a derivation inside stage 1's prepare step; and Revision 4's objects (the profile, the shared region, the descriptor, and the firmware call).",
       "coverage": [
         "host unit test",
         "semantic checker"
       ],
-      "note": "The ported C mechanism validates the profile at boot and in the host tests, and the image checker binds the linked configuration to the authority report (C-40); the QEMU and board runs exercise the sealed configuration as it behaves; the policy layer's instances (C-17) cover te-poc and anchor at the policy level; stage 1's roots_from_instance and mgmt_grants_from_instance bind the instances' recomputed verdicts to the model's roots and grants (C-55). Model 0.3 is 2.0's, under its own plan."
+      "note": "The ported C mechanism validates the profile at boot and in the host tests, and the image checker binds the linked configuration to the authority report (C-40); the QEMU and board runs exercise the sealed configuration as it behaves; the policy layer's instances (C-17) cover te-poc and anchor at the policy level; stage 1's roots_from_instance and mgmt_grants_from_instance bind the instances' recomputed verdicts to the model's roots and grants (C-55). Since M17, Model 0.3, its four instances, and the agreement on the cases compared are the rows C-59, C-60, and C-61."
     },
     {
       "id": "U-14",
