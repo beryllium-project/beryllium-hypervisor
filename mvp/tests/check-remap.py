@@ -71,6 +71,7 @@ DEC = r"(0|[1-9][0-9]*)"
 SIGNED = r"(-?(?:0|[1-9][0-9]*))"
 HEX = r"(0x(?:0|[1-9a-f][0-9a-f]{0,15}))"
 REMAP = "MVPINIT 21 REMAP "
+STEPS = ("args", "map", "handler", "fork", "wait", "child")
 GRAMMAR = {
     "args": rf"args role=(remap-writer|remap-reader) page={HEX} pace={HEX}"
             rf" changes={HEX} limit={HEX}",
@@ -86,7 +87,7 @@ GRAMMAR = {
            rf" stored=({DEC[1:-1]}|none) t_ms={DEC}",
     "fault": rf"fault r={DEC} kind=(load|store) signo={SIGNED} code={SIGNED}"
              rf" addr={HEX} pc={HEX}",
-    "error": rf"error step=(args|map|handler|fork|wait|child) error={DEC}",
+    "error": rf"error step=({'|'.join(STEPS)}) error={DEC}",
 }
 GRAMMAR = {name: re.compile(text) for name, text in GRAMMAR.items()}
 RULES = ("account", "w1", "w2", "w3", "w4", "reach", "extents", "words",
@@ -98,6 +99,17 @@ FORMS = {"nonzero-aligned": lambda value: value != 0 and value % 8 == 0,
 # An alternative replaces these keys of its row (decision 6).
 ALTERNATIVE = {"name", "ends", "fails", "oracle", "findings", "faults"}
 ENDS = ("changes", "shutdown", "budget")
+# scenarios/remap/tests.json (DESIGN-3D §5): a row's kind, by its name's
+# start (a boundary-off copy's name ends -off); its keys (B5 adds
+# `capture`); the guests' arguments, within INTERFACES 5's ranges.
+TESTS_SCHEMA = "be-mvp-remap-tests-v1"
+KINDS = {"test": "t-", "control": "c-", "hostile": "h-", "off": "h-"}
+ROW_KEYS = ALTERNATIVE | {"kind", "cases", "switches", "guests", "header",
+                          "hook", "machines", "alternatives"}
+ARGS = {"pace": (0, 0x3e8), "changes": (1, 0x20), "limit": (1, 0x258)}
+MACHINES = (["k3-like"], ["k3-like", "k3-like-smepmp"])
+WORD = re.compile(r"g[01]-(request-(state|number)|record-(state|hgatp|"
+                  r"position|number)|private-(state|served))")
 
 
 class Refused(Exception):
@@ -417,6 +429,25 @@ def oracle_reads(record):
     return values, ranges
 
 
+def end_form(end):
+    """An end of DESIGN-3D §5's forms."""
+    return end in ENDS or isinstance(end, dict) and set(end) == {
+        "hart", "class", "detail"} and isinstance(end["hart"], int) and all(
+            isinstance(end[key], str) for key in ("class", "detail"))
+
+
+def boot_end(end):
+    """A boot failure's end before the barrier (row 14's)."""
+    return isinstance(end, dict) and end["detail"].startswith("states ")
+
+
+def fault_form(entry, domains):
+    """A `faults` entry: a VS domain's fault of a kind, or its error."""
+    return isinstance(entry, dict) and len(entry) == 2 and entry.get(
+        "domain") in domains and (entry.get("fault") in ("load", "store") or
+                                  entry.get("error") in STEPS)
+
+
 def judge(facts, row, record, console):
     """{rule: [findings]}, [facts], the rules that find and that the row
     declares, the unmet guests, and whether the run ended as one of the
@@ -427,19 +458,12 @@ def judge(facts, row, record, console):
     notes = []
     accounts = {}
     admitted = row.get("ends") or []
-    require(isinstance(admitted, list) and all(end in ENDS or (
-        isinstance(end, dict) and set(end) == {"hart", "class", "detail"}
-        and isinstance(end["hart"], int) and isinstance(end["class"], str)
-        and isinstance(end["detail"], str)) for end in admitted),
-        "ends of no form")
-    # A boot failure before the barrier (row 14's): no extent written, no
-    # VS-domain hart started.
-    boot = any(isinstance(end, dict) and end["detail"].startswith("states ")
-               for end in admitted)
+    require(isinstance(admitted, list) and all(map(end_form, admitted)),
+            "ends of no form")
+    # No extent written, no VS-domain hart started.
+    boot = any(map(boot_end, admitted))
     for entry in row.get("faults", []):
-        require(isinstance(entry, dict) and len(entry) == 2 and
-                entry.get("domain") in facts.domains and
-                ("fault" in entry or "error" in entry),
+        require(fault_form(entry, facts.domains),
                 f"a faults entry of no form: {entry}")
     # Every step done: each VS-domain hart's record its last step's.
     done = not row.get("fails") and all(
@@ -611,6 +635,90 @@ def alternatives(row):
     return [(alt["name"], dict(base, **{key: value for key, value in
                                         alt.items() if key != "name"}))
             for alt in alts]
+
+
+def form(row, switches, states):
+    """ROW's keys (a row or an alternative) not of their form."""
+    once = lambda v: type(v) is list and len(set(v)) == len(v)
+    # An end's hart: the one that its DETAIL names, or 0 (hart 0's own).
+    hart = lambda end: str(end["hart"]) == (re.findall(
+        r"(?:^| )hart=(\S+)", end["detail"]) or ["0"])[0]
+    checks = {
+        "cases": lambda v: once(v) and v and all(type(c) is str for c in v),
+        "switches": lambda v: once(v) and set(v) <= switches,
+        "guests": lambda v: set(v) <= {"0", "1"} and all(
+            re.fullmatch(HEX, x) and ARGS[k][0] <= int(x, 16) <= ARGS[k][1]
+            for args in v.values() for k, x in args.items()),
+        "header": lambda v: v in (None, "outside"),
+        "hook": lambda v: v in (None, "control", 0, 1),
+        "machines": lambda v: v in MACHINES,
+        "fails": lambda v: v is None or set(v) == {"change", "step"} and all(
+            x > 0 for x in v.values()),
+        "ends": lambda v: type(v) is list and v and all(
+            end_form(end) and (end in ENDS or hart(end)) for end in v),
+        "findings": lambda v: once(v) and set(v) <= set(RULES),
+        "oracle": lambda v: set(v) <= {"hgatp", "words", "seeds"} and all(
+            h in ("1", "2") and (s == "zero" or 0 <= s < states)
+            for h, s in v.get("hgatp", {}).items()) and all(
+            WORD.fullmatch(n) and (x in FORMS or re.fullmatch(HEX, x))
+            for n, x in v.get("words", {}).items()) and all(
+            d in (0, 1) and re.fullmatch(HEX, o) and int(o, 16) % 8 == 0 and
+            re.fullmatch(HEX, x) for d, o, x in v.get("seeds", [])),
+        "faults": lambda v: type(v) is list and all(
+            fault_form(e, (0, 1)) for e in v)}
+
+    def good(key, value):
+        try:
+            return key not in checks or checks[key](value)
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return False
+    return [key for key, value in row.items() if not good(key, value)]
+
+
+def load_tests(path, remap):
+    """tests.json's rows ({name: row}), each key of its form."""
+    tests = read_json(path)
+    require(isinstance(tests, dict) and set(tests) == {
+        "schema", "scenario", "rows"} and tests["schema"] == TESTS_SCHEMA
+        and tests["scenario"] == "remap" and isinstance(tests["rows"], list),
+        "tests.json is not remap's tests")
+    # Outside its strings, no boolean and no fraction: every number an int.
+    require(not re.search(r"true|false|[.eE]", re.sub(
+        r'"(?:[^"\\]|\\.)*"', "", pathlib.Path(path).read_text("utf-8"))),
+        "tests.json holds a boolean or a fraction")
+    switches = set(re.findall(r"defined\(BE_MVP_REMAP_TEST_(\w+)\) <<",
+                              pathlib.Path(remap).read_text("utf-8")))
+    states = defines(remap)["REMAP_STATES_MAX"]
+    rows = {}
+    for row in tests["rows"]:
+        name = row.get("name") if isinstance(row, dict) else None
+        kind = row.get("kind") if isinstance(row, dict) else None
+        require(isinstance(name, str) and kind in tuple(KINDS) and
+                re.fullmatch(KINDS[kind] + "[a-z0-9-]+", name) and (
+                    kind == "off") == name.endswith("-off") and
+                name not in rows and {"kind", "cases", "machines"} <= set(
+                    row) <= ROW_KEYS, f"row {name!r} is not of its form")
+        wholes = alternatives(row)
+        require(all("ends" in whole for _, whole in wholes),
+                f"row {name}: no ends")
+        bad = [f"{alt.get('name')}'s {key}" for alt in [row] + (row.get(
+            "alternatives") or []) for key in form(alt, switches, states)]
+        require(not bad, f"row {name}: {', '.join(bad)} not of its form")
+        require((kind == "off") == ("OFF" in row.get("switches", [])) and (
+            kind != "off" or row.get("hook") is not None),
+            f"row {name}: OFF without a hook, or its kind")
+        require(kind != "test" or not any(
+            whole.get("findings") for _, whole in wholes),
+            f"row {name}: a test that declares findings")
+        require(row.get("hook") is None or kind in ("hostile", "off"),
+                f"row {name}: a hook outside a hostile row")
+        # A boot end exempts the run from the extents (judge()): it may
+        # not stand beside an end of a run that started.
+        ends = [end for _, whole in wholes for end in whole["ends"]]
+        require(not any(map(boot_end, ends)) or len(ends) == 1,
+                f"row {name}: a boot end beside another end")
+        rows[name] = row
+    return rows
 
 
 def expected_words(facts, oracle):
@@ -1236,6 +1344,45 @@ def self_cases(facts):
     ]
 
 
+def reader_cases():
+    """(row, or None for the file; key; value, or ... to delete; refusal)"""
+    keys = {"cases": [[], [1]], "switches": [["NONE"]], "header": ["x"],
+            "findings": [{"w2": 0}, ["w2", "w2"], ["w9"]], "hook": [2],
+            "guests": [{"2": {}}] + [{"0": {k: x}} for k, x in (
+                ("limit", "8"), ("pace", "0x3e9"), ("changes", "0x0"),
+                ("lim", "0x8"))], "machines": [["k3-like-smepmp"]],
+            "fails": [{"change": 1}, {"change": 1, "step": 0}],
+            "ends": [[], {"changes": 0}, [{"hart": 0, "detail": ""}]] + [
+                [{"hart": h, "class": "x", "detail": d}]
+                for h, d in ((2, "hart=1"), (1, ""))],
+            "oracle": [{"seed": []}, {"words": {"g0-request-hgatp": "0x1"}},
+                       {"words": {"g0-request-state": "0x01"}}] + [
+                {"hgatp": {h: s}} for h, s in (("0", 0), ("1", -1), ("1", 4))
+            ] + [{"seeds": [s]} for s in (
+                [2, "0x100", "0x1"], [0, "100", "0x1"], [0, "0x104", "0x1"],
+                [0, "0x100", "1"])],
+            "faults": [{}, [{"domain": 0, "fault": "exec"}],
+                       [{"domain": 0, "error": "exec"}]]}
+    c, h, off, t = "c-order", "h-extent-c", "h-extent-c-off", "t-outside"
+    boot = {"hart": 0, "class": "x", "detail": "states "}
+    return [("t-hgatp", key, value, f"'s {key} not of its form")
+            for key, values in keys.items() for value in values] + [
+        (None, "schema", TESTS_SCHEMA, None), (None, "x", 0, "remap's"),
+        (None, "schema", "x", "remap's"), (None, "rows", {}, "remap's"),
+        (None, "scenario", "anchor", "remap's"), (None, "rows", [1], "None"),
+        (c, "hook", True, "boolean"), (c, "fails", {"step": 0.5}, "fraction"),
+        (c, "name", 1, "row 1 "), (c, "kind", "x", "order'"),
+        (c, "kind", "test", "order'"), (c, "machines", ..., "order'"),
+        (c, "x", 0, "order'"), (c, "name", "c-fence", "fence'"),
+        (c, "ends", ..., "no ends"), (off, "kind", "hostile", "-off'"),
+        (h, "switches", ["OFF"], "OFF"), (off, "switches", [], "OFF"),
+        (off, "hook", None, "OFF"), (t, "ends", [boot, "changes"], "boot"),
+        (t, "alternatives", [{"name": "a"}, {"name": "b"}], "boot end"),
+        ("t-ended", "findings", ["w2"], "a test"), (c, "hook", 0, "a hook"),
+        ("t-ring", "alternatives", [{"name": "a", "findings": ["w9"]},
+                                    {"name": "b"}], "a's findings")]
+
+
 def self_test(scratch, removals=True):
     """Each rule finds in its cases and in no other, each case's line
     exactly as it must be; each rule removed in a copy of this judge makes
@@ -1282,6 +1429,18 @@ def self_test(scratch, removals=True):
             ) and (not alt or f"fact alternative={alt}" in out)
         if not good or status != (0 if word == "PASS" else 1):
             failures.append(f"{name}: {out[-1]} (exit {status})")
+    reader = reader_cases()
+    for row, key, value, want in reader:
+        doc = read_json(REPO / "mvp/scenarios/remap/tests.json")
+        at = {None: doc, **{item["name"]: item for item in doc["rows"]}}[row]
+        at.pop(key) if value is ... else at.update({key: value})
+        (scratch / "tests.json").write_text(json.dumps(doc))
+        try:
+            got = load_tests(scratch / "tests.json", remap) and None
+        except Refused as error:
+            got = str(error)
+        if got != want and not (want and got and want in got):
+            failures.append(f"tests.json, {row}'s {key}: {got}")
     extent = facts.extent(facts.extents[1])
     pins = {"extent-0": hashlib.sha256(facts.extent(
         facts.extents[0])).hexdigest(), "extent-1": hashlib.sha256(
@@ -1296,6 +1455,7 @@ def self_test(scratch, removals=True):
     if failures:
         return 1
     print(f"BE_MVP_REMAP_SELF_TEST: PASS cases={len(cases)}"
+          f" reader={len(reader)}"
           f"{' removals=' + str(len(RULES)) if removals else ''}")
     return 0
 
@@ -1313,7 +1473,9 @@ def removed(scratch):
             anchor, f"    findings[{rule!r}] = []\n" + anchor)
         where = scratch / f"copy-{rule or 'unchanged'}"
         (where / "mvp/tests").mkdir(parents=True, exist_ok=True)
-        for name in ("mvp-layout.h", "mvp-remap.h"):
+        (where / "mvp/scenarios/remap").mkdir(parents=True, exist_ok=True)
+        for name in ("mvp-layout.h", "mvp-remap.h",
+                     "../scenarios/remap/tests.json"):
             (where / "mvp/src").mkdir(parents=True, exist_ok=True)
             (where / "mvp/src" / name).write_bytes(
                 (REPO / "mvp/src" / name).read_bytes())

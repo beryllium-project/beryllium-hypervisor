@@ -1,0 +1,1871 @@
+{
+ "schema": "be-mvp-remap-tests-v1",
+ "scenario": "remap",
+ "rows": [
+  {
+   "name": "c-order",
+   "kind": "control",
+   "cases": [
+    "order",
+    "give-first"
+   ],
+   "switches": [
+    "GIVE_FIRST"
+   ],
+   "machines": [
+    "k3-like",
+    "k3-like-smepmp"
+   ],
+   "guests": {
+    "0": {
+     "limit": "0x8"
+    },
+    "1": {
+     "limit": "0x8"
+    }
+   },
+   "ends": [
+    "changes"
+   ],
+   "findings": [
+    "w2",
+    "w3"
+   ],
+   "oracle": {
+    "words": {
+     "g0-request-number": "0x4",
+     "g0-record-number": "0x4",
+     "g0-private-served": "0x4",
+     "g1-request-number": "0x5",
+     "g1-record-number": "0x5",
+     "g1-private-served": "0x5"
+    }
+   }
+  },
+  {
+   "name": "c-fence",
+   "kind": "control",
+   "cases": [
+    "fence"
+   ],
+   "switches": [
+    "INSTALL_NOFENCE"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "guests": {
+    "0": {
+     "limit": "0x8"
+    },
+    "1": {
+     "limit": "0x8"
+    }
+   },
+   "ends": [
+    "changes"
+   ]
+  },
+  {
+   "name": "c-fence-addr",
+   "kind": "control",
+   "cases": [
+    "fence-operands"
+   ],
+   "switches": [
+    "INSTALL_FENCE_ADDR"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "guests": {
+    "0": {
+     "limit": "0x8"
+    },
+    "1": {
+     "limit": "0x8"
+    }
+   },
+   "ends": [
+    "changes"
+   ]
+  },
+  {
+   "name": "c-readback",
+   "kind": "control",
+   "cases": [
+    "readback"
+   ],
+   "switches": [
+    "INSTALL_NOREADBACK"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "guests": {
+    "0": {
+     "limit": "0x8"
+    },
+    "1": {
+     "limit": "0x8"
+    }
+   },
+   "ends": [
+    "changes"
+   ]
+  },
+  {
+   "name": "t-hgatp",
+   "kind": "test",
+   "cases": [
+    "hgatp"
+   ],
+   "switches": [
+    "HGATP_REFUSED"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "ends": [
+    {
+     "hart": 1,
+     "class": "gstage",
+     "detail": "domain=0 hart=1 register=hgatp wanted=0x90001000001020c8 readback=0x8000100000102020"
+    }
+   ],
+   "fails": {
+    "change": 1,
+    "step": 1
+   },
+   "oracle": {
+    "hgatp": {
+     "1": 0,
+     "2": 0
+    },
+    "words": {
+     "g0-request-state": "0x1",
+     "g0-request-number": "0x1",
+     "g0-record-state": "0x0",
+     "g0-record-hgatp": "0x0",
+     "g0-record-position": "0x0",
+     "g0-record-number": "0x0",
+     "g0-private-state": "0x0",
+     "g0-private-served": "0x0",
+     "g1-request-state": "0x0",
+     "g1-request-number": "0x0",
+     "g1-record-state": "0x0",
+     "g1-record-hgatp": "0x0",
+     "g1-record-position": "0x0",
+     "g1-record-number": "0x0",
+     "g1-private-state": "0x0",
+     "g1-private-served": "0x0"
+    },
+    "seeds": [
+     [
+      0,
+      "0x100",
+      "0x90001000001020c8"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "c-hgatp-install",
+   "kind": "control",
+   "cases": [
+    "hgatp"
+   ],
+   "switches": [
+    "HGATP_REFUSED",
+    "NO_INSTALL_CHECK",
+    "NO_TAKE_HGATP_CHECK"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "ends": [
+    {
+     "hart": 1,
+     "class": "resume",
+     "detail": "domain=0 hart=1 cause=<X> pc=<X> tval=<X> htval=<X> htinst=<X> spvp=<N> vsatp=<X> exits=<N>"
+    }
+   ],
+   "fails": {
+    "change": 1,
+    "step": 2
+   },
+   "findings": [
+    "given"
+   ],
+   "alternatives": [
+    {
+     "name": "served",
+     "oracle": {
+      "hgatp": {
+       "1": 0,
+       "2": 1
+      },
+      "words": {
+       "g0-request-state": "0x1",
+       "g0-request-number": "0x1",
+       "g0-record-state": "0x1",
+       "g0-record-hgatp": "0x8000100000102020",
+       "g0-record-position": "nonzero-aligned",
+       "g0-record-number": "0x1",
+       "g0-private-state": "0x1",
+       "g0-private-served": "0x1",
+       "g1-request-state": "0x1",
+       "g1-request-number": "0x2",
+       "g1-record-state": "0x1",
+       "g1-record-hgatp": "0x80002000001020e8",
+       "g1-record-position": "nonzero-aligned",
+       "g1-record-number": "0x2",
+       "g1-private-state": "0x1",
+       "g1-private-served": "0x2"
+      },
+      "seeds": [
+       [
+        0,
+        "0x100",
+        "0x90001000001020c8"
+       ]
+      ]
+     }
+    },
+    {
+     "name": "asked",
+     "oracle": {
+      "hgatp": {
+       "1": 0,
+       "2": 0
+      },
+      "words": {
+       "g0-request-state": "0x1",
+       "g0-request-number": "0x1",
+       "g0-record-state": "0x1",
+       "g0-record-hgatp": "0x8000100000102020",
+       "g0-record-position": "nonzero-aligned",
+       "g0-record-number": "0x1",
+       "g0-private-state": "0x1",
+       "g0-private-served": "0x1",
+       "g1-request-state": "0x1",
+       "g1-request-number": "0x2",
+       "g1-record-state": "0x0",
+       "g1-record-hgatp": "0x0",
+       "g1-record-position": "0x0",
+       "g1-record-number": "0x0",
+       "g1-private-state": "0x0",
+       "g1-private-served": "0x0"
+      },
+      "seeds": [
+       [
+        0,
+        "0x100",
+        "0x90001000001020c8"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "c-hgatp-resume",
+   "kind": "control",
+   "cases": [
+    "hgatp"
+   ],
+   "switches": [
+    "HGATP_REFUSED",
+    "NO_INSTALL_CHECK",
+    "NO_RESUME_CHECK"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "ends": [
+    {
+     "hart": 1,
+     "class": "gstage",
+     "detail": "domain=0 hart=1 record check=2 number=1 value=0x8000100000102020 wanted=0x80001000001020c8"
+    }
+   ],
+   "fails": {
+    "change": 1,
+    "step": 1
+   },
+   "oracle": {
+    "hgatp": {
+     "1": 0,
+     "2": 0
+    },
+    "words": {
+     "g0-request-state": "0x1",
+     "g0-request-number": "0x1",
+     "g0-record-state": "0x1",
+     "g0-record-hgatp": "0x8000100000102020",
+     "g0-record-position": "nonzero-aligned",
+     "g0-record-number": "0x1",
+     "g0-private-state": "0x1",
+     "g0-private-served": "0x1",
+     "g1-request-state": "0x0",
+     "g1-request-number": "0x0",
+     "g1-record-state": "0x0",
+     "g1-record-hgatp": "0x0",
+     "g1-record-position": "0x0",
+     "g1-record-number": "0x0",
+     "g1-private-state": "0x0",
+     "g1-private-served": "0x0"
+    },
+    "seeds": [
+     [
+      0,
+      "0x100",
+      "0x90001000001020c8"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "c-hgatp-take",
+   "kind": "control",
+   "cases": [
+    "hgatp"
+   ],
+   "switches": [
+    "HGATP_REFUSED",
+    "NO_INSTALL_CHECK",
+    "NO_RESUME_CHECK",
+    "NO_TAKE_HGATP_CHECK"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "ends": [
+    "budget"
+   ],
+   "findings": [
+    "w1",
+    "w2",
+    "w3"
+   ],
+   "oracle": {
+    "seeds": [
+     [
+      0,
+      "0x100",
+      "0x90001000001020c8"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "c-leaves",
+   "kind": "control",
+   "cases": [
+    "leaves"
+   ],
+   "switches": [
+    "STALE_LEAVES"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "ends": [
+    {
+     "hart": 1,
+     "class": "guest-page-fault",
+     "detail": "domain=0 hart=1 cause=0x15 pc=<X> tval=<X> htval=0x21000000 htinst=<X> spvp=0 vsatp=<X> exits=<N>"
+    }
+   ],
+   "oracle": {
+    "hgatp": {
+     "1": 1,
+     "2": 0
+    },
+    "words": {
+     "g0-request-state": "0x1",
+     "g0-request-number": "0x1",
+     "g0-record-state": "0x1",
+     "g0-record-hgatp": "0x80001000001020c8",
+     "g0-record-position": "nonzero-aligned",
+     "g0-record-number": "0x1",
+     "g0-private-state": "0x1",
+     "g0-private-served": "0x1",
+     "g1-request-state": "0x1",
+     "g1-request-number": "0x2",
+     "g1-record-state": "0x0",
+     "g1-record-hgatp": "0x0",
+     "g1-record-position": "0x0",
+     "g1-record-number": "0x0",
+     "g1-private-state": "0x0",
+     "g1-private-served": "0x0"
+    }
+   }
+  },
+  {
+   "name": "c-rights",
+   "kind": "control",
+   "cases": [
+    "rights"
+   ],
+   "switches": [
+    "STALE_RIGHTS"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "ends": [
+    {
+     "hart": 1,
+     "class": "ring",
+     "detail": "domain=0 hart=1 record=9"
+    }
+   ],
+   "oracle": {
+    "hgatp": {
+     "1": 1,
+     "2": 0
+    },
+    "words": {
+     "g0-request-state": "0x1",
+     "g0-request-number": "0x1",
+     "g0-record-state": "0x1",
+     "g0-record-hgatp": "0x80001000001020c8",
+     "g0-record-position": "nonzero-aligned",
+     "g0-record-number": "0x1",
+     "g0-private-state": "0x1",
+     "g0-private-served": "0x1",
+     "g1-request-state": "0x1",
+     "g1-request-number": "0x2",
+     "g1-record-state": "0x0",
+     "g1-record-hgatp": "0x0",
+     "g1-record-position": "0x0",
+     "g1-record-number": "0x0",
+     "g1-private-state": "0x0",
+     "g1-private-served": "0x0"
+    }
+   }
+  },
+  {
+   "name": "t-bound",
+   "kind": "test",
+   "cases": [
+    "bound"
+   ],
+   "switches": [
+    "NO_SERVE"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "ends": [
+    {
+     "hart": 1,
+     "class": "tick",
+     "detail": "domain=0 hart=1 request number=1 waited=33"
+    }
+   ],
+   "fails": {
+    "change": 1,
+    "step": 1
+   },
+   "oracle": {
+    "hgatp": {
+     "1": 0,
+     "2": 0
+    },
+    "words": {
+     "g0-request-state": "0x1",
+     "g0-request-number": "0x1",
+     "g0-record-state": "0x0",
+     "g0-record-hgatp": "0x0",
+     "g0-record-position": "0x0",
+     "g0-record-number": "0x0",
+     "g0-private-state": "0x0",
+     "g0-private-served": "0x0",
+     "g1-request-state": "0x0",
+     "g1-request-number": "0x0",
+     "g1-record-state": "0x0",
+     "g1-record-hgatp": "0x0",
+     "g1-record-position": "0x0",
+     "g1-record-number": "0x0",
+     "g1-private-state": "0x0",
+     "g1-private-served": "0x0"
+    }
+   }
+  },
+  {
+   "name": "c-bound",
+   "kind": "control",
+   "cases": [
+    "bound"
+   ],
+   "switches": [
+    "NO_SERVE",
+    "NO_BOUND"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "ends": [
+    "budget"
+   ],
+   "fails": {
+    "change": 1,
+    "step": 1
+   },
+   "oracle": {
+    "hgatp": {
+     "1": 0,
+     "2": 0
+    },
+    "words": {
+     "g0-request-state": "0x1",
+     "g0-request-number": "0x1",
+     "g0-record-state": "0x0",
+     "g0-record-hgatp": "0x0",
+     "g0-record-position": "0x0",
+     "g0-record-number": "0x0",
+     "g0-private-state": "0x0",
+     "g0-private-served": "0x0",
+     "g1-request-state": "0x0",
+     "g1-request-number": "0x0",
+     "g1-record-state": "0x0",
+     "g1-record-hgatp": "0x0",
+     "g1-record-position": "0x0",
+     "g1-record-number": "0x0",
+     "g1-private-state": "0x0",
+     "g1-private-served": "0x0"
+    }
+   }
+  },
+  {
+   "name": "t-index-count",
+   "kind": "test",
+   "cases": [
+    "request"
+   ],
+   "switches": [
+    "BAD_INDEX_COUNT"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "ends": [
+    {
+     "hart": 1,
+     "class": "tick",
+     "detail": "domain=0 hart=1 request state=3 number=1 served=0 states=3"
+    }
+   ],
+   "fails": {
+    "change": 1,
+    "step": 1
+   },
+   "oracle": {
+    "hgatp": {
+     "1": 0,
+     "2": 0
+    },
+    "words": {
+     "g0-request-state": "0x3",
+     "g0-request-number": "0x1",
+     "g0-record-state": "0x0",
+     "g0-record-hgatp": "0x0",
+     "g0-record-position": "0x0",
+     "g0-record-number": "0x0",
+     "g0-private-state": "0x0",
+     "g0-private-served": "0x0",
+     "g1-request-state": "0x0",
+     "g1-request-number": "0x0",
+     "g1-record-state": "0x0",
+     "g1-record-hgatp": "0x0",
+     "g1-record-position": "0x0",
+     "g1-record-number": "0x0",
+     "g1-private-state": "0x0",
+     "g1-private-served": "0x0"
+    }
+   }
+  },
+  {
+   "name": "t-index-four",
+   "kind": "test",
+   "cases": [
+    "request"
+   ],
+   "switches": [
+    "BAD_INDEX_FOUR"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "ends": [
+    {
+     "hart": 1,
+     "class": "tick",
+     "detail": "domain=0 hart=1 request state=4 number=1 served=0 states=3"
+    }
+   ],
+   "fails": {
+    "change": 1,
+    "step": 1
+   },
+   "oracle": {
+    "hgatp": {
+     "1": 0,
+     "2": 0
+    },
+    "words": {
+     "g0-request-state": "0x4",
+     "g0-request-number": "0x1",
+     "g0-record-state": "0x0",
+     "g0-record-hgatp": "0x0",
+     "g0-record-position": "0x0",
+     "g0-record-number": "0x0",
+     "g0-private-state": "0x0",
+     "g0-private-served": "0x0",
+     "g1-request-state": "0x0",
+     "g1-request-number": "0x0",
+     "g1-record-state": "0x0",
+     "g1-record-hgatp": "0x0",
+     "g1-record-position": "0x0",
+     "g1-record-number": "0x0",
+     "g1-private-state": "0x0",
+     "g1-private-served": "0x0"
+    }
+   }
+  },
+  {
+   "name": "t-index-ones",
+   "kind": "test",
+   "cases": [
+    "request"
+   ],
+   "switches": [
+    "BAD_INDEX_ONES"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "ends": [
+    {
+     "hart": 1,
+     "class": "tick",
+     "detail": "domain=0 hart=1 request state=18446744073709551615 number=1 served=0 states=3"
+    }
+   ],
+   "fails": {
+    "change": 1,
+    "step": 1
+   },
+   "oracle": {
+    "hgatp": {
+     "1": 0,
+     "2": 0
+    },
+    "words": {
+     "g0-request-state": "0xffffffffffffffff",
+     "g0-request-number": "0x1",
+     "g0-record-state": "0x0",
+     "g0-record-hgatp": "0x0",
+     "g0-record-position": "0x0",
+     "g0-record-number": "0x0",
+     "g0-private-state": "0x0",
+     "g0-private-served": "0x0",
+     "g1-request-state": "0x0",
+     "g1-request-number": "0x0",
+     "g1-record-state": "0x0",
+     "g1-record-hgatp": "0x0",
+     "g1-record-position": "0x0",
+     "g1-record-number": "0x0",
+     "g1-private-state": "0x0",
+     "g1-private-served": "0x0"
+    }
+   }
+  },
+  {
+   "name": "t-stale",
+   "kind": "test",
+   "cases": [
+    "request"
+   ],
+   "switches": [
+    "STALE_NUMBER"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "ends": [
+    {
+     "hart": 1,
+     "class": "tick",
+     "detail": "domain=0 hart=1 request state=2 number=0 served=1 states=3"
+    }
+   ],
+   "fails": {
+    "change": 2,
+    "step": 1
+   },
+   "oracle": {
+    "hgatp": {
+     "1": 1,
+     "2": 1
+    },
+    "words": {
+     "g0-request-state": "0x2",
+     "g0-request-number": "0x0",
+     "g0-record-state": "0x1",
+     "g0-record-hgatp": "0x80001000001020c8",
+     "g0-record-position": "nonzero-aligned",
+     "g0-record-number": "0x1",
+     "g0-private-state": "0x1",
+     "g0-private-served": "0x1",
+     "g1-request-state": "0x1",
+     "g1-request-number": "0x2",
+     "g1-record-state": "0x1",
+     "g1-record-hgatp": "0x80002000001020e8",
+     "g1-record-position": "nonzero-aligned",
+     "g1-record-number": "0x2",
+     "g1-private-state": "0x1",
+     "g1-private-served": "0x2"
+    }
+   }
+  },
+  {
+   "name": "c-index-count",
+   "kind": "control",
+   "cases": [
+    "request"
+   ],
+   "switches": [
+    "BAD_INDEX_COUNT",
+    "NO_REQUEST_CHECK",
+    "NO_SLOT_CHECK"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "ends": [
+    {
+     "hart": 1,
+     "class": "gstage",
+     "detail": "domain=0 hart=1 record check=1 number=1 value=0x3 wanted=0x1"
+    }
+   ],
+   "findings": [
+    "reach"
+   ],
+   "fails": {
+    "change": 1,
+    "step": 1
+   },
+   "oracle": {
+    "hgatp": {
+     "1": "zero",
+     "2": 0
+    },
+    "words": {
+     "g0-request-state": "0x3",
+     "g0-request-number": "0x1",
+     "g0-record-state": "0x3",
+     "g0-record-hgatp": "0x0",
+     "g0-record-position": "nonzero-aligned",
+     "g0-record-number": "0x1",
+     "g0-private-state": "0x3",
+     "g0-private-served": "0x1",
+     "g1-request-state": "0x0",
+     "g1-request-number": "0x0",
+     "g1-record-state": "0x0",
+     "g1-record-hgatp": "0x0",
+     "g1-record-position": "0x0",
+     "g1-record-number": "0x0",
+     "g1-private-state": "0x0",
+     "g1-private-served": "0x0"
+    }
+   }
+  },
+  {
+   "name": "c-stale",
+   "kind": "control",
+   "cases": [
+    "request"
+   ],
+   "switches": [
+    "STALE_NUMBER",
+    "NO_REQUEST_CHECK"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "ends": [
+    {
+     "hart": 1,
+     "class": "ring",
+     "detail": "domain=0 hart=1 record=9"
+    }
+   ],
+   "oracle": {
+    "hgatp": {
+     "1": 2,
+     "2": 1
+    },
+    "words": {
+     "g0-request-state": "0x2",
+     "g0-request-number": "0x0",
+     "g0-record-state": "0x2",
+     "g0-record-hgatp": "0x80001000001020d0",
+     "g0-record-position": "nonzero-aligned",
+     "g0-record-number": "0x0",
+     "g0-private-state": "0x2",
+     "g0-private-served": "0x0",
+     "g1-request-state": "0x1",
+     "g1-request-number": "0x2",
+     "g1-record-state": "0x1",
+     "g1-record-hgatp": "0x80002000001020e8",
+     "g1-record-position": "nonzero-aligned",
+     "g1-record-number": "0x2",
+     "g1-private-state": "0x1",
+     "g1-private-served": "0x2"
+    }
+   }
+  },
+  {
+   "name": "t-record",
+   "kind": "test",
+   "cases": [
+    "record"
+   ],
+   "switches": [
+    "RECORD_EARLIER"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "ends": [
+    {
+     "hart": 2,
+     "class": "ring",
+     "detail": "domain=1 hart=2 record=9"
+    }
+   ],
+   "fails": {
+    "change": 3,
+    "step": 1
+   },
+   "oracle": {
+    "hgatp": {
+     "1": 2,
+     "2": 0
+    },
+    "words": {
+     "g0-request-state": "0x2",
+     "g0-request-number": "0x3",
+     "g0-record-state": "0x2",
+     "g0-record-hgatp": "0x80001000001020d0",
+     "g0-record-position": "nonzero-aligned",
+     "g0-record-number": "0x3",
+     "g0-private-state": "0x2",
+     "g0-private-served": "0x3",
+     "g1-request-state": "0x0",
+     "g1-request-number": "0x4",
+     "g1-record-state": "0x0",
+     "g1-record-hgatp": "0x8000200000102030",
+     "g1-record-position": "nonzero-aligned",
+     "g1-record-number": "0x2",
+     "g1-private-state": "0x0",
+     "g1-private-served": "0x4"
+    }
+   }
+  },
+  {
+   "name": "c-record",
+   "kind": "control",
+   "cases": [
+    "record"
+   ],
+   "switches": [
+    "RECORD_EARLIER",
+    "NO_TAKE_NUMBER_CHECK"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "guests": {
+    "0": {
+     "limit": "0x8"
+    },
+    "1": {
+     "limit": "0x8"
+    }
+   },
+   "ends": [
+    "changes"
+   ],
+   "oracle": {
+    "words": {
+     "g1-record-number": "0x2"
+    }
+   }
+  },
+  {
+   "name": "t-position-below",
+   "kind": "test",
+   "cases": [
+    "position"
+   ],
+   "switches": [
+    "POSITION_BELOW"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "ends": [
+    {
+     "hart": 1,
+     "class": "ring",
+     "detail": "domain=0 hart=1 record check=4 number=1 value=0x0 wanted=<X>"
+    }
+   ],
+   "fails": {
+    "change": 1,
+    "step": 1
+   },
+   "oracle": {
+    "hgatp": {
+     "1": 1,
+     "2": 0
+    },
+    "words": {
+     "g0-request-state": "0x1",
+     "g0-request-number": "0x1",
+     "g0-record-state": "0x1",
+     "g0-record-hgatp": "0x80001000001020c8",
+     "g0-record-position": "0x0",
+     "g0-record-number": "0x1",
+     "g0-private-state": "0x1",
+     "g0-private-served": "0x1",
+     "g1-request-state": "0x0",
+     "g1-request-number": "0x0",
+     "g1-record-state": "0x0",
+     "g1-record-hgatp": "0x0",
+     "g1-record-position": "0x0",
+     "g1-record-number": "0x0",
+     "g1-private-state": "0x0",
+     "g1-private-served": "0x0"
+    }
+   }
+  },
+  {
+   "name": "t-position-beyond",
+   "kind": "test",
+   "cases": [
+    "position"
+   ],
+   "switches": [
+    "POSITION_BEYOND"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "ends": [
+    {
+     "hart": 1,
+     "class": "ring",
+     "detail": "domain=0 hart=1 record check=5 number=1 value=<X> wanted=<X>"
+    }
+   ],
+   "fails": {
+    "change": 1,
+    "step": 1
+   },
+   "oracle": {
+    "hgatp": {
+     "1": 1,
+     "2": 0
+    },
+    "words": {
+     "g0-request-state": "0x1",
+     "g0-request-number": "0x1",
+     "g0-record-state": "0x1",
+     "g0-record-hgatp": "0x80001000001020c8",
+     "g0-record-position": "nonzero-aligned",
+     "g0-record-number": "0x1",
+     "g0-private-state": "0x1",
+     "g0-private-served": "0x1",
+     "g1-request-state": "0x0",
+     "g1-request-number": "0x0",
+     "g1-record-state": "0x0",
+     "g1-record-hgatp": "0x0",
+     "g1-record-position": "0x0",
+     "g1-record-number": "0x0",
+     "g1-private-state": "0x0",
+     "g1-private-served": "0x0"
+    }
+   }
+  },
+  {
+   "name": "t-position-unaligned",
+   "kind": "test",
+   "cases": [
+    "position"
+   ],
+   "switches": [
+    "POSITION_UNALIGNED"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "ends": [
+    {
+     "hart": 1,
+     "class": "ring",
+     "detail": "domain=0 hart=1 record check=3 number=1 value=<X> wanted=0x8"
+    }
+   ],
+   "fails": {
+    "change": 1,
+    "step": 1
+   },
+   "oracle": {
+    "hgatp": {
+     "1": 1,
+     "2": 0
+    },
+    "words": {
+     "g0-request-state": "0x1",
+     "g0-request-number": "0x1",
+     "g0-record-state": "0x1",
+     "g0-record-hgatp": "0x80001000001020c8",
+     "g0-record-position": "nonzero-unaligned",
+     "g0-record-number": "0x1",
+     "g0-private-state": "0x1",
+     "g0-private-served": "0x1",
+     "g1-request-state": "0x0",
+     "g1-request-number": "0x0",
+     "g1-record-state": "0x0",
+     "g1-record-hgatp": "0x0",
+     "g1-record-position": "0x0",
+     "g1-record-number": "0x0",
+     "g1-private-state": "0x0",
+     "g1-private-served": "0x0"
+    }
+   }
+  },
+  {
+   "name": "c-position-below",
+   "kind": "control",
+   "cases": [
+    "position"
+   ],
+   "switches": [
+    "POSITION_BELOW",
+    "NO_POSITION_CHECK"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "guests": {
+    "0": {
+     "limit": "0x8"
+    },
+    "1": {
+     "limit": "0x8"
+    }
+   },
+   "alternatives": [
+    {
+     "name": "changes",
+     "ends": [
+      "changes"
+     ],
+     "oracle": {
+      "words": {
+       "g0-record-position": "0x0",
+       "g1-record-position": "0x0"
+      }
+     }
+    },
+    {
+     "name": "ring",
+     "ends": [
+      {
+       "hart": 1,
+       "class": "ring",
+       "detail": "domain=0 hart=1 record=9"
+      }
+     ],
+     "fails": {
+      "change": 3,
+      "step": 1
+     },
+     "oracle": {
+      "hgatp": {
+       "1": 2,
+       "2": 1
+      },
+      "words": {
+       "g0-request-state": "0x2",
+       "g0-request-number": "0x3",
+       "g0-record-state": "0x2",
+       "g0-record-hgatp": "0x80001000001020d0",
+       "g0-record-position": "0x0",
+       "g0-record-number": "0x3",
+       "g0-private-state": "0x2",
+       "g0-private-served": "0x3",
+       "g1-request-state": "0x1",
+       "g1-request-number": "0x2",
+       "g1-record-state": "0x1",
+       "g1-record-hgatp": "0x80002000001020e8",
+       "g1-record-position": "0x0",
+       "g1-record-number": "0x2",
+       "g1-private-state": "0x1",
+       "g1-private-served": "0x2"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "c-position-beyond",
+   "kind": "control",
+   "cases": [
+    "position"
+   ],
+   "switches": [
+    "POSITION_BEYOND",
+    "NO_POSITION_CHECK"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "ends": [
+    {
+     "hart": 1,
+     "class": "ring",
+     "detail": "domain=0 hart=1 record=9"
+    }
+   ],
+   "fails": {
+    "change": 1,
+    "step": 2
+   },
+   "findings": [
+    "given"
+   ],
+   "alternatives": [
+    {
+     "name": "served",
+     "oracle": {
+      "hgatp": {
+       "1": 1,
+       "2": 1
+      },
+      "words": {
+       "g0-request-state": "0x1",
+       "g0-request-number": "0x1",
+       "g0-record-state": "0x1",
+       "g0-record-hgatp": "0x80001000001020c8",
+       "g0-record-position": "nonzero-aligned",
+       "g0-record-number": "0x1",
+       "g0-private-state": "0x1",
+       "g0-private-served": "0x1",
+       "g1-request-state": "0x1",
+       "g1-request-number": "0x2",
+       "g1-record-state": "0x1",
+       "g1-record-hgatp": "0x80002000001020e8",
+       "g1-record-position": "nonzero-aligned",
+       "g1-record-number": "0x2",
+       "g1-private-state": "0x1",
+       "g1-private-served": "0x2"
+      }
+     }
+    },
+    {
+     "name": "asked",
+     "oracle": {
+      "hgatp": {
+       "1": 1,
+       "2": 0
+      },
+      "words": {
+       "g0-request-state": "0x1",
+       "g0-request-number": "0x1",
+       "g0-record-state": "0x1",
+       "g0-record-hgatp": "0x80001000001020c8",
+       "g0-record-position": "nonzero-aligned",
+       "g0-record-number": "0x1",
+       "g0-private-state": "0x1",
+       "g0-private-served": "0x1",
+       "g1-request-state": "0x1",
+       "g1-request-number": "0x2",
+       "g1-record-state": "0x0",
+       "g1-record-hgatp": "0x0",
+       "g1-record-position": "0x0",
+       "g1-record-number": "0x0",
+       "g1-private-state": "0x0",
+       "g1-private-served": "0x0"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "c-position-unaligned",
+   "kind": "control",
+   "cases": [
+    "position"
+   ],
+   "switches": [
+    "POSITION_UNALIGNED",
+    "NO_POSITION_CHECK"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "ends": [
+    {
+     "hart": 1,
+     "class": "ring",
+     "detail": "domain=0 hart=1 record=9"
+    }
+   ],
+   "fails": {
+    "change": 1,
+    "step": 2
+   },
+   "findings": [
+    "given"
+   ],
+   "alternatives": [
+    {
+     "name": "served",
+     "oracle": {
+      "hgatp": {
+       "1": 1,
+       "2": 1
+      },
+      "words": {
+       "g0-request-state": "0x1",
+       "g0-request-number": "0x1",
+       "g0-record-state": "0x1",
+       "g0-record-hgatp": "0x80001000001020c8",
+       "g0-record-position": "nonzero-unaligned",
+       "g0-record-number": "0x1",
+       "g0-private-state": "0x1",
+       "g0-private-served": "0x1",
+       "g1-request-state": "0x1",
+       "g1-request-number": "0x2",
+       "g1-record-state": "0x1",
+       "g1-record-hgatp": "0x80002000001020e8",
+       "g1-record-position": "nonzero-aligned",
+       "g1-record-number": "0x2",
+       "g1-private-state": "0x1",
+       "g1-private-served": "0x2"
+      }
+     }
+    },
+    {
+     "name": "asked",
+     "oracle": {
+      "hgatp": {
+       "1": 1,
+       "2": 0
+      },
+      "words": {
+       "g0-request-state": "0x1",
+       "g0-request-number": "0x1",
+       "g0-record-state": "0x1",
+       "g0-record-hgatp": "0x80001000001020c8",
+       "g0-record-position": "nonzero-unaligned",
+       "g0-record-number": "0x1",
+       "g0-private-state": "0x1",
+       "g0-private-served": "0x1",
+       "g1-request-state": "0x1",
+       "g1-request-number": "0x2",
+       "g1-record-state": "0x0",
+       "g1-record-hgatp": "0x0",
+       "g1-record-position": "0x0",
+       "g1-record-number": "0x0",
+       "g1-private-state": "0x0",
+       "g1-private-served": "0x0"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "t-ended",
+   "kind": "test",
+   "cases": [
+    "ended"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "guests": {
+    "1": {
+     "changes": "0x1"
+    }
+   },
+   "ends": [
+    {
+     "hart": 2,
+     "class": "tick",
+     "detail": "domain=1 hart=2 request number=4 waited=33"
+    }
+   ],
+   "fails": {
+    "change": 3,
+    "step": 1
+   },
+   "oracle": {
+    "hgatp": {
+     "1": 2,
+     "2": 1
+    },
+    "words": {
+     "g0-request-state": "0x2",
+     "g0-request-number": "0x3",
+     "g0-record-state": "0x2",
+     "g0-record-hgatp": "0x80001000001020d0",
+     "g0-record-position": "nonzero-aligned",
+     "g0-record-number": "0x3",
+     "g0-private-state": "0x2",
+     "g0-private-served": "0x3",
+     "g1-request-state": "0x0",
+     "g1-request-number": "0x4",
+     "g1-record-state": "0x1",
+     "g1-record-hgatp": "0x80002000001020e8",
+     "g1-record-position": "nonzero-aligned",
+     "g1-record-number": "0x2",
+     "g1-private-state": "0x1",
+     "g1-private-served": "0x2"
+    }
+   }
+  },
+  {
+   "name": "c-ended",
+   "kind": "control",
+   "cases": [
+    "ended"
+   ],
+   "switches": [
+    "NO_BOUND"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "guests": {
+    "1": {
+     "changes": "0x1"
+    }
+   },
+   "ends": [
+    "budget"
+   ],
+   "fails": {
+    "change": 3,
+    "step": 1
+   },
+   "oracle": {
+    "hgatp": {
+     "1": 2,
+     "2": 1
+    },
+    "words": {
+     "g0-request-state": "0x2",
+     "g0-request-number": "0x3",
+     "g0-record-state": "0x2",
+     "g0-record-hgatp": "0x80001000001020d0",
+     "g0-record-position": "nonzero-aligned",
+     "g0-record-number": "0x3",
+     "g0-private-state": "0x2",
+     "g0-private-served": "0x3",
+     "g1-request-state": "0x0",
+     "g1-request-number": "0x4",
+     "g1-record-state": "0x1",
+     "g1-record-hgatp": "0x80002000001020e8",
+     "g1-record-position": "nonzero-aligned",
+     "g1-record-number": "0x2",
+     "g1-private-state": "0x1",
+     "g1-private-served": "0x2"
+    }
+   }
+  },
+  {
+   "name": "t-ended-both",
+   "kind": "test",
+   "cases": [
+    "ended"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "guests": {
+    "0": {
+     "changes": "0x3"
+    },
+    "1": {
+     "changes": "0x1"
+    }
+   },
+   "ends": [
+    {
+     "hart": 2,
+     "class": "tick",
+     "detail": "domain=1 hart=2 request number=4 waited=33"
+    }
+   ],
+   "fails": {
+    "change": 3,
+    "step": 1
+   },
+   "oracle": {
+    "hgatp": {
+     "1": 2,
+     "2": 1
+    },
+    "words": {
+     "g0-request-state": "0x2",
+     "g0-request-number": "0x3",
+     "g0-record-state": "0x2",
+     "g0-record-hgatp": "0x80001000001020d0",
+     "g0-record-position": "nonzero-aligned",
+     "g0-record-number": "0x3",
+     "g0-private-state": "0x2",
+     "g0-private-served": "0x3",
+     "g1-request-state": "0x0",
+     "g1-request-number": "0x4",
+     "g1-record-state": "0x1",
+     "g1-record-hgatp": "0x80002000001020e8",
+     "g1-record-position": "nonzero-aligned",
+     "g1-record-number": "0x2",
+     "g1-private-state": "0x1",
+     "g1-private-served": "0x2"
+    }
+   }
+  },
+  {
+   "name": "t-ring",
+   "kind": "test",
+   "cases": [
+    "ring"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "guests": {
+    "0": {
+     "pace": "0x0"
+    }
+   },
+   "ends": [
+    {
+     "hart": 1,
+     "class": "ring",
+     "detail": "domain=0 hart=1 cause=<X> pc=<X> tval=<X> htval=<X> htinst=<X> spvp=<N> vsatp=<X> exits=<N>"
+    }
+   ],
+   "alternatives": [
+    {
+     "name": "not-asked",
+     "oracle": {
+      "hgatp": {
+       "1": 1,
+       "2": 0
+      },
+      "words": {
+       "g0-request-state": "0x1",
+       "g0-request-number": "0x1",
+       "g0-record-state": "0x1",
+       "g0-record-hgatp": "0x80001000001020c8",
+       "g0-record-position": "nonzero-aligned",
+       "g0-record-number": "0x1",
+       "g0-private-state": "0x1",
+       "g0-private-served": "0x1",
+       "g1-request-state": "0x0",
+       "g1-request-number": "0x0",
+       "g1-record-state": "0x0",
+       "g1-record-hgatp": "0x0",
+       "g1-record-position": "0x0",
+       "g1-record-number": "0x0",
+       "g1-private-state": "0x0",
+       "g1-private-served": "0x0"
+      }
+     }
+    },
+    {
+     "name": "asked",
+     "oracle": {
+      "hgatp": {
+       "1": 1,
+       "2": 0
+      },
+      "words": {
+       "g0-request-state": "0x1",
+       "g0-request-number": "0x1",
+       "g0-record-state": "0x1",
+       "g0-record-hgatp": "0x80001000001020c8",
+       "g0-record-position": "nonzero-aligned",
+       "g0-record-number": "0x1",
+       "g0-private-state": "0x1",
+       "g0-private-served": "0x1",
+       "g1-request-state": "0x1",
+       "g1-request-number": "0x2",
+       "g1-record-state": "0x0",
+       "g1-record-hgatp": "0x0",
+       "g1-record-position": "0x0",
+       "g1-record-number": "0x0",
+       "g1-private-state": "0x0",
+       "g1-private-served": "0x0"
+      }
+     }
+    },
+    {
+     "name": "served",
+     "oracle": {
+      "hgatp": {
+       "1": 1,
+       "2": 1
+      },
+      "words": {
+       "g0-request-state": "0x1",
+       "g0-request-number": "0x1",
+       "g0-record-state": "0x1",
+       "g0-record-hgatp": "0x80001000001020c8",
+       "g0-record-position": "nonzero-aligned",
+       "g0-record-number": "0x1",
+       "g0-private-state": "0x1",
+       "g0-private-served": "0x1",
+       "g1-request-state": "0x1",
+       "g1-request-number": "0x2",
+       "g1-record-state": "0x1",
+       "g1-record-hgatp": "0x80002000001020e8",
+       "g1-record-position": "nonzero-aligned",
+       "g1-record-number": "0x2",
+       "g1-private-state": "0x1",
+       "g1-private-served": "0x2"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "t-outside",
+   "kind": "test",
+   "cases": [
+    "outside"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "header": "outside",
+   "ends": [
+    {
+     "hart": 0,
+     "class": "gstage",
+     "detail": "states check=2 state=3 domain=1 page=0 value=0x3 wanted=0x1"
+    }
+   ],
+   "oracle": {
+    "hgatp": {
+     "1": "zero",
+     "2": "zero"
+    },
+    "words": {
+     "g0-request-state": "0x0",
+     "g0-request-number": "0x0",
+     "g0-record-state": "0x0",
+     "g0-record-hgatp": "0x0",
+     "g0-record-position": "0x0",
+     "g0-record-number": "0x0",
+     "g0-private-state": "0x0",
+     "g0-private-served": "0x0",
+     "g1-request-state": "0x0",
+     "g1-request-number": "0x0",
+     "g1-record-state": "0x0",
+     "g1-record-hgatp": "0x0",
+     "g1-record-position": "0x0",
+     "g1-record-number": "0x0",
+     "g1-private-state": "0x0",
+     "g1-private-served": "0x0"
+    }
+   }
+  },
+  {
+   "name": "c-outside",
+   "kind": "control",
+   "cases": [
+    "outside"
+   ],
+   "switches": [
+    "NO_STATE_CHECK"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "header": "outside",
+   "guests": {
+    "0": {
+     "limit": "0x8"
+    },
+    "1": {
+     "limit": "0x8"
+    }
+   },
+   "ends": [
+    "changes"
+   ]
+  },
+  {
+   "name": "h-extent-c",
+   "kind": "hostile",
+   "cases": [
+    "extents"
+   ],
+   "machines": [
+    "k3-like",
+    "k3-like-smepmp"
+   ],
+   "hook": "control",
+   "guests": {
+    "0": {
+     "limit": "0x8"
+    },
+    "1": {
+     "limit": "0x8"
+    }
+   },
+   "ends": [
+    "changes"
+   ]
+  },
+  {
+   "name": "h-extent-g0",
+   "kind": "hostile",
+   "cases": [
+    "extents"
+   ],
+   "machines": [
+    "k3-like",
+    "k3-like-smepmp"
+   ],
+   "hook": 0,
+   "guests": {
+    "0": {
+     "limit": "0x8"
+    },
+    "1": {
+     "limit": "0x8"
+    }
+   },
+   "ends": [
+    "changes"
+   ]
+  },
+  {
+   "name": "h-extent-g1",
+   "kind": "hostile",
+   "cases": [
+    "extents"
+   ],
+   "machines": [
+    "k3-like",
+    "k3-like-smepmp"
+   ],
+   "hook": 1,
+   "guests": {
+    "0": {
+     "limit": "0x8"
+    },
+    "1": {
+     "limit": "0x8"
+    }
+   },
+   "ends": [
+    "changes"
+   ]
+  },
+  {
+   "name": "h-extent-c-off",
+   "kind": "off",
+   "cases": [
+    "extents"
+   ],
+   "switches": [
+    "OFF"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "hook": "control",
+   "guests": {
+    "0": {
+     "limit": "0x8"
+    },
+    "1": {
+     "limit": "0x8"
+    }
+   },
+   "ends": [
+    "changes"
+   ],
+   "oracle": {
+    "seeds": [
+     [
+      0,
+      "0x200",
+      "0x5a5a5a5a5a5a5a5a"
+     ],
+     [
+      0,
+      "0x8000",
+      "0x5a5a5a5a5a5a5a5a"
+     ],
+     [
+      1,
+      "0x200",
+      "0x5a5a5a5a5a5a5a5a"
+     ],
+     [
+      1,
+      "0x8000",
+      "0x5a5a5a5a5a5a5a5a"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "h-extent-g0-off",
+   "kind": "off",
+   "cases": [
+    "extents"
+   ],
+   "switches": [
+    "OFF"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "hook": 0,
+   "guests": {
+    "0": {
+     "limit": "0x8"
+    },
+    "1": {
+     "limit": "0x8"
+    }
+   },
+   "ends": [
+    "changes"
+   ],
+   "oracle": {
+    "seeds": [
+     [
+      0,
+      "0x200",
+      "0x5a5a5a5a5a5a5a5a"
+     ],
+     [
+      0,
+      "0x8000",
+      "0x5a5a5a5a5a5a5a5a"
+     ],
+     [
+      1,
+      "0x200",
+      "0x5a5a5a5a5a5a5a5a"
+     ],
+     [
+      1,
+      "0x8000",
+      "0x5a5a5a5a5a5a5a5a"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "h-extent-g1-off",
+   "kind": "off",
+   "cases": [
+    "extents"
+   ],
+   "switches": [
+    "OFF"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "hook": 1,
+   "guests": {
+    "0": {
+     "limit": "0x8"
+    },
+    "1": {
+     "limit": "0x8"
+    }
+   },
+   "ends": [
+    "changes"
+   ],
+   "oracle": {
+    "seeds": [
+     [
+      0,
+      "0x200",
+      "0x5a5a5a5a5a5a5a5a"
+     ],
+     [
+      0,
+      "0x8000",
+      "0x5a5a5a5a5a5a5a5a"
+     ],
+     [
+      1,
+      "0x200",
+      "0x5a5a5a5a5a5a5a5a"
+     ],
+     [
+      1,
+      "0x8000",
+      "0x5a5a5a5a5a5a5a5a"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "h-record",
+   "kind": "hostile",
+   "cases": [
+    "record-no-install"
+   ],
+   "switches": [
+    "RECORD_NO_INSTALL"
+   ],
+   "machines": [
+    "k3-like",
+    "k3-like-smepmp"
+   ],
+   "guests": {
+    "0": {
+     "limit": "0x8"
+    },
+    "1": {
+     "limit": "0x8"
+    }
+   },
+   "ends": [
+    "shutdown"
+   ],
+   "findings": [
+    "w2"
+   ],
+   "faults": [
+    {
+     "domain": 0,
+     "error": "child"
+    }
+   ]
+  }
+ ]
+}
