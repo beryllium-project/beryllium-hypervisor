@@ -1,0 +1,20 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The build-time negative two-writers (planning/mvp-m16-design.md, 4.3; planning/mvp-m16-plan.md, stop 5): remap with state B giving G1, the reader, read and write on the declared page, so that the union of the states gives the page two writers. The policy gives reader_t no write on shared_wr_t, so A8 fails alone: the report holds G1's grant on the page with source none, and the flow that it opens from G1 to G0, which no rule declares. tools/gen-scenario.py writes no header, so no image exists. make -C mvp policy-negatives runs it with tools/policy-check.py --negative two-writers, which passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "two-writers",
+  "change": {"edits": [
+    ["set", ["pages", 0, "rights", 1], ["read", "write"]],
+    ["set", ["states", 1, "rights", 0, 1], ["read", "write"]]
+  ]},
+  "expect": {
+    "fail": ["A8"],
+    "source_none": [
+      {"subject": "G1", "object": "shared_page", "class": "memory", "permissions": ["map", "read", "write"]}
+    ],
+    "undeclared": [
+      {"from_subject": "G1", "to_subject": "G0", "via_object": "shared_page"}
+    ]
+  }
+}

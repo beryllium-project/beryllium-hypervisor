@@ -218,8 +218,16 @@ UNIT_REQUIRED = ("UNIT_OWNER_DOMAIN", "UNIT_CONFIG_GPA", "UNIT_CONFIG_BYTES",
 # COMMAND_LINE_SIZE on RISC-V, its NUL included.
 ECAM_BUS_BYTES, PCI_MEMORY_32 = 0x100000, 0x2000000
 IO_ISA, IO_NUM_IDS, COMMAND_LINE_BYTES = "ssaia", 191, 2048
+# remap (planning/mvp-m16-design.md, 4.10): its variant, the plain
+# guest's alone; each VS domain's role and count of changes of regime,
+# which tools/gen-scenario.py derives from the scenario file and requires;
+# and the variant's pace (guest ms) and limit (guest s).
+REMAP_VARIANTS = ("remap",)
+REMAP_ROLES = {0: ("remap-writer", 0x4), 1: ("remap-reader", 0x2)}
+REMAP_PACE, REMAP_LIMIT = 0x14, 0x3c
 # Each flavour's variants beyond the shared ones (select_flavour()).
-FLAVOUR_VARIANTS = {"linux": IO_VARIANTS, "cheri-linux": ("cap-store",)}
+FLAVOUR_VARIANTS = {"linux": IO_VARIANTS + REMAP_VARIANTS,
+                    "cheri-linux": ("cap-store",)}
 # The self-test's own template for the I/O service VS domain's tree
 # (io_fixture()): design 4.3's two nodes, at the root's end.
 IO_FIXTURE_NODES = """
@@ -371,6 +379,9 @@ def rows_check(base_dtbs, flavour_dtbs, flavour_variants):
     if any(set(IO_VARIANTS) & set(variants) for flavour, variants in
            flavour_variants.items() if flavour != "linux"):
         raise ValueError("io-service's variants are the plain guest's alone")
+    if any(set(REMAP_VARIANTS) & set(variants) for flavour, variants in
+           flavour_variants.items() if flavour != "linux"):
+        raise ValueError("remap's variant is the plain guest's alone")
 
 
 def query(layout, name):
@@ -460,6 +471,28 @@ def io_arguments(layout, guest):
                            for index in range(IO_PAGES)], [])
 
 
+def remap_role_arguments(role, page, pace, changes, limit):
+    """The init's arguments after be.guest=<g> for a remap role
+    (planning/mvp-m16-design.md, 4.10): be.role=, be.page= (the one
+    declared page's GPA), be.pace=, be.changes=, and be.limit=, in
+    mvp-guest-id.h's GPA form, each within the guest's range."""
+    if (role not in (name for name, _ in REMAP_ROLES.values()) or not
+            0 < page <= U64 or page % PAGE_BYTES or not 0 <= pace <= 0x3e8
+            or not 1 <= changes <= 0x20 or not 1 <= limit <= 0x258):
+        raise ValueError(f"remap arguments {role, page, pace, changes, limit}"
+                         " are not a role, a page, and the guest's ranges")
+    return (f" be.role={role} be.page={page:#x} be.pace={pace:#x} "
+            f"be.changes={changes:#x} be.limit={limit:#x}")
+
+
+def remap_arguments(layout, guest):
+    """remap's init arguments for one guest (REMAP_ROLES), its page
+    BE_MVP_CHANNEL_GPA, with the variant's pace and limit."""
+    role, changes = REMAP_ROLES[guest]
+    return remap_role_arguments(role, layout["CHANNEL_GPA"], REMAP_PACE,
+                                changes, REMAP_LIMIT)
+
+
 def reg_cells(base, size):
     """A reg entry's cells: two for the address, two for the size."""
     return (f"{base >> 32:#x} {base & U32:#x} "
@@ -530,6 +563,8 @@ def values(layout, guest, variant):
         isa.remove("sstc")
     elif variant == "reference":
         base, size = reference_memory(layout)
+    elif variant in REMAP_VARIANTS:
+        bootargs = guest_bootargs(guest, init=remap_arguments(layout, guest))
     elif variant in IO_VARIANTS:
         bootargs = guest_bootargs(guest, init=io_arguments(layout, guest))
         service = guest == layout["UNIT_OWNER_DOMAIN"]
@@ -924,7 +959,7 @@ def self_test(template, layout_text, plan_text, b6_plan_text, id_header,
         expect(name == f"mvp-guest-g{guest}" +
                ("" if variant == "base" else f"-{variant}") + ".dtb",
                f"{name} is not named for G{guest}'s {variant}")
-        if variant == "base" or variant in IO_VARIANTS:
+        if variant == "base" or variant in IO_VARIANTS + REMAP_VARIANTS:
             continue
         rendered = render(template, layout, guest, variant)
         if variant in ("te-poc", "anchor", "te-poc-shell", "anchor-shell"):
@@ -981,6 +1016,19 @@ def self_test(template, layout_text, plan_text, b6_plan_text, id_header,
                               "be.deny=store@0x84000ff8")):
         expect(anchor_arguments(layout, guest) == arguments,
                f"G{guest}'s anchor arguments are not the M2 plan's")
+    # remap (planning/mvp-m16-design.md, 4.10): each guest's tree is its
+    # base with its role's arguments, the plain guest's alone.
+    for guest, role, changes in ((0, "writer", 4), (1, "reader", 2)):
+        arguments = (f" be.role=remap-{role} be.page=0x84000000 be.pace=0x14 "
+                     f"be.changes=0x{changes} be.limit=0x3c")
+        expect(remap_arguments(layout, guest) == arguments,
+               f"G{guest}'s remap arguments are not M16's")
+        if FLAVOUR == "linux":
+            changed = changed_lines(bases[guest], render(
+                template, layout, guest, "remap"))
+            expect(changed and len(changed) == 1 and changed[0][1].strip() ==
+                   f'bootargs = "{guest_bootargs(guest, init=arguments)}";',
+                   f"G{guest}'s remap tree is not its base with its arguments")
 
     refusals = [
         ("unknown variant", lambda: render(template, layout, 0, "nonesuch")),
@@ -1022,7 +1070,26 @@ def self_test(template, layout_text, plan_text, b6_plan_text, id_header,
         ("anchor without a channel", lambda: anchor_arguments(
             {name: value for name, value in layout.items()
              if name != "CHANNEL_GPA"}, 1)),
-    ]
+        ("remap for the CHERI guest", lambda: rows_check(BASE_DTBS, {
+            "cheri-linux": (("mvp-guest-g0-remap.dtb", 0, "remap"),)},
+            {"cheri-linux": REMAP_VARIANTS})),
+    ] + [(f"remap arguments {name}", lambda values=values:
+          remap_role_arguments(*values)) for name, values in (
+        ("with an unknown role", ("writer", 0x84000000, 0x14, 4, 0x3c)),
+        ("with page 0", ("remap-writer", 0, 0x14, 4, 0x3c)),
+        ("with a page past 64 bits", ("remap-writer", 1 << 64, 0x14, 4,
+                                      0x3c)),
+        ("with an unaligned page", ("remap-writer", 0x84000800, 0x14, 4,
+                                    0x3c)),
+        ("with a negative pace", ("remap-writer", 0x84000000, -1, 4, 0x3c)),
+        ("with a pace over 0x3e8", ("remap-writer", 0x84000000, 0x3e9, 4,
+                                    0x3c)),
+        ("with no change", ("remap-writer", 0x84000000, 0x14, 0, 0x3c)),
+        ("with changes over 0x20", ("remap-writer", 0x84000000, 0x14, 0x21,
+                                    0x3c)),
+        ("with limit 0", ("remap-writer", 0x84000000, 0x14, 4, 0)),
+        ("with a limit over 0x258", ("remap-writer", 0x84000000, 0x14, 4,
+                                     0x259)))]
     for name, action in refusals:
         try:
             action()

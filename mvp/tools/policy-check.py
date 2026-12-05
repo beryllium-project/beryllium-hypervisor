@@ -61,6 +61,14 @@ platform_identity, the units, and the other masters. --mutation-test
 adds Revision 5's ten failing variants of Instance 4. A negative's edit
 whose path begins with "H" changes a copy of the description that
 --platform gives, which the scenario then names by its identity.
+A v5 scenario (M16; Revision 6, planning/mvp-m16-design.md, 4.3) has
+v4's fields but its units, other masters, and description, with its
+declared states, its changes, and the extents of its further G-stage
+roots; its pages are the union of the states, which A1 to A8 check as
+v3's. Its report is be-mvp-authority-report-v4: v2's, with the union,
+each state's rights, and each change, of which the check judges the form
+alone (gen-scenario.py judges the meaning); its manifest identity's keys
+are changes, domains, extents, grants, objects, pages, and states.
 Identities: SHA-256 of the policy's bytes; of the ASCII of json.dumps(
 {"channels": C, "domains": D, "objects": O}, sort_keys=True, separators=
 (",", ":")) (manifest; v3's domains, grants, measurement, objects, pages,
@@ -95,7 +103,9 @@ M2_PLAN = MVP_DIR.parent / "planning" / "mvp-m2-plan.md"
 SCHEMA, REPORT_SCHEMA = "be-mvp-scenario-v2", "be-mvp-authority-report-v2"
 SCHEMA_V3 = "be-mvp-scenario-v3"
 SCHEMA_V4 = "be-mvp-scenario-v4"
+SCHEMA_V5 = "be-mvp-scenario-v5"
 REPORT_SCHEMA_V3 = "be-mvp-authority-report-v3"
+REPORT_SCHEMA_V4 = "be-mvp-authority-report-v4"
 PLATFORM_SCHEMA = "be-mvp-platform-description-v1"
 NEGATIVE_SCHEMA = "be-mvp-policy-negative-v1"
 # Every field of a v2 scenario; none holds a delegation (A7).
@@ -119,6 +129,11 @@ FIELDS["channel"] = FIELDS["secret"] | {"channel", "writer"}
 # page that one VS domain holds alone.
 TOP_V4 = TOP_V3 - {"secret", "measurement"} | {
     "units", "other_masters", "platform_description"}
+# A v5 scenario's (M16, planning/mvp-m16-design.md, 4.3): v4's without the
+# units, the other masters, and the description, with the declared states,
+# the changes, and the extents; the analyses run on its pages, the union.
+TOP_V5 = TOP_V4 - {"units", "other_masters", "platform_description"} | {
+    "states", "changes", "extents"}
 UNIT = {"name", "owner", "devices", "registers", "masters", "routes",
         "controls", "accesses", "acts", "limit_names_owner"}
 ACTS, OTHER = ("quiesce", "clear", "restart"), ("quiesced", "tcb", "limit")
@@ -231,7 +246,7 @@ def load(directory):
     directory = pathlib.Path(directory)
     scenario = json.loads((directory / "scenario.json").read_bytes())
     require(isinstance(scenario, dict) and scenario.get("schema") in (
-        SCHEMA, SCHEMA_V3, SCHEMA_V4) and re.fullmatch(
+        SCHEMA, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5) and re.fullmatch(
             r"[a-z0-9][a-z0-9-]*\.te", str(scenario.get("policy"))),
             f"scenario: not a {SCHEMA} scenario naming a .te policy")
     return scenario, (directory / scenario["policy"]).read_bytes()
@@ -320,7 +335,8 @@ def manifest(scenario):
                for row in rows("objects", {"name", "class", "hpa", "bytes",
                                            "owner"})]
     v4 = scenario.get("schema") == SCHEMA_V4
-    v3 = v4 or scenario.get("schema") == SCHEMA_V3
+    v5 = scenario.get("schema") == SCHEMA_V5
+    v3 = v4 or v5 or scenario.get("schema") == SCHEMA_V3
     channels = [] if v3 else [
         dict(row, gpa=number(row["gpa"], "a gpa"),
              writer_rights=rights(row["writer_rights"]),
@@ -329,7 +345,7 @@ def manifest(scenario):
                                      "reader", "writer_rights",
                                      "reader_rights"})]
     pages, granted = paged(domains, rows, rights, (
-        "channel", "private" if v4 else "secret")) if v3 else ([], [])
+        "channel", "private" if v4 or v5 else "secret")) if v3 else ([], [])
     # A channel page is its channel's object, the secret page its reader's
     # own (A3's I1).
     objects += [dict(name=p["name"], base=p["base"], size=p["size"],
@@ -1473,7 +1489,9 @@ def identities(scenario, policy_bytes):
     keys = {SCHEMA_V3: ("domains", "grants", "measurement", "objects",
                         "pages", "secret"),
             SCHEMA_V4: ("domains", "grants", "objects", "other_masters",
-                        "pages", "platform_description", "units")}.get(
+                        "pages", "platform_description", "units"),
+            SCHEMA_V5: ("changes", "domains", "extents", "grants", "objects",
+                        "pages", "states")}.get(
         str(scenario.get("schema")), ("channels", "domains", "objects"))
     hashed = {key: scenario[key] for key in keys}
     # M7's console input grant is a configuration fact, not the manifest's
@@ -1644,15 +1662,58 @@ def console_grants_digest(grants):
     return digest(bytes(1 if grant else 0 for grant in grants))
 
 
+def remapped(scenario, sealed):
+    """A v5 report's own parts: the union (each page's rights by VS
+    domain); each declared state's, by its index and name; and each
+    change, the states that it leaves and reaches by name, and its tick.
+    Their form alone is checked here, so that a malformed file is refused,
+    not reported; tools/gen-scenario.py checks their meaning."""
+    names = [domain["name"] for domain in sealed["domains"]]
+    pages = [page["name"] for page in sealed["pages"]]
+    states, changes = scenario.get("states"), scenario.get("changes")
+
+    def rights(rows):
+        return isinstance(rows, list) and len(rows) == len(pages) and all(
+            isinstance(row, list) and len(row) == len(names) and all(
+                isinstance(value, list) and value == [
+                    right for right in RIGHTS if right in value]
+                for value in row) for row in rows)
+
+    def by_page(rows):
+        return [{"object": page, "rights": dict(zip(names, map(list, row)))}
+                for page, row in zip(pages, rows)]
+
+    require(isinstance(states, list) and states and all(
+        isinstance(state, dict) and isinstance(state.get("name"), str) and
+        rights(state.get("rights")) for state in states),
+        "scenario: states are not named rights on each page by VS domain")
+    named = [state["name"] for state in states]
+    require(isinstance(changes, list) and changes and all(
+        isinstance(change, dict) and change.get("from") in named and
+        change.get("to") in named and type(change.get("tick")) is int
+        for change in changes), "scenario: changes are not ticks between "
+        "declared states")
+    return {"union": by_page([[page["rights"].get(name, ()) for name in names]
+                              for page in sealed["pages"]]),
+            "states": [{"index": index, "name": state["name"],
+                        "pages": by_page(state["rights"])}
+                       for index, state in enumerate(states)],
+            "changes": [{"index": index, "from": change["from"],
+                         "to": change["to"], "tick": change["tick"]}
+                        for index, change in enumerate(changes)]}
+
+
 def analyze(scenario, policy_bytes, layout, platform=None):
     """The authority report; Refused if an input is malformed. PLATFORM is
     a v4 scenario's platform description, parsed; no other takes one."""
     schema = scenario.get("schema") if isinstance(scenario, dict) else None
-    v4 = schema == SCHEMA_V4
+    v4, v5 = schema == SCHEMA_V4, schema == SCHEMA_V5
     unknown = sorted(set(scenario) - (TOP_V3 if schema == SCHEMA_V3 else
-                                      TOP_V4 if v4 else TOP)) if \
+                                      TOP_V4 if v4 else TOP_V5 if v5 else
+                                      TOP)) if \
         isinstance(scenario, dict) else ["?"]
-    require(not unknown and schema in (SCHEMA, SCHEMA_V3, SCHEMA_V4)
+    require(not unknown and schema in (SCHEMA, SCHEMA_V3, SCHEMA_V4,
+                                       SCHEMA_V5)
             and re.fullmatch(r"[a-z][a-z0-9-]{0,31}", str(scenario.get(
                 "name"))) and {"labeling", "need"} <= set(scenario),
             f"scenario: not a {SCHEMA} scenario; unknown fields {unknown}")
@@ -1676,6 +1737,8 @@ def analyze(scenario, policy_bytes, layout, platform=None):
         identity["platform_identity"] = view["identity"]
         report.update(schema=REPORT_SCHEMA_V3, units=[],
                       other_masters=copy.deepcopy(scenario["other_masters"]))
+    if v5:
+        report.update(schema=REPORT_SCHEMA_V4, **remapped(scenario, sealed))
     results = {}
     try:
         policy = parse(policy_bytes.decode("ascii"))
@@ -2027,6 +2090,10 @@ IO_SERVICE_NEGATIVES = {
     "access-changes-bar0-base": ["A10"],
     "unit-type-maps-memory": ["A3"],
     "element-grain-1gib": ["A11", "A12"]}
+# remap (M16): its directory, and its two negatives (planning/mvp-m16-plan.md,
+# stop 5) with the analysis that each fails.
+REMAP = MVP_DIR / "scenarios" / "remap"
+REMAP_NEGATIVES = {"two-writers": ["A8"], "private-shared": ["A3"]}
 INSTANCE_4_EXPECT = ((
     "G0 g0_window memory execute map read write 0x80000000 0x4000000 0xdf",
     "G0 rx_page memory map read 0x84000000 0x1000 0x53",
@@ -2919,6 +2986,94 @@ def self_test(layout_path):
     except Refused as error:
         check(f"io-service: refuses an edit of no description: {error}",
               "and no description" in str(error))
+    # remap (planning/mvp-m16-design.md, 4.3 and 4.10): its union passes A1
+    # to A8 with te-poc's grants, flow, policy, and core profile; its report
+    # holds the union, each state's rights, and each change; the
+    # configuration identity binds the states, the changes, and the
+    # extents, and the core identity (the union's) none of them; a
+    # malformed state or change is refused, not reported; and each negative
+    # fails as it declares.
+    scenario, policy = load(REMAP)
+    base = analyze(scenario, policy, layout)
+    poc = analyze(*load(MVP_DIR / "scenarios" / "te-poc"), layout)
+    check("remap: all eight checks pass, with te-poc's grants and flow",
+          not problems(base) and [item["result"] for item in base[
+              "checks"]] == ["pass"] * 8 and (base["grants"], base[
+                  "flows"]) == (poc["grants"], poc["flows"]) and [
+              base["identity"][key] for key in ("policy_identity",
+                                                "core_identity")] == [
+              poc["identity"][key] for key in ("policy_identity",
+                                               "core_identity")])
+    check("remap: the report's union, states, and changes", base[
+        "schema"] == REPORT_SCHEMA_V4 and base["union"] == [
+        {"object": "shared_page", "rights": {"G0": ["read", "write"],
+                                             "G1": ["read"]}}] and [
+        (state["index"], state["name"], [page["rights"] for page in state[
+            "pages"]]) for state in base["states"]] == [
+        (0, "A", [{"G0": ["read", "write"], "G1": []}]),
+        (1, "B", [{"G0": [], "G1": ["read"]}]),
+        (2, "C", [{"G0": ["read"], "G1": ["read"]}])] and [
+        (change["index"], change["from"], change["to"], change["tick"])
+        for change in base["changes"]] == [(0, "A", "B", 256),
+                                           (1, "B", "C", 384),
+                                           (2, "C", "A", 512)] and
+        render(base) == render(analyze(scenario, policy, layout)))
+    for what, change in (
+            ("a state's rights", ("set", ("states", 2, "rights", 0, 0), [])),
+            ("a state's root", ("set", ("states", 2, "roots", 1), 2)),
+            ("a change's tick", ("set", ("changes", 1, "tick"), 385)),
+            ("an extent", ("set", ("extents", 1, "hpa"), "0x1020f0000"))):
+        other = analyze(*edit(scenario, policy, [change]), layout)["identity"]
+        check(f"remap: the configuration identity binds {what}, and the core "
+              "identity does not", other["configuration_identity"] != base[
+                  "identity"]["configuration_identity"] and other[
+                  "core_identity"] == base["identity"]["core_identity"])
+    named, ticks = "states are not named rights", "changes are not ticks"
+    for case, change, reason in (
+            ("a unit", ("set", ("units",), []), "unknown fields ['units']"),
+            ("states that are a number", ("set", ("states",), 3), named),
+            ("no state", ("set", ("states",), []), named),
+            ("a state that is not an object", ("set", ("states", 0), "A"),
+             named),
+            ("a state with no name", ("set", ("states", 0, "name"), 0), named),
+            ("rights that are a number", ("set", ("states", 0, "rights"), 1),
+             named),
+            ("rights for two pages", ("add", ("states", 0, "rights"), [
+                [], []]), named),
+            ("a page's rights that are a number", ("set", (
+                "states", 0, "rights", 0), 1), named),
+            ("one VS domain's rights", ("set", ("states", 0, "rights", 0),
+                                        [["read"]]), named),
+            ("rights that are not a list", ("set", (
+                "states", 0, "rights", 0, 1), None), named),
+            ("rights out of order", ("set", ("states", 0, "rights", 0, 0), [
+                "write", "read"]), named),
+            ("changes that are a number", ("set", ("changes",), 3), ticks),
+            ("no change", ("set", ("changes",), []), ticks),
+            ("a change that is not an object", ("set", ("changes", 0), "A"),
+             ticks),
+            ("a change from no state", ("set", ("changes", 0, "from"), "D"),
+             ticks),
+            ("a change to no state", ("set", ("changes", 0, "to"), "D"),
+             ticks),
+            ("a tick in text", ("set", ("changes", 0, "tick"), "256"), ticks),
+            ("a tick that is true", ("set", ("changes", 0, "tick"), True),
+             ticks)):
+        try:
+            analyze(*edit(scenario, policy, [change]), layout)
+            check(f"remap: refuses {case}: accepted", False)
+        except Refused as error:
+            check(f"remap: refuses {case}: {error}", reason in str(error))
+    check("remap: its negatives, each with its analysis", sorted(
+        path.stem for path in (REMAP / "negatives").glob("*.json")) ==
+        sorted(REMAP_NEGATIVES))
+    for name, wanted in sorted(REMAP_NEGATIVES.items()):
+        data, text, _, expect = negative_applied(REMAP, name, scenario,
+                                                 policy, None)
+        report = analyze(data, text, layout)
+        check(f"remap negative {name}: fails as declared, {','.join(wanted)}",
+              expect["fail"] == wanted and problems(report) and not judge(
+                  report, expect))
     check("negative() keeps tools/gen-scenario.py's three values", len(
         negative(MVP_DIR / "scenarios" / "te-poc", "undeclared-flow",
                  *load(MVP_DIR / "scenarios" / "te-poc"))) == 3)

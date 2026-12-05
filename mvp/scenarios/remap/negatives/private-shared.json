@@ -1,0 +1,23 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The build-time negative private-shared (planning/mvp-m16-design.md, 4.3; planning/mvp-m16-plan.md, stop 5): remap with a second page in the union, a private page of G0's (Q1's page 1, labeled writer_mem_t, G0's own type), which G0 maps read and write and G1 read in every state, so that a frame that is not a declared channel page is mapped by two VS domains; the policy gains allow reader_t writer_mem_t : memory { read map }; and the need sets that permission set. A3 fails alone: reader_t maps writer_mem_t, another VS domain's private type (I1), and the report holds the flow from G0 to G1 through the frame, which no rule declares. tools/gen-scenario.py writes no header, so no image exists. make -C mvp policy-negatives runs it with tools/policy-check.py --negative private-shared, which passes only if the check fails exactly as declared below.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "private-shared",
+  "change": {"edits": [
+    ["rule", "allow reader_t writer_mem_t : memory { read map };"],
+    ["add", ["need"], {"source": "reader_t", "target": "writer_mem_t", "class": "memory", "permissions": ["read", "map"]}],
+    ["add", ["labeling", "objects"], {"name": "g0_frame", "class": "memory", "hpa": "0x118001000", "bytes": "0x1000", "type": "writer_mem_t"}],
+    ["add", ["pages"], {"index": 1, "name": "g0_frame", "kind": "private", "gpa": "0x84001000", "hpa": "0x118001000", "bytes": "0x1000", "reader": 0, "rights": [["read", "write"], ["read"]]}],
+    ["add", ["states", 0, "rights"], [["read", "write"], ["read"]]],
+    ["add", ["states", 1, "rights"], [["read", "write"], ["read"]]],
+    ["add", ["states", 2, "rights"], [["read", "write"], ["read"]]]
+  ]},
+  "expect": {
+    "fail": ["A3"],
+    "source_none": [],
+    "undeclared": [
+      {"from_subject": "G0", "to_subject": "G1", "via_object": "g0_frame"}
+    ]
+  }
+}

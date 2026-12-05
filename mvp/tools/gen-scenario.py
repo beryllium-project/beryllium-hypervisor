@@ -96,6 +96,15 @@ domain's :11 line carries spv=<S> (Plan revision M2-A.1: the PONG's SPV,
 1, or 0 inside a management wait of its hart, which the capture checker
 resolves).
 
+be-mvp-scenario-v5 (planning/mvp-m16-design.md, 4.3 and 4.10: remap) is
+v4 without the units, the other masters, and the description, with the
+declared states (each one's G-stage root and rights on each page for
+each VS domain), the changes (each from the state in force to another,
+at a tick of the control hart), and the extents of each changed VS
+domain's states page and further roots. Its pages are the union of the
+states, which the policy check checks; the limits and the bound of a
+step are src/mvp-remap.h's, read by name beside the layout.
+
 Trust: it checks the scenario against src/mvp-layout.h (the platform's harts,
 the control hart, every window, root, VMID, block, ring, and limit) and
 against tools/gen-dts.py (each domain's bootargs, which the pinned DTBs carry);
@@ -184,10 +193,12 @@ SCHEMA = "be-mvp-scenario-v1"
 SCHEMA_V2 = "be-mvp-scenario-v2"
 SCHEMA_V3 = "be-mvp-scenario-v3"
 SCHEMA_V4 = "be-mvp-scenario-v4"
+SCHEMA_V5 = "be-mvp-scenario-v5"
 EXPECT_SCHEMA = "be-mvp-expect-v1"
 EXPECT_SCHEMA_V2 = "be-mvp-expect-v2"
 EXPECT_SCHEMA_V3 = "be-mvp-expect-v3"
 EXPECT_SCHEMA_V4 = "be-mvp-expect-v4"
+EXPECT_SCHEMA_V5 = "be-mvp-expect-v5"
 TERMINAL_REGEX = "BE_MVP:14 SHUTDOWN|BE_MVP:FAIL|BE_K3_B3: FAIL"
 DOMAINS = 2
 # Each schema's fields (Q10: the generator refuses unknown fields); v2
@@ -223,6 +234,15 @@ FIELDS[4] = {"top": FIELDS[3]["top"] - {"secret", "measurement"} | {
     "units", "other_masters", "platform_description"},
     "domain": FIELDS[3]["domain"], "window": FIELDS[3]["window"],
     "expect": FIELDS[3]["expect"] - {"requests"}}
+# v5 (planning/mvp-m16-design.md, 4.3; tools/policy-check.py's
+# be-mvp-scenario-v5): v4's fields without the units, the other masters,
+# and the description, with the declared states, the changes, and the
+# extents; its expect holds no denials and no management calls.
+FIELDS[5] = {"top": FIELDS[4]["top"] - {
+    "units", "other_masters", "platform_description"} | {
+    "states", "changes", "extents"},
+    "domain": FIELDS[4]["domain"], "window": FIELDS[4]["window"],
+    "expect": FIELDS[4]["expect"] - {"denials", "mgmt"}}
 SECTIONS = {"platform": {"harts", "control_hart", "timebase_hz"},
             "rings": {"inbound_bytes", "outbound_bytes"},
             "limits": {"exit_ceiling", "run_budget_ticks", "hart_start_ticks",
@@ -711,9 +731,10 @@ def monitor_variants(scenario, flavour):
     return scenario
 
 
-def layout_constants(path):
-    """Every BE_MVP_* literal of mvp-layout.h, as integers."""
-    text = pathlib.Path(path).read_text(encoding="utf-8")
+def layout_constants(path, text=None):
+    """Every BE_MVP_* literal of mvp-layout.h (or of TEXT), as integers."""
+    text = pathlib.Path(path).read_text(encoding="utf-8") if text is None \
+        else text
     values = {}
     for name, value in re.findall(
             r"^#define\s+BE_MVP_(\w+)\s+BE_MVP_C\((0x[0-9a-fA-F]+|\d+)\)",
@@ -758,10 +779,10 @@ def known(value, fields, label):
 
 def version_of(scenario):
     require(isinstance(scenario, dict), "the scenario is not an object")
-    version = {SCHEMA: 1, SCHEMA_V2: 2, SCHEMA_V3: 3, SCHEMA_V4: 4}.get(
-        scenario.get("schema"))
+    version = {SCHEMA: 1, SCHEMA_V2: 2, SCHEMA_V3: 3, SCHEMA_V4: 4,
+               SCHEMA_V5: 5}.get(scenario.get("schema"))
     require(version is not None, f"schema is not {SCHEMA}, {SCHEMA_V2}, "
-            f"{SCHEMA_V3}, or {SCHEMA_V4}")
+            f"{SCHEMA_V3}, {SCHEMA_V4}, or {SCHEMA_V5}")
     return version
 
 
@@ -889,7 +910,8 @@ def check(scenario, layout, dts):
             "interval, K = 8)")
     names = set()
     variant_keys = {1: VARIANT_KEYS, 2: VARIANT_KEYS_V2,
-                    3: VARIANT_KEYS_V3, 4: VARIANT_KEYS_V3}[version]
+                    3: VARIANT_KEYS_V3, 4: VARIANT_KEYS_V3,
+                    5: VARIANT_KEYS_V3}[version]
     for variant in scenario.get("variants", []):
         require(isinstance(variant, dict) and set(variant) <= variant_keys,
                 f"variant {variant!r} has unknown keys")
@@ -2120,19 +2142,15 @@ def check_v3(scenario, layout, dts, binding, report, policy):
 V4_ROLES = ("served", "service")
 
 
-def check_v4(scenario, layout, dts, binding, report, policy, platform):
-    """M15's rules (planning/mvp-m15-design.md, 4.3 to 4.13), after the
-    policy check: check_v3()'s for the served and the I/O service VS
-    domain, without a secret, a measurement, requests, or denials; the
-    accepted exits with the unit's two; the report's one unit against
-    mvp-unit-layout.h; and the state of I32 derived (unit_state())."""
-    expect, domains = scenario["expect"], scenario["domains"]
-    roles = [domain.get("role") for domain in domains]
-    owner = layout["UNIT_OWNER_DOMAIN"]
-    served = 1 - owner
-    require(roles == list(V4_ROLES) and roles[owner] == V4_ROLES[1],
-            "the domains' roles are not served and service, the service the "
-            "unit's owner (mvp-unit-layout.h)")
+def channel_roles(scenario, layout, dts, binding, report, roles):
+    """What a v4 and a v5 scenario share (planning/mvp-m15-design.md, 4.3;
+    planning/mvp-m16-design.md, 4.3): channel pages alone, each with its
+    ends' rights, which the page check admits, and each VS domain's leaf
+    (pte() of the report's derived flags); ROLES' domain lines, each with
+    one bootargs template and one MVPINIT 02 line; each window read, write,
+    and execute; no denied access; and the bootargs of tools/gen-dts.py,
+    which the pinned DTBs carry. Returns the pages."""
+    domains = scenario["domains"]
     flags = {(grant["subject"], grant["object"]): int(
         grant["derived"]["flags"], 16) for grant in report["grants"]
         if grant["derived"]}
@@ -2153,11 +2171,8 @@ def check_v4(scenario, layout, dts, binding, report, policy, platform):
                               domains[index]["name"], page["name"])])
                               if rights[index] else None
                               for index in range(DOMAINS)]))
-    require([page.get("writer") for page in pages] == [served, owner],
-            "the pages are not the served VS domain's request page and the "
-            "I/O service VS domain's response page")
-    lines = expect.get("domain_lines")
-    require(isinstance(lines, dict) and sorted(lines) == sorted(V4_ROLES)
+    lines = scenario["expect"].get("domain_lines")
+    require(isinstance(lines, dict) and sorted(lines) == sorted(roles)
             and all(isinstance(own, list) and all(
                 isinstance(text, str) and text for text in own) and
                 own.count(BOOTARGS_TEMPLATE) == 1 and
@@ -2175,6 +2190,27 @@ def check_v4(scenario, layout, dts, binding, report, policy, platform):
             layout, bound["index"], scenario["name"])["BOOTARGS"],
             f"{label}.bootargs differs from tools/gen-dts.py's, which the "
             "pinned DTBs carry")
+    return pages
+
+
+def check_v4(scenario, layout, dts, binding, report, policy, platform):
+    """M15's rules (planning/mvp-m15-design.md, 4.3 to 4.13), after the
+    policy check: check_v3()'s for the served and the I/O service VS
+    domain, without a secret, a measurement, requests, or denials; the
+    accepted exits with the unit's two; the report's one unit against
+    mvp-unit-layout.h; and the state of I32 derived (unit_state())."""
+    expect, domains = scenario["expect"], scenario["domains"]
+    roles = [domain.get("role") for domain in domains]
+    owner = layout["UNIT_OWNER_DOMAIN"]
+    served = 1 - owner
+    require(roles == list(V4_ROLES) and roles[owner] == V4_ROLES[1],
+            "the domains' roles are not served and service, the service the "
+            "unit's owner (mvp-unit-layout.h)")
+    pages = channel_roles(scenario, layout, dts, binding, report, V4_ROLES)
+    lines = expect["domain_lines"]
+    require([page.get("writer") for page in pages] == [served, owner],
+            "the pages are not the served VS domain's request page and the "
+            "I/O service VS domain's response page")
     denials = {str(index): [] for index in range(DOMAINS)}
     require(expect.get("denials") == denials, "expect.denials is not none "
             "for each VS domain")
@@ -2489,10 +2525,228 @@ def unit_files(name, digest, record, state):
             "\n"}
 
 
+# M16 (planning/mvp-m16-design.md, 4.2 to 4.5 and 4.10):
+# remap's roles, the page's writer's and its reader's; a state's rights on
+# a page for a VS domain (no write without read, a reserved leaf; no
+# execute on a declared page); a state's name; the protocol's own header,
+# beside mvp-layout.h, whose limits, bound, and extent's forms the generator
+# reads by name; and the guests' line.
+V5_ROLES = ("remap-writer", "remap-reader")
+STATE_RIGHTS = ([], ["read"], ["read", "write"])
+STATE_NAME = r"[A-Za-z][A-Za-z0-9-]{0,15}"
+REMAP_HEADER = "mvp-remap.h"
+REMAP_NAMES = ("STATES_MAX", "CHANGES_MAX", "ROOTS_MAX", "BOUND",
+               "POOL_BYTES", "EXTENT_SMALL", "EXTENT_LARGE")
+REMAP_LINE = "MVPINIT 21 REMAP "
+
+
+def remap_layout(layout, layout_path, text=None):
+    """LAYOUT with the REMAP_ constants of src/mvp-remap.h, the header
+    beside --layout, or of TEXT: each of REMAP_NAMES, and no name of
+    mvp-layout.h's."""
+    if text is None:
+        try:
+            text = pathlib.Path(layout_path).with_name(
+                REMAP_HEADER).read_text(encoding="utf-8")
+        except OSError as error:
+            raise ScenarioError(f"{REMAP_HEADER}: {error}") from None
+    remap = layout_constants(None, text)
+    missing = [f"BE_MVP_REMAP_{name}" for name in REMAP_NAMES
+               if f"REMAP_{name}" not in remap]
+    require(not missing, f"{REMAP_HEADER} does not define {missing}")
+    require(not set(remap) & set(layout), f"{REMAP_HEADER} defines a name "
+            "of mvp-layout.h's")
+    return dict(layout, **remap)
+
+
+def check_v5(scenario, layout, dts, binding, report, policy):
+    """M16's rules (planning/mvp-m16-design.md, 4.3 and 4.10), after the
+    policy check, which has checked the union: te-poc's shape on the
+    union's one channel page; the declared states within the union and
+    covering it, each VS domain's roots numbered by its distinct mappings;
+    the changes along a path from the state at boot, in which each VS
+    domain only loses or only gains; the ticks; the extents; and the
+    guests' arguments. Returns what the header and the expectation take,
+    with the derivation under "remap" (each state's roots and leaves, each
+    change's steps, each VS domain's count of changes of regime)."""
+    expect, domains = scenario["expect"], scenario["domains"]
+    states_max, changes_max, roots_max, bound, pool, small, large = (
+        layout[f"REMAP_{name}"] for name in REMAP_NAMES)
+    require(scenario.get("grants") == [] and scenario.get("variants") == [],
+            "a v5 scenario declares a management grant or a variant")
+    pages = channel_roles(scenario, layout, dts, binding, report, V5_ROLES)
+    writer, page = pages[0]["writer"], pages[0]
+    roles = [domain.get("role") for domain in domains]
+    require(roles == [V5_ROLES[index != writer] for index in range(DOMAINS)],
+            "the roles are not remap-writer for the page's writer and "
+            "remap-reader for its reader")
+    exits = expect["exit_classes"] + ["denial"]
+    require(scenario.get("accepted_exits") == exits and expect.get(
+        "report") == {"grants": len(report["grants"]),
+                      "flows": report["flows"]}, "accepted_exits is not M0's "
+            "exit classes plus denial, or expect.report not the authority "
+            "report's grants and flows")
+    # The states: their form (the policy check has checked their rights'
+    # shape), their rights, within the union and covering it, distinct.
+    states = scenario["states"]
+    require(2 <= len(states) <= states_max and all(
+        set(state) == {"name", "roots", "rights"} and re.fullmatch(
+            STATE_NAME, state["name"]) and isinstance(state["roots"], list)
+        and len(state["roots"]) == DOMAINS and all(
+            type(root) is int for root in state["roots"])
+        for state in states) and len({state["name"] for state in states})
+        == len(states), f"states are not 2 to {states_max} with distinct "
+        "short names, each with a root for each VS domain")
+    require(all(value in STATE_RIGHTS for state in states for row in state[
+        "rights"] for value in row), "a state gives a VS domain rights on a "
+        "page other than none, read, or read and write")
+    held = [[[set(value) for value in row] for row in state["rights"]]
+            for state in states]
+    union = [[set(own) for own in item["rights"]] for item in pages]
+    cells = [(at, index) for at in range(len(pages))
+             for index in range(DOMAINS)]
+    require(all(state[at][index] <= union[at][index] for state in held
+                for at, index in cells), "a state gives a VS domain a right "
+            "that the union does not")
+    require(all(set().union(*(state[at][index] for state in held)) == union[
+        at][index] for at, index in cells), "the union gives a right that "
+        "no state gives")
+    require(len({json.dumps(state["rights"]) for state in states}) == len(
+        states), "two states give every VS domain the same mappings")
+
+    def column(state, index):
+        return json.dumps([row[index] for row in states[state]["rights"]])
+
+    # Each VS domain's roots, by its distinct mappings in state order.
+    mappings = [list(dict.fromkeys(column(state, index) for state in range(
+        len(states)))) for index in range(DOMAINS)]
+    require(all(state["roots"][index] == mappings[index].index(column(
+        at, index)) for at, state in enumerate(states)
+        for index in range(DOMAINS)), "a state's root is not its mapping's: "
+        "a VS domain's roots are numbered from 0 by its distinct mappings, "
+        "in the order of their first state")
+    require(all(len(own) <= roots_max for own in mappings),
+            f"a VS domain has more than {roots_max} roots")
+    # The changes: their form, their path, and each one's steps.
+    named, changes = [state["name"] for state in states], scenario["changes"]
+    require(1 <= len(changes) <= changes_max and all(
+        set(change) == {"from", "to", "tick"} and change["from"] !=
+        change["to"] for change in changes), f"changes are not 1 to "
+        f"{changes_max}, each from one declared state to another")
+    path = [0] + [named.index(change["to"]) for change in changes]
+    require([named.index(change["from"]) for change in changes] == path[:-1],
+            "a change does not leave the state in force: the first leaves "
+            "the state at boot, each later one the state that the one "
+            "before reached")
+    require(set(path) == set(range(len(states))),
+            "a declared state is never in force")
+    # Each change's steps: every withdrawal, then every give, each in VS
+    # domain order. Every change has one step at least, since no two states
+    # give every VS domain the same mappings and a change's two states
+    # differ.
+    steps = []
+    for at, (before, after) in enumerate(zip(path, path[1:])):
+        moved = [index for index in range(DOMAINS)
+                 if column(before, index) != column(after, index)]
+        lose, gain = ([index for index in moved if all(test(
+            held[after][cell][index], held[before][cell][index])
+            for cell in range(len(pages)))] for test in (
+                set.__le__, set.__ge__))
+        require(sorted(lose + gain) == moved, f"in change {at + 1} a VS "
+                "domain both loses and gains")
+        steps.append([(index, "withdraw") for index in lose] +
+                     [(index, "give") for index in gain])
+    ticks, last = [change["tick"] for change in changes], layout[
+        "RUN_BUDGET"] // layout["TICK_TICKS"]
+    require(ticks[0] >= 1 and ticks[-1] < last and all(
+        ticks[at] >= ticks[at - 1] + bound * len(steps[at - 1])
+        for at in range(1, len(ticks))), f"the ticks do not start at 1 or "
+        f"later, each change {bound} ticks for each step of the one before "
+        f"after it, and the last before tick {last}")
+    # The extents: one for each VS domain with two roots or more, of the
+    # size that its states page and further pools take, naturally aligned,
+    # in the free memory after the image, meeting nothing else.
+    extents = scenario["extents"]
+    require(isinstance(extents, list) and all(isinstance(
+        extent, dict) and set(extent) == {"domain", "hpa", "bytes"}
+        for extent in extents) and [extent["domain"] for extent in extents]
+        == [index for index in range(DOMAINS) if len(mappings[index]) > 1],
+        "extents are not one {domain, hpa, bytes} for each VS domain with "
+        "two roots or more, in order")
+    objects = [tuple(int(item["extent"][key], 16) for key in (
+        "base", "size")) for item in report["objects"]]
+    free = (layout["MONITOR_HPA"] + layout["IMAGE_BYTES"],
+            layout["FEDORA_KERNEL_HPA"])
+    placed = {}
+    for extent in extents:
+        index = extent["domain"]
+        hpa, size = (number(extent[key], f"extents[{index}].{key}")
+                     for key in ("hpa", "bytes"))
+        wanted = small if len(mappings[index]) * pool <= small else large
+        require(size == wanted and hpa % size == 0, f"G{index}'s extent is "
+                f"not {wanted:#x} bytes, naturally aligned")
+        require(not any(hpa < base + bytes_ and base < hpa + size
+                        for base, bytes_ in objects), f"G{index}'s extent "
+                "meets an object, a window, or a page of the manifest")
+        require(free[0] <= hpa and hpa + size <= free[1], f"G{index}'s "
+                f"extent is not in the free memory after the image, "
+                f"[{free[0]:#x}, {free[1]:#x})")
+        require(not any(hpa < base + bytes_ and base < hpa + size
+                        for base, bytes_ in placed.values()),
+                f"G{index}'s extent meets another's")
+        placed[index] = (hpa, size)
+    # The guests: the roles take one page; each one's count of changes of
+    # regime (planning/mvp-m16-design.md, 4.10: each change of its load's
+    # result and of its store's, which only the writer's can have) in its
+    # bootargs, and its lines' echo of its arguments.
+    require(len(pages) == 1, "the union is not one page, which the roles "
+            "take")
+    counts = []
+    for index, role in enumerate(roles):
+        results = [(bool(held[state][0][index]), "write" in held[state][0][
+            index]) for state in path]
+        count = sum((one[0] != two[0]) + (one[1] != two[1])
+                    for one, two in zip(results, results[1:]))
+        try:
+            wanted = dts.command_line(dts.guest_bootargs(
+                index, init=dts.remap_role_arguments(
+                    role, page["gpa"], dts.REMAP_PACE, count,
+                    dts.REMAP_LIMIT)))
+        except ValueError as error:
+            raise ScenarioError(f"G{index}'s guest: {error}") from None
+        require(domains[index]["bootargs"] == wanted, f"domains[{index}]."
+                f"bootargs do not hold its {count} changes of regime")
+        echo = (f"{REMAP_LINE}args role={role} page={page['gpa']:#x} pace="
+                f"{dts.REMAP_PACE:#x} changes={count:#x} limit="
+                f"{dts.REMAP_LIMIT:#x}")
+        own = expect["domain_lines"][role]
+        require(own.count(echo) == 1 and sum(text.startswith(
+            f"{REMAP_LINE}end how=changes ") and f" changes={count} " in text
+            for text in own) == 1, f"expect.domain_lines.{role} does not "
+            f"echo its arguments once and end once after its {count} "
+            "changes of regime")
+        counts.append(count)
+    roots = [[layout[f"G{index}_ROOT_HPA"]] + [
+        placed[index][0] + root * pool for root in range(
+            1, len(mappings[index]))] for index in range(DOMAINS)]
+    return {"pages": pages, "roles": roles, "accepted_exits": exits,
+            "report": report, "config": report["identity"][
+                "configuration_identity"], "secret_page": None,
+            "grants": [], "requests": [], "denials": {
+                str(index): [] for index in range(DOMAINS)},
+            "level0": [layout[f"G{index}_LEVEL0_HPA"]
+                       for index in range(DOMAINS)],
+            "remap": {"bound": bound, "path": path, "steps": steps,
+                      "counts": counts, "roots": roots, "extents": placed,
+                      "held": [[[sorted(value, key=RIGHT_BITS.get)
+                                 for value in row] for row in state]
+                               for state in held]}}
+
+
 def seal(scenario, policy_bytes, layout, dts, policy, platform=None):
-    """For a v2 to v4 scenario the policy check first (a v4 one's with its
+    """For a v2 to v5 scenario the policy check first (a v4 one's with its
     platform description), then every rule: the binding, and what a v2 to
-    v4 scenario adds (None for v1)."""
+    v5 scenario adds (None for v1)."""
     version = version_of(scenario)
     if version == 1:
         binding = check(scenario, layout, dts)
@@ -2505,7 +2759,9 @@ def seal(scenario, policy_bytes, layout, dts, policy, platform=None):
     sealed = check_v2(scenario, layout, dts, binding, report, policy) \
         if version == 2 else check_v3(scenario, layout, dts, binding, report,
                                       policy) if version == 3 else check_v4(
-        scenario, layout, dts, binding, report, policy, platform)
+        scenario, layout, dts, binding, report, policy, platform) \
+        if version == 4 else check_v5(scenario, layout, dts, binding, report,
+                                      policy)
     # M7-4's console variants, after every rule of the scenario's own.
     check_console(scenario, binding, layout, dts, version)
     # The MVP core profile, which must be the report's (stop condition 11).
@@ -4798,6 +5054,8 @@ def generate(scenario_path, layout_path, dts_path, out, policy_path=None,
         scenario, policy_bytes, platform = v4_input(
             scenario_path, scenario, policy, platform, negative)
     elif version >= 2:
+        layout = remap_layout(layout, layout_path) if version == 5 else \
+            layout
         scenario, policy_bytes = policy_input(scenario_path, scenario,
                                               policy, negative)
     require(negative is None or version >= 2,
@@ -5142,6 +5400,9 @@ def self_test(scenario_path, layout_path, dts_path, policy_path=None,
     if version_of(scenario) == 4:
         return self_test_v4(scenario_path, scenario, unit_layout(
             layout, layout_path, dts), dts, policy, platform)
+    if version_of(scenario) == 5:
+        return self_test_v5(scenario_path, scenario, layout, dts, policy,
+                            layout_path)
     if version_of(scenario) >= 2:
         if version_of(scenario) == 3:
             return self_test_v3(scenario_path, scenario, layout, dts,
@@ -6131,6 +6392,254 @@ def self_test_v4(scenario_path, scenario, layout, dts, policy, platform):
         print(f"FAIL {failure}")
     print(f"BE_MVP_SCENARIO_SELF_TEST: {'PASS' if not failed else 'FAIL'} "
           f"cases={len(cases) + len(negatives) + len(checks)}")
+    return 0 if not failed else 1
+
+
+def self_test_v5(scenario_path, scenario, layout, dts, policy, layout_path):
+    """A v5 scenario: each mutation of the scenario, of the policy, of
+    mvp-remap.h's values, or of its text refused for its own reason, each
+    build-time negative image among them; and the derivation against
+    planning/mvp-m16-design.md's 4.10."""
+    text = pathlib.Path(layout_path).with_name(REMAP_HEADER).read_text(
+        encoding="utf-8")
+    remap = remap_layout(layout, layout_path, text)
+    _, policy_bytes = policy_input(scenario_path, scenario, policy)
+    _, sealed = seal(scenario, policy_bytes, remap, dts, policy)
+
+    def held(*rows):
+        return [[{"rw": ["read", "write"], "r": ["read"], "-": []}[value]
+                 for value in row.split()] for row in rows]
+
+    def states(s, rows, roots):
+        s["states"] = [{"name": name, "roots": own, "rights": held(*rights)}
+                       for name, rights, own in zip("ABCDE", rows, roots)]
+
+    def two_pages(s, p, l, rows, roots, changes=None):
+        s["pages"].append(dict(s["pages"][0], index=1, name="page1",
+                               channel="channel1", gpa="0x84001000",
+                               hpa="0x118001000"))
+        s["labeling"]["objects"] += [
+            {"name": "page1", "class": "memory", "hpa": "0x118001000",
+             "bytes": "0x1000", "type": "shared_wr_t"},
+            {"name": "channel1", "class": "channel", "object": "page1",
+             "type": "shared_wr_t"}]
+        states(s, rows, roots)
+        s["changes"] = changes or s["changes"]
+        report = policy.analyze(s, p[0], l)
+        s["expect"]["report"] = {"grants": len(report["grants"]),
+                                 "flows": report["flows"]}
+
+    def change(at, **values):
+        return lambda s, l, p: s["changes"][at].update(values)
+
+    def extent(at, key, value):
+        return lambda s, l, p: s["extents"][at].update({key: value})
+
+    def granted(s, l, p):
+        s["grants"].append({"from": 0, "to": 1, "permissions": ["pause"]})
+        s["need"].append({"source": "writer_t", "target": "reader_t",
+                          "class": "domain", "permissions": ["pause"]})
+        p[0] = p[0].replace(b"class channel { send receive }\n", b"class "
+                            b"channel { send receive }\nclass domain  { "
+                            b"enter switch_to terminate pause }\n") + \
+            b"allow writer_t reader_t : domain { pause };\n"
+
+    def echo(s, l, p):
+        own = s["expect"]["domain_lines"]["remap-reader"]
+        own[own.index(f"{REMAP_LINE}args role=remap-reader page=0x84000000 "
+                      "pace=0x14 changes=0x2 limit=0x3c")] = (
+            f"{REMAP_LINE}args role=remap-reader page=0x84000000 pace=0x14 "
+            "changes=0x3 limit=0x3c")
+
+    def rename(old, new):
+        def mutate(s, l, p):
+            for item in s["states"] + s["changes"]:
+                item.update({key: new for key in ("name", "from", "to")
+                             if item.get(key) == old})
+        return mutate
+
+    flip = [{"from": "A", "to": "B", "tick": 256},
+            {"from": "B", "to": "A", "tick": 384}]
+    cases = [
+        ("a state outside the union", lambda s, l, p: s["states"][2][
+            "rights"][0].__setitem__(1, ["read", "write"]),
+         "a right that the union does not"),
+        ("a right of the union that no state gives", lambda s, l, p: s[
+            "states"][0]["rights"][0].__setitem__(0, ["read"]),
+         "the union gives a right that no state gives"),
+        ("a change from a state not in force", change(1, **{"from": "A"}),
+         "does not leave the state in force"),
+        ("a first change from another state", change(0, **{"from": "C"}),
+         "does not leave the state in force"),
+        ("a change in which a VS domain loses and gains", lambda s, l, p:
+         two_pages(s, p, l, [("rw -", "- r"), ("- r", "rw -")],
+                   [[0, 0], [1, 1]], flip[:1]),
+         "in change 1 a VS domain both loses and gains"),
+        ("two changes closer than the bound", change(1, tick=256 + 63),
+         "each change 32 ticks for each step"),
+        ("ticks that do not rise", change(1, tick=256),
+         "each change 32 ticks for each step"),
+        ("a tick past the run budget", change(2, tick=16384),
+         "the last before tick 16384"),
+        ("a fifth state", lambda s, l, p: states(s, [
+            ("rw -",), ("- r",), ("r r",), ("r -",), ("- -",)],
+            [[0, 0], [1, 1], [2, 1], [2, 0], [1, 0]]),
+         "states are not 2 to 4"),
+        ("two states named alike", rename("B", "A"), "states are not 2 to 4"),
+        ("a root that is not a number", lambda s, l, p: s["states"][0].update(
+            roots=[False, 0]), "states are not 2 to 4"),
+        ("roots that are a number", lambda s, l, p: s["states"][0].update(
+            roots=0), "states are not 2 to 4"),
+        ("one root for two VS domains", lambda s, l, p: s["states"][0].update(
+            roots=[0]), "states are not 2 to 4"),
+        ("a state with another field", lambda s, l, p: s["states"][0].update(
+            x=1), "states are not 2 to 4"),
+        ("a state name with a space", rename("A", "state A"),
+         "states are not 2 to 4"),
+        ("write without read", lambda s, l, p: s["states"][1]["rights"][
+            0].__setitem__(1, ["write"]), "other than none, read, or read "
+         "and write"),
+        ("two states with every mapping alike", lambda s, l, p: states(s, [
+            ("rw -",), ("- r",), ("r r",), ("rw -",)],
+            [[0, 0], [1, 1], [2, 1], [0, 0]]),
+         "two states give every VS domain the same mappings"),
+        ("one mapping with two roots", lambda s, l, p: s["states"][2].update(
+            roots=[2, 2]), "a state's root is not its mapping's"),
+        ("two mappings with one root", lambda s, l, p: s["states"][2].update(
+            roots=[1, 1]), "a state's root is not its mapping's"),
+        ("a first state's root other than 0", lambda s, l, p: s["states"][
+            0].update(roots=[1, 0]), "a state's root is not its mapping's"),
+        ("roots with a gap", lambda s, l, p: s["states"][2].update(
+            roots=[3, 1]), "a state's root is not its mapping's"),
+        ("more roots than the header's", lambda s, l, p: l.update(
+            REMAP_ROOTS_MAX=2), "more than 2 roots"),
+        ("a ninth change", lambda s, l, p: s.update(changes=s["changes"] * 3),
+         "changes are not 1 to 8"),
+        ("a change from a state to itself", change(2, to="C"),
+         "changes are not 1 to 8"),
+        ("a change with another field", change(0, x=1),
+         "changes are not 1 to 8"),
+        ("a first change at tick 0", change(0, tick=0),
+         "the ticks do not start at 1 or later"),
+        ("an unreached state", lambda s, l, p: states(s, [
+            ("rw -",), ("- r",), ("r r",), ("r -",)],
+            [[0, 0], [1, 1], [2, 1], [2, 0]]),
+         "a declared state is never in force"),
+        ("an extent too small", extent(0, "bytes", "0x10000"),
+         "G0's extent is not 0x20000 bytes, naturally aligned"),
+        ("an extent off its alignment", extent(1, "hpa", "0x1020e8000"),
+         "G1's extent is not 0x10000 bytes, naturally aligned"),
+        ("an extent over the other", extent(1, "hpa", "0x1020c0000"),
+         "G1's extent meets another's"),
+        ("an extent over an object", extent(1, "hpa", "0x102080000"),
+         "G1's extent meets an object, a window, or a page"),
+        ("an extent outside the free memory", extent(1, "hpa", "0x102200000"),
+         "G1's extent is not in the free memory after the image"),
+        ("an extent before the image", extent(1, "hpa", "0x101ff0000"),
+         "G1's extent is not in the free memory after the image"),
+        ("extents that are a number", lambda s, l, p: s.update(extents=1),
+         "extents are not one"),
+        ("an extent that is not an object", lambda s, l, p: s[
+            "extents"].__setitem__(1, 1), "extents are not one"),
+        ("an extent with another field", extent(1, "x", 1),
+         "extents are not one"),
+        ("an extent for a VS domain with one root", lambda s, l, p: states(
+            s, [("rw r",), ("r r",)], [[0, 0], [1, 0]]) or s.update(
+            changes=flip), "extents are not one"),
+        ("no extent for a VS domain with two roots", lambda s, l, p: s[
+            "extents"].pop(1), "extents are not one"),
+        ("two pages, which the roles do not take", lambda s, l, p: two_pages(
+            s, p, l, [("rw -", "rw -"), ("- r", "- r"), ("r r", "r r")],
+            [[0, 0], [1, 1], [2, 1]]), "the union is not one page"),
+        ("a reader with no change of regime", lambda s, l, p: states(s, [
+            ("rw r",), ("- r",), ("r r",)], [[0, 0], [1, 0], [2, 0]]) or s[
+            "extents"].pop(1), "G1's guest: remap arguments"),
+        ("a count other than the derived one", lambda s, l, p: s.update(
+            changes=s["changes"][:2]), "do not hold its 3 changes"),
+        ("an echo other than the arguments", echo,
+         "does not echo its arguments"),
+        ("an end after other changes", lambda s, l, p: s["expect"][
+            "domain_lines"]["remap-writer"].__setitem__(-4, s["expect"][
+                "domain_lines"]["remap-writer"][-4].replace(
+                    "changes=4", "changes=5")), "does not echo its arguments"),
+        ("bootargs other than the tree's", lambda s, l, p: s["domains"][
+            0].update(bootargs=s["domains"][0]["bootargs"].replace(
+                "pace=0x14", "pace=0x15")), "bootargs differs"),
+        ("a management grant", granted, "a management grant or a variant"),
+        ("a variant", lambda s, l, p: s["variants"].append({
+            "name": "remap-off", "toolchains": ["gcc"], "where": ["qemu"],
+            "change": "x", "pass": True, "off_copy_of": "remap"}),
+         "a management grant or a variant"),
+        ("expected denials", lambda s, l, p: s["expect"].update(denials={}),
+         "expect has unknown fields ['denials']"),
+        ("swapped roles", lambda s, l, p: [d.update(role=r) for d, r in zip(
+            s["domains"], V5_ROLES[::-1])], "the roles are not"),
+        ("a denied access", lambda s, l, p: s["domains"][0].update(deny=[
+            {"access": "load", "gpa": "0x84001000"}]), "a denied access"),
+        ("a window without execute", lambda s, l, p: s["domains"][1][
+            "window"].update(rights=["read", "write"]), "window rights"),
+        ("a reader without rights", lambda s, l, p: s["pages"][0]["rights"]
+         .__setitem__(1, []), "is not a channel page with the rights"),
+        ("the management exit accepted", lambda s, l, p: s[
+            "accepted_exits"].append("mgmt"), "accepted_exits is not"),
+        ("the report's grants", lambda s, l, p: s["expect"]["report"].update(
+            grants=7), "accepted_exits is not")]
+    failed = []
+    negatives = sorted(path.stem for path in (pathlib.Path(
+        scenario_path).parent / "negatives").glob("*.json"))
+    for name, mutate, expected in cases + [
+            (f"negative {negative}", negative, "the policy check fails, "
+             "so no header") for negative in negatives]:
+        data, values, text_ = copy.deepcopy(scenario), dict(remap), [
+            policy_bytes]
+        try:
+            if isinstance(mutate, str):
+                data, text_[0] = policy_input(scenario_path, data, policy,
+                                              mutate)
+            else:
+                mutate(data, values, text_)
+            seal(data, text_[0], values, dts, policy)
+        except ScenarioError as error:
+            if expected not in str(error):
+                failed.append(f"{name}: refused for another reason: {error}")
+            continue
+        failed.append(f"{name}: accepted")
+    # mvp-remap.h: each name required, and none of mvp-layout.h's.
+    for name, changed, expected in (
+            ("a header without the bound", text.replace(
+                "BE_MVP_REMAP_BOUND", "BE_MVP_REMAP_BOUNDS"),
+             "does not define ['BE_MVP_REMAP_BOUND']"),
+            ("a header with a layout name", text + "#define BE_MVP_HARTS\t"
+             "BE_MVP_C(8)\n", "defines a name of mvp-layout.h's")):
+        try:
+            remap_layout(layout, None, changed)
+            failed.append(f"{name}: accepted")
+        except ScenarioError as error:
+            if expected not in str(error):
+                failed.append(f"{name}: refused for another reason: {error}")
+    # The derivation, against planning/mvp-m16-design.md's 4.10.
+    derived = sealed["remap"]
+    checks = [
+        ("the limits and the bound read by name", [remap[
+            f"REMAP_{name}"] for name in REMAP_NAMES] == [
+            4, 8, 4, 32, 0x8000, 0x10000, 0x20000] and derived["bound"] == 32),
+        ("the path", derived["path"] == [0, 1, 2, 0]),
+        ("the steps", derived["steps"] == [
+            [(0, "withdraw"), (1, "give")], [(0, "give")],
+            [(1, "withdraw"), (0, "give")]]),
+        ("the counts of changes of regime", derived["counts"] == [4, 2]),
+        ("the roots", derived["roots"] == [
+            [0x102020000, 0x1020c8000, 0x1020d0000],
+            [0x102030000, 0x1020e8000]]),
+        ("the extents", derived["extents"] == {
+            0: (0x1020c0000, 0x20000), 1: (0x1020e0000, 0x10000)}),
+        ("the rights held", derived["held"] == [
+            held("rw -"), held("- r"), held("r r")])]
+    failed += [f"{name}: wrong" for name, ok in checks if not ok]
+    for failure in failed:
+        print(f"FAIL {failure}")
+    print(f"BE_MVP_SCENARIO_SELF_TEST: {'PASS' if not failed else 'FAIL'} "
+          f"cases={len(cases) + len(negatives) + 2 + len(checks)}")
     return 0 if not failed else 1
 
 
