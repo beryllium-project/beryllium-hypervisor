@@ -1919,6 +1919,16 @@ public push now.
   and the design, and no committed code, tool, test, or proof. Its
   build does not begin before M15's result is accepted. Proposed
   2026-12-01, and accepted on 2026-12-01 at `dd7eb991`.
+- `mvp-m16-evidence.md`: M16's evidence record, one section for each
+  range of the build (M16-3) as it comes to the responsible human: what
+  was run, when, on which content, and what it printed, starting with
+  M16-3a to M16-3c and the first parts of M16-3d and M16-3e (the
+  scenario `remap` and its tools, the guest's role program, the
+  monitor's part of the protocol, the test switches, the judge, and the
+  rows' declaration, and the protocol's model with the litmus tool's
+  change; the re-proof points; the soft limits; the review rounds; the
+  readers of a VS domain's mappings; the departures). Everything in it
+  is under emulation. Proposed 2026-12-05.
 - `mvp-m16-design.md`: M16's design (its work package M16-2), the
   second of the plan's three decisions. It comes with security model
   v1 Revision 6, on mappings that change among declared states, which
@@ -1996,8 +2006,8 @@ public push now.
   differential check of 395 cases, its counts, and its two differences
   by design; the gate, its steps, its PASS lines, and its self-tests;
   the soft limits; the gates at the result; and what is not shown, with
-  what M17 leaves to later plans. Proposed on 2026-12-04; accepted when
-  its commits are on this `main` with the responsible human's sign-off.
+  what M17 leaves to later plans. Proposed on 2026-12-04, and accepted
+  on 2026-12-05 at `61102bdb`.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its
