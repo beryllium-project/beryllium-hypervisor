@@ -2564,8 +2564,8 @@
             },
             {
               "path": "mvp/tests/qemu_oracle.py",
-              "sha256": "ea0b46b5f1fe3c889df2ca5d00051ea208f629408d55441725308cf0f32a50cf",
-              "note": "The witness outside the machine: it starts QEMU with a private QMP socket pair, observes the end of the run, and reads, while the machine is stopped, each hart's registers and named words of memory through the emulator's own monitor, before it ends QEMU. For io-service its words file adds ranges of memory, CSRs of a closed list on named harts, the platform's device registers (each function's configuration space, BAR0's registers and MSI-X table, the IOMMU model's registers, and both APLICs' words), each read without side effect, and an outside event, set by qom-set."
+              "sha256": "3d4c733ab098d446c9c24e52c491625e9c8b7102deeed60d8737d55e173acb55",
+              "note": "The witness outside the machine: it starts QEMU with a private QMP socket pair, observes the end of the run, and reads, while the machine is stopped, each hart's registers and named words of memory through the emulator's own monitor, before it ends QEMU. For io-service its words file adds ranges of memory, CSRs of a closed list on named harts, the platform's device registers (each function's configuration space, BAR0's registers and MSI-X table, the IOMMU model's registers, and both APLICs' words), each read without side effect, and an outside event, set by qom-set. M16-3: a words file's CSR reads may name hgatp, which the oracle reads on the named hart while the machine is stopped, as it reads M15-3f's; every other read, and every existing words file's record, are as before."
             },
             {
               "path": "mvp/tests/run-qemu.sh",
@@ -2763,8 +2763,8 @@
             },
             {
               "path": "mvp/tests/qemu_oracle.py",
-              "sha256": "ea0b46b5f1fe3c889df2ca5d00051ea208f629408d55441725308cf0f32a50cf",
-              "note": "The outside event: when the declared pattern first matches the console, the oracle sets the NVMe function's SMART critical warning by qom-set and waits the event's settle before its read; a run whose event never fires fails."
+              "sha256": "3d4c733ab098d446c9c24e52c491625e9c8b7102deeed60d8737d55e173acb55",
+              "note": "The outside event: when the declared pattern first matches the console, the oracle sets the NVMe function's SMART critical warning by qom-set and waits the event's settle before its read; a run whose event never fires fails. M16-3: hgatp joins the CSRs that a run may name; the outside event does not change."
             },
             {
               "path": "mvp/tests/io-cases.json",

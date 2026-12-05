@@ -134,8 +134,10 @@ WORDS_SCHEMA_V2 = "be-mvp-oracle-words-v2"
 RANGE_CHUNK = 512
 RANGE_WORDS_MAX = 1 << 15
 RANGE_LINE = re.compile(r"([0-9a-f]{16}):((?: 0x[0-9a-f]{16}){1,2})")
+# The CSRs a run may name, each read on one hart: M15-3f's, and M16's hgatp,
+# each VS-domain hart's root in force (planning/mvp-m16-design.md, 5).
 CSR_NAMES = ("hgeip", "hgeie", "mip", "mie", "hstatus", "hideleg",
-             "vsiselect")
+             "vsiselect", "hgatp")
 # QEMU's NVMe model takes these critical-warning bits (hw/nvme/ctrl.c).
 SMART_BITS = 0x1f
 SETTLE_MAX = 5.0
@@ -1830,6 +1832,8 @@ def self_test(scratch):
                 CsrRead("c", 0, "satp"),)}, "not a listed CSR"),
             ("a CSR of a hart past the machine's", {"version": 2, "csrs": (
                 CsrRead("c", 8, "mip"),)}, "not a listed CSR"),
+            ("a VS-domain hart's hgatp", {"version": 2, "csrs": (
+                CsrRead("c", 2, "hgatp"),)}, None),
             ("a warning of no bit", {"version": 2, "events": (
                 OutsideEvent("e", "x", 0, 1.0),)}, "out of range"),
             ("a warning bit the model refuses", {"version": 2, "events": (

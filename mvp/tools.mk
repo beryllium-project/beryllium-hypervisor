@@ -174,7 +174,7 @@ K3_ENV = K3_KERNEL=$(MVP_GUEST_IMAGE) K3_PINS=$(MVP_GUEST_PINS) \
 .PHONY: tools-check capture-check platform-probe-check partition-tool-check \
 	evidence-check rc-record-check run-tool-check qemu-test evidence \
 	session-typist-check qemu-oracle-check boundary-check breach-check \
-	io-check verify-tools-check platform-record-check sessions \
+	io-check remap-check verify-tools-check platform-record-check sessions \
 	verifier-image verify print-k3-plan \
 	k3-preflight k3-stage k3-env-record k3-env-install k3-env-restore \
 	k3-characterize k3-campaign k3-probe k3-input-characterize board-evidence
@@ -295,6 +295,15 @@ io-check:
 		--scratch $(TMPDIR)/io-self-test
 	bash $(MVP_DIR)/tests/run-qemu.sh --loop-self-test
 
+# remap's judge (tests/check-remap.py; M16-3d): a case for each arm of each
+# rule, and for each run that cannot be judged, on a run made in the test
+# from the interfaces' protocol; the extents' encoding against its pinned
+# digests; and each rule removed in a copy, whose self-test must then
+# fail while an unchanged copy's passes.
+remap-check:
+	$(PYTHON) -I -B $(MVP_DIR)/tests/check-remap.py --self-test \
+		--scratch $(TMPDIR)/remap-self-test
+
 # The M8 verifier's tools (planning/mvp-m8-plan.md, D-5, D-7, D-9, D-10,
 # Q7), each self-test on the host, with no podman and no network: the
 # seeded single-defect mutant generator (verify/tools/mutate.py) on a
@@ -348,7 +357,8 @@ verify-tools-check:
 tools-check: capture-check platform-probe-check partition-tool-check \
 		evidence-check rc-record-check run-tool-check \
 		session-typist-check qemu-oracle-check boundary-check \
-		breach-check io-check verify-tools-check platform-record-check
+		breach-check io-check remap-check verify-tools-check \
+		platform-record-check
 	@echo "BE_MVP_TOOLS_CHECK: PASS"
 
 # ------------------------------------------------------- the M8 verifier
