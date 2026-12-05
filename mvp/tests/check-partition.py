@@ -48,6 +48,7 @@ ANY_DEFINE = re.compile(r"#define\s+BE_MVP_([A-Z0-9_]+)\b")
 DIRECTIVE = re.compile(r"#\s*(if|ifdef|ifndef|elif|else|endif)\b")
 PMP_A, PMP_R, PMP_W, PMP_X, PMP_L = 0x18, 1, 2, 4, 0x80
 V4, UNIT_LAYOUT = "be-mvp-scenario-v4", "mvp-unit-layout.h"
+V5 = "be-mvp-scenario-v5"
 PLATFORM_SCHEMA = "be-mvp-platform-description-v1"
 TABLES = re.compile(r"^#define\s+BE_MVP_UNIT_TABLES_(HPA|BYTES)\s+"
                     r"BE_MVP_C\((0x[0-9a-f]+)\)\s*$", re.M)
@@ -69,6 +70,7 @@ USED = {
     "MVP_DOMAIN_TEXT_HPA", "MVP_DOMAIN_TEXT_BYTES",
     "PARK_HPA", "PARK_BYTES", "MVP_SEALED_HPA", "MVP_SEALED_BYTES",
     "MVP_LOG_HPA", "MVP_LOG_BYTES", "G0_HPA", "G1_HPA", "GUEST_BYTES",
+    "MONITOR_HPA", "IMAGE_BYTES", "FEDORA_KERNEL_HPA",
     "STAGING_HPA", "STAGING_BYTES", "MONITOR_BOOT_TEXT_HPA",
     "MONITOR_BOOT_TEXT_BYTES", "MONITOR_INPUT_HPA", "MONITOR_INPUT_BYTES",
     "MVP_BOOT_TEXT_HPA", "MVP_BOOT_TEXT_BYTES", "MVP_BOOT_RODATA_HPA",
@@ -243,6 +245,46 @@ def unit_view(scenario, domains):
     return units
 
 
+def states_view(scenario):
+    """A v5 scenario's extents (planning/mvp-m16-design.md, 4.2), each a
+    changed VS domain's states page and further G-stage pools, g<d>-states:
+    {name: (index, base, size)}."""
+    return {f"g{row['domain']}-states": (row["domain"], num(
+        row["hpa"], "extent hpa"), num(row["bytes"], "extent bytes"))
+        for row in scenario["extents"]} if scenario.get(
+            "schema") == V5 else {}
+
+
+def states_check(value, scenario, domains, layout):
+    """A v5 scenario's extents in the descriptor VALUE, each by its own
+    rule, before the profiles' equality: it meets no other extent; it is
+    in the free memory after the image; every profile row that meets it,
+    by address, is its own VS domain's hart's and reads alone; and that
+    hart's profile holds it."""
+    got = {row["name"]: (num(row["base"], "extent base"),
+                         num(row["size"], "extent size"))
+           for row in value["extents"]}
+    for name, (index, base, size) in states_view(scenario).items():
+        def meets(other):
+            start, length = got.get(other, (base + size, 0))
+            return start < base + size and base < start + length
+        require(not any(meets(other) for other in got if other != name),
+                f"states extent {name} meets another extent")
+        require(layout["MONITOR_HPA"] + layout["IMAGE_BYTES"] <= base and
+                base + size <= layout["FEDORA_KERNEL_HPA"], f"states extent "
+                f"{name} is not in the free memory after the image")
+        hart, held = domains[index]["hart"], [
+            (row["hart"], rights(access["rights"], "profile rights"))
+            for row in value["profiles"] for access in row["access"]
+            if meets(access["extent"])]
+        for at, kept in held:
+            require(at == hart,
+                    f"states extent {name} is in hart {at}'s profile")
+            require(kept == ("read",), f"states extent {name} is not read "
+                    f"alone in hart {at}'s profile")
+        require(held, f"states extent {name} is not in hart {hart}'s profile")
+
+
 def ranges(layout, scenario):
     domains, pages = scenario_view(scenario)
     out = {
@@ -291,6 +333,8 @@ def ranges(layout, scenario):
     out.update({page["extent"]: (page["base"], page["size"]) for page in pages})
     out.update({name: row[:2] for unit in unit_view(scenario, domains)
                 for name, row in unit["extents"].items()})
+    out.update({name: row[1:] for name, row in states_view(
+        scenario).items()})
     control_gap = layout["DIAGNOSTIC_HPA"] + layout["DIAGNOSTIC_BYTES"]
     control_tail = layout["CONTROL_STACK_HPA"] + layout["CONTROL_STACK_BYTES"]
     out["control-padding"] = (control_gap,
@@ -343,6 +387,8 @@ def expected_profiles(layout, scenario):
     for unit in unit_view(scenario, domains):
         profiles[unit["hart"]].update({name: row[2] for name, row in
                                        unit["extents"].items()})
+    for name, (index, _, _) in states_view(scenario).items():
+        profiles[domains[index]["hart"]][name] = r
     return profiles, domains, pages
 
 
@@ -465,6 +511,8 @@ def descriptor_check(value, identity, scenario, layout, widen=None):
                   for row in value["extents"]}
     require(got_ranges == expected_ranges, "descriptor extents differ from "
             "the scenario and layout")
+    # A v5 scenario's extents (planning/mvp-m16-design.md, 4.2).
+    states_check(value, scenario, domains, layout)
     got_profiles = {row["hart"]: {
         access["extent"]: rights(access["rights"], "profile rights")
         for access in row["access"]} for row in value["profiles"]}
@@ -2096,6 +2144,74 @@ def v4_cases(value, identity, scenario, layout, unit_layout):
     return 1 + len(cases)
 
 
+def v5_cases(value, identity, scenario, layout):
+    """A v5 scenario and its descriptor VALUE (planning/mvp-m16-design.md,
+    4.2): they pass; and, for each of its extents, g<d>-states, each copy is
+    refused by its own rule whose extent is in another hart's profile,
+    writable, absent from its own hart's profile or from the extents, or,
+    in the scenario and the descriptor alike, inside another extent (the
+    other VS domain's window, past its base), over the image's end, or over
+    the Fedora kernel's load address. Returns the cases' count."""
+
+    def check(edit=None):
+        good, got = copy.deepcopy(scenario), copy.deepcopy(value)
+        if edit:
+            edit(good, got)
+        descriptor_check(got, identity, good, layout)
+
+    def held(name, holder, kept):
+        def edit(good, got):
+            row = next(row for row in got["profiles"]
+                       if row["hart"] == holder)
+            row["access"] = [item for item in row["access"] if item[
+                "extent"] != name] + ([{"extent": name, "rights": kept}]
+                                      if kept else [])
+        return edit
+
+    def placed(name, at, base):
+        def edit(good, got):
+            good["extents"][at]["hpa"] = hex(base)
+            next(row for row in got["extents"] if row["name"] == name)[
+                "base"] = hex(base)
+        return edit
+
+    def dropped(name):
+        return lambda good, got: got.update(extents=[
+            row for row in got["extents"] if row["name"] != name])
+    check()
+    count, end = 1, layout["MONITOR_HPA"] + layout["IMAGE_BYTES"]
+    for at, row in enumerate(scenario["extents"]):
+        index, size = row["domain"], num(row["bytes"], "extent bytes")
+        name, hart = f"g{index}-states", layout[f"DOMAIN{index}_HART"]
+        other, control = layout[f"DOMAIN{1 - index}_HART"], layout[
+            "CONTROL_HART"]
+        cases = [
+            ("in the other VS domain's profile", f"states extent {name} is "
+             f"in hart {other}'s profile", held(name, other, ["read"])),
+            ("in the control hart's profile", f"states extent {name} is in "
+             f"hart {control}'s profile", held(name, control, ["read"])),
+            ("writable", f"states extent {name} is not read alone in hart "
+             f"{hart}'s profile", held(name, hart, ["read", "write"])),
+            ("absent from its profile", f"states extent {name} is not in "
+             f"hart {hart}'s profile", held(name, hart, [])),
+            ("absent from the extents", "descriptor extents differ",
+             dropped(name)),
+            ("inside the other VS domain's window", f"states extent {name} "
+             "meets another extent", placed(name, at, layout[
+                 f"G{1 - index}_HPA"] + size)),
+            ("over the image's end", f"states extent {name} is not in the "
+             "free memory", placed(name, at, end - end % size)),
+            ("over the Fedora kernel's load address", f"states extent {name}"
+             " is not in the free memory", placed(name, at, layout[
+                 "FEDORA_KERNEL_HPA"] - size // 2)),
+        ]
+        for case, prefix, edit in cases:
+            expected_refusal(f"v5: {name} {case}", prefix,
+                             lambda: check(edit))
+        count += len(cases)
+    return count
+
+
 def widen_cases(descriptor, scenario, layout, unit_layout, description,
                 tests, headers):
     """io-service's descriptor widened as tools/gen-partition.py widens
@@ -2188,7 +2304,8 @@ def self_test(descriptor_path, scenario_path, layout_path, scratch,
     unit_layout = pathlib.Path(layout_path).with_name(UNIT_LAYOUT).read_text(
         encoding="utf-8")
     # A v4 scenario's own descriptor against its platform description
-    # (PLATFORM); the fixture's v4 cases on every other scenario.
+    # (PLATFORM); a v5 scenario's own cases (v5_cases()); the fixture's v4
+    # cases on every other scenario.
     require((scenario.get("schema") == V4) == bool(platform),
             "a v4 scenario, and no other, takes --platform-description")
     if platform:
@@ -2199,8 +2316,11 @@ def self_test(descriptor_path, scenario_path, layout_path, scratch,
                                      pathlib.Path(scenario_path).with_name(
                                          "tests.json"))[0],
                                  widening_headers(layout_path))
-                 if platform else v4_cases(descriptor, identity, scenario,
-                                           layout, unit_layout))
+                 if platform else v5_cases(descriptor, identity, scenario,
+                                           layout)
+                 if scenario.get("schema") == V5 else
+                 v4_cases(descriptor, identity, scenario, layout,
+                          unit_layout))
 
     def refused(name, prefix, mutate):
         nonlocal cases

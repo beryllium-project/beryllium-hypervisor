@@ -42,7 +42,7 @@ AUTH_SCHEMA = "be-partition-authority-v1"
 RIGHTS = ("read", "write", "execute")
 NAME = re.compile(r"[a-z][a-z0-9-]{0,63}\Z")
 SOURCE = re.compile(r"[a-z][a-z0-9:.-]{0,63}\Z")
-V4 = "be-mvp-scenario-v4"
+V4, V5 = "be-mvp-scenario-v4", "be-mvp-scenario-v5"
 HEX = re.compile(r"0x(?:0|[1-9a-f][0-9a-f]*)\Z")
 DEFINE = re.compile(
     r"#define\s+BE_MVP_([A-Z0-9_]+)\s+BE_MVP_C\((0x[0-9a-f]+|[0-9]+)\)\s*\Z"
@@ -344,6 +344,24 @@ def unit_rows(scenario, domains):
     return out
 
 
+def states_rows(scenario):
+    """A v5 scenario's extents (planning/mvp-m16-design.md, 4.2): each a
+    changed VS domain's states page and further G-stage pools, named
+    g<d>-states (so at most one for each VS domain) and read by its own
+    hart alone; in the units' shape, for extents() and profile_rows()."""
+    if scenario.get("schema") != V5:
+        return []
+    rows = scenario.get("extents")
+    require(isinstance(rows, list) and all(
+        isinstance(row, dict) and set(row) == {"domain", "hpa", "bytes"} and
+        row["domain"] in (0, 1) for row in rows),
+            "scenario: v5's extents are not {domain, hpa, bytes} rows")
+    return [{"index": row["domain"], "registers": [(extent(
+        f"g{row['domain']}-states", number(row["hpa"], "extents.hpa"),
+        number(row["bytes"], "extents.bytes"), "gstage-states"),
+        ("read",))]} for row in rows]
+
+
 def extents(layout, domains, pages, units=()):
     rows = [
         extent("monitor-control-code", layout["MONITOR_CONTROL_TEXT_HPA"],
@@ -584,7 +602,7 @@ def descriptor(scenario, layout, image, widen=None):
             "D-6/D-9 require control, G0, and G1 on harts 0, 1, and 2")
     require(scenario.get("schema") in ("be-mvp-scenario-v1",
                                        "be-mvp-scenario-v2",
-                                       "be-mvp-scenario-v3", V4) and
+                                       "be-mvp-scenario-v3", V4, V5) and
             isinstance(scenario.get("name"), str) and
             NAME.fullmatch(scenario["name"]),
             "scenario: unsupported schema or name")
@@ -595,8 +613,9 @@ def descriptor(scenario, layout, image, widen=None):
     domains = domain_rows(scenario, layout)
     pages = declared_pages(scenario, domains)
     units = unit_rows(scenario, domains)
-    extent_rows = extents(layout, domains, pages, units)
-    profiles = profile_rows(extent_rows, domains, pages, units)
+    states = units + states_rows(scenario)
+    extent_rows = extents(layout, domains, pages, states)
+    profiles = profile_rows(extent_rows, domains, pages, states)
     widened_names = []
     if widen:
         extent_rows, profiles, widened_names = widened(extent_rows, profiles,
@@ -825,6 +844,50 @@ def widen_cases(good, layout, value, scratch):
     return 1 + len(cases)
 
 
+def v5_cases(scenario, layout):
+    """SCENARIO's extents: each one in the descriptor, read by its own VS
+    domain's hart alone; each misbehaving copy refused, the profile of
+    more than ten entries among them. Returns the cases' count."""
+    value = descriptor(scenario, layout, scenario["name"])
+    rows = scenario["extents"]
+    names = {row["name"] for row in value["extents"]
+             if row["content"] == "gstage-states"}
+    require(sorted((profile["hart"], row["extent"], row["rights"])
+                   for profile in value["profiles"]
+                   for row in profile["access"] if row["extent"] in names) ==
+            sorted((layout[f"DOMAIN{row['domain']}_HART"],
+                    f"g{row['domain']}-states", ["read"]) for row in rows) and
+            all({"name": f"g{row['domain']}-states", "base": row["hpa"],
+                 "size": row["bytes"], "content": "gstage-states"} in
+                value["extents"] for row in rows),
+            "v5: the extents or their profile rows differ")
+    first, page = rows[0], scenario["pages"][0]
+    window = scenario["domains"][first["domain"]]["window"]["hpa"]
+    moved = [dict(row, hpa=hex(int(row["hpa"], 16) + offset))
+             for row, offset in ((first, 0x38000), (first, 0x40000),
+                                 (page, 0x2000), (page, 0x4000),
+                                 (page, 0x6000))]
+    extra = [dict(row, index=at + 1, name=f"page_{at + 1}")
+             for at, row in enumerate(moved[2:])]
+    cases = (("not a power of two", [dict(first, bytes="0x18000")], None),
+             ("off its alignment", moved[:1], None),
+             ("over its VS domain's window", [dict(first, hpa=hex(
+                 int(window, 16) + int(first["bytes"], 16)))], None),
+             ("twice for one VS domain", [first, moved[1]], None),
+             ("with rights of its own", [dict(first, rights=["read"])], None),
+             ("for no VS domain", [dict(first, domain=2)], None),
+             ("in a profile of eleven entries", rows, [page] + extra))
+    for name, extents_, pages in cases:
+        try:
+            descriptor(dict(scenario, extents=extents_,
+                            pages=pages or scenario["pages"]),
+                       layout, scenario["name"])
+        except Refused:
+            continue
+        raise Refused(f"v5: an extent {name} was accepted")
+    return 1 + len(cases)
+
+
 def self_test(scenario_path, layout_path, scratch):
     scratch = pathlib.Path(scratch)
     if scratch.exists():
@@ -874,7 +937,8 @@ def self_test(scenario_path, layout_path, scratch):
         pass
     else:
         raise Refused("inactive layout constant was accepted")
-    cases = 4 + v4_cases(scenario, layout, scratch)
+    cases = 4 + v4_cases(scenario, layout, scratch) + (
+        v5_cases(scenario, layout) if scenario["schema"] == V5 else 0)
     shutil.rmtree(scratch)
     print(f"BE_MVP_PARTITION_GEN_SELF_TEST: PASS scenario={scenario['name']} "
           f"cases={cases}")
