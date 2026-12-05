@@ -291,8 +291,8 @@ static void test_words_bytes(void)
 
 /*
  * The numbers that the design fixes (planning/mvp-m16-design.md: at most
- * four states and eight changes, 4.2; the bound of 32, 4.5; an extent of
- * 64 KiB for one further root and of 128 KiB for two or three, 4.1, so
+ * four states and eight changes, 4.3; the bound of 32, 4.5; an extent of
+ * 64 KiB for one further root and of 128 KiB for two or three, 4.2, so
  * four roots in all), and the places of the request, the record, and the
  * private words, which the generators, the oracle, and the judge read:
  * each by its value, since the tests above compare bytes with the

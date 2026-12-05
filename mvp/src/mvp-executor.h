@@ -433,7 +433,7 @@ void be_mvp_exec_fence_rw_rw(void)
 /*
  * M16-3d (4.6, 5.3): a control's form of the install, with a defect, in its
  * one test image: its arch function (mvp-trap.S) and its executor entry,
- * which the domain role's list of executor functions places by the
+ * which the VS-domain hart role's list of executor functions places by the
  * install's own pattern (no line of the linker script is added).
  */
 #define BE_MVP_REMAP_TEST_FORM 1

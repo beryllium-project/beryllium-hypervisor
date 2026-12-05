@@ -27,10 +27,6 @@
    "ends": [
     "changes"
    ],
-   "findings": [
-    "w2",
-    "w3"
-   ],
    "oracle": {
     "words": {
      "g0-request-number": "0x4",
@@ -40,7 +36,22 @@
      "g1-record-number": "0x5",
      "g1-private-served": "0x5"
     }
-   }
+   },
+   "alternatives": [
+    {
+     "name": "reader-within",
+     "findings": [
+      "w2",
+      "w3"
+     ]
+    },
+    {
+     "name": "reader-after",
+     "findings": [
+      "w2"
+     ]
+    }
+   ]
   },
   {
    "name": "c-fence",
@@ -375,32 +386,69 @@
      "hart": 1,
      "class": "guest-page-fault",
      "detail": "domain=0 hart=1 cause=0x15 pc=<X> tval=<X> htval=0x21000000 htinst=<X> spvp=0 vsatp=<X> exits=<N>"
+    },
+    {
+     "hart": 1,
+     "class": "guest-page-fault",
+     "detail": "domain=0 hart=1 cause=0x17 pc=<X> tval=<X> htval=0x21000000 htinst=<X> spvp=0 vsatp=<X> exits=<N>"
     }
    ],
-   "oracle": {
-    "hgatp": {
-     "1": 1,
-     "2": 0
+   "alternatives": [
+    {
+     "name": "served",
+     "oracle": {
+      "hgatp": {
+       "1": 1,
+       "2": 1
+      },
+      "words": {
+       "g0-request-state": "0x1",
+       "g0-request-number": "0x1",
+       "g0-record-state": "0x1",
+       "g0-record-hgatp": "0x80001000001020c8",
+       "g0-record-position": "nonzero-aligned",
+       "g0-record-number": "0x1",
+       "g0-private-state": "0x1",
+       "g0-private-served": "0x1",
+       "g1-request-state": "0x1",
+       "g1-request-number": "0x2",
+       "g1-record-state": "0x1",
+       "g1-record-hgatp": "0x80002000001020e8",
+       "g1-record-position": "nonzero-aligned",
+       "g1-record-number": "0x2",
+       "g1-private-state": "0x1",
+       "g1-private-served": "0x2"
+      }
+     }
     },
-    "words": {
-     "g0-request-state": "0x1",
-     "g0-request-number": "0x1",
-     "g0-record-state": "0x1",
-     "g0-record-hgatp": "0x80001000001020c8",
-     "g0-record-position": "nonzero-aligned",
-     "g0-record-number": "0x1",
-     "g0-private-state": "0x1",
-     "g0-private-served": "0x1",
-     "g1-request-state": "0x1",
-     "g1-request-number": "0x2",
-     "g1-record-state": "0x0",
-     "g1-record-hgatp": "0x0",
-     "g1-record-position": "0x0",
-     "g1-record-number": "0x0",
-     "g1-private-state": "0x0",
-     "g1-private-served": "0x0"
+    {
+     "name": "asked",
+     "oracle": {
+      "hgatp": {
+       "1": 1,
+       "2": 0
+      },
+      "words": {
+       "g0-request-state": "0x1",
+       "g0-request-number": "0x1",
+       "g0-record-state": "0x1",
+       "g0-record-hgatp": "0x80001000001020c8",
+       "g0-record-position": "nonzero-aligned",
+       "g0-record-number": "0x1",
+       "g0-private-state": "0x1",
+       "g0-private-served": "0x1",
+       "g1-request-state": "0x1",
+       "g1-request-number": "0x2",
+       "g1-record-state": "0x0",
+       "g1-record-hgatp": "0x0",
+       "g1-record-position": "0x0",
+       "g1-record-number": "0x0",
+       "g1-private-state": "0x0",
+       "g1-private-served": "0x0"
+      }
+     }
     }
-   }
+   ]
   },
   {
    "name": "c-rights",
@@ -421,30 +469,62 @@
      "detail": "domain=0 hart=1 record=9"
     }
    ],
-   "oracle": {
-    "hgatp": {
-     "1": 1,
-     "2": 0
+   "alternatives": [
+    {
+     "name": "served",
+     "oracle": {
+      "hgatp": {
+       "1": 1,
+       "2": 1
+      },
+      "words": {
+       "g0-request-state": "0x1",
+       "g0-request-number": "0x1",
+       "g0-record-state": "0x1",
+       "g0-record-hgatp": "0x80001000001020c8",
+       "g0-record-position": "nonzero-aligned",
+       "g0-record-number": "0x1",
+       "g0-private-state": "0x1",
+       "g0-private-served": "0x1",
+       "g1-request-state": "0x1",
+       "g1-request-number": "0x2",
+       "g1-record-state": "0x1",
+       "g1-record-hgatp": "0x80002000001020e8",
+       "g1-record-position": "nonzero-aligned",
+       "g1-record-number": "0x2",
+       "g1-private-state": "0x1",
+       "g1-private-served": "0x2"
+      }
+     }
     },
-    "words": {
-     "g0-request-state": "0x1",
-     "g0-request-number": "0x1",
-     "g0-record-state": "0x1",
-     "g0-record-hgatp": "0x80001000001020c8",
-     "g0-record-position": "nonzero-aligned",
-     "g0-record-number": "0x1",
-     "g0-private-state": "0x1",
-     "g0-private-served": "0x1",
-     "g1-request-state": "0x1",
-     "g1-request-number": "0x2",
-     "g1-record-state": "0x0",
-     "g1-record-hgatp": "0x0",
-     "g1-record-position": "0x0",
-     "g1-record-number": "0x0",
-     "g1-private-state": "0x0",
-     "g1-private-served": "0x0"
+    {
+     "name": "asked",
+     "oracle": {
+      "hgatp": {
+       "1": 1,
+       "2": 0
+      },
+      "words": {
+       "g0-request-state": "0x1",
+       "g0-request-number": "0x1",
+       "g0-record-state": "0x1",
+       "g0-record-hgatp": "0x80001000001020c8",
+       "g0-record-position": "nonzero-aligned",
+       "g0-record-number": "0x1",
+       "g0-private-state": "0x1",
+       "g0-private-served": "0x1",
+       "g1-request-state": "0x1",
+       "g1-request-number": "0x2",
+       "g1-record-state": "0x0",
+       "g1-record-hgatp": "0x0",
+       "g1-record-position": "0x0",
+       "g1-record-number": "0x0",
+       "g1-private-state": "0x0",
+       "g1-private-served": "0x0"
+      }
+     }
     }
-   }
+   ]
   },
   {
    "name": "t-bound",
@@ -1086,6 +1166,44 @@
      }
     },
     {
+     "name": "ring-c1",
+     "ends": [
+      {
+       "hart": 2,
+       "class": "ring",
+       "detail": "domain=1 hart=2 record=9"
+      }
+     ],
+     "fails": {
+      "change": 2,
+      "step": 1
+     },
+     "oracle": {
+      "hgatp": {
+       "1": 1,
+       "2": 1
+      },
+      "words": {
+       "g0-request-state": "0x1",
+       "g0-request-number": "0x1",
+       "g0-record-state": "0x1",
+       "g0-record-hgatp": "0x80001000001020c8",
+       "g0-record-position": "0x0",
+       "g0-record-number": "0x1",
+       "g0-private-state": "0x1",
+       "g0-private-served": "0x1",
+       "g1-request-state": "0x1",
+       "g1-request-number": "0x2",
+       "g1-record-state": "0x1",
+       "g1-record-hgatp": "0x80002000001020e8",
+       "g1-record-position": "0x0",
+       "g1-record-number": "0x2",
+       "g1-private-state": "0x1",
+       "g1-private-served": "0x2"
+      }
+     }
+    },
+    {
      "name": "ring",
      "ends": [
       {
@@ -1120,6 +1238,25 @@
        "g1-record-number": "0x2",
        "g1-private-state": "0x1",
        "g1-private-served": "0x2"
+      }
+     }
+    },
+    {
+     "name": "ring-c3",
+     "ends": [
+      {
+       "hart": 1,
+       "class": "ring",
+       "detail": "domain=0 hart=1 record=9"
+      }
+     ],
+     "findings": [
+      "w1"
+     ],
+     "oracle": {
+      "words": {
+       "g0-record-position": "0x0",
+       "g1-record-position": "0x0"
       }
      }
     }
@@ -1615,7 +1752,81 @@
    },
    "ends": [
     "changes"
-   ]
+   ],
+   "oracle": {
+    "seeds": [
+     [
+      0,
+      "0x0",
+      "0x4"
+     ],
+     [
+      0,
+      "0x200",
+      "0x80001000001020d0"
+     ],
+     [
+      0,
+      "0x208",
+      "0x84000000"
+     ],
+     [
+      0,
+      "0x210",
+      "0x118000000"
+     ],
+     [
+      0,
+      "0x218",
+      "0x1000"
+     ],
+     [
+      0,
+      "0x220",
+      "0x46000053"
+     ],
+     [
+      0,
+      "0x228",
+      "0x1020d5000"
+     ],
+     [
+      1,
+      "0x0",
+      "0x4"
+     ],
+     [
+      1,
+      "0x200",
+      "0x80002000001020e8"
+     ],
+     [
+      1,
+      "0x208",
+      "0x84000000"
+     ],
+     [
+      1,
+      "0x210",
+      "0x118000000"
+     ],
+     [
+      1,
+      "0x218",
+      "0x1000"
+     ],
+     [
+      1,
+      "0x220",
+      "0x46000053"
+     ],
+     [
+      1,
+      "0x228",
+      "0x1020ed000"
+     ]
+    ]
+   }
   },
   {
    "name": "h-extent-c",
@@ -1858,6 +2069,7 @@
     "shutdown"
    ],
    "findings": [
+    "w1",
     "w2"
    ],
    "faults": [

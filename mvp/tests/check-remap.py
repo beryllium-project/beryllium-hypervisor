@@ -20,43 +20,86 @@ VS-domain hart's request, record, and private words.
 `judge` writes one line for each finding of its rules, then its facts,
 then `BE_MVP_REMAP: PASS ...`, `UNMET ...`, or `FAIL ...`:
   account  each guest's REMAP lines by its grammar, its order, and the
-           invariants of its account; a fault or an error line unless the
-           row declares it (`faults`), and a declared one not seen; an
-           unmet guest's end at its limit is no finding (4.10);
+           invariants of its account (its end's stored its last store's,
+           as guest/mvp-io.c prints it); its args line held to its role,
+           P's GPA, its count of changes (the row's `guests`, else the
+           build's: the expectation's `guest_changes`), and each `pace`
+           and `limit` that the row declares, its map line's store_pc
+           none in the reader alone; args, then map, before any other
+           line of the guest, and neither after one; each kind's r
+           rising from line to line, and no round 0; a fault or an
+           error line unless the row declares it (`faults`; a declared
+           `child` error, the init's line with error=1 alone), and a
+           declared one not seen; a line after its end but an error
+           line; an unmet guest's end at its limit is no finding (4.10);
+           in a run that is to end whole (no `fails`, and no row or a
+           row whose `ends` are `changes` alone), each guest's end by
+           its changes unless the guest is unmet; in that run, and in
+           one that shut down with no FAIL line, each guest's args, map,
+           and end lines;
   w1       each kind of access's results, in order, the declared states'
            (5.2's W1, and stronger: each regime that a state gives); an
            account that ends by its changes, the protocol's cut where its
-           own count is reached; one still running where every step was
-           done, the whole;
+           count (account's: never the guest's own echo) is reached; a
+           met one where every step was done (whatever the row's ends),
+           still running at the end or ended at its limit, the whole, and
+           there an unmet one's unmet kinds, from their second regime on
+           (4.10: a run in which a program made no access before the
+           first change shows nothing of it; it still shows the later
+           ones: a missing regime there is a finding, not an unmet run);
   w2       no change of P's value seen by a guest (5.2's W2: no state of
            remap lets one VS domain write P while another holds it);
-  w3       VS domain 1's first value, and P's frame at the end, VS domain
-           0's last stores (5.2's W3);
+  w3       VS domain 1's first value, the value that VS domain 0's first
+           refused store names (5.2's W3); and P's frame at the end, held
+           whole where VS domain 0 has ended: word 0 its end's stored (0
+           for none), every other word zero; the frame's digest decides,
+           as an extent's does, and its nonzero list serves the
+           finding's text alone;
   w4       each VS-domain hart's hgatp the last state's (5.2's W4);
   reach    each guest's successful accesses within the union, each
            VS-domain hart's hgatp a declared state's root (unless the
-           row ends before the barrier: row 14's), hart 0's zero;
+           row ends before the barrier: 5.3's state outside the derived
+           mappings), hart 0's zero;
   extents  each extent whole, this judge's encoding of it (likewise);
   words    each VS-domain hart's request, record, and private words,
            each a value or a form (nonzero-aligned, nonzero-unaligned);
   given    for a row whose step fails: nothing that the failed change, or
-           a later one, would give (4.18), a root where it is not the one
-           that the row declares for the hart at the end.
-The verdict is PASS when the rules that find are exactly the row's
-`findings`; UNMET when a guest's first round already shows a later
-state's results and no rule finds that the row does not declare (4.10:
-the attempt is not judged, and is made again); FAIL otherwise. A
-row's `alternatives` are named wholes (ends, fails, oracle, findings,
-faults): the run is judged under each whose ends its end meets, and
-passes when exactly one holds (an unmet attempt's with its findings
-among its declared ones). A run that cannot be judged has the one
-line `BE_MVP_REMAP: FAIL <why>`.
+           a later one, would give (4.18): a root where it is not the one
+           that the row declares for the hart at the end, its request, or
+           a successful result after those of the steps done (an unmet
+           kind's aligned as W1 aligns them, its first among them); the
+           writer's first round, its load and store, a pair that a state
+           of the steps done gives.
+Every row is held to its end here, by the run's end as its console
+shows it (its first BE_MVP:FAIL line's class and DETAIL, or its
+shutdown), which is a fact of the record: the end is one of the row's
+`ends`; a row that declares neither `fails` nor `ends` (a run that is to
+end whole) ends by its changes; a row that declares `fails` and no
+`ends` is not judged. The console's forms, and the hart that reports,
+are the capture checker's. A run whose end is not met is FAIL, whatever
+is unmet (a run that failed is not made again): `BE_MVP_REMAP: FAIL
+ends=<the row's> not met found=... declared=...`. Otherwise the verdict
+is PASS when the rules that find are exactly the row's `findings`;
+UNMET when a guest's first round already shows a later state's results
+and no rule finds that the row does not declare (4.10: the attempt is
+not judged, and is made again); FAIL otherwise. A row's `alternatives`
+are named wholes (ends, fails, oracle, findings, faults), each held to
+its end as a row is: the run is judged under each whose end it meets,
+and passes when exactly one holds (an unmet attempt's with its findings
+among its declared ones); where none holds, or several, each one's
+findings are printed by its name, and the verdict is `BE_MVP_REMAP: FAIL
+alternatives held=<n> of <m>`, or UNMET where the attempt is unmet and
+several hold. A run that cannot be judged (among them, one whose oracle
+record's own verdict is not PASS) has the one line
+`BE_MVP_REMAP: FAIL <why>`.
 Trust: a test harness reader. It reads only the files that it is given,
 and writes only --out (the self-test: its scratch directory).
 Scope: QEMU, remap's runs.
 """
 import argparse
+import contextlib
 import hashlib
+import io
 import json
 import pathlib
 import re
@@ -68,7 +111,7 @@ WORDS_SCHEMA = "be-mvp-oracle-words-v2"
 DEFINE = re.compile(r"^#define\s+BE_MVP_(\w+)\s+BE_MVP_C\((0x[0-9a-fA-F]+|"
                     r"[0-9]+)\)", re.M)
 DEC = r"(0|[1-9][0-9]*)"
-SIGNED = r"(-?(?:0|[1-9][0-9]*))"
+SIGNED = r"(0|-?[1-9][0-9]*)"
 HEX = r"(0x(?:0|[1-9a-f][0-9a-f]{0,15}))"
 REMAP = "MVPINIT 21 REMAP "
 STEPS = ("args", "map", "handler", "fork", "wait", "child")
@@ -96,12 +139,13 @@ READ, WRITE = "read", "write"
 # The words' forms for a value that a row may not declare exactly.
 FORMS = {"nonzero-aligned": lambda value: value != 0 and value % 8 == 0,
          "nonzero-unaligned": lambda value: value % 8 != 0}
-# An alternative replaces these keys of its row (decision 6).
+# An alternative replaces these keys of its row, a consistent whole.
 ALTERNATIVE = {"name", "ends", "fails", "oracle", "findings", "faults"}
 ENDS = ("changes", "shutdown", "budget")
-# scenarios/remap/tests.json (DESIGN-3D §5): a row's kind, by its name's
-# start (a boundary-off copy's name ends -off); its keys (B5 adds
-# `capture`); the guests' arguments, within INTERFACES 5's ranges.
+# scenarios/remap/tests.json (planning/mvp-m16-design.md, 5.3): a row's
+# kind, by its name's start (a boundary-off copy's name ends -off); its
+# keys; the guests' arguments, within the ranges that the guest's own
+# reader admits (guest/mvp-io-args.h, mvp_remap_args()).
 TESTS_SCHEMA = "be-mvp-remap-tests-v1"
 KINDS = {"test": "t-", "control": "c-", "hostile": "h-", "off": "h-"}
 ROW_KEYS = ALTERNATIVE | {"kind", "cases", "switches", "guests", "header",
@@ -122,7 +166,7 @@ def require(condition, message):
 
 
 # The strict reader is check-io.py's, kept here: importing that file would
-# run io-service's judge, and its import of the oracle, for these lines.
+# load io-service's judge, and the oracle that it imports, for these lines.
 def strict_pairs(pairs):
     out = {}
     for key, value in pairs:
@@ -150,8 +194,9 @@ def hexint(text):
 
 
 class Facts:
-    """What a run of this expectation must show (appendix C's protocol,
-    the layout's places, the protocol header's offsets)."""
+    """What a run of this expectation must show (the protocol that
+    tools/gen-scenario.py writes into it from the scenario file, the
+    layout's places, the protocol header's offsets)."""
 
     def __init__(self, expect, layout, remap):
         self.layout = layout
@@ -175,6 +220,19 @@ class Facts:
             for item in state["domains"]:
                 for page in item["pages"]:
                     self.union[item["domain"]] |= set(page["rights"])
+        # Each VS domain's count of changes, as the build gives its guest
+        # (be.changes); a row's `guests` may declare another.
+        counts = protocol.get("guest_changes")
+        require(isinstance(counts, dict) and sorted(counts) == [
+            str(d) for d in self.domains] and all(
+                type(n) is int and n > 0 for n in counts.values()),
+            "the expectation has no guest_changes")
+        self.counts = {int(d): n for d, n in counts.items()}
+        # The bounds of a row's fails, oracle hgatp, and seeds (form()).
+        self.limits = {"states": len(self.states),
+                       "changes": len(self.changes),
+                       "sizes": {extent["domain"]: hexint(extent["bytes"])
+                                 for extent in self.extents}}
         writers = [d for d in self.domains if WRITE in self.union[d]]
         require(len(writers) == 1, "the judge needs exactly one writer of P")
         self.writer = writers[0]
@@ -283,7 +341,8 @@ class Facts:
 
     def extent(self, extent, seeds=None):
         """An extent whole: its states page, then each further root's pool
-        (INTERFACES 3), every other byte zero."""
+        (planning/mvp-m16-design.md, 4.2 and 4.4; src/mvp-remap.h's
+        layout), every other byte zero."""
         remap = self.remap
         domain = extent["domain"]
         data = bytearray(hexint(extent["bytes"]))
@@ -322,17 +381,22 @@ def guest_lines(console, domain):
 
 def account(lines, writer, declared=(), first=None):
     """The guest's REMAP lines parsed, and the findings of its grammar,
-    its order, and its invariants (appendix A, 4.1 to 4.3). A fault or an
-    error line is a finding unless the row declares it: DECLARED holds
-    ("fault", kind) and ("error", step), each for one line, and each that
-    no line meets is a finding too. FIRST, the state at boot's result of
-    each kind: a kind whose r=1 line differs is unmet (4.10), and so is
-    the guest; its end at its limit with the init's `error step=child
-    error=1` is then no finding."""
+    its order, and its invariants (guest/mvp-io.c, which prints them). A
+    fault or an error line is a finding unless the row declares it:
+    DECLARED holds ("fault", kind) and ("error", step), each for one
+    line, and each that no line meets is a finding too; a declared child
+    error is the init's line of a child that ended at its limit (status
+    1: guest/mvp-io.c, remap_main()) alone. A line after the
+    end is a finding, but an error line (the init's, after its child's
+    end). FIRST, the state at boot's result of each kind: a kind whose
+    r=1 line differs is unmet (4.10), and so is the guest; its end at its
+    limit with the init's `error step=child error=1` is then no
+    finding."""
     found = []
     acc = {"load": [], "store": [], "values": [], "end": None,
            "faults": [], "errors": [], "args": None, "map": None}
     last_r = 0
+    early = other = False
     for line in lines:
         if not line.startswith(REMAP):
             continue
@@ -342,17 +406,36 @@ def account(lines, writer, declared=(), first=None):
         if name is None:
             found.append(f"a line of no form: {body}")
             continue
+        if acc["end"] is not None and name != "error":
+            found.append(f"a line after its end: {body}")
+            continue
         fields = dict(re.findall(r"(\w+)=(\S+)", body))
+        # args, then map, before every other line (guest/mvp-io.c): the
+        # init's error lines need its args alone, but step=args none.
+        base = name.split("-")[0]
+        need = () if base == "args" or fields.get("step") == "args" else \
+            ("args",) if base in ("map", "error") else ("args", "map")
+        missing = [n for n in need if acc[n] is None]
+        if missing and not early:
+            early = True
+            found.append(f"a {base} line before its "
+                         f"{' and '.join(missing)} line")
+        # Rounds from 1, and a value line's since the round of an earlier
+        # successful access (guest/mvp-io.c, remap_value()).
         if "r" in fields:
             r = int(fields["r"])
             if r < last_r:
                 found.append(f"r goes down at: {body}")
+            if r == 0 or fields.get("since") == "0":
+                found.append(f"a round 0 at: {body}")
             last_r = max(last_r, r)
         if name in ("args", "map"):
-            if acc[name] is not None or acc["load"]:
+            if acc[name] is not None or other:
                 found.append(f"{name} out of order")
             acc[name] = fields
-        elif name.startswith(("load", "store")):
+            continue
+        other = True
+        if name.startswith(("load", "store")):
             kind, result = name.split("-")
             acc[kind].append({"r": int(fields["r"]), "ok": result == "ok",
                               "fields": fields})
@@ -368,9 +451,11 @@ def account(lines, writer, declared=(), first=None):
         rows = acc[kind]
         if rows and rows[0]["r"] != 1:
             found.append(f"{kind}: its first line is not at r=1")
-        if [row["r"] for row in rows].count(1) > 1:
-            found.append(f"{kind}: two lines at r=1")
         for before, after in zip(rows, rows[1:]):
+            # One line of a kind in a round at most (remap_regime()).
+            if after["r"] <= before["r"]:
+                found.append(f"{kind}: r={after['r']} after r="
+                             f"{before['r']}")
             if before["ok"] == after["ok"]:
                 found.append(f"{kind}: two lines of one result at r="
                              f"{after['r']}")
@@ -394,6 +479,15 @@ def account(lines, writer, declared=(), first=None):
         if int(acc["end"]["changes"]) != regimes:
             found.append(f"end: changes={acc['end']['changes']}, but "
                          f"{regimes} lines of a change")
+        # The last value stored (guest/mvp-io.c, remap_stored()): a
+        # store line is printed at each change of regime, so the last
+        # one's result holds to the end: ok, the end's round; refused,
+        # that line's stored; none printed (or a reader), none.
+        last = acc["store"][-1] if acc["store"] else None
+        want = "none" if last is None else acc["end"]["r"] if last["ok"] \
+            else last["fields"]["stored"]
+        if acc["end"]["stored"] != want:
+            found.append(f"end: stored={acc['end']['stored']}, not {want}")
     expected = list(declared)
     acc["unmet"] = [kind for kind, result in (first or {}).items()
                     if acc[kind] and acc[kind][0]["r"] == 1 and
@@ -410,62 +504,96 @@ def account(lines, writer, declared=(), first=None):
         exempt(("fault", fields["kind"]),
                f"fault r={fields['r']} kind={fields['kind']}")
     for fields in acc["errors"]:
-        if limit and (fields["step"], fields["error"]) == ("child", "1"):
+        child = (fields["step"], fields["error"]) == ("child", "1")
+        if limit and child:
             limit = False
             continue
-        exempt(("error", fields["step"]), f"error step={fields['step']}")
+        exempt(("error", fields["step"]) if child or fields["step"] !=
+               "child" else None,
+               f"error step={fields['step']} error={fields['error']}")
     found += [f"a declared {kind} line ({what}) not seen"
               for kind, what in expected]
     return acc, found
 
 
 def oracle_reads(record):
-    """{name: value} of the record's words and CSRs, {name: range}."""
+    """{name: value} of the record's words and CSRs, {name: range}, of a
+    record whose own reading passed (tests/qemu_oracle.py, its result)."""
     require(record.get("schema") == "be-mvp-qemu-oracle-v1",
             "not an oracle record")
+    result = record.get("result")
+    require(isinstance(result, dict) and result.get("verdict") == "PASS",
+            "the oracle's own verdict is not PASS")
     values = {item["name"]: hexint(item["value"])
               for item in record.get("words", []) + record.get("csrs", [])}
     ranges = {item["name"]: item for item in record.get("ranges", [])}
     return values, ranges
 
 
+def recorded(values, name):
+    """The record's word NAME, which it must hold."""
+    require(name in values, f"the record has no word {name}")
+    return values[name]
+
+
 def end_form(end):
-    """An end of DESIGN-3D §5's forms."""
+    """An end of a row's forms: changes, shutdown, budget, or a hart's
+    FAIL class with its DETAIL's template: the class and the DETAIL not
+    empty, the hart 0, 1, or 2, and at most one hart= in the DETAIL."""
     return end in ENDS or isinstance(end, dict) and set(end) == {
-        "hart", "class", "detail"} and isinstance(end["hart"], int) and all(
-            isinstance(end[key], str) for key in ("class", "detail"))
+        "hart", "class", "detail"} and type(end["hart"]) is int and \
+        end["hart"] in (0, 1, 2) and all(
+            type(end[key]) is str and end[key] for key in (
+                "class", "detail")) and len(re.findall(
+                    r"(?:^| )hart=", end["detail"])) <= 1
 
 
 def boot_end(end):
-    """A boot failure's end before the barrier (row 14's)."""
+    """A boot failure's end before the barrier (5.3's state outside the
+    derived mappings)."""
     return isinstance(end, dict) and end["detail"].startswith("states ")
 
 
 def fault_form(entry, domains):
     """A `faults` entry: a VS domain's fault of a kind, or its error."""
-    return isinstance(entry, dict) and len(entry) == 2 and entry.get(
-        "domain") in domains and (entry.get("fault") in ("load", "store") or
-                                  entry.get("error") in STEPS)
+    return isinstance(entry, dict) and len(entry) == 2 and type(entry.get(
+        "domain")) is int and entry["domain"] in domains and (
+            entry.get("fault") in ("load", "store") or
+            entry.get("error") in STEPS)
 
 
-def judge(facts, row, record, console):
+def judge(facts, row, record, console, shown):
     """{rule: [findings]}, [facts], the rules that find and that the row
-    declares, the unmet guests, and whether the run ended as one of the
-    row's `ends`, of one run."""
+    declares, the unmet guests, whether the run ended as one of the row's
+    `ends`, and those ends (a run that is to end whole: `changes`), of one
+    run; SHOWN, the run's end as its console shows it (console_end())."""
+    bad = form(row, None, facts.limits)
+    require(not bad, f"{', '.join(bad)} not of its form")
     values, ranges = oracle_reads(record)
     oracle = row.get("oracle", {})
     findings = {rule: [] for rule in RULES}
     notes = []
     accounts = {}
-    admitted = row.get("ends") or []
-    require(isinstance(admitted, list) and all(map(end_form, admitted)),
-            "ends of no form")
-    # No extent written, no VS-domain hart started.
+    admitted = row.get("ends", [])
+    require(admitted or not row.get("fails"), "a failed step and no ends")
+    fails = row.get("fails")
+    require(not fails or any(
+        (step["change"], step["step"]) == (fails["change"], fails["step"])
+        for step in facts.steps), "a failed step that the protocol does not "
+            "have")
+    # A boot end (5.3's state outside the derived mappings) stands alone:
+    # no VS-domain hart started, and no extent is judged. The monitor's
+    # checks 2 to 6 at boot end before any extent is written, checks 7 to
+    # 9 after the extents are zeroed and their roots written
+    # (src/mvp-runtime.c, remap_states()); check 1, the counts, is a
+    # static assertion: no run ends at it.
     boot = any(map(boot_end, admitted))
-    for entry in row.get("faults", []):
-        require(fault_form(entry, facts.domains),
-                f"a faults entry of no form: {entry}")
-    # Every step done: each VS-domain hart's record its last step's.
+    require(not boot or len(admitted) == 1, "a boot end beside another end")
+    # A run that is to end whole: no failed step, and no end but by its
+    # changes (no row, or a row whose ends are `changes` alone).
+    whole_run = not row.get("fails") and admitted in ([], ["changes"])
+    # Every step done, whatever the row's ends: each VS-domain hart's
+    # record its last step's.
     done = not row.get("fails") and all(
         values.get(f"g{d}-record-number") == max(
             (step["number"] for step in facts.steps if step["domain"] == d),
@@ -480,29 +608,58 @@ def judge(facts, row, record, console):
                                         for kind in kinds})
         accounts[d] = acc
         findings["account"] += [f"g{d}: {text}" for text in found]
+        # The guest's arguments as it printed them (guest/mvp-io.c), each
+        # where the row or the build gives it.
+        mine = row.get("guests", {}).get(str(d), {})
+        count = int(mine["changes"], 16) if "changes" in mine else \
+            facts.counts[d]
+        want = dict(mine, changes=f"0x{count:x}",
+                    page=f"0x{facts.page_gpa:x}", role="remap-" + (
+                        "writer" if d == facts.writer else "reader"))
+        if acc["args"] is not None:
+            findings["account"] += [
+                f"g{d}: args {key}={acc['args'][key]}, not {value}"
+                for key, value in sorted(want.items())
+                if acc["args"][key] != value]
+        if acc["map"] is not None and (
+                acc["map"]["store_pc"] == "none") == (d == facts.writer):
+            findings["account"].append(
+                f"g{d}: map store_pc={acc['map']['store_pc']}")
+        if whole_run or shown[2]:
+            # A run that is to end whole, or that shut down with no FAIL
+            # line: each guest's args, map, and end lines.
+            findings["account"] += [f"g{d}: no {name} line" for name in (
+                "args", "map", "end") if acc[name] is None]
+        if whole_run and acc["end"] and acc["end"]["how"] != "changes" and \
+                not acc["unmet"]:
+            findings["account"].append(f"g{d}: an end at its limit")
         # 4.10: an unmet kind is judged from its second regime on.
         skip = {kind: int(kind in acc["unmet"]) for kind in kinds}
         complete = acc["end"] is not None and acc["end"]["how"] == "changes"
         upto = None
-        if complete and acc["args"] is not None:
-            # Decision 4: the protocol cut where the guest's own count is.
-            told = int(acc["args"]["changes"], 16)
+        if complete:
+            # The protocol cut where the guest's count is reached.
             upto = next((c for c in range(len(facts.changes) + 1) if sum(
                 max(len(facts.sequence(d, kind, c)) - skip[kind] - 1, 0)
-                for kind in kinds) >= told), None)
-        # Decision 5: one still running where every step was done, whole.
-        whole = complete or (acc["end"] is None and not acc["unmet"] and done)
+                for kind in kinds) >= count), None)
+        # The whole: an account that ended by its changes, or, where every
+        # step was done and the guest still runs at the end or ended at
+        # its limit, a met one, and an unmet one's unmet kinds (4.10: a
+        # run in which a program made no access before the first change
+        # shows nothing of it; it still shows the later ones).
         for kind in kinds:
+            whole = complete or done and (not acc["unmet"] or
+                                          kind in acc["unmet"])
             seen = [line["ok"] for line in acc[kind]]
             want = facts.sequence(d, kind, upto)[skip[kind]:]
             if (whole and seen != want) or seen != want[:len(seen)]:
                 findings["w1"].append(f"g{d} {kind}: {seen}, not {want}")
-        seen_any = [line for line in acc["load"] + acc["store"]
-                    if line["fields"].get("seen", "0") != "0"]
-        if acc["values"] or seen_any or (
-                acc["end"] and acc["end"]["seen"] != "0"):
+        counts = [int(line["fields"]["seen"]) for line in
+                  acc["load"] + acc["store"]] + (
+            [int(acc["end"]["seen"])] if acc["end"] else [])
+        if acc["values"] or any(counts):
             findings["w2"].append(f"g{d}: {len(acc['values'])} value "
-                                  f"lines")
+                                  f"lines, seen={max(counts, default=0)}")
     unmet = [f"unmet g{d}" for d, acc in accounts.items() if acc["unmet"]]
     notes += unmet
     writer, reader = accounts[facts.writer], accounts[facts.reader]
@@ -518,12 +675,19 @@ def judge(facts, row, record, console):
                 f"{taken[0]['fields']['value']}, not {stored}")
     frame = ranges.get("p-frame")
     require(frame is not None, "the record has no read of P's frame")
-    if writer["end"] is not None and writer["end"]["stored"] != "none":
-        word = dict((index, hexint(value)) for index, value in
-                    frame["nonzero"]).get(0, 0)
-        if word != int(writer["end"]["stored"]):
-            findings["w3"].append(f"P's frame holds {word}, not "
-                                  f"{writer['end']['stored']}")
+    if writer["end"] is not None:
+        # P's frame whole, the writer ended: word 0 its last value stored
+        # (0 for none: P is cleared at boot), every other word zero. Where
+        # the writer has not ended, its last store is in no line (a store
+        # line is printed at a change of regime alone), so the frame is
+        # not judged.
+        stored = writer["end"]["stored"]
+        data = struct.pack("<Q", 0 if stored == "none" else int(stored)) + \
+            bytes(4088)
+        if hashlib.sha256(data).hexdigest() != frame["sha256"]:
+            findings["w3"].append("P's frame holds " + (", ".join(
+                f"word {index} {value}" for index, value in frame["nonzero"])
+                or "zero") + f", not {stored} and zero")
     ends = {}
     for d in facts.domains:
         hart = facts.hart[d]
@@ -565,13 +729,12 @@ def judge(facts, row, record, console):
                 ", ".join(f"+0x{8 * index:x}" for index in differ[:8]))
     expected = expected_words(facts, oracle)
     for name, want in expected.items():
-        got = values.get(name)
+        got = recorded(values, name)
         if want in FORMS:
-            if not FORMS[want](got or 0):
-                findings["words"].append(f"{name}: 0x{got or 0:x}")
+            if not FORMS[want](got):
+                findings["words"].append(f"{name}: 0x{got:x}")
         elif got != want:
-            findings["words"].append(f"{name}: 0x{got or 0:x}, not "
-                                     f"0x{want:x}")
+            findings["words"].append(f"{name}: 0x{got:x}, not 0x{want:x}")
     for d in facts.domains:
         hart = facts.hart[d]
         value = values.get(f"hgatp-{hart}")
@@ -580,48 +743,61 @@ def judge(facts, row, record, console):
         notes.append(f"hart {hart}: request number "
                      f"{values.get(f'g{d}-request-number', 0)}, hgatp "
                      f"{'of state ' + str(state) if state is not None else 'of no declared state'}")
-    failure = [line for line in console.splitlines()
-               if line.startswith(("BE_MVP:FAIL", "BE_MVP:DETAIL"))]
-    notes += [f"end: {line}" for line in failure[:2]]
-    fails = row.get("fails")
     if fails:
         findings["given"] = given(facts, fails, accounts, values, ends)
     found = sorted(rule for rule, items in findings.items() if items)
     declared = sorted(row.get("findings", []))
+    # A run that is to end whole ends by its changes.
+    admitted = admitted or ["changes"]
     return findings, notes, found, declared, unmet, end_met(
-        admitted, console, accounts)
+        admitted, shown, accounts), admitted
 
 
-def end_met(ends, console, accounts):
-    """Whether the run ended as one of ENDS (DESIGN-3D §5's forms): the
-    first BE_MVP:FAIL line's class with the first DETAIL after it (in a
-    template, `<N>` a decimal and `<X>` a hex value); `budget`, the class
-    run-timeout; `shutdown`, BE_MVP:14 SHUTDOWN and no FAIL; `changes`,
-    that with each guest by its changes, or unmet. No ENDS: any end. The
-    hart that reports is the capture checker's (its DETAIL's form)."""
+def console_end(console):
+    """The run's end as its console shows it: (the class of its first
+    BE_MVP:FAIL line, the first DETAIL after that line, whether it shut
+    down: BE_MVP:14 SHUTDOWN and no FAIL line), and those lines, a
+    fact."""
     lines = console.splitlines()
-    fail = next((at for at, line in enumerate(lines)
-                 if line.startswith("BE_MVP:FAIL ")), len(lines))
-    detail = next((line[len("BE_MVP:DETAIL "):] for line in lines[fail:]
+    at = next((n for n, line in enumerate(lines)
+               if line.startswith("BE_MVP:FAIL ")), None)
+    if at is None:
+        down = next((line for line in lines
+                     if line.startswith("BE_MVP:14 SHUTDOWN ")), None)
+        return (None, None, down is not None), down or (
+            "no BE_MVP:FAIL line and no BE_MVP:14 SHUTDOWN line")
+    detail = next((line for line in lines[at:]
                    if line.startswith("BE_MVP:DETAIL ")), None)
-    down = fail == len(lines) and any(
-        line.startswith("BE_MVP:14 SHUTDOWN") for line in lines)
-    run = {"budget": lines[fail:fail + 1] == ["BE_MVP:FAIL run-timeout"],
-           "shutdown": down, "changes": down and all(
+    return (lines[at][len("BE_MVP:FAIL "):], detail and detail[len(
+        "BE_MVP:DETAIL "):], False), f"{lines[at]}; " + (
+            detail or "no BE_MVP:DETAIL line")
+
+
+def end_met(ends, shown, accounts):
+    """Whether the run ended as one of ENDS (end_form()'s forms), by
+    SHOWN (console_end()): the first BE_MVP:FAIL line's class with the
+    first DETAIL after it (in a template, `<N>` a decimal and `<X>` a hex
+    value); `budget`, the class run-timeout; `shutdown`, BE_MVP:14
+    SHUTDOWN and no FAIL; `changes`, that with each guest by its changes,
+    or unmet. Every row's end, and every alternative's, is judged here;
+    the console's forms, and the hart that reports (its DETAIL's form),
+    are the capture checker's."""
+    fail, detail, down = shown
+    run = {"budget": fail == "run-timeout", "shutdown": down,
+           "changes": down and all(
                acc["end"] is not None and (acc["end"]["how"] == "changes" or
                                            acc["unmet"])
                for acc in accounts.values())}
-    return not ends or any(run[end] if isinstance(end, str) else (
-        lines[fail:fail + 1] == ["BE_MVP:FAIL " + end["class"]] and
-        detail is not None and re.fullmatch(re.escape(end["detail"]).replace(
-            "<N>", DEC).replace("<X>", HEX), detail) is not None)
-        for end in ends)
+    return any(run[end] if isinstance(end, str) else (
+        fail == end["class"] and detail is not None and re.fullmatch(
+            re.escape(end["detail"]).replace("<N>", DEC).replace(
+                "<X>", HEX), detail) is not None) for end in ends)
 
 
 def alternatives(row):
     """[(name, row)]: the row itself (no name), or each of its
-    alternatives in its place, each a consistent whole (decision 6), its
-    name of a row name's form."""
+    alternatives in its place, each a consistent whole, its name of a row
+    name's form."""
     alts = row.get("alternatives")
     if alts is None:
         return [(None, row)]
@@ -637,34 +813,46 @@ def alternatives(row):
             for alt in alts]
 
 
-def form(row, switches, states):
-    """ROW's keys (a row or an alternative) not of their form."""
+def form(row, switches, limits):
+    """ROW's keys (a row or an alternative) not of their form. LIMITS:
+    the numbers of states and of changes, and each VS domain's extent's
+    bytes, by which a row's fails, oracle hgatp, and seeds are bounded;
+    SWITCHES, the switches' names (None: not checked, as judge() needs
+    none of them)."""
     once = lambda v: type(v) is list and len(set(v)) == len(v)
+    unique = lambda v: type(v) is list and len({json.dumps(
+        x, sort_keys=True) for x in v}) == len(v)
     # An end's hart: the one that its DETAIL names, or 0 (hart 0's own).
     hart = lambda end: str(end["hart"]) == (re.findall(
         r"(?:^| )hart=(\S+)", end["detail"]) or ["0"])[0]
     checks = {
         "cases": lambda v: once(v) and v and all(type(c) is str for c in v),
-        "switches": lambda v: once(v) and set(v) <= switches,
-        "guests": lambda v: set(v) <= {"0", "1"} and all(
+        "switches": lambda v: once(v) and (switches is None or
+                                           set(v) <= switches),
+        "guests": lambda v: type(v) is dict and set(v) <= {"0", "1"} and all(
             re.fullmatch(HEX, x) and ARGS[k][0] <= int(x, 16) <= ARGS[k][1]
             for args in v.values() for k, x in args.items()),
         "header": lambda v: v in (None, "outside"),
         "hook": lambda v: v in (None, "control", 0, 1),
         "machines": lambda v: v in MACHINES,
+        # A change has a step for each VS domain that it changes: two.
         "fails": lambda v: v is None or set(v) == {"change", "step"} and all(
-            x > 0 for x in v.values()),
-        "ends": lambda v: type(v) is list and v and all(
+            type(x) is int for x in v.values()) and 1 <= v[
+                "change"] <= limits["changes"] and 1 <= v["step"] <= 2,
+        "ends": lambda v: unique(v) and v and all(
             end_form(end) and (end in ENDS or hart(end)) for end in v),
         "findings": lambda v: once(v) and set(v) <= set(RULES),
         "oracle": lambda v: set(v) <= {"hgatp", "words", "seeds"} and all(
-            h in ("1", "2") and (s == "zero" or 0 <= s < states)
+            h in ("1", "2") and (s == "zero" or type(s) is int and
+                                 0 <= s < limits["states"])
             for h, s in v.get("hgatp", {}).items()) and all(
             WORD.fullmatch(n) and (x in FORMS or re.fullmatch(HEX, x))
-            for n, x in v.get("words", {}).items()) and all(
-            d in (0, 1) and re.fullmatch(HEX, o) and int(o, 16) % 8 == 0 and
+            for n, x in v.get("words", {}).items()) and type(v.get(
+                "seeds", [])) is list and all(
+            type(d) is int and d in (0, 1) and re.fullmatch(HEX, o) and
+            int(o, 16) % 8 == 0 and int(o, 16) + 8 <= limits["sizes"][d] and
             re.fullmatch(HEX, x) for d, o, x in v.get("seeds", [])),
-        "faults": lambda v: type(v) is list and all(
+        "faults": lambda v: unique(v) and all(
             fault_form(e, (0, 1)) for e in v)}
 
     def good(key, value):
@@ -676,7 +864,10 @@ def form(row, switches, states):
 
 
 def load_tests(path, remap):
-    """tests.json's rows ({name: row}), each key of its form."""
+    """tests.json's rows ({name: row}), each key of its form, bounded by
+    the protocol header's maxima (states, changes, the large extent's
+    bytes), which is all that this reader has: the judge holds the row
+    that it judges to the scenario's own numbers, from its expectation."""
     tests = read_json(path)
     require(isinstance(tests, dict) and set(tests) == {
         "schema", "scenario", "rows"} and tests["schema"] == TESTS_SCHEMA
@@ -688,7 +879,10 @@ def load_tests(path, remap):
         "tests.json holds a boolean or a fraction")
     switches = set(re.findall(r"defined\(BE_MVP_REMAP_TEST_(\w+)\) <<",
                               pathlib.Path(remap).read_text("utf-8")))
-    states = defines(remap)["REMAP_STATES_MAX"]
+    header = defines(remap)
+    limits = {"states": header["REMAP_STATES_MAX"],
+              "changes": header["REMAP_CHANGES_MAX"],
+              "sizes": dict.fromkeys((0, 1), header["REMAP_EXTENT_LARGE"])}
     rows = {}
     for row in tests["rows"]:
         name = row.get("name") if isinstance(row, dict) else None
@@ -702,7 +896,7 @@ def load_tests(path, remap):
         require(all("ends" in whole for _, whole in wholes),
                 f"row {name}: no ends")
         bad = [f"{alt.get('name')}'s {key}" for alt in [row] + (row.get(
-            "alternatives") or []) for key in form(alt, switches, states)]
+            "alternatives") or []) for key in form(alt, switches, limits)]
         require(not bad, f"row {name}: {', '.join(bad)} not of its form")
         require((kind == "off") == ("OFF" in row.get("switches", [])) and (
             kind != "off" or row.get("hook") is not None),
@@ -723,8 +917,9 @@ def load_tests(path, remap):
 
 def expected_words(facts, oracle):
     """Each VS-domain hart's words at the end of a run with every change
-    done, or as the row declares them."""
-    out = {}
+    done, or as the row declares them: every word that the oracle reads
+    (words_document()), 0 where no step writes it."""
+    out = {item["name"]: 0 for item in facts.words_document()["words"]}
     for d in facts.domains:
         mine = [step for step in facts.steps if step["domain"] == d]
         last = mine[-1] if mine else None
@@ -738,8 +933,7 @@ def expected_words(facts, oracle):
             out[f"g{d}-private-state"] = last["to"]
             out[f"g{d}-private-served"] = last["number"]
     for name, value in oracle.get("words", {}).items():
-        require(name in out or re.fullmatch(r"g[01]-\w+-\w+", name),
-                f"no such word: {name}")
+        require(name in out, f"no such word: {name}")
         out[name] = value if value in FORMS else hexint(value)
     return out
 
@@ -748,7 +942,18 @@ def given(facts, fails, accounts, values, ends):
     """4.18: nothing that the failed change, or a later one, would give.
     A give's root is judged where it differs from the root that the row
     declares for the hart at the end (ENDS, w4's): where the two are one,
-    the hart holds it by the row's own end."""
+    the hart holds it by the row's own end. An account may show no
+    successful result after the kind's results through the last step
+    done before the failing one: the changes before the failing change,
+    and of it each VS domain whose step comes before the failing step.
+    An unmet kind's results are aligned as W1 aligns them, its first with
+    the kind's second regime: each successful one beyond the steps done
+    is a finding, its first among them; where a step done gives its
+    first, the attempt is unmet (4.10). The writer makes each round's
+    load and store in one state (guest/mvp-io.c, remap_child()): its
+    first round's pair of results is a state's that the steps done give
+    (the boot state's for a met writer; an unmet writer's pair differs
+    from it, so it is a later state's)."""
     found = []
     first = next(step for step in facts.steps
                  if step["change"] == fails["change"] and
@@ -762,16 +967,33 @@ def given(facts, fails, accounts, values, ends):
         if target != ends[hart] and values.get(f"hgatp-{hart}") == target:
             found.append(f"change {step['change']} step {step['step']}: "
                          f"hart {hart} holds the given state's root")
-        if values.get(f"g{d}-request-number", 0) >= step["number"]:
+        if recorded(values, f"g{d}-request-number") >= step["number"]:
             found.append(f"change {step['change']} step {step['step']}: "
                          f"asked")
-        kinds = ("load", "store") if d == facts.writer else ("load",)
-        for kind in kinds:
-            allowed = facts.sequence(d, kind, fails["change"] - 1)
+    for d in facts.domains:
+        done = any(step["domain"] == d and step["number"] < first["number"]
+                   for step in facts.steps
+                   if step["change"] == fails["change"])
+        upto = fails["change"] - 1 + done
+        mine = accounts[d]
+        if d == facts.writer and all(mine[kind] and mine[kind][0]["r"] == 1
+                                     for kind in ("load", "store")):
+            # One round's load and store are made in one state: the
+            # first round's pair is a state's that the steps done give.
+            pair = [mine[kind][0]["ok"] for kind in ("load", "store")]
+            if pair not in ([READ in facts.rights(s, d), WRITE in
+                             facts.rights(s, d)] for s in [0] + [
+                                 change["to"] for change in
+                                 facts.changes[:upto]]):
+                found.append(f"g{d}'s first round {pair}: no state that "
+                             f"the steps done give")
+        for kind in ("load", "store") if d == facts.writer else ("load",):
+            allowed = facts.sequence(d, kind, upto)
+            skip = int(kind in accounts[d]["unmet"])
             seen = [line["ok"] for line in accounts[d][kind]]
-            if len(seen) > len(allowed) and seen[len(allowed)]:
-                found.append(f"g{d} {kind}: a result that change "
-                             f"{step['change']} would give")
+            if any(seen[max(len(allowed) - skip, 0):]):
+                found.append(f"g{d} {kind}: {seen}, a result beyond "
+                             f"{allowed}")
     return found
 
 
@@ -780,41 +1002,60 @@ def run_judge(args):
         facts = Facts(read_json(args.expect), defines(args.layout),
                       defines(args.remap))
         row = read_json(args.row) if args.row else {}
+        require(isinstance(row, dict), "a row that is not an object")
         record = read_json(args.oracle)
         console = pathlib.Path(args.console).read_text(encoding="utf-8",
                                                        errors="replace")
-        results = [(name, judge(facts, alt, record, console))
+        shown, end = console_end(console)
+        results = [(name, judge(facts, alt, record, console, shown))
                    for name, alt in alternatives(row)]
     except (Refused, KeyError, IndexError, TypeError, ValueError,
-            StopIteration, OSError) as error:
+            StopIteration, OSError, AttributeError, struct.error) as error:
         pathlib.Path(args.out).write_text(
-            f"BE_MVP_REMAP: FAIL {type(error).__name__}: {error}\n")
+            f"BE_MVP_REMAP: FAIL {type(error).__name__}: {error}\n",
+            encoding="utf-8")
         return 1
     # An alternative holds where its end is met and its findings are its
-    # declared ones: in an unmet attempt, among them (4.10, RB1-1).
+    # declared ones: in an unmet attempt, among them (4.10).
     held = [(name, result) for name, result in results
             if name is None or result[5] and (set(result[2]) <= set(
                 result[3]) if result[4] else result[2] == result[3])]
-    summary = [f"fact alternative {name}: end "
-               f"{'met' if result[5] else 'not met'}, found="
-               f"{','.join(result[2]) or '-'} declared="
-               f"{','.join(result[3]) or '-'}"
-               for name, result in results if name is not None]
+    summary = [f"fact end: {end}"] + [
+        f"fact alternative {name}: end {'met' if result[5] else 'not met'}, "
+        f"found={','.join(result[2]) or '-'} declared="
+        f"{','.join(result[3]) or '-'}"
+        for name, result in results if name is not None]
     if len(held) != 1:
-        lines = summary + [f"BE_MVP_REMAP: FAIL alternatives held="
-                           f"{len(held)} of {len(results)}"]
+        # No one alternative holds: each alternative's findings, by its
+        # name. An unmet attempt that several hold, each UNMET by its own
+        # findings, is unmet (4.10).
+        verdict = "UNMET" if held and all(
+            result[4] for _, result in held) else "FAIL"
+        lines = [f"finding {rule}: {name}: {text}" for name, result in
+                 results for rule in RULES for text in result[0][rule]]
+        # The record's and the console's facts, every alternative's alike.
+        lines += [f"fact {text}" for text in results[0][1][1]] + summary
+        lines += [f"BE_MVP_REMAP: {verdict} alternatives held="
+                  f"{len(held)} of {len(results)}"]
     else:
-        name, (findings, notes, found, declared, unmet, _) = held[0]
+        name, (findings, notes, found, declared, unmet, met, ends) = held[0]
         lines = [f"finding {rule}: {text}" for rule in RULES
                  for text in findings[rule]]
         lines += [f"fact {text}" for text in notes] + summary
         lines += [f"fact alternative={name}"] if name else []
         verdict = ("UNMET" if set(found) <= set(declared) else "FAIL") \
             if unmet else "PASS" if found == declared else "FAIL"
+        if not met:
+            # A row's end not met: whatever is unmet, a run that failed
+            # is not made again.
+            verdict = "FAIL ends=" + ",".join(
+                e if isinstance(e, str) else e["class"] for e in ends) + \
+                " not met"
         lines.append(f"BE_MVP_REMAP: {verdict} found="
                      f"{','.join(found) or '-'} declared="
                      f"{','.join(declared) or '-'}")
-    pathlib.Path(args.out).write_text("\n".join(lines) + "\n")
+    pathlib.Path(args.out).write_text("\n".join(lines) + "\n",
+                                      encoding="utf-8")
     return 0 if lines[-1].startswith("BE_MVP_REMAP: PASS") else 1
 
 
@@ -822,7 +1063,8 @@ def run_words(args):
     facts = Facts(read_json(args.expect), defines(args.layout),
                   defines(args.remap))
     pathlib.Path(args.out).write_text(
-        json.dumps(facts.words_document(), indent=1) + "\n")
+        json.dumps(facts.words_document(), indent=1) + "\n",
+        encoding="utf-8")
     return 0
 
 
@@ -842,6 +1084,8 @@ def main(argv):
             command.add_argument("--console", required=True)
     args = parser.parse_args(argv)
     if args.self_test:
+        if not args.scratch:
+            parser.error("--self-test needs --scratch")
         return self_test(pathlib.Path(args.scratch), not args.no_removals)
     if args.command == "words":
         return run_words(args)
@@ -852,10 +1096,13 @@ def main(argv):
 
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
+# Hart 0's shutdown line in a run that ended by its changes.
+DOWN = "BE_MVP:14 SHUTDOWN type=0 reason=0"
 
 
 def fixture_expect():
-    """remap's protocol, as appendix C of the interfaces gives it."""
+    """remap's protocol (planning/mvp-m16-design.md, 4.10), in the form
+    of the expectation that tools/gen-scenario.py writes."""
     def domain(d, root, root_hpa, hgatp, rights):
         return {"domain": d, "hart": d + 1, "root": root,
                 "root_hpa": root_hpa, "hgatp": hgatp,
@@ -887,11 +1134,13 @@ def fixture_expect():
     return {"pages": [{"gpa": "0x84000000", "hpa": "0x118000000"}],
             "protocol": {"step_bound_ticks": 32, "states": states,
                          "changes": changes, "last_state": 0,
-                         "extents": extents}}
+                         "extents": extents,
+                         "guest_changes": {"0": 4, "1": 2}}}
 
 
 def fixture_console():
-    """A passing run's guest lines (appendix A)."""
+    """A passing run's console: the guests' lines (guest/mvp-io.c), then
+    hart 0's shutdown."""
     g0 = ["MVPINIT 01 START", "MVPINIT 02 UNAME",
           REMAP + "args role=remap-writer page=0x84000000 pace=0x14 "
           "changes=0x4 limit=0x3c",
@@ -914,7 +1163,8 @@ def fixture_console():
           REMAP + "end how=changes r=610 changes=2 seen=0 stored=none "
           "t_ms=13700", "MVPINIT 05 RESULT pass", "MVPINIT 06 POWER_OFF"]
     return "\n".join([f"BE_MVP_G0: {line}" for line in g0] +
-                     [f"BE_MVP_G1: {line}" for line in g1]) + "\n"
+                     [f"BE_MVP_G1: {line}" for line in g1] +
+                     [DOWN]) + "\n"
 
 
 def range_read(name, data):
@@ -936,17 +1186,50 @@ def fixture_record(facts):
     csrs = [{"name": "hgatp-0", "value": "0x0"},
             {"name": "hgatp-1", "value": "0x8000100000102020"},
             {"name": "hgatp-2", "value": "0x8000200000102030"}]
-    return {"schema": "be-mvp-qemu-oracle-v1", "words": words,
-            "csrs": csrs, "ranges": [range_read("p-frame", frame)] + [
-                range_read(f"extent-{e['domain']}", facts.extent(e))
-                for e in facts.extents]}
+    return {"schema": "be-mvp-qemu-oracle-v1", "result": {
+        "verdict": "PASS", "detail": "guest shutdown; read complete"},
+        "words": words, "csrs": csrs, "ranges": [
+            range_read("p-frame", frame)] + [
+            range_read(f"extent-{e['domain']}", facts.extent(e))
+            for e in facts.extents]}
+
+
+def words_check(facts):
+    """The words' document against the two headers: each word at its
+    place plus its field's own offset (src/mvp-remap.h), every field and
+    no other; P's frame and each extent at its address and size; each
+    hart's hgatp."""
+    doc, remap = facts.words_document(), facts.remap
+    places = {"REQUEST": ("CONTROL_MAILBOX_HPA", 0), "RECORD": (
+        "HART_MAILBOX_HPA", 0), "PRIVATE": (
+        "BLOCK_HPA", facts.layout["BLOCK_STATE_OFFSET"])}
+    want = {f"g{d}-{kind}-{field}".lower(): facts.place(place, d) + at +
+            remap[f"REMAP_{kind}_OFFSET"] + value
+            for d in facts.domains for kind, (place, at) in places.items()
+            for name, value in remap.items() for field in re.findall(
+                rf"^REMAP_{kind}_(\w+)$", name) if field != "OFFSET"}
+    got = {item["name"]: hexint(item["address"]) for item in doc["words"]}
+    bad = [name for name in sorted(set(want) | set(got))
+           if want.get(name) != got.get(name)]
+    # P, one 4 KiB page; each extent the small or the large one.
+    sizes = {remap["REMAP_EXTENT_SMALL"], remap["REMAP_EXTENT_LARGE"]}
+    ranges = {"p-frame": (facts.page_hpa, 4096)} | {
+        f"extent-{e['domain']}": (hexint(e["hpa"]), hexint(e["bytes"]))
+        for e in facts.extents if hexint(e["bytes"]) in sizes}
+    bad += [] if ranges == {item["name"]: (hexint(item["address"]), 8 * item[
+        "words"]) for item in doc["ranges"]} else ["the ranges"]
+    harts = [0] + [facts.hart[d] for d in facts.domains]
+    return bad + ([] if doc["csrs"] == [{"name": f"hgatp-{h}", "hart": h,
+                                         "csr": "hgatp"} for h in harts]
+                  else ["the CSRs"])
 
 
 def self_cases(facts):
     """(name, row, edit of the console, edit of the record, the rules
-    that must find, or the message of a refusal or of the alternatives'
-    FAIL, and the verdict, with the alternative that must hold, or
-    "Refused" for a run that cannot be judged). Each case finds by one
+    that must find, or the message of a refusal or of a verdict line's
+    rest, and the verdict, with the alternative that must hold, or
+    "Refused" for a run that cannot be judged, "Error" for one whose
+    judge stops on another error). Each case finds by one
     arm of each rule that it names."""
     g0, g1 = "BE_MVP_G0: " + REMAP, "BE_MVP_G1: " + REMAP
 
@@ -975,6 +1258,9 @@ def self_cases(facts):
                 lines[mine[-1] + 1:]) + "\n"
         return edit
     tail = lambda *more: lambda text: text + "\n".join(more) + "\n"
+    # The run's end: hart 0's shutdown left out, or lines in its place.
+    no_down = line((DOWN + "\n", ""))
+    ended = lambda *more: line((DOWN, "\n".join(more)))
 
     def value(*pairs):
         def edit(record):
@@ -995,15 +1281,21 @@ def self_cases(facts):
         item["sha256"] = "0" * 64
         item["nonzero"].append([0x40, "0x1"])
 
-    def frame(record):
-        record["ranges"][0]["nonzero"] = [[0, "0x5"]]
+    def p_frame(*words):
+        """P's frame read whole, WORDS (index, value) in it."""
+        def edit(record):
+            data = bytearray(4096)
+            for index, number in words:
+                struct.pack_into("<Q", data, 8 * index, number)
+            record["ranges"][0] = range_read("p-frame", bytes(data))
+        return edit
 
     def seeded(record):
         record["ranges"][1] = range_read("extent-0", facts.extent(
             facts.extents[0], {(0, 0x1000): 5}))
     keep = lambda thing: None
     same = lambda text: text
-    b_g0 = 0x80001000001020c8
+    b_g0, b_g1 = 0x80001000001020c8, 0x80002000001020e8
     before_600 = g1 + "load r=600 refused seen=0 t_ms=13500"
     end_1 = g1 + "end how=changes r=610 changes=2"
     fault = g1 + "fault r=605 kind=load signo=11 code=2 addr=0x3f8a000000 " \
@@ -1012,10 +1304,18 @@ def self_cases(facts):
     end_g1 = "stored=none t_ms=13700"
     no_form = (g0 + "store r=1 ok stored=1 seen=0",
                g0 + "store r=1 ok stored=1 seen=x")
-    failed = {"fails": {"change": 1, "step": 1}, "oracle": {
-        "hgatp": {"1": 0, "2": 0},
-        "words": {"g0-request-number": "0x1", "g1-request-number": "0x0"}}}
-    asked = {"fails": failed["fails"], "oracle": {
+    tick = lambda d, kind="tick": {"hart": d + 1, "class": kind, "detail": (
+        f"domain={d} hart={d + 1} request number=<N> waited=<N>")}
+    # These cases' failed steps end at hart 0's bound (which step the
+    # DETAIL names is not this judge's to check).
+    stopped = ended("BE_MVP:FAIL tick", "BE_MVP:DETAIL domain=0 hart=1 "
+                    "request number=1 waited=33")
+    timed_out = ended("BE_MVP:FAIL run-timeout",
+                      "BE_MVP:DETAIL ticks=0x10000322")
+    failed = {"fails": {"change": 1, "step": 1}, "ends": [tick(0)],
+              "oracle": {"hgatp": {"1": 0, "2": 0}, "words": {
+                  "g0-request-number": "0x1", "g1-request-number": "0x0"}}}
+    asked = {"fails": failed["fails"], "ends": failed["ends"], "oracle": {
         "hgatp": failed["oracle"]["hgatp"],
         "words": {"g0-request-number": "0x1", "g1-request-number": "0x2"}}}
     refused_only = (g1 + "load r=300 ok value=699 seen=0 t_ms=6800\n" +
@@ -1029,15 +1329,31 @@ def self_cases(facts):
             "seen=0 t_ms=6800")
     limit1 = ("end how=changes r=610 changes=2",
               "end how=limit r=610 changes=1")
-    running = account_of(
-        0, "load r=1 ok value=0 seen=0 t_ms=900", "store r=1 ok stored=1 "
-        "seen=0 t_ms=900", "load r=700 refused seen=0 t_ms=6800",
-        "store r=700 refused stored=699 seen=0 t_ms=6800")
-    shutdown = tail("BE_MVP:14 SHUTDOWN type=0 reason=0")
+    told_1 = line(("changes=0x2 limit", "changes=0x1 limit"),
+                  (before_600 + "\n" + end_1, g1 + "end how=changes r=310 "
+                   "changes=1"))
+    late_start = ("load r=1 refused seen=0 t_ms=13900", "end how=limit r=40 "
+                  "changes=0 seen=0 stored=none t_ms=60000")
+    regimes = ("load r=1 ok value=0 seen=0 t_ms=900", "store r=1 ok stored=1 "
+               "seen=0 t_ms=900", "load r=700 refused seen=0 t_ms=6800",
+               "store r=700 refused stored=699 seen=0 t_ms=6800")
+    running = account_of(0, *regimes)
+    # A run that fails at change 1 step 1: VS domain 0's first regime.
+    cut_0 = account_of(0, *regimes[:2])
+    unmet_w = ("load r=1 refused seen=0 t_ms=900", "store r=1 refused "
+               "stored=none seen=0 t_ms=900", "load r=200 ok value=0 seen=0 "
+               "t_ms=5000", "store r=500 ok stored=500 seen=0 t_ms=9000")
+    first_0 = ("value=699 seen=0 t_ms=6800", "value=0 seen=0 t_ms=6800")
+    second = {"fails": {"change": 1, "step": 2}, "ends": failed["ends"],
+              "oracle": {"hgatp": {"1": 1, "2": 0},
+                         "words": failed["oracle"]["words"]}}
+    # Change 1 done: VS domain 1 given P, VS domain 0's give of change 2
+    # the failing step.
+    third = {"fails": {"change": 2, "step": 1}, "ends": failed["ends"],
+             "oracle": {"hgatp": {"1": 1, "2": 1}, "words": {
+                 "g0-request-number": "0x1", "g1-request-number": "0x2"}}}
     by_end = lambda other: {"alternatives": [
         {"name": "a", "ends": ["changes"]}, {"name": "b", "ends": [other]}]}
-    tick = lambda d, kind="tick": {"hart": 0, "class": kind, "detail": (
-        f"domain={d} hart={d + 1} request number=<N> waited=<N>")}
     position = {"oracle": {"words": {
         "g0-record-position": "nonzero-unaligned"}}}
     boot = {"ends": [{"hart": 0, "class": "gstage", "detail": "states "
@@ -1086,6 +1402,27 @@ def self_cases(facts):
         ("two lines at r=1", {}, line(
             (g1 + "load r=300 ok", g1 + "load r=1 ok")), keep, ["account"],
          "FAIL"),
+        ("two loads at one r", {}, line(
+            (before_600, g1 + "load r=300 refused seen=0 t_ms=13500")),
+         keep, ["account"], "FAIL"),
+        ("a fault line at round 0", {"faults": [
+            {"domain": 1, "fault": "load"}]}, line((
+                g1 + "load r=1 refused", fault.replace("r=605", "r=0") + g1 +
+                "load r=1 refused")), keep, ["account"], "FAIL"),
+        ("a value since round 0", {}, line(
+            (before_600, g1 + "value k=1 r=400 since=0 now=700 was=699 "
+             "t_ms=7000\n" + before_600)), keep, ["account", "w2"], "FAIL"),
+        ("map before args", {}, line((
+            g1 + "args role=remap-reader page=0x84000000 pace=0x14 "
+            "changes=0x2 limit=0x3c\n" + g1 + "map va=0x3f8a000000 "
+            "load_pc=0x10a8 store_pc=none", g1 + "map va=0x3f8a000000 "
+            "load_pc=0x10a8 store_pc=none\n" + g1 + "args role=remap-reader "
+            "page=0x84000000 pace=0x14 changes=0x2 limit=0x3c")), keep,
+         ["account"], "FAIL"),
+        ("map after an error line", {"faults": [
+            {"domain": 1, "error": "handler"}]}, line((
+                g1 + "map va=", g1 + "error step=handler error=22\n" + g1 +
+                "map va=")), keep, ["account"], "FAIL"),
         ("two lines of one result", {}, line(
             (before_600, g1 + "load r=400 ok value=699 seen=0 t_ms=7000\n" +
              before_600), (end_1, g1 + "end how=changes r=610 changes=3")),
@@ -1097,12 +1434,23 @@ def self_cases(facts):
         ("a store's stored value", {}, line(
             ("store r=1200 ok stored=1200", "store r=1200 ok stored=1199")),
          keep, ["account"], "FAIL"),
+        ("a refused store's stored value", {}, line((
+            "store r=700 refused stored=699",
+            "store r=700 refused stored=698")), keep, ["account", "w3"],
+         "FAIL"),
         ("a value out of its numbering", {}, line(
             (before_600, g1 + "value k=2 r=400 since=300 now=700 was=699 "
              "t_ms=7000\n" + before_600)), keep, ["account", "w2"], "FAIL"),
         ("a value with no change", {}, line(
             (before_600, g1 + "value k=1 r=400 since=300 now=699 was=699 "
              "t_ms=7000\n" + before_600)), keep, ["account", "w2"], "FAIL"),
+        ("a value since its own round", {}, line(
+            (before_600, g1 + "value k=1 r=400 since=400 now=700 was=699 "
+             "t_ms=7000\n" + before_600)), keep, ["account", "w2"], "FAIL"),
+        ("a ninth value line", {}, line((before_600, "".join(
+            f"{g1}value k={k} r={300 + k} since={299 + k} now={k} was="
+            f"{k - 1} t_ms=7000\n" for k in range(1, 10)) + before_600)),
+         keep, ["account", "w2"], "FAIL"),
         ("the end's changes not its regimes", {}, line(
             (end_1, g1 + "end how=changes r=610 changes=3")), keep,
          ["account"], "FAIL"),
@@ -1114,6 +1462,14 @@ def self_cases(facts):
          line((end_1, fault + end_1)), keep, [], "PASS"),
         ("a declared error line", {"faults": [{"domain": 1, "error": "child"}]},
          line((end_g1, end_g1 + error)), keep, [], "PASS"),
+        ("a declared child error of status 2", {"faults": [
+            {"domain": 0, "error": "child"}]}, line((
+                "t_ms=13600", "t_ms=13600\n" + g0 + "error step=child error=2")),
+         keep, ["account"], "FAIL"),
+        ("a declared child error of status 139", {"faults": [
+            {"domain": 0, "error": "child"}]}, line((
+                "t_ms=13600", "t_ms=13600\n" + g0 +
+                "error step=child error=139")), keep, ["account"], "FAIL"),
         ("a declared fault line, and a line of no form",
          {"faults": [{"domain": 1, "fault": "load"}]},
          line((end_1, fault + end_1), no_form), keep, ["account", "w1"],
@@ -1133,25 +1489,46 @@ def self_cases(facts):
          {"faults": [{"domain": 1, "fault": "load"}]},
          line((end_g1, end_g1 + error)), keep, ["account"], "FAIL"),
         ("a faults entry of no form", {"faults": [{"domain": 1}]}, same, keep,
-         "a faults entry of no form", "Refused"),
+         "faults not of its form", "Refused"),
         ("a faults entry with a third key", {"faults": [
             {"domain": 1, "fault": "load", "error": "child"}]}, same, keep,
-         "a faults entry of no form", "Refused"),
+         "faults not of its form", "Refused"),
         ("a faults entry for no VS domain",
          {"faults": [{"domain": 7, "fault": "load"}]}, same, keep,
-         "a faults entry of no form", "Refused"),
+         "faults not of its form", "Refused"),
+        ("a faults entry whose VS domain is a boolean",
+         {"faults": [{"domain": False, "fault": "load"}]}, same, keep,
+         "faults not of its form", "Refused"),
+        ("a faults entry twice", {"faults": [
+            {"domain": 1, "fault": "load"}] * 2}, same, keep,
+         "faults not of its form", "Refused"),
         ("a line of no form", {}, line(no_form), keep, ["account", "w1"],
          "FAIL"),
+        ("a fault line's signo -0", {"faults": [
+            {"domain": 1, "fault": "load"}]}, line((end_1, fault.replace(
+                "signo=11", "signo=-0") + end_1)), keep, ["account"], "FAIL"),
         ("a complete account that lacks a regime", {}, line(
             (before_600 + "\n" + end_1, g1 + "end how=changes r=610 "
              "changes=1")), keep, ["w1"], "FAIL"),
-        ("an account that is no prefix", {}, line(
+        ("an account that is no prefix", {"ends": ["shutdown"]}, line(
             (end_1, g1 + "load r=605 ok value=1300 seen=0 t_ms=13600\n" +
              g1 + "end how=limit r=610 changes=3")), keep, ["w1"], "FAIL"),
         ("a first value that is not the writer's last", {}, line(
             ("load r=300 ok value=699", "load r=300 ok value=650")), keep,
          ["w3"], "FAIL"),
-        ("P's frame not the last store", {}, same, frame, ["w3"], "FAIL"),
+        ("P's frame not the last store", {}, same, p_frame((0, 5)), ["w3"],
+         "FAIL"),
+        ("P's frame with a word other than word 0", {}, same, p_frame(
+            (0, 1300), (5, 1)), ["w3"], "FAIL"),
+        ("a writer's end stored=none after its stores", {}, line(
+            ("changes=4 seen=0 stored=1300", "changes=4 seen=0 stored=none")),
+         keep, ["account", "w3"], "FAIL"),
+        ("a writer's end not its last round's, P's frame the end's", {}, line(
+            ("changes=4 seen=0 stored=1300", "changes=4 seen=0 stored=1200")),
+         p_frame((0, 1200)), ["account"], "FAIL"),
+        ("a reader's end with a stored value", {}, line(
+            ("changes=2 seen=0 stored=none", "changes=2 seen=0 stored=5")),
+         keep, ["account"], "FAIL"),
         ("a hart left in another state", {}, same, value(("hgatp-1", b_g0)),
          ["w4"], "FAIL"),
         ("a hart in the state that the row declares",
@@ -1179,6 +1556,9 @@ def self_cases(facts):
         ("words that the row declares",
          {"oracle": {"words": {"g1-request-number": "0x2"}}}, same,
          value(("g1-request-number", 2)), [], "PASS"),
+        ("a declared word that the oracle does not read",
+         {"oracle": {"words": {"g1-request-served": "0x2"}}}, same, keep,
+         "oracle not of its form", "Refused"),
         ("a control whose declared findings are found",
          {"findings": ["w4"]}, same, value(("hgatp-1", b_g0)), ["w4"],
          "PASS"),
@@ -1188,30 +1568,95 @@ def self_cases(facts):
          value(("hgatp-1", b_g0), ("g0-record-position", 0x44)),
          ["w4", "words"], "FAIL"),
         ("a give made after a failed step",
-         {"fails": {"change": 1, "step": 1},
-          "oracle": {"hgatp": {"1": 0}}}, same,
+         {"fails": {"change": 1, "step": 1}, "ends": failed["ends"],
+          "oracle": {"hgatp": {"1": 0}}}, stopped,
          value(("hgatp-2", 0x80002000001020e8)), ["given", "w4"], "FAIL"),
-        ("a failed run that gave nothing", failed, line(refused_only), value(
-            *numbers), [], "PASS"),
-        ("a failed run: the given root alone", failed, line(refused_only),
-         value(*numbers, ("hgatp-2", 0x80002000001020e8)), ["given", "w4"],
-         "FAIL"),
-        ("a failed run: the give asked alone", asked, line(refused_only),
-         value(*numbers, ("g1-request-number", 2)), ["given"], "FAIL"),
+        ("a failed run that gave nothing", failed, line(
+            refused_only, cut_0, stopped), value(*numbers), [], "PASS"),
+        ("a failed run: the given root alone", failed, line(
+            refused_only, cut_0, stopped), value(*numbers, ("hgatp-2", b_g1)),
+         ["given", "w4"], "FAIL"),
+        ("a failed run: the give asked alone", asked, line(
+            refused_only, cut_0, stopped), value(*numbers, (
+                "g1-request-number", 2)), ["given"], "FAIL"),
         ("a failed run: the given regime alone", failed, line(
             (before_600 + "\n" + end_1, g1 + "end how=limit r=610 "
-             "changes=1")), value(*numbers), ["given"], "FAIL"),
+             "changes=1"), cut_0, stopped), value(*numbers), ["given"],
+         "FAIL"),
+        ("a give after a withdrawal that was done", second, line(
+            refused_only, account_of(0, *regimes, "load r=900 ok value=699 "
+                                     "seen=0 t_ms=10200"), stopped),
+         value(*numbers, ("hgatp-1", b_g0)), ["given"], "FAIL"),
+        ("a withdrawal done before the failing step", second, line(
+            refused_only, running, stopped), value(*numbers, (
+                "hgatp-1", b_g0)), [], "PASS"),
+        ("an unmet reader whose first result a failed change would give",
+         failed, line(account_of(1, "load r=1 ok value=699 seen=0 t_ms=6800"),
+                      cut_0, stopped), value(*numbers), ["given"], "FAIL"),
+        ("an unmet reader whose first result a step done gives", third, line(
+            account_of(1, "load r=1 ok value=699 seen=0 t_ms=6800"),
+            running, stopped), value(("g0-request-number", 1), (
+                "g1-request-number", 2), ("hgatp-1", b_g0), ("hgatp-2", b_g1)),
+         [], "UNMET"),
+        ("a writer's first round of a state that the failed change gives",
+         third, line(account_of(0, "load r=1 ok value=0 seen=0 t_ms=4250",
+                                "store r=1 refused stored=none seen=0 "
+                                "t_ms=4250"), account_of(
+             1, "load r=1 refused seen=0 t_ms=900", "load r=300 ok value=0 "
+             "seen=0 t_ms=6800"), stopped), value(
+             ("g0-request-number", 1), ("g1-request-number", 2),
+             ("hgatp-1", b_g0), ("hgatp-2", b_g1)), ["given"], "FAIL"),
+        ("an unmet writer's later result that a failed change would give", {
+            "fails": {"change": 3, "step": 2}, "ends": failed["ends"],
+            "oracle": {"hgatp": {"1": 2}, "words": {
+                "g0-request-number": "0x3", "g1-request-number": "0x4"}}},
+         line(account_of(0, *unmet_w), first_0, stopped), value(
+             ("g0-request-number", 3), ("g1-request-number", 4),
+             ("hgatp-1", 0x80001000001020d0)), ["given"], "FAIL"),
+        ("a successful result after a refused one, beyond a failed step", {
+            "fails": {"change": 3, "step": 1}, "ends": failed["ends"],
+            "oracle": {"hgatp": {"1": 2, "2": 1}, "words": {
+                "g0-request-number": "0x3", "g1-request-number": "0x2"}}},
+         line(account_of(0, *regimes, "load r=900 ok value=699 seen=0 t_ms="
+                         "10200", "load r=1000 refused seen=0 t_ms=11000",
+                         "load r=1100 ok value=699 seen=0 t_ms=12000"),
+              account_of(1, "load r=1 refused seen=0 t_ms=900", "load r=300 "
+                         "ok value=699 seen=0 t_ms=6800"), stopped), value(
+             ("g0-request-number", 3), ("g1-request-number", 2), (
+                 "hgatp-1", 0x80001000001020d0), ("hgatp-2", b_g1)),
+         ["given", "w1"], "FAIL"),
         ("an unmet reader", {}, line(late, limit1, (end_g1, end_g1 + error)),
          keep, [], "UNMET"),
         ("an unmet reader's second error line", {}, line(
             late, limit1, (end_g1, end_g1 + error + error)), keep,
          ["account"], "FAIL"),
-        ("an unmet reader told one change, by its changes", {}, line(
+        ("an unmet reader told one change, by its changes", {"guests": {
+            "1": {"changes": "0x1"}}}, line(
             ("changes=0x2 limit", "changes=0x1 limit"), late,
             (end_1, end_1[:-1] + "1")), keep, [], "UNMET"),
-        ("an unmet reader still running where every step was done", {},
-         account_of(1, "load r=1 ok value=699 seen=0 t_ms=6800"), keep, [],
-         "UNMET"),
+        ("an unmet reader still running where every step was done",
+         {"ends": ["budget"]}, line(account_of(
+             1, "load r=1 ok value=699 seen=0 t_ms=6800"), timed_out), keep,
+         ["w1"], "FAIL"),
+        ("an unmet reader still running, in a run that ends whole", {},
+         account_of(1, "load r=1 ok value=699 seen=0 t_ms=6800"), keep,
+         "ends=changes not met found=account,w1 declared=-", "FAIL"),
+        ("an unmet reader at its limit without the last withdrawal", {},
+         account_of(1, "load r=1 ok value=699 seen=0 t_ms=2820", "end how="
+                    "limit r=10000000 changes=0 seen=0 stored=none t_ms=60000",
+                    "error step=child error=1"), keep, ["w1"], "FAIL"),
+        ("an unmet reader at its limit, the last withdrawal seen", {},
+         account_of(1, "load r=1 ok value=699 seen=0 t_ms=2820", "load r="
+                    "4000000 refused seen=0 t_ms=5605", "end how=limit r="
+                    "10000000 changes=1 seen=0 stored=none t_ms=60000",
+                    "error step=child error=1"), keep, [], "UNMET"),
+        ("an unmet writer that started in a state that reads, its loads met",
+         {}, line(account_of(
+             0, "load r=1 ok value=0 seen=0 t_ms=10000", "store r=1 refused "
+             "stored=none seen=0 t_ms=10000", "store r=1200 ok stored=1200 "
+             "seen=0 t_ms=13500", "end how=limit r=1300 changes=1 seen=0 "
+             "stored=1300 t_ms=60000", "error step=child error=1"), first_0),
+         keep, [], "UNMET"),
         ("an unmet reader's error of another status", {}, line(
             late, limit1, (end_g1, end_g1 + error[:-1] + "2")), keep,
          ["account"], "FAIL"),
@@ -1223,17 +1668,41 @@ def self_cases(facts):
             late, (end_1, end_1[:-1] + "1"), (end_g1, end_g1 + error)), keep,
          ["account"], "FAIL"),
         ("a reader that started after every change", {}, account_of(
-            1, "load r=1 refused seen=0 t_ms=13900", "end how=limit r=40 "
-            "changes=0 seen=0 stored=none t_ms=60000",
-            "error step=child error=1"), keep, ["account"], "FAIL"),
+            1, *late_start, "error step=child error=1"), keep,
+         "ends=changes not met found=account,w1 declared=-", "FAIL"),
+        ("a reader that started after every change, no error line", {},
+         account_of(1, *late_start), keep,
+         "ends=changes not met found=account,w1 declared=-", "FAIL"),
+        ("no guest line", {}, lambda text: DOWN + "\n", keep,
+         "ends=changes not met found=account,w1 declared=-", "FAIL"),
+        ("no end line", {}, lambda text: "".join(
+            at for at in text.splitlines(True) if " REMAP end " not in at),
+         keep, "ends=changes not met found=account declared=-", "FAIL"),
+        ("a console cut after its seventh guest line", {}, lambda text:
+         "".join(text.splitlines(True)[:7]), keep,
+         "ends=changes not met found=account,w1 declared=-", "FAIL"),
+        ("a row whose ends are changes alone, a met guest at its limit",
+         {"ends": ["changes"]}, line(("how=changes r=610", "how=limit r=610")),
+         keep, "ends=changes not met found=account declared=-", "FAIL"),
+        ("a failed run: an account with no args line", failed, line(
+            refused_only, cut_0, stopped, (g1 + "args role=remap-reader page="
+                                          "0x84000000 pace=0x14 changes=0x2 "
+                                          "limit=0x3c\n", "")),
+         value(*numbers), ["account"], "FAIL"),
+        ("a shutdown, an account with no end line", {"ends": ["shutdown"]},
+         line((end_1 + " seen=0 " + end_g1 + "\n", "")), keep, ["account"],
+         "FAIL"),
+        ("a shutdown, a met reader at its limit without the last withdrawal",
+         {"ends": ["shutdown"]}, line((before_600 + "\n" + end_1, g1 +
+                                       "end how=limit r=610 changes=1")),
+         keep, ["w1"], "FAIL"),
         ("an unmet writer", {}, line(account_of(
-            0, "load r=1 refused seen=0 t_ms=900", "store r=1 refused "
-            "stored=none seen=0 t_ms=900", "load r=200 ok value=0 seen=0 "
-            "t_ms=5000", "store r=500 ok stored=500 seen=0 t_ms=9000",
-            "end how=limit r=1300 changes=2 seen=0 stored=1300 t_ms=60000",
-            "error step=child error=1"), ("value=699 seen=0 t_ms=6800",
-                                          "value=0 seen=0 t_ms=6800")),
-         keep, [], "UNMET"),
+            0, *unmet_w, "end how=limit r=1300 changes=2 seen=0 stored=1300 "
+            "t_ms=60000", "error step=child error=1"), first_0), keep, [],
+         "UNMET"),
+        ("an unmet writer, the reader's first value not 0", {}, account_of(
+            0, *unmet_w, "end how=limit r=1300 changes=2 seen=0 stored=1300 "
+            "t_ms=60000", "error step=child error=1"), keep, ["w3"], "FAIL"),
         ("an attempt UNMET whose later regimes are wrong", {}, line(
             late, (end_1, g1 + "load r=605 ok value=1300 seen=0 t_ms=13600\n"
                    + end_1)), keep, ["w1"], "FAIL"),
@@ -1247,66 +1716,87 @@ def self_cases(facts):
         ("an unmet reader, the alternative whose w2 is not found", {
             "alternatives": [{"name": "a", "ends": ["changes"], "findings": [
                 "w2"]}, {"name": "b", "ends": ["budget"]}]}, line(
-            late, limit1, (end_g1, end_g1 + error), shutdown), keep, [],
-         "UNMET a"),
+            late, limit1, (end_g1, end_g1 + error)), keep, [], "UNMET a"),
         ("an unmet reader, an alternative that does not declare w1", {
             "alternatives": [{"name": "a", "ends": ["changes"], "findings": [
                 "w2"]}, {"name": "b", "ends": ["budget"]}]}, line(
             late, (end_1, g1 + "load r=605 ok value=1300 seen=0 t_ms=13600\n"
-                   + end_1), shutdown), keep, "alternatives held=0 of 2",
+                   + end_1)), keep, "alternatives held=0 of 2", "FAIL"),
+        ("a reader told one change", {"guests": {"1": {"changes": "0x1"}}},
+         told_1, keep, [], "PASS"),
+        ("a writer told three changes", {"guests": {"0": {"changes": "0x3"}}},
+         line(("changes=0x4 limit", "changes=0x3 limit"),
+              (g0 + "store r=1200 ok stored=1200 seen=0 t_ms=13500\n" + g0 +
+               "end how=changes r=1300 changes=4 seen=0 stored=1300",
+               g0 + "end how=changes r=1000 changes=3 seen=0 stored=699")),
+         p_frame((0, 699)), [], "PASS"),
+        ("no row, a reader that echoes one change and ends by it", {},
+         told_1, keep, ["account", "w1"], "FAIL"),
+        ("no row, an echo of no change", {}, line(
+            ("changes=0x2 limit", "changes=0x0 limit")), keep, ["account"],
          "FAIL"),
-        ("a reader told one change", {}, line(
-            ("changes=0x2 limit", "changes=0x1 limit"),
-            (before_600 + "\n" + end_1, g1 + "end how=changes r=310 "
-             "changes=1")), keep, [], "PASS"),
-        ("a writer told three changes", {}, line(
-            ("changes=0x4 limit", "changes=0x3 limit"),
-            (g0 + "store r=1200 ok stored=1200 seen=0 t_ms=13500\n" + g0 +
-             "end how=changes r=1300 changes=4 seen=0 stored=1300",
-             g0 + "end how=changes r=1000 changes=3 seen=0 stored=699")),
-         lambda record: record["ranges"][0].update(nonzero=[[0, "0x2bb"]]),
-         [], "PASS"),
-        ("an account still running where every step was done", {}, running,
-         keep, ["w1"], "FAIL"),
+        ("a declared pace not echoed", {"guests": {"0": {"pace": "0x0"}}},
+         same, keep, ["account"], "FAIL"),
+        ("a writer's args of the reader's role", {}, line(
+            ("role=remap-writer", "role=remap-reader")), keep, ["account"],
+         "FAIL"),
+        ("an args page that is not P's", {}, line(
+            ("page=0x84000000 pace=0x14 changes=0x2",
+             "page=0x84001000 pace=0x14 changes=0x2")), keep, ["account"],
+         "FAIL"),
+        ("a reader's map with a store_pc", {}, line(
+            ("store_pc=none", "store_pc=0x10b4")), keep, ["account"], "FAIL"),
+        ("a writer's map with no store_pc", {}, line(
+            ("store_pc=0x10b4", "store_pc=none")), keep, ["account"], "FAIL"),
+        ("an account still running where every step was done",
+         {"ends": ["budget"]}, line(running, timed_out), keep, ["w1"],
+         "FAIL"),
         ("an account still running where a step was not done",
-         {"oracle": {"words": {"g0-record-number": "0x3"}}}, running,
+         {"ends": ["budget"], "oracle": {"words": {
+             "g0-record-number": "0x3"}}}, line(running, timed_out),
          value(("g0-record-number", 3)), [], "PASS"),
         ("an account still running where the row's step fails",
-         {"fails": {"change": 3, "step": 2}, "findings": ["given"]}, running,
-         keep, ["given"], "PASS"),
+         {"fails": {"change": 3, "step": 2}, "ends": failed["ends"],
+          "findings": ["given"]}, line(running, stopped), keep, ["given"],
+         "PASS"),
         ("a position that the row declares not aligned", position, same,
          value(("g0-record-position", 0x41)), [], "PASS"),
         ("an aligned position where the row declares it not", position, same,
          keep, ["words"], "FAIL"),
         ("the alternative of the guests' changes", by_end("budget"),
-         shutdown, keep, [], "PASS a"),
-        ("the alternative of the run budget", by_end("budget"), tail(
-            "BE_MVP:FAIL run-timeout", "BE_MVP:DETAIL ticks=0x10000322"),
+         same, keep, [], "PASS a"),
+        ("the alternative of the run budget", by_end("budget"), timed_out,
          keep, [], "PASS b"),
-        ("no alternative's end", by_end("budget"), same, keep,
+        ("no alternative's end", by_end("budget"), no_down, keep,
          "alternatives held=0 of 2", "FAIL"),
         ("a met run, its end's alternative declaring w2 not found", {
             "alternatives": [{"name": "a", "ends": ["changes"], "findings": [
-                "w2"]}, {"name": "b", "ends": ["budget"]}]}, shutdown, keep,
+                "w2"]}, {"name": "b", "ends": ["budget"]}]}, same, keep,
          "alternatives held=0 of 2", "FAIL"),
         ("a shutdown that returned", by_end("budget"), tail(
-            "BE_MVP:14 SHUTDOWN type=0 reason=0",
             "BE_MVP:FAIL shutdown-returned"), keep,
          "alternatives held=0 of 2", "FAIL"),
+        ("a SHUTDOWN line of another form", {}, line(
+            (DOWN, "BE_MVP:14 SHUTDOWNx")), keep,
+         "ends=changes not met found=- declared=-", "FAIL"),
         ("an unmet reader, the alternative of the guests' changes",
-         by_end("budget"), line(late, limit1, (end_g1, end_g1 + error),
-                                shutdown), keep, [], "UNMET a"),
+         by_end("budget"), line(late, limit1, (end_g1, end_g1 + error)),
+         keep, [], "UNMET a"),
         ("a guest at its limit, no end by its changes", by_end("shutdown"),
-         line(("how=changes r=610", "how=limit r=610"), shutdown), keep, [],
+         line(("how=changes r=610", "how=limit r=610")), keep, [],
          "PASS b"),
         ("an end by its class and its DETAIL", {"alternatives": [
             {"name": "a", "ends": [tick(1)]}, {"name": "b", "ends": [tick(0)]},
-            {"name": "c", "ends": [tick(1, "ring")]}]}, tail(
+            {"name": "c", "ends": [tick(1, "ring")]}]}, ended(
             "BE_MVP:FAIL tick", "BE_MVP:DETAIL domain=1 hart=2 request "
             "number=4 waited=33"), keep, [], "PASS a"),
         ("two alternatives that hold", {"alternatives": [
             {"name": "a"}, {"name": "b"}]}, same, keep,
          "alternatives held=2 of 2", "FAIL"),
+        ("an unmet reader that two alternatives hold", {"alternatives": [
+            {"name": "a", "findings": ["w2"]}, {"name": "b", "findings": [
+                "w2", "w3"]}]}, line(late, limit1, (end_g1, end_g1 + error)),
+         keep, "alternatives held=2 of 2", "UNMET"),
         ("the alternative that its findings hold", {"alternatives": [
             {"name": "a", "findings": ["w4"]}, {"name": "b"}]}, same,
          value(("hgatp-1", b_g0)), ["w4"], "PASS a"),
@@ -1322,9 +1812,74 @@ def self_cases(facts):
             {"name": ""}, {"name": "b"}]}, same, keep,
          "alternatives of no form", "Refused"),
         ("an end of no form", {"ends": ["sometime"]}, same, keep,
-         "ends of no form", "Refused"),
-        ("a boot failure before the barrier", boot, lambda text: "",
-         unstarted, [], "PASS"),
+         "ends not of its form", "Refused"),
+        ("ends declared empty", {"ends": []}, same, keep,
+         "ends not of its form", "Refused"),
+        ("an end twice", {"ends": ["changes", "changes"]}, same, keep,
+         "ends not of its form", "Refused"),
+        ("an end of an empty class", {"ends": [
+            {"hart": 0, "class": "", "detail": "x"}]}, same, keep,
+         "ends not of its form", "Refused"),
+        ("an end whose DETAIL names two harts", {"ends": [
+            {"hart": 1, "class": "x", "detail": "hart=1 hart=2"}]}, same, keep,
+         "ends not of its form", "Refused"),
+        ("an end whose hart is a boolean", {"ends": [dict(
+            tick(0), hart=True, detail="domain=0 hart=True request")]}, same,
+         keep, "ends not of its form", "Refused"),
+        ("a boot end beside another end", {"ends": boot["ends"] + [
+            "changes"]}, same, keep, "a boot end beside another end",
+         "Refused"),
+        ("a state's index below zero", {"oracle": {"hgatp": {"1": -1}}}, same,
+         keep, "oracle not of its form", "Refused"),
+        ("a state's index past the scenario's states",
+         {"oracle": {"hgatp": {"1": 3}}}, same, keep,
+         "oracle not of its form", "Refused"),
+        ("seeds that are not a list", {"oracle": {"seeds": ""}}, same, keep,
+         "oracle not of its form", "Refused"),
+        ("a seed outside its VS domain's extent",
+         {"oracle": {"seeds": [[1, "0x10000", "0x1"]]}}, same, keep,
+         "oracle not of its form", "Refused"),
+        ("a failed change past the protocol's", {
+            "fails": {"change": 4, "step": 1}, "ends": [tick(0)]}, stopped,
+         keep, "fails not of its form", "Refused"),
+        ("a failed step that the protocol does not have", {
+            "fails": {"change": 2, "step": 2}, "ends": [tick(0)]}, stopped,
+         keep, "a failed step that the protocol does not have", "Refused"),
+        ("a row that is not an object", [], same, keep,
+         "a row that is not an object", "Refused"),
+        ("an oracle record that is not an object", {}, same,
+         lambda record: "[]", "AttributeError: 'list' object", "Error"),
+        ("a writer's end stored past 64 bits", {}, line((
+            "stored=1300 t_ms=13600", "stored=18446744073709551616 "
+            "t_ms=13600")), keep, "error: 'Q' format requires", "Error"),
+        ("a failed step and no ends", {"fails": {"change": 1, "step": 1}},
+         stopped, keep, "a failed step and no ends", "Refused"),
+        ("a single row's end the run budget, a run ended by its changes",
+         {"ends": ["budget"]}, same, keep,
+         "ends=budget not met found=- declared=-", "FAIL"),
+        ("a single row's end a FAIL class, a run ended by its changes",
+         {"ends": [tick(0)]}, same, keep,
+         "ends=tick not met found=- declared=-", "FAIL"),
+        ("a single row's end by its changes, no SHUTDOWN line",
+         {"ends": ["changes"]}, no_down, keep,
+         "ends=changes not met found=- declared=-", "FAIL"),
+        ("a run that is to end whole, a FAIL after the guests' end lines",
+         {}, ended("BE_MVP:FAIL ring", "BE_MVP:DETAIL domain=0 hart=1 "
+                   "record=9"), keep,
+         "ends=changes not met found=- declared=-", "FAIL"),
+        ("a run that is to end whole, cut after the guests' end lines", {},
+         no_down, keep, "ends=changes not met found=- declared=-", "FAIL"),
+        ("an unmet reader, its run's end met", {"ends": ["changes"]}, line(
+            late, limit1, (end_g1, end_g1 + error)), keep, [], "UNMET"),
+        ("an unmet reader, its run's end not met", {"ends": ["changes"]},
+         line(late, limit1, (end_g1, end_g1 + error), no_down), keep,
+         "ends=changes not met found=- declared=-", "FAIL"),
+        ("an alternative that declares neither, held to its changes", {
+            "alternatives": [{"name": "a"}, {"name": "b", "ends": [
+                "budget"]}]}, timed_out, keep, [], "PASS b"),
+        ("a boot failure before the barrier", boot, lambda text: (
+            "BE_MVP:FAIL gstage\nBE_MVP:DETAIL states check=2 state=3 "
+            "domain=1 page=0 value=0x0 wanted=0x1\n"), unstarted, [], "PASS"),
         ("a record of another schema", {}, same, lambda record: record.update(
             schema="be-mvp-qemu-oracle-v0"), "not an oracle record",
          "Refused"),
@@ -1337,6 +1892,20 @@ def self_cases(facts):
         ("no read of P's frame", {}, same, lambda record: record.update(
             ranges=record["ranges"][1:]),
          "the record has no read of P's frame", "Refused"),
+        ("no read of extent 1", {}, same, drop("ranges", "extent-1"),
+         "no read of extent 1", "Refused"),
+        ("an oracle record whose own reading failed", {}, same,
+         lambda record: record["result"].update(verdict="FAIL"),
+         "the oracle's own verdict is not PASS", "Refused"),
+        ("an end line twice", {}, line((end_g1, end_g1 + "\n" + end_1 +
+                                        " seen=0 " + end_g1)), keep,
+         ["account"], "FAIL"),
+        ("a load line after its end", {}, line((end_g1, end_g1 + "\n" + g1 +
+         "load r=620 ok value=1300 seen=0 t_ms=13800")), keep, ["account"],
+         "FAIL"),
+        ("a word that the record lacks", {}, same, drop(
+            "words", "g1-request-number"),
+         "the record has no word g1-request-number", "Refused"),
         ("no hgatp of a VS-domain hart", {}, same, drop("csrs", "hgatp-2"),
          "the record has no hgatp of hart 2", "Refused"),
         ("no hgatp of hart 0", {}, same, drop("csrs", "hgatp-0"),
@@ -1351,18 +1920,24 @@ def reader_cases():
             "guests": [{"2": {}}] + [{"0": {k: x}} for k, x in (
                 ("limit", "8"), ("pace", "0x3e9"), ("changes", "0x0"),
                 ("lim", "0x8"))], "machines": [["k3-like-smepmp"]],
-            "fails": [{"change": 1}, {"change": 1, "step": 0}],
-            "ends": [[], {"changes": 0}, [{"hart": 0, "detail": ""}]] + [
+            "fails": [{"change": 1}, {"change": 1, "step": 0},
+                      {"change": 9, "step": 1}, {"change": 1, "step": 3}],
+            "ends": [[], {"changes": 0}, [{"hart": 0, "detail": ""}],
+                     [{"hart": 0, "class": "", "detail": ""}],
+                     ["changes", "changes"]] + [
                 [{"hart": h, "class": "x", "detail": d}]
-                for h, d in ((2, "hart=1"), (1, ""))],
+                for h, d in ((2, "hart=1"), (1, ""), (3, "hart=3"),
+                             (1, "hart=1 hart=1"))],
             "oracle": [{"seed": []}, {"words": {"g0-request-hgatp": "0x1"}},
-                       {"words": {"g0-request-state": "0x01"}}] + [
+                       {"words": {"g0-request-state": "0x01"}},
+                       {"seeds": ""}] + [
                 {"hgatp": {h: s}} for h, s in (("0", 0), ("1", -1), ("1", 4))
             ] + [{"seeds": [s]} for s in (
                 [2, "0x100", "0x1"], [0, "100", "0x1"], [0, "0x104", "0x1"],
-                [0, "0x100", "1"])],
+                [0, "0x100", "1"], [0, "0x20000", "0x1"])],
             "faults": [{}, [{"domain": 0, "fault": "exec"}],
-                       [{"domain": 0, "error": "exec"}]]}
+                       [{"domain": 0, "error": "exec"}],
+                       [{"domain": 0, "error": "child"}] * 2]}
     c, h, off, t = "c-order", "h-extent-c", "h-extent-c-off", "t-outside"
     boot = {"hart": 0, "class": "x", "detail": "states "}
     return [("t-hgatp", key, value, f"'s {key} not of its form")
@@ -1392,8 +1967,32 @@ def self_test(scratch, removals=True):
     remap = REPO / "mvp/src/mvp-remap.h"
     expect = fixture_expect()
     facts = Facts(expect, defines(layout), defines(remap))
-    (scratch / "expect.json").write_text(json.dumps(expect))
+    (scratch / "expect.json").write_text(json.dumps(expect), encoding="utf-8")
     failures = []
+    bare = json.loads(json.dumps(expect))
+    del bare["protocol"]["guest_changes"]
+    try:
+        Facts(bare, facts.layout, facts.remap)
+        failures.append("an expectation without guest_changes: judged")
+    except Refused:
+        pass
+    failures += [f"the words' document: {text}" for text in words_check(
+        facts)]
+    # A VS domain that no step changes: its eight words expected 0.
+    lone = json.loads(json.dumps(expect))
+    for change in lone["protocol"]["changes"]:
+        change["steps"] = [s for s in change["steps"] if s["domain"] == 0]
+    if [value for name, value in expected_words(Facts(
+            lone, facts.layout, facts.remap), {}).items()
+            if name.startswith("g1-")] != [0] * 8:
+        failures.append("a VS domain that no step changes: its words")
+    with contextlib.redirect_stderr(io.StringIO()):
+        try:
+            main(["--self-test"])
+            failures.append("--self-test without --scratch: run")
+        except SystemExit as stop:
+            if stop.code != 2:
+                failures.append(f"--self-test without --scratch: {stop}")
     cases = self_cases(facts)
     for number, (name, row, edit_console, edit_record, rules, verdict) in \
             enumerate(cases):
@@ -1406,35 +2005,53 @@ def self_test(scratch, removals=True):
         except ValueError as error:
             failures.append(f"{name}: {error}")
             continue
-        paths["row"].write_text(json.dumps(row))
+        paths["row"].write_text(json.dumps(row), encoding="utf-8")
         paths["record"].write_text(edited if isinstance(edited, str)
-                                   else json.dumps(record))
-        paths["console"].write_text(console)
+                                   else json.dumps(record), encoding="utf-8")
+        paths["console"].write_text(console, encoding="utf-8")
         status = run_judge(argparse.Namespace(
             expect=str(scratch / "expect.json"), layout=str(layout),
             remap=str(remap), row=str(paths["row"]),
             oracle=str(paths["record"]), console=str(paths["console"]),
             out=str(paths["out"])))
-        out = paths["out"].read_text().splitlines()
+        out = paths["out"].read_text(encoding="utf-8").splitlines()
         word, _, alt = verdict.partition(" ")
         held = dict(row, **next(item for item in row["alternatives"]
                                 if item["name"] == alt)) if alt else row
         if isinstance(rules, str):
-            good = out[-1].startswith("BE_MVP_REMAP: FAIL " + "Refused: " * (
+            good = out[-1].startswith("BE_MVP_REMAP: " + (
+                "UNMET " if word == "UNMET" else "FAIL ") + "Refused: " * (
                 word == "Refused") + rules)
         else:
             good = out[-1] == (
                 f"BE_MVP_REMAP: {word} found={','.join(rules) or '-'} "
                 f"declared={','.join(sorted(held.get('findings', []))) or '-'}"
             ) and (not alt or f"fact alternative={alt}" in out)
+        if " alternatives held=" in out[-1]:
+            # No one alternative holds: each one's findings by its name,
+            # each rule that its own line of facts names.
+            told = {(m[1], rule) for m in map(re.compile(
+                r"fact alternative ([a-z0-9-]+): .* found=(\S+) ").match,
+                out) if m for rule in m[2].split(",") if rule != "-"}
+            good &= told == {(m[2], m[1]) for m in map(re.compile(
+                r"finding (\w+): ([a-z0-9-]+): ").match, out) if m}
+        # A judged run's record has its end as the console shows it, once.
+        good &= word in ("Refused", "Error") or out.count(
+            "fact end: " + console_end(console)[1]) == 1
         if not good or status != (0 if word == "PASS" else 1):
             failures.append(f"{name}: {out[-1]} (exit {status})")
+    shown = {DOWN: fixture_console(), "BE_MVP:FAIL x; BE_MVP:DETAIL y":
+             "BE_MVP:FAIL x\nBE_MVP:DETAIL y\n", "BE_MVP:FAIL x; no "
+             "BE_MVP:DETAIL line": "BE_MVP:DETAIL y\nBE_MVP:FAIL x\n",
+             "no BE_MVP:FAIL line and no BE_MVP:14 SHUTDOWN line": ""}
+    failures += [f"the console's end: {want}" for want, console in
+                 shown.items() if console_end(console)[1] != want]
     reader = reader_cases()
     for row, key, value, want in reader:
         doc = read_json(REPO / "mvp/scenarios/remap/tests.json")
         at = {None: doc, **{item["name"]: item for item in doc["rows"]}}[row]
         at.pop(key) if value is ... else at.update({key: value})
-        (scratch / "tests.json").write_text(json.dumps(doc))
+        (scratch / "tests.json").write_text(json.dumps(doc), encoding="utf-8")
         try:
             got = load_tests(scratch / "tests.json", remap) and None
         except Refused as error:
@@ -1492,8 +2109,8 @@ def removed(scratch):
 
 
 # The encoder's own output for remap's two extents, pinned once each word
-# was checked by hand against the interfaces' extents and the design's
-# 4.3 and 4.4 (R3D-2): never a digest taken from a run.
+# was checked by hand against src/mvp-remap.h's layout of an extent and
+# the design's 4.2 to 4.4: never a digest taken from a run.
 PINNED = {
     "extent-0":
     "423453f9ffd8221b16d588901c8c81a3694f55211797708c4273cb67fe82543a",

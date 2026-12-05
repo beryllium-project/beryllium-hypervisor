@@ -36,12 +36,13 @@
  * A test image's switches (M16-3d, 5.3): each BE_MVP_REMAP_TEST_<NAME> is a
  * seeded defect, compiled into a test image of remap's alone, and each has
  * one bit of the image's mask, which the image carries as be_mvp_remap_test
- * (mvp-runtime.c). The bits are this block's, and nowhere else: the judge
- * and the image checker read each switch's bit here by its name. A test
- * image has its mask and no other image has one, and the mask is exactly
- * the switches that the image was built with (a row gives the same flags
- * to every unit of its image): so a switch in an image that is not a test
- * image, or a mask that is not its image's switches, does not build.
+ * (mvp-runtime.c). The bits are this block's, and nowhere else: the test
+ * rows' reader (tests/check-remap.py) takes the switches' names here, and
+ * no checker reads a switch's bit. A test image has its mask and no other
+ * image has one, and the mask is exactly the switches that the image was
+ * built with (a row gives the same flags to every unit of its image): so a
+ * switch in an image that is not a test image, or a mask that is not its
+ * image's switches, does not build.
  * BE_MVP_REMAP_TEST_FORM is mvp-executor.h's, from the three forms' bits.
  */
 #if defined(BE_MVP_REMAP_TEST) != defined(BE_MVP_REMAP_TEST_MASK)
@@ -75,6 +76,26 @@
 	(defined(BE_MVP_REMAP_TEST_STALE_RIGHTS) << 25) | \
 	(defined(BE_MVP_REMAP_TEST_NO_BOUND) << 26))
 #error "a remap image's switches are its mask's bits"
+#endif
+
+/*
+ * Three groups of switches exclude each other: each switch of a group is
+ * another defect of one place, whose code takes one of them (#if, #elif):
+ * the install's forms (mvp-trap.S's be_mvp_arch_remap_install_form), a
+ * record's position (mvp-hartmain.c), and a request's undeclared state
+ * (mvp-runtime.c's remap_ask()). An image with two of one group does not
+ * build.
+ */
+#if defined(BE_MVP_REMAP_TEST_INSTALL_NOFENCE) + \
+	defined(BE_MVP_REMAP_TEST_INSTALL_FENCE_ADDR) + \
+	defined(BE_MVP_REMAP_TEST_INSTALL_NOREADBACK) > 1 || \
+	defined(BE_MVP_REMAP_TEST_POSITION_BELOW) + \
+	defined(BE_MVP_REMAP_TEST_POSITION_BEYOND) + \
+	defined(BE_MVP_REMAP_TEST_POSITION_UNALIGNED) > 1 || \
+	defined(BE_MVP_REMAP_TEST_BAD_INDEX_COUNT) + \
+	defined(BE_MVP_REMAP_TEST_BAD_INDEX_FOUR) + \
+	defined(BE_MVP_REMAP_TEST_BAD_INDEX_ONES) > 1
+#error "two switches of one group, which exclude each other"
 #endif
 
 /*

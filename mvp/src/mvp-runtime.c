@@ -183,6 +183,9 @@
 #undef BE_MVP_RUN_TIME_BUDGET
 #define BE_MVP_RUN_TIME_BUDGET		BE_U64_C(0x10000000)
 #endif
+#elif defined(BE_MVP_REMAP_TEST) || defined(BE_MVP_REMAP_TEST_MASK)
+/* A remap test image is remap's image: the mask below is its alone. */
+#error "a remap test image is built with BE_MVP_REMAP"
 #endif
 
 /*
@@ -474,8 +477,8 @@ _Static_assert(BE_MVP_LOG_SEQUENCE == BE_MVP_RUN_LOG_SEQUENCE &&
 #define MVP_SHARED_RODATA __attribute__((section(".rodata.mvp.shared")))
 #define MVP_CONTROL_RODATA __attribute__((section(".rodata.mvp.control")))
 #if defined(BE_MVP_REMAP_TEST)
-/* A remap test image's switches, as a mask (M16-3d): what the image is,
- * which the image checker reads by name. */
+/* A remap test image's switches, as a mask (M16-3d), in hart 0's
+ * constants: what the image is. No code reads it. */
 const be_u64 be_mvp_remap_test MVP_CONTROL_RODATA = BE_MVP_REMAP_TEST_MASK;
 #endif
 /*

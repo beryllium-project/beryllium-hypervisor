@@ -94,6 +94,12 @@ long be_mvp_exec_hart_status(be_u64 hart, be_u64 *status)
 			      status);
 }
 
+/* OFF is a switch of remap's test images alone (mvp-remap.h's mask), which
+ * this file does not include: an image that is not one does not build. */
+#if defined(BE_MVP_REMAP_TEST_OFF) && \
+	(!defined(BE_MVP_REMAP) || !defined(BE_MVP_REMAP_TEST))
+#error "BE_MVP_REMAP_TEST_OFF is a switch of remap's test images alone"
+#endif
 #if defined(BE_MVP_BOUNDARY)
 #if !defined(BE_MVP_IO_TEST_OFF) && !defined(BE_MVP_REMAP_TEST_OFF)
 long be_mvp_exec_confine(void)

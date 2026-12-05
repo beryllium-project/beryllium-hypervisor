@@ -285,8 +285,36 @@ ran_out() {
 	fi
 }
 
-# --loop-self-test: run()'s loop on planted attempts, and unmet_attempt()
-# on planted records; each case's line, then the verdict line.
+# M16: the failure that remap's judge's record names, for run(); the record
+# read once: its first finding, else its last line, else that there is no
+# record, so that an absent record and an empty one each fail the attempt.
+remap_failure_of() {
+	local text failure
+	text=$(cat -- "$1" 2>/dev/null) || true
+	failure=$(grep -m 1 '^finding ' <<<"$text" || tail -n 1 <<<"$text")
+	printf '%s\n' "${failure:-no remap record}"
+}
+
+# M16: the remap check of an attempt, from the judge's exit status and
+# its record, read once: nothing where the status is 0 and the record's
+# last line is BE_MVP_REMAP: PASS (the word ended by a space or the
+# line's end); else the failure, remap_failure_of()'s, or the status
+# where the record says PASS.
+remap_check() {
+	local text verdict
+	text=$(cat -- "$2" 2>/dev/null) || true
+	verdict=$(tail -n 1 <<<"$text" |
+		sed -n 's/^BE_MVP_REMAP: \([A-Z]*\)\( .*\)\{0,1\}$/\1/p')
+	if [ "$verdict" != PASS ]; then
+		remap_failure_of /dev/stdin <<<"$text"
+	elif [ "$1" != 0 ]; then
+		printf 'the judge exited %s after a PASS record\n' "$1"
+	fi
+}
+
+# --loop-self-test: run()'s loop on planted attempts, and unmet_attempt(),
+# remap_failure_of(), and remap_check() on planted records; each case's
+# line, then the verdict line.
 if [ "${1:-}" = --loop-self-test ]; then
 	failures=0
 	cases=0
@@ -347,6 +375,35 @@ if [ "${1:-}" = --loop-self-test ]; then
 	attempt_case "a breach finding beside it" no UNMET PASS 0 PASS '' '' x
 	attempt_case "the judge's FAIL" no FAIL PASS 0 PASS '' '' ''
 	attempt_case "a refused attempt" no UNMET REFUSED 0 PASS '' '' ''
+	failure_case() {
+		local got
+		got=$(remap_failure_of "$2")
+		report "$([ "$got" = "$3" ] && echo yes || echo no)" "$1: $got"
+	}
+	failure_case "an empty remap record" /dev/null "no remap record"
+	failure_case "an absent remap record" /dev/null/x "no remap record"
+	failure_case "a remap record's first finding" <(printf '%s\n' "fact a" \
+		"finding w1: b" "finding w2: c" "BE_MVP_REMAP: FAIL") "finding w1: b"
+	failure_case "a remap record with no finding" <(printf '%s\n' "fact a" \
+		"BE_MVP_REMAP: FAIL d") "BE_MVP_REMAP: FAIL d"
+	check_case() {
+		local got
+		got=$(remap_check "$2" "$3")
+		report "$([ "$got" = "$4" ] && echo yes || echo no)" \
+			"$1: ${got:-passes}"
+	}
+	check_case "a PASS record, the judge's status 0" 0 <(printf '%s\n' \
+		"fact a" "BE_MVP_REMAP: PASS found=- declared=-") ""
+	check_case "a PASS record, the judge's status 1" 1 <(printf '%s\n' \
+		"BE_MVP_REMAP: PASS found=- declared=-") \
+		"the judge exited 1 after a PASS record"
+	check_case "a word that begins PASS" 0 <(printf '%s\n' \
+		"BE_MVP_REMAP: PASS-BROKEN") "BE_MVP_REMAP: PASS-BROKEN"
+	check_case "a PASS line that is not the record's last" 0 <(printf \
+		'%s\n' "BE_MVP_REMAP: PASS found=- declared=-" "fact b") "fact b"
+	check_case "a FAIL record, the judge's status 1" 1 <(printf '%s\n' \
+		"finding w1: x" "BE_MVP_REMAP: FAIL found=w1 declared=-") \
+		"finding w1: x"
 	printf 'BE_MVP_QEMU_LOOP_SELF_TEST: %s cases=%s\n' \
 		"$([ "$failures" = 0 ] && echo PASS || echo FAIL)" "$cases"
 	[ "$failures" = 0 ]
@@ -1066,7 +1123,7 @@ run() {
 	local breach_verdict breach_failure='' boot_dtb=- halt_verdict
 	local halt_failure='' io=no io_verdict io_failure='' words_extra off_words
 	local io_row=() io_sources=() io_machine=io-service io_name=-
-	local remap=no remap_verdict remap_failure=''
+	local remap=no remap_status remap_failure=''
 
 	[ "$report" = - ] || reported=(--report "$report")
 	[ "$inputs" = - ] ||
@@ -1279,18 +1336,16 @@ print(fields.get("boot_hart", "none"))' "$stem.result.json" 2>/dev/null || echo 
 		if [ "$remap" = yes ]; then
 			# The record read is this judge's alone: a judge that stops
 			# before writing one (an error that it does not catch) leaves
-			# none, and the attempt fails on "no remap record".
+			# none, and the attempt fails on "no remap record", as it does
+			# on an empty record (remap_failure_of()); a PASS record fails
+			# too where the judge's status is not 0 (remap_check()).
 			rm -f -- "$stem.remap.txt"
+			remap_status=0
 			"$python" -I -B "$remap_checker" judge "${remap_inputs[@]}" \
 				--expect "$expect" --oracle "$stem.oracle.json" \
 				--console "$stem.console.log" --out "$stem.remap.txt" \
-				>/dev/null 2>&1 || true
-			remap_verdict=$(sed -n 's/^BE_MVP_REMAP: \([A-Z]*\).*$/\1/p' \
-				-- "$stem.remap.txt" 2>/dev/null | tail -n 1)
-			[ "$remap_verdict" = PASS ] ||
-				remap_failure=$(grep -m 1 '^finding ' -- "$stem.remap.txt" 2>/dev/null ||
-					tail -n 1 -- "$stem.remap.txt" 2>/dev/null ||
-					echo 'no remap record')
+				>/dev/null 2>&1 || remap_status=$?
+			remap_failure=$(remap_check "$remap_status" "$stem.remap.txt")
 		fi
 		if [ "$breach" = yes ]; then
 			"$python" -I -B "$boundary_checker" breach --plan "$plan" \

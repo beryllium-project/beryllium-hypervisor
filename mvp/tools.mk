@@ -300,9 +300,9 @@ io-check:
 
 # remap's judge (tests/check-remap.py; M16-3d): a case for each arm of each
 # rule, and for each run that cannot be judged, on a run made in the test
-# from the interfaces' protocol; the extents' encoding against its pinned
-# digests; and each rule removed in a copy, whose self-test must then
-# fail while an unchanged copy's passes.
+# from remap's protocol (planning/mvp-m16-design.md, 4.10); the extents'
+# encoding against its pinned digests; and each rule removed in a copy,
+# whose self-test must then fail while an unchanged copy's passes.
 remap-check:
 	$(PYTHON) -I -B $(MVP_DIR)/tests/check-remap.py --self-test \
 		--scratch $(TMPDIR)/remap-self-test

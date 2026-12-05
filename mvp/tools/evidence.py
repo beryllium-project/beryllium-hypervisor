@@ -711,8 +711,8 @@ def scenario_images(build):
 
 def scenarios(build):
     """M0's two-guests (BUILD/gen), M1's te-poc (BUILD/gen/te-poc), M2's
-    anchor (BUILD/gen/anchor), and M15's io-service (BUILD/gen/io-service)
-    where BUILD generated it."""
+    anchor (BUILD/gen/anchor), M15's io-service (BUILD/gen/io-service), and
+    M16's remap (BUILD/gen/remap), each where BUILD generated it."""
     return [scenario(build)] + [scenario(build, f"gen/{name}")
                                 for name in scenario_images(build)]
 
