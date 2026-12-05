@@ -193,7 +193,9 @@ DTBS = (
 CAP_STORE_ARG = " rdinit=/init-cap-store"
 FLAVOUR_DTBS = {"linux": (("mvp-guest-g0-io-service.dtb", 0, "io-service"),
                           ("mvp-guest-g1-io-service.dtb", 1, "io-service"),
-                          ("mvp-guest-g1-io-raw.dtb", 1, "io-raw")),
+                          ("mvp-guest-g1-io-raw.dtb", 1, "io-raw"),
+                          ("mvp-guest-g0-remap.dtb", 0, "remap"),
+                          ("mvp-guest-g1-remap.dtb", 1, "remap")),
                 "cheri-linux": (("mvp-guest-g0-cap-store.dtb", 0,
                                  "cap-store"),)}
 # io-service (planning/mvp-m15-design.md, 4.3): its variants, the plain

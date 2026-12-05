@@ -48,7 +48,9 @@
 # scenario's, the host's and the protected domain's (planning/
 # mvp-m2-plan.md, Scenarios and the harness). MVP_GUEST_DTB_G0_IO_SERVICE,
 # MVP_GUEST_DTB_G1_IO_SERVICE, and MVP_GUEST_DTB_G1_IO_RAW are io-service's
-# (planning/mvp-m15-design.md, 4.3), the plain guest's alone.
+# (planning/mvp-m15-design.md, 4.3), the plain guest's alone, and
+# MVP_GUEST_DTB_G0_REMAP and MVP_GUEST_DTB_G1_REMAP remap's
+# (planning/mvp-m16-design.md, 4.10), the plain guest's alone too.
 # MVP_GUEST_PINS is guest/pins.txt.
 #
 # beryllium-cheri: MVP_GUEST_FLAVOUR selects the guests
@@ -201,13 +203,18 @@ endif
 # domain's (G0's base with its role), the I/O service VS domain's (G1's,
 # from guest/mvp-guest-io.dts.in and src/mvp-unit-layout.h), and the I/O
 # service VS domain's io-raw, for the test images that drive the function
-# from user space.
+# from user space; and remap's two (planning/mvp-m16-design.md, 4.10), each
+# VS domain's base tree with its role, the declared page, its pace, its
+# count of changes of regime, and its limit in bootargs.
 ifeq ($(MVP_GUEST_FLAVOUR),linux)
 MVP_GUEST_DTB_G0_IO_SERVICE ?= $(GUEST_BUILD)/mvp-guest-g0-io-service.dtb
 MVP_GUEST_DTB_G1_IO_SERVICE ?= $(GUEST_BUILD)/mvp-guest-g1-io-service.dtb
 MVP_GUEST_DTB_G1_IO_RAW ?= $(GUEST_BUILD)/mvp-guest-g1-io-raw.dtb
+MVP_GUEST_DTB_G0_REMAP ?= $(GUEST_BUILD)/mvp-guest-g0-remap.dtb
+MVP_GUEST_DTB_G1_REMAP ?= $(GUEST_BUILD)/mvp-guest-g1-remap.dtb
 MVP_GUEST_DTBS += $(MVP_GUEST_DTB_G0_IO_SERVICE) \
-	$(MVP_GUEST_DTB_G1_IO_SERVICE) $(MVP_GUEST_DTB_G1_IO_RAW)
+	$(MVP_GUEST_DTB_G1_IO_SERVICE) $(MVP_GUEST_DTB_G1_IO_RAW) \
+	$(MVP_GUEST_DTB_G0_REMAP) $(MVP_GUEST_DTB_G1_REMAP)
 endif
 ifneq ($(filter-out $(GUEST_BUILD)/%,$(MVP_GUEST_OUTPUTS)),)
 $(error guest.mk: override GUEST_BUILD, not the guest output names)
