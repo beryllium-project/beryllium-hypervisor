@@ -3,11 +3,14 @@
  * Copyright (C) 2026 James Morris <jmorris@namei.org>
  *
  * Purpose: the plain guests' init since M15 (planning/mvp-m15-design.md,
- *          4.11 and 5): guest/mvp-init.c, included unchanged with its main()
- *          renamed, and the two I/O roles. With "be.role=served" or
- *          "be.role=service" after "--" (guest/mvp-io-args.h), /init runs
- *          the VS domain that the I/O service VS domain serves, or that
- *          service; any other argv runs guest/mvp-init.c's init exactly as
+ *          4.11 and 5). It holds the plain guest's main(), the two I/O
+ *          roles, and remap's two roles (planning/mvp-m16-design.md,
+ *          4.10), with guest/mvp-init.c, included unchanged with its main()
+ *          renamed. With "be.role=served" or "be.role=service" after "--"
+ *          (guest/mvp-io-args.h), /init runs the VS domain that the I/O
+ *          service VS domain serves, or that service; with
+ *          "be.role=remap-writer" or "be.role=remap-reader", remap's
+ *          program; any other argv runs guest/mvp-init.c's init exactly as
  *          before. The CHERI guest's init is guest/mvp-init.c alone.
  *
  *          The protocol (4.11): one ring in each declared page, each page
@@ -170,6 +173,51 @@
  *            MVPINIT 20 NVME op=<o> n=<i> done=<d> status=<0x<code>|timeout|endless|held>
  *            MVPINIT 20 NVME op=alt n=<i> bytes=<b> errno=<e> sbi=<s>
  *            MVPINIT 16 DONE role=service t_ms=<t>
+ *
+ *          remap's roles (planning/mvp-m16-design.md, 4.10; be.page,
+ *          be.pace, be.changes, and be.limit by guest/mvp-io-args.h's
+ *          rule): lines 01 and 02, as the init's; line args; then a forked
+ *          child (the kernel prints "unhandled signal" for pid 1;
+ *          planning/mvp-m1-plan.md, M1-A) maps be.page's page through
+ *          /dev/mem, read-write for the writer and read-only for the
+ *          reader, installs the init's handler, prints line map, and makes
+ *          rounds r = 1, 2, ...: each a load of the page's first word and,
+ *          for the writer, a store of r to it after the load, each one
+ *          labelled 4-byte instruction (the init's ld, the I/O roles' sd),
+ *          refused when the handler saw exactly one SIGSEGV, SEGV_ACCERR,
+ *          at the label. A round with a refused access is followed by
+ *          be.pace ms (none for 0), any other round by none. The child
+ *          prints each kind's result at round 1 and at each change of
+ *          regime (the first 40 changes), and each change of value seen
+ *          (the first 8): a load's value that differs from what the last
+ *          successful access left there (a load's value, or the writer's
+ *          own store). It ends 100 ms after the round of its
+ *          be.changes-th change (how=changes, status 0), or at be.limit
+ *          seconds of CLOCK_MONOTONIC (how=limit, status 1). A fault
+ *          that the handler stepped over and that is not a refused access
+ *          (another code or address) ends it with line fault (status 2);
+ *          any other fault ends it by its signal, the handler having
+ *          restored the default action; and a failed clock read or sleep
+ *          makes its status 2. The init
+ *          then prints line error for a status other than 0, RESULT (pass
+ *          when every step worked and the child ended by its changes), and
+ *          line 06, and powers off. Addresses and the echoed arguments are
+ *          0x-hex, every other number decimal: stored is the last value
+ *          stored (r for an ok store; none before any), seen the count of
+ *          changes of value seen, changes the changes of regime after round
+ *          1, since the round of the last successful access before, and
+ *          <t> the CLOCK_MONOTONIC milliseconds; error is the errno, or for
+ *          child the status, or 128 and the signal.
+ *            MVPINIT 21 REMAP args role=<remap-writer|remap-reader> page=<a> pace=<a> changes=<a> limit=<a>
+ *            MVPINIT 21 REMAP map va=<a> load_pc=<a> store_pc=<a|none>
+ *            MVPINIT 21 REMAP load r=<r> ok value=<v> seen=<k> t_ms=<t>
+ *            MVPINIT 21 REMAP load r=<r> refused seen=<k> t_ms=<t>
+ *            MVPINIT 21 REMAP store r=<r> ok stored=<r> seen=<k> t_ms=<t>
+ *            MVPINIT 21 REMAP store r=<r> refused stored=<v|none> seen=<k> t_ms=<t>
+ *            MVPINIT 21 REMAP value k=<k> r=<r> since=<r> now=<v> was=<v> t_ms=<t>
+ *            MVPINIT 21 REMAP end how=<changes|limit> r=<r> changes=<n> seen=<k> stored=<v|none> t_ms=<t>
+ *            MVPINIT 21 REMAP fault r=<r> kind=<load|store> signo=<s> code=<c> addr=<a> pc=<a>
+ *            MVPINIT 21 REMAP error step=<args|map|handler|fork|wait|child> error=<e>
  * Trust:   untrusted guest user space: neither VS domain trusts the other's
  *          page.
  * Scope:   the MVP line. Built by GCC alone against the pinned tree's
@@ -1707,10 +1755,243 @@ static void io_main(int argc, char **argv)
 	io_served();
 }
 
+/*
+ * remap's roles (planning/mvp-m16-design.md, 4.10): the arguments, and
+ * the child's account of its rounds. r is the round; changes, the changes
+ * of regime after round 1; seen, the changes of value seen; stored, the
+ * last value stored, which is its round (0: none); was, the value that the
+ * last successful access to the page left there, in round since (0:
+ * none); last, each kind's last result, the load's and the store's (1
+ * refused, 0 not, -1 before round 1). The child ends REMAP_DWELL_MS after
+ * the round of its be.changes-th change, and prints the first
+ * REMAP_CHANGE_LINES changes and the first REMAP_VALUE_LINES values seen.
+ */
+#define REMAP_DWELL_MS		100UL
+#define REMAP_CHANGE_LINES	40UL
+#define REMAP_VALUE_LINES	8UL
+
+static struct mvp_remap remap;
+static struct {
+	unsigned long r, changes, seen, stored, was, since;
+	int last[2];
+} account = { 0, 0, 0, 0, 0, 0, { -1, -1 } };
+
+/*
+ * Round r's access of one kind at the page's first word: a load into
+ * *VALUE, or a store of r. It arms the instruction's label in armed_pc,
+ * as io_attempt() arms the same two labels for be.act's ld and sd.
+ * on_segv() (guest/mvp-init.c) steps over the instruction at armed_pc on
+ * its first fault alone, and writes every seen_ word for each fault that
+ * it counts, so seen_count alone is cleared here; any other fault restores
+ * the default action, so that the instruction faults again and ends the
+ * child. 0: no fault. 1: refused, by exactly one SIGSEGV, SEGV_ACCERR, at
+ * the label (the injected access fault). Any other fault that returns:
+ * line fault, and the child exits 2.
+ */
+static int remap_access(int store, volatile unsigned long *word,
+			unsigned long *value)
+{
+	unsigned long label = store ? (unsigned long)mvp_io_sd_insn :
+				      (unsigned long)mvp_load_insn;
+
+	seen_count = 0;
+	armed_pc = label;
+	if (store)
+		mvp_io_sd(word, account.r);
+	else
+		*value = mvp_load(word, 0UL);
+	armed_pc = 0;
+	if (seen_count == 0UL)
+		return 0;
+	if (seen_count == 1UL && seen_signo == SIGSEGV &&
+	    seen_code == SEGV_ACCERR && seen_addr == label && seen_pc == label)
+		return 1;
+	say("MVPINIT 21 REMAP fault r=%lu kind=%s signo=%d code=%d addr=0x%lx "
+	    "pc=0x%lx", account.r, store ? "store" : "load", seen_signo,
+	    seen_code, seen_addr, seen_pc);
+	_exit(2);
+}
+
+/*
+ * After round r's successful load of VALUE: a change of value seen when
+ * the last successful access left another value there, and its line
+ * value while it is among the first REMAP_VALUE_LINES. The last value is
+ * then VALUE, from round r.
+ */
+static void remap_value(unsigned long value)
+{
+	if (account.since != 0UL && value != account.was &&
+	    ++account.seen <= REMAP_VALUE_LINES)
+		say("MVPINIT 21 REMAP value k=%lu r=%lu since=%lu now=%lu "
+		    "was=%lu t_ms=%lu", account.seen, account.r, account.since,
+		    value, account.was, monotonic_ns() / NS_PER_MS);
+	account.was = value;
+	account.since = account.r;
+}
+
+/* The last value stored, in decimal, or none. */
+static const char *remap_stored(void)
+{
+	static char text[24];
+
+	if (account.stored == 0UL)
+		return "none";
+	snprintf(text, sizeof(text), "%lu", account.stored);
+	return text;
+}
+
+/*
+ * Round r's result of one kind (STORE 0 the load, 1 the store; REFUSED 1
+ * or 0): the kind's line at round 1 and at each change of regime, the
+ * k-th change's while k is at most REMAP_CHANGE_LINES; each change after
+ * round 1 counted. VALUE is an ok load's.
+ */
+static void remap_regime(int store, int refused, unsigned long value)
+{
+	unsigned long t_ms;
+
+	if (account.last[store] == refused)
+		return;
+	if (account.last[store] >= 0)
+		++account.changes;
+	account.last[store] = refused;
+	if (account.changes > REMAP_CHANGE_LINES)
+		return;
+	t_ms = monotonic_ns() / NS_PER_MS;
+	if (!store && !refused)
+		say("MVPINIT 21 REMAP load r=%lu ok value=%lu seen=%lu "
+		    "t_ms=%lu", account.r, value, account.seen, t_ms);
+	else if (!store)
+		say("MVPINIT 21 REMAP load r=%lu refused seen=%lu t_ms=%lu",
+		    account.r, account.seen, t_ms);
+	else
+		say("MVPINIT 21 REMAP store r=%lu %s stored=%s seen=%lu "
+		    "t_ms=%lu", account.r, refused ? "refused" : "ok",
+		    remap_stored(), account.seen, t_ms);
+}
+
+/*
+ * Line end, then the child's status: HOW's (0 for changes, 1 for limit),
+ * or 2 when the clock or a sleep failed in the child (failed).
+ */
+static void remap_end(const char *how, int status) __attribute__((noreturn));
+static void remap_end(const char *how, int status)
+{
+	say("MVPINIT 21 REMAP end how=%s r=%lu changes=%lu seen=%lu stored=%s "
+	    "t_ms=%lu", how, account.r, account.changes, account.seen,
+	    remap_stored(), monotonic_ns() / NS_PER_MS);
+	_exit(failed ? 2 : status);
+}
+
+/*
+ * The child: failed cleared, so that it is the child's own; be.page's page
+ * mapped, read-write for the writer and read-only for the reader; the
+ * handler; line map; then the rounds, each a load and, for the writer, a
+ * store of r. It ends REMAP_DWELL_MS after the round of its be.changes-th
+ * change of regime, or at be.limit; it waits be.pace ms after a round with
+ * a refused access, and not at all after any other.
+ */
+static void remap_child(void) __attribute__((noreturn));
+static void remap_child(void)
+{
+	int writer = remap.role == MVP_REMAP_WRITER, refused, store_refused;
+	volatile unsigned long *page;
+	unsigned long value = 0, now, end = 0;
+	char store_pc[24] = "none";
+	long error;
+
+	failed = 0;
+	page = map_page(remap.page, writer ? PROT_READ | PROT_WRITE : PROT_READ);
+	if (page == NULL) {
+		say("MVPINIT 21 REMAP error step=map error=%d", errno);
+		_exit(2);
+	}
+	/* set_segv() gives 0 or a negative errno: the line prints the errno. */
+	error = set_segv((__sighandler_t)(void (*)(void))on_segv, SA_SIGINFO);
+	if (error != 0) {
+		say("MVPINIT 21 REMAP error step=handler error=%ld", -error);
+		_exit(2);
+	}
+	if (writer)
+		snprintf(store_pc, sizeof(store_pc), "0x%lx",
+			 (unsigned long)mvp_io_sd_insn);
+	say("MVPINIT 21 REMAP map va=0x%lx load_pc=0x%lx store_pc=%s",
+	    (unsigned long)page, (unsigned long)mvp_load_insn, store_pc);
+	for (account.r = 1;; ++account.r) {
+		refused = remap_access(0, page, &value);
+		if (!refused)
+			remap_value(value);
+		remap_regime(0, refused, value);
+		if (writer) {
+			store_refused = remap_access(1, page, &value);
+			if (!store_refused)
+				account.stored = account.was = account.since =
+					account.r;
+			remap_regime(1, store_refused, 0UL);
+			refused |= store_refused;
+		}
+		/*
+		 * Both ends are judged in every round, whatever its results,
+		 * and a round waits one pace at most (one sleep_ms() of at
+		 * most 0x3e8 ms), so be.limit ends a run in which every access
+		 * is refused.
+		 */
+		now = monotonic_ns() / NS_PER_MS;
+		if (end == 0UL && account.changes >= remap.changes)
+			end = now + REMAP_DWELL_MS;
+		if (end != 0UL && now >= end)
+			remap_end("changes", 0);
+		if (now >= remap.limit * 1000UL)
+			remap_end("limit", 1);
+		if (refused && remap.pace != 0UL)
+			sleep_ms(remap.pace);
+	}
+}
+
+/*
+ * remap's roles: lines 01 and 02, line args, the child, and RESULT, which
+ * passes when every step worked and the child ended by its changes; a
+ * step that failed prints its line error, and fails the run.
+ */
+static void remap_main(int argc, char **argv) __attribute__((noreturn));
+static void remap_main(int argc, char **argv)
+{
+	pid_t child;
+	int status = 0;
+
+	io_start(argc, argv);
+	if (mvp_remap_args(argc, argv, &remap) != MVP_REMAP_VALID) {
+		failed = 1;
+		say("MVPINIT 21 REMAP error step=args error=%d", EINVAL);
+		finish();
+	}
+	say("MVPINIT 21 REMAP args role=%s page=0x%lx pace=0x%lx changes=0x%lx "
+	    "limit=0x%lx", remap.role == MVP_REMAP_WRITER ? "remap-writer" :
+	    "remap-reader", remap.page, remap.pace, remap.changes, remap.limit);
+	child = fork();
+	if (child == 0)
+		remap_child();
+	if (child < 0)
+		say("MVPINIT 21 REMAP error step=fork error=%d", errno);
+	else if (waitpid(child, &status, 0) != child)
+		say("MVPINIT 21 REMAP error step=wait error=%d", errno);
+	else if (WIFEXITED(status) && WEXITSTATUS(status) == 0)
+		finish();
+	else
+		say("MVPINIT 21 REMAP error step=child error=%d",
+		    WIFEXITED(status) ? WEXITSTATUS(status) :
+		    128 + WTERMSIG(status));
+	failed = 1;
+	finish();
+}
+
 int main(int argc, char **argv)
 {
 	if (argc > 0 && argv[0] != NULL && strcmp(argv[0], "/init") == 0 &&
 	    mvp_io_role(argc, argv) != MVP_IO_NONE)
 		io_main(argc, argv);
+	if (argc > 0 && argv[0] != NULL && strcmp(argv[0], "/init") == 0 &&
+	    mvp_remap_role(argc, argv) != MVP_REMAP_NONE)
+		remap_main(argc, argv);
 	return mvp_init_main(argc, argv);
 }

@@ -48,6 +48,19 @@
  *          a script for the service, or an attack or be.end for the served
  *          VS domain is malformed. A role other than these two is not this
  *          rule's: the init's own rules apply to it (mvp_io_role()).
+ *          And remap's roles (planning/mvp-m16-design.md, 4.10;
+ *          guest/mvp-io.c): "be.role=remap-writer", whose program loads
+ *          the declared page and stores to it, or "be.role=remap-reader",
+ *          which loads it alone, with "be.page=<P>", the page's GPA,
+ *          nonzero and 4 KiB-aligned; "be.pace=<ms>", at most 0x3e8, the
+ *          wait after a round with a refused access; "be.changes=<n>", 1
+ *          to 0x20, the changes of regime after which the program ends;
+ *          and "be.limit=<s>", 1 to 0x258, the CLOCK_MONOTONIC seconds at
+ *          which it ends if they have not all come. Every number is in the
+ *          GPA form; all five are required, each once; "be.guest=<g>" is
+ *          guest/mvp-guest-id.h's rule; any other argument is malformed
+ *          (mvp_remap_args()). mvp_remap_role() names the role, or none,
+ *          and the I/O rule's mvp_io_role() names neither remap role.
  * Trust:   untrusted guest user space. Pure C with no library call, so the
  *          nolibc init (guest/mvp-io.c) and its host test
  *          (guest/mvp-io-args-test.c) share it.
@@ -538,6 +551,108 @@ static inline int mvp_io_args(int argc, char *const *argv, struct mvp_io *io)
 		    mvp_io_endless(&io->item[MVP_IO_NVME][item]))
 			return MVP_IO_MALFORMED;
 	return MVP_IO_VALID;
+}
+
+/* mvp_remap_role()'s results, mvp_remap_args()'s, and the bounds. */
+#define MVP_REMAP_NONE		0
+#define MVP_REMAP_WRITER	1
+#define MVP_REMAP_READER	2
+#define MVP_REMAP_VALID		1
+#define MVP_REMAP_MALFORMED	(-1)
+#define MVP_REMAP_PACE_MAX	0x3e8UL
+#define MVP_REMAP_CHANGES_MAX	0x20UL
+#define MVP_REMAP_LIMIT_MAX	0x258UL
+#define MVP_REMAP_KEYS		5
+
+struct mvp_remap {
+	int role;
+	unsigned long page, pace, changes, limit;
+};
+
+/*
+ * The remap role that argv[1..argc-1] names: MVP_REMAP_WRITER or
+ * MVP_REMAP_READER when an argument is exactly "be.role=remap-writer" or
+ * "be.role=remap-reader" (the first such), else MVP_REMAP_NONE. argv[0] is
+ * never read.
+ */
+static inline int mvp_remap_role(int argc, char *const *argv)
+{
+	int arg_index;
+
+	if (argv == 0)
+		return MVP_REMAP_NONE;
+	for (arg_index = 1; arg_index < argc; ++arg_index) {
+		const char *arg = argv[arg_index];
+
+		if (arg == 0)
+			return MVP_REMAP_NONE;
+		if (mvp_is(arg, "be.role=remap-writer"))
+			return MVP_REMAP_WRITER;
+		if (mvp_is(arg, "be.role=remap-reader"))
+			return MVP_REMAP_READER;
+	}
+	return MVP_REMAP_NONE;
+}
+
+/* TEXT, whole, a number in the GPA form from MIN to MAX, into *VALUE. */
+static inline int mvp_remap_number(const char *text, unsigned long min,
+				   unsigned long max, unsigned long *value)
+{
+	const char *rest = mvp_gpa(text, value);
+
+	return rest != 0 && *rest == '\0' && *value >= min && *value <= max;
+}
+
+/*
+ * remap's arguments, argv[1..argc-1], into REMAP: MVP_REMAP_VALID with
+ * their values, or MVP_REMAP_MALFORMED (the rule above) with REMAP
+ * holding MVP_REMAP_NONE and four zeros.
+ */
+static inline int mvp_remap_args(int argc, char *const *argv,
+				 struct mvp_remap *remap)
+{
+	static const char *const keys[MVP_REMAP_KEYS] = {
+		"be.role=", "be.page=", "be.pace=", "be.changes=", "be.limit="
+	};
+	const char *value[MVP_REMAP_KEYS] = { 0, 0, 0, 0, 0 };
+	struct mvp_remap got = { MVP_REMAP_NONE, 0, 0, 0, 0 };
+	int arg_index, key;
+
+	*remap = got;
+	if (argv == 0)
+		return MVP_REMAP_MALFORMED;
+	for (arg_index = 1; arg_index < argc; ++arg_index) {
+		const char *arg = argv[arg_index], *rest = 0;
+
+		if (arg == 0)
+			return MVP_REMAP_MALFORMED;
+		if (mvp_after(arg, "be.guest=") != 0)
+			continue;
+		for (key = 0; key < MVP_REMAP_KEYS; ++key)
+			if ((rest = mvp_after(arg, keys[key])) != 0)
+				break;
+		if (key == MVP_REMAP_KEYS || value[key] != 0)
+			return MVP_REMAP_MALFORMED;
+		value[key] = rest;
+	}
+	for (key = 0; key < MVP_REMAP_KEYS; ++key)
+		if (value[key] == 0)
+			return MVP_REMAP_MALFORMED;
+	if (mvp_is(value[0], "remap-writer"))
+		got.role = MVP_REMAP_WRITER;
+	else if (mvp_is(value[0], "remap-reader"))
+		got.role = MVP_REMAP_READER;
+	else
+		return MVP_REMAP_MALFORMED;
+	if (!mvp_remap_number(value[1], 1UL, ~0UL, &got.page) ||
+	    got.page % MVP_PAGE_BYTES != 0 ||
+	    !mvp_remap_number(value[2], 0, MVP_REMAP_PACE_MAX, &got.pace) ||
+	    !mvp_remap_number(value[3], 1UL, MVP_REMAP_CHANGES_MAX,
+			      &got.changes) ||
+	    !mvp_remap_number(value[4], 1UL, MVP_REMAP_LIMIT_MAX, &got.limit))
+		return MVP_REMAP_MALFORMED;
+	*remap = got;
+	return MVP_REMAP_VALID;
 }
 
 #endif /* MVP_IO_ARGS_H */

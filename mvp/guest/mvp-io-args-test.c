@@ -10,7 +10,13 @@
  *          pages, script, attack, and test arguments' counts; and each
  *          test argument's list, valid and malformed, with its items; and
  *          the raw form's be.raw and be.nvme, alone and in argv; and
- *          be.end, with its n.
+ *          be.end, with its n. And remap's roles' rule (the same header;
+ *          planning/mvp-m16-design.md, 4.10): for each argv, the role
+ *          that mvp_remap_role() names and mvp_remap_args()'s result,
+ *          with each value of a valid one, or MVP_REMAP_NONE and four
+ *          zeros for a malformed one, from a result that held other
+ *          values; each argument missing, repeated, or malformed, each
+ *          bound at its edge and past it.
  *          Prints one line per failing case and a summary; exits 0 only if
  *          every case passes.
  * Trust:   test code; it runs on the build host, never in a guest.
@@ -65,6 +71,8 @@ static const struct role_case role_cases[] = {
 	{ "argv[0] is never read", 1, { SERVED }, MVP_IO_NONE },
 	{ "argc 0", 0, { "/init", SERVED }, MVP_IO_NONE },
 	{ "null argument", 3, { "/init", 0, SERVED }, MVP_IO_NONE },
+	{ "a remap role", 3, { "/init", G0, "be.role=remap-writer" },
+	  MVP_IO_NONE },
 };
 
 /* The role, pages, script, and attack that a valid argv gives. */
@@ -506,6 +514,114 @@ static const struct raw_case raw_cases[] = {
 	{ "a leading zero", "0x040000000:0x2000:0x80000000:0x5000", 0, { 0 } },
 };
 
+/* remap's arguments: mvp_remap_role()'s and mvp_remap_args()'s results. */
+#define RW "be.role=remap-writer"
+#define RR "be.role=remap-reader"
+#define RP "be.page=0x84000000"
+#define RA "be.pace=0x14"
+#define RC "be.changes=0x4"
+#define RL "be.limit=0x3c"
+#define WRITER MVP_REMAP_WRITER
+#define READER MVP_REMAP_READER
+#define NO_ROLE MVP_REMAP_NONE
+#define OK MVP_REMAP_VALID
+#define BAD MVP_REMAP_MALFORMED
+#define WANT_W { WRITER, 0x84000000UL, 0x14UL, 0x4UL, 0x3cUL }
+
+/*
+ * Each case's result starts as remap_other, every field set, so that a
+ * field that mvp_remap_args() leaves unset is seen. A malformed argv must
+ * leave remap_none's: MVP_REMAP_NONE and four zeros, its case's want,
+ * { 0 }.
+ */
+static const struct mvp_remap remap_none;
+static const struct mvp_remap remap_other = { READER, 0x2000UL, 1UL, 2UL, 3UL };
+
+/* An argv, and the role, the result, and the values that it gives. */
+struct remap_case {
+	const char *name;
+	int role;
+	int expected;
+	struct mvp_remap want;
+	int argc;
+	char *argv[MAX_ARGS];
+};
+
+static const struct remap_case remap_cases[] = {
+	{ "writer", WRITER, OK, WANT_W, 7, { "/init", G0, RW, RP, RA, RC, RL } },
+	{ "reader", READER, OK, { READER, 0x84000000UL, 0x14UL, 0x2UL, 0x3cUL },
+	  7, { "/init", G1, RR, RP, RA, "be.changes=0x2", RL } },
+	{ "any order, no guest", WRITER, OK, WANT_W, 6,
+	  { "/init", RL, RC, RA, RP, RW } },
+	{ "the low bounds", WRITER, OK, { WRITER, 0x1000UL, 0UL, 1UL, 1UL }, 6,
+	  { "/init", RW, "be.page=0x1000", "be.pace=0x0", "be.changes=0x1",
+	    "be.limit=0x1" } },
+	{ "the high bounds", READER, OK,
+	  { READER, 0xfffffffffffff000UL, 0x3e8UL, 0x20UL, 0x258UL }, 6,
+	  { "/init", RR, "be.page=0xfffffffffffff000", "be.pace=0x3e8",
+	    "be.changes=0x20", "be.limit=0x258" } },
+	{ "be.guest, not this rule's", WRITER, OK, WANT_W, 7,
+	  { "/init", "be.guest=9", RW, RP, RA, RC, RL } },
+	{ "no role", NO_ROLE, BAD, { 0 }, 6, { "/init", G0, RP, RA, RC, RL } },
+	{ "no page", WRITER, BAD, { 0 }, 6, { "/init", G0, RW, RA, RC, RL } },
+	{ "no pace", WRITER, BAD, { 0 }, 6, { "/init", G0, RW, RP, RC, RL } },
+	{ "no count", WRITER, BAD, { 0 }, 6, { "/init", G0, RW, RP, RA, RL } },
+	{ "no limit", WRITER, BAD, { 0 }, 6, { "/init", G0, RW, RP, RA, RC } },
+	{ "two roles", READER, BAD, { 0 }, 7, { "/init", RR, RW, RP, RA, RC, RL } },
+	{ "two pages", WRITER, BAD, { 0 }, 7, { "/init", RW, RP, RP, RA, RC, RL } },
+	{ "two paces", WRITER, BAD, { 0 }, 7, { "/init", RW, RP, RA, RA, RC, RL } },
+	{ "two counts", WRITER, BAD, { 0 }, 7, { "/init", RW, RP, RA, RC, RC, RL } },
+	{ "two limits", WRITER, BAD, { 0 }, 7, { "/init", RW, RP, RA, RC, RL, RL } },
+	{ "a remap role after another", WRITER, BAD, { 0 }, 7,
+	  { "/init", "be.role=writer", RW, RP, RA, RC, RL } },
+	{ "M1's role", NO_ROLE, BAD, { 0 }, 6,
+	  { "/init", "be.role=writer", RP, RA, RC, RL } },
+	{ "an I/O role", NO_ROLE, BAD, { 0 }, 6, { "/init", SERVED, RP, RA, RC, RL } },
+	{ "the stem alone", NO_ROLE, BAD, { 0 }, 6,
+	  { "/init", "be.role=remap", RP, RA, RC, RL } },
+	{ "a longer word", NO_ROLE, BAD, { 0 }, 6,
+	  { "/init", "be.role=remap-writers", RP, RA, RC, RL } },
+	{ "a shorter word", NO_ROLE, BAD, { 0 }, 6,
+	  { "/init", "be.role=remap-reade", RP, RA, RC, RL } },
+	{ "case", NO_ROLE, BAD, { 0 }, 6,
+	  { "/init", "be.role=Remap-writer", RP, RA, RC, RL } },
+	{ "page 0", WRITER, BAD, { 0 }, 6, { "/init", RW, "be.page=0x0", RA, RC, RL } },
+	{ "a page not at 4 KiB", WRITER, BAD, { 0 }, 6,
+	  { "/init", RW, "be.page=0x84000008", RA, RC, RL } },
+	{ "a page with a leading zero", WRITER, BAD, { 0 }, 6,
+	  { "/init", RW, "be.page=0x084000000", RA, RC, RL } },
+	{ "a page without 0x", WRITER, BAD, { 0 }, 6,
+	  { "/init", RW, "be.page=84000000", RA, RC, RL } },
+	{ "a page in upper case", WRITER, BAD, { 0 }, 6,
+	  { "/init", RW, "be.page=0xA4000000", RA, RC, RL } },
+	{ "a page and more", WRITER, BAD, { 0 }, 6,
+	  { "/init", RW, "be.page=0x84000000,", RA, RC, RL } },
+	{ "a pace past 0x3e8", WRITER, BAD, { 0 }, 6,
+	  { "/init", RW, RP, "be.pace=0x3e9", RC, RL } },
+	{ "a pace in decimal", WRITER, BAD, { 0 }, 6,
+	  { "/init", RW, RP, "be.pace=20", RC, RL } },
+	{ "a pace with no digit", WRITER, BAD, { 0 }, 6,
+	  { "/init", RW, RP, "be.pace=0x", RC, RL } },
+	{ "a count 0", WRITER, BAD, { 0 }, 6,
+	  { "/init", RW, RP, RA, "be.changes=0x0", RL } },
+	{ "a count past 0x20", WRITER, BAD, { 0 }, 6,
+	  { "/init", RW, RP, RA, "be.changes=0x21", RL } },
+	{ "a limit 0", WRITER, BAD, { 0 }, 6,
+	  { "/init", RW, RP, RA, RC, "be.limit=0x0" } },
+	{ "a limit past 0x258", WRITER, BAD, { 0 }, 6,
+	  { "/init", RW, RP, RA, RC, "be.limit=0x259" } },
+	{ "an unknown argument", WRITER, BAD, { 0 }, 7,
+	  { "/init", RW, RP, RA, RC, RL, "be.channel=0x84000000" } },
+	{ "an I/O argument", WRITER, BAD, { 0 }, 7,
+	  { "/init", RW, RP, RA, RC, RL, "be.pages=0x84000000" } },
+	{ "argv[0] is never read", NO_ROLE, BAD, { 0 }, 1, { RW } },
+	{ "argc 0", NO_ROLE, BAD, { 0 }, 0, { "/init", RW, RP, RA, RC, RL } },
+	{ "null argument", NO_ROLE, BAD, { 0 }, 7,
+	  { "/init", 0, RW, RP, RA, RC, RL } },
+	{ "null argument after the role", WRITER, BAD, { 0 }, 7,
+	  { "/init", RW, 0, RP, RA, RC, RL } },
+};
+
 /*
  * Whether IO is the expected result: the role, pages, script, and attack,
  * with no be.end and no test argument.
@@ -560,6 +676,15 @@ static int same_nvme(const struct mvp_io *got, const struct nvme_case *want)
 	return got->count[NVME] == want->count && first->op == want->op;
 }
 
+/* Whether REMAP is the expected result. */
+static int same_remap(const struct mvp_remap *got,
+		      const struct mvp_remap *want)
+{
+	return got->role == want->role && got->page == want->page &&
+	       got->pace == want->pace && got->changes == want->changes &&
+	       got->limit == want->limit;
+}
+
 int main(void)
 {
 	unsigned long index, failures = 0;
@@ -570,7 +695,9 @@ int main(void)
 	unsigned long nvmes = sizeof(nvme_cases) / sizeof(nvme_cases[0]);
 	unsigned long raws = sizeof(raw_cases) / sizeof(raw_cases[0]);
 	unsigned long ends = sizeof(end_cases) / sizeof(end_cases[0]);
+	unsigned long remaps = sizeof(remap_cases) / sizeof(remap_cases[0]);
 	static struct mvp_io io;
+	static struct mvp_remap remap;
 
 	for (index = 0; index < roles; ++index) {
 		const struct role_case *test = &role_cases[index];
@@ -670,7 +797,30 @@ int main(void)
 		printf("BE_MVP_IO_ARGS_TEST: FAIL names out of range\n");
 		++failures;
 	}
+	for (index = 0; index < remaps; ++index) {
+		const struct remap_case *test = &remap_cases[index];
+		int role = mvp_remap_role(test->argc, test->argv);
+		int got;
+
+		remap = remap_other;
+		got = mvp_remap_args(test->argc, test->argv, &remap);
+		if (role != test->role || got != test->expected ||
+		    !same_remap(&remap, &test->want)) {
+			printf("BE_MVP_IO_ARGS_TEST: FAIL remap %s: role %d, got "
+			       "%d, expected %d and %d\n", test->name, role, got,
+			       test->role, test->expected);
+			++failures;
+		}
+	}
+	remap = remap_other;
+	if (mvp_remap_role(2, 0) != NO_ROLE ||
+	    mvp_remap_args(2, 0, &remap) != BAD ||
+	    !same_remap(&remap, &remap_none)) {
+		printf("BE_MVP_IO_ARGS_TEST: FAIL remap null argv\n");
+		++failures;
+	}
 	printf("BE_MVP_IO_ARGS_TEST: %s cases=%lu\n", failures ? "FAIL" : "PASS",
-	       roles + count + ends + counts + lists + nvmes + raws + 3UL);
+	       roles + count + ends + counts + lists + nvmes + raws + remaps +
+	       4UL);
 	return failures ? 1 : 0;
 }
