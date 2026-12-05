@@ -450,6 +450,20 @@ and not yet the raw NVMe test driver), its log rendered for the
 current image: it passes, and each of its rules' smallest edits fails for
 its own finding (a v4 report's checks and units, the guests' I/O lines);
 a readback of the unit's in a DETAIL line is admitted in its run alone.
+M16's remap (planning/mvp-m16-design.md, 4.4 to 4.8; a v5 expectation's
+protocol): hart 0's BE_MVP:21 REQUEST, RECORD, and RIGHTS lines and its
+DENY lines leave its order, each judged against the protocol
+(remap_findings()): the requests numbered from 1, each the protocol's
+next step, a change's first not before its tick, each answered by its
+RECORD (its state's root's hgatp, waited within the bound) before the
+next, and each RECORD followed by its VS domain's RIGHTS; in a passing
+run all of them, before :14, each VS domain's last RIGHTS before its
+stop line; and each DENY line's kind the state's that its VS domain's
+last RIGHTS set. Its DETAIL forms (the boot's states check, a refused
+request, a refused record, and the bound) are admitted for their
+classes in its runs alone; a role's round lines pair one to one with
+its round templates, between its map and end lines. Nothing of remap's
+numbers is in the rules: the self-test judges two synthetic protocols.
 
 The uboot fixtures: until the characterization (M5-6a) and the rehearsal
 (M5-3) record a boot from the Beryllium partition, U-Boot's lines are a
@@ -987,6 +1001,58 @@ CLASS_DETAIL["boundary"] = ("boundary",)
 DETAIL_FORMS["unit"] = re.compile(
     rf"BE_MVP:DETAIL domain=({DEC}) hart=({DEC}) register=unit-(csts|command|"
     rf"hstatus|hideleg|hstateen0) wanted=({HEX}) readback=({HEX})")
+# M16's remap (planning/mvp-m16-design.md, 4.4 to 4.8): hart 0's lines of
+# the protocol at run time, each form with its fields, and the DETAIL forms
+# of its failures, each admitted for its class in remap's images alone
+# (beside the accepted forms of that class).
+REMAP_PREFIX = "BE_MVP:21 "
+REMAP_FORMS = {
+    "REQUEST": (re.compile(
+        rf"BE_MVP:21 REQUEST change=({DEC}) step=({DEC}) domain=({DEC}) "
+        rf"hart=({DEC}) action=(withdraw|give) state=({DEC}) "
+        rf"number=({DEC}) tick=({DEC}) ticks=({HEX})"),
+        ("change", "step", "domain", "hart", "action", "state", "number",
+         "tick", "ticks")),
+    "RECORD": (re.compile(
+        rf"BE_MVP:21 RECORD change=({DEC}) step=({DEC}) domain=({DEC}) "
+        rf"hart=({DEC}) state=({DEC}) number=({DEC}) hgatp=({HEX}) "
+        rf"position=({HEX}) waited=({DEC}) ticks=({HEX})"),
+        ("change", "step", "domain", "hart", "state", "number", "hgatp",
+         "position", "waited", "ticks")),
+    "RIGHTS": (re.compile(
+        rf"BE_MVP:21 RIGHTS domain=({DEC}) hart=({DEC}) state=({DEC}) "
+        rf"position=({HEX}) ticks=({HEX})"),
+        ("domain", "hart", "state", "position", "ticks")),
+}
+DETAIL_FORMS.update({
+    "states": re.compile(
+        rf"BE_MVP:DETAIL states check=({DEC}) state=({DEC}) domain=({DEC}) "
+        rf"page=({DEC}) value=({HEX}) wanted=({HEX})"),
+    "request": re.compile(
+        rf"BE_MVP:DETAIL domain=({DEC}) hart=({DEC}) request state=({DEC}) "
+        rf"number=({DEC}) served=({DEC}) states=({DEC})"),
+    "take": re.compile(
+        rf"BE_MVP:DETAIL domain=({DEC}) hart=({DEC}) record check=({DEC}) "
+        rf"number=({DEC}) value=({HEX}) wanted=({HEX})"),
+    "bound": re.compile(
+        rf"BE_MVP:DETAIL domain=({DEC}) hart=({DEC}) request "
+        rf"number=({DEC}) waited=({DEC})")})
+REMAP_DETAIL = {"gstage": ("states", "take", "domain"), "ring": ("take",),
+                "tick": ("request", "bound")}
+# Its guests' round lines (the guest's program's grammar), which pair one
+# to one with a role's round templates (round_findings()).
+REMAP_FREE = tuple(f"MVPINIT 21 REMAP {kind} "
+                   for kind in ("load", "store", "value"))
+# A refused access's cause, by the access, in its DENY line.
+REMAP_ACCESS = {0x15: ("load", 5), 0x17: ("store", 7)}
+# Its guests' account, to which each VS domain's DENY lines are held
+# (guest/mvp-io.c, remap_child()): the map line (the page's va, and the
+# load's and the store's pc), and each kind's round lines and the end line,
+# each with its round. A guest prints the lines of its first 40 changes.
+REMAP_MAP = re.compile(rf"MVPINIT 21 REMAP map va=({HEX}) load_pc=({HEX}) "
+                       rf"store_pc=({HEX}|none)")
+REMAP_ROUND = re.compile(rf"MVPINIT 21 REMAP (load|store|end) (?:how=[a-z]+ "
+                         rf")?r=({DEC}) (refused|ok|changes=({DEC})) .*")
 
 
 def load_log_module():
@@ -2058,12 +2124,46 @@ def run_harts(expect):
     return []
 
 
+def round_findings(name, lines, free, prefix=False):
+    """M16: a remap role's round lines (REMAP_FREE) and its list's round
+    templates FREE pair one to one, each line matching its own template,
+    and each line lies between the role's map line and its end line.
+    Under PREFIX (a run that may end the VS domain anywhere) each line
+    pairs with a template of its own, a template may be left with no
+    line, and the end line may be absent."""
+    findings, mate = [], {}
+    marks = [at for at, line in enumerate(lines) if line.text.startswith(
+        ("MVPINIT 21 REMAP map ", "MVPINIT 21 REMAP end "))] + [len(lines)]
+
+    def pair(at, seen):
+        # An augmenting path from line AT (Kuhn's); MATE, template to line.
+        for index, pattern in enumerate(free):
+            if index not in seen and re.fullmatch(pattern, lines[at].text):
+                seen.add(index)
+                if index not in mate or pair(mate[index], seen):
+                    mate[index] = at
+                    return True
+        return False
+    for at, line in enumerate(lines):
+        if line.text.startswith(REMAP_FREE) and (
+                not pair(at, set()) or len(marks) not in (3, 3 - prefix) or
+                not marks[0] < at < marks[1]):
+            findings.append(f"line {line.number}: {name}'s round line "
+                            f"{line.text[:60]!r} pairs with no template of "
+                            f"its own, or lies outside its map and end")
+    return findings + [f"{name}'s round template {pattern!r} pairs with no "
+                       f"line" for index, pattern in enumerate(free)
+                       if index not in mate and not prefix]
+
+
 def domain_findings(domain, lines, expect, pins, sbi_time, prefix=False,
                     optional=()):
     """One domain's stream in a passing run (B7's guest rules). PREFIX: the
     run may end the domain anywhere (M2's no-grant-check), so its lines
     need only be a prefix of its required ones, with no gap; OPTIONAL,
-    full-line patterns of init lines it may also print."""
+    full-line patterns of init lines it may also print. M16: a remap
+    role's round lines are round_findings()'s; its other lines are
+    matched in order."""
     findings = []
     name = f"G{domain}"
     templates = []
@@ -2083,6 +2183,14 @@ def domain_findings(domain, lines, expect, pins, sbi_time, prefix=False,
                 for template in templates]
     inits = [pattern for template, pattern in zip(templates, patterns)
              if template.startswith("MVPINIT ")]
+    free = [pattern for template, pattern in zip(templates, patterns)
+            if "protocol" in expect and template.startswith(REMAP_FREE)]
+    kept = [(template, pattern) for template, pattern in
+            zip(templates, patterns) if pattern not in free]
+    templates = [template for template, _ in kept]
+    patterns = [pattern for _, pattern in kept]
+    if "protocol" in expect:
+        findings += round_findings(name, lines, free, prefix)
     position, last = 0, -1
     for at, line in enumerate(lines):
         body = line.text
@@ -2109,7 +2217,8 @@ def domain_findings(domain, lines, expect, pins, sbi_time, prefix=False,
         findings.append(f"{name} lacks the required line "
                         f"{templates[position]!r} (or a later one is out of "
                         f"order)")
-    for init in inits:
+    # M16: a round template is bounded by its pairing (round_findings()).
+    for init in [init for init in inits if init not in free]:
         count = sum(1 for line in lines if re.fullmatch(init, line.text))
         if count > 1:
             findings.append(f"{name} init line {init!r} appears {count} "
@@ -2569,6 +2678,189 @@ def denial_findings(capture, state, expect, denies, facts, prefix=()):
                             f"{[hex(vstvec) for vstvec in vstvecs]}, not one "
                             f"in Direct mode")
     return findings, parsed
+
+
+def remap_findings(capture, state, expect, remaps, denies, facts):
+    """M16's remap (planning/mvp-m16-design.md, 4.4 to 4.8), against the
+    expectation's protocol: hart 0's :21 lines and its DENY lines, each
+    taken out of its order. The :21 forms; REQUEST numbers from 1, rising
+    by one, each REQUEST's RECORD before the next REQUEST; the requests,
+    in order, the protocol's steps (change and step from 1, VS domain,
+    hart, action, and the change's target state); a change's first
+    REQUEST not before its tick; each RECORD its REQUEST's, its hgatp its
+    state's root's, its waited at most the bound; for each VS domain its
+    RECORD and RIGHTS lines alternating, each RIGHTS with the state and
+    the position of the RECORD before it. In a passing run, every
+    declared step's three lines, each before :14, and each VS domain's
+    last RIGHTS before its stop line; a failing run's lines may stop
+    anywhere, and may follow both shutdowns (the bound's failure). Each
+    DENY line is judged by the state that its VS domain's last RIGHTS
+    set, the state at boot before any: its access's kind in that state,
+    its seq from 1, its injected cause, and its htval; and against its
+    guest's account (below)."""
+    protocol = expect["protocol"]
+    states = {entry["index"]: {domain["domain"]: domain
+                               for domain in entry["domains"]}
+              for entry in protocol["states"]}
+    steps = [(index, number, step["domain"], step["hart"], step["kind"],
+              change["to"])
+             for index, change in enumerate(protocol["changes"], 1)
+             for number, step in enumerate(change["steps"], 1)]
+    harts = [binding["hart"] for binding in expect["domains"]]
+    findings, asked, pending, rights, count = [], None, {}, {}, 0
+    for line in remaps:
+        kind = line.text[len(REMAP_PREFIX):].split(" ", 1)[0]
+        form, fields = REMAP_FORMS.get(kind, (None, ()))
+        match = form.fullmatch(line.text) if form else None
+        if not match:
+            findings.append(f"line {line.number}: malformed BE_MVP:21 line "
+                            f"{line.text[:70]!r}")
+            continue
+        values = {key: value if key == "action" else int(value, 0)
+                  for key, value in zip(fields, match.groups())}
+        where, domain = f"line {line.number}: {kind}", values["domain"]
+        if domain >= len(harts) or values["hart"] != harts[domain]:
+            findings.append(f"{where} names VS domain {domain} on hart "
+                            f"{values['hart']}, which no binding has")
+            continue
+        if kind == "REQUEST":
+            count += 1
+            if asked is not None and "taken" not in asked:
+                findings.append(f"{where} {values['number']} comes before "
+                                f"request {asked['number']}'s RECORD")
+            got = tuple(values[key] for key in ("change", "step", "domain",
+                                                "hart", "action", "state"))
+            wanted = steps[count - 1] if count <= len(steps) else None
+            if values["number"] != count or got != wanted:
+                findings.append(f"{where} {values['number']} {got} is not "
+                                f"the protocol's request {count} {wanted}")
+            elif values["step"] == 1 and values["tick"] < \
+                    protocol["changes"][values["change"] - 1]["tick"]:
+                findings.append(f"{where} of change {values['change']} at "
+                                f"tick {values['tick']}, before its tick")
+            asked = dict(values)
+        elif kind == "RECORD":
+            root = states.get(values["state"], {}).get(domain, {})
+            if asked is None or "taken" in asked or any(
+                    values[key] != asked[key] for key in (
+                        "change", "step", "domain", "state", "number")):
+                findings.append(f"{where} {values['number']} is not the last"
+                                f" REQUEST's")
+            elif values["hgatp"] != int(root.get("hgatp", "-1"), 0):
+                findings.append(f"{where} hgatp 0x{values['hgatp']:x} is not"
+                                f" state {values['state']}'s root's")
+            if values["waited"] > protocol["step_bound_ticks"]:
+                findings.append(f"{where} waited {values['waited']}, beyond "
+                                f"the bound")
+            if pending.get(domain) is not None:
+                findings.append(f"{where} follows VS domain {domain}'s last "
+                                f"RECORD with no RIGHTS")
+            if asked is not None:
+                asked["taken"] = True
+            pending[domain] = (values["state"], values["position"])
+        else:
+            if pending.get(domain) != (values["state"], values["position"]):
+                findings.append(f"{where} state {values['state']} position "
+                                f"0x{values['position']:x} is not VS domain "
+                                f"{domain}'s last RECORD's")
+            pending[domain] = None
+            rights.setdefault(domain, []).append((line.number,
+                                                  values["state"]))
+    facts["remap_requests"] = str(count)
+    if expect["outcome"].get("pass"):
+        end = next((line for line in capture.monitor
+                    if line.text.startswith("BE_MVP:14 ")), None)
+        if count != len(steps) or (asked and "taken" not in asked) or \
+                any(value is not None for value in pending.values()):
+            findings.append(f"{count} requests of the protocol's "
+                            f"{len(steps)}, or one with no RECORD or RIGHTS, "
+                            f"in a passing run")
+        if end is None or any(line.number > end.number for line in remaps):
+            findings.append("a BE_MVP:21 line after :14 in a passing run")
+        for domain, seen in sorted(rights.items()):
+            stop = stop_line(state, domain)
+            if stop is None or seen[-1][0] > stop.number:
+                findings.append(f"G{domain}'s last RIGHTS comes after its "
+                                f"stop line in a passing run")
+    boot = protocol["changes"][0]["from"] if protocol["changes"] else \
+        protocol["last_state"]
+    pages = [int(page["gpa"], 0) for page in expect["pages"]]
+    # Each VS domain's map line, and the refused rounds of each kind that
+    # its account shows: from a refused line to the next line of its kind,
+    # or to the end line's round, inclusive (the end is judged after a
+    # round's accesses). Exactly these where the end line names at most 40
+    # changes; else at least these, and one for a last refused line.
+    maps, shown, seqs, denied, vstvecs = {}, {}, {}, {}, {}
+    for domain in range(len(harts)):
+        texts = [line.text for line in capture.domains[domain]]
+        maps[domain] = next((match.groups() for match in map(
+            REMAP_MAP.fullmatch, texts) if match), ("none",) * 3)
+        rows = [(match[1], int(match[2]), match[3], match[4]) for match in
+                map(REMAP_ROUND.fullmatch, texts) if match]
+        end = [r + 1 for kind, r, _, changes in rows
+               if kind == "end" and int(changes) <= 40]
+        shown[domain] = ({"load": 0, "store": 0}, bool(end))
+        for at, (kind, r, result, _) in enumerate(rows):
+            if result == "refused":
+                shown[domain][0][kind] += next((row[1] for row in rows[
+                    at + 1:] if row[0] == kind), (end or [r + 1])[0]) - r
+    for line in denies:
+        match = DENY.fullmatch(line.text)
+        values = {key: value if key == "kind" else int(value, 0)
+                  for key, value in zip(DENY_FIELDS, match.groups())} \
+            if match else {"domain": len(harts)}
+        domain, where = values["domain"], f"line {line.number}: DENY"
+        if domain >= len(harts) or values["hart"] != harts[domain]:
+            findings.append(f"{where} {line.text[:60]!r} is malformed, or "
+                            f"names no binding's VS domain and hart")
+            continue
+        seqs[domain] = seqs.get(domain, 0) + 1
+        facts[f"denials_g{domain}"] = str(seqs[domain])
+        access, injected = REMAP_ACCESS.get(values["cause"], (None, None))
+        page = pages.index(values["gpa"]) if values["gpa"] in pages else None
+        now = [state for number, state in rights.get(domain, [])
+               if number < line.number] or [boot]
+        entry = next((entry for entry in states.get(now[-1], {}).get(
+            domain, {}).get("pages", ()) if entry["page"] == page), {})
+        if entry.get(access) != values["kind"]:
+            findings.append(f"{where} {values['seq']} of a {access} on page "
+                            f"{page}, kind {values['kind']}, in state "
+                            f"{now[-1]}, which gives {entry.get(access)}")
+        if values["seq"] != seqs[domain] or values["injected"] != injected \
+                or values["htval"] != values["gpa"] >> 2:
+            findings.append(f"{where} {values['seq']}'s seq, injected cause, "
+                            f"or htval is not G{domain}'s {seqs[domain]}'s")
+        # Its htinst zero or its role's instruction's (ld or sd); its stval
+        # the map line's va, its sepc that line's pc of its access; and it
+        # lies between its VS domain's :10 and its stop line (if any).
+        entered = state.matched.get(("BE_MVP:10", domain))
+        if values["htinst"] not in (0, IO_HTINST[
+                "sd" if access == "store" else "ld"]) or (
+                f"{values['stval']:#x}", f"{values['sepc']:#x}") != (
+                maps[domain][0], maps[domain][2 if access == "store" else 1]):
+            findings.append(f"{where} {values['seq']}'s htinst, stval, or "
+                            f"sepc is not G{domain}'s {access}'s")
+        if entered is None or line.number < entered.number or (stop_line(
+                state, domain) or line).number < line.number:
+            findings.append(f"{where} {values['seq']} is not between "
+                            f"G{domain}'s BE_MVP:10 and :12")
+        denied[domain, access] = denied.get((domain, access), 0) + 1
+        vstvecs.setdefault(domain, set()).add(values["vstvec"])
+    # Each VS domain's DENY lines show one vstvec, in Direct mode (M1's
+    # rule), and its refused accesses of each kind as its account does.
+    for domain, (counts, whole) in shown.items():
+        seen = vstvecs.get(domain, set())
+        if len(seen) > 1 or any(vstvec & 3 for vstvec in seen):
+            findings.append(f"G{domain}: the DENY lines show vstvec "
+                            f"{sorted(map(hex, seen))}, not one in Direct "
+                            f"mode")
+        for access, count in counts.items():
+            got = denied.get((domain, access), 0)
+            if got != count if whole else got < count:
+                findings.append(f"G{domain}: {got} DENY lines of a {access}, "
+                                f"where its account shows {count} refused"
+                                f"{'' if whole else ', at least'}")
+    return findings
 
 
 def channel_findings(capture, expect):
@@ -3316,8 +3608,9 @@ def detail_findings(klass, outcome, detail, expect, state, findings):
                             f"none of the variant's DETAIL lines")
         if not forms:
             return
-    allowed = OPTIONAL_DETAIL + (("unit",) if "units" in expect else ()) \
-        if forms is None else forms
+    allowed = (OPTIONAL_DETAIL + (("unit",) if "units" in expect else ())
+               if forms is None else forms) + \
+        (REMAP_DETAIL.get(klass, ()) if "protocol" in expect else ())
     if not allowed:
         findings.append(f"line {detail.number}: class {klass} takes no "
                         f"BE_MVP:DETAIL line")
@@ -3330,7 +3623,7 @@ def detail_findings(klass, outcome, detail, expect, state, findings):
                         f"{'/'.join(allowed)} DETAIL for class {klass}")
         return
     form, match = named[0]
-    if form in ("henvcfg", "ticks", "boundary"):
+    if form in ("henvcfg", "ticks", "boundary", "states"):
         if outcome.get("detail") == "domain":
             findings.append(f"line {detail.number}: the DETAIL names no "
                             f"domain")
@@ -4033,7 +4326,11 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
     # against its domain's chain and its guest's report; a v3 one's MGMT
     # lines too, each against its guest's call.
     denies = [line for line in stream if line.text.startswith(DENY_PREFIX)] \
-        if "denials" in expect else []
+        if "denials" in expect or "protocol" in expect else []
+    # M16: remap's :21 lines leave it too, as its DENY lines do; both are
+    # judged against its protocol (remap_findings()).
+    remaps = [line for line in stream if line.text.startswith(REMAP_PREFIX)]\
+        if "protocol" in expect else []
     mgmts = [line for line in stream if line.text.startswith(MGMT_PREFIX)] \
         if "mgmt" in expect else []
     # M7-4's input lines: an image with console input has :15, :16 FOCUS
@@ -4053,7 +4350,8 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
         if any(entry["template"].startswith(PROBE_INPUT_TAG) for entry in
                expect.get("probe_lines", ())) else []
     stream = [line for line in stream
-              if line not in denies + mgmts + events + received + logs]
+              if line not in denies + mgmts + events + received + logs +
+              remaps]
     findings += guest_id_findings(capture)
     stops, values, state = [], {}, None
     log_record, declared, exported = None, [], None
@@ -4103,6 +4401,9 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
             if outcome.get("pass") and "requests" not in expect and \
                     "units" not in expect and not console:
                 findings += channel_findings(capture, expect)
+        elif "protocol" in expect:
+            findings += remap_findings(capture, state, expect, remaps,
+                                       denies, facts)
         else:
             findings += [f"line {line.number}: a DENY line, where the image "
                          f"declares no denial" for line in denies]
@@ -5715,6 +6016,380 @@ def current_m9_fixture_cases(expects, reports, root):
     return cases
 
 
+def remap_expect(states, changes, last):
+    """M16: a synthetic remap expectation for the self-test: STATES, each a
+    list of (load, store) kinds, one for each VS domain; CHANGES, each
+    (from, to, tick, [(VS domain, action)]); its pages one page; its
+    bound 8 (remap's own values are none of these)."""
+    return {"domains": [{"hart": 1, "bytes": 0x4000000},
+                        {"hart": 2, "bytes": 0x4000000}],
+            "pages": [{"gpa": "0x84000000", "bytes": "0x1000"}],
+            "outcome": {"pass": True}, "rejected": [],
+            "protocol": {"step_bound_ticks": 8, "last_state": last, "states": [
+                {"index": index, "domains": [
+                    {"domain": domain, "hgatp": hex(
+                        8 << 60 | (domain + 1) << 44 | 0x100 + 4 * index),
+                     "pages": [{"page": 0, "load": load, "store": store}]}
+                    for domain, (load, store) in enumerate(kinds)]}
+                for index, kinds in enumerate(states)],
+                "changes": [{"from": start, "to": end, "tick": tick,
+                             "steps": [{"domain": domain, "hart": domain + 1,
+                                        "kind": action}
+                                       for domain, action in steps]}
+                            for start, end, tick, steps in changes]}}
+
+
+def remap_run(expect):
+    """A passing run's hart 0 lines for EXPECT's protocol: the boot state's
+    denials, each change's requests, records, and rights, each changed VS
+    domain's denials in its new state, both shutdowns, and :14."""
+    # Among them, with their prefixes, its guests' lines: each VS domain's
+    # :10 and its guest's map line; for each round (a VS domain's denials
+    # in a state), the lines of the kinds whose result changed; each end
+    # line. G0's DENY lines show htinst zero, G1's the access's instruction.
+    protocol, out, seqs, number = expect["protocol"], [], [0, 0], 0
+    rounds, changes, last = [0, 0], [0, 0], {}
+    for domain in (0, 1):
+        out += [f"BE_MVP:10 DOMAIN_ENTERED hart={domain + 1} domain={domain} "
+                f"pc=0x80200000 a0=0x0 a1=0x83e00000 ticks=0x1",
+                f"BE_MVP_G{domain}: MVPINIT 21 REMAP map va=0x9000 "
+                f"load_pc=0x100 store_pc=0x200"]
+
+    def denials(state, domains):
+        for domain in domains:
+            rounds[domain] += 1
+            for access, (cause, injected) in (("load", (0x15, 5)),
+                                               ("store", (0x17, 7))):
+                kind = protocol["states"][state]["domains"][domain][
+                    "pages"][0][access]
+                if kind != "allowed":
+                    seqs[domain] += 1
+                    out.append(
+                        f"BE_MVP:DENY hart={domain + 1} domain={domain} "
+                        f"seq={seqs[domain]} kind={kind} cause={cause:#x} "
+                        f"injected={injected:#x} gpa=0x84000000 "
+                        f"htval=0x21000000 htinst="
+                        f"{IO_HTINST[access[0] + 'd'] * domain:#x} "
+                        f"stval=0x9000 sepc={0x100 << (cause > 0x15):#x} "
+                        f"vsstatus=0x0 vstvec=0x0 ticks=0x1 service=0x1")
+                result = ("ok value=0", "refused", "ok stored=1", "refused "
+                          "stored=1")[2 * (cause > 0x15) + (kind != "allowed")]
+                if last.setdefault((domain, access), result) != result or \
+                        rounds[domain] == 1:
+                    changes[domain] += rounds[domain] > 1
+                    out.append(f"BE_MVP_G{domain}: MVPINIT 21 REMAP {access} "
+                               f"r={rounds[domain]} {result} seen=0 t_ms=1")
+                last[domain, access] = result
+    denials(protocol["changes"][0]["from"], (0, 1))
+    for index, change in enumerate(protocol["changes"], 1):
+        for step, entry in enumerate(change["steps"], 1):
+            number += 1
+            domain, state = entry["domain"], change["to"]
+            hgatp = protocol["states"][state]["domains"][domain]["hgatp"]
+            head = f"change={index} step={step} domain={domain} " \
+                f"hart={domain + 1}"
+            out += [f"BE_MVP:21 REQUEST {head} action={entry['kind']} "
+                    f"state={state} number={number} tick={change['tick']} "
+                    f"ticks=0x10",
+                    f"BE_MVP:21 RECORD {head} state={state} number={number} "
+                    f"hgatp={hgatp} position={number * 64:#x} waited=2 "
+                    f"ticks=0x11",
+                    f"BE_MVP:21 RIGHTS domain={domain} hart={domain + 1} "
+                    f"state={state} position={number * 64:#x} ticks=0x12"]
+            denials(state, (domain,))
+    out += [f"BE_MVP_G{domain}: MVPINIT 21 REMAP end how=changes "
+            f"r={rounds[domain]} changes={changes[domain]} seen=0 "
+            f"stored=1 t_ms=9" for domain in (0, 1)]
+    return out + ["BE_MVP:12 DOMAIN_SHUTDOWN hart=1 domain=0",
+                  "BE_MVP:12 DOMAIN_SHUTDOWN hart=2 domain=1",
+                  "BE_MVP:14 RUN_COMPLETE"]
+
+
+def remap_judge(expect, texts):
+    """remap_findings() on TEXTS, hart 0's lines and its guests' in order."""
+    lines = [Line(number, text) for number, text in enumerate(texts, 1)]
+    state = argparse.Namespace(sequence=[(key_of(line.text), line) for line in
+                               lines if re.match(r"BE_MVP:1[02] ", line.text)])
+    state.matched = dict(reversed(state.sequence))
+    guests = [[Line(line.number, line.text[11:]) for line in lines if
+               line.text[:11] == f"BE_MVP_G{domain}: "] for domain in (0, 1)]
+    return remap_findings(
+        argparse.Namespace(monitor=lines, domains=guests), state, expect,
+        [line for line in lines if line.text.startswith(REMAP_PREFIX)],
+        [line for line in lines if line.text.startswith(DENY_PREFIX)], {})
+
+
+def remap_cases(pins):
+    """M16's remap rules (remap_findings(), the DETAIL forms, a role's
+    round lines, the log's sequence), each on two synthetic protocols
+    with other counts than remap's: (name, ok, detail) each."""
+    def nth(texts, prefix, index=0):
+        return [at for at, text in enumerate(texts)
+                if text.startswith(prefix)][index]
+
+    def edit(texts, prefix, old, new, index=0):
+        out = list(texts)
+        at = nth(out, prefix, index)
+        out[at] = out[at].replace(old, new, 1)
+        return out
+
+    def move(texts, prefix, before, index=0):
+        out = list(texts)
+        line = out.pop(nth(out, prefix, index))
+        out.insert(nth(out, before), line)
+        return out
+
+    def early(texts):
+        out = list(texts)
+        line = out.pop(next(at for at, text in enumerate(out)
+                            if text.startswith(DENY_PREFIX) and
+                            "kind=read-only" in text))
+        out.insert(nth(out, rt), line)
+        return out
+
+    def other(text):
+        return text.replace("domain=0 hart=1", "domain=- hart=-").replace(
+            "domain=1 hart=2", "domain=0 hart=1").replace(
+            "domain=- hart=-", "domain=1 hart=2")
+    rq, rc, rt = (REMAP_PREFIX + kind for kind in ("REQUEST", "RECORD",
+                                                    "RIGHTS"))
+    g0, g1 = (f"BE_MVP_G{domain}: MVPINIT 21 REMAP " for domain in (0, 1))
+    mutations = [
+        ("a malformed :21 line", lambda t: edit(t, rq, "action=", "do="),
+         "malformed BE_MVP:21"),
+        ("a request number skipped", lambda t: edit(t, rq, "number=1",
+                                                    "number=2"),
+         "is not the protocol's request"),
+        ("a step's action changed", lambda t: t[:nth(t, rq)] + [
+            t[nth(t, rq)].replace("action=give", "action=withdraw") if
+            "action=give" in t[nth(t, rq)] else t[nth(t, rq)].replace(
+                "action=withdraw", "action=give")] + t[nth(t, rq) + 1:],
+         "is not the protocol's request"),
+        ("a step's VS domain changed", lambda t: t[:nth(t, rq)] + [
+            other(t[nth(t, rq)])] + t[nth(t, rq) + 1:],
+         "is not the protocol's"),
+        ("a change's first request before its tick", lambda t: [
+            re.sub(r" tick=([0-9]+)", lambda m: f" tick={int(m[1]) - 1}",
+                   line) if line.startswith(rq) and " step=1 " in line
+            else line for line in t], "before its tick"),
+        ("a record before its request", lambda t: move(t, rc, rq),
+         "is not the last REQUEST's"),
+        ("a second request before the first's record", lambda t: move(
+            t, rq, rc, 1), "comes before request"),
+        ("a record's hgatp another root's", lambda t: edit(
+            t, rc, "hgatp=0x8", "hgatp=0x9"), "is not state"),
+        ("a record's wait beyond the bound", lambda t: edit(
+            t, rc, "waited=2", "waited=9"), "beyond the bound"),
+        ("a rights line's position not its record's", lambda t: edit(
+            t, rt, "position=0x", "position=0x1"), "last RECORD's"),
+        ("a rights line missing", lambda t: [
+            line for at, line in enumerate(t) if at != nth(t, rt)],
+         "RIGHTS"),
+        ("the last change's lines missing", lambda t: [
+            line for line in t if not line.startswith(REMAP_PREFIX) or
+            f"number={sum(1 for x in t if x.startswith(rq))} " not in line],
+         "requests of the protocol's"),
+        ("a :21 line after :14", lambda t: [
+            line for line in t if line != t[nth(t, rt, -1)]] +
+         [t[nth(t, rt, -1)]], "after :14"),
+        ("a VS domain's last rights after its stop line", lambda t: move(
+            t, "BE_MVP:12 DOMAIN_SHUTDOWN hart=" + t[nth(t, rt, -1)].split(
+                "hart=")[1].split()[0], rq), "after its stop line"),
+        ("a denial's kind not the state's in force", lambda t: [
+            line.replace("kind=unmapped", "kind=read-only")
+            if line.startswith(DENY_PREFIX) else line for line in t],
+         "which gives"),
+        ("a denial before its rights, judged by the earlier state",
+         early, "which gives"),
+        ("a denial's seq skipped", lambda t: edit(t, DENY_PREFIX, "seq=1",
+                                                  "seq=2"),
+         "seq, injected cause, or htval"),
+        ("a rights line on another hart", lambda t: edit(
+            t, rt, "hart=", "hart=7"), "which no binding has"),
+        ("a step's record and rights repeated", lambda t: t[:nth(
+            t, rt) + 1] + t[nth(t, rc):nth(t, rt) + 1] + t[nth(t, rt) + 1:],
+         "is not the last REQUEST's"),
+        ("a record's change another's", lambda t: edit(
+            t, rc, "change=1 ", "change=2 "), "is not the last REQUEST's"),
+        ("a record's number another's", lambda t: edit(
+            t, rc, "number=1 ", "number=2 "), "is not the last REQUEST's"),
+        ("the last step's record and rights missing", lambda t: [
+            line for at, line in enumerate(t) if at not in (
+                nth(t, rc, -1), nth(t, rt, -1))],
+         "requests of the protocol's"),
+        ("a malformed denial", lambda t: edit(
+            t, DENY_PREFIX, "kind=", "sort=", -1), "names no binding's"),
+        ("a denial on another hart", lambda t: edit(
+            t, DENY_PREFIX, "hart=", "hart=7", -1), "names no binding's"),
+        ("a denial outside the pages", lambda t: edit(
+            t, DENY_PREFIX, "gpa=0x84000000 htval=0x21000000",
+            "gpa=0x85000000 htval=0x21400000"), "which gives None"),
+        ("a load's denial with a store's injected cause", lambda t: edit(
+            t, DENY_PREFIX, "injected=0x5", "injected=0x7"),
+         "seq, injected cause, or htval"),
+        ("a denial's htval not its gpa's", lambda t: edit(
+            t, DENY_PREFIX, "htval=0x21000000", "htval=0x21000004"),
+         "seq, injected cause, or htval"),
+        # Each against its guest's account.
+        ("a denial in its page, not at its address", lambda t: edit(
+            t, DENY_PREFIX, "gpa=0x84000000 htval=0x21000000",
+            "gpa=0x84000010 htval=0x21000004"), "which gives None"),
+        ("a load's denial with lw's htinst", lambda t: edit(
+            t, DENY_PREFIX, "htinst=0x3303", "htinst=0x2303"), "or sepc"),
+        ("a denial's stval not its map line's va", lambda t: edit(
+            t, DENY_PREFIX, "stval=0x9000", "stval=0x9008"), "or sepc"),
+        ("a load's denial at the store's pc", lambda t: edit(
+            t, DENY_PREFIX, "sepc=0x100", "sepc=0x200"), "or sepc"),
+        ("a denial before its VS domain's :10", lambda t: move(
+            t, DENY_PREFIX, "BE_MVP:10"), "is not between"),
+        ("a denial after its VS domain's stop line", lambda t: move(
+            t, DENY_PREFIX, "BE_MVP:14"), "is not between"),
+        ("G1 with no :10", lambda t: t[:2] + t[3:], "is not between"),
+        ("no stop lines", lambda t: [line for line in t if not line.startswith(
+            "BE_MVP:12 ")], "after its stop line"),
+        ("a VS domain's denials at two vstvecs", lambda t: edit(
+            t, DENY_PREFIX, "vstvec=0x0", "vstvec=0x40"), "vstvec"),
+        ("its denials' vstvec in Vectored mode", lambda t: [
+            line.replace("vstvec=0x0", "vstvec=0x1") for line in t], "vstvec"),
+        ("its account's end at a later round", lambda t: edit(
+            t, g1 + "end", " r=", " r=1"), "account shows"),
+        ("its account's refused stores not its denials'", lambda t: edit(
+            t, g1 + "store", "refused", "ok"), "account shows"),
+        ("a cut account's last refused line with no denial", lambda t: edit([
+            line for line in t if not line.startswith(g0 + "end")], g0 +
+            "load", "ok value=0", "refused", -1), "at least"),
+        # No finding: an account cut before its end line, or of more than 40
+        # changes, is held to at least the refused rounds that its lines show.
+        ("an account cut before its end line", lambda t: [
+            line for line in t if not line.startswith(g1 + "end")], None),
+        ("an account of 41 changes or more", lambda t: edit(edit(
+            t, g1 + "store", "refused", "ok"), g1 + "end", "changes=",
+            "changes=4"), None),
+    ]
+    cases = []
+    for label, expect in (
+            ("three states, three changes", remap_expect(
+                [[("allowed", "allowed"), ("unmapped", "unmapped")],
+                 [("unmapped", "unmapped"), ("allowed", "read-only")],
+                 [("allowed", "read-only"), ("allowed", "read-only")]],
+                [(0, 1, 100, [(0, "withdraw"), (1, "give")]),
+                 (1, 2, 200, [(0, "give")]),
+                 (2, 0, 300, [(1, "withdraw"), (0, "give")])], 0)),
+            ("two states, one change of one step", remap_expect(
+                [[("allowed", "allowed"), ("unmapped", "unmapped")],
+                 [("allowed", "allowed"), ("allowed", "read-only")]],
+                [(0, 1, 50, [(1, "give")])], 1))):
+        texts = remap_run(expect)
+        found = remap_judge(expect, texts)
+        cases.append((f"{label}: a passing run", not found, found))
+        # A denial of the old state may print between a VS domain's RECORD
+        # and its RIGHTS lines: it is judged by the old state.
+        found = remap_judge(expect, move(texts, DENY_PREFIX + "hart=2 "
+                                         "domain=1 seq=2 ", rt + " domain=1"))
+        cases.append((f"{label}: an old state's denial between a record and "
+                      f"its rights", not found, found))
+        for name, mutate, wanted in mutations:
+            try:
+                mutated = mutate(texts)
+            except (IndexError, StopIteration):
+                continue
+            if mutated == texts:
+                continue
+            found = remap_judge(expect, mutated)
+            cases.append((f"{label}: {name}", not found if wanted is None
+                          else any(wanted in item for item in found), found))
+        # The bound's failure: a request with no record, after both
+        # shutdowns, is admitted where the run is declared to fail.
+        failing = dict(expect, outcome={"fail": "tick"})
+        cut = texts[:nth(texts, rc, -1)]
+        cut = [line for line in cut if not line.startswith("BE_MVP:12 ")]
+        cut[nth(cut, rq, -1):nth(cut, rq, -1)] = texts[-3:-1]
+        found = remap_judge(failing, cut)
+        cases.append((f"{label}: a request after both shutdowns, in a run "
+                      f"that fails at the bound", not found, found))
+    # Its DETAIL forms for their classes, in its runs alone; a form of one
+    # of its classes is refused in another of its classes.
+    remap = remap_expect([[("allowed", "allowed")] * 2], [], 0)
+    another = {"domains": [{"hart": 1}, {"hart": 2}]}
+    bound = "BE_MVP:DETAIL domain=1 hart=2 request number=4 waited=9"
+    take = ("BE_MVP:DETAIL domain=0 hart=1 record check=3 number=2 "
+            "value=0x0 wanted=0x40")
+    for klass, text, wanted in (
+            ("tick", bound, 0),
+            ("tick", "BE_MVP:DETAIL domain=0 hart=1 request state=7 "
+                     "number=1 served=0 states=3", 0),
+            ("ring", take, 0),
+            ("gstage", "BE_MVP:DETAIL states check=4 state=1 domain=0 "
+                       "page=0 value=0x1 wanted=0x2", 0),
+            ("ring", bound, 1), ("tick", take, 1)):
+        for name, expect, count in (("remap's", remap, wanted),
+                                    ("another image's", another, 1)):
+            found = []
+            detail_findings(klass, {"fail": klass}, Line(1, text), expect,
+                            None, found)
+            cases.append((f"a {klass} DETAIL {text[14:40]!r} in {name} run",
+                          len(found) == count, found))
+    # A role's round lines and its list's round templates pair one to one,
+    # on remap's shapes: a first-round template beside the general one of
+    # its kind and result, both of which match the first-round line. The
+    # reader's list holds its first-round template last, so that the
+    # pairing, not the list's order, decides; the lines are the
+    # templates', in the guest's order.
+    shapes = {0: ("map va=<x> load_pc=<x> store_pc=<x>",
+                  "load r=1 ok value=0 seen=0 t_ms=<t>",
+                  "store r=1 ok stored=1 seen=0 t_ms=<t>",
+                  "load r=<n> refused seen=0 t_ms=<t>",
+                  "store r=<n> refused stored=<n> seen=0 t_ms=<t>",
+                  "load r=<n> ok value=<n> seen=0 t_ms=<t>",
+                  "store r=<n> ok stored=<n> seen=0 t_ms=<t>",
+                  "end how=changes r=<n> changes=<n> seen=0 stored=<n> "
+                  "t_ms=<t>"),
+              1: ("map va=<x> load_pc=<x> store_pc=none",
+                  "load r=1 refused seen=0 t_ms=<t>",
+                  "load r=<n> ok value=<n> seen=0 t_ms=<t>",
+                  "load r=<n> refused seen=0 t_ms=<t>",
+                  "end how=changes r=<n> changes=<n> seen=0 stored=none "
+                  "t_ms=<t>")}
+    shapes = {domain: ["MVPINIT 21 REMAP " + text for text in texts]
+              for domain, texts in shapes.items()}
+    own = dict(remap, domain_placeholders={"<x>": HEX, "<n>": DEC},
+               domain_lines={"0": shapes[0], "1": shapes[1][:1] + shapes[
+                   1][2:4] + shapes[1][1:2] + shapes[1][4:]})
+    writer, reader = ([re.sub(r"<[nt]>", "9", text.replace("<x>", "0x9"))
+                       for text in shapes[domain]] for domain in (0, 1))
+    for name, domain, texts, prefix, wanted in (
+            ("the reader's", 1, reader, False, 0),
+            ("the writer's", 0, writer, False, 0),
+            ("the writer's, its first refused pair the other way", 0,
+             writer[:3] + writer[4:2:-1] + writer[5:], False, 0),
+            ("one too many", 1, reader[:3] + reader[2:], False, 1),
+            ("one missing", 1, reader[:2] + reader[3:], False, 1),
+            ("a first-round line of another round", 1, reader[:1] + [
+                reader[1].replace("r=1 ", "r=5 ")] + reader[2:], False, 1),
+            ("one that no template matches", 1, reader[:2] + [
+                reader[2].replace("seen=0", "seen=1")] + reader[3:], False, 1),
+            ("one before its map line", 1, reader[1::-1] + reader[2:],
+             False, 1),
+            ("one after its end line", 1, reader[:3] + reader[4:] +
+             reader[3:4], False, 1),
+            ("cut after its first round, under prefix", 1, reader[:2], True,
+             0),
+            ("one with no template of its own, under prefix", 1,
+             reader[:3] + reader[2:3], True, 1)):
+        found = domain_findings(domain, [Line(at, text) for at, text in
+                                         enumerate(texts, 1)], own, pins,
+                                False, prefix)
+        cases.append((f"a role's round lines: {name}", bool(found) ==
+                      bool(wanted), found))
+    contract = LOG.derived_contract({"schema": "be-mvp-expect-v5",
+                                     "outcome": {"pass": True}})
+    cases.append(("the log's sequence, a scenario's with no secret",
+                  contract == LOG.derived_contract(
+                      {"schema": "be-mvp-expect-v2",
+                       "outcome": {"pass": True}}), contract))
+    return cases
+
+
 def io_service_standin(expects, root):
     """io-service's run (IO_SERVICE_FIXTURE), its log rendered for the
     current image."""
@@ -6235,6 +6910,12 @@ def self_test(expects, pins, reports, measured, current, prior, latest,
             failed += len(found) != wanted
             print(f"{'ok  ' if len(found) == wanted else 'FAIL'} the unit's "
                   f"DETAIL in {image}'s run: {found[:1]}")
+    # M16: remap's rules on two synthetic protocols (remap_cases()).
+    for name, ok, detail in remap_cases(pins):
+        checks += 1
+        failed += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} remap: {name}"
+              f"{'' if ok else ' ' + str(detail)[:300]}")
     # The stopped board run: every rule holds but the alternation floor.
     _, board = evaluate(fixture(BOARD_STOP6), expects["two-guests"], "kexec",
                         previous, kexec_fdt=BOARD_STOP6_FDT)
