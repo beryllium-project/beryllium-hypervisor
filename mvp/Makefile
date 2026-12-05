@@ -414,6 +414,20 @@ HOST_INPUTS_unit := $(addprefix $(MVP_DIR)/src/,mvp-unit.h mvp-unit-layout.h)
 HOST_INPUTS_gstage-io := $(MVP_DIR)/tests/gstage-test.c $(HOST_INPUTS_unit)
 $(foreach t,$(TOOLCHAINS),$(BUILD)/host/$(t)/unit-test \
 	$(BUILD)/host/$(t)/gstage-io-test): HOST_FLAGS += -DBE_MVP_IO_SERVICE
+# remap's test (M16; planning/mvp-m16-design.md, 4.4 and 4.5), built with
+# its define, for the plain monitor alone (the protocol is off for the CHERI
+# variant, 4.19): the states page's one reader on every kind of index and
+# count, and the states page's and the words' bytes against the header's
+# literals.
+ifneq ($(MVP_MONITOR),cheri)
+HOST_TESTS += remap
+endif
+HOST_PREFIX_remap := BE_MVP_REMAP_CHECK
+HOST_SCENARIOS_remap := 84
+HOST_ASSERTIONS_remap := 1871
+HOST_INPUTS_remap := $(addprefix $(MVP_DIR)/src/,mvp-remap.h mvp-breach.h)
+$(foreach t,$(TOOLCHAINS),$(BUILD)/host/$(t)/remap-test): \
+	HOST_FLAGS += -DBE_MVP_REMAP
 # The config test (M6): the MVP port's widened R1 validator and state
 # machine on each scenario's generated configuration (mvp-config.c, which
 # it includes), and mvp-core.c's identity and G-stage inputs.
