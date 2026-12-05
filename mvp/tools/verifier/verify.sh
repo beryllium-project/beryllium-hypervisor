@@ -7,15 +7,17 @@
 #          they lack (tools/verifier/closure.py fetch, fetch-sources.py),
 #          build the verifier image if it is absent (build-image.sh), then
 #          run the verification suites: first, on the host, the record of
-#          the compiled sequences the litmus tests mirror against the two
-#          monitor ELFs make built (verify/tools/litmus.py
+#          the compiled sequences the litmus tests mirror against the
+#          monitor ELFs make built, the two-guests scenario's and, where
+#          the tree holds remap's excerpts, remap's (verify/tools/litmus.py
 #          --check-sequences; D-2, D-9), then inside the image the target
 #          digests (verify/tools/digests.py --check; D-7 item 3), the
 #          token-stream gate's self-test and the gate on each annotated copy
 #          there is (verify/tools/token-equal.py; D-5), the qualification
 #          (verify/tools/qualify.py --run; D-7 item 2), the ordering
 #          premises' litmus tests (verify/tools/litmus.py --run; D-3, D-9,
-#          M8-4), and M8-6's arms (verify/tools/wp-arm.py, cn-arm.py,
+#          M8-4; M1 to M5 and their controls: planning/mvp-m16-design.md,
+#          4.14), and M8-6's arms (verify/tools/wp-arm.py, cn-arm.py,
 #          cbmc-leaf-a.py on Leaf A; cbmc-ring.py on Leaf B), each
 #          recording its result line, which the human reads (the suite's
 #          PASS means ran and recorded), then the solver runs near their
@@ -195,8 +197,9 @@ suite() {
 	fi
 }
 
-# The compiled sequences the litmus tests mirror, against the two monitor
-# ELFs make built (D-2, D-9): first, beside the target digests, the other
+# The compiled sequences the litmus tests mirror, against the monitor ELFs
+# make built, two-guests' and, where the tree holds its excerpts, remap's
+# (D-2, D-9): first, beside the target digests, the other
 # binding of the proofs to the bytes; on the host, whose MVP lock has the
 # RISC-V objdump and objcopy the image lacks. A difference names the first
 # symbol that differs and fails verify.

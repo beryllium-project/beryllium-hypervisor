@@ -382,7 +382,7 @@ tools-check: capture-check platform-probe-check partition-tool-check \
 verifier-image:
 	$(MVP_DIR)/tools/verifier/verify.sh image
 
-verify: port $(foreach t,$(TOOLCHAINS),$(BUILD)/$(t)/be-mvp.elf)
+verify: port $(foreach t,$(TOOLCHAINS),$(BUILD)/$(t)/be-mvp.elf $(BUILD)/$(t)/remap/be-mvp.elf)
 	$(MVP_DIR)/tools/verifier/verify.sh
 
 # beryllium-cheri: the CHERI-aware monitor runs only on the CHERI emulator
