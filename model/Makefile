@@ -75,6 +75,7 @@ report-check: reports
 		$(REPORT_DIRECTORY)/source-b.json
 
 proof:
+	tests/run-mapping.sh
 	tests/run-proofs.sh
 	tests/run-input-ring.sh
 	tests/run-concrete.sh
