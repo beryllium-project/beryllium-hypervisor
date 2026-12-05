@@ -51,7 +51,12 @@ read the sources; rules 14 to 18 the outputs.
    fixpoints, or assumed positivity are not <none>
 18 a context summary that does not say that Set is predicative and that
    rewrite rules are not allowed
-19 two statements of one name, in any two modules
+19 a name declared twice, in one module or in two: the name after
+   Definition, Fixpoint, Inductive, Record, Ltac, Theorem, or Lemma at
+   the head of a sentence outside a proof, all in one namespace. It does
+   not see the names that such a sentence declares inside it: an
+   inductive type's constructors, a record's constructor and fields, and
+   the second and later names of a definition joined by `with`
 
 It prints its findings and exits 1, or prints a PASS line with its
 counts; it writes nothing.
@@ -71,6 +76,8 @@ KINDS = ("Theorem", "Lemma", "Corollary", "Proposition", "Fact", "Remark",
 PREFIXES = ("Local", "Global", "Program", "Polymorphic", "Monomorphic",
             "Private", "Cumulative", "NonCumulative")
 ENDS = ("Qed", "Defined", "Admitted", "Abort", "Save")
+DECLARING = ("Definition", "Fixpoint", "Inductive", "Record", "Ltac",
+             "Theorem", "Lemma")
 DECLARE = KINDS + PREFIXES + (
     "Definition", "Fixpoint", "CoFixpoint", "Let", "Instance", "Axiom",
     "Axioms", "Parameter", "Parameters", "Variable", "Variables",
@@ -193,6 +200,11 @@ def name(sentence):
     return found[0] if found else ""
 
 
+def declaring(sentence):
+    words = after_prefixes(sentence)
+    return bool(words) and words[0] in DECLARING
+
+
 def marks(cut):
     """[(sentence, role)], role open, body, or end inside a proof, and
     None outside one."""
@@ -221,6 +233,8 @@ class Module:
                            for index, (sentence, role) in
                            enumerate(self.marked)
                            if role is None and kind(sentence)]
+        self.declared = [name(sentence) for sentence, role in self.marked
+                         if role is None and declaring(sentence)]
 
     def theorems(self):
         return [label for found, label, _ in self.statements
@@ -337,9 +351,10 @@ def rule_13(context):
 def rule_19(context):
     seen = {}
     for module in context["modules"]:
-        for _, label, _ in context["texts"][module].statements:
+        for label in context["texts"][module].declared:
             if label in seen:
-                yield f"{label} is a statement of {seen[label]} and {module}"
+                yield (f"{label} is declared twice: in {seen[label]} and "
+                       f"in {module}")
             seen.setdefault(label, module)
 
 
@@ -580,6 +595,9 @@ SOURCE_CASES = [
     (13, None, GOOD_B.replace("Theorem claim_b", "Lemma claim_b"),
      "Require Import MappingB.\n", None),
     (19, "Lemma helper_b : True. Proof. exact I. Qed.", None, None, None),
+    (19, "Definition label_a := 1.", None, None, None),
+    (19, "Inductive helper_b : Type := Hb.", None, None, None),
+    (19, "Ltac finish := idtac.", None, None, None),
 ]
 
 # (rule, the reports' compile output, the checker's output)

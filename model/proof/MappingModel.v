@@ -427,6 +427,19 @@ Definition after_step (ph : phase) (i n v : nat) : Prop :=
 Definition untaken_write (h : hart) : Prop :=
   exists i n v, h_phase h = Fenced i n v /\ h_hgatp h <> v.
 
+(* A hart past a write of hgatp that did not take, before its
+   readback. *)
+Definition past_untaken_write (h : hart) : Prop :=
+  exists i n v, (h_phase h = Written i n v \/ h_phase h = Fenced i n v) /\ h_hgatp h <> v.
+
+(* The state that the scenario's first pos changes reach: the state at
+   boot before any change. *)
+Definition after_changes (sc : scenario) (pos : nat) : nat :=
+  match pos with
+  | 0 => 0
+  | S p => snd (change sc p)
+  end.
+
 (* The control hart's state at the step at which a change happens in the
    atomic model: the take of its last withdrawal's record, or its first
    request where it withdraws nothing. *)
