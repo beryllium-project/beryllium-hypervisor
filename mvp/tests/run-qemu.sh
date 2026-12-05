@@ -234,8 +234,8 @@
 # a probe image (probe/TOOLCHAIN/NAME), a te-poc run (te-poc/TOOLCHAIN/
 # MACHINE), a te-poc variant (te-poc/TOOLCHAIN/VARIANT), an anchor run
 # (anchor/TOOLCHAIN/MACHINE), an anchor variant (anchor/TOOLCHAIN/
-# VARIANT), or an io-service run (io-service/TOOLCHAIN/ROW); the default
-# is every one. The
+# VARIANT), an io-service run (io-service/TOOLCHAIN/ROW), or a remap run
+# (remap/TOOLCHAIN/ROW); the default is every one. The
 # last line is BE_MVP_QEMU: PASS or FAIL, with the numbers of runs,
 # attempts, and refused attempts; a line per toolchain gives its own. A run
 # with unmet attempts has a BE_MVP_QEMU_UNMET line before its own, and
@@ -384,12 +384,18 @@ io_inputs=(--scenario "$(dirname -- "$here")/scenarios/io-service/scenario.json"
 	--layout "$layout_header"
 	--unit-layout "$(dirname -- "$here")/src/mvp-unit-layout.h"
 	--unit-header "$(dirname -- "$here")/src/mvp-unit.h")
+# M16: remap's judge (tests/check-remap.py) and its inputs: the layout and
+# the protocol's header.
+remap_checker=$here/check-remap.py
+remap_inputs=(--layout "$layout_header"
+	--remap "$(dirname -- "$here")/src/mvp-remap.h")
 firmware_elf=${firmware%.bin}.elf
 nm_tool=$(sed -n 's/^MVP_TOOL_cross_nm_command=\(\/[^ ]*\)$/\1/p' -- "$lock")
 expect_dir=$build/gen/expect
 te_poc_dir=$build/gen/te-poc
 anchor_dir=$build/gen/anchor
 io_dir=$build/gen/io-service
+remap_dir=$build/gen/remap
 # The measured domain's kernel and DTB as built (anchor's measurement).
 measured="$build/guest/Image:$build/guest/mvp-guest-g1-anchor.dtb"
 qemu=${QEMU:-qemu-system-riscv64}
@@ -674,6 +680,18 @@ for toolchain in "${toolchains[@]}"; do
 		[ "$boundary" != smepmp ] || [ "$toolchain" = gcc ] || continue
 		wanted "io-service/$toolchain/$name" || continue
 		runs+=("$toolchain/io-service-$name $(row_elf "$toolchain" io-service io-service) platform:$name - $machine_class $pmp $menvcfg $mseccfg $boundary base $firmware_sbi $io_dir/expect/io-service.json $io_dir/authority-report.json -")
+	done
+done
+# M16: remap's rows, te-poc's machines that run its own image (k3-like, and
+# k3-like-smepmp with GCC), where the build made its expectation.
+for toolchain in "${toolchains[@]}"; do
+	for entry in "${te_poc_machines[@]}"; do
+		read -r name machine cpu machine_class pmp menvcfg mseccfg boundary \
+			copy <<<"$entry"
+		[ "$copy" = . ] && [ -e "$remap_dir/expect/remap.json" ] || continue
+		[ "$boundary" != smepmp ] || [ "$toolchain" = gcc ] || continue
+		wanted "remap/$toolchain/$name" || continue
+		runs+=("$toolchain/remap-$name $(row_elf "$toolchain" remap remap) $machine $cpu $machine_class $pmp $menvcfg $mseccfg $boundary base $firmware_sbi $remap_dir/expect/remap.json $remap_dir/authority-report.json -")
 	done
 done
 # M15-3f: NAME-smepmp, a hooked test's Smepmp run (tests.json's smepmp):
@@ -1048,6 +1066,7 @@ run() {
 	local breach_verdict breach_failure='' boot_dtb=- halt_verdict
 	local halt_failure='' io=no io_verdict io_failure='' words_extra off_words
 	local io_row=() io_sources=() io_machine=io-service io_name=-
+	local remap=no remap_verdict remap_failure=''
 
 	[ "$report" = - ] || reported=(--report "$report")
 	[ "$inputs" = - ] ||
@@ -1134,6 +1153,8 @@ run() {
 	fi
 	# M15-3f: an io-service run's reads and judge (tests/check-io.py).
 	case $machine in platform:*) io=yes ;; esac
+	# M16: a remap run's reads and judge (tests/check-remap.py).
+	case $expect in "$remap_dir"/expect/*) remap=yes ;; esac
 	# M11-7: a breach image's plan and words, beside its ELF.
 	breach=$(breach_image "$expect")
 	if [ "$breach" = yes ]; then
@@ -1148,6 +1169,7 @@ run() {
 		breach_failure=
 		halt_failure=
 		io_failure=
+		remap_failure=
 		stem=$output/$toolchain-$name.$attempt
 		# M15-3f: an io-service run's reads join a breach image's words,
 		# after them, in one words file; a boundary-off run's oracle
@@ -1161,12 +1183,20 @@ run() {
 			words_extra+=(--extra "$stem.io-words.json")
 			[ "$mode" != off ] || off_words=$stem.words.json
 		fi
+		# M16: a remap run's reads (tests/check-remap.py words) join them
+		# in the same way, in the same file.
+		if [ "$remap" = yes ]; then
+			"$python" -I -B "$remap_checker" words "${remap_inputs[@]}" \
+				--expect "$expect" --out "$stem.remap-words.json"
+			words_extra+=(--extra "$stem.remap-words.json")
+			[ "$mode" != off ] || off_words=$stem.words.json
+		fi
 		if [ "$mode" != off ]; then
 			"$python" -I -B "$boundary_checker" words \
 				--expect "$expect" --layout "$layout_header" \
 				--boundary-header "$boundary_header" \
 				"${words_extra[@]}" --out "$stem.words.json"
-		elif [ "$io" = yes ]; then
+		elif [ "$io" = yes ] || [ "$remap" = yes ]; then
 			"$python" -I -B "$boundary_checker" words \
 				"${words_extra[@]}" --out "$stem.words.json"
 		fi
@@ -1246,6 +1276,22 @@ print(fields.get("boot_hart", "none"))' "$stem.result.json" 2>/dev/null || echo 
 					tail -n 1 -- "$stem.io.txt" 2>/dev/null ||
 					echo 'no io record')
 		fi
+		if [ "$remap" = yes ]; then
+			# The record read is this judge's alone: a judge that stops
+			# before writing one (an error that it does not catch) leaves
+			# none, and the attempt fails on "no remap record".
+			rm -f -- "$stem.remap.txt"
+			"$python" -I -B "$remap_checker" judge "${remap_inputs[@]}" \
+				--expect "$expect" --oracle "$stem.oracle.json" \
+				--console "$stem.console.log" --out "$stem.remap.txt" \
+				>/dev/null 2>&1 || true
+			remap_verdict=$(sed -n 's/^BE_MVP_REMAP: \([A-Z]*\).*$/\1/p' \
+				-- "$stem.remap.txt" 2>/dev/null | tail -n 1)
+			[ "$remap_verdict" = PASS ] ||
+				remap_failure=$(grep -m 1 '^finding ' -- "$stem.remap.txt" 2>/dev/null ||
+					tail -n 1 -- "$stem.remap.txt" 2>/dev/null ||
+					echo 'no remap record')
+		fi
 		if [ "$breach" = yes ]; then
 			"$python" -I -B "$boundary_checker" breach --plan "$plan" \
 				--oracle "$stem.oracle.json" \
@@ -1282,6 +1328,7 @@ print(fields.get("boot_hart", "none"))' "$stem.result.json" 2>/dev/null || echo 
 		# M15-3f: a refused attempt's judge has no run to judge: the run
 		# is made again, as for the halt and breach records.
 		[ -z "$io_failure" ] || [ "$verdict" = REFUSED ] || verdict=FAIL
+		[ -z "$remap_failure" ] || [ "$verdict" = REFUSED ] || verdict=FAIL
 		# A refused attempt halted from another boot: made again.
 		[ -z "$halt_failure" ] || [ "$verdict" = REFUSED ] || verdict=FAIL
 		# A refused attempt's hook never ran: its record is kept, and the
@@ -1297,6 +1344,8 @@ print(fields.get("boot_hart", "none"))' "$stem.result.json" 2>/dev/null || echo 
 		check="boundary: $boundary_failure; $check"
 	[ -z "$io_failure" ] || [ "$verdict" = REFUSED ] ||
 		check="io: $io_failure; $check"
+	[ -z "$remap_failure" ] || [ "$verdict" = REFUSED ] ||
+		check="remap: $remap_failure; $check"
 	[ -z "$halt_failure" ] || [ "$verdict" = REFUSED ] ||
 		check="halt: $halt_failure; $check"
 	[ -z "$breach_failure" ] || [ "$verdict" = REFUSED ] ||

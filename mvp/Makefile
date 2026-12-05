@@ -1154,6 +1154,30 @@ IO_SERVICE_IMAGES = $(foreach t,$(IMAGE_TOOLCHAINS),$(IO_SERVICE_ELF_$(t)) \
 	$(IO_SERVICE_BOOT_IMG_$(t)))
 endif
 
+# --- remap (M16)
+# remap's monitor (planning/mvp-m16-design.md, 4.1 to 4.10, and section
+# 6), for each toolchain, once the scenario is built (MVP_SCENARIOS):
+# BE_MVP_REMAP and its scenario's header, the protocol's own header beside
+# the runtime's (src/mvp-remap.h, which MVP_RUNTIME_HEADERS does not name),
+# and its trap assembly rebuilt with the define; and its boot image, with
+# its VS domains' trees (guest.mk). Its test images are not built here.
+ifneq ($(filter remap,$(MVP_SCENARIOS)),)
+REMAP_GEN := $(MVP_SCENARIO_GEN_remap)
+REMAP_SCENARIO_H := $(REMAP_GEN)/mvp-scenario.h
+REMAP_EXPECT := $(REMAP_GEN)/expect/SCENARIO.txt
+REMAP_EXPECT_DIR := $(REMAP_GEN)/expect
+REMAP_REPORT := $(REMAP_GEN)/authority-report.json
+$(foreach t,$(TOOLCHAINS),$(eval REMAP_DIR_$(t) := $(BUILD)/$(t)/remap))
+$(foreach t,$(TOOLCHAINS),$(foreach f,ELF:be-mvp.elf BIN:be-mvp.bin \
+	BOOT_ELF:be-mvp-boot.elf BOOT_IMG:be-mvp-boot.img,$(eval REMAP_$(word \
+	1,$(subst :, ,$(f)))_$(t) := $(REMAP_DIR_$(t))/$(word 2,$(subst :, ,$(f))))))
+$(foreach t,$(TOOLCHAINS),$(eval $(call mvp_monitor,$(REMAP_DIR_$(t)),$(t),-iquote $(REMAP_GEN) -DBE_MVP_REMAP,,$(REMAP_SCENARIO_H),,mvp-trap.S,$(call boundary_identity,remap,remap))))
+$(foreach t,$(TOOLCHAINS),$(foreach o,$(MVP_RUNTIME_C:.c=) mvp-trap mvp-hartentry,$(eval $(REMAP_DIR_$(t))/obj/mvp/$(o).o: $(MVP_SCENARIO_LAYOUT_remap))))
+$(foreach t,$(TOOLCHAINS),$(eval $(call mvp_boot,$(REMAP_DIR_$(t)),$(t),$(BOOT_TEXT_OFFSET),$(REMAP_BIN_$(t)),$(MVP_GUEST_IMAGE),$(MVP_GUEST_DTB_G0_REMAP),$(MVP_GUEST_DTB_G1_REMAP),$(call boundary_shim,remap,remap))))
+REMAP_IMAGES = $(foreach t,$(IMAGE_TOOLCHAINS),$(foreach \
+	f,ELF BIN BOOT_ELF BOOT_IMG,$(REMAP_$(f)_$(t))))
+endif
+
 # ------------------------------------------------ partition descriptor
 # M11-5: one descriptor per boundary-on scenario image, generated only from
 # scenario.json and mvp-layout.h. The policy authority report is an
@@ -1162,7 +1186,7 @@ PARTITION_GEN := $(MVP_DIR)/tools/gen-partition.py
 PARTITION_BACKEND := $(MVP_DIR)/tools/partition-backend.py
 PARTITION_CHECK := $(MVP_DIR)/tests/check-partition.py
 PARTITION_SCENARIOS := two-guests te-poc anchor \
-	$(filter io-service,$(MVP_SCENARIOS))
+	$(filter io-service remap,$(MVP_SCENARIOS))
 # M11-7: a run image paired with another (scenarios/pairing.txt) has no
 # descriptor of its own; it runs under its pair's. The tree realizes step 2
 # (PARTITION_CONTROL_HART, M11-8): hart 0 confines itself into be_control
@@ -1292,6 +1316,7 @@ partition_elf_anchor = $(if $(filter anchor,$(2)),$(ANCHOR_ELF_$(1)),\
 	$(call shell_dir,$(1),anchor)/be-mvp.elf,\
 	$(BUILD)/variants/$(1)/$(2)/be-mvp.elf))
 partition_elf_io-service = $(IO_SERVICE_ELF_$(1))
+partition_elf_remap = $(REMAP_ELF_$(1))
 partition_elf = $(call partition_elf_$(1),$(2),$(3))
 PARTITION_IMAGE_ELFS := $(foreach s,$(PARTITION_SCENARIOS),\
 	$(foreach i,$(PARTITION_IMAGES_$(s)),$(foreach t,gcc clang,\
@@ -1299,10 +1324,12 @@ PARTITION_IMAGE_ELFS := $(foreach s,$(PARTITION_SCENARIOS),\
 partition_policy_arg = $(if $(filter te-poc,$(1)),--authority-report \
 	$(TE_POC_REPORT),$(if $(filter anchor,$(1)),--authority-report \
 	$(ANCHOR_REPORT),$(if $(filter io-service,$(1)),--authority-report \
-	$(IO_SERVICE_REPORT))))
+	$(IO_SERVICE_REPORT),$(if $(filter remap,$(1)),--authority-report \
+	$(REMAP_REPORT)))))
 partition_policy_dep = $(if $(filter te-poc,$(1)),$(TE_POC_REPORT),\
 	$(if $(filter anchor,$(1)),$(ANCHOR_REPORT),\
-	$(if $(filter io-service,$(1)),$(IO_SERVICE_REPORT))))
+	$(if $(filter io-service,$(1)),$(IO_SERVICE_REPORT),\
+	$(if $(filter remap,$(1)),$(REMAP_REPORT)))))
 partition_record = $(RECORDS)/partition/$(1)/$(2)/$(3)/$(4).json
 
 # These are the exact k3-like options of every boundary-on run. The oracle's
@@ -1902,7 +1929,7 @@ $(BUILD)/variants/payload/Image: $(MVP_GUEST_IMAGE) $(MVP_DIR)/tools/gen-payload
 image: $(foreach t,$(IMAGE_TOOLCHAINS),$(MVP_ELF_$(t)) $(MVP_BIN_$(t)) \
 	$(MVP_BOOT_ELF_$(t)) $(MVP_BOOT_IMG_$(t)) $(TE_POC_ELF_$(t)) \
 	$(TE_POC_BIN_$(t)) $(TE_POC_BOOT_ELF_$(t)) $(TE_POC_BOOT_IMG_$(t))) \
-	$(ANCHOR_IMAGES) $(IO_SERVICE_IMAGES)
+	$(ANCHOR_IMAGES) $(IO_SERVICE_IMAGES) $(REMAP_IMAGES)
 
 # The QEMU-only copies of the scenario images, which the U-Boot rehearsal
 # boots (planning/mvp-m5-plan.md, "The U-Boot rehearsal in QEMU (M5-3)");
@@ -1981,6 +2008,29 @@ io-service-image-check: image port-check $(IO_SERVICE_EXPECT)
 		$(call io_service_spec,$(t)) &&) \
 		true; } 2>&1 | tee -a $(RECORDS)/image-check-io-service.txt
 image-check: io-service-image-check
+endif
+
+# M16: remap's images, with its trees, its expectation (its protocol), and
+# its authority report, once it is built; each toolchain's mvp-hartmain.o
+# and mvp-runtime.o for the image checker's rule on merged sections
+# (--objects, named for the toolchains that each run checks).
+ifneq ($(filter remap,$(MVP_SCENARIOS)),)
+REMAP_CHECK_ARGS = --pins $(MVP_GUEST_PINS) --kernel $(MVP_GUEST_IMAGE) \
+	--dtb0 $(MVP_GUEST_DTB_G0_REMAP) --dtb1 $(MVP_GUEST_DTB_G1_REMAP) \
+	--expect $(REMAP_EXPECT_DIR)/remap.json --report $(REMAP_REPORT)
+remap_spec = $(1):$(REMAP_ELF_$(1)):$(REMAP_BIN_$(1)):$(REMAP_BOOT_ELF_$(1)):$(REMAP_BOOT_IMG_$(1))
+remap_objects = --objects $(1):$(REMAP_DIR_$(1))/obj/mvp/mvp-hartmain.o:$(REMAP_DIR_$(1))/obj/mvp/mvp-runtime.o
+.PHONY: remap-image-check
+remap-image-check: image port-check $(REMAP_EXPECT)
+	mkdir -p $(RECORDS)
+	set -o pipefail; $(IMAGE_CHECK) --base $(MVP_BASE) $(REMAP_CHECK_ARGS) \
+		$(foreach t,$(IMAGE_TOOLCHAINS),--image $(call remap_spec,$(t)) \
+		$(call remap_objects,$(t))) 2>&1 | tee $(RECORDS)/image-check-remap.txt
+	set -o pipefail; { $(foreach t,$(IMAGE_TOOLCHAINS),$(IMAGE_CHECK) \
+		$(REMAP_CHECK_ARGS) $(call remap_objects,$(t)) --mutation-test \
+		$(call remap_spec,$(t)) &&) \
+		true; } 2>&1 | tee -a $(RECORDS)/image-check-remap.txt
+image-check: remap-image-check
 endif
 
 # Each variant differs from its toolchain's image only in its one change; a
@@ -2175,6 +2225,12 @@ endif
 ifneq ($(filter io-service,$(MVP_SCENARIOS)),)
 reference_specs += $(call reference_spec,io-service,$(IO_SERVICE_EXPECT_DIR)/io-service.json,$(IO_SERVICE_ELF_$(1)),$(IO_SERVICE_BOOT_IMG_$(1)),$(IO_SERVICE_DTB0),$(IO_SERVICE_DTB1))
 references qemu-test capture-check: $(IO_SERVICE_EXPECT)
+endif
+# M16: remap's, where its monitor is built, for its runs (tests/
+# run-qemu.sh's remap rows) and the capture checker's tests.
+ifneq ($(filter remap,$(MVP_SCENARIOS)),)
+reference_specs += $(call reference_spec,remap,$(REMAP_EXPECT_DIR)/remap.json,$(REMAP_ELF_$(1)),$(REMAP_BOOT_IMG_$(1)),$(MVP_GUEST_DTB_G0_REMAP),$(MVP_GUEST_DTB_G1_REMAP))
+references qemu-test capture-check: $(REMAP_EXPECT)
 endif
 # $(1) toolchain, $(2) extra arguments
 gen_references = $(GEN_REFERENCE) --toolchain $(1) --build-root $(BUILD) \

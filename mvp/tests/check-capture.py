@@ -4799,8 +4799,11 @@ CURRENT_SESSION_FIXTURES = dict(M9_SESSION_FIXTURES, **PROC_SESSION_FIXTURES)
 # M15-3d: io-service's run (tests/run-qemu.sh's io-service-k3-like, GCC),
 # such a capture, judged where the build made io-service's expectation.
 IO_SERVICE_FIXTURE = "qemu-io-service-gcc-m15"
+# M16: remap's run (tests/run-qemu.sh's remap-k3-like, GCC), such a
+# capture, judged where the build made remap's expectation.
+REMAP_FIXTURE = "qemu-remap-gcc-m16"
 BOUNDARY_ON_CAPTURES = frozenset(PROC_SESSION_FIXTURES.values()) | {
-    IO_SERVICE_FIXTURE}
+    IO_SERVICE_FIXTURE, REMAP_FIXTURE}
 FRESH_SBI_VERSION = "3.0"
 PRE_M9 = FIXTURES / "pre-m9"
 PRE_M9_SHA256 = \
@@ -6007,12 +6010,14 @@ def current_m9_fixture_cases(expects, reports, root):
          probe_times(text, "BE_MVP:11 TICK_PROBE hart=1", delayed,
                      delayed - 1), options, "FAIL"),
     ]
-    if "io-service" in expects:
-        cases.append(("M15 stand-in io-service", "io-service", "direct",
-                      io_service_standin(expects, root), dict(
-                          base, sbi_version=FRESH_SBI_VERSION,
-                          report=report_for(expects["io-service"], reports)),
-                      "PASS"))
+    for milestone, image, source in (("M15", "io-service", IO_SERVICE_FIXTURE),
+                                     ("M16", "remap", REMAP_FIXTURE)):
+        if image in expects:
+            cases.append((f"{milestone} stand-in {image}", image, "direct",
+                          standin(expects, root, image, source), dict(
+                              base, sbi_version=FRESH_SBI_VERSION,
+                              report=report_for(expects[image], reports)),
+                          "PASS"))
     return cases
 
 
@@ -6245,6 +6250,9 @@ def remap_cases(pins):
         ("a denial after its VS domain's stop line", lambda t: move(
             t, DENY_PREFIX, "BE_MVP:14"), "is not between"),
         ("G1 with no :10", lambda t: t[:2] + t[3:], "is not between"),
+        ("G1 with no map line", lambda t: [line for line in t
+                                           if not line.startswith(g1 + "map")],
+         "or sepc"),
         ("no stop lines", lambda t: [line for line in t if not line.startswith(
             "BE_MVP:12 ")], "after its stop line"),
         ("a VS domain's denials at two vstvecs", lambda t: edit(
@@ -6390,12 +6398,33 @@ def remap_cases(pins):
     return cases
 
 
-def io_service_standin(expects, root):
-    """io-service's run (IO_SERVICE_FIXTURE), its log rendered for the
-    current image."""
-    return current_log_standin(fixture(IO_SERVICE_FIXTURE),
-                               expects["io-service"], root,
-                               source=IO_SERVICE_FIXTURE)
+def standin(expects, root, image, source):
+    """IMAGE's run (the fixture SOURCE: io-service's, or M16's remap's),
+    its log rendered for the current image."""
+    return current_log_standin(fixture(source), expects[image], root,
+                               source=source)
+
+
+def remap_mutations(text, report):
+    """M16's remap rules, each one's smallest edit of its stand-in TEXT:
+    [(name, text, report, wanted finding)]."""
+    request = "BE_MVP:21 REQUEST change=1 step=1 "
+    record = "BE_MVP:21 RECORD change=2 step=1 "
+    return [
+        ("the first request's action the other kind", replace_in(
+            text, request, "action=withdraw", "action=give"), report,
+         "is not the protocol's request 1"),
+        ("change 2's record with another state's hgatp", replace_in(
+            text, record, "hgatp=0x80001000001020d0",
+            "hgatp=0x80001000001020c8"), report, "is not state 2's root's"),
+        ("VS domain 0's RIGHTS line of change 2 gone", delete(
+            text, "BE_MVP:21 RIGHTS domain=0 hart=1 state=2 "), report,
+         "RIGHTS"),
+        ("one of VS domain 1's denials gone", delete(
+            text, "BE_MVP:DENY hart=2 domain=1 "), report, "DENY lines"),
+        ("the reader's end line another count", replace_in(
+            text, "BE_MVP_G1: MVPINIT 21 REMAP end ", "changes=2", "changes=3"),
+         report, "G1")]
 
 
 def io_service_mutations(text, report):
@@ -8227,22 +8256,27 @@ def mutation_test(expects, pins, reports, measured, current, prior, latest,
             failed += not ok
             print(f"{'ok  ' if ok else 'FAIL'} [boundary] {image}: {name}: "
                   f"{verdict} {named[:1] if ok else record['findings'][:3]}")
-    # M15-3d: io-service's rules, where the build made its expectation.
-    if "io-service" in latest:
-        text = io_service_standin(latest, root)
-        report = report_for(latest["io-service"], reports)
+    # M15-3d: io-service's rules, and M16's remap's, where the build made
+    # each one's expectation.
+    for image, source, mutations in (
+            ("io-service", IO_SERVICE_FIXTURE, io_service_mutations),
+            ("remap", REMAP_FIXTURE, remap_mutations)):
+        if image not in latest:
+            continue
+        text = standin(latest, root, image, source)
+        report = report_for(latest[image], reports)
         io = dict(options, sbi_version=FRESH_SBI_VERSION)
-        base_verdict = evaluate(text, latest["io-service"], "direct", pins,
+        base_verdict = evaluate(text, latest[image], "direct", pins,
                                 report, **io)[0]
-        for name, mutated, data, wanted in io_service_mutations(text, report):
-            verdict, record = evaluate(mutated, latest["io-service"],
+        for name, mutated, data, wanted in mutations(text, report):
+            verdict, record = evaluate(mutated, latest[image],
                                        "direct", pins, data, **io)
             named = [finding for finding in record["findings"]
                      if wanted in finding]
             ok = base_verdict == "PASS" and verdict != "PASS" and bool(named)
             count += 1
             failed += not ok
-            print(f"{'ok  ' if ok else 'FAIL'} [io-service] {name}: "
+            print(f"{'ok  ' if ok else 'FAIL'} [{image}] {name}: "
                   f"{verdict} {named[:1] if ok else record['findings'][:3]}")
     for base, name, text in seeded_mutations(
             current=lambda image, data: current_log_standin(
@@ -9031,7 +9065,7 @@ def main(argv):
         pins = read_pins(args.pins)
         reports = {hashlib.sha256(data).hexdigest(): data for data in (
             pathlib.Path(path).read_bytes() for path in args.report)}
-        for name in ("te-poc", "anchor", "io-service"):
+        for name in ("te-poc", "anchor", "io-service", "remap"):
             if name in expects and report_for(expects[name], reports) is \
                     None:
                 parser.error(f"{name}'s expectations need its --report")
