@@ -16,8 +16,54 @@
  *)
 
 From Stdlib Require Import Bool List PeanoNat Lia.
-Require Import MappingModel MappingFacts MappingLocal MappingProtocol MappingProgress.
+Require Import MappingModel MappingFacts MappingLocal MappingProtocol MappingSimulation
+  MappingProgress.
 Import ListNotations.
+
+(* ------------------------------------------------------------------ *)
+(* Target 2: the atomic model                                          *)
+(* ------------------------------------------------------------------ *)
+
+(* "Of the protocol's model: every run has the guests' successful
+   accesses, in order, of a run of the atomic model." Every run of the
+   honest model from boot, in every well-formed scenario: any
+   interleaving of any length, with any fills and accesses, and any
+   failures (a hart's, LFail, and the control hart's, LHalt). The atomic
+   run starts at the state at boot before the first change, (0, 0), and
+   ends at what abstract reads at the run's end. *)
+Theorem atomic_accesses : forall sc tr s,
+  wf sc -> run sc honest (init sc) tr s ->
+  exists atr, arun sc (0, 0) atr (abstract sc s) /\ aaccesses atr = accesses tr.
+Proof.
+  intros sc tr s Hwf Hr. rewrite <- (abstract_init sc).
+  apply (sim_run sc (init sc) tr s Hwf); [| exact Hr].
+  split; [exact (proj1 (wf_states sc Hwf)) | exists []; constructor].
+Qed.
+
+(* "The atomic model's state is read from the protocol's by one fixed
+   function, under which each change happens at one step: the taking of
+   its last withdrawal's record, or its start where it withdraws nothing.
+   The control hart's own word for the state reached changes later, at
+   the change's last record." The function is abstract, which reads the
+   control hart's words alone. Of every step from a state that a run
+   reaches, in every well-formed scenario, whether or not a hart may skip
+   its fence, where the control hart writes only the requests that 4.5
+   asks for: the step leaves what abstract reads as it was, and is not
+   the control hart's step at a change's point (change_point); or it is
+   that step, and moves what abstract reads by one change of the atomic
+   model. And the control hart's word for the state reached changes only
+   at the take of a change's last record. *)
+Theorem each_change_at_one_step : forall sc va s l s',
+  wf sc -> v_any_request va = false -> reachable sc va s -> step sc va s l s' ->
+  ((abstract sc s' = abstract sc s /\ ~ (l = LCtl /\ change_point sc (s_ctl s))) \/
+   (l = LCtl /\ change_point sc (s_ctl s) /\
+    astep sc (abstract sc s) AChange (abstract sc s'))) /\
+  (c_state (s_ctl s') = c_state (s_ctl s) \/
+   (l = LCtl /\ c_wait (s_ctl s) = true /\
+    S (c_step (s_ctl s)) = length (csteps sc (s_ctl s)))).
+Proof.
+  exact step_abstract.
+Qed.
 
 (* ------------------------------------------------------------------ *)
 (* Target 3: per-core state separation                                 *)

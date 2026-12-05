@@ -31,9 +31,9 @@ tests=$model/tests
 build=$repository/build/model/mapping
 ROCQ=${ROCQ:-rocq}
 tag='Beryllium MVP mapping protocol model (M16)'
-modules='MappingModel MappingFacts MappingLocal MappingProtocol MappingProgress
-	MappingClaims'
-claims='MappingClaims'
+modules='MappingModel MappingFacts MappingLocal MappingProtocol MappingSimulation
+	MappingProgress MappingClaims MappingRemap'
+claims='MappingClaims MappingRemap'
 reports='MappingAssumptions'
 
 fail()
