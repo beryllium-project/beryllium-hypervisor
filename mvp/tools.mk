@@ -317,9 +317,11 @@ remap-check:
 # expectations and recorded outputs; the target digests (verify/tools/
 # digests.py) on a synthetic tree; the specification's text (verify/tools/
 # specification-text.sh) in scratch repositories; the litmus runner
-# (verify/tools/litmus.py, M8-4) on the five tests, their record of the
-# compiled sequences, herd7's outputs, and a fake objdump (verify checks the
-# record against the built monitors); the Leaf A arms' runners
+# (verify/tools/litmus.py; M8-4 and planning/mvp-m16-design.md, 4.14) on
+# the tests in the tree and their record of the compiled sequences, the
+# design page's tables, an M test and its controls on a fake record,
+# herd7's outputs, and both sets of sequences against a fake objdump (verify
+# checks the record against the built monitors); the Leaf A arms' runners
 # (verify/tools/wp-arm.py, cn-arm.py, cbmc-leaf-a.py; M8-6) on recorded
 # outputs and the committed annotations; the post-run near-limit list on
 # synthetic logs and reports; the verifier closure's resolver and fetch
@@ -369,9 +371,11 @@ tools-check: capture-check platform-probe-check partition-tool-check \
 # two caches filled with what they lack, each file verified, then the
 # image built from them with no network if it is absent. `verify` runs the
 # suites (tools/verifier/verify.sh): first, on the host, the record of the
-# compiled sequences the litmus tests mirror against the two monitor ELFs,
-# its prerequisites (verify/tools/litmus.py --check-sequences with the
-# lock's objdump and objcopy, which the image lacks; D-2, D-9); then, in
+# compiled sequences the litmus tests mirror against the monitor ELFs, its
+# prerequisites: the two-guests scenario's two and, where the build makes
+# remap (planning/mvp-m16-design.md, 4.14), remap's two
+# (verify/tools/litmus.py --check-sequences with the lock's objdump and
+# objcopy, which the image lacks; D-2, D-9); then, in
 # the image, the target digests, which read the port's headers (so the
 # port first), the token-stream gate, the qualification, and the ordering
 # premises' litmus tests (M8-4); records in $(BUILD)/verify. The first two
@@ -382,7 +386,13 @@ tools-check: capture-check platform-probe-check partition-tool-check \
 verifier-image:
 	$(MVP_DIR)/tools/verifier/verify.sh image
 
-verify: port $(foreach t,$(TOOLCHAINS),$(BUILD)/$(t)/be-mvp.elf $(BUILD)/$(t)/remap/be-mvp.elf)
+# mvp/Makefile puts remap in MVP_SCENARIOS where the monitor is not CHERI's
+# and guest.mk lists remap's device trees; the rule repeats that test,
+# since its prerequisites are expanded where this file is read, before
+# mvp/Makefile sets MVP_SCENARIOS and REMAP_ELF_*.
+verify: port $(foreach t,$(TOOLCHAINS),$(BUILD)/$(t)/be-mvp.elf \
+	$(if $(filter cheri,$(MVP_MONITOR)),,$(if $(filter \
+	%/mvp-guest-g1-remap.dtb,$(MVP_GUEST_DTBS)),$(BUILD)/$(t)/remap/be-mvp.elf)))
 	$(MVP_DIR)/tools/verifier/verify.sh
 
 # beryllium-cheri: the CHERI-aware monitor runs only on the CHERI emulator

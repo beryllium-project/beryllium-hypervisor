@@ -20,8 +20,9 @@
 #          4.14), and M8-6's arms (verify/tools/wp-arm.py, cn-arm.py,
 #          cbmc-leaf-a.py on Leaf A; cbmc-ring.py on Leaf B), each
 #          recording its result line, which the human reads (the suite's
-#          PASS means ran and recorded), then the solver runs near their
-#          time limits (verify/tools/near-limit.py).
+#          PASS means ran and recorded; the litmus tests' PASS also that
+#          each verdict is the one expected), then the solver runs near
+#          their time limits (verify/tools/near-limit.py).
 # Trust:   podman is the tool lock's (a host-only role). Each suite in the
 #          image runs as evaluate.sh runs mvp check: podman run --rm --init
 #          --network=none --security-opt label=disable, the tree mounted at

@@ -38,13 +38,14 @@ DIR/litmus.txt (default build/mvp/verify): a line per test, `premise=L1
 file=... expected=Never observed=Never ok=yes states=N`, ok=yes when the
 observed verdict is the expected one; and last `BE_MVP_LITMUS: PASS
 premises=N controls=N never=N sometimes=N not_run=N`; and DIR/litmus/TEST/
-with each run's command and output. PASS means every test ran and is
-recorded, or herd7 is absent (not_run, with the reason); sometimes counts
-Sometimes and Always. A test that shows its outcome is the plan's stop 2
-(a defect found by a litmus test), and a control that does not show it
-(Never) is a stop as well: its line has ok=no, the summary unexpected=N,
-and the exit status is 1. A run without a verdict (no Observation line,
-another test's, no execution, a timeout) is FAIL.
+with each run's command and output. PASS means every test ran with its
+expected verdict and is recorded, or herd7 is absent (not_run, with the
+reason); sometimes counts Sometimes and Always. A test that shows its
+outcome is the plan's stop 2 (a defect found by a litmus test), and a
+control that does not show it (Never) is a stop as well: its line has
+ok=no, and the last line is FAIL with unexpected=N. A run without a
+verdict (no Observation line, another test's, no execution, a timeout) is
+FAIL with error=N. The exit status is 1 for either FAIL.
 --check-sequences (on the host, in ./mvp/mvp verify as its first suite;
 the image has no RISC-V binutils): re-derives sequences.txt from
 build/mvp/{gcc,clang}/be-mvp.elf, and from build/mvp/{gcc,clang}/remap/
@@ -767,16 +768,18 @@ def judged(expected, observed):
 
 def summary(verdicts):
     """(the suite's last line, its exit status) of VERDICTS, one (premise,
-    expected, observed) for each test: FAIL when a run gave no verdict;
-    a verdict not as expected (a test that shows its outcome, a control
-    that does not) counted as unexpected; status 1 for either."""
+    expected, observed) for each test: FAIL with error=N where a run gave
+    no verdict, and FAIL with unexpected=N where a verdict is not the
+    expected one (a test's Sometimes or Always, a control's Never or
+    Always); status 1 for either. Otherwise PASS, status 0: every test
+    ran with its expected verdict, or herd7 is absent (not_run)."""
     counts = {"Never": 0, "sometimes": 0, "not-run": 0, "error": 0}
     unexpected = 0
     for _, expected, observed in verdicts:
         unexpected += judged(expected, observed) == "no" and \
             observed != "error"
         counts[observed if observed in counts else "sometimes"] += 1
-    line = (f"{TAG}: {'FAIL' if counts['error'] else 'PASS'} "
+    line = (f"{TAG}: {'FAIL' if counts['error'] or unexpected else 'PASS'} "
             f"premises={len({premise for premise, _, _ in verdicts})} "
             f"controls="
             f"{sum(expected == 'Sometimes' for _, expected, _ in verdicts)} "
@@ -1136,12 +1139,12 @@ def self_test():
              ("PASS premises=2 controls=1 never=2 sometimes=1 not_run=0", 0)),
             ("a control observed Never", [
                 ("O1", "Never", "Never"), ("O1", "Sometimes", "Never")],
-             ("PASS premises=1 controls=1 never=2 sometimes=0 not_run=0 "
+             ("FAIL premises=1 controls=1 never=2 sometimes=0 not_run=0 "
               "unexpected=1", 1)),
             ("a test observed Sometimes", [
                 ("O1", "Never", "Sometimes"),
                 ("O1", "Sometimes", "Sometimes")],
-             ("PASS premises=1 controls=1 never=0 sometimes=2 not_run=0 "
+             ("FAIL premises=1 controls=1 never=0 sometimes=2 not_run=0 "
               "unexpected=1", 1)),
             ("a run without a verdict", [
                 ("O1", "Never", "Never"), ("O1", "Sometimes", "error")],
