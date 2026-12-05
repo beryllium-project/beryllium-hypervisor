@@ -212,10 +212,16 @@ MVP_PAYLOAD_LAYOUT := $(GEN)/mvp-payload-layout.h
 # monitor alone (4.19), once the guest build lists its DTBs (guest.mk); its
 # generation takes its platform description (--platform, MVP_SCENARIO_PLATFORM)
 # and src/mvp-unit-layout.h, and writes the derived state of I32 beside its
-# header (mvp-unit-state.h, unit-state.json).
+# header (mvp-unit-state.h, unit-state.json). M16's remap (v5;
+# planning/mvp-m16-design.md, 4.10), the scenario of the mapping and
+# invalidation protocol, joins the same way once the guest build lists its
+# DTBs; its generation reads src/mvp-remap.h beside the layout
+# (MVP_SCENARIO_LAYOUT).
 MVP_SCENARIOS := two-guests te-poc anchor $(if $(filter cheri,$(MVP_MONITOR)),,\
-	$(if $(filter %/mvp-guest-g1-io-service.dtb,$(MVP_GUEST_DTBS)),io-service))
+	$(if $(filter %/mvp-guest-g1-io-service.dtb,$(MVP_GUEST_DTBS)),io-service) \
+	$(if $(filter %/mvp-guest-g1-remap.dtb,$(MVP_GUEST_DTBS)),remap))
 MVP_SCENARIO_PLATFORM_io-service := $(MVP_DIR)/platform/io-service.description.json
+MVP_SCENARIO_LAYOUT_remap := $(MVP_DIR)/src/mvp-remap.h
 MVP_SCENARIO_NAME ?= two-guests
 ifeq ($(wildcard $(MVP_DIR)/scenarios/$(MVP_SCENARIO_NAME)/scenario.json),)
 $(error MVP_SCENARIO_NAME=$(MVP_SCENARIO_NAME) names no scenarios/*/scenario.json)
@@ -493,7 +499,9 @@ payload-layout: $(MVP_PAYLOAD_LAYOUT)
 # (tools/gen-scenario.py), after its self-test; a scenario change is a
 # rebuild. For a v2 or v3 scenario the generator's policy check comes first
 # and writes nothing unless it passes; a v3 scenario's (anchor's) also
-# follows its measured inputs. A console variant's expectation follows its
+# follows its measured inputs, and a v5 scenario's (remap's) its layout
+# header (MVP_SCENARIO_LAYOUT) and its negatives, which its self-test reads.
+# A console variant's expectation follows its
 # session file (M7-4; planning/mvp-m7-plan.md, Q8) and the guest's /bin
 # (guest/initramfs.list.in), which a session may count, and since M11-7 the
 # boundary-on images (MVP_BOUNDARY_STAMP, below) and the pairing. $(1)
@@ -508,6 +516,8 @@ $(MVP_SCENARIO_GEN_$(1))/mvp-scenario.h \
 		$(MVP_DIR)/scenarios/$(1)/scenario.json \
 		$(MVP_DIR)/tools/gen-scenario.py $(MVP_DIR)/tools/gen-dts.py \
 		$(MVP_DIR)/src/mvp-layout.h \
+		$(if $(MVP_SCENARIO_LAYOUT_$(1)),$(MVP_SCENARIO_LAYOUT_$(1)) \
+		$(wildcard $(MVP_DIR)/scenarios/$(1)/negatives/*)) \
 		$(if $(MVP_SCENARIO_PLATFORM_$(1)),$(MVP_SCENARIO_PLATFORM_$(1)) \
 		$(MVP_DIR)/src/mvp-unit-layout.h \
 		$(wildcard $(MVP_DIR)/scenarios/$(1)/negatives/*)) \
@@ -1176,8 +1186,13 @@ PARTITION_IMAGES_anchor := $(filter-out $(PARTITION_PAIRED),anchor \
 # and image checks join with its monitor (M15-3d), among
 # PARTITION_SCENARIOS once the scenario is built.
 PARTITION_IMAGES_io-service := io-service
+# M16-3a (planning/mvp-m16-design.md, 6.1): remap's descriptor, with each
+# changed VS domain's extent a read-only row of its own hart's profile, is
+# generated and checked beside the others'; its trees, tables, and image
+# checks join with its monitor, among PARTITION_SCENARIOS.
+PARTITION_IMAGES_remap := remap
 PARTITION_DESCRIBED := $(PARTITION_SCENARIOS) \
-	$(filter-out $(PARTITION_SCENARIOS),io-service)
+	$(filter-out $(PARTITION_SCENARIOS),io-service remap)
 partition_platform_arg = $(if $(MVP_SCENARIO_PLATFORM_$(1)),\
 	--platform-description $(MVP_SCENARIO_PLATFORM_$(1)))
 $(foreach s,$(PARTITION_DESCRIBED),$(eval \
@@ -2403,6 +2418,13 @@ IO_POLICY_NEGATIVES := $(if $(filter io-service,$(MVP_SCENARIOS)),\
 	$(sort $(basename $(notdir $(wildcard \
 	$(MVP_DIR)/scenarios/io-service/negatives/*.json)))))
 IO_POLICY_ARGS := --platform $(MVP_SCENARIO_PLATFORM_io-service)
+# M16: remap's two build-time negatives (scenarios/remap/negatives/), each
+# a union that its policy check refuses, recorded as remap-NAME where remap
+# is generated: two writers of the declared page, and a private frame that
+# both VS domains map.
+REMAP_POLICY_NEGATIVES := $(if $(filter remap,$(MVP_SCENARIOS)),\
+	$(sort $(basename $(notdir $(wildcard \
+	$(MVP_DIR)/scenarios/remap/negatives/*.json)))))
 
 # One scenario's policy check and build-time negatives: $(1) scenario,
 # $(2) its negatives, $(3) the negatives' record prefix, $(4) further
@@ -2445,12 +2467,14 @@ $(PYTHON) -B $(MVP_POLICY_CHECK) --scenario $(MVP_DIR)/scenarios/$(1) \
 endef
 
 policy-negatives: $(TE_POC_REPORT) $(ANCHOR_REPORT) \
-		$(if $(IO_POLICY_NEGATIVES),$(MVP_SCENARIO_GEN_io-service)/authority-report.json)
+		$(if $(IO_POLICY_NEGATIVES),$(MVP_SCENARIO_GEN_io-service)/authority-report.json) \
+		$(if $(REMAP_POLICY_NEGATIVES),$(MVP_SCENARIO_GEN_remap)/authority-report.json)
 	mkdir -p $(RECORDS)/policy
 	$(call policy_negatives,te-poc,$(MVP_POLICY_NEGATIVES),,)
 	$(call policy_negatives,anchor,$(ANCHOR_POLICY_NEGATIVES),anchor-,)
 	$(if $(IO_POLICY_NEGATIVES),$(call policy_negatives,io-service,$(IO_POLICY_NEGATIVES),io-service-,$(IO_POLICY_ARGS)))
-	@echo "BE_MVP_POLICY_NEGATIVES: PASS negatives=$(words $(MVP_POLICY_NEGATIVES) $(ANCHOR_POLICY_NEGATIVES) $(IO_POLICY_NEGATIVES))"
+	$(if $(REMAP_POLICY_NEGATIVES),$(call policy_negatives,remap,$(REMAP_POLICY_NEGATIVES),remap-,))
+	@echo "BE_MVP_POLICY_NEGATIVES: PASS negatives=$(words $(MVP_POLICY_NEGATIVES) $(ANCHOR_POLICY_NEGATIVES) $(IO_POLICY_NEGATIVES) $(REMAP_POLICY_NEGATIVES))"
 
 # Every off-board check but kernel-repro, the U-Boot rehearsal, the
 # evaluator, and the board (plan, "Scenarios and the harness"): the lock

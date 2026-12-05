@@ -881,3 +881,14 @@ platform-machine-test:
 # check runs all three through tools-check, before the evidence bundle,
 # which copies their records (records/platform/).
 tools-check: platform-generator-check platform-check platform-machine-test
+
+# -------------------------------------------------------------- remap
+# M16-3a (planning/mvp-m16-design.md, 7.1): remap's records and the checks
+# that cover them, where its scenario is built (the plain monitor): its
+# header, configuration, report, and expectation after the generator's
+# self-test; every scenario's policy check and negatives, its own among
+# them; and every descriptor with the partition tools' self-tests, its own
+# among them. check reaches each through its own rows.
+.PHONY: remap-records
+remap-records: $(GEN)/remap/expect/SCENARIO.txt policy-negatives \
+	partition-descriptor-tools-check
