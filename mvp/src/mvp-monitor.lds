@@ -114,6 +114,7 @@ SECTIONS
 			.text.be_mvp_exec_wait .text.be_mvp_exec_wait.*
 			.text.be_mvp_exec_halt .text.be_mvp_exec_halt.*
 			.text.be_mvp_fw_call .text.be_mvp_fw_call.*)
+		*mvp-executor.o(.text.mvp.remap.shared) /* M16: remap's fence */
 		*mvp-runtime.o(
 			.text.be_mvp_line_format .text.be_mvp_line_format.*
 			.text.be_mvp_detail_line .text.be_mvp_detail_line.*)

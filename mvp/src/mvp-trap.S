@@ -629,7 +629,7 @@ be_mvp_arch_fence_w_o:
 	ret
 	.size be_mvp_arch_fence_w_o, . - be_mvp_arch_fence_w_o
 #endif
-
+#if !defined(BE_MVP_REMAP)
 	/*
 	 * Placement fence: hart 0's data fence after the last guest byte of
 	 * both windows is stored, before the blocks are published; each domain
@@ -643,7 +643,7 @@ be_mvp_arch_fence_rw_rw:
 	fence	rw, rw
 	ret
 	.size be_mvp_arch_fence_rw_rw, . - be_mvp_arch_fence_rw_rw
-
+#endif
 	/*
 	 * Terminal park. A scenario VS-domain hart re-arms its timer before
 	 * every HS wfi, so a pending STIP cannot turn the park into a spin.
@@ -1278,4 +1278,22 @@ be_mvp_arch_io_test_rx:
 	.size be_mvp_arch_io_test_rx, . - be_mvp_arch_io_test_rx
 #endif
 #endif
+#endif
+#if defined(BE_MVP_REMAP)
+	/*
+	 * remap's image (M16; planning/mvp-m16-design.md, 4.5): the placement
+	 * fence is also the handoff's fence rw, rw, which the VS-domain harts
+	 * and the confined control hart execute, so its one copy lies in the
+	 * monitor's shared text. It is defined here, after every other line,
+	 * so that each other image's object keeps its bytes, debug sections
+	 * included: Clang records each label's line in the preprocessed text.
+	 */
+	.section .text.mvp.shared, "ax"
+	.align 2
+	.globl be_mvp_arch_fence_rw_rw
+	.type be_mvp_arch_fence_rw_rw, @function
+be_mvp_arch_fence_rw_rw:
+	fence	rw, rw
+	ret
+	.size be_mvp_arch_fence_rw_rw, . - be_mvp_arch_fence_rw_rw
 #endif

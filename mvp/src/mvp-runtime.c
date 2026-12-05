@@ -167,6 +167,17 @@
 #define BE_MVP_RUN_TIME_BUDGET		BE_MVP_IO_T_RUN_BUDGET
 #endif
 #endif
+/*
+ * remap's image (M16; planning/mvp-m16-design.md, 4.2 to 4.8): the mapping
+ * and invalidation protocol's header. A scenario with pages, whose
+ * boundary is on.
+ */
+#if defined(BE_MVP_REMAP)
+#if !defined(BE_MVP_BOUNDARY) || !defined(BE_MVP_SCENARIO_PAGES)
+#error "remap's image is a scenario with pages, built with the boundary"
+#endif
+#include "mvp-remap.h"
+#endif
 
 /*
  * The scenario's header (planning/mvp-m2-plan.md, Q12): a v3 header
@@ -370,11 +381,12 @@ static const be_u64 be_mvp_hgatps[BE_MVP_DOMAINS] = {
 _Static_assert(BE_MVP_SCENARIO_PAGES >= 1 &&
 	       BE_MVP_SCENARIO_PAGES <= BE_MVP_PAGES_MAX,
 	       "the scenario declares one to three pages");
-#if !defined(BE_MVP_IO_SERVICE)
+#if !defined(BE_MVP_IO_SERVICE) && !defined(BE_MVP_REMAP)
 /*
  * The secret page ends the measured domain's launch records, stream 3
  * (mvp/docs/log-profile.md, 2.7 and 3.1): the measured domain is domain 1.
- * (io-service's two pages are channel pages: it has no secret page, M15.)
+ * (io-service's two pages are channel pages: it has no secret page, M15;
+ * nor has remap, M16.)
  */
 _Static_assert(BE_MVP_SCENARIO_SECRET_PAGE < BE_MVP_SCENARIO_PAGES &&
 	       BE_MVP_SCENARIO_MEASURED_DOMAIN == 1U,
@@ -388,11 +400,12 @@ _Static_assert(BE_MVP_SCENARIO_SECRET_PAGE < BE_MVP_SCENARIO_PAGES &&
  */
 static const struct be_mvp_gstage_page be_mvp_pages[BE_MVP_SCENARIO_PAGES] =
 	BE_MVP_SCENARIO_PAGE_INITIALIZER;
-#if defined(BE_MVP_BREACH) && !defined(BE_MVP_IO_SERVICE)
+#if defined(BE_MVP_BREACH) && !defined(BE_MVP_IO_SERVICE) && \
+	!defined(BE_MVP_REMAP)
 /* A breach image's hook names the secret's source (M11-7, finding F-4;
- * mvp-breach.h declares it); io-service has none (M15-3f). */
+ * mvp-breach.h declares it); io-service has none (M15-3f), nor remap. */
 const be_u8 be_mvp_secret[BE_MVP_SECRET_BYTES] = BE_MVP_SCENARIO_SECRET;
-#elif !defined(BE_MVP_IO_SERVICE)
+#elif !defined(BE_MVP_IO_SERVICE) && !defined(BE_MVP_REMAP)
 static const be_u8 be_mvp_secret[BE_MVP_SECRET_BYTES] =
 	BE_MVP_SCENARIO_SECRET;
 #endif
@@ -425,9 +438,10 @@ static const struct be_mvp_log_constants be_mvp_log_constants = {
 #if defined(BE_MVP_PROBE_IMAGE)
 #define BE_MVP_RUN_LOG_SEQUENCE		4U
 #define BE_MVP_RUN_LOG_POLICY		0
-#elif defined(BE_MVP_IO_SERVICE)
+#elif defined(BE_MVP_IO_SERVICE) || defined(BE_MVP_REMAP)
 /* io-service's pages hold no secret, so each domain's launch records are
- * its kernel and its device tree: the channel scenario's sequence (M15). */
+ * its kernel and its device tree: the channel scenario's sequence (M15);
+ * remap's likewise (M16). */
 #define BE_MVP_RUN_LOG_SEQUENCE		2U
 #define BE_MVP_RUN_LOG_POLICY		1
 #elif BE_MVP_RUN_PAGES
@@ -552,6 +566,124 @@ static be_u64 be_mvp_start_ticks[BE_MVP_DOMAINS] MVP_CONTROL_BSS;
  * queue's state; ddtp as first read; and the arming that it abandoned. */
 static struct be_mvp_unit_hart0 be_mvp_unit MVP_CONTROL_BSS;
 #endif
+#if defined(BE_MVP_REMAP)
+/*
+ * remap (M16; planning/mvp-m16-design.md, 4.2 to 4.8). The generated
+ * tables (mvp-scenario.h), in boot constants: each declared state's pages,
+ * which are the sealed pages with the state's rights; each state's G-stage
+ * root for each VS domain, by index (0: the root in the VS domain's pool;
+ * k: pool k of its extent); each root's expected hgatp; the changes; and
+ * each VS domain's extent. Hart 0 checks them at boot against the sealed
+ * configuration (check 1, the counts, is this assertion).
+ */
+_Static_assert(BE_MVP_SCENARIO_STATES >= 2U &&
+	       BE_MVP_SCENARIO_STATES <= BE_MVP_REMAP_STATES_MAX &&
+	       BE_MVP_SCENARIO_CHANGES >= 1U &&
+	       BE_MVP_SCENARIO_CHANGES <= BE_MVP_REMAP_CHANGES_MAX &&
+	       BE_MVP_DOMAINS == 2U,
+	       "two to four states, one to eight changes, two VS domains");
+static const struct be_mvp_gstage_page
+	remap_pages[BE_MVP_SCENARIO_STATES][BE_MVP_SCENARIO_PAGES] =
+	BE_MVP_SCENARIO_STATE_PAGES_INITIALIZER;
+static const be_u64 remap_roots[BE_MVP_SCENARIO_STATES][BE_MVP_DOMAINS] =
+	BE_MVP_SCENARIO_STATE_ROOTS_INITIALIZER;
+static const be_u64
+	remap_root_hgatp[BE_MVP_REMAP_ROOTS_MAX][BE_MVP_DOMAINS] =
+	BE_MVP_SCENARIO_ROOT_HGATP_INITIALIZER;
+static const struct be_mvp_remap_change
+	remap_changes[BE_MVP_SCENARIO_CHANGES] =
+	BE_MVP_SCENARIO_CHANGE_INITIALIZER;
+static const struct be_mvp_remap_extent remap_extents[BE_MVP_DOMAINS] =
+	BE_MVP_SCENARIO_EXTENT_INITIALIZER;
+
+/* A change's step (4.3): its VS domain, and a withdrawal (0) or a give. */
+struct remap_step {
+	be_u64 domain;
+	be_u64 give;
+};
+
+/*
+ * Hart 0's sealed record of the protocol, from the checked tables, which
+ * its control loop reads: each state's pages, each state's hgatp for each
+ * VS domain, the changes, and each change's steps, which hart 0 derives:
+ * every withdrawal, in VS domain order, then every give.
+ */
+struct remap_sealed {
+	struct be_mvp_gstage_page
+		pages[BE_MVP_SCENARIO_STATES][BE_MVP_SCENARIO_PAGES];
+	be_u64 hgatp[BE_MVP_SCENARIO_STATES][BE_MVP_DOMAINS];
+	struct be_mvp_remap_change change[BE_MVP_SCENARIO_CHANGES];
+	struct remap_step step[BE_MVP_SCENARIO_CHANGES][BE_MVP_DOMAINS];
+	be_u64 steps[BE_MVP_SCENARIO_CHANGES];
+};
+static struct remap_sealed remap_sealed MVP_SEALED_BSS;
+
+/* Boot's own: each VS domain's number of roots, and each root's walk. */
+struct remap_boot {
+	be_u64 roots[BE_MVP_DOMAINS];
+	struct be_mvp_gstage_map maps[BE_MVP_REMAP_ROOTS_MAX][BE_MVP_DOMAINS];
+	struct be_mvp_gstage_leaves
+		leaves[BE_MVP_REMAP_ROOTS_MAX][BE_MVP_DOMAINS];
+};
+static struct remap_boot remap_boot MVP_BOOT_BSS;
+
+/*
+ * Hart 0's run of the protocol (4.5): the tick, its control loop's passes,
+ * the first pass 1; the change number of the last request; the change and
+ * the step in progress; whether that step's record is awaited, and the
+ * tick of its request; and, for each VS domain, whether a change of its
+ * rights in force is due, at which position of its ring, to which state.
+ */
+struct remap_run {
+	be_u64 tick;
+	be_u64 number;
+	be_u64 change;
+	be_u64 step;
+	be_u64 awaited;
+	be_u64 asked;
+	be_u64 due[BE_MVP_DOMAINS];
+	be_u64 position[BE_MVP_DOMAINS];
+	be_u64 state[BE_MVP_DOMAINS];
+};
+static struct remap_run remap_run MVP_CONTROL_BSS;
+
+/*
+ * Each VS domain's request, in its control mailbox, and record, in its hart
+ * mailbox (4.4), by arithmetic on the layout's addresses: a table of them
+ * would be a mergeable constant under Clang (as hartmain.c says of its
+ * own), which the linker could place with another role's.
+ */
+#define REMAP_MAILBOX_STRIDE \
+	(BE_MVP_G1_CONTROL_MAILBOX_HPA - BE_MVP_G0_CONTROL_MAILBOX_HPA)
+_Static_assert(BE_MVP_G1_HART_MAILBOX_HPA - BE_MVP_G0_HART_MAILBOX_HPA ==
+	       REMAP_MAILBOX_STRIDE,
+	       "each VS domain's mailboxes one stride after the one before");
+#define REMAP_REQUEST(domain) \
+	((volatile struct be_mvp_remap_request *)(void *) \
+	 (BE_MVP_G0_CONTROL_MAILBOX_HPA + (domain) * REMAP_MAILBOX_STRIDE + \
+	  BE_MVP_REMAP_REQUEST_OFFSET))
+#define REMAP_RECORD(domain) \
+	((volatile struct be_mvp_remap_record *)(void *) \
+	 (BE_MVP_G0_HART_MAILBOX_HPA + (domain) * REMAP_MAILBOX_STRIDE + \
+	  BE_MVP_REMAP_RECORD_OFFSET))
+
+/*
+ * Hart 0's run-time functions of the protocol: one copy each, never
+ * inlined, in the control role's text. The linker script's pattern
+ * .text.control_loop.* was written for the compilers' suffixes on the
+ * control loop's own section; these functions take sections that it
+ * places, each named for its function, so that the script gains no line,
+ * and the image checker's role rules show where each lies.
+ */
+#if defined(__clang__)
+#define REMAP_CONTROL(name) \
+	__attribute__((noinline, section(".text.control_loop." #name)))
+#else
+#define REMAP_CONTROL(name) \
+	__attribute__((noinline, noclone, \
+		       section(".text.control_loop." #name)))
+#endif
+#endif
 
 /* The MVP's boot (planning/mvp-m6-plan.md, D-3, Q2): the accepted boot
  * check, then the sealed configuration, its identity's first eight bytes
@@ -615,20 +747,64 @@ static const char marker_detail_channel[] = "BE_MVP:DETAIL channel=0 "
  * PAGE_CLEARED per channel page and SECRET_PLACED for the secret page,
  * its address and size only.
  */
+#if !defined(BE_MVP_REMAP)
 static const char marker_page_channel[] = "BE_MVP:03 PAGE_CHECKED page=%d "
 	"kind=channel writer=%d reader=%d gpa=%x hpa=%x bytes=%x level0=%x,%x "
 	"writer_pte=%x reader_pte=%x config=";
 static const char marker_page_secret[] = "BE_MVP:03 PAGE_CHECKED page=%d "
 	"kind=secret reader=%d gpa=%x hpa=%x bytes=%x level0=%x,%x "
 	"reader_pte=%x config=";
+#endif
 static const char marker_page_cleared[] =
 	"BE_MVP:05 PAGE_CLEARED page=%d hpa=%x bytes=%x ticks=%x";
-#if !defined(BE_MVP_IO_SERVICE)
+#if !defined(BE_MVP_IO_SERVICE) && !defined(BE_MVP_REMAP)
 static const char marker_secret_placed[] =
 	"BE_MVP:05 SECRET_PLACED page=%d hpa=%x bytes=%x ticks=%x";
 #endif
+#if !defined(BE_MVP_REMAP)
 static const char marker_detail_page[] = "BE_MVP:DETAIL page=%d domain=%d "
 	"hart=%d walked=%x declared=%x";
+#endif
+#endif
+#if defined(BE_MVP_REMAP)
+/*
+ * remap's lines (planning/mvp-m16-design.md, 4.8). At boot, in place of
+ * PAGE_CHECKED: each further G-stage root walked; each state's leaf of each
+ * page in each VS domain's root (0 for none); each states page written;
+ * then the states, with the identity as 64 hex digits. A refusal at boot
+ * is check 1 to 9 of its DETAIL. At run time (BE_MVP:21): each request,
+ * each record taken, and each change of hart 0's rights in force; a
+ * refused record's DETAIL (check 1 to 6), the bound's, and a VS-domain
+ * hart's refused request, which be_mvp_detail_line() prints.
+ */
+static const char marker_state_root[] = "BE_MVP:03 STATE_ROOT_REWALKED "
+	"domain=%d hart=%d root=%d pool=%x hgatp=%x";
+static const char marker_state_checked[] = "BE_MVP:03 STATE_CHECKED "
+	"state=%d domain=%d hart=%d root=%d page=%d pte=%x";
+static const char marker_extent_written[] = "BE_MVP:03 EXTENT_WRITTEN "
+	"domain=%d hart=%d extent=%x bytes=%x roots=%d states=%d";
+static const char marker_states_checked[] = "BE_MVP:03 STATES_CHECKED "
+	"states=%d changes=%d steps=%d bound=%d config=";
+static const char marker_detail_states[] = "BE_MVP:DETAIL states "
+	"check=%d state=%d domain=%d page=%d value=%x wanted=%x";
+static const char marker_request[] MVP_CONTROL_RODATA = "BE_MVP:21 REQUEST "
+	"change=%d step=%d domain=%d hart=%d action=";
+static const char marker_withdraw[] MVP_CONTROL_RODATA = "withdraw";
+static const char marker_give[] MVP_CONTROL_RODATA = "give";
+static const char marker_request_values[] MVP_CONTROL_RODATA =
+	" state=%d number=%d tick=%d ticks=%x";
+static const char marker_record[] MVP_CONTROL_RODATA = "BE_MVP:21 RECORD "
+	"change=%d step=%d domain=%d hart=%d state=%d number=%d hgatp=%x "
+	"position=%x waited=%d ticks=%x";
+static const char marker_rights[] MVP_CONTROL_RODATA = "BE_MVP:21 RIGHTS "
+	"domain=%d hart=%d state=%d position=%x ticks=%x";
+static const char marker_detail_take[] MVP_CONTROL_RODATA =
+	"BE_MVP:DETAIL domain=%d hart=%d record check=%d number=%d value=%x "
+	"wanted=%x";
+static const char marker_detail_bound[] MVP_CONTROL_RODATA =
+	"BE_MVP:DETAIL domain=%d hart=%d request number=%d waited=%d";
+static const char marker_detail_request[] MVP_SHARED_RODATA =
+	" request state=%d number=%d served=%d states=%d";
 #endif
 #if !defined(BE_MVP_PROBE_IMAGE)
 /*
@@ -939,6 +1115,11 @@ void be_mvp_detail_line(struct be_mvp_line *line, enum be_mvp_class failure,
 				   marker_detail_controls :
 				   marker_detail_exit, detail);
 	}
+#if defined(BE_MVP_REMAP)
+	/* remap (M16): a VS-domain hart's refused request, class tick. */
+	else if (words == BE_MVP_REMAP_DETAIL_WORDS)
+		be_mvp_line_format(line, marker_detail_request, detail);
+#endif
 	be_mvp_line_text(line, marker_newline);
 }
 
@@ -1572,7 +1753,7 @@ static void check_channel(void)
 	emit_line();
 #endif
 }
-#else
+#elif !defined(BE_MVP_REMAP)
 /*
  * The page check (planning/mvp-m2-plan.md, "G-stage and VMIDs") in place
  * of M0's pair check, whose rules it applies: every page the two walked
@@ -1703,6 +1884,421 @@ static enum be_mvp_gstage_error walk_root(be_u32 domain,
 }
 #endif
 
+#if defined(BE_MVP_REMAP)
+/*
+ * A refusal at boot (planning/mvp-m16-design.md, 4.3; check 1, the counts,
+ * is a static assertion): gstage, its DETAIL naming the check, the state
+ * (check 6: the change, from 1), the VS domain, and the page, each field
+ * that the check does not name at its bound (the states', the VS domains',
+ * or the pages' maximum), and the value found with the one wanted. No hart
+ * starts.
+ */
+#define REMAP_NO_STATE		BE_MVP_REMAP_STATES_MAX
+#define REMAP_NO_DOMAIN		BE_MVP_DOMAINS
+#define REMAP_NO_PAGE		BE_MVP_PAGES_MAX
+/* A page record's frame: its words before the rights. */
+#define REMAP_FRAME_WORDS \
+	(__builtin_offsetof(struct be_mvp_gstage_page, rights) / sizeof(be_u64))
+_Static_assert(REMAP_FRAME_WORDS == 6U, "a page's frame is six words");
+
+static void remap_fail(be_u64 check, be_u64 state, be_u64 domain,
+		       be_u64 page, be_u64 value, be_u64 wanted)
+	__attribute__((noreturn));
+static void remap_fail(be_u64 check, be_u64 state, be_u64 domain,
+		       be_u64 page, be_u64 value, be_u64 wanted)
+{
+	be_u64 values[6] = { check, state, domain, page, value, wanted };
+
+	fail_detail(BE_MVP_CLASS_GSTAGE, marker_detail_states, values);
+}
+
+/* Whether states @s and @t give VS domain @d the same rights on each page. */
+static int remap_same(be_u64 s, be_u64 t, be_u64 d)
+{
+	be_u64 page;
+
+	for (page = 0U; page < BE_MVP_SCENARIO_PAGES; ++page)
+		if (remap_pages[s][page].rights[d] !=
+		    remap_pages[t][page].rights[d])
+			return 0;
+	return 1;
+}
+
+/* What VS domain @d's rights do from state @from to @to: 0, it only loses
+ * (a withdrawal); 1, it only gains (a give); 2, both. */
+static be_u64 remap_kind(be_u64 from, be_u64 to, be_u64 d)
+{
+	be_u64 lost = 0U;
+	be_u64 gained = 0U;
+	be_u64 page;
+
+	for (page = 0U; page < BE_MVP_SCENARIO_PAGES; ++page) {
+		be_u64 before = remap_pages[from][page].rights[d];
+		be_u64 after = remap_pages[to][page].rights[d];
+
+		lost |= before & ~after;
+		gained |= after & ~before;
+	}
+	return gained == 0U ? 0U : lost == 0U ? 1U : 2U;
+}
+
+/* VS domain @d's extent apart from the @bytes at @base (check 5). */
+static void remap_apart(be_u64 d, be_u64 base, be_u64 bytes)
+{
+	const struct be_mvp_remap_extent *extent = &remap_extents[d];
+
+	if (extent->hpa < base + bytes && base < extent->hpa + extent->bytes)
+		remap_fail(5U, REMAP_NO_STATE, d, REMAP_NO_PAGE, extent->hpa,
+			   base);
+}
+
+/*
+ * The generated tables against the sealed configuration (4.3), before the
+ * pool roots are built from the state at boot's pages. (2) Each state's
+ * pages have the sealed pages' frames, and rights that are 0, read, or read
+ * and write, within the sealed rights; (3) each sealed right is some
+ * state's. (4) State 0 names root 0 for each VS domain; two states name one
+ * root for a VS domain exactly when they give it the same rights; the
+ * roots are dense, and a root past them has no hgatp; a VS domain with
+ * more than one root has an extent of their size, and one with one root
+ * none. (5) Each extent is aligned to its size, and apart from the image,
+ * the staging, the windows, the pools, the pages, and the other extent.
+ * (6) The changes run from state 0, each from the state that the one before
+ * reached, to another; their ticks rise from 1, each at least the bound
+ * times the steps of the change before after it; each changed VS domain
+ * only loses or only gains; and every change has a step. Then hart 0's
+ * sealed record, with each change's steps: every withdrawal, in VS domain
+ * order, then every give.
+ */
+static void remap_tables(void)
+{
+	be_u64 s;
+	be_u64 t;
+	be_u64 d;
+	be_u64 p;
+	be_u64 c;
+	be_u64 k;
+
+	for (s = 0U; s < BE_MVP_SCENARIO_STATES; ++s)
+		for (p = 0U; p < BE_MVP_SCENARIO_PAGES; ++p) {
+			const be_u64 *mine = (const be_u64 *)(const void *)
+				&remap_pages[s][p];
+			const be_u64 *sealed = (const be_u64 *)(const void *)
+				&be_mvp_sealed_pages[p];
+
+			for (k = 0U; k < REMAP_FRAME_WORDS; ++k)
+				if (mine[k] != sealed[k])
+					remap_fail(2U, s, REMAP_NO_DOMAIN, p,
+						   mine[k], sealed[k]);
+			for (d = 0U; d < BE_MVP_DOMAINS; ++d) {
+				be_u64 rights = remap_pages[s][p].rights[d];
+				be_u64 most = be_mvp_sealed_pages[p].rights[d];
+
+				if ((rights != 0U &&
+				     rights != BE_MVP_GSTAGE_RIGHT_READ &&
+				     rights != (BE_MVP_GSTAGE_RIGHT_READ |
+						BE_MVP_GSTAGE_RIGHT_WRITE)) ||
+				    (rights & ~most) != 0U)
+					remap_fail(2U, s, d, p, rights, most);
+			}
+		}
+	for (p = 0U; p < BE_MVP_SCENARIO_PAGES; ++p)
+		for (d = 0U; d < BE_MVP_DOMAINS; ++d) {
+			be_u64 some = 0U;
+
+			for (s = 0U; s < BE_MVP_SCENARIO_STATES; ++s)
+				some |= remap_pages[s][p].rights[d];
+			if (some != be_mvp_sealed_pages[p].rights[d])
+				remap_fail(3U, REMAP_NO_STATE, d, p, some,
+					   be_mvp_sealed_pages[p].rights[d]);
+		}
+	for (d = 0U; d < BE_MVP_DOMAINS; ++d) {
+		be_u64 roots = 1U;
+		be_u64 bytes;
+
+		for (s = 0U; s < BE_MVP_SCENARIO_STATES; ++s) {
+			be_u64 root = remap_roots[s][d];
+
+			if ((s == 0U && root != 0U) ||
+			    root >= BE_MVP_REMAP_ROOTS_MAX)
+				remap_fail(4U, s, d, REMAP_NO_PAGE, root, 0U);
+			if (root >= roots)
+				roots = root + 1U;
+			for (t = 0U; t < s; ++t)
+				if ((root == remap_roots[t][d]) !=
+				    remap_same(s, t, d))
+					remap_fail(4U, s, d, REMAP_NO_PAGE,
+						   root, remap_roots[t][d]);
+		}
+		for (k = 0U; k < BE_MVP_REMAP_ROOTS_MAX; ++k) {
+			int named = 0;
+
+			for (s = 0U; s < BE_MVP_SCENARIO_STATES; ++s)
+				named |= remap_roots[s][d] == k;
+			if (named != (k < roots) ||
+			    (k >= roots && remap_root_hgatp[k][d] != 0U))
+				remap_fail(4U, REMAP_NO_STATE, d, REMAP_NO_PAGE,
+					   k, roots);
+		}
+		bytes = roots == 1U ? 0U : roots == 2U ?
+			BE_MVP_REMAP_EXTENT_SMALL : BE_MVP_REMAP_EXTENT_LARGE;
+		if (remap_extents[d].bytes != bytes ||
+		    (bytes == 0U && remap_extents[d].hpa != 0U))
+			remap_fail(4U, REMAP_NO_STATE, d, REMAP_NO_PAGE,
+				   remap_extents[d].bytes, bytes);
+		remap_boot.roots[d] = roots;
+	}
+	for (d = 0U; d < BE_MVP_DOMAINS; ++d) {
+		const struct be_mvp_remap_extent *extent = &remap_extents[d];
+
+		if (extent->bytes == 0U)
+			continue;
+		if ((extent->hpa & (extent->bytes - 1U)) != 0U ||
+		    extent->hpa >= BE_MVP_GSTAGE_PA_LIMIT - extent->bytes)
+			remap_fail(5U, REMAP_NO_STATE, d, REMAP_NO_PAGE,
+				   extent->hpa, extent->bytes);
+		remap_apart(d, BE_MVP_MONITOR_HPA, BE_MVP_IMAGE_BYTES);
+		remap_apart(d, BE_MVP_STAGING_HPA, BE_MVP_STAGING_BYTES);
+		for (t = 0U; t < BE_MVP_DOMAINS; ++t) {
+			remap_apart(d, be_mvp_sealed_descs[t].hpa_base,
+				    be_mvp_sealed_descs[t].size);
+			remap_apart(d, be_mvp_sealed_descs[t].pool_pa,
+				    BE_MVP_GUEST_POOL_BYTES);
+			if (t != d)
+				remap_apart(d, remap_extents[t].hpa,
+					    remap_extents[t].bytes);
+		}
+		for (p = 0U; p < BE_MVP_SCENARIO_PAGES; ++p)
+			remap_apart(d, be_mvp_sealed_pages[p].hpa,
+				    be_mvp_sealed_pages[p].bytes);
+	}
+	for (c = 0U; c < BE_MVP_SCENARIO_CHANGES; ++c) {
+		const struct be_mvp_remap_change *change = &remap_changes[c];
+		be_u64 from = c == 0U ? 0U : remap_changes[c - 1U].to;
+		be_u64 least = c == 0U ? 1U : remap_changes[c - 1U].tick +
+			BE_MVP_REMAP_BOUND * remap_sealed.steps[c - 1U];
+		be_u64 steps = 0U;
+		be_u64 give;
+
+		if (change->from != from)
+			remap_fail(6U, c + 1U, REMAP_NO_DOMAIN, REMAP_NO_PAGE,
+				   change->from, from);
+		if (change->to >= BE_MVP_SCENARIO_STATES || change->to == from)
+			remap_fail(6U, c + 1U, REMAP_NO_DOMAIN, REMAP_NO_PAGE,
+				   change->to, from);
+		if (change->tick < least)
+			remap_fail(6U, c + 1U, REMAP_NO_DOMAIN, REMAP_NO_PAGE,
+				   change->tick, least);
+		for (give = 0U; give < 2U; ++give)
+			for (d = 0U; d < BE_MVP_DOMAINS; ++d) {
+				be_u64 kind;
+
+				if (remap_roots[from][d] ==
+				    remap_roots[change->to][d])
+					continue;
+				kind = remap_kind(from, change->to, d);
+				if (kind > 1U)
+					remap_fail(6U, c + 1U, d, REMAP_NO_PAGE,
+						   kind, give);
+				if (kind != give)
+					continue;
+				remap_sealed.step[c][steps].domain = d;
+				remap_sealed.step[c][steps].give = give;
+				++steps;
+			}
+		if (steps == 0U)
+			remap_fail(6U, c + 1U, REMAP_NO_DOMAIN, REMAP_NO_PAGE,
+				   0U, 1U);
+		remap_sealed.steps[c] = steps;
+	}
+	(void)memcpy(remap_sealed.pages, remap_pages, sizeof(remap_pages));
+	(void)memcpy(remap_sealed.change, remap_changes,
+		     sizeof(remap_changes));
+	for (s = 0U; s < BE_MVP_SCENARIO_STATES; ++s)
+		for (d = 0U; d < BE_MVP_DOMAINS; ++d)
+			remap_sealed.hgatp[s][d] =
+				remap_root_hgatp[remap_roots[s][d]][d];
+}
+
+/* One G-stage root of VS domain @domain: built from @pages into its pool
+ * and walked whole, as every root with pages is. */
+static enum be_mvp_gstage_error
+remap_build(const struct be_mvp_gstage_desc *desc,
+	    const struct be_mvp_gstage_page *pages, be_u64 domain, be_u8 *pool,
+	    struct be_mvp_gstage_map *map, struct be_mvp_gstage_leaves *leaves)
+{
+	enum be_mvp_gstage_error error =
+		be_mvp_gstage_build_pages(desc, pages, BE_MVP_SCENARIO_PAGES,
+					  domain, pool,
+					  BE_MVP_GUEST_POOL_BYTES);
+
+	if (error != BE_MVP_GSTAGE_OK)
+		return error;
+	return be_mvp_gstage_walk_pages(desc, pages, BE_MVP_SCENARIO_PAGES,
+					pool, BE_MVP_GUEST_POOL_BYTES, map,
+					leaves);
+}
+
+/* Check 8's leaf for @rights on @page: none for no rights; else onto the
+ * page, with map V U A, read R, and write W D. */
+static be_u64 remap_pte(const struct be_mvp_gstage_page *page, be_u64 rights)
+{
+	be_u64 pte = (page->hpa / BE_MVP_GSTAGE_PAGE_BYTES <<
+		      BE_MVP_PTE_PPN_SHIFT) |
+		     BE_MVP_PTE_V | BE_MVP_PTE_R | BE_MVP_PTE_U | BE_MVP_PTE_A;
+
+	if (rights == 0U)
+		return 0U;
+	if ((rights & BE_MVP_GSTAGE_RIGHT_WRITE) != 0U)
+		pte |= BE_MVP_PTE_W | BE_MVP_PTE_D;
+	return pte;
+}
+
+/*
+ * Each further G-stage root, and every state against its roots (4.3), in
+ * place of the page check. (7) Each extent zeroed whole; each further root
+ * built in its pool of the extent from the pages of the first state that
+ * names it, and walked, with the pool root's window, VMID, and hart, and
+ * with its expected hgatp, as the pool root has its own. (8) Each state's
+ * leaf of each page in each VS domain's root: remap_pte()'s, in the root's
+ * level-0 page, and nothing for no rights. (9) Each state's two roots
+ * apart. Then each extent's states page: the count, and each declared
+ * state's hgatp and walked leaves; both VS domains' request and record
+ * lines zeroed; and the lines, the last with the configuration identity.
+ */
+static void remap_states(void)
+{
+	be_u64 values[7];
+	be_u64 steps = 0U;
+	be_u64 s;
+	be_u64 d;
+	be_u64 r;
+	be_u64 p;
+
+	for (d = 0U; d < BE_MVP_DOMAINS; ++d) {
+		struct be_mvp_gstage_desc desc = be_mvp_sealed_descs[d];
+		const struct be_mvp_gstage_map *pool = &be_mvp_maps[d];
+
+		if (remap_extents[d].bytes != 0U)
+			(void)memset((void *)remap_extents[d].hpa, 0,
+				     remap_extents[d].bytes);
+		remap_boot.maps[0][d] = *pool;
+		remap_boot.leaves[0][d] = be_mvp_page_leaves[d];
+		if (pool->hgatp != remap_root_hgatp[0][d])
+			remap_fail(7U, 0U, d, REMAP_NO_PAGE, pool->hgatp,
+				   remap_root_hgatp[0][d]);
+		for (r = 1U; r < remap_boot.roots[d]; ++r) {
+			struct be_mvp_gstage_map *map = &remap_boot.maps[r][d];
+			enum be_mvp_gstage_error error;
+
+			/* Check 4: some state names the root. */
+			for (s = 0U; remap_roots[s][d] != r; ++s)
+				;
+			desc.pool_pa = remap_extents[d].hpa +
+				       r * BE_MVP_REMAP_POOL_BYTES;
+			error = remap_build(&desc, remap_sealed.pages[s], d,
+					    (be_u8 *)(void *)desc.pool_pa, map,
+					    &remap_boot.leaves[r][d]);
+			if (error != BE_MVP_GSTAGE_OK)
+				remap_fail(7U, s, d, REMAP_NO_PAGE, error,
+					   BE_MVP_GSTAGE_OK);
+			if (map->gpa_base != pool->gpa_base ||
+			    map->hpa_base != pool->hpa_base ||
+			    map->size != pool->size ||
+			    map->leaves != pool->leaves ||
+			    map->vmid != pool->vmid ||
+			    map->hart != pool->hart ||
+			    map->hgatp != remap_root_hgatp[r][d])
+				remap_fail(7U, s, d, REMAP_NO_PAGE, map->hgatp,
+					   remap_root_hgatp[r][d]);
+			values[0] = d;
+			values[1] = map->hart;
+			values[2] = r;
+			values[3] = map->pool_pa;
+			values[4] = map->hgatp;
+			emit(marker_state_root, values);
+		}
+	}
+	for (s = 0U; s < BE_MVP_SCENARIO_STATES; ++s) {
+		enum be_mvp_gstage_error error;
+
+		for (d = 0U; d < BE_MVP_DOMAINS; ++d) {
+			const struct be_mvp_gstage_map *map;
+
+			r = remap_roots[s][d];
+			map = &remap_boot.maps[r][d];
+			for (p = 0U; p < BE_MVP_SCENARIO_PAGES; ++p) {
+				const struct be_mvp_gstage_page *page =
+					&remap_sealed.pages[s][p];
+				const struct be_mvp_gstage_leaf *leaf =
+					&remap_boot.leaves[r][d].page[p];
+				be_u64 rights = page->rights[d];
+				be_u64 pte = remap_pte(page, rights);
+
+				if (leaf->pte != pte ||
+				    (rights == 0U ?
+				     (leaf->gpa | leaf->hpa | leaf->bytes |
+				      leaf->l0_pa) != 0U :
+				     leaf->gpa != page->gpa ||
+				     leaf->hpa != page->hpa ||
+				     leaf->bytes != BE_MVP_GSTAGE_PAGE_BYTES ||
+				     leaf->l0_pa != map->pool_pa +
+						    BE_MVP_GSTAGE_L0_OFFSET))
+					remap_fail(8U, s, d, p, leaf->pte, pte);
+				values[0] = s;
+				values[1] = d;
+				values[2] = map->hart;
+				values[3] = r;
+				values[4] = p;
+				values[5] = leaf->pte;
+				emit(marker_state_checked, values);
+			}
+		}
+		error = be_mvp_gstage_pair_check(
+			&remap_boot.maps[remap_roots[s][0]][0],
+			&remap_boot.maps[remap_roots[s][1]][1]);
+		if (error != BE_MVP_GSTAGE_OK)
+			remap_fail(9U, s, REMAP_NO_DOMAIN, REMAP_NO_PAGE, error,
+				   BE_MVP_GSTAGE_OK);
+	}
+	for (d = 0U; d < BE_MVP_DOMAINS; ++d) {
+		struct be_mvp_remap_states *states =
+			(struct be_mvp_remap_states *)(void *)
+			remap_extents[d].hpa;
+
+		(void)memset((void *)REMAP_REQUEST(d), 0,
+			     BE_MVP_REMAP_LINE_BYTES);
+		(void)memset((void *)REMAP_RECORD(d), 0,
+			     BE_MVP_REMAP_LINE_BYTES);
+		if (remap_extents[d].bytes == 0U)
+			continue;
+		states->count = BE_MVP_SCENARIO_STATES;
+		for (s = 0U; s < BE_MVP_SCENARIO_STATES; ++s) {
+			states->slot[s].hgatp = remap_sealed.hgatp[s][d];
+			states->slot[s].leaves =
+				remap_boot.leaves[remap_roots[s][d]][d];
+		}
+		values[0] = d;
+		values[1] = be_mvp_maps[d].hart;
+		values[2] = remap_extents[d].hpa;
+		values[3] = remap_extents[d].bytes;
+		values[4] = remap_boot.roots[d];
+		values[5] = BE_MVP_SCENARIO_STATES;
+		emit(marker_extent_written, values);
+	}
+	for (s = 0U; s < BE_MVP_SCENARIO_CHANGES; ++s)
+		steps += remap_sealed.steps[s];
+	values[0] = BE_MVP_SCENARIO_STATES;
+	values[1] = BE_MVP_SCENARIO_CHANGES;
+	values[2] = steps;
+	values[3] = BE_MVP_REMAP_BOUND;
+	line_start(marker_states_checked, values);
+	line_hex(&be_mvp_line, be_mvp_config_identity,
+		 sizeof(be_mvp_config_identity));
+	emit_line();
+}
+#endif
+
 /*
  * Both MVP roots: build each in its own half of the NOLOAD pool from its
  * derived root alone (planning/mvp-m6-plan.md, D-2), its window and its
@@ -1728,6 +2324,11 @@ static void build_gstage(void)
 	    symbol_address(__be_mvp_pool_end) !=
 		    BE_MVP_POOL_HPA + BE_MVP_POOL_BYTES)
 		be_mvp_runtime_terminal(BE_MVP_CLASS_GSTAGE);
+#if defined(BE_MVP_REMAP)
+	/* remap (4.2, 4.3): the tables first, since each pool root is built
+	 * from the state at boot's pages. */
+	remap_tables();
+#endif
 	for (domain = 0U; domain < BE_MVP_DOMAINS; ++domain) {
 		be_u8 *pool = __be_mvp_pool_start +
 			      domain * BE_MVP_READ_CLUSTER_BYTES;
@@ -1738,6 +2339,12 @@ static void build_gstage(void)
 		be_u64 values[8];
 
 		if (symbol_address(pool) != desc->pool_pa ||
+#if defined(BE_MVP_REMAP)
+		    remap_build(desc, remap_sealed.pages[0], domain, pool,
+				&be_mvp_maps[domain],
+				&be_mvp_page_leaves[domain]) !=
+			    BE_MVP_GSTAGE_OK ||
+#else
 		    be_mvp_gstage_build_pages(desc, be_mvp_sealed_pages,
 					      BE_MVP_SCENARIO_PAGES, domain,
 					      pool, BE_MVP_GUEST_POOL_BYTES) !=
@@ -1751,6 +2358,7 @@ static void build_gstage(void)
 					     &be_mvp_maps[domain],
 					     &be_mvp_page_leaves[domain]) !=
 			    BE_MVP_GSTAGE_OK ||
+#endif
 #endif
 #else
 		struct be_mvp_gstage_root_page page = channel_page(domain);
@@ -1782,7 +2390,9 @@ static void build_gstage(void)
 		values[7] = map->vmid;
 		emit(marker_gstage, values);
 	}
-#if BE_MVP_RUN_PAGES
+#if defined(BE_MVP_REMAP)
+	remap_states();
+#elif BE_MVP_RUN_PAGES
 	check_pages();
 #else
 	check_channel();
@@ -1858,11 +2468,12 @@ static void clear_channel(void)
 }
 #endif
 
-#if BE_MVP_RUN_PAGES && defined(BE_MVP_IO_SERVICE)
+#if BE_MVP_RUN_PAGES && (defined(BE_MVP_IO_SERVICE) || defined(BE_MVP_REMAP))
 /*
- * io-service's pages (M15), after both windows (BE_MVP:05): each a channel
- * page, zeroed through its HS backing and read back (PAGE_CLEARED). A v4
- * scenario declares no secret page, and a page of another kind fails boot.
+ * io-service's pages (M15), and remap's (M16), after both windows
+ * (BE_MVP:05): each a channel page, zeroed through its HS backing and read
+ * back (PAGE_CLEARED). A v4 or v5 scenario declares no secret page, and a
+ * page of another kind fails boot.
  */
 static void place_pages(void)
 {
@@ -2179,7 +2790,7 @@ static void log_launch(be_u32 domain)
 	record.base = plan->dtb_target;
 	record.length = plan->dtb_bytes;
 	values[2] += log_record(&record);
-#if BE_MVP_RUN_PAGES && !defined(BE_MVP_IO_SERVICE)
+#if BE_MVP_RUN_PAGES && !defined(BE_MVP_IO_SERVICE) && !defined(BE_MVP_REMAP)
 	if (domain == BE_MVP_SCENARIO_MEASURED_DOMAIN) {
 		const struct be_mvp_gstage_page *secret =
 			&be_mvp_sealed_pages[BE_MVP_SCENARIO_SECRET_PAGE];
@@ -3170,6 +3781,21 @@ static void step(be_u32 domain, const struct be_mvp_record *record)
 		if (result.answer != 0U)
 			answer(&result);
 #endif
+#if defined(BE_MVP_REMAP)
+		/*
+		 * remap (planning/mvp-m16-design.md, 4.8): the run is complete
+		 * only with every declared change done, and a step awaited is
+		 * a change left. A change left names a VS domain whose hart
+		 * takes no more ticks: hart 0's passes go on (the core's mark
+		 * of a completed run is cleared, since its wake and its tick
+		 * refuse such a run), the change is asked at its tick, and the
+		 * bound ends the run, or the run's budget does.
+		 */
+		if (remap_run.change < BE_MVP_SCENARIO_CHANGES) {
+			be_mvp_ctl.done = 0U;
+			return;
+		}
+#endif
 		if (result.done != 0U)
 			run_complete();
 		return;
@@ -3213,6 +3839,201 @@ static int drain_held(be_u32 domain)
 }
 #endif
 
+#if defined(BE_MVP_REMAP)
+/*
+ * remap's run-time protocol at hart 0 (planning/mvp-m16-design.md, 4.5 and
+ * 4.7). The step in progress is remap_run's; every step of a change asks
+ * for the change's target state.
+ */
+/*
+ * A change of VS domain @domain's rights in force, once due (4.5, 4.7):
+ * made when hart 0's reader position in the VS domain's ring has reached
+ * the record's position, so that every record that its hart posted before
+ * its step is judged by the rights before, and every later one by the
+ * state's. Hart 0's copy of the rights is its control data.
+ */
+static void remap_rights(be_u32 domain) REMAP_CONTROL(remap_rights);
+static void remap_rights(be_u32 domain)
+{
+	be_u64 state = remap_run.state[domain];
+	be_u64 values[5];
+	be_u64 page;
+
+	if (remap_run.due[domain] == 0U ||
+	    be_mvp_outbound[domain].cursor < remap_run.position[domain])
+		return;
+	for (page = 0U; page < BE_MVP_SCENARIO_PAGES; ++page)
+		be_mvp_ctl.pages[page].rights[domain] =
+			remap_sealed.pages[state][page].rights[domain];
+	remap_run.due[domain] = 0U;
+	values[0] = domain;
+	values[1] = be_mvp_bindings[domain].hart;
+	values[2] = state;
+	values[3] = remap_run.position[domain];
+	values[4] = since(be_mvp_exec_read_time());
+	emit(marker_rights, values);
+}
+
+/*
+ * The request of the step in progress (4.4, 4.5): its state, a fence w, w,
+ * its number, the last plus one, and a fence w, w. It names a declared
+ * state alone: no address and no right.
+ */
+static void remap_ask(void) REMAP_CONTROL(remap_ask);
+static void remap_ask(void)
+{
+	const struct remap_step *step =
+		&remap_sealed.step[remap_run.change][remap_run.step];
+	volatile struct be_mvp_remap_request *request =
+		REMAP_REQUEST(step->domain);
+	be_u64 state = remap_sealed.change[remap_run.change].to;
+	be_u64 number = remap_run.number + 1U;
+	be_u64 values[8];
+
+	request->state = state;
+	be_mvp_exec_fence_w_w();
+	request->number = number;
+	be_mvp_exec_fence_w_w();
+	remap_run.number = number;
+	remap_run.awaited = 1U;
+	remap_run.asked = remap_run.tick;
+	values[0] = remap_run.change + 1U;
+	values[1] = remap_run.step + 1U;
+	values[2] = step->domain;
+	values[3] = be_mvp_bindings[step->domain].hart;
+	values[4] = state;
+	values[5] = number;
+	values[6] = remap_run.tick;
+	values[7] = since(be_mvp_exec_read_time());
+	line_start(marker_request, values);
+	be_mvp_line_text(&be_mvp_line,
+			 step->give != 0U ? marker_give : marker_withdraw);
+	be_mvp_line_format(&be_mvp_line, marker_request_values, &values[4]);
+	emit_line();
+}
+
+/* A record refused (4.5, 4.8): gstage for its state or hgatp, ring for its
+ * position or a change of rights still due; the run fails. */
+static void remap_refused(be_u32 domain, be_u64 check, be_u64 value,
+			  be_u64 wanted)
+	__attribute__((noreturn)) REMAP_CONTROL(remap_refused);
+static void remap_refused(be_u32 domain, be_u64 check, be_u64 value,
+			  be_u64 wanted)
+{
+	be_u64 values[6] = { domain, be_mvp_bindings[domain].hart, check,
+			     remap_run.number, value, wanted };
+
+	fail_detail(check <= 2U ? BE_MVP_CLASS_GSTAGE : BE_MVP_CLASS_RING,
+		    marker_detail_take, values);
+}
+
+/*
+ * Taking the record of the step in progress (4.5): (1) its state is the one
+ * asked, and (2) its hgatp that state's for the VS domain; its position is
+ * (3) aligned, (4) not below hart 0's reader position in the VS domain's
+ * ring, and (5) not beyond it by more than the ring holds; (6) no earlier
+ * change of the VS domain's rights is still due, once a due one that hart 0
+ * has reached is made. Then the change of rights is due at the position,
+ * and made at once if hart 0 has reached it.
+ */
+static void remap_take(be_u32 domain, be_u64 state, be_u64 hgatp,
+		       be_u64 position) REMAP_CONTROL(remap_take);
+static void remap_take(be_u32 domain, be_u64 state, be_u64 hgatp,
+		       be_u64 position)
+{
+	const struct be_mvp_ring *ring = &be_mvp_outbound[domain];
+	be_u64 wanted = remap_sealed.change[remap_run.change].to;
+	be_u64 values[10];
+
+	if (state != wanted)
+		remap_refused(domain, 1U, state, wanted);
+	if (hgatp != remap_sealed.hgatp[state][domain])
+		remap_refused(domain, 2U, hgatp,
+			      remap_sealed.hgatp[state][domain]);
+	if ((position & (BE_MVP_RECORD_ALIGN - 1U)) != 0U)
+		remap_refused(domain, 3U, position, BE_MVP_RECORD_ALIGN);
+	if (position < ring->cursor)
+		remap_refused(domain, 4U, position, ring->cursor);
+	if (position - ring->cursor > ring->capacity)
+		remap_refused(domain, 5U, position,
+			      ring->cursor + ring->capacity);
+	remap_rights(domain);
+	if (remap_run.due[domain] != 0U)
+		remap_refused(domain, 6U, position, remap_run.position[domain]);
+	remap_run.due[domain] = 1U;
+	remap_run.position[domain] = position;
+	remap_run.state[domain] = state;
+	values[0] = remap_run.change + 1U;
+	values[1] = remap_run.step + 1U;
+	values[2] = domain;
+	values[3] = be_mvp_bindings[domain].hart;
+	values[4] = state;
+	values[5] = remap_run.number;
+	values[6] = hgatp;
+	values[7] = position;
+	values[8] = remap_run.tick - remap_run.asked;
+	values[9] = since(be_mvp_exec_read_time());
+	emit(marker_record, values);
+	remap_rights(domain);
+}
+
+/* The next step of the change in progress, asked at once; after its last,
+ * the change is done, and nothing is awaited. */
+static void remap_advance(void) REMAP_CONTROL(remap_advance);
+static void remap_advance(void)
+{
+	remap_run.awaited = 0U;
+	if (++remap_run.step < remap_sealed.steps[remap_run.change]) {
+		remap_ask();
+		return;
+	}
+	remap_run.step = 0U;
+	++remap_run.change;
+}
+
+/*
+ * The record of the step in progress, once its hart has written it (4.5):
+ * its number, loaded once, is the request's; then, after a fence rw, rw,
+ * its state, hgatp, and position, each loaded once, go to remap_take().
+ */
+static void remap_look(void) REMAP_CONTROL(remap_look);
+static void remap_look(void)
+{
+	const struct remap_step *step;
+	const volatile struct be_mvp_remap_record *record;
+	be_u64 state;
+	be_u64 hgatp;
+	be_u64 position;
+
+	if (remap_run.awaited == 0U)
+		return;
+	step = &remap_sealed.step[remap_run.change][remap_run.step];
+	record = REMAP_RECORD(step->domain);
+	if (record->number != remap_run.number)
+		return;
+	be_mvp_exec_fence_rw_rw();
+	state = record->state;
+	hgatp = record->hgatp;
+	position = record->position;
+	remap_take((be_u32)step->domain, state, hgatp, position);
+	remap_advance();
+}
+
+/* No record within the bound (4.5): the run fails, nothing more asked. */
+static void remap_bound(void) __attribute__((noreturn))
+	REMAP_CONTROL(remap_bound);
+static void remap_bound(void)
+{
+	const struct remap_step *step =
+		&remap_sealed.step[remap_run.change][remap_run.step];
+	be_u64 values[4] = { step->domain, be_mvp_bindings[step->domain].hart,
+			     remap_run.number,
+			     remap_run.tick - remap_run.asked };
+
+	fail_detail(BE_MVP_CLASS_TICK, marker_detail_bound, values);
+}
+#endif
+
 /*
  * One visit to a domain's outbound ring (Plan revision M0-C.1): acquire
  * its head, take at most one record, release the tail, then step the
@@ -3240,6 +4061,12 @@ static int visit(be_u32 domain)
 	}
 	/* Reader: the head, then the record it admits. */
 	be_mvp_exec_fence_r_r();
+#if defined(BE_MVP_REMAP)
+	/* remap (4.5, 4.7): the awaited record, any VS domain's, then a due
+	 * change of this VS domain's rights, before its ring's record. */
+	remap_look();
+	remap_rights(domain);
+#endif
 	status = be_mvp_ring_take(ring, &be_mvp_record);
 	if (status != BE_MVP_RING_RECORD && status != BE_MVP_RING_EMPTY)
 		fail_domain(BE_MVP_CLASS_RING, domain, 0U);
@@ -3354,6 +4181,23 @@ static void control_loop(void)
 		if (failure != BE_MVP_CLASS_NONE)
 			wake_failed(failure, now);
 		arm_control_tick(now);
+#if defined(BE_MVP_REMAP)
+		/* remap (4.5): each pass a tick. An awaited record not taken
+		 * by the end of the bound's pass after its request's fails the
+		 * run; else a change is asked in its tick's pass, or in the
+		 * first pass after it with no step awaited. */
+		++remap_run.tick;
+		if (remap_run.awaited != 0U) {
+			if (remap_run.tick - remap_run.asked >
+			    BE_MVP_REMAP_BOUND)
+				remap_bound();
+			remap_look();
+		} else if (remap_run.change < BE_MVP_SCENARIO_CHANGES &&
+			   remap_run.tick >=
+			   remap_sealed.change[remap_run.change].tick) {
+			remap_ask();
+		}
+#endif
 		drain();
 		if (be_mvp_console_in.armed != 0U)
 			poll_input();
@@ -3472,9 +4316,17 @@ static void start_run(void)
 	 * image that accepts no denial never gives it, so its loop refuses
 	 * every DENIAL as ring. */
 #if BE_MVP_RUN_PAGES
+#if defined(BE_MVP_REMAP)
+	/* remap (4.7): hart 0 judges by the state at boot's rights, until a
+	 * record's change of them. */
+	if (!be_mvp_control_pages(&be_mvp_ctl, be_mvp_maps,
+				  remap_sealed.pages[0], BE_MVP_SCENARIO_PAGES))
+		be_mvp_runtime_terminal(BE_MVP_CLASS_EXCEPTION);
+#else
 	if (!be_mvp_control_pages(&be_mvp_ctl, be_mvp_maps,
 				  be_mvp_sealed_pages, BE_MVP_SCENARIO_PAGES))
 		be_mvp_runtime_terminal(BE_MVP_CLASS_EXCEPTION);
+#endif
 #else
 	if (!be_mvp_control_channel(&be_mvp_ctl, be_mvp_maps,
 				    &be_mvp_sealed_channel))

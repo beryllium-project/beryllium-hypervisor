@@ -76,6 +76,13 @@ _Static_assert(sizeof(struct be_mvp_hart_page) <= BE_MVP_UNIT_STATE_OFFSET &&
 	       "the hart's own page ends before the owner's unit state, "
 	       "which fits its bytes");
 #endif
+#if defined(BE_MVP_REMAP)
+#include "mvp-remap.h"
+
+/* remap (M16): the hart's private words after the hart's own page. */
+_Static_assert(sizeof(struct be_mvp_hart_page) <= BE_MVP_REMAP_PRIVATE_OFFSET,
+	       "the hart's own page ends before its private words");
+#endif
 
 #if !defined(BE_MVP_BOUNDARY)
 /* A domain hart's own console lines when hart 0 cannot print its FAIL. */
@@ -751,6 +758,154 @@ static void parked(struct be_mvp_hart_page *page,
 }
 #endif
 
+#if defined(BE_MVP_REMAP)
+/*
+ * remap (M16; planning/mvp-m16-design.md, 4.4 to 4.7): each VS domain's
+ * extent (mvp-scenario.h), { 0, 0 } for a VS domain with one G-stage root.
+ * Its first page is the VS domain's states page, which hart 0 wrote before
+ * the barrier, and which the hart's physical access profile holds
+ * read-only: for each declared state, its G-stage root's hgatp and walked
+ * leaves. The table's linkage is external, as no other constant of this
+ * object's is: Clang emits a local constant whose address nothing compares
+ * in a mergeable section, which the linker joins to another object's of
+ * the same output section, the control role's constants among them.
+ */
+const struct be_mvp_remap_extent be_mvp_remap_extents[BE_MVP_DOMAINS] =
+	BE_MVP_SCENARIO_EXTENT_INITIALIZER;
+
+/* The hart's private words (4.4): the state in force, the last served. */
+static struct be_mvp_remap_private *remap_private(struct be_mvp_hart_page *page)
+{
+	return (struct be_mvp_remap_private *)(void *)((be_u64)(void *)page +
+		BE_MVP_REMAP_PRIVATE_OFFSET);
+}
+
+/* The hart's VS domain's states page; none for one G-stage root. */
+static const struct be_mvp_remap_states *
+remap_states_page(const struct be_mvp_hart_page *page)
+{
+	const struct be_mvp_remap_extent *extent =
+		&be_mvp_remap_extents[page->published->desc.domain];
+
+	if (extent->bytes == 0U)
+		return (const struct be_mvp_remap_states *)0;
+	return (const struct be_mvp_remap_states *)(const void *)extent->hpa;
+}
+
+/*
+ * The slot of the state in force (4.7): the leaves that the denial decision
+ * reads and the hgatp that the resume tail compares. None for a VS domain
+ * with one G-stage root, whose published copies are its one state's. The
+ * private word holds only an index that the hart installed, so a refused
+ * slot is a defect, and fails the hart.
+ */
+static const struct be_mvp_remap_slot *remap_slot(struct be_mvp_hart_page *page)
+{
+	const struct be_mvp_remap_states *states = remap_states_page(page);
+	const struct be_mvp_remap_slot *slot;
+
+	if (states == (const struct be_mvp_remap_states *)0)
+		return (const struct be_mvp_remap_slot *)0;
+	slot = be_mvp_remap_slot(states, remap_private(page)->state);
+	if (slot == (const struct be_mvp_remap_slot *)0)
+		register_fail(page, BE_MVP_CLASS_GSTAGE, BE_MVP_REGISTER_HGATP,
+			      0U, remap_private(page)->state);
+	return slot;
+}
+
+static const struct be_mvp_gstage_leaves *
+remap_leaves(struct be_mvp_hart_page *page)
+{
+	const struct be_mvp_remap_slot *slot = remap_slot(page);
+
+	return slot != (const struct be_mvp_remap_slot *)0 ? &slot->leaves :
+	       &page->published->leaves;
+}
+
+static be_u64 remap_hgatp(struct be_mvp_hart_page *page)
+{
+	const struct be_mvp_remap_slot *slot = remap_slot(page);
+
+	return slot != (const struct be_mvp_remap_slot *)0 ? slot->hgatp :
+	       page->published->desc.hgatp;
+}
+
+/*
+ * A request out of protocol (4.5, step 2; 4.8): a number below the last
+ * served, no states page, or a state that the page does not declare. The
+ * hart fails at its tick, with neither an install nor a record.
+ */
+static void remap_refuse(struct be_mvp_hart_page *page, be_u64 index,
+			 be_u64 number, be_u64 served,
+			 const struct be_mvp_remap_states *states)
+	__attribute__((noreturn));
+static void remap_refuse(struct be_mvp_hart_page *page, be_u64 index,
+			 be_u64 number, be_u64 served,
+			 const struct be_mvp_remap_states *states)
+{
+	be_u64 detail[BE_MVP_REMAP_DETAIL_WORDS] = {
+		index, number, served,
+		states == (const struct be_mvp_remap_states *)0 ? 0U :
+		states->count,
+	};
+
+	hart_fail(page, BE_MVP_CLASS_TICK, detail, BE_MVP_REMAP_DETAIL_WORDS);
+}
+
+/*
+ * A changed hart's step, at its tick (4.5), after its inbound ring is
+ * served and every record that it posted is published: (1) the request's
+ * number, loaded once, is the last served: nothing to do; else, after a
+ * fence rw, rw, the requested state, loaded once; (2) a request out of
+ * protocol fails the hart; (3) the state's G-stage root installed, fenced,
+ * and read back, by the install's second call site; (4) the private words;
+ * (5) the record's state, hgatp, and the hart's own published position,
+ * then a fence rw, rw, the record's number, and a fence w, w. Hart 0 takes
+ * the record; the hart reads no word of hart 0's but the request.
+ */
+void be_mvp_remap_serve(struct be_mvp_hart_page *page)
+{
+	const volatile struct be_mvp_remap_request *request =
+		(const volatile struct be_mvp_remap_request *)(void *)
+		(page->published->desc.control_mailbox +
+		 BE_MVP_REMAP_REQUEST_OFFSET);
+	volatile struct be_mvp_remap_record *record =
+		(volatile struct be_mvp_remap_record *)(void *)
+		(page->published->desc.hart_mailbox +
+		 BE_MVP_REMAP_RECORD_OFFSET);
+	struct be_mvp_remap_private *own = remap_private(page);
+	const struct be_mvp_remap_states *states = remap_states_page(page);
+	const struct be_mvp_remap_slot *slot =
+		(const struct be_mvp_remap_slot *)0;
+	be_u64 number = request->number;
+	be_u64 index;
+	be_u64 value;
+
+	if (number == own->served)
+		return;
+	be_mvp_exec_fence_rw_rw();
+	index = request->state;
+	if (number > own->served &&
+	    states != (const struct be_mvp_remap_states *)0 &&
+	    index < states->count)
+		slot = be_mvp_remap_slot(states, index);
+	if (slot == (const struct be_mvp_remap_slot *)0)
+		remap_refuse(page, index, number, own->served, states);
+	value = be_mvp_exec_install_hgatp(slot->hgatp);
+	if (value != slot->hgatp)
+		register_fail(page, BE_MVP_CLASS_GSTAGE, BE_MVP_REGISTER_HGATP,
+			      slot->hgatp, value);
+	own->state = index;
+	own->served = number;
+	record->state = index;
+	record->hgatp = value;
+	record->position = be_mvp_ring_published(&page->outbound);
+	be_mvp_exec_fence_rw_rw();
+	record->number = number;
+	be_mvp_exec_fence_w_w();
+}
+#endif
+
 /*
  * The guest-level tick: re-arm first, read the inbound ring, answer each
  * PING with a PONG, and in an image that accepts management answer PAUSE
@@ -781,6 +936,10 @@ static void tick(struct be_mvp_hart_page *page,
 	if (!be_mvp_ring_release(&page->inbound) ||
 	    (posted != 0U && !publish(page)))
 		exit_fail(page, record, BE_MVP_CLASS_RING);
+#if defined(BE_MVP_REMAP)
+	/* remap (M16; planning/mvp-m16-design.md, 4.5): the hart's step. */
+	be_mvp_remap_serve(page);
+#endif
 #if BE_MVP_RUN_ACCEPT_MGMT
 #if defined(BE_MVP_IO_TEST_DRIVE_PAUSED)
 	/* DRIVE_PAUSED (M15-3f): once, when the owner is paused and its
@@ -1142,7 +1301,11 @@ void be_mvp_dispatch(struct be_mvp_exit *record)
 			      page->page.state.counts.exits);
 #endif
 	switch (be_mvp_handle_exit(&page->page.state, &page->published->map,
+#if defined(BE_MVP_REMAP)
+				   remap_leaves(page), record, &result)) {
+#else
 				   &page->published->leaves, record, &result)) {
+#endif
 	case BE_MVP_ACTION_RETURN:
 		break;
 	case BE_MVP_ACTION_CONSOLE_WRITE:
@@ -1196,8 +1359,15 @@ void be_mvp_dispatch(struct be_mvp_exit *record)
 		exit_fail(page, record, result.failure);
 	}
 	be_mvp_apply_return(&record->frame, &result);
+#if defined(BE_MVP_REMAP)
+	/* remap (4.7): the state in force, read after the action, since the
+	 * tick may have installed another. */
+	be_mvp_exec_resume(record, remap_hgatp(page),
+			   page->page.controls.hedeleg);
+#else
 	be_mvp_exec_resume(record, page->published->desc.hgatp,
 			   page->page.controls.hedeleg);
+#endif
 }
 #endif
 
@@ -1274,6 +1444,11 @@ void be_mvp_hart_main(be_u64 hart_id, be_u64 block)
 	    page->input.failed != 0U)
 		be_mvp_exec_park();
 	copy_state_config(&state->state, &published->config);
+#if defined(BE_MVP_REMAP)
+	/* remap (4.4): the state at boot in force, and no request served. */
+	remap_private(page)->state = 0U;
+	remap_private(page)->served = 0U;
+#endif
 
 	be_mvp_exec_reset_hs_state(symbol_address(be_mvp_trap_vector), &hs);
 	value = be_mvp_exec_arm_stce();

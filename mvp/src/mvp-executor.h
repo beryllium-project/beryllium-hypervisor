@@ -419,4 +419,13 @@ void be_mvp_exec_breach_attempt(const struct be_mvp_breach_attempt *row,
 void be_mvp_exec_breach_leave(const struct be_mvp_breach_saved *saved);
 #endif
 
+#if defined(BE_MVP_REMAP)
+/*
+ * remap (M16; planning/mvp-m16-design.md, 4.5): the handoff's fence rw, rw
+ * runs in the VS-domain harts' and the confined control hart's code, so
+ * the placement fence's executor entry lies in the monitor's shared text.
+ */
+void be_mvp_exec_fence_rw_rw(void)
+	__attribute__((section(".text.mvp.remap.shared")));
+#endif
 #endif
