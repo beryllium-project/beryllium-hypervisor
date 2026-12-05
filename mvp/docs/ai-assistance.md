@@ -1719,3 +1719,115 @@ nothing ran on one.
 
 No AI system accepted a result, re-set a limit, added a
 `Signed-off-by`, or pushed.
+
+## 30. After the release: M16-3, the build's first range
+
+This section covers the first range of M16's build (M16-3, from
+2026-12-04), on the workstation: the scenario `remap` and its tools,
+the guest's role program, the monitor's part of the protocol with the
+checkers' rules, the first part of the tests (the switches, the judge,
+and the rows' declaration), and the protocol's model with the litmus
+tool's change. One owner session made it, on `claude-fable-5.2`: the
+session from 2026-12-02 that sections 26 to 29 name. Every sub-agent
+that wrote code, a test, a tool, a proof, or a draft ran on
+`claude-opus-5.5`, in a clone of its own whose pushes were disabled,
+under a brief that named what it might read; the two reviewers ran on
+`gemini-4-neon`, read-only. None had the board, and nothing ran on
+one.
+
+- **The build.** Four lanes of coding sub-agents worked beside each
+  other, each design first and then in parts: the scenario and its
+  tools (M16-3a); the guest (M16-3b); the monitor, its checkers, and
+  the tests' first part (M16-3c and M16-3d), by three sub-agents in
+  turn, each of the later two starting from the files that the one
+  before had left; and the model and the litmus tool (M16-3e). The
+  lanes' interfaces (the header's names, the expectation's protocol,
+  the guests' lines, the words that the oracle reads) were fixed by
+  the owner session in one page, which each lane was held to. The
+  build was written afresh from the design: the characterization's
+  records, its prototype, and the trial of the model (section 28)
+  were closed to every lane. The owner session wrote each brief; read
+  every line of each part; made its own runs of each part's checks;
+  made its own changes of the tools and of the inputs that they read,
+  to see that each check fails when it should; and decided each
+  question that a lane raised. The counted lines of the generators
+  and of the test tools came to their soft limits, and the monitor's
+  were projected to; each sub-agent stopped before its limit, as its
+  brief required, and the owner session put each limit to the
+  responsible human, who re-set them.
+- **The range's review.** One further sub-agent, on another model
+  family, which had written none of it, read the range read-only against
+  the design and the accepted tree, in one round: twelve findings, two
+  of them blockers and three major. Both blockers were ways in which the
+  judge of a `remap` run could pass a run that it should fail; neither
+  was in the monitor or in a proof. The owner session checked each
+  finding against the code, the first three by runs of the judge on real
+  records, and took all but three items, each with its reason; one
+  finding's pieces, which belong to the tests' later package, are
+  recorded for that range. Three lanes' sub-agents made the fixes; the
+  owner session read each line, made its own edits and probes of the
+  fixed judge, and from them asked for two fixes more (an unmet guest's
+  first result where no step done gives it; every row held to its
+  declared end). The range did not go back to the reviewer.
+- **The judge's review.** The first range takes six commits of the
+  judge and the rows' declaration from the tests' package, which the
+  first round had not read, so that the round's fixes are made once,
+  on the judge as it is to stay. Those commits and the fixes then had
+  one round of their own, by a further sub-agent on the same other
+  model family: eighteen findings, five of them blockers and seven
+  major. Four blockers were again ways in which the judge could pass a
+  run that it should fail, and the fifth a test row that could not
+  pass as declared; none was in the monitor, the model, or a run of
+  this range, whose own three rows a second checker holds too. The
+  owner session checked each finding against the code, the four
+  blockers in the judge by inputs made from the records of a real
+  scratch run, and took seventeen; the last it answered with no
+  change. The monitor's sub-agent made the fixes, one commit for each;
+  the owner session read each line, ran those inputs again, tried the
+  mended rows on records made from a real run, and made its own
+  changes of each mended rule to see its test fail.
+  Five test rows' declarations are corrected by reading alone, since
+  this range runs no test row. This round did not go back to the
+  reviewer either.
+- **The landing.** The owner session put the work on the public line's
+  working branch as 22 commits in the packages' order, each package's
+  review fixes as a commit right after it, and checked each of them from
+  a clean clone. One sub-agent drafted the commit messages, the
+  sentences of the claim ledger's notes, and the README's and the
+  guide's words, each with a list of the places that show it; a second,
+  which had written none of them, checked each statement of the messages
+  against the tree; a third listed each reader of a VS domain's
+  mappings, for the evidence record; a fourth drafted that record from
+  the tree and from the owner session's records of what it had run, with
+  the source of each statement; and a fifth brought the README's and the
+  guide's words to the judge's last fixes. The owner session read each
+  against the code, corrected them, wrote the message of the reviews'
+  fixes and this section, and completed the evidence record from the
+  checks' own outputs. One comment of the guest's program, which the
+  messages' check had found inexact, the owner session corrected itself:
+  the sub-agent that wrote the program had ended.
+- **The checks.** The owner session ran them: the verifier with every
+  suite on the content of M16-3c's end; from clean clones, the model's
+  check at each of the range's code commits, with a whole check at
+  each but the three that change the model's files alone; and the
+  gates at the words' commit. Whole checks of some commits also ran on
+  a second host, as development checks before those; no record rests
+  on them.
+- **The held results.** Nothing of them is in this range, and no
+  sub-agent had them.
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| The scenario, the generators' and the partition tools' changes | A coding sub-agent, in parts; read and checked by the owner session | M16-3a |
+| The guest's role program | A coding sub-agent; read and checked by the owner session; one comment corrected by the owner session | M16-3b |
+| The monitor's part, the checkers' rules, the runs, the switches, the judge, and the rows' declaration | Three coding sub-agents in turn; read and checked by the owner session | M16-3c, M16-3d |
+| The protocol's model, its gate, and the litmus tool's change | A coding sub-agent; read and checked by the owner session | M16-3e |
+| The two review rounds | Two further sub-agents, read-only, one round each | The project's rule of one review round |
+| The reviews' fixes | The lanes' sub-agents; read and checked by the owner session | M16-3 |
+| The commit messages, the ledger's notes, the README's and the guide's words | Drafted by a sub-agent, the messages checked by a second, the words brought to the last fixes by a third; read against the code and corrected by the owner session | M16-3 |
+| The evidence record | Drafted by a sub-agent from the tree and the owner session's records, with another's list of readers; read, corrected, and completed by the owner session | M16-3 |
+| This section | The owner session | M16-3 |
+| Every sign-off, and every push to the public repository | The responsible human alone | Each his own act |
+
+No AI system accepted a result, re-set a limit, added a
+`Signed-off-by`, or pushed.

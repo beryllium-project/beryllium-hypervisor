@@ -39,7 +39,7 @@ console. Harts 1 and 2 each run one
 domain, a Linux guest in its own 64 MiB G-stage window. Harts 3 to 7 are
 never started. MVP 1.0 ships exactly three scenarios, each a directory under
 `mvp/scenarios/` (M15 adds a fourth, `io-service`, under emulation: section
-12):
+12, and M16 a fifth, `remap`, under emulation: section 14):
 
 | Scenario | What it runs |
 | --- | --- |
@@ -207,10 +207,10 @@ holds:
 | Directory | Contents |
 | --- | --- |
 | `build/mvp/gcc/`, `build/mvp/clang/` | `two-guests` |
-| `build/mvp/<toolchain>/te-poc/`, `build/mvp/<toolchain>/anchor/` | `te-poc` and `anchor` |
+| `build/mvp/<toolchain>/te-poc/`, `build/mvp/<toolchain>/anchor/`, and, where the build has them, `build/mvp/<toolchain>/io-service/` and `build/mvp/<toolchain>/remap/` | `te-poc` and `anchor`, and `io-service` and `remap` (sections 12 and 14) |
 | `build/mvp/variants/<toolchain>/<variant>/` | each variant: its own monitor and boot files where the variant changes the monitor, the boot files alone where it changes only the kernel, a DTB, or the shim (`./mvp/mvp variants`; section 3) |
-| `build/mvp/probes/<toolchain>/<probe>/` | the three probe images (`./mvp/mvp probes`) |
-| `build/mvp/gen/`, `build/mvp/gen/te-poc/`, `build/mvp/gen/anchor/` | each scenario's generated header and expectation files, and the authority reports (sections 5 and 6) |
+| `build/mvp/probes/<toolchain>/<probe>/` | the four probe images (`./mvp/mvp probes`) |
+| `build/mvp/gen/`, `build/mvp/gen/te-poc/`, `build/mvp/gen/anchor/`, and, where the build has them, `build/mvp/gen/io-service/` and `build/mvp/gen/remap/` | each scenario's generated header and expectation files, and the authority reports (sections 5 and 6); `io-service`'s also its derived unit state (section 12) |
 
 `./mvp/mvp image-check` runs the image checker, `mvp/tests/check-image.py`,
 a semantic checker of each linked image against its scenario, and then its
@@ -219,10 +219,17 @@ rejected. Since M5 it also holds each QEMU-only image to its board image
 (`qemu-image-check`, `--qemu-image`): the same size and bytes but
 `text_offset`, with six seeded defects of the pair each rejected, recorded
 in `build/mvp/records/qemu-image-check.txt`. `./mvp/mvp budgets` measures
-every image against the layout's budgets. `./mvp/mvp host-test` runs the
-seven host unit tests (`HOST_TESTS` in `mvp/Makefile`), each built with GCC
-and with Clang; the two outputs must be identical and their counts the ones
-the `Makefile` pins.
+the images that its rule in `mvp/Makefile` names against the layout's
+budgets: for each toolchain, the `two-guests`, `te-poc`, and `anchor`
+images, every variant but `payload` and `shim-rule` (which boot another
+image's monitor), the shell images, the boundary-off copies, and the probe
+images; it measures neither `io-service`'s images nor `remap`'s (the
+README's open item 183). `./mvp/mvp host-test` runs the host unit tests
+(`HOST_TESTS` in `mvp/Makefile`), each built with GCC and with Clang:
+fourteen for the plain monitor, and eleven for the CHERI variant, which
+runs neither `unit` and `gstage-io` (M15) nor `remap` (M16). The two
+outputs of each must be identical and their counts the ones the `Makefile`
+pins.
 
 `./mvp/mvp check` runs the off-board stages that the `check` target of
 `mvp/Makefile` lists as prerequisites, among them the lock, lint, the
@@ -271,8 +278,8 @@ of the scenario image built without it (`two-guests-off`, `te-poc-off`,
 | --- | --- | --- |
 | `k3-like` | AIA with IMSIC guest files; an `rv64` CPU with H, Sstc, Svade, and Smstateen, without Svadu, Sv48, or Sv57, as recorded for the COM260 | each scenario, every variant, and the probe images; under the boundary but for the probe images, `shim-rule`, and the copies built without it |
 | `k3-like-smepmp` (M11-7) | `k3-like` with Smepmp, under the image's Smepmp device tree and tables | each scenario, with GCC; `anchor`'s breach images (two since M11-7, and `breach-c` since M11-8) |
-| `rva23` | QEMU's RVA23S64 profile CPU, with AIA | each scenario's off copy |
-| `plic` | an `rv64` CPU with H, and the PLIC | each scenario's off copy |
+| `rva23` | QEMU's RVA23S64 profile CPU, with AIA | the off copies of `two-guests`, `te-poc`, and `anchor`; `io-service` and `remap` have none |
+| `plic` | an `rv64` CPU with H, and the PLIC | the off copies of `two-guests`, `te-poc`, and `anchor`; `io-service` and `remap` have none |
 | `no-sstc` | the accepted R5 QEMU CPU profile, without Sstc | `two-guests`' off copy, which must fail as `sstc` |
 | `firmware-version` | `k3-like` with the earlier firmware, OpenSBI v1.6 as pinned by `MVP_PIN_OPENSBI_*` (SBI 2.0) | `two-guests`' off copy, which must fail as `boot` |
 
@@ -284,8 +291,10 @@ for a run under the boundary and a fixed not-applicable line for any
 other (a breach image's attempt also has `.breach.txt`, the judgement of
 its hook's record; since M15-3f an `io-service` attempt also has
 `.io-words.json`, the words that its judge gave the oracle, and
-`.io.txt`, the judge's record: section 12). `attempts.tsv` lists each
-attempt's boot hart,
+`.io.txt`, the judge's record: section 12; since M16 a `remap` attempt
+also has `.remap-words.json`, the words that its judge gave the oracle,
+and `.remap.txt`, the judge's record: section 14). `attempts.tsv` lists
+each attempt's boot hart,
 verdict, and capture SHA-256, with the boot ELF it ran and that ELF's
 SHA-256, and four columns for the boundary: on or off, the PMP mode, the
 device tree's SHA-256, and the step of that tree (`control_hart`: `boot`
@@ -311,7 +320,8 @@ that its judge calls `UNMET`, the buffer test's or its control's
 (section 12), with every other record of it passing, is made again
 likewise, under the same bound, and under the boundary too, where a
 refused attempt is not; a run whose every attempt is refused or unmet
-fails and says which. In the
+fails and says which. A `remap` attempt that its judge calls `UNMET`
+fails its run, and is not made again (section 14). In the
 suite run the excerpt below comes from, `gcc/te-poc-k3-like` was refused on
 boot hart 2 and passed on boot hart 4:
 
@@ -877,12 +887,13 @@ saved environment and no reset that reads one back; the board never types
 `boot`. The cases are each toolchain's `two-guests`, `te-poc`, and
 `anchor` images, and the fall-through: a `be_image` that names no file,
 after which `bootcmd` must run the stand-in and never reach `Starting
-kernel ...`. `UBOOT_REHEARSAL_ALL=1` adds the board's three probe images
-and five negatives, with GCC. The rehearsal exercises the hush text, the
-ext4 load from a partition, the digest line (`crc32`: the upstream build
-has no `md5sum`), `booti`'s move of the image to `L`, and a boot from a
-U-Boot environment; it does not exercise the BSP's saved-environment
-storage, which only the board does, nor the board's `md5sum` witness.
+kernel ...`. `UBOOT_REHEARSAL_ALL=1` adds three of the board's four
+probe images (all but `probe-console-input`) and five negatives, with
+GCC. The rehearsal exercises the hush text, the ext4 load from a
+partition, the digest line (`crc32`: the upstream build has no
+`md5sum`), `booti`'s move of the image to `L`, and a boot from a U-Boot
+environment; it does not exercise the BSP's saved-environment storage,
+which only the board does, nor the board's `md5sum` witness.
 
 The U-Boot binary is an external input, never committed:
 `build/k3-b3/u-boot-build/u-boot.bin`, which the rehearsal refuses unless
@@ -1103,7 +1114,7 @@ $EDITOR "$K3_RUN_ROOT/serial-log-note.txt"   # by hand, from the picocom log
 - **`board-evidence`** writes the session's board record under
   `mvp/results/`, named for `$K3_RUN_ROOT` (section 7); it refuses to run
   without the hand-written `serial-log-note.txt`.
-- **`k3-probe`** runs the three probe groups alone, inside a session.
+- **`k3-probe`** runs the four probe groups alone, inside a session.
   **`k3-characterize`** is the characterization (M5-6a), attended, in a
   session of its own and with no `saveenv`: at a fresh prompt `version`,
   `help`, `env info`, `bdinfo`, `nvme scan`, `fsuuid` and `ls` of the
@@ -1567,16 +1578,20 @@ as one of its last stages. `./mvp/mvp evidence` writes it again from the
 last check's records and refuses a missing record, an unfinished QEMU suite,
 a QEMU attempt whose boot ELF or reference has changed since it ran, or a
 missing reference or export, and, where the build has `io-service`, a
-test suite or record that section 12 says it refuses. The bundle holds:
+test suite or record that section 12 says it refuses. It also refuses an
+attempt of a `remap` run whose judge's record is missing or empty, does
+not end in the judge's `BE_MVP_REMAP: PASS` or `FAIL` line, or ends in its
+`FAIL` line where the attempt passed, and a `remap` judge's record beside
+an attempt of any other run (section 14). The bundle holds:
 
 | Path | Contents |
 | --- | --- |
 | `bundle.txt` | `schema`, `kind=development`, the source commit and tree state (`clean`, or `dirty changed=<n>`), the lock's and the closure's SHA-256, the lock check's status, one `scenario=` line per scenario with its SHA-256 (and, for `te-poc` and `anchor`, the report's and the policy's), the image count, the count of listed outputs that name the commit (`images_commit_named=`), the reference and export counts (`references=`, `log_exports=`), the capture checker's self-test and mutation lines, the policy check's lines, the QEMU totals, and the U-Boot rehearsal's lines: `rehearsal=` (its summary's last line, or `absent` or `stale`) and one `rehearsal_<case>=` line per case; where the build has `io-service` (M15-3f), its test suite's totals (`io_tests=`) and the twins' verdict (`io_test_twins=`) |
 | `tool-record.txt`, `tool-lock.conf` | The lock check's output while bundling, and the lock |
-| `scenario/` | `two-guests`' `scenario.json` and expectation files, and `scenario/te-poc/`, `scenario/anchor/`, and, where the build has `io-service` (M15), `scenario/io-service/`, each with its `scenario.json`, `policy.te`, `authority-report.json`, and expectation files, each bound by SHA-256 to the generator's `SCENARIO.txt` |
+| `scenario/` | `two-guests`' `scenario.json` and expectation files, and `scenario/te-poc/`, `scenario/anchor/`, and, where the build has them, `scenario/io-service/` (M15) and `scenario/remap/` (M16), each with its `scenario.json`, `policy.te`, `authority-report.json`, and expectation files, each bound by SHA-256 to the generator's `SCENARIO.txt` |
 | `images.sha256` | The image manifest: every image and guest input, by SHA-256 and path relative to `build/mvp/` |
-| `records/` | The checks' outputs: the image checker on the images, variants, and probes with its mutation tests; the budgets; the platform probe's layout rule; the partition tool's self-test; the board tools' dry run; the capture checker's self-test and mutations; and `records/policy/`, the policy check on each scenario with its report, its self-test and mutations, and the build-time negatives; and `records/platform/`, the platform description's checks (M15-3a), where `check` made them. Where the build has `io-service` (M15-3f), the test images' check (`image-check-io-tests.txt`) and the twins' comparison (`io-test-twins.txt`). The QEMU-only image check's record and the rehearsal driver's self-test stay under `build/mvp/records/`; the bundle does not keep them |
-| `qemu/` | Every QEMU attempt's capture, checker output, checker record, and oracle record, with `attempts.tsv` and `summary.txt`, and the log's export, `<stem>.log.json`, beside each checker record that has one (below) |
+| `records/` | The checks' outputs: the image checker on the images, variants, and probes with its mutation tests; the budgets; the platform probe's layout rule; the partition tool's self-test; the board tools' dry run; the capture checker's self-test and mutations; and `records/policy/`, the policy check on each scenario with its report, its self-test and mutations, and the build-time negatives; and `records/platform/`, the platform description's checks (M15-3a), where `check` made them. Where the build has `io-service` (M15-3f), the test images' check (`image-check-io-tests.txt`) and the twins' comparison (`io-test-twins.txt`). Where the build has `remap` (M16), its own image check's record (`image-check-remap.txt`). The QEMU-only image check's record and the rehearsal driver's self-test stay under `build/mvp/records/`; the bundle does not keep them |
+| `qemu/` | Every QEMU attempt's capture, checker output, checker record, and oracle record, with `attempts.tsv` and `summary.txt`, and the log's export, `<stem>.log.json`, beside each checker record that has one (below), and each `remap` attempt's judge record, `<stem>.remap.txt` (M16) |
 | `qemu/io-tests/` | Where the build has `io-service` (M15-3f): its test runs (section 12), as `qemu/` holds its suite, `summary.txt`, `attempts.tsv`, and each attempt's capture, checker output, checker record, oracle record, boundary record, and judge's record (`<stem>.io.txt`), with a hooked image's hook record (`<stem>.breach.txt`) and its plan under `qemu/io-tests/breach/`; no disk image and no log export |
 | `sessions/` | M7's typed sessions: `sessions.txt`, `sessions.tsv`, and each attempt's capture, checker output, checker record, oracle record, keys, nonce, session record, and waits, and its export, `log.json` (below), under `<toolchain>/<image>/attempt-<n>/` |
 | `references/` | Every post-link reference manifest with its pin, `<toolchain>/<image>.json` and `.sha256`, as `build/mvp/references/` holds them |
@@ -1667,7 +1682,7 @@ the Fedora kernel release, set beside M0's record's; the hand-written
 "Serial log" paragraph; and the scenario runs' counts, with sections for
 the denials and the channel (`te-poc`) and for the pages, the
 measurement, the management requests, and the requests' digests
-(`anchor`). The probe values are eleven, from the three probe images
+(`anchor`). The probe values are eleven, from M0's three probe images
 (`hsm`, `hgatp`, `gpf-load`, `gpf-store`, `gpf-fetch`, `ipi-hs`,
 `ipi-vs`, `order-unfenced`, `order-fenced`, `vmid-distinct`, and
 `vmid-shared`). M0's record holds them as made after a kexec, each read
@@ -1771,7 +1786,10 @@ runs `mvp/tools/verifier/verify.sh`: it builds, or finds, the pinned
 verifier image (Frama-C/WP with Alt-Ergo, CN with Z3 and cvc5, CBMC,
 herd7, Rocq; its closure and sources pinned under `mvp/tools/verifier/`)
 and runs the M8 suites in it in order: the litmus sequences' record
-against the built monitors, the target digests of the two proved leaves
+against the built monitors (since M16, where the build makes `remap`,
+`verify` builds `remap`'s monitors too, whose set the record holds
+once the tree holds its excerpts: section 14), the target digests of
+the two proved leaves
 (`mvp/verify/target-digests.txt`: their translation units, headers, and
 flags, which a merge may not move without the re-proof rule), the
 token-equality of the CN copy with `mvp/src/mvp-sbi.c`, the solver
@@ -1844,8 +1862,9 @@ a fresh generation. The MVP distributes no binary of any of them.
   Revision 1 (the hart binding and Instance 3).
 - **The model**, `model/`: Model 0.2 with M3's policy layer, hart binding,
   claim set, generator, and differential check, and, since M17, Model
-  0.3 (section 13), whose gates `./be model-check` runs. Its proofs are
-  about the abstract model.
+  0.3 (section 13), whose gates `./be model-check` runs, and, since M16,
+  the mapping protocol's model (section 14), whose gate it runs first.
+  Its proofs are about the abstract model.
 - **The release surfaces**, beside this guide: the claim, its required limit,
   and its forbidden phrasings, [claim.md](claim.md); the
   [claim ledger](claim-ledger.md), which maps each claim to its method, its
@@ -3305,13 +3324,13 @@ Its results are of two classes, in the ledger's evidence terms:
   accepts and every state that its operations reach, five of them in a
   narrower form that the page names. Some statements are facts of one
   instance, by computation: the core inventory and proposal of each of
-  the four scenarios, generated at each build from its `scenario.json`
-  and `mvp/src/mvp-layout.h` through the functions of
-  `mvp/tools/policy-check.py` that the scenario generator uses, are
-  accepted; and, for `te-poc` and `anchor`, the roots that stage 1's
-  instances start from are the roots that Model 0.3 derives, and the
-  policy layer's view of the sealed state is the generated policy
-  instance's, as sets, in every part.
+  `two-guests`, `te-poc`, `anchor`, and `io-service`, generated at each
+  build from its `scenario.json` and `mvp/src/mvp-layout.h` through the
+  functions of `mvp/tools/policy-check.py` that the scenario generator
+  uses, are accepted; and, for `te-poc` and `anchor`, the roots that
+  stage 1's instances start from are the roots that Model 0.3 derives,
+  and the policy layer's view of the sealed state is the generated
+  policy instance's, as sets, in every part.
 - **Differential agreement.** The model's validator and derivation,
   computed in the proof assistant, and the monitor's ported ones,
   compiled for the host by GCC and by Clang, agree on 395 cases: the
@@ -3397,6 +3416,412 @@ policy instance or a stage-1 instance in it; stage 1's prepare step
 stays one abstract step, and Model 0.3 does not derive stage 1's
 management grants. What M17 leaves to later plans is in the page's
 section 4.12, and the ledger's U-13 names it.
+
+## 14. The mapping and invalidation protocol, under emulation (M16)
+
+This section is about work after MVP 1.0 and M11: M16, MVP 2.0's step
+(4), in which the mappings of a declared page change at run time among
+states that the scenario declares. The
+[M16 plan](../../planning/mvp-m16-plan.md) bounds it, and its
+[design](../../planning/mvp-m16-design.md) answers the plan's questions
+against Revision 6 of
+[security model v1](../../planning/security-model-v1.md); the design's
+section 1 is its short form. The build's work packages (the design's
+7.1) are M16-3a to M16-3f. What this section describes is their first
+part: the scenario `remap` and its tools (M16-3a), the guest's role
+program (M16-3b), the monitor's part and the checkers' rules (M16-3c),
+the test switches, the judge, and the test rows' declaration (the first
+part of M16-3d), and the protocol's model with the litmus tool's change
+(M16-3e). Everything below is emulation. Nothing runs on the board; the
+CHERI variant builds no `remap` image; and no claim's page changes.
+
+### What `remap` is
+
+`remap` (`mvp/scenarios/remap/`) has te-poc's shape and te-poc's
+policy, byte for byte: G0, the writer (`writer_t`), on hart 1, and G1,
+the reader (`reader_t`), on hart 2, each a Linux guest, and one
+declared page, P, te-poc's channel page (GPA `0x84000000`, HPA
+`0x118000000`). It runs under the boundary, as every scenario image
+does (section 10), with no management grant and no variant. What
+changes is who holds P. The scenario file declares three states and
+three changes:
+
+| State | G0 | G1 | G0's G-stage root | G1's G-stage root |
+| --- | --- | --- | --- | --- |
+| A, at boot | P, read and write | nothing | 0 | 0 |
+| B | nothing | P, read | 1 | 1 |
+| C | P, read | P, read | 2 | 1 |
+
+| Change | At hart 0's tick | Steps |
+| --- | --- | --- |
+| A to B | 256 | G0's withdrawal, then G1's give |
+| B to C | 384 | G0's give |
+| C to A | 512 | G1's withdrawal, then G0's give |
+
+Two states that give a VS domain the same mappings name one G-stage
+root for it, so G0 has three G-stage roots, the one in its pool and two
+in its extent (`0x1020c0000`, 128 KiB), and G1 two, the second in its
+extent (`0x1020e0000`, 64 KiB). Each extent's first page is that VS
+domain's states page. The policy check sees the union of the states,
+which is te-poc's channel: G0 may read and write P, and G1 may read it.
+No state lets G0 write P while G1 holds it, so a value of P that
+changes between two of a holder's loads would show a store that a state
+forbade.
+
+Each guest runs a role program of the plain guest's init
+(`be.role=remap-writer` and `be.role=remap-reader`, with `be.page`,
+`be.pace`, `be.changes`, and `be.limit` in its device tree's boot
+arguments). A child maps P through `/dev/mem` and makes rounds: a load
+of P's first word and, in G0, a store of the round's number, each
+refused access stepped over. It prints each kind's result at round 1
+and at each change of regime, and each change of value that it sees,
+and ends 100 ms after its last declared change of regime (G0 sees four,
+G1 two), or at its limit, 60 s; the init then powers the guest off.
+
+### How a change happens
+
+Before the boot barrier, hart 0 checks the generated tables of states,
+changes, and extents against the sealed configuration, builds each
+further G-stage root in its extent and walks it, checks each state's
+leaf of P in each VS domain's G-stage root, and writes each extent's
+states page: the number of states, and for each state the `hgatp` of
+the VS domain's G-stage root and its walked leaves. A refusal fails the
+boot before any hart starts. Nothing writes the extents after the
+barrier.
+
+At run time each pass of hart 0's loop is a tick. At a change's tick,
+hart 0 asks for its first step: it writes the target state's index in
+the changed VS domain's request, then the next change number, each
+followed by a `fence w, w`. The changed hart, at its own next tick, sees
+a number that it has not served, reads the state, takes the state's
+`hgatp` from its own read-only states page, installs it (`csrw hgatp`,
+`hfence.gvma`, a readback), and writes its record: the state, the
+`hgatp` read back, and its position in its outbound ring, then the
+change number. Hart 0 takes the record, checks it, and makes its own
+copy of that VS domain's rights the state's when its reader of the VS
+domain's ring reaches the record's position, so that each denial record
+that the hart posted before its step is judged by the rights before it,
+and each later one by the state's; then it asks for the next step. Every
+withdrawal of a change, and its record, comes before any give. A step
+whose record is not taken within 32 ticks of its request fails the run,
+as does a refused request or record; the run is complete only once every
+declared change is done.
+
+### Build, check, and run it
+
+`./mvp/mvp check` builds and checks `remap` with everything else, for
+the plain monitor. Its stages, in `check`'s order:
+
+- `lint` runs the policy checker's self-test and mutation test, with
+  `remap`'s check and its malformed states and changes among them, and
+  scenarios that lack a key that the manifest identity covers;
+- `policy-negatives` checks `remap`'s policy against its union, records
+  its report (`build/mvp/records/policy/remap.json`), which must equal
+  the generator's byte for byte, and then its two build-time negatives,
+  `two-writers` and `private-shared`;
+- `guest-pin-check` builds the plain guest with the role program and
+  `remap`'s two device trees, and checks each against its pin, with the
+  role program's argument rule's host test among its self-tests;
+- `host-test` runs `remap` (`mvp/tests/remap-test.c`), with GCC and
+  Clang;
+- `image-check` checks `remap`'s images (`remap-image-check`), with its
+  mutation test, into `build/mvp/records/image-check-remap.txt`;
+- `partition-check` checks its descriptor, trees, and tables, with each
+  extent read-only in its own VS-domain hart's physical access profile
+  and in no other, and which VS domains have one, and each one's size,
+  derived from the states;
+- `tools-check` runs the judge's self-test (`remap-check`), the
+  harness's loop self-test (`io-check`), which also reads planted
+  `remap` judge records, and the capture checker's tests on `remap`'s
+  run (`mvp/tests/fixtures/qemu-remap-gcc-m16.log`);
+- `qemu-test` runs its three rows, `remap/gcc/k3-like`,
+  `remap/clang/k3-like`, and `remap/gcc/k3-like-smepmp`, each under the
+  boundary and judged by `mvp/tests/check-remap.py` too; and
+  `evidence` bundles its images, partition outputs, scenario, image
+  check's record, and each attempt's judge record.
+
+Its outputs are under `build/mvp/gen/remap/` (the header, the authority
+report, and the expectations) and `build/mvp/gcc/remap/` and
+`build/mvp/clang/remap/` (the images). `make -C mvp remap-records`, from
+a clean environment as the wrapper runs make (section 2), makes its
+generated records, then runs every scenario's policy check and negatives
+and the partition descriptors' checks, `remap`'s among them, without the
+rest of `check`. The CHERI variant builds no `remap` image, but its
+check (`mvp/tools/cheri-check.sh`) generates and checks `remap`'s
+descriptor beside the others', as it does `io-service`'s.
+
+One row runs alone once a whole `./mvp/mvp check` has built what it
+reads, from the repository's root:
+
+```sh
+env -i PATH=/usr/bin LC_ALL=C LANG=C SHELL=/bin/bash HOME="$HOME" \
+  QEMU=/usr/bin/qemu-system-riscv64 PYTHON=/usr/bin/python3 \
+  mvp/tests/run-qemu.sh "$(pwd -P)/build/mvp" \
+  "$(pwd -P)/build/mvp/firmware/platform/generic/firmware/fw_dynamic.bin" \
+  "$(pwd -P)/build/mvp/qemu/one-row" remap/gcc/k3-like
+```
+
+As in section 12, `QEMU` and `PYTHON` are the tool lock's commands, the
+harness requires the firmware to be the lock's pinned binary, and it
+removes its output directory before it starts: give it one of its own,
+never `build/mvp/qemu/suite`.
+
+### Read a run
+
+For each attempt the harness keeps, beside the files that section 3
+lists (`OUT_DIR/gcc-remap-k3-like.ATTEMPT.*`), the words that the judge
+gave the oracle (`.remap-words.json`) and the judge's record
+(`.remap.txt`).
+
+**The console.** At boot, in place of te-poc's `PAGE_CHECKED`, hart 0
+prints a line for each further G-stage root, each state's leaf, and
+each extent, and then the states with the configuration identity.
+From the capture checker's fixture:
+
+```text
+BE_MVP:03 STATE_ROOT_REWALKED domain=0 hart=1 root=1 pool=0x1020c8000 hgatp=0x80001000001020c8
+BE_MVP:03 STATE_CHECKED state=1 domain=1 hart=2 root=1 page=0 pte=0x46000053
+BE_MVP:03 EXTENT_WRITTEN domain=0 hart=1 extent=0x1020c0000 bytes=0x20000 roots=3 states=3
+BE_MVP:03 STATES_CHECKED states=3 changes=3 steps=5 bound=32 config=<64 hex digits>
+```
+
+At run time, `BE_MVP:21` lines: a `REQUEST` for each step (its change
+and step, the VS domain and its hart, `action=withdraw` or `give`, the
+state, the change number, and the tick); a `RECORD` for each record
+taken (with the `hgatp` that the hart read back, its ring position,
+and `waited`, the ticks since the request); and a `RIGHTS` line when
+hart 0's copy of a VS domain's rights becomes the state's:
+
+```text
+BE_MVP:21 REQUEST change=1 step=1 domain=0 hart=1 action=withdraw state=1 number=1 tick=256 ticks=0x4078f71
+BE_MVP:21 RECORD change=1 step=1 domain=0 hart=1 state=1 number=1 hgatp=0x80001000001020c8 position=0x1480 waited=1 ticks=0x40ba780
+BE_MVP:21 RIGHTS domain=0 hart=1 state=1 position=0x1480 ticks=0x40bb3e7
+```
+
+The guests' lines are `MVPINIT 21 REMAP` lines (`args`, `map`, `load`,
+`store`, `value`, `end`, and, in a failing run, `fault` and `error`),
+whose forms `mvp/guest/mvp-io.c`'s opening comment lists; for example
+G1's first load under state A is `refused`, and its first load under B
+reads the last value that G0 stored. Each refused access is also one
+of hart 0's `BE_MVP:DENY` lines. A failure is a `BE_MVP:FAIL` line
+with a `BE_MVP:DETAIL` line: `states check=…` for a refusal at boot,
+`record check=…` for a refused record, `request number=… waited=…` for
+a step that the bound ended, and ` request state=… number=… served=…
+states=…` after a VS-domain hart's refusal of a request. The capture
+checker judges hart 0's lines against the protocol in the expectation:
+the requests numbered from 1, each the next step, a change's first not
+before its tick, each answered by its record, with its state's `hgatp`,
+within the bound, before the next, and each record followed by its VS
+domain's `RIGHTS`; and each `DENY` line's kind by the state that its VS
+domain's last `RIGHTS` line set.
+
+**The judge's record.** The capture checker judges the monitor's
+lines; the judge takes none of them as a witness of its rules. Its
+witnesses, `mvp/tests/check-remap.py`'s, are the guests' accounts and
+what the oracle read after the machine had stopped (P's frame, each
+extent whole, each hart's `hgatp`, and each VS-domain hart's request,
+record, and private words), which it compares with the expectation's
+protocol, derived by the scenario generator from the scenario file, and
+with its own encoding of each extent. Its rules:
+
+- `account`: each guest's lines by their grammar, their order, and the
+  invariants of its account: its `args` line, then its `map` line,
+  before its rounds' lines and its end; each kind's lines at rising
+  rounds, from round 1; and its end's `stored`, the last value that it
+  stored (`none` where it stored none). Its `args` must name its role,
+  P's GPA, its count of changes, and each pace and limit that the row
+  declares, and its `map` a `store_pc` in the writer alone (`none` in
+  the reader); the count is the row's, else the one that the build
+  gives the guest (the expectation's `guest_changes`), never the one
+  that the guest prints. Also a fault or an error line that the row
+  does not declare, and a declared one not seen (a declared `child`
+  error stands for the init's line with `error=1` alone); a line after
+  the guest's end, but an error line (the init's, after its child's
+  end); in a run that is to end whole, as each run of `remap`'s own
+  rows is, each guest's end by its changes, not at its limit, unless
+  it is unmet (below); and, in that run and in any that shut down with
+  no `BE_MVP:FAIL` line, each guest's `args`, `map`, and `end` lines;
+- `w1`: each kind of access's results, regime by regime, in the order
+  that the states give them, with none left out (stronger than the
+  design's W1): what a guest saw must begin that sequence; where the
+  guest ended by its changes, it must be the whole of it, cut where
+  the guest's count of changes of regime is reached; and where every
+  step was done (each VS-domain hart's record its last step's), it
+  must be the whole of it too for a guest that is not unmet, whether
+  it still runs at the end or ended at its limit, and for an unmet
+  guest's unmet kinds, from their second regime (below);
+- `w2`: no change of P's value seen by a guest;
+- `w3`: G1's first value of P is the last that G0 stored before the
+  first change, the value that G0's first refused store names; and,
+  where G0 has ended, P's frame, which the oracle reads whole, holds
+  in its first word the value that G0's end line names as stored (0
+  for `none`), and zero in every other word;
+- `w4`: each VS-domain hart's `hgatp` at the end is the last state's;
+- `reach`: each guest's successful accesses within the union, each
+  VS-domain hart's `hgatp` a declared state's, and hart 0's zero;
+- `extents`: each extent whole, byte for byte, the judge's encoding;
+- `words`: each VS-domain hart's request, record, and private words,
+  each its last step's value, or, for the record's position in the
+  ring, a nonzero aligned value;
+- `given`: for a test row whose step fails, nothing that the failed
+  change, or a later one, would give, and the writer's first round,
+  its load and its store, a pair of results that a state of the steps
+  done gives (no row that runs in this range has a failed step).
+
+Every run is held to its end as its console shows it: the class of its
+first `BE_MVP:FAIL` line and the first `BE_MVP:DETAIL` line after it,
+or, where the console has no `BE_MVP:FAIL` line, its `BE_MVP:14
+SHUTDOWN` line. The end must be one of the row's declared ends. A run
+is to end whole where it has no row, or where its row declares no
+failed step and no end but `changes`. The harness gives the judge no
+row for `remap`'s own runs, and such a run is to end whole: by its
+changes, that is, hart 0's shutdown with each guest ended by its
+changes, or unmet.
+
+The record has a `finding RULE: …` line for each finding; then its
+facts: `fact unmet gN` for each unmet guest, `fact hart H: request
+number N, hgatp of state S` for each VS-domain hart (`hgatp of no
+declared state` where it holds no state's G-stage root), and `fact end:
+…`, the run's end as its console shows it; and last the verdict, with
+the rules that found and the rules that the row declared. The record
+of a passing run of one of `remap`'s rows is:
+
+```text
+fact hart 1: request number 5, hgatp of state 0
+fact hart 2: request number 4, hgatp of state 0
+fact end: BE_MVP:14 SHUTDOWN type=0 reason=0
+BE_MVP_REMAP: PASS found=- declared=-
+```
+
+`PASS` means that the run's end is one of the row's, that no guest is
+unmet, and that the rules that found are exactly the row's declared ones
+(none for `remap`'s own rows). `UNMET` means that a guest's first round
+already showed a later state's results, and that no rule found that the
+row does not declare: the guest made no access before the first change,
+so the run shows nothing of that change for it. Each kind of its
+accesses whose first result is not the boot state's is judged from its
+second regime (`w1` and `given`); the guest counts fewer changes of
+regime than it was told, so it ends at its limit, and its init's
+`error step=child error=1` line is then no finding. The run still shows
+the later changes: where every step was done, each such kind must show
+the rest of its sequence, and a regime missing there is a `w1` finding,
+not an unmet run. Otherwise the verdict is `FAIL`; and wherever the
+run's end is not one of the row's, it is `FAIL ends=… not met` (for
+`remap`'s own rows, `ends=changes`), whatever is unmet. A row of the
+test rows' declaration may hold alternatives, each a whole of its ends
+and of what it declares: the record then has a
+`fact alternative NAME: end met, found=… declared=…` line, or
+`end not met`, for each, and the verdict is that of the one that holds
+(`fact alternative=NAME`) where exactly one does. Where none holds, or
+several, the record has each one's findings, as
+`finding RULE: NAME: …` lines, and its last line is
+`BE_MVP_REMAP: FAIL alternatives held=N of M`, or the same with `UNMET`
+where the attempt is unmet and several hold. A run that cannot be
+judged has the one line `BE_MVP_REMAP: FAIL <error>: <why>`: among
+them, a run whose row is of no form, whose row, oracle record, or
+expectation is not a JSON object, or whose oracle record's own reading
+did not pass.
+
+The harness reads the judge's exit status and its record together, and
+fails the attempt unless the status is 0 and the record's last line is
+`BE_MVP_REMAP: PASS`, the word ended by a space or by the line's end:
+any other verdict, a record that is absent or empty, and a `PASS`
+record with another status each fail it. The failure that it names is
+the record's first finding, else its last line, else
+`no remap record`, and for a `PASS` record with another status
+`the judge exited N after a PASS record`. The judge's own text calls
+an `UNMET` attempt one to be made again (the design's 4.10), but the
+harness makes again only `io-service`'s (section 3), so a `remap`
+attempt that is `UNMET` fails its run.
+
+### The model's gate
+
+```sh
+./be model-check
+```
+
+runs the model's gates, the mapping protocol's first
+(`model/tests/run-mapping.sh`, the first line of `model/Makefile`'s
+`proof` target), and `./be evaluate` runs them again in the model's
+rootless evaluator image. The protocol's model is nine modules,
+`model/proof/Mapping*.v`, which import the standard library alone:
+nothing of Model 0.2, of stage 1, or of Model 0.3 is a premise. It has
+a model of the protocol's steps, in which a run is any interleaving of
+the harts' steps and the hardware may fill a hart's translation cache
+at any time from the G-stage root in force; two variants, a hart that
+may skip its fence and a control hart that may write any request at
+any time; and an atomic model, in which a whole change is one step.
+`MappingClaims.v` states nineteen theorems about them, and
+`MappingRemap.v` states `remap` as a scenario of the model, with
+fourteen controls, each a run of a variant that breaks a claim whose
+premise the variant drops.
+
+The gate writes only `build/model/mapping/`. In order, it runs its text
+checker's self-test (`model/tests/check-mapping.py`); checks the
+modules' text before any is compiled; searches them with the accepted
+proofs script's escape-hatch pattern; compiles them in order; checks
+them with `rocq check`, which must name every statement and give a
+context summary with no axiom; and requires one closed assumption
+report for each theorem. Its last line:
+
+```text
+Beryllium MVP mapping protocol model (M16): PASS modules=9 statements=163 lemmas=127 theorems=36 assumptions_closed=36 constants_checked=163 self_test=<cases> seconds=<s>
+```
+
+### The litmus tool
+
+`mvp/verify/tools/litmus.py`, which `./mvp/mvp verify` runs (section
+8), now takes the ordering premises of the protocol, the M tests M1 to
+M5 and their twelve controls (the design's 4.14), each test expected
+`Never` and each control `Sometimes`, and a second record of compiled
+sequences, `remap`'s monitors. Neither is in the tree yet, so the tool
+reads L1 to L5 and the `two-guests` monitors' record as before; the
+design's 7.2 has the record derived again, with `remap`'s set, at
+M16-4's candidate. The suite's last line, `BE_MVP_LITMUS:`, is `PASS`
+only when every test ran with its expected verdict, or herd7 is absent
+(`not_run`): a test or a control whose verdict is not the expected one
+makes it `FAIL` with `unexpected=N`, and a run that gives no verdict
+`FAIL` with `error=N`. `verify` builds `remap`'s monitors where the
+build makes `remap`.
+
+### What this does not show
+
+A passing run of one of `remap`'s three rows means that each of its
+three changes was made, step by step, within the bound, and that the
+judge's rules held on the guests' accounts and on what the oracle read
+after the machine had stopped. It is one run of one scenario.
+
+- **No test of the design's section 5 yet.** The switches of `remap`'s
+  test images are in the monitor (`mvp/src/mvp-remap.h`), and the test
+  rows are declared (`mvp/scenarios/remap/tests.json`), but no row
+  builds a test image, and neither a test row nor a hostile-monitor row
+  runs: only the judge's self-test reads the declaration, for its form.
+  Those runs are later work, and no negative case of 5.3 is shown here;
+  the judge's ends, alternatives, and `given` rule are shown only on the
+  runs that its self-test makes from `remap`'s protocol. Six rows were
+  last changed by reading the code alone (the README's open item 184).
+- **Nothing on a board.** Every run is under QEMU; the CHERI variant
+  builds no `remap` image.
+- **What the emulator cannot show** (the design's 5.4): the pinned
+  QEMU empties a hart's whole translation cache at every fence, at
+  every write of `hgatp` that changes it, and at every passage between
+  a guest and HS mode (the design's fact F-1), so no run can show that
+  the fence is needed, that its operands are wide enough, that an
+  absence is not cached, or that the readback of a valid write
+  matters. The order of a request's or a record's words, and of the
+  guests' accesses across a handoff, under a weak memory order, is for
+  the litmus tests M1 to M5, which are not in the tree yet.
+- **The device side is specified, and not built** (the design's 4.12).
+  No device and no IOMMU model is in `remap`.
+- **The model is not the code.** The protocol's model and its claims
+  are statements about the abstract model and the scenario's
+  declaration, not about the monitor's code or a compiled image; and
+  `remap` is not one of Model 0.3's instances (section 13), whose four
+  scenarios are listed by its gate.
+- **Stage 1 is not asserted of `remap`'s images** (the design's 6.3,
+  condition 2): functions that stage 1's readings name compile
+  differently under `BE_MVP_REMAP`. For every other image each reading
+  stands.
 
 This guide documents responsible-human accepted MVP 1.0 release
 candidate 4, exact commit `d70a8535` (`RC4`, accepted 2026-11-05), over
