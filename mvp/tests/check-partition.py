@@ -128,8 +128,8 @@ def write_new(path, data):
         output.write(data)
 
 
-def parse_layout(path):
-    found = {name: [] for name in USED}
+def parse_layout(path, used=USED, guard="BE_MVP_LAYOUT_H"):
+    found = {name: [] for name in used}
     branches = []
     guard_seen = False
     for number, raw in enumerate(pathlib.Path(path).read_text(
@@ -140,7 +140,7 @@ def parse_layout(path):
             kind = directive.group(1)
             if kind in ("if", "ifdef", "ifndef"):
                 include_guard = (not branches and not guard_seen and
-                                 line == "#ifndef BE_MVP_LAYOUT_H")
+                                 line == f"#ifndef {guard}")
                 guard_seen |= include_guard
                 branches.append((include_guard,
                                  (branches[-1][1] if branches else False) or
@@ -153,7 +153,7 @@ def parse_layout(path):
                 branches.pop()
             continue
         any_define = ANY_DEFINE.match(line)
-        if any_define and any_define.group(1) in USED:
+        if any_define and any_define.group(1) in used:
             literal = DEFINE.fullmatch(line)
             found[any_define.group(1)].append((
                 number, branches[-1][1] if branches else False,
@@ -170,6 +170,19 @@ def parse_layout(path):
                 "one literal BE_MVP_C value")
         out[name] = value
     return out
+
+
+# A v5 scenario's extents' sizes (planning/mvp-m16-design.md, 4.2): those of
+# src/mvp-remap.h, the protocol's header beside the layout, by name.
+REMAP_USED = {"REMAP_POOL_BYTES", "REMAP_EXTENT_SMALL", "REMAP_EXTENT_LARGE"}
+
+
+def remap_layout(layout, path, scenario):
+    """LAYOUT, and for a v5 scenario REMAP_USED from src/mvp-remap.h, the
+    header beside the layout header PATH."""
+    return dict(layout, **parse_layout(pathlib.Path(path).with_name(
+        "mvp-remap.h"), REMAP_USED, "BE_MVP_REMAP_H")) if scenario.get(
+            "schema") == V5 else layout
 
 
 def num(value, label):
@@ -245,14 +258,51 @@ def unit_view(scenario, domains):
     return units
 
 
-def states_view(scenario):
-    """A v5 scenario's extents (planning/mvp-m16-design.md, 4.2), each a
-    changed VS domain's states page and further G-stage pools, g<d>-states:
-    {name: (index, base, size)}."""
-    return {f"g{row['domain']}-states": (row["domain"], num(
-        row["hpa"], "extent hpa"), num(row["bytes"], "extent bytes"))
-        for row in scenario["extents"]} if scenario.get(
-            "schema") == V5 else {}
+def states_view(scenario, layout):
+    """A v5 scenario's extents (planning/mvp-m16-design.md, 4.2 and 4.3),
+    each a changed VS domain's states page and further G-stage pools,
+    g<d>-states: {name: (index, base, size)}. Which VS domains have one,
+    and its size, come from the states: a VS domain's G-stage roots are
+    its distinct mappings, and its extent is REMAP_EXTENT_SMALL for one
+    further root, REMAP_EXTENT_LARGE for two or three (remap_layout());
+    the scenario's extents give their addresses, each VS domain's once,
+    with those sizes."""
+    if scenario.get("schema") != V5:
+        return {}
+    require(REMAP_USED <= set(layout), "a v5 scenario is checked with "
+            "src/mvp-remap.h beside the layout")
+    count, states, rows = len(scenario["domains"]), scenario.get(
+        "states"), scenario.get("extents")
+    require(isinstance(states, list) and states and all(
+        isinstance(state, dict) and isinstance(state.get("rights"), list) and
+        all(isinstance(page, list) and len(page) == count
+            for page in state["rights"]) for state in states),
+            "states are not rights on each page by VS domain")
+    roots = [len({json.dumps([page[index] for page in state["rights"]])
+                  for state in states}) for index in range(count)]
+    small, large, pool = (layout[f"REMAP_{name}"] for name in (
+        "EXTENT_SMALL", "EXTENT_LARGE", "POOL_BYTES"))
+    wanted = {index: small if own * pool <= small else large
+              for index, own in enumerate(roots) if own > 1}
+    require(isinstance(rows, list) and all(
+        isinstance(row, dict) and set(row) == {"domain", "hpa", "bytes"} and
+        type(row["domain"]) is int for row in rows), "states extents are not "
+            "{domain, hpa, bytes} rows, each VS domain by its index")
+    named = [row["domain"] for row in rows]
+    require(len(set(named)) == len(named),
+            "a VS domain is named by two states extents")
+    require(sorted(named) == sorted(wanted), "states extents are not those "
+            "of the VS domains with two G-stage roots or more")
+    view = {}
+    for row in rows:
+        index = row["domain"]
+        require(num(row["bytes"], "extent bytes") == wanted[index],
+                f"states extent g{index}-states is not {wanted[index]:#x} "
+                "bytes, the size that its VS domain's further G-stage roots "
+                "take")
+        view[f"g{index}-states"] = (index, num(row["hpa"], "extent hpa"),
+                                    wanted[index])
+    return view
 
 
 def states_check(value, scenario, domains, layout):
@@ -264,7 +314,7 @@ def states_check(value, scenario, domains, layout):
     got = {row["name"]: (num(row["base"], "extent base"),
                          num(row["size"], "extent size"))
            for row in value["extents"]}
-    for name, (index, base, size) in states_view(scenario).items():
+    for name, (index, base, size) in states_view(scenario, layout).items():
         def meets(other):
             start, length = got.get(other, (base + size, 0))
             return start < base + size and base < start + length
@@ -334,7 +384,7 @@ def ranges(layout, scenario):
     out.update({name: row[:2] for unit in unit_view(scenario, domains)
                 for name, row in unit["extents"].items()})
     out.update({name: row[1:] for name, row in states_view(
-        scenario).items()})
+        scenario, layout).items()})
     control_gap = layout["DIAGNOSTIC_HPA"] + layout["DIAGNOSTIC_BYTES"]
     control_tail = layout["CONTROL_STACK_HPA"] + layout["CONTROL_STACK_BYTES"]
     out["control-padding"] = (control_gap,
@@ -387,7 +437,7 @@ def expected_profiles(layout, scenario):
     for unit in unit_view(scenario, domains):
         profiles[unit["hart"]].update({name: row[2] for name, row in
                                        unit["extents"].items()})
-    for name, (index, _, _) in states_view(scenario).items():
+    for name, (index, _, _) in states_view(scenario, layout).items():
         profiles[domains[index]["hart"]][name] = r
     return profiles, domains, pages
 
@@ -1933,7 +1983,7 @@ def actual_check(args, facts=None):
     descriptor, descriptor_bytes = read_json(args.descriptor, True)
     identity = hashlib.sha256(descriptor_bytes).hexdigest()
     scenario, _ = read_json(args.scenario)
-    layout = parse_layout(args.layout)
+    layout = remap_layout(parse_layout(args.layout), args.layout, scenario)
     require(bool(args.test_widen) == bool(args.tests),
             "--test-widen and --tests go together")
     widen = declared_widening(test_widening(
@@ -2151,7 +2201,12 @@ def v5_cases(value, identity, scenario, layout):
     writable, absent from its own hart's profile or from the extents, or,
     in the scenario and the descriptor alike, inside another extent (the
     other VS domain's window, past its base), over the image's end, or over
-    the Fedora kernel's load address. Returns the cases' count."""
+    the Fedora kernel's load address; and each copy of the scenario is
+    refused by its own rule of states_view() whose last extent names VS
+    domain true, or the first's VS domain, or is absent, or is of another
+    size than its VS domain's further G-stage roots take, or whose state
+    gives a page rights for one VS domain alone. Returns the cases'
+    count."""
 
     def check(edit=None):
         good, got = copy.deepcopy(scenario), copy.deepcopy(value)
@@ -2209,7 +2264,26 @@ def v5_cases(value, identity, scenario, layout):
             expected_refusal(f"v5: {name} {case}", prefix,
                              lambda: check(edit))
         count += len(cases)
-    return count
+    last, small = scenario["extents"][-1], layout["REMAP_EXTENT_SMALL"]
+    size = num(last["bytes"], "extent bytes")
+    name = f"g{last['domain']}-states"
+    other = layout["REMAP_EXTENT_LARGE"] if size == small else small
+    cases = [
+        ("naming VS domain true", "states extents are not {domain",
+         lambda good, got: good["extents"][-1].update(domain=True)),
+        ("naming the first's VS domain", "a VS domain is named by two",
+         lambda good, got: good["extents"][-1].update(
+             domain=scenario["extents"][0]["domain"])),
+        ("absent from the scenario", "states extents are not those",
+         lambda good, got: good["extents"].pop()),
+        ("of another size", f"states extent {name} is not {size:#x}",
+         lambda good, got: good["extents"][-1].update(bytes=hex(other))),
+        ("beside a state of one VS domain's rights", "states are not rights",
+         lambda good, got: good["states"][0]["rights"].__setitem__(
+             0, [["read"]]))]
+    for case, prefix, edit in cases:
+        expected_refusal(f"v5: {name} {case}", prefix, lambda: check(edit))
+    return count + len(cases)
 
 
 def widen_cases(descriptor, scenario, layout, unit_layout, description,
@@ -2297,7 +2371,7 @@ def self_test(descriptor_path, scenario_path, layout_path, scratch,
               platform=None):
     descriptor, data = read_json(descriptor_path, True)
     scenario, _ = read_json(scenario_path)
-    layout = parse_layout(layout_path)
+    layout = remap_layout(parse_layout(layout_path), layout_path, scenario)
     identity = hashlib.sha256(data).hexdigest()
     extent_ranges, profiles, domains, *_ = descriptor_check(
         descriptor, identity, scenario, layout)

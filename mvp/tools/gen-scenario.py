@@ -2668,9 +2668,10 @@ def check_v5(scenario, layout, dts, binding, report, policy):
     # in the free memory after the image, meeting nothing else.
     extents = scenario["extents"]
     require(isinstance(extents, list) and all(isinstance(
-        extent, dict) and set(extent) == {"domain", "hpa", "bytes"}
-        for extent in extents) and [extent["domain"] for extent in extents]
-        == [index for index in range(DOMAINS) if len(mappings[index]) > 1],
+        extent, dict) and set(extent) == {"domain", "hpa", "bytes"} and
+        type(extent["domain"]) is int for extent in extents) and [
+        extent["domain"] for extent in extents] == [
+        index for index in range(DOMAINS) if len(mappings[index]) > 1],
         "extents are not one {domain, hpa, bytes} for each VS domain with "
         "two roots or more, in order")
     objects = [tuple(int(item["extent"][key], 16) for key in (
@@ -3289,7 +3290,7 @@ def pages_header(sealed):
         f"#define BE_MVP_SCENARIO_MEASURED_DOMAIN\tBE_MVP_C({sealed['prot']})"]
         if secret else [
         f"/* A v{5 if 'remap' in sealed else 4} scenario's: no secret page "
-        "and no measured domain. */"]) + [
+        f"and no measured {'VS ' if 'remap' in sealed else ''}domain. */"]) + [
         f"#define BE_MVP_SCENARIO_GRANTS\t\tBE_MVP_C({len(grants)})"]
     initializer = ["#define BE_MVP_SCENARIO_GRANT_INITIALIZER { \\"]
     for index, grant in enumerate(grants):
@@ -6759,6 +6760,8 @@ def self_test_v5(scenario_path, scenario, layout, dts, policy, layout_path,
         ("an extent that is not an object", lambda s, l, p: s[
             "extents"].__setitem__(1, 1), "extents are not one"),
         ("an extent with another field", extent(1, "x", 1),
+         "extents are not one"),
+        ("an extent for VS domain true", extent(1, "domain", True),
          "extents are not one"),
         ("an extent for a VS domain with one root", lambda s, l, p: states(
             s, [("rw r",), ("r r",)], [[0, 0], [1, 0]]) or s.update(

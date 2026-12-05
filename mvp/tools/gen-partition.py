@@ -354,7 +354,8 @@ def states_rows(scenario):
     rows = scenario.get("extents")
     require(isinstance(rows, list) and all(
         isinstance(row, dict) and set(row) == {"domain", "hpa", "bytes"} and
-        row["domain"] in (0, 1) for row in rows),
+        type(row["domain"]) is int and row["domain"] in (0, 1)
+        for row in rows),
             "scenario: v5's extents are not {domain, hpa, bytes} rows")
     return [{"index": row["domain"], "registers": [(extent(
         f"g{row['domain']}-states", number(row["hpa"], "extents.hpa"),
@@ -847,7 +848,8 @@ def widen_cases(good, layout, value, scratch):
 def v5_cases(scenario, layout):
     """SCENARIO's extents: each one in the descriptor, read by its own VS
     domain's hart alone; each misbehaving copy refused, the profile of
-    more than ten entries among them. Returns the cases' count."""
+    more than ten entries among them, and an extent naming VS domain true
+    by the rows' own rule. Returns the cases' count."""
     value = descriptor(scenario, layout, scenario["name"])
     rows = scenario["extents"]
     names = {row["name"] for row in value["extents"]
@@ -876,13 +878,17 @@ def v5_cases(scenario, layout):
              ("twice for one VS domain", [first, moved[1]], None),
              ("with rights of its own", [dict(first, rights=["read"])], None),
              ("for no VS domain", [dict(first, domain=2)], None),
+             ("for VS domain true", [dict(first, domain=True)], None,
+              "scenario: v5's extents are not"),
              ("in a profile of eleven entries", rows, [page] + extra))
-    for name, extents_, pages in cases:
+    for name, extents_, pages, *prefix in cases:
         try:
             descriptor(dict(scenario, extents=extents_,
                             pages=pages or scenario["pages"]),
                        layout, scenario["name"])
-        except Refused:
+        except Refused as error:
+            require(str(error).startswith(prefix[0] if prefix else ""),
+                    f"v5: an extent {name} is refused otherwise: {error}")
             continue
         raise Refused(f"v5: an extent {name} was accepted")
     return 1 + len(cases)

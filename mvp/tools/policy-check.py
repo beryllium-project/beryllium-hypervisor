@@ -1493,6 +1493,8 @@ def identities(scenario, policy_bytes):
             SCHEMA_V5: ("changes", "domains", "extents", "grants", "objects",
                         "pages", "states")}.get(
         str(scenario.get("schema")), ("channels", "domains", "objects"))
+    missing = [key for key in keys if key not in scenario]
+    require(not missing, f"scenario: missing fields {missing}")
     hashed = {key: scenario[key] for key in keys}
     # M7's console input grant is a configuration fact, not the manifest's
     # (planning/mvp-m7-plan.md, D-5).
@@ -2991,8 +2993,9 @@ def self_test(layout_path):
     # holds the union, each state's rights, and each change; the
     # configuration identity binds the states, the changes, and the
     # extents, and the core identity (the union's) none of them; a
-    # malformed state or change is refused, not reported; and each negative
-    # fails as it declares.
+    # malformed state or change, or a scenario without one of its schema's
+    # keys, is refused, not reported; and each negative fails as it
+    # declares.
     scenario, policy = load(REMAP)
     base = analyze(scenario, policy, layout)
     poc = analyze(*load(MVP_DIR / "scenarios" / "te-poc"), layout)
@@ -3031,6 +3034,11 @@ def self_test(layout_path):
     named, ticks = "states are not named rights", "changes are not ticks"
     for case, change, reason in (
             ("a unit", ("set", ("units",), []), "unknown fields ['units']"),
+            ("no states", ("drop", ("states",)), "missing fields ['states']"),
+            ("no changes", ("drop", ("changes",)),
+             "missing fields ['changes']"),
+            ("no extents", ("drop", ("extents",)),
+             "missing fields ['extents']"),
             ("states that are a number", ("set", ("states",), 3), named),
             ("no state", ("set", ("states",), []), named),
             ("a state that is not an object", ("set", ("states", 0), "A"),
@@ -3064,6 +3072,8 @@ def self_test(layout_path):
             check(f"remap: refuses {case}: accepted", False)
         except Refused as error:
             check(f"remap: refuses {case}: {error}", reason in str(error))
+        except Exception as error:
+            check(f"remap: refuses {case}: ended by {error!r}", False)
     check("remap: its negatives, each with its analysis", sorted(
         path.stem for path in (REMAP / "negatives").glob("*.json")) ==
         sorted(REMAP_NEGATIVES))

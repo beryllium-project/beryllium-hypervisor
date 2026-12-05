@@ -215,8 +215,8 @@ MVP_PAYLOAD_LAYOUT := $(GEN)/mvp-payload-layout.h
 # header (mvp-unit-state.h, unit-state.json). M16's remap (v5;
 # planning/mvp-m16-design.md, 4.10), the scenario of the mapping and
 # invalidation protocol, joins the same way once the guest build lists its
-# DTBs; its generation reads src/mvp-remap.h beside the layout
-# (MVP_SCENARIO_LAYOUT).
+# DTBs; its generation, and the check of its partition descriptor, read
+# src/mvp-remap.h beside the layout (MVP_SCENARIO_LAYOUT).
 MVP_SCENARIOS := two-guests te-poc anchor $(if $(filter cheri,$(MVP_MONITOR)),,\
 	$(if $(filter %/mvp-guest-g1-io-service.dtb,$(MVP_GUEST_DTBS)),io-service) \
 	$(if $(filter %/mvp-guest-g1-remap.dtb,$(MVP_GUEST_DTBS)),remap))
@@ -1399,7 +1399,7 @@ $(call partition_record,$(3),$(4),$(1),$(2)): \
 		$(call partition_descriptor,$(1),$(2)) \
 		$(call partition_authority,$(1),$(2)) \
 		$(MVP_DIR)/scenarios/$(1)/scenario.json $(MVP_DIR)/src/mvp-layout.h \
-		$(call partition_policy_dep,$(1)) \
+		$(MVP_SCENARIO_LAYOUT_$(1)) $(call partition_policy_dep,$(1)) \
 		$(call partition_backend_dtb,$(1),$(2),$(3)) \
 		$(call partition_base,$(1),$(3)) \
 		$(call partition_backend_pmp,$(1),$(2),$(3)) \
