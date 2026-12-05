@@ -2738,6 +2738,13 @@ def check_v5(scenario, layout, dts, binding, report, policy):
                        for index in range(DOMAINS)],
             "remap": {"bound": bound, "path": path, "steps": steps,
                       "counts": counts, "roots": roots, "extents": placed,
+                      "ticks": ticks, "state_roots": [
+                          state["roots"] for state in states],
+                      "names": named, "leaves": [[[pte(cell["hpa"], sum(
+                          policy.FLAGS[right] for right in {"map"} | value))
+                          if value else None for value in row]
+                          for row, cell in zip(state, pages)]
+                          for state in held],
                       "held": [[[sorted(value, key=RIGHT_BITS.get)
                                  for value in row] for row in state]
                                for state in held]}}
@@ -3281,7 +3288,8 @@ def pages_header(sealed):
         "BE_MVP_SCENARIO_SECRET", sealed["secret"]) + [
         f"#define BE_MVP_SCENARIO_MEASURED_DOMAIN\tBE_MVP_C({sealed['prot']})"]
         if secret else [
-        "/* A v4 scenario's: no secret page and no measured domain. */"]) + [
+        f"/* A v{5 if 'remap' in sealed else 4} scenario's: no secret page "
+        "and no measured domain. */"]) + [
         f"#define BE_MVP_SCENARIO_GRANTS\t\tBE_MVP_C({len(grants)})"]
     initializer = ["#define BE_MVP_SCENARIO_GRANT_INITIALIZER { \\"]
     for index, grant in enumerate(grants):
@@ -3317,11 +3325,86 @@ def pages_header(sealed):
     return defines, asserts
 
 
+def states_header(sealed, binding, layout):
+    """A v5 header's declared states and changes (planning/mvp-m16-design.md,
+    4.2 to 4.5), in the order of mvp-remap.h's elements: the numbers of
+    states and of changes; each state's pages, the page records above with
+    the state's rights; each state's root for each VS domain, by index; for
+    BE_MVP_REMAP_ROOTS_MAX roots, each one's expected hgatp, 0 for none;
+    each change's states, by index, and its tick; each VS domain's extent,
+    { 0, 0 } for one with one root; and, for its assertions, each extent's
+    address and size. The limits and the bound are mvp-remap.h's alone."""
+    remap, vmids = sealed["remap"], [domain["vmid"] for domain in binding]
+
+    def c(value, form=""):
+        return f"BE_MVP_C({value:{form}})" if value else "BE_MVP_C(0)"
+
+    def initializer(name, rows):
+        return [f"#define BE_MVP_SCENARIO_{name}_INITIALIZER {{ \\"] + [
+            f"\t{{ {row} }}, \\" for row in rows] + ["}"]
+
+    def rights(held):
+        return "(" + " | ".join(f"BE_MVP_GSTAGE_RIGHT_{right.upper()}" for
+                                right in held) + ")" if held else c(0)
+
+    states = []
+    for state in remap["held"]:
+        records = []
+        for page, row in zip(sealed["pages"], state):
+            name = f"BE_MVP_SCENARIO_PAGE{page['index']}_"
+            records.append(
+                f"{{ {name}GPA, {name}HPA, \\\n\t    {name}BYTES, {name}KIND, "
+                f"\\\n\t    {name}WRITER, {name}READER, \\\n\t    {{ " +
+                ", \\\n\t      ".join(map(rights, row)) + " } }")
+        states.append(", ".join(records))
+    roots, path = remap["roots"], remap["path"]
+    defines = [
+        "/*",
+        " * The declared states and their changes",
+        " * (planning/mvp-m16-design.md, 4.2 to 4.5), in the order of",
+        " * mvp-remap.h's elements: each state's pages, the page records",
+        " * above with the state's rights; each state's root for each VS",
+        " * domain, by index (0: the root in its pool; k: pool k of its",
+        " * extent); each root's expected hgatp, 0 for none; each change's",
+        " * states, by index, and its tick; and each VS domain's extent,",
+        " * { 0, 0 } for one with one root.",
+        " */",
+        f"#define BE_MVP_SCENARIO_STATES\t\tBE_MVP_C({len(states)})",
+        f"#define BE_MVP_SCENARIO_CHANGES\t\tBE_MVP_C({len(remap['ticks'])})"
+        ] + initializer("STATE_PAGES", states) + initializer(
+        "STATE_ROOTS", [", ".join(map(c, own)) for own in remap[
+            "state_roots"]]) + initializer("ROOT_HGATP", [", ".join(c(hgatp(
+                vmids[index], roots[index][root]) if root < len(roots[
+                    index]) else 0, "#x") for index in range(DOMAINS))
+                for root in range(layout["REMAP_ROOTS_MAX"])]) + initializer(
+        "CHANGE", [", ".join(map(c, (path[at], path[at + 1], tick)))
+                   for at, tick in enumerate(remap["ticks"])]) + initializer(
+        "EXTENT", [", ".join(c(value, "#x") for value in remap[
+            "extents"].get(index, (0, 0))) for index in range(DOMAINS)])
+    asserts = []
+    for index, (hpa, size) in sorted(remap["extents"].items()):
+        name = f"BE_MVP_SCENARIO_EXTENT{index}_"
+        defines += [f"#define {name}HPA\tBE_MVP_C({hpa:#x})",
+                    f"#define {name}BYTES\tBE_MVP_C({size:#x})"]
+        asserts += [
+            f"_Static_assert({name}HPA % {name}BYTES == 0 &&",
+            f"\t       {name}HPA >=",
+            "\t       BE_MVP_MONITOR_HPA + BE_MVP_IMAGE_BYTES &&",
+            f"\t       {name}HPA + {name}BYTES <=",
+            "\t       BE_MVP_FEDORA_KERNEL_HPA,",
+            f"\t       \"G{index}'s extent: aligned, in the free memory after "
+            "the image\");"]
+    return defines + [""], asserts
+
+
 def header(name, binding, digest, layout, sealed=None, log=None):
     """The scenario's header; LOG, its log constants' lines
     (log_header())."""
     defines, asserts = (pages_header if sealed and "pages" in sealed else
                         channel_header)(sealed)
+    if sealed and "remap" in sealed:
+        more, checks = states_header(sealed, binding, layout)
+        defines, asserts = defines + more, asserts + checks
     defines += log or []
     lines = [
         "/* SPDX-License-Identifier: GPL-3.0-only */",
@@ -3874,6 +3957,132 @@ def expectations_v3(scenario, binding, layout, digest, sealed, report_sha):
         images[variant["name"]] = image
     return images
 
+
+
+def expectations_v5(scenario, binding, layout, digest, sealed, report_sha):
+    """{image: expectation} for a v5 scenario (schema be-mvp-expect-v5,
+    planning/mvp-m16-design.md, 4.10): v2's fields for two Linux guests
+    that each end themselves, each VS domain's lines its role's, with v3's
+    pages and their union's leaves; no denials, since what a guest is
+    refused depends on the state in force; the control hart's :03 lines
+    of the states in place of the pages' PAGE_CHECKED (every further
+    root's, by VS domain and root; every state's leaf, by state, VS
+    domain, and page; every extent's; then the counts'), and the pages'
+    PAGE_CLEARED; and protocol, which the capture checker and the judge
+    take: a step's bound, each state's roots, hgatp values, leaves, and
+    accesses, each change's steps and bound, the state at the end, the
+    extents, and each VS domain's regimes and count of changes of
+    regime."""
+    name, expect, remap = scenario["name"], scenario["expect"], sealed[
+        "remap"]
+    hart, vmid = ([domain[key] for domain in binding] for key in (
+        "hart", "vmid"))
+    roots, steps, bound = remap["roots"], remap["steps"], remap["bound"]
+    held, leaves, path = remap["held"], remap["leaves"], remap["path"]
+    owned, placed = remap["state_roots"], sorted(remap["extents"].items())
+    regime = {(): "none", ("read",): "r", ("read", "write"): "rw"}
+
+    def hexed(value):
+        return None if value is None else f"{value:#x}"
+
+    def root(state, index):
+        return roots[index][owned[state][index]]
+
+    def regimes(index):
+        seen = [regime[tuple(held[state][0][index])] for state in path]
+        return [now for at, now in enumerate(seen)
+                if not at or now != seen[at - 1]]
+
+    states = [
+        f"BE_MVP:03 STATE_ROOT_REWALKED domain={index} hart={hart[index]} "
+        f"root={at} pool={pool:#x} hgatp={hgatp(vmid[index], pool):#x}"
+        for index in range(DOMAINS)
+        for at, pool in enumerate(roots[index]) if at] + [
+        f"BE_MVP:03 STATE_CHECKED state={state} domain={index} "
+        f"hart={hart[index]} root={owned[state][index]} page={page} "
+        f"pte={leaves[state][page][index] or 0:#x}"
+        for state in range(len(held)) for index in range(DOMAINS)
+        for page in range(len(held[state]))] + [
+        f"BE_MVP:03 EXTENT_WRITTEN domain={index} hart={hart[index]} "
+        f"extent={hpa:#x} bytes={size:#x} roots={len(roots[index])} "
+        f"states={len(held)}" for index, (hpa, size) in placed] + [
+        f"BE_MVP:03 STATES_CHECKED states={len(held)} changes={len(steps)} "
+        f"steps={sum(map(len, steps))} bound={bound} "
+        f"config={sealed['config']}"]
+    before, per_domain, after = control_lines(
+        name, binding, layout, layout["OUTBOUND_RING_BYTES"],
+        layout["RUN_BUDGET"], extra={"03": states, "05": page_lines(
+            sealed, binding)["05"]}, core=sealed["core"])
+    protocol = {
+        "step_bound_ticks": bound,
+        "states": [{"index": state, "name": remap["names"][state],
+                    "domains": [{
+                        "domain": index, "hart": hart[index],
+                        "root": owned[state][index],
+                        "root_hpa": hexed(root(state, index)),
+                        "hgatp": hexed(hgatp(vmid[index], root(state, index))),
+                        "pages": [{
+                            "page": page, "rights": rights[index],
+                            "leaf": hexed(leaves[state][page][index]),
+                            "load": "allowed" if rights[index] else
+                            "unmapped", "store": "allowed" if "write" in
+                            rights[index] else "read-only" if rights[index]
+                            else "unmapped"}
+                            for page, rights in enumerate(held[state])]}
+                        for index in range(DOMAINS)]}
+                   for state in range(len(held))],
+        "changes": [{"index": at, "from": path[at], "to": path[at + 1],
+                     "tick": tick, "bound_ticks": bound * len(steps[at]),
+                     "steps": [{"domain": index, "hart": hart[index],
+                                "kind": kind} for index, kind in steps[at]]}
+                    for at, tick in enumerate(remap["ticks"])],
+        "last_state": path[-1],
+        "extents": [{"domain": index, "hart": hart[index],
+                     "hpa": hexed(hpa), "bytes": hexed(size),
+                     "states_page": hexed(hpa),
+                     "roots": [hexed(pool) for pool in roots[index][1:]]}
+                    for index, (hpa, size) in placed],
+        "regimes": {str(index): regimes(index) for index in range(DOMAINS)},
+        "guest_changes": {str(index): count
+                          for index, count in enumerate(remap["counts"])}}
+    common = {
+        "schema": EXPECT_SCHEMA_V5,
+        "scenario": name,
+        "scenario_sha256": digest,
+        "terminal_regex": TERMINAL_REGEX,
+        "domains": [dict({key: domain[key] for key in
+                          ("index", "hart", "vmid", "root", "hgatp",
+                           "block", "gpa", "hpa", "bytes", "prefix",
+                           "bootargs")},
+                         role=sealed["roles"][domain["index"]])
+                    for domain in binding],
+        "domain_lines": {str(domain["index"]): [
+            template.replace("<bootargs>", domain["bootargs"])
+            for template in expect["domain_lines"][sealed["roles"][
+                domain["index"]]]] for domain in binding},
+        "domain_placeholders": ROLE_PLACEHOLDERS,
+        "rejected": expect["rejected"],
+        "counters": runtime_counters(expect["counters"],
+                                     layout["RUN_BUDGET"], layout),
+        "exit_classes": expect["exit_classes"],
+        "exit_sum": ["sbi", "denials"],
+        "accepted_exits": sealed["accepted_exits"],
+        "concurrency": expect["concurrency"],
+        "report": {"file": REPORT_FILE, "sha256": report_sha,
+                   "configuration_identity": sealed["config"],
+                   "grants": len(sealed["report"]["grants"]),
+                   "flows": sealed["report"]["flows"]},
+        "pages": [dict({key: page[key] for key in page if key not in (
+            "gpa", "hpa", "bytes", "leaves")}, **{key: hexed(page[key])
+                                                  for key in ("gpa", "hpa",
+                                                              "bytes")},
+            leaves=[hexed(leaf) for leaf in page["leaves"]])
+            for page in sealed["pages"]],
+        "protocol": protocol,
+    }
+    return {name: dict(common, image=name, outcome={"pass": True},
+                       toolchains=["gcc", "clang"], control_lines=before,
+                       domain_control_lines=per_domain, final_lines=after)}
 
 # ---------------------------------------------- M7-4: the console variants
 # planning/mvp-m7-plan.md, Q4, Q8, Q12, Q15, D-2, D-4, D-5, and D-11: each
@@ -4702,8 +4911,9 @@ def image_log(scenario, variant, probe, binding, layout, files, core, sealed,
     launch register, and the constant the image carries (wrong-measurement's
     one bit off, Q16); and the registers."""
     version = version_of(scenario)
-    # A v4 scenario's log is te-poc's sequence, v2: pages, no secret page.
-    sequence = "probe" if probe else f"v{2 if version == 4 else version}"
+    # A v4 or v5 scenario's log is te-poc's sequence, v2: pages, no secret
+    # page.
+    sequence = "probe" if probe else f"v{2 if version >= 4 else version}"
     run = run_class(variant, probe)
     grants = variant["console_input"] if variant and \
         "console_input" in variant else [domain["console_input"]
@@ -5099,8 +5309,9 @@ def generate(scenario_path, layout_path, dts_path, out, policy_path=None,
         report = policy.render(sealed["report"])
         report_sha = hashlib.sha256(report).hexdigest()
         (out / REPORT_FILE).write_bytes(report)
-        images = (expectations_v2 if version == 2 else expectations_v3)(
-            scenario, binding, layout, digest, sealed, report_sha)
+        images = {2: expectations_v2, 5: expectations_v5}.get(
+            version, expectations_v3)(scenario, binding, layout, digest,
+                                      sealed, report_sha)
         listing += [f"policy {scenario['policy']} "
                     f"sha256={hashlib.sha256(policy_bytes).hexdigest()}",
                     f"report {REPORT_FILE} sha256={report_sha} "
@@ -5186,8 +5397,9 @@ PROFILE_RUNS = {
                  "two-guests-off", "te-poc-off", "anchor-off", "breach-g0",
                  "breach-g1", "breach-g0-off", "breach-g1-off", "breach-c",
                  "breach-c-off",
-                 # M15's io-service (planning/mvp-m15-design.md, 4.13).
-                 "io-service"),
+                 # M15's io-service (planning/mvp-m15-design.md, 4.13);
+                 # M16's remap (planning/mvp-m16-design.md, 4.10).
+                 "io-service", "remap"),
     "pre-measurement": ("payload", "no-sstc", "firmware-version",
                         "reader-write", "secret-shared",
                         "response-writable",
@@ -5307,9 +5519,12 @@ def log_self_test(scenario, scenario_path, binding, sealed, layout, files,
         failed += [f"{image}: {label}" for label, holds in checks
                    if not holds]
     cases = len(logs) * 8
-    # The shell variant's grants (Q18): its console-grants record and r1
-    # its own, its core identity and CONFIG_SEALED the scenario's.
+    # The shell variant's grants (Q18), where the scenario has one (a v5
+    # scenario has none): its console-grants record and r1 its own, its
+    # core identity and CONFIG_SEALED the scenario's.
     shell = f"{name}-shell"
+    if shell not in logs:
+        return cases, failed
     base = logs[name]
     console = [record["digests"][0]["digest"] for record in logs[shell][
         "records"] if record["content"]["object"] in ("core-identity",
@@ -5402,7 +5617,7 @@ def self_test(scenario_path, layout_path, dts_path, policy_path=None,
             layout, layout_path, dts), dts, policy, platform)
     if version_of(scenario) == 5:
         return self_test_v5(scenario_path, scenario, layout, dts, policy,
-                            layout_path)
+                            layout_path, files)
     if version_of(scenario) >= 2:
         if version_of(scenario) == 3:
             return self_test_v3(scenario_path, scenario, layout, dts,
@@ -6395,16 +6610,18 @@ def self_test_v4(scenario_path, scenario, layout, dts, policy, platform):
     return 0 if not failed else 1
 
 
-def self_test_v5(scenario_path, scenario, layout, dts, policy, layout_path):
+def self_test_v5(scenario_path, scenario, layout, dts, policy, layout_path,
+                 files):
     """A v5 scenario: each mutation of the scenario, of the policy, of
     mvp-remap.h's values, or of its text refused for its own reason, each
-    build-time negative image among them; and the derivation against
-    planning/mvp-m16-design.md's 4.10."""
+    build-time negative image among them; the derivation against
+    planning/mvp-m16-design.md's 4.10; and M9's log in its image, from the
+    guest's FILES (log_self_test())."""
     text = pathlib.Path(layout_path).with_name(REMAP_HEADER).read_text(
         encoding="utf-8")
     remap = remap_layout(layout, layout_path, text)
     _, policy_bytes = policy_input(scenario_path, scenario, policy)
-    _, sealed = seal(scenario, policy_bytes, remap, dts, policy)
+    binding, sealed = seal(scenario, policy_bytes, remap, dts, policy)
 
     def held(*rows):
         return [[{"rw": ["read", "write"], "r": ["read"], "-": []}[value]
@@ -6635,11 +6852,88 @@ def self_test_v5(scenario_path, scenario, layout, dts, policy, layout_path):
             0: (0x1020c0000, 0x20000), 1: (0x1020e0000, 0x10000)}),
         ("the rights held", derived["held"] == [
             held("rw -"), held("- r"), held("r r")])]
+    # The header's part (states_header()): its rows' values, in order (the
+    # states' roots, each root's hgatp, the changes, the extents), its two
+    # extents' assertions, the states' rights on the page, and its whole
+    # text, defines and assertions, pinned by its SHA-256: a change of any
+    # of its words is a change of the pin.
+    part = header(scenario["name"], binding, "", remap, sealed)
+    rw, r, no = ("(BE_MVP_GSTAGE_RIGHT_READ | BE_MVP_GSTAGE_RIGHT_WRITE)",
+                 "(BE_MVP_GSTAGE_RIGHT_READ)", "BE_MVP_C(0)")
+    checks += [
+        ("the header's roots, hgatp values, changes, and extents", [
+            [int(value, 0) for value in re.findall(r"BE_MVP_C\((\w+)\)", row)]
+            for row in re.findall(r"^\t\{ (BE_MVP_C.*) \}, \\$", part, re.M)
+        ] == [[0, 0], [1, 1], [2, 1], [0x8000100000102020, 0x8000200000102030],
+              [0x80001000001020c8, 0x80002000001020e8],
+              [0x80001000001020d0, 0], [0, 0], [0, 1, 256], [1, 2, 384],
+              [2, 0, 512], [0x1020c0000, 0x20000], [0x1020e0000, 0x10000]]
+         and "STATES\t\tBE_MVP_C(3)" in part and "CHANGES\t\tBE_MVP_C(3)" in
+         part and part.count("_Static_assert(BE_MVP_SCENARIO_EXTENT") == 2
+         and "{ BE_MVP_C(0x1020c0000), BE_MVP_C(0x20000) }" in part),
+        ("the header's rights of each state", re.findall(
+            r"\{ (.+), \\\n\t +(.+) \} \} \}", part) == [
+            (rw, no), (no, r), (r, r)]),
+        ("the header's part, its whole text", hashlib.sha256("\n".join(
+            sum(states_header(sealed, binding, remap), [])).encode())
+         .hexdigest() == "618248d45d4ed80f5d35da6a204533a6"
+         "322000aa154920e8ce0b54c2a669bb22")]
+    # The expectation (expectations_v5()): its :03 lines of the states,
+    # word for word (planning/mvp-m16-design.md, 5.2); its protocol's
+    # changes, end, regimes, counts, and accesses (4.10); no denials; and
+    # its whole text, pinned by its SHA-256.
+    expected = expectations_v5(scenario, binding, remap, "0" * 64, sealed,
+                               "0" * 64)[scenario["name"]]
+    protocol = expected["protocol"]
+    checks += [
+        ("the expectation's :03 lines", [
+            entry["template"][10:] for entry in expected["control_lines"]
+            if entry["template"].startswith(("BE_MVP:03 STATE",
+                                             "BE_MVP:03 EXTENT"))] == [
+            f"STATE_ROOT_REWALKED domain={d} hart={d + 1} root={k} "
+            f"pool={p:#x} hgatp={8 << 60 | (d + 1) << 44 | p >> 12:#x}"
+            for d, k, p in ((0, 1, 0x1020c8000), (0, 2, 0x1020d0000),
+                            (1, 1, 0x1020e8000))] + [
+            f"STATE_CHECKED state={s} domain={d} hart={d + 1} root={k} "
+            f"page=0 pte={pte:#x}" for s, d, k, pte in (
+                (0, 0, 0, 0x460000d7), (0, 1, 0, 0), (1, 0, 1, 0),
+                (1, 1, 1, 0x46000053), (2, 0, 2, 0x46000053),
+                (2, 1, 1, 0x46000053))] + [
+            "EXTENT_WRITTEN domain=0 hart=1 extent=0x1020c0000 "
+            "bytes=0x20000 roots=3 states=3", "EXTENT_WRITTEN domain=1 "
+            "hart=2 extent=0x1020e0000 bytes=0x10000 roots=2 states=3",
+            "STATES_CHECKED states=3 changes=3 steps=5 bound=32 config="
+            + sealed["config"]]),
+        ("the protocol's changes, end, regimes, counts, and accesses", (
+            [(c["from"], c["to"], c["tick"], c["bound_ticks"], [
+                (s["domain"], s["kind"]) for s in c["steps"]])
+             for c in protocol["changes"]], protocol["last_state"],
+            protocol["regimes"], protocol["guest_changes"], [[(
+                own["pages"][0]["load"], own["pages"][0]["store"])
+                for own in state["domains"]]
+                for state in protocol["states"]]) == (
+            [(0, 1, 256, 64, [(0, "withdraw"), (1, "give")]),
+             (1, 2, 384, 32, [(0, "give")]),
+             (2, 0, 512, 64, [(1, "withdraw"), (0, "give")])], 0,
+            {"0": ["rw", "none", "r", "rw"], "1": ["none", "r", "none"]},
+            {"0": 4, "1": 2}, [
+                [("allowed", "allowed"), ("unmapped", "unmapped")],
+                [("unmapped", "unmapped"), ("allowed", "read-only")],
+                [("allowed", "read-only")] * 2])),
+        ("the expectation, no denials, its whole text", "denials" not in
+         expected and hashlib.sha256(json.dumps(expected, sort_keys=True)
+                                     .encode()).hexdigest() ==
+         "52144af02f5d8417b90e4576573a5d4c"
+         "028b241eb739bd7337a4948d809c6b64")]
     failed += [f"{name}: wrong" for name, ok in checks if not ok]
+    logged, failures = log_self_test(scenario, scenario_path, binding, sealed,
+                                     remap, files, policy, dts,
+                                     {scenario["name"]: expected})
+    failed += failures
     for failure in failed:
         print(f"FAIL {failure}")
     print(f"BE_MVP_SCENARIO_SELF_TEST: {'PASS' if not failed else 'FAIL'} "
-          f"cases={len(cases) + len(negatives) + 2 + len(checks)}")
+          f"cases={len(cases) + len(negatives) + 2 + len(checks) + logged}")
     return 0 if not failed else 1
 
 
