@@ -329,6 +329,22 @@ a start again, a helper that reaches no firmware call and no ring, or a
 function that does not return (C7); and the control roots reaching the
 firmware through the console write, the reset, and the console read
 alone, and none of boot code's firmware helpers (C13).
+M16 (planning/mvp-m16-design.md, 4.5 to 4.7): a remap image's serve is
+the install's second caller, with one site, and no other image links
+the serve or hart 0's protocol functions; hart 0's state gains the
+protocol's sealed record and run state (C9); in a remap image the fence
+pair lies in the monitor's shared text, the serve in the MVP VS text,
+hart 0's protocol functions in the MVP control text, and the extents'
+table in the VS-domain-hart constants, and in every other image the
+fence pair lies outside the shared text. The function arms of that
+placement (the fence pair, the serve, hart 0's functions) have no
+failing case by an image mutation: a function's symbol moved is refused
+first by the function table, and a call into another role's code by the
+role rules. --objects TOOLCHAIN:HART.o:RUN.o, for each toolchain that a
+remap image's --image or --mutation-test names, and for no other, names
+its mvp-hartmain.o, which may hold no allocated mergeable section, and
+its mvp-runtime.o, which may hold none but MERGED_RUNTIME's: the linker
+places such a section by its flags, whatever role its name gives it.
 --mutation-test applies known defects in memory, to the images, their
 ELF headers and symbols, the link map, or the layout they are built from,
 and requires each to be rejected for its own reason.
@@ -822,6 +838,9 @@ BREACH = {}
 # (BREACH_LATE_CALLERS); VS domain 0's stays the dispatch's.
 BREACH_UNIT = {}
 UNIT_STATE_H = []
+# M16: a remap monitor's objects by toolchain (--objects), (mvp-hartmain.o,
+# mvp-runtime.o), for the object rule and its mutations.
+OBJECTS = {}
 BREACH_HOOK = "be_mvp_breach_hook"
 BREACH_CONTROL = "control"
 BREACH_CONTROL_HOOK = "be_mvp_breach_hook_control"
@@ -1128,6 +1147,15 @@ SSCRATCH, SEPC, VSTVEC, VSEPC, VSSTATUS, VSCAUSE, VSTVAL = \
 # under the mask of an R-type word's funct7, funct3, and opcode.
 R_TYPE_MASK, SCADDR_WORD, SCBNDSR_WORD = 0xFE00707F, 0x0C001033, 0x0E001033
 SHF_WRITE, SHF_ALLOC, SHF_EXECINSTR = 1, 2, 4
+SHF_MERGE = 0x10
+# M16: the allocated mergeable sections that each compiler may put in
+# mvp-runtime.o (boot constants, and the accepted string section of the
+# control constants); mvp-hartmain.o may hold none. The linker places such
+# a section by its flags, whatever its name, and a merged constant has no
+# symbol for the role rules to read.
+MERGED_RUNTIME = {"gcc": {".rodata.cst8"},
+                  "clang": {".rodata.mvp.control", ".rodata.cst16",
+                            ".rodata.cst32"}}
 # The accepted R5 checker's section table, without the fixture sections
 # (planning/mvp-m6-plan.md, D-4), at the K3 addresses: (address or None,
 # size or None, required flags, forbidden flags).
@@ -1197,6 +1225,19 @@ PRIVILEGED_PREFIXES = ("be_mvp_arch_", "be_mvp_probe_arch_", "be_r3_arch_",
 # module's.
 INSTALL_CALLERS = [MVP_HART_MAIN]
 INSTALL_CALL_SITES = 1
+# M16 (planning/mvp-m16-design.md, 4.6): in remap's images the protocol's
+# serve is the install's second caller, with one site.
+REMAP_SERVE = "be_mvp_remap_serve"
+# Hart 0's protocol functions, each in the control role's text, and the
+# names that remap's images alone link (4.4, 4.5, 4.7). The sealed record
+# and the run state, which boot code hands to hart 0's state, are C9's
+# (HANDED_OVER, handed_names()).
+REMAP_CONTROL = ("remap_rights", "remap_ask", "remap_refused", "remap_take",
+                 "remap_advance", "remap_look", "remap_bound")
+REMAP_NAMES = (REMAP_SERVE, "be_mvp_remap_extents") + REMAP_CONTROL
+# The placement fence's executor entry and helper, which remap's VS-domain
+# harts and its confined control hart also run (4.5).
+FENCE_PAIR = ("be_mvp_exec_fence_rw_rw", "be_mvp_arch_fence_rw_rw")
 # The executor's injection's one call site, in an image that accepts
 # denials: the denial action, deny, or the dispatch it is inlined into.
 INJECT_CALLERS = {"deny", MVP_DISPATCH}
@@ -1379,12 +1420,15 @@ VARIANTS = ("payload",) + DTB_VARIANTS + MONITOR_VARIANTS + ("shim-rule",) + \
 # A v2 or v3 scenario's own DTB pair, named for it (tools/gen-dts.py):
 # te-poc's and anchor's; guest/pins.txt must pin te-poc's, and anchor's
 # once its scenario is checked.
-SCENARIO_DTB_VARIANTS = ("te-poc", "anchor", "io-service")
+SCENARIO_DTB_VARIANTS = ("te-poc", "anchor", "io-service", "remap")
 PINNED_SCENARIO_DTBS = ("te-poc",)
 # A scenario with pages names this expectation schema; a scenario with a
-# unit (M15's io-service: pages with no secret page) the next.
+# unit (M15's io-service: pages with no secret page) the next; remap's
+# (M16: pages with no secret page, and the protocol's declared states,
+# changes, and extents; planning/mvp-m16-design.md, 4.2 to 4.5) the last.
 EXPECT_PAGES = "be-mvp-expect-v3"
 EXPECT_UNIT = "be-mvp-expect-v4"
+EXPECT_REMAP = "be-mvp-expect-v5"
 # M15 (planning/mvp-m15-design.md, 4.3): the I/O service VS domain's tree's
 # additions (unit_dt()): its ISA list's extension, its interrupt file's
 # identities (Linux takes a count of the form 64k - 1; those above are the
@@ -2406,22 +2450,26 @@ def check_helpers(elf, flat, base, symbols, profile, unit=False):
 def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
                        inject_sites=0, boundary=False, breach_map=None,
                        scenario_kind=(False, False), breach_role=None,
-                       unit=False):
+                       unit=False, remap=False):
     """The ecall/sret/fence/CSR rules over the monitor's code: the accepted
     code extent and the MVP region's text, each [start, end); the injection
     helper with inject_sites call sites (1 in an image that accepts
     denials, else 0); in a boundary-on image (M11-7) its stub and
     extension calls (check_boundary_code()), and (M11-8) its constants and
     placement (check_role_constants(), SCENARIO_KIND its scenario's
-    (management, pages)); and in a breach image (M11-7, BREACH_MAP its link map) its
-    hook's sites, writers, instructions, and calls (check_breach_code(), by
-    its BREACH_ROLE, M11-8). In an io-service image (UNIT; M15), the
-    owner's entry (U1) and the owner's helpers' CSRs and writes (U4)."""
+    (management, pages, remap)); and in a breach image (M11-7, BREACH_MAP
+    its link map) its hook's sites, writers, instructions, and calls
+    (check_breach_code(), by its BREACH_ROLE, M11-8). In an io-service
+    image (UNIT; M15), the owner's entry (U1) and the owner's helpers'
+    CSRs and writes (U4). In a remap image (REMAP; M16, 4.6), the serve as
+    the install's second caller, and the protocol's placement
+    (check_remap_placement())."""
     require(not boundary or profile == "mvp",
             f"a boundary-on image of profile {profile}: only an MVP "
             f"scenario image has the control role whose rules the "
             f"boundary needs")
     install_extra, hgatp_extra, _ = PROFILES[profile]
+    install_extra = tuple(install_extra) + ((REMAP_SERVE,) if remap else ())
     if profile == "mvp":
         require("be_mvp_send_ipi" not in symbols and
                 "be_mvp_exec_send_ipi" not in symbols,
@@ -2515,6 +2563,9 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
         # M11-8: the constants and placement rules, after the code's.
         check_role_constants(elf, flat, nodes, control, domain, symbols,
                              scenario_kind)
+    # M16: the protocol's placement, after the roles' rules.
+    if profile == "mvp":
+        check_remap_placement(symbols, remap)
     if breach_map is not None:
         check_breach_code(functions, found, symbols, breach_map,
                           breach_role, boundary)
@@ -2922,7 +2973,8 @@ HANDED_OVER = (
     ("be_mvp_maps", "r"), ("be_mvp_sealed_pages", "r"),
     ("be_mvp_sealed_channel", "r"), ("be_mvp_inbound", "rw"),
     ("be_mvp_outbound", "rw"), (MVP_INPUT_RINGS_SYMBOL, "rw"),
-    (MVP_CONSOLE_IN_SYMBOL, "rw"), (MVP_CONSOLE_BUFFER_SYMBOL, "rw"))
+    (MVP_CONSOLE_IN_SYMBOL, "rw"), (MVP_CONSOLE_BUFFER_SYMBOL, "rw"),
+    ("remap_sealed", "r"), ("remap_run", "rw"))
 HANDED_EVERY = ("be_mvp_maps", "be_mvp_sealed_pages", "be_mvp_inbound",
                 "be_mvp_outbound", MVP_INPUT_RINGS_SYMBOL,
                 MVP_CONSOLE_IN_SYMBOL, MVP_CONSOLE_BUFFER_SYMBOL)
@@ -2949,14 +3001,125 @@ ROLE_CODE = (
     ("MVP VS-domain-hart text", "MVP_DOMAIN_TEXT", ("VS-domain-hart",)))
 
 
-def handed_names(mgmt, pages):
+def handed_names(mgmt, pages, remap=False):
     """The names of HANDED_OVER that a boundary-on image links by its
     scenario's kind: HANDED_EVERY; the grants and the management state with
     the management extension (MGMT); the sealed channel record where the
-    scenario has no pages (PAGES), a channel or none."""
+    scenario has no pages (PAGES), a channel or none; and remap's sealed
+    record and run state (REMAP; M16)."""
     return set(HANDED_EVERY) | \
         ({MVP_GRANTS_SYMBOL, MVP_MGMT_STATE_SYMBOL} if mgmt else set()) | \
-        (set() if pages else {"be_mvp_sealed_channel"})
+        (set() if pages else {"be_mvp_sealed_channel"}) | \
+        ({"remap_sealed", "remap_run"} if remap else set())
+
+
+def check_remap_names(symbols, scenario):
+    """M16: remap's own names exactly in its images (4.6: no other image
+    has the serve)."""
+    for name in REMAP_NAMES:
+        require(scenario.remap == (name in symbols),
+                f"{name} is "
+                f"{'missing from' if scenario.remap else 'linked in'} the "
+                f"image of scenario {scenario.name}")
+
+
+def check_remap_placement(symbols, remap):
+    """M16 (planning/mvp-m16-design.md, 4.5 to 4.7): in a remap image the
+    fence pair in the monitor's shared text, which its VS-domain harts and
+    its confined control hart run; the serve in the MVP VS-domain-hart
+    text; hart 0's protocol functions in the MVP control text; and the
+    extents' table in the VS-domain-hart constants. In every other image
+    the fence pair lies outside the shared text, in boot text."""
+    def inside(name, extent):
+        low = LAYOUT[f"{extent}_HPA"]
+        return low <= symbols[name] < low + LAYOUT[f"{extent}_BYTES"]
+    for name in FENCE_PAIR:
+        require(symbols.get(name) is not None, f"symbol {name} is missing")
+        require(inside(name, "MONITOR_SHARED_TEXT") == remap,
+                f"{name} lies {'outside' if remap else 'in'} the monitor's "
+                f"shared text, in {'a' if remap else 'an image other than a'}"
+                f" remap image")
+    if not remap:
+        return
+    for name, extent in [(REMAP_SERVE, "MVP_DOMAIN_TEXT")] + [
+            (name, "MVP_CONTROL_TEXT") for name in REMAP_CONTROL]:
+        require(symbols.get(name) is not None and inside(name, extent),
+                f"{name} lies outside the {extent.lower()} extent")
+    low = symbols["__be_mvp_domain_constants_start"]
+    high = symbols["__be_mvp_domain_constants_end"]
+    require(low <= symbols["be_mvp_remap_extents"] < high,
+            "be_mvp_remap_extents lies outside the VS-domain-hart constants")
+
+
+def object_sections(data):
+    """A RISC-V ELF64 relocatable object's sections, each (name, its
+    header's file offset, its flags, its name's file offset)."""
+    require(data[:7] == b"\x7fELF\x02\x01\x01" and
+            struct.unpack_from("<HH", data, 16) == (1, 243),
+            "not a RISC-V ELF64 relocatable object")
+    shoff, = struct.unpack_from("<Q", data, 40)
+    size, count, index = struct.unpack_from("<HHH", data, 58)
+    require(index < count, f"an object's section-name index {index} is not "
+            f"below its {count} sections")
+    headers = range(shoff, shoff + count * size, size)
+    names, = struct.unpack_from("<Q", data, headers[index] + 24)
+    sections = []
+    for header in headers:
+        name, _, flags = struct.unpack_from("<IIQ", data, header)
+        end = data.index(b"\0", names + name)
+        sections.append((data[names + name:end].decode(), header, flags,
+                         names + name))
+    return sections
+
+
+def merged_sections(data):
+    """The names of an object's allocated mergeable sections."""
+    return {name for name, _, flags, _ in object_sections(data)
+            if flags & (SHF_ALLOC | SHF_MERGE) == SHF_ALLOC | SHF_MERGE}
+
+
+def check_merged(toolchain, hartmain, runtime):
+    """M16: a remap monitor's two objects, mvp-hartmain.o with no allocated
+    mergeable section, and mvp-runtime.o with none but MERGED_RUNTIME's."""
+    for label, data, allowed in (("mvp-hartmain.o", hartmain, set()),
+                                 ("mvp-runtime.o", runtime,
+                                  MERGED_RUNTIME[toolchain])):
+        extra = sorted(merged_sections(data) - allowed)
+        require(not extra, f"{label} holds the allocated mergeable "
+                f"section {', '.join(extra)} under {toolchain}")
+
+
+def object_mutations(toolchain):
+    """M16: the object rule's two defects, each refused for its reason: the
+    extents' table of mvp-hartmain.o made a mergeable section named as one
+    that mvp-runtime.o may hold (as Clang emits a static table), and the
+    shared constants of mvp-runtime.o, outside MERGED_RUNTIME, made a
+    mergeable section. Returns their names."""
+    require(toolchain in OBJECTS,
+            f"the mutation test of a remap image needs --objects {toolchain}")
+    results = []
+    for name, which, section in (
+            ("the extents' table a merged constant", 0,
+             ".rodata.be_mvp_remap_extents"),
+            ("the shared constants a merged section", 1,
+             ".rodata.mvp.shared")):
+        objects = [bytearray(data) for data in OBJECTS[toolchain]]
+        header, flags, at = [(header, flags, at) for label, header, flags, at
+                             in object_sections(objects[which])
+                             if label == section][0]
+        struct.pack_into("<Q", objects[which], header + 8, flags | SHF_MERGE)
+        if which == 0:
+            named = min(MERGED_RUNTIME[toolchain]).encode() + b"\0"
+            objects[0][at:at + len(named)] = named
+        try:
+            check_merged(toolchain, *map(bytes, objects))
+        except ImageError as error:
+            require("allocated mergeable section" in str(error),
+                    f"mutation {name!r} rejected for another reason: {error}")
+            results.append(name)
+            continue
+        raise ImageError(f"mutation {name!r} was accepted")
+    return results
 
 
 def boot_reach(nodes, owner_at, symbols):
@@ -4256,8 +4419,11 @@ class Scenario:
         self.name = expect["scenario"] if expect else "two-guests"
         # M15: a v4 scenario's pages are channel pages, with no secret.
         self.unit = bool(expect) and expect.get("schema") == EXPECT_UNIT
-        self.pages = bool(expect) and \
-            expect.get("schema") in (EXPECT_PAGES, EXPECT_UNIT)
+        # M16: remap's (v5) pages too; with its protocol's extents.
+        self.remap = bool(expect) and expect.get("schema") == EXPECT_REMAP
+        self.pages = bool(expect) and expect.get("schema") in (
+            EXPECT_PAGES, EXPECT_UNIT, EXPECT_REMAP)
+        self.secret = self.pages and not self.unit and not self.remap
         # A v2 scenario stages its own DTB pair, with its roles' bootargs.
         self.dtb_variant = self.name if self.name in SCENARIO_DTB_VARIANTS \
             else None
@@ -4452,10 +4618,11 @@ def check_page_record(elf, flat, base, scenario):
     of every page (M2-3); the configuration identity the report's; and
     where the secret lies. Returns no channel record, and the pages."""
     symbols = elf.symbols
-    # M15: a v4 scenario declares no secret page, so links no secret.
+    # M15: a v4 scenario declares no secret page, so links no secret; nor
+    # does remap's (M16).
     page_symbols = tuple(name for name in PAGE_SYMBOLS
-                         if not scenario.unit or name != MVP_SECRET_SYMBOL)
-    require(not scenario.unit or MVP_SECRET_SYMBOL not in symbols,
+                         if scenario.secret or name != MVP_SECRET_SYMBOL)
+    require(scenario.secret or MVP_SECRET_SYMBOL not in symbols,
             f"{MVP_SECRET_SYMBOL} is linked in an image with no secret page")
     for name in page_symbols + (MVP_IDENTITY_SYMBOL,):
         require(symbols.get(name) is not None, f"symbol {name} is missing")
@@ -4570,8 +4737,8 @@ def check_log_record(elf, flat, base, probe, scenario, pages):
                  raw[32:64].hex(), "policy": raw[64:96].hex(),
                  "launch": [raw[96:128].hex(), raw[128:160].hex()],
                  "count": count, "sequence": sequence, "r2": r2}
-    wanted = 4 if probe else 2 if scenario.unit else \
-        3 if scenario.pages else 2 if scenario.report is not None else 1
+    wanted = 4 if probe else 2 if scenario.pages and not scenario.secret \
+        else 3 if scenario.pages else 2 if scenario.report is not None else 1
     require(sequence == wanted,
             f"the linked log sequence {sequence} is not the image's {wanted}")
     require(r2 in (0, 1) and count == LOG_COUNTS[sequence] +
@@ -4592,7 +4759,7 @@ def check_log_record(elf, flat, base, probe, scenario, pages):
     require(not probe or constants["launch"] == [zero, zero],
             "a probe image's linked launch registers are not zero")
     constants["secret"] = None
-    if pages and not scenario.unit:
+    if pages and scenario.secret:
         page = [page for page in pages if page["kind"] == PAGE_SECRET][0]
         secret = symbols[MVP_SECRET_SYMBOL] - base
         constants["secret"] = (page["reader"], bytes(
@@ -4835,9 +5002,17 @@ def check_profiles(constants, scenario):
                 page_rights[unit["owner_index"]].append(
                     ("unit registers", int(register["base"], 16),
                      int(register["size"], 16), "rw"))
+    # M16: remap's extents (its expectation's protocol), each read in its
+    # own VS-domain hart's profile alone (planning/mvp-m16-design.md, 4.4).
+    if scenario.remap:
+        for extent in scenario.expect["protocol"]["extents"]:
+            page_rights[extent["domain"]].append(
+                ("states extent", int(extent["hpa"], 16),
+                 int(extent["bytes"], 16), "r"))
 
     expected = {"two-guests": (6, 6), "te-poc": (7, 7),
-                "anchor": (8, 9), "io-service": (8, 9)}[scenario.name]
+                "anchor": (8, 9), "io-service": (8, 9),
+                "remap": (8, 8)}[scenario.name]
     # The nine-entry profile first: anchor's protected VS domain's, and
     # io-service's owner's (M15).
     domains = (1, 0) if scenario.name in ("anchor", "io-service") else (0, 1)
@@ -5014,13 +5189,16 @@ def check_monitor(toolchain, elf_data, flat, base, layout, map_text=None,
                 f"{path} is {'missing from' if named else 'linked in'} the "
                 f"image of scenario {scenario.name}, whose accepted exits "
                 f"{'name' if named else 'do not name'} {exit_name} (U5)")
+    check_remap_names(symbols, scenario)
     functions, words = check_instructions(
         elf, flat, base, ((code_start, code_end),
                           (symbols["__be_mvp_text_start"],
                            symbols["__be_mvp_text_end"])), symbols, profile,
         1 if scenario.accepts_denial(variant) else 0, boundary,
-        map_text if breach else None, (scenario.mgmt, scenario.pages),
-        BREACH[image][1] if breach else None, scenario.unit)
+        map_text if breach else None,
+        (scenario.mgmt, scenario.pages, scenario.remap),
+        BREACH[image][1] if breach else None, scenario.unit,
+        remap=scenario.remap)
     if boundary:
         check_partition_identity(elf, flat, base, symbols, image)
     # M15: io-service's own rules, after the code's (U2, U6).
@@ -7174,7 +7352,7 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
             f"<{len(PAGE_WORDS)}Q", flat,
             pages - BASE + 8 * index * len(PAGE_WORDS))))
             for index in range(count)]
-        if not scenario.unit:
+        if scenario.secret:
             secret_page = [index for index, page in enumerate(linked)
                            if page["kind"] == PAGE_SECRET][0]
             other = 1 - linked[secret_page]["reader"]
@@ -7357,6 +7535,10 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
             len(named) - 2
         elfs.append(("the file store's path not linked where it is accepted",
                      at, b"X", "is missing from the image of scenario"))
+    if scenario.remap:
+        placed, moved = remap_mutations(elf, flat, symbols)
+        monitor += placed
+        elfs += moved
     if IO_TEST:
         placed, staged = io_test_mutations(elf, flat, boot_img)
         monitor += placed
@@ -7390,6 +7572,8 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
     results = run_mutations(toolchain, elf_data, flat, boot_img, pins,
                             kernel, layout, mutations, map_text=map_text,
                             scenario=scenario)
+    if scenario.remap:
+        results += object_mutations(toolchain)
     if IO_TEST:
         # M15-3f: the test image checked as io-service's own (no --io-test)
         # is refused: its test object has no place there.
@@ -8622,6 +8806,66 @@ def unit_mutations(elf, flat, symbols):
     return mutations
 
 
+def remap_mutations(elf, flat, symbols):
+    """M16's defects in a remap monitor (planning/mvp-m16-design.md, 4.6
+    and 5.3), each refused: a second call site of the install, in hart 0's
+    look; a write of hgatp in the serve; an hfence.gvma in hart 0's look,
+    and the install's with other operands; the serve reaching boot code,
+    and hart 0's look reaching the VS-domain harts' code (the role rules,
+    which refuse each function placed out of its role's text); the
+    extents' table in hart 0's constants; the run state in read-only data
+    (C9's rights); and the serve's and the run state's names changed, so
+    that the image links neither (the presence rule; C9's remap arm).
+    Returns (monitor, elf) mutations."""
+    serve = call_site_in(elf, flat, REMAP_SERVE, FENCE_PAIR[0])
+    look = call_site_in(elf, flat, "remap_look", FENCE_PAIR[0])
+    fence = matching_word(elf, flat, R3_INSTALL, BASE,
+                          lambda value: value == 0x62000073)[0]
+    pair = lambda word: struct.pack("<II", word, NOP)  # noqa: E731
+    strtab = elf.sections[".strtab"]
+
+    def renamed(name):
+        named = b"\0" + name.encode() + b"\0"
+        return elf.data.index(named, strtab[4], strtab[4] + strtab[5]) + \
+            len(named) - 2, b"X"
+    monitor = [
+        ("a second install call site, in hart 0's look", look,
+         call_pair(look, symbols[EXEC_INSTALL]), "install call sites"),
+        ("the serve writes hgatp", serve, pair(0x68001073),
+         "hgatp written by"),
+        ("an hfence.gvma in hart 0's look", look, pair(0x62000073),
+         "hfence.gvma sites"),
+        ("the install's hfence.gvma with other operands", fence,
+         struct.pack("<I", 0x62050073), f"{R3_INSTALL} differs from B2's"),
+        ("the serve reaches boot code", serve,
+         call_pair(serve, symbols["be_mvp_hsm_census_add"]),
+         f"{REMAP_SERVE} -> be_mvp_hsm_census_add"),
+        ("hart 0's look reaches the VS-domain harts' code", look,
+         call_pair(look, symbols[REMAP_SERVE]),
+         f"remap_look -> {REMAP_SERVE}"),
+    ]
+    moved = [
+        ("the extents' table in hart 0's constants",
+         *symbol_value(elf, "be_mvp_remap_extents",
+                       symbols["__be_mvp_control_constants_start"]),
+         "be_mvp_remap_extents lies outside the VS-domain-hart constants"),
+        ("the extents' table after the VS-domain-hart constants",
+         *symbol_value(elf, "be_mvp_remap_extents",
+                       symbols["__be_mvp_domain_constants_end"]),
+         "be_mvp_remap_extents lies outside the VS-domain-hart constants"),
+        ("the fence's entry not linked", *renamed(FENCE_PAIR[0]),
+         f"symbol {FENCE_PAIR[0]} is missing"),
+        ("the run state in read-only data",
+         *symbol_value(elf, "remap_run", symbols["remap_sealed"]),
+         "remap_run, which boot code hands to hart 0's state"),
+        ("the serve not linked where it is accepted", *renamed(REMAP_SERVE),
+         f"{REMAP_SERVE} is missing from the image of scenario"),
+        ("the run state not linked where it is accepted",
+         *renamed("remap_run"), "the image links no remap_run"),
+    ]
+    return monitor, moved
+
+
 def unit_entry_mutations(elf, flat, symbols):
     """Rules U1's and U4's defects in an io-service monitor, each a monitor
     mutation (name, address, bytes, the rule's message). U1: the owner's
@@ -9366,6 +9610,8 @@ def main(argv):
     parser.add_argument("--breach", action="append", default=[])
     parser.add_argument("--io-test")
     parser.add_argument("--unit-state")
+    # M16: a remap monitor's objects, TOOLCHAIN:HARTMAIN.o:RUNTIME.o.
+    parser.add_argument("--objects", action="append", default=[])
     args = parser.parse_args(argv[1:])
     if args.unit_state:
         UNIT_STATE_H.append(args.unit_state)
@@ -9435,12 +9681,27 @@ def main(argv):
         layout = mvp_layout(args.lds)
         asserts = len(layout[1])
         check_region(LAYOUT)
+        named = [spec.split(":")[0] for spec in args.image] + (
+            [args.mutation_test.split(":")[0]] if args.mutation_test else [])
+        for spec in args.objects:
+            toolchain, hartmain, runtime = spec.split(":")
+            require(toolchain in named and toolchain not in OBJECTS,
+                    f"--objects {spec}: its toolchain named twice, or by no "
+                    f"--image or --mutation-test")
+            OBJECTS[toolchain] = (read(hartmain), read(runtime))
+        for toolchain in named:
+            require(scenario.remap == (toolchain in OBJECTS),
+                    f"--objects {toolchain} is "
+                    f"{'missing' if scenario.remap else 'given'} for the "
+                    f"image of scenario {scenario.name}")
         flats = {}
         for spec in args.image:
             toolchain, elf_path, bin_path, boot_elf, boot_path = \
                 spec.split(":")
             require(toolchain in ("gcc", "clang"),
                     f"unknown toolchain {toolchain}")
+            if scenario.remap:
+                check_merged(toolchain, *OBJECTS[toolchain])
             flat, boot_img = read(bin_path), read(boot_path)
             report, boot = check_image(
                 toolchain, read(elf_path), flat, boot_img, pins, kernel,
