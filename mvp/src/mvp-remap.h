@@ -33,6 +33,51 @@
 #include "mvp-layout.h"
 
 /*
+ * A test image's switches (M16-3d, 5.3): each BE_MVP_REMAP_TEST_<NAME> is a
+ * seeded defect, compiled into a test image of remap's alone, and each has
+ * one bit of the image's mask, which the image carries as be_mvp_remap_test
+ * (mvp-runtime.c). The bits are this block's, and nowhere else: the judge
+ * and the image checker read each switch's bit here by its name. A test
+ * image has its mask and no other image has one, and the mask is exactly
+ * the switches that the image was built with (a row gives the same flags
+ * to every unit of its image): so a switch in an image that is not a test
+ * image, or a mask that is not its image's switches, does not build.
+ * BE_MVP_REMAP_TEST_FORM is mvp-executor.h's, from the three forms' bits.
+ */
+#if defined(BE_MVP_REMAP_TEST) != defined(BE_MVP_REMAP_TEST_MASK)
+#error "a remap test image has its mask, and no other image has one"
+#elif (defined(BE_MVP_REMAP_TEST) ? BE_MVP_REMAP_TEST_MASK : 0) != ( \
+	(defined(BE_MVP_REMAP_TEST_NO_SERVE) << 0) | \
+	(defined(BE_MVP_REMAP_TEST_NO_REQUEST_CHECK) << 1) | \
+	(defined(BE_MVP_REMAP_TEST_NO_SLOT_CHECK) << 2) | \
+	(defined(BE_MVP_REMAP_TEST_NO_INSTALL_CHECK) << 3) | \
+	(defined(BE_MVP_REMAP_TEST_NO_RESUME_CHECK) << 4) | \
+	(defined(BE_MVP_REMAP_TEST_RECORD_EARLIER) << 5) | \
+	(defined(BE_MVP_REMAP_TEST_POSITION_BELOW) << 6) | \
+	(defined(BE_MVP_REMAP_TEST_POSITION_BEYOND) << 7) | \
+	(defined(BE_MVP_REMAP_TEST_POSITION_UNALIGNED) << 8) | \
+	(defined(BE_MVP_REMAP_TEST_RECORD_NO_INSTALL) << 9) | \
+	(defined(BE_MVP_REMAP_TEST_OFF) << 10) | \
+	(defined(BE_MVP_REMAP_TEST_INSTALL_NOFENCE) << 11) | \
+	(defined(BE_MVP_REMAP_TEST_INSTALL_FENCE_ADDR) << 12) | \
+	(defined(BE_MVP_REMAP_TEST_INSTALL_NOREADBACK) << 13) | \
+	(defined(BE_MVP_REMAP_TEST_STALE_LEAVES) << 14) | \
+	(defined(BE_MVP_REMAP_TEST_GIVE_FIRST) << 15) | \
+	(defined(BE_MVP_REMAP_TEST_HGATP_REFUSED) << 16) | \
+	(defined(BE_MVP_REMAP_TEST_NO_STATE_CHECK) << 17) | \
+	(defined(BE_MVP_REMAP_TEST_BAD_INDEX_COUNT) << 18) | \
+	(defined(BE_MVP_REMAP_TEST_BAD_INDEX_FOUR) << 19) | \
+	(defined(BE_MVP_REMAP_TEST_BAD_INDEX_ONES) << 20) | \
+	(defined(BE_MVP_REMAP_TEST_STALE_NUMBER) << 21) | \
+	(defined(BE_MVP_REMAP_TEST_NO_TAKE_NUMBER_CHECK) << 22) | \
+	(defined(BE_MVP_REMAP_TEST_NO_TAKE_HGATP_CHECK) << 23) | \
+	(defined(BE_MVP_REMAP_TEST_NO_POSITION_CHECK) << 24) | \
+	(defined(BE_MVP_REMAP_TEST_STALE_RIGHTS) << 25) | \
+	(defined(BE_MVP_REMAP_TEST_NO_BOUND) << 26))
+#error "a remap image's switches are its mask's bits"
+#endif
+
+/*
  * The limits (4.3): at most four declared states, the first of them the
  * state at boot; at most eight changes; at most four G-stage roots for one
  * VS domain, the root in its pool and up to three in its extent. The bound

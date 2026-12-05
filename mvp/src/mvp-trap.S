@@ -1296,4 +1296,38 @@ be_mvp_arch_fence_rw_rw:
 	fence	rw, rw
 	ret
 	.size be_mvp_arch_fence_rw_rw, . - be_mvp_arch_fence_rw_rw
+#if defined(BE_MVP_REMAP_TEST_INSTALL_NOFENCE) || \
+	defined(BE_MVP_REMAP_TEST_INSTALL_FENCE_ADDR) || \
+	defined(BE_MVP_REMAP_TEST_INSTALL_NOREADBACK)
+	/*
+	 * A control's form of the install (M16-3d; planning/mvp-m16-design.md,
+	 * 4.6 and 5.3), in its one test image: a0 the hgatp value, a1 the
+	 * changed page's GPA shifted right by two. It returns what the
+	 * install would read back, or, with no readback, the value written:
+	 * the accepted install less one of its steps.
+	 */
+	.section .text.mvp.domain, "ax"
+	.align 2
+	.globl be_mvp_arch_remap_install_form
+	.type be_mvp_arch_remap_install_form, @function
+be_mvp_arch_remap_install_form:
+	.option push
+	.option arch, +h
+	csrw	hgatp, a0
+#if defined(BE_MVP_REMAP_TEST_INSTALL_FENCE_ADDR)
+	/* By address and VMID: hgatp's bits 44 to 57. */
+	srli	t0, a0, 44
+	slli	t0, t0, 50
+	srli	t0, t0, 50
+	hfence.gvma a1, t0
+#elif defined(BE_MVP_REMAP_TEST_INSTALL_NOREADBACK)
+	hfence.gvma zero, zero
+#endif
+#if !defined(BE_MVP_REMAP_TEST_INSTALL_NOREADBACK)
+	csrr	a0, hgatp
+#endif
+	.option pop
+	ret
+	.size be_mvp_arch_remap_install_form, . - be_mvp_arch_remap_install_form
+#endif
 #endif

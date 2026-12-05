@@ -107,7 +107,7 @@ be_mvp_confine_entry:
 	tail	be_mvp_arch_park
 	.size be_mvp_confine_entry, . - be_mvp_confine_entry
 
-#if defined(BE_MVP_IO_TEST_OFF)
+#if defined(BE_MVP_IO_TEST_OFF) || defined(BE_MVP_REMAP_TEST_OFF)
 	/*
 	 * M15-3f's OFF, a control's switch (mvp-io-test.h): in place of the
 	 * executor's confine, its two callers' harts enter what the firmware

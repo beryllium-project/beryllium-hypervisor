@@ -427,5 +427,19 @@ void be_mvp_exec_breach_leave(const struct be_mvp_breach_saved *saved);
  */
 void be_mvp_exec_fence_rw_rw(void)
 	__attribute__((section(".text.mvp.remap.shared")));
+#if defined(BE_MVP_REMAP_TEST_INSTALL_NOFENCE) || \
+	defined(BE_MVP_REMAP_TEST_INSTALL_FENCE_ADDR) || \
+	defined(BE_MVP_REMAP_TEST_INSTALL_NOREADBACK)
+/*
+ * M16-3d (4.6, 5.3): a control's form of the install, with a defect, in its
+ * one test image: its arch function (mvp-trap.S) and its executor entry,
+ * which the domain role's list of executor functions places by the
+ * install's own pattern (no line of the linker script is added).
+ */
+#define BE_MVP_REMAP_TEST_FORM 1
+be_u64 be_mvp_arch_remap_install_form(be_u64 hgatp, be_u64 gpa_shifted);
+be_u64 be_mvp_exec_remap_install_form(be_u64 hgatp, be_u64 gpa_shifted)
+	__attribute__((section(".text.be_mvp_exec_install_hgatp.remap_form")));
+#endif
 #endif
 #endif

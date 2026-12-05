@@ -95,7 +95,7 @@ long be_mvp_exec_hart_status(be_u64 hart, be_u64 *status)
 }
 
 #if defined(BE_MVP_BOUNDARY)
-#if !defined(BE_MVP_IO_TEST_OFF)
+#if !defined(BE_MVP_IO_TEST_OFF) && !defined(BE_MVP_REMAP_TEST_OFF)
 long be_mvp_exec_confine(void)
 {
 	be_u64 value;
@@ -341,5 +341,12 @@ BE_MVP_BREACH_TEXT
 void be_mvp_exec_breach_leave(const struct be_mvp_breach_saved *saved)
 {
 	be_mvp_breach_arch_leave(saved);
+}
+#endif
+#if defined(BE_MVP_REMAP_TEST_FORM)
+/* M16-3d (4.6): a control's form of the install, in its one test image. */
+be_u64 be_mvp_exec_remap_install_form(be_u64 hgatp, be_u64 gpa_shifted)
+{
+	return be_mvp_arch_remap_install_form(hgatp, gpa_shifted);
 }
 #endif

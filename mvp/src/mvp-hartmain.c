@@ -818,6 +818,10 @@ remap_leaves(struct be_mvp_hart_page *page)
 {
 	const struct be_mvp_remap_slot *slot = remap_slot(page);
 
+#if defined(BE_MVP_REMAP_TEST_STALE_LEAVES)
+	/* A control's seeded defect (5.3): the state at boot's leaves. */
+	return &page->published->leaves;
+#endif
 	return slot != (const struct be_mvp_remap_slot *)0 ? &slot->leaves :
 	       &page->published->leaves;
 }
@@ -826,9 +830,29 @@ static be_u64 remap_hgatp(struct be_mvp_hart_page *page)
 {
 	const struct be_mvp_remap_slot *slot = remap_slot(page);
 
+#if defined(BE_MVP_REMAP_TEST_NO_RESUME_CHECK)
+	/* A control's seeded defect (5.3): once the hart has served, the
+	 * value that its install returned, which its own record holds. */
+	if (remap_private(page)->served != 0U)
+		return ((const volatile struct be_mvp_remap_record *)(void *)
+			(page->published->desc.hart_mailbox +
+			 BE_MVP_REMAP_RECORD_OFFSET))->hgatp;
+#endif
 	return slot != (const struct be_mvp_remap_slot *)0 ? slot->hgatp :
 	       page->published->desc.hgatp;
 }
+
+#if defined(BE_MVP_REMAP_TEST_FORM)
+/* A control's form of the install (4.6, 5.3): the GPA of page 0's leaf in
+ * the state before, or, where that state maps no page, in the state asked. */
+static be_u64 remap_form_gpa(struct be_mvp_hart_page *page,
+			     const struct be_mvp_remap_slot *slot)
+{
+	be_u64 gpa = remap_leaves(page)->page[0].gpa;
+
+	return gpa != 0U ? gpa : slot->leaves.page[0].gpa;
+}
+#endif
 
 /*
  * A request out of protocol (4.5, step 2; 4.8): a number below the last
@@ -880,27 +904,74 @@ void be_mvp_remap_serve(struct be_mvp_hart_page *page)
 	be_u64 number = request->number;
 	be_u64 index;
 	be_u64 value;
+#if defined(BE_MVP_REMAP_TEST_RECORD_EARLIER)
+	be_u64 last = own->served;
+#endif
 
+	/* Under BE_MVP_REMAP_TEST, each switch below is test code of 5.3,
+	 * compiled into remap's test images alone. */
+#if defined(BE_MVP_REMAP_TEST_NO_SERVE)
+	return;
+#endif
 	if (number == own->served)
 		return;
 	be_mvp_exec_fence_rw_rw();
 	index = request->state;
+#if defined(BE_MVP_REMAP_TEST_NO_REQUEST_CHECK)
+	if (states != (const struct be_mvp_remap_states *)0)
+#else
 	if (number > own->served &&
 	    states != (const struct be_mvp_remap_states *)0 &&
 	    index < states->count)
+#endif
+#if defined(BE_MVP_REMAP_TEST_NO_SLOT_CHECK)
+		slot = (const struct be_mvp_remap_slot *)(const void *)
+		       ((be_u64)(const void *)states +
+			BE_MVP_REMAP_SLOT_OFFSET +
+			index * BE_MVP_REMAP_SLOT_BYTES);
+#else
 		slot = be_mvp_remap_slot(states, index);
+#endif
 	if (slot == (const struct be_mvp_remap_slot *)0)
 		remap_refuse(page, index, number, own->served, states);
+#if defined(BE_MVP_REMAP_TEST_RECORD_NO_INSTALL)
+	if (page->published->desc.domain == 0U)
+		value = slot->hgatp;
+	else
+#endif
+#if defined(BE_MVP_REMAP_TEST_FORM)
+	value = be_mvp_exec_remap_install_form(slot->hgatp,
+					      remap_form_gpa(page, slot) >> 2);
+#else
 	value = be_mvp_exec_install_hgatp(slot->hgatp);
+#endif
+#if !defined(BE_MVP_REMAP_TEST_NO_INSTALL_CHECK)
 	if (value != slot->hgatp)
 		register_fail(page, BE_MVP_CLASS_GSTAGE, BE_MVP_REGISTER_HGATP,
 			      slot->hgatp, value);
+#endif
+#if defined(BE_MVP_REMAP_TEST_RECORD_NO_INSTALL)
+	if (page->published->desc.domain != 0U)
+#endif
 	own->state = index;
 	own->served = number;
 	record->state = index;
 	record->hgatp = value;
+#if defined(BE_MVP_REMAP_TEST_POSITION_BELOW)
+	record->position = 0U;
+#elif defined(BE_MVP_REMAP_TEST_POSITION_BEYOND)
+	record->position = be_mvp_ring_published(&page->outbound) +
+			   page->outbound.capacity + BE_MVP_RECORD_ALIGN;
+#elif defined(BE_MVP_REMAP_TEST_POSITION_UNALIGNED)
+	record->position = be_mvp_ring_published(&page->outbound) + 1U;
+#else
 	record->position = be_mvp_ring_published(&page->outbound);
+#endif
 	be_mvp_exec_fence_rw_rw();
+#if defined(BE_MVP_REMAP_TEST_RECORD_EARLIER)
+	if (page->published->desc.domain == 1U && last != 0U)
+		number = last;
+#endif
 	record->number = number;
 	be_mvp_exec_fence_w_w();
 }

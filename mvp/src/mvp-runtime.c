@@ -177,6 +177,12 @@
 #error "remap's image is a scenario with pages, built with the boundary"
 #endif
 #include "mvp-remap.h"
+#if defined(BE_MVP_REMAP_TEST)
+/* remap's test images (M16-3d; 5.3): io-service's test images' run
+ * budget, 2^28 ticks, in place of mvp.h's. */
+#undef BE_MVP_RUN_TIME_BUDGET
+#define BE_MVP_RUN_TIME_BUDGET		BE_U64_C(0x10000000)
+#endif
 #endif
 
 /*
@@ -467,6 +473,11 @@ _Static_assert(BE_MVP_LOG_SEQUENCE == BE_MVP_RUN_LOG_SEQUENCE &&
 #define MVP_LOG_BSS	__attribute__((section(".bss.mvp.log")))
 #define MVP_SHARED_RODATA __attribute__((section(".rodata.mvp.shared")))
 #define MVP_CONTROL_RODATA __attribute__((section(".rodata.mvp.control")))
+#if defined(BE_MVP_REMAP_TEST)
+/* A remap test image's switches, as a mask (M16-3d): what the image is,
+ * which the image checker reads by name. */
+const be_u64 be_mvp_remap_test MVP_CONTROL_RODATA = BE_MVP_REMAP_TEST_MASK;
+#endif
 /*
  * The page and the registers (2.1, 2.6): hart 0's own, in the MVP
  * region's BSS, zero from clear_mvp_bss(), the page 4 KiB aligned;
@@ -1994,6 +2005,12 @@ static void remap_tables(void)
 				be_u64 rights = remap_pages[s][p].rights[d];
 				be_u64 most = be_mvp_sealed_pages[p].rights[d];
 
+#if defined(BE_MVP_REMAP_TEST_NO_STATE_CHECK)
+				/* A control's seeded defect (5.3): check 2's
+				 * union left out. */
+				most = ~BE_U64_C(0);
+#endif
+
 				if ((rights != 0U &&
 				     rights != BE_MVP_GSTAGE_RIGHT_READ &&
 				     rights != (BE_MVP_GSTAGE_RIGHT_READ |
@@ -2002,6 +2019,7 @@ static void remap_tables(void)
 					remap_fail(2U, s, d, p, rights, most);
 			}
 		}
+#if !defined(BE_MVP_REMAP_TEST_NO_STATE_CHECK)
 	for (p = 0U; p < BE_MVP_SCENARIO_PAGES; ++p)
 		for (d = 0U; d < BE_MVP_DOMAINS; ++d) {
 			be_u64 some = 0U;
@@ -2012,6 +2030,7 @@ static void remap_tables(void)
 				remap_fail(3U, REMAP_NO_STATE, d, p, some,
 					   be_mvp_sealed_pages[p].rights[d]);
 		}
+#endif
 	for (d = 0U; d < BE_MVP_DOMAINS; ++d) {
 		be_u64 roots = 1U;
 		be_u64 bytes;
@@ -2024,11 +2043,15 @@ static void remap_tables(void)
 				remap_fail(4U, s, d, REMAP_NO_PAGE, root, 0U);
 			if (root >= roots)
 				roots = root + 1U;
+#if !defined(BE_MVP_REMAP_TEST_NO_STATE_CHECK)
 			for (t = 0U; t < s; ++t)
 				if ((root == remap_roots[t][d]) !=
 				    remap_same(s, t, d))
 					remap_fail(4U, s, d, REMAP_NO_PAGE,
 						   root, remap_roots[t][d]);
+#else
+			(void)remap_same;
+#endif
 		}
 		for (k = 0U; k < BE_MVP_REMAP_ROOTS_MAX; ++k) {
 			int named = 0;
@@ -2089,7 +2112,13 @@ static void remap_tables(void)
 		if (change->tick < least)
 			remap_fail(6U, c + 1U, REMAP_NO_DOMAIN, REMAP_NO_PAGE,
 				   change->tick, least);
+#if defined(BE_MVP_REMAP_TEST_GIVE_FIRST)
+		/* A control's seeded defect (5.3): every give before every
+		 * withdrawal. */
+		for (give = 2U; give-- > 0U;)
+#else
 		for (give = 0U; give < 2U; ++give)
+#endif
 			for (d = 0U; d < BE_MVP_DOMAINS; ++d) {
 				be_u64 kind;
 
@@ -2235,6 +2264,7 @@ static void remap_states(void)
 				be_u64 rights = page->rights[d];
 				be_u64 pte = remap_pte(page, rights);
 
+#if !defined(BE_MVP_REMAP_TEST_NO_STATE_CHECK)
 				if (leaf->pte != pte ||
 				    (rights == 0U ?
 				     (leaf->gpa | leaf->hpa | leaf->bytes |
@@ -2245,6 +2275,9 @@ static void remap_states(void)
 				     leaf->l0_pa != map->pool_pa +
 						    BE_MVP_GSTAGE_L0_OFFSET))
 					remap_fail(8U, s, d, p, leaf->pte, pte);
+#else
+				(void)pte;
+#endif
 				values[0] = s;
 				values[1] = d;
 				values[2] = map->hart;
@@ -2278,6 +2311,12 @@ static void remap_states(void)
 			states->slot[s].leaves =
 				remap_boot.leaves[remap_roots[s][d]][d];
 		}
+#if defined(BE_MVP_REMAP_TEST_HGATP_REFUSED)
+		/* A control's seeded defect (5.3): VS domain 0's slot for B with
+		 * MODE Sv48x4, which the gates' CPU refuses (fact F-2). */
+		if (d == 0U)
+			states->slot[1].hgatp |= BE_U64_C(1) << 60;
+#endif
 		values[0] = d;
 		values[1] = be_mvp_maps[d].hart;
 		values[2] = remap_extents[d].hpa;
@@ -3862,9 +3901,14 @@ static void remap_rights(be_u32 domain)
 	if (remap_run.due[domain] == 0U ||
 	    be_mvp_outbound[domain].cursor < remap_run.position[domain])
 		return;
+#if !defined(BE_MVP_REMAP_TEST_STALE_RIGHTS)
 	for (page = 0U; page < BE_MVP_SCENARIO_PAGES; ++page)
 		be_mvp_ctl.pages[page].rights[domain] =
 			remap_sealed.pages[state][page].rights[domain];
+#else
+	/* A control's seeded defect (5.3): the rights left as they were. */
+	(void)page;
+#endif
 	remap_run.due[domain] = 0U;
 	values[0] = domain;
 	values[1] = be_mvp_bindings[domain].hart;
@@ -3890,9 +3934,30 @@ static void remap_ask(void)
 	be_u64 number = remap_run.number + 1U;
 	be_u64 values[8];
 
+#if defined(BE_MVP_REMAP_TEST_BAD_INDEX_COUNT) || \
+	defined(BE_MVP_REMAP_TEST_BAD_INDEX_FOUR) || \
+	defined(BE_MVP_REMAP_TEST_BAD_INDEX_ONES)
+	/* Test code (5.3): the first request names an undeclared state. */
+	request->state = number != 1U ? state :
+#if defined(BE_MVP_REMAP_TEST_BAD_INDEX_COUNT)
+		BE_MVP_SCENARIO_STATES;
+#elif defined(BE_MVP_REMAP_TEST_BAD_INDEX_FOUR)
+		BE_MVP_REMAP_STATES_MAX;
+#else
+		~BE_U64_C(0);
+#endif
+#else
 	request->state = state;
+#endif
 	be_mvp_exec_fence_w_w();
+#if defined(BE_MVP_REMAP_TEST_STALE_NUMBER)
+	/* Test code (5.3): VS domain 0's second request, B to C's give,
+	 * with a number below the one that its hart served. */
+	request->number = remap_run.change == 1U && step->domain == 0U ? 0U :
+			  number;
+#else
 	request->number = number;
+#endif
 	be_mvp_exec_fence_w_w();
 	remap_run.number = number;
 	remap_run.awaited = 1U;
@@ -3947,9 +4012,12 @@ static void remap_take(be_u32 domain, be_u64 state, be_u64 hgatp,
 
 	if (state != wanted)
 		remap_refused(domain, 1U, state, wanted);
+#if !defined(BE_MVP_REMAP_TEST_NO_TAKE_HGATP_CHECK)
 	if (hgatp != remap_sealed.hgatp[state][domain])
 		remap_refused(domain, 2U, hgatp,
 			      remap_sealed.hgatp[state][domain]);
+#endif
+#if !defined(BE_MVP_REMAP_TEST_NO_POSITION_CHECK)
 	if ((position & (BE_MVP_RECORD_ALIGN - 1U)) != 0U)
 		remap_refused(domain, 3U, position, BE_MVP_RECORD_ALIGN);
 	if (position < ring->cursor)
@@ -3957,6 +4025,9 @@ static void remap_take(be_u32 domain, be_u64 state, be_u64 hgatp,
 	if (position - ring->cursor > ring->capacity)
 		remap_refused(domain, 5U, position,
 			      ring->cursor + ring->capacity);
+#else
+	(void)ring;
+#endif
 	remap_rights(domain);
 	if (remap_run.due[domain] != 0U)
 		remap_refused(domain, 6U, position, remap_run.position[domain]);
@@ -4009,8 +4080,15 @@ static void remap_look(void)
 		return;
 	step = &remap_sealed.step[remap_run.change][remap_run.step];
 	record = REMAP_RECORD(step->domain);
+#if defined(BE_MVP_REMAP_TEST_NO_TAKE_NUMBER_CHECK)
+	/* A control's seeded defect (5.3): the record taken once its state
+	 * is the one asked; its number is not compared. */
+	if (record->state != remap_sealed.change[remap_run.change].to)
+		return;
+#else
 	if (record->number != remap_run.number)
 		return;
+#endif
 	be_mvp_exec_fence_rw_rw();
 	state = record->state;
 	hgatp = record->hgatp;
@@ -4188,9 +4266,14 @@ static void control_loop(void)
 		 * first pass after it with no step awaited. */
 		++remap_run.tick;
 		if (remap_run.awaited != 0U) {
+#if !defined(BE_MVP_REMAP_TEST_NO_BOUND)
 			if (remap_run.tick - remap_run.asked >
 			    BE_MVP_REMAP_BOUND)
 				remap_bound();
+#else
+			/* A control's seeded defect (5.3): no bound. */
+			(void)remap_bound;
+#endif
 			remap_look();
 		} else if (remap_run.change < BE_MVP_SCENARIO_CHANGES &&
 			   remap_run.tick >=
