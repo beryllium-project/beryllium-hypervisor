@@ -364,6 +364,7 @@ tools-check: capture-check platform-probe-check partition-tool-check \
 		session-typist-check qemu-oracle-check boundary-check \
 		breach-check io-check remap-check verify-tools-check \
 		platform-record-check
+	$(MVP_DIR)/tools/cheri-check.sh --self-test
 	@echo "BE_MVP_TOOLS_CHECK: PASS"
 
 # ------------------------------------------------------- the M8 verifier

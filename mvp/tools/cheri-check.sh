@@ -70,7 +70,10 @@
 #    release-candidate record's candidate has the reference's build inputs
 #    (every path but planning/, .github/, mvp/results/, mvp/docs/, and
 #    Markdown equal), the reference must also equal that record's
-#    host/images.sha256.
+#    host/images.sha256, but for the test rows' images, under
+#    gcc/io-tests/NAME/ and gcc/remap-tests/NAME/, which `image variants
+#    probes qemu-images` does not build: those are set aside, and the
+#    summary says how many.
 # 3. The regression independent of CHERI Linux. The CHERI-aware monitor
 #    with the Linux guests (MVP_MONITOR=cheri MVP_GUEST_FLAVOUR=linux, in
 #    build/mvp.cheri.linux) is built and image-checked, then runs part 1's
@@ -96,20 +99,138 @@
 # build/mvp/linux-src once part 2's build has it.
 # Logs and summary.txt go to build/cheri-check/, which each run empties
 # but for the reference digests. Exit status 0 only when every step passes.
+# With --self-test it runs only the cases of part 2's comparison of a
+# record, on made-up lists, with no Git, no CHERI stack, and no build
+# (mvp/tools.mk's tools-check runs them).
 #
-# Usage: mvp/tools/cheri-check.sh [-h | --help] [CHERI_DIR]
+# Usage: mvp/tools/cheri-check.sh [-h | --help | --self-test | CHERI_DIR]
 set -euo pipefail
+# Part 2's comparison of a record's images, and its cases, defined before
+# anything that needs Git or the CHERI stack.
+#
+# same_images WANT GOT LOG: GOT's images are exactly WANT's, byte for byte;
+# each difference, missing image, and extra image to LOG.
+same_images() {
+	awk 'NR == FNR { want[$2] = $1; next } { got[$2] = $1 }
+		END {
+			for (p in want)
+				if (!(p in got)) { print "missing " p; bad++ }
+				else if (want[p] != got[p]) { print "differs " p; bad++ }
+			for (p in got)
+				if (!(p in want)) { print "extra " p; bad++ }
+			if (bad > 0 || length(want) == 0)
+				exit 1
+		}' "$1" "$2" >"$3"
+}
+# A record's lines of the compared images; and of those, a test row's
+# image, which the plain build does not make: exactly under
+# gcc/io-tests/NAME/ or gcc/remap-tests/NAME/, NAME of a row name's
+# characters, and nothing wider.
+record_kinds='  (gcc|clang|variants|probes)/(.*/)?(be-mvp\.bin|be-mvp-boot\.img|be-mvp-boot-pic\.img|be-mvp-boot-qemu\.img)$'
+test_image='^[0-9a-f]{64}  gcc/(io|remap)-tests/[a-z0-9][a-z0-9-]*/[^/]*$'
+# record_images LIST OUT: LIST's compared images but the test rows' to
+# OUT, and the number of the test rows' images set aside.
+record_images() {
+	grep -E "$record_kinds" -- "$1" | grep -vE "$test_image" >"$2" || true
+	grep -E "$record_kinds" -- "$1" | grep -cE "$test_image" || true
+}
+# self_list PATH...: a list of the PATHs, each digest zero, or one where
+# the path begins with !.
+self_list() {
+	local path
+	for path in "$@"; do
+		case $path in
+		!*) printf '%s1  %s\n' "${self_zero%0}" "${path#!}" ;;
+		*) printf '%s  %s\n' "$self_zero" "$path" ;;
+		esac
+	done
+}
+# self_case STATUS ASIDE DIFFERENCES REFERENCE NAME PATH...: one case of
+# self_test(): a record's list of the PATHs against the list REFERENCE,
+# which must give same_images()'s STATUS, ASIDE images set aside, and the
+# DIFFERENCES, sorted and joined by ; (empty for none).
+self_case() {
+	local status=$1 aside=$2 want=$3 reference=$4 name=$5
+	local got_status=0 got_aside got_lines
+	shift 5
+	self_list "$@" >"$self_dir/list"
+	got_aside=$(record_images "$self_dir/list" "$self_dir/record")
+	same_images "$self_dir/record" "$self_dir/$reference" \
+		"$self_dir/differences" || got_status=$?
+	got_lines=$(LC_ALL=C sort -- "$self_dir/differences" | paste -sd ';')
+	self_cases=$((self_cases + 1))
+	if [ "$got_status:$got_aside:$got_lines" = "$status:$aside:$want" ]; then
+		echo "ok   $name"
+	else
+		echo "FAIL $name: status $got_status, set aside $got_aside," \
+			"differences '$got_lines'"
+		self_failed=$((self_failed + 1))
+	fi
+}
+# self_test: the comparison's cases, against a reference of two images, or
+# of none.
+self_test() {
+	local ref=(gcc/be-mvp.bin variants/gcc/v/be-mvp-boot.img) path
+	local verdict=PASS
+	self_zero=$(printf '%064d' 0)
+	self_cases=0
+	self_failed=0
+	self_dir=$(mktemp -d)
+	trap 'rm -rf -- "$self_dir"' EXIT
+	self_list "${ref[@]}" >"$self_dir/reference"
+	: >"$self_dir/none"
+	self_case 0 2 "" reference "test rows' images set aside" \
+		"${ref[@]}" gcc/io-tests/t-x/be-mvp.bin \
+		gcc/remap-tests/c-y/be-mvp-boot-pic.img
+	self_case 0 1 "" reference "ELF files neither compared nor counted" \
+		"${ref[@]}" gcc/be-mvp.elf gcc/io-tests/t-x/be-mvp-boot.elf \
+		gcc/io-tests/t-x/be-mvp-boot.img
+	self_case 0 0 "" reference "the reference's own images" "${ref[@]}"
+	self_case 1 1 "extra ${ref[1]}" reference "a reference image lacking" \
+		"${ref[0]}" gcc/remap-tests/c-y/be-mvp.bin
+	self_case 1 0 "differs ${ref[0]}" reference "a digest changed" \
+		"!${ref[0]}" "${ref[1]}"
+	self_case 1 0 "missing gcc/x/be-mvp.bin" reference \
+		"an image outside the test rows' directories" "${ref[@]}" \
+		gcc/x/be-mvp.bin
+	for path in gcc/io-tests-x/t-x/be-mvp.bin \
+		variants/io-tests/t-x/be-mvp.bin clang/io-tests/t-x/be-mvp.bin \
+		gcc/io-tests/be-mvp.bin gcc/io-tests/t-x/y/be-mvp.bin \
+		gcc/remap-tests/T-X/be-mvp.bin \
+		probes/gcc/remap-tests/c-y/be-mvp.bin; do
+		self_case 1 0 "missing $path" reference "a look-alike, $path" \
+			"${ref[@]}" "$path"
+	done
+	# An empty record list against a non-empty one: awk's NR == FNR then
+	# reads the reference's lines as WANT, so same_images() as it is names
+	# the reference's images missing, not extra; it fails all the same.
+	self_case 1 1 "missing ${ref[0]};missing ${ref[1]}" reference \
+		"test rows' images alone" gcc/io-tests/t-x/be-mvp.bin
+	self_case 1 1 "" none "test rows' images alone, against no image" \
+		gcc/io-tests/t-x/be-mvp.bin
+	[ "$self_failed" = 0 ] || verdict=FAIL
+	echo "BE_MVP_CHERI_CHECK_SELF_TEST: $verdict cases=$self_cases" \
+		"failed=$self_failed"
+	[ "$verdict" = PASS ]
+}
 case ${1:-} in
 -h | --help)
 	# The description above, from its first sentence to its Usage line.
 	sed -n '5,/^# Usage:/s/^# \{0,1\}//p' -- "$0"
 	exit 0 ;;
+--self-test)
+	[ "$#" = 1 ] || {
+		echo "usage: mvp/tools/cheri-check.sh [-h | --help | --self-test | CHERI_DIR]" >&2
+		exit 2
+	}
+	self_test
+	exit 0 ;;
 -*)
-	echo "usage: mvp/tools/cheri-check.sh [-h | --help] [CHERI_DIR]" >&2
+	echo "usage: mvp/tools/cheri-check.sh [-h | --help | --self-test | CHERI_DIR]" >&2
 	exit 2 ;;
 esac
 [ "$#" -le 1 ] || {
-	echo "usage: mvp/tools/cheri-check.sh [-h | --help] [CHERI_DIR]" >&2
+	echo "usage: mvp/tools/cheri-check.sh [-h | --help | --self-test | CHERI_DIR]" >&2
 	exit 2
 }
 top=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
@@ -304,20 +425,6 @@ images() {
 			-print0)
 	done | LC_ALL=C sort -z | (cd -- "$1" && xargs -0r sha256sum --)
 }
-# same_images WANT GOT LOG: GOT's images are exactly WANT's, byte for byte;
-# each difference, missing image, and extra image to LOG.
-same_images() {
-	awk 'NR == FNR { want[$2] = $1; next } { got[$2] = $1 }
-		END {
-			for (p in want)
-				if (!(p in got)) { print "missing " p; bad++ }
-				else if (want[p] != got[p]) { print "differs " p; bad++ }
-			for (p in got)
-				if (!(p in want)) { print "extra " p; bad++ }
-			if (bad > 0 || length(want) == 0)
-				exit 1
-		}' "$1" "$2" >"$3"
-}
 # counts LIST: the images of LIST by name.
 counts() {
 	awk '{ n = $2; sub(/.*\//, "", n); c[n]++ } END { for (n in c)
@@ -402,7 +509,9 @@ if [ "$plain_ok" = 1 ] && [ -n "$reference" ] &&
 	same_images "$cache/$reference/images.sha256" "$out/plain-images.sha256" \
 		"$out/plain-differences.txt"; then
 	# The release-candidate records whose candidate has the reference's
-	# build inputs: the same digests for the same images.
+	# build inputs: the same digests for the same images, but for the test
+	# rows' images, which the reference's build does not make: those are
+	# set aside, and counted (record_images()).
 	records=none
 	for rc in "$top"/mvp/results/*/rc.txt; do
 		[ -f "$rc" ] || continue
@@ -418,11 +527,13 @@ if [ "$plain_ok" = 1 ] && [ -n "$reference" ] &&
 				':(exclude,glob)**/*.md'; }; then
 			continue
 		fi
-		grep -E '  (gcc|clang|variants|probes)/(.*/)?(be-mvp\.bin|be-mvp-boot\.img|be-mvp-boot-pic\.img|be-mvp-boot-qemu\.img)$' \
-			"$record/host/images.sha256" >"$out/record-images.sha256" || true
+		aside=$(record_images "$record/host/images.sha256" \
+			"$out/record-images.sha256")
+		compared=$(wc -l <"$out/record-images.sha256")
+		echo "plain record $(basename -- "$record"): compared=$compared set_aside=$aside (the test rows' images under gcc/io-tests/ and gcc/remap-tests/, which the plain build does not make)" >>"$summary"
 		if same_images "$out/record-images.sha256" \
 			"$cache/$reference/images.sha256" "$out/record-differences.txt"; then
-			records="${records#none} $(basename -- "$record"):$(wc -l <"$out/record-images.sha256")"
+			records="${records#none} $(basename -- "$record"):$compared"
 		else
 			records=
 			sed 's/^/  /' "$out/record-differences.txt" | head -n 20 >>"$summary"
