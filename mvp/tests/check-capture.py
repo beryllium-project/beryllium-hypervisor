@@ -3019,23 +3019,38 @@ def remap_unmet(expect, capture):
     (the design's 4.10), from the expectation alone: a kind of its role
     (its load, and the writer's store) whose first line is round 1's, with
     another result than the protocol's state at boot gives, is unmet, and
-    so is the guest."""
+    so is the guest. But a guest whose first access line (its first load
+    or store line) is printed before hart 0's first REQUEST line naming
+    its VS domain made that access under the state at boot (hart 0 prints
+    a request's line once its words are written, and a guest's lines as
+    it drains them): it is not unmet, and its first round is held to that
+    state. A line printed after the request may still report an access
+    made before it: such a guest is read from its results."""
     protocol = expect["protocol"]
     boot = protocol["changes"][0]["from"] if protocol["changes"] else \
         protocol["last_state"]
     rights = {entry["domain"]: entry["pages"][0]["rights"]
               for state in protocol["states"] if state["index"] == boot
               for entry in state["domains"]}
+    asked = {}
+    for line in capture.monitor:
+        match = REMAP_FORMS["REQUEST"][0].fullmatch(line.text)
+        if match:
+            asked.setdefault(int(match[3]), line.number)
     unmet = []
     for domain, lines in enumerate(capture.domains):
-        rows = [match for match in map(REMAP_ROUND.fullmatch, (
-            line.text for line in lines)) if match]
+        rows = [(match, line.number) for match, line in zip(map(
+            REMAP_ROUND.fullmatch, (line.text for line in lines)), lines)
+                if match]
         kinds = {"load": "read", "store": "write"} if expect["domains"][
             domain]["role"] == "remap-writer" else {"load": "read"}
-        if any(first and first[2] == "1" and (first[3] == "ok") != (
+        early = next((number for row, number in rows if row[1] != "end"),
+                     float("inf"))
+        if early >= asked.get(domain, float("inf")) and any(
+                first and first[2] == "1" and (first[3] == "ok") != (
                 right in rights[domain]) for first, right in (
-                (next((row for row in rows if row[1] == kind), None), right)
-                for kind, right in kinds.items())):
+                (next((row for row, _ in rows if row[1] == kind), None),
+                 right) for kind, right in kinds.items())):
             unmet.append(domain)
     return unmet
 
@@ -6791,6 +6806,15 @@ def remap_test_cases(latest, reports, root, pins):
     for name, text, wanted, finding, field in (
             ("stand-in", base, "PASS", None, None),
             ("reader unmet, at its limit", unmet, "UNMET", None, "g1"),
+            ("reader's first load ok, printed before the first request "
+             "naming its VS domain", move_after(
+                 unmet, g1 + "21 REMAP load r=1 ",
+                 "BE_MVP:21 RIGHTS domain=0 "), "FAIL", "G1's round template",
+             None),
+            ("reader's first load ok, printed just after that request",
+             move_after(unmet, g1 + "21 REMAP load r=1 ",
+                        "BE_MVP:21 REQUEST change=1 step=2 domain=1 "),
+             "UNMET", None, "g1"),
             ("writer unmet, at its limit", unmet_guest(base, 0, 0, 2),
              "UNMET", None, "g0"),
             ("writer unmet by its store alone", unmet_guest(

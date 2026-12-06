@@ -1935,9 +1935,10 @@ remap-tests: $(foreach r,$(REMAP_TEST_ROWS),$(call remap_test_files,$(r)))
 # switches against its mask, its hook against its expectation's, its trees
 # as its expectation binds them; its objects for the rule on merged
 # sections), and the mutation test (the marker's word changed; a form's
-# second call site and its readback; the image under its row without each
-# switch that changes its code, and an OFF copy without OFF) on four rows:
-# the first, c-order; c-fence; c-bound; and the first OFF copy,
+# second call site, one of its own words, and its readback; the image
+# under its row without each switch that changes its code, and an OFF
+# copy without OFF) on six rows: the first, c-order; each form's row,
+# c-fence, c-fence-addr, and c-readback; c-bound; and the first OFF copy,
 # h-extent-c-off, each held at the parse to be a row. A hooked image's own
 # mutation test is the checker's. The checker reads every scenario's
 # partition report (IMAGE_CHECK), which partition-descriptors makes.
@@ -1946,7 +1947,8 @@ remap_test_spec = gcc:$(call remap_test_dir,$(1))/be-mvp.elf:$(call \
 	remap_test_dir,$(1))/be-mvp-boot.elf:$(call \
 	remap_test_dir,$(1))/be-mvp-boot.img
 REMAP_TEST_NAMES := $(foreach r,$(REMAP_TEST_ROWS),$(call remap_test_name,$(r)))
-REMAP_TEST_MUTATED := c-order c-fence c-bound h-extent-c-off
+REMAP_TEST_MUTATED := c-order c-fence c-fence-addr c-readback c-bound \
+	h-extent-c-off
 $(if $(filter-out $(REMAP_TEST_NAMES),$(REMAP_TEST_MUTATED)),$(error \
 	$(REMAP_TESTS) has no row $(filter-out \
 	$(REMAP_TEST_NAMES),$(REMAP_TEST_MUTATED))))

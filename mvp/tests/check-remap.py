@@ -55,7 +55,8 @@ test row's, for the capture checker: its admitted ends, as a list
 (--run-class: the first of that run class on top), each guest's, and the
 capture findings that the row names. `counts` writes 4.18's record
 (counts_record()) from the suites' runs, or none where a run did not
-pass.
+pass, or where a counted attempt's boot ELF (its suite's attempts.tsv)
+is not that file as it now is: the suite ran another image.
 `judge` writes one line for each finding of its rules, then its facts,
 then `BE_MVP_REMAP: PASS ...`, `UNMET ...`, or `FAIL ...`:
   account  each guest's REMAP lines by its grammar, its order, and the
@@ -70,7 +71,10 @@ then `BE_MVP_REMAP: PASS ...`, `UNMET ...`, or `FAIL ...`:
            error line unless the row declares it (`faults`; a declared
            `child` error, the init's line with error=1 alone), and a
            declared one not seen; a line after its end but an error
-           line; an unmet guest's end at its limit is no finding (4.10);
+           line; an unmet guest's end at its limit is no finding (4.10;
+           a guest whose first load or store line hart 0 printed before
+           its first BE_MVP:21 REQUEST line for the guest's VS domain is
+           never unmet: its first round is judged as a met one's);
            in a run that is to end whole (no `fails`, and no row or a
            row whose `ends` are `changes` alone), each guest's end by
            its changes unless the guest is unmet; in that run, and in
@@ -204,9 +208,10 @@ MACHINES = (["k3-like"], ["k3-like", "k3-like-smepmp"])
 WORD = re.compile(r"g[01]-(request-(state|number)|record-(state|hgatp|"
                   r"position|number)|private-(state|served))")
 # tests/remap-cases.json: the design's negative cases, one for each row of
-# 5.3's table, each with the rows that name it and, where the row is marked
-# F, its pairs of tests and controls. Every read of tests.json is held to it
-# (require_cases()); the self-test holds it to 5.3 (design_check()).
+# 5.3's table, each with the rows that name it, each row's switches, and,
+# where the row is marked F, its pairs of tests and controls. Every read of
+# tests.json is held to it (require_cases()); the self-test holds it to 5.3
+# (design_check()).
 HERE = pathlib.Path(__file__).resolve().parent
 CASES = HERE / "remap-cases.json"
 CASES_SCHEMA = "be-mvp-remap-cases-v1"
@@ -441,6 +446,32 @@ def guest_lines(console, domain):
             if line.startswith(prefix)]
 
 
+# Hart 0's line for a request (src/mvp-runtime.c, remap_ask():
+# marker_request, its action, marker_request_values), printed after it has
+# written the request's words and fenced them.
+REQUEST_LINE = re.compile(
+    r"BE_MVP:21 REQUEST change=\d+ step=\d+ domain=(\d+) hart=\d+ action="
+    r"(?:withdraw|give) state=\d+ number=\d+ tick=\d+ ticks=0x[0-9a-f]+")
+
+
+def asked_first(console, domain):
+    """Whether hart 0 printed its first REQUEST line that names VS domain
+    DOMAIN before that guest's first load or store line. It prints a
+    guest's lines as it drains them, in the thread that posts requests: a
+    first access line printed before that request's line reports an
+    access made under the state at boot, and the guest is not unmet,
+    whatever its result (4.10). One printed after it may still report an
+    earlier access; that guest is unmet by its results alone."""
+    access = f"BE_MVP_G{domain}: {REMAP}"
+    for line in console.splitlines():
+        asked = REQUEST_LINE.fullmatch(line)
+        if asked and int(asked[1]) == domain:
+            return True
+        if line.startswith((access + "load ", access + "store ")):
+            return False
+    return False
+
+
 def account(lines, writer, declared=(), first=None):
     """The guest's REMAP lines parsed, and the findings of its grammar,
     its order, and its invariants (guest/mvp-io.c, which prints them). A
@@ -665,9 +696,12 @@ def judge(facts, row, record, console, shown):
         declared = [(kind, entry[kind]) for entry in row.get("faults", [])
                     for kind in ("fault", "error")
                     if kind in entry and entry["domain"] == d]
+        # 4.10: a guest whose first access hart 0 printed before its first
+        # request for the guest's VS domain is not unmet (asked_first()).
+        first = {kind: facts.sequence(d, kind)[0] for kind in kinds}
         acc, found = account(guest_lines(console, d), d == facts.writer,
-                             declared, {kind: facts.sequence(d, kind)[0]
-                                        for kind in kinds})
+                             declared, first if asked_first(console, d)
+                             else {})
         accounts[d] = acc
         findings["account"] += [f"g{d}: {text}" for text in found]
         # The guest's arguments as it printed them (guest/mvp-io.c), each
@@ -1001,17 +1035,20 @@ def test_row(args):
 def case_form(entry, names):
     """Whether ENTRY of the list of 5.3's cases, whose cases are NAMES, is
     of its form: its case named once; its property a text; f 0 or 1; its
-    rows row names, none twice; and pairs where f is 1 alone, each tests
-    (t-) with controls (c-), each among the rows and none in two pairs.
-    A value of another type than its own fails one of these or raises."""
+    rows row names, none twice; its switches, for each of its rows and no
+    other, that row's switches, a list of names, none twice; and pairs
+    where f is 1 alone, each tests (t-) with controls (c-), each among the
+    rows and none in two pairs. A value of another type than its own
+    fails one of these or raises."""
     try:
         pairs = entry.get("pairs", [])
         paired = [x for pair in pairs for key in ("tests", "controls")
                   for x in pair[key]]
+        switches = entry["switches"]
         return bool(
             re.fullmatch(r"[a-z][a-z0-9-]*", entry["case"]) and
             names.count(entry["case"]) == 1 and
-            set(entry) == {"case", "property", "f", "rows"} | (
+            set(entry) == {"case", "property", "f", "rows", "switches"} | (
                 {"pairs"} if entry["f"] == 1 else set()) and
             type(entry["property"]) is str and entry["property"] and
             # f is 0 or 1 with no test of its own: pairs are where f is 1
@@ -1020,6 +1057,10 @@ def case_form(entry, names):
             type(entry["rows"]) is list and entry["rows"] and
             all(ROW_NAME.fullmatch(x) for x in entry["rows"]) and
             len(set(entry["rows"])) == len(entry["rows"]) and
+            type(switches) is dict and set(switches) == set(entry["rows"])
+            and all(type(x) is list and len(set(x)) == len(x) and all(
+                re.fullmatch(r"[A-Z][A-Z0-9_]*", s) for s in x)
+                for x in switches.values()) and
             (pairs or not entry["f"]) and
             all(set(pair) == {"tests", "controls"} for pair in pairs) and
             all(type(pair[key]) is list for pair in pairs
@@ -1054,7 +1095,9 @@ def require_cases(rows, path=CASES):
     """ROWS ({name: row}, the declaration's) held to the list of 5.3's
     cases at PATH: each row's cases are the list's, and each case's rows
     are exactly the list's, so that each of a pair's tests and controls is
-    a test row or a control row by its name. The list's entries."""
+    a test row or a control row by its name; and each row's switches are
+    the list's for it, as a set, so that a change of the declaration alone
+    cannot take a row's defect away. The list's entries."""
     entries = read_cases(path)
     found = {entry["case"]: set() for entry in entries}
     for name, row in rows.items():
@@ -1068,6 +1111,11 @@ def require_cases(rows, path=CASES):
         require(got == set(entry["rows"]), f"{entry['case']}: rows "
                 f"{', '.join(sorted(got)) or 'none'}; the list of 5.3's "
                 f"cases names {', '.join(sorted(entry['rows']))}")
+        for name, want in entry["switches"].items():
+            have = sorted(rows[name].get("switches", []))
+            require(set(have) == set(want), f"row {name}: switches "
+                    f"{', '.join(have) or 'none'}; the list of 5.3's cases "
+                    f"gives {', '.join(sorted(want)) or 'none'}")
     return entries
 
 
@@ -1606,16 +1654,58 @@ OWN_RUNS = (("clang", "k3-like"), ("gcc", "k3-like"),
 COUNTS_SCHEMA = "be-mvp-remap-counts-v1"
 
 
-def counts_record(rows, cases, runs, own, changes):
+def run_image(chain, run):
+    """The boot ELF, relative to the build, that tests/run-qemu.sh boots
+    for the run CHAIN/RUN that `counts` counts (its row_elf() and its test
+    rows): remap's own image for remap-MACHINE, else the test row's."""
+    if run.startswith("remap-"):
+        return f"{chain}/remap/be-mvp-boot.elf"
+    image = run.removesuffix("-smepmp")
+    return f"{chain}/remap-tests/{image}/be-mvp-boot.elf"
+
+
+def counts_record(rows, cases, runs, own, changes, bind=True):
     """4.18's counts from remap's own runs in the suite OWN and the rows'
     in RUNS (directories of tests/run-qemu.sh's): (the record's lines, the
     findings that refuse it). Each passing own run's CHANGES are tested
     changes; each F test of the list's pairs, whose step fails (so that
-    its given rule runs), a tested failure, with its paired controls."""
+    its given rule runs), a tested failure, with its paired controls.
+    Where BIND, each counted attempt is bound to its image as it now is:
+    its row of its suite's attempts.tsv names the run's own boot ELF
+    (run_image(), relative to the build: the suites are run-qemu.sh's
+    BUILD/qemu/NAME) and that file's SHA-256, else the suite ran another
+    image. (The evidence bundle binds attempts by rules of its own.)"""
     # Every run of every row, and of remap's own, must pass, its judge's
     # record too: in a record, each F test passed, its given rule finding
     # nothing (a test declares no findings), and each control passed.
-    lines, wrong = [], []
+    lines, wrong, ran = [], [], {}
+    again = {own: "make qemu-test", runs: "make remap-test-check"}
+
+    def bound(suite, chain, run, attempts):
+        """'' where the attempt CHAIN/RUN number ATTEMPTS in SUITE ran its
+        image as it now is, else the finding."""
+        if suite not in ran:
+            try:
+                head, *body = (suite / "attempts.tsv").read_text(
+                    encoding="utf-8").splitlines()
+                ran[suite] = [dict(zip(head.split("\t"), line.split("\t")))
+                              for line in body]
+            except (OSError, ValueError):
+                ran[suite] = []
+        found = [(item.get("elf"), item.get("elf_sha256")) for item in ran[
+            suite] if (item.get("toolchain"), item.get("run"), item.get(
+                "attempt")) == (chain, run, str(attempts))]
+        elf = run_image(chain, run)
+        try:
+            now = hashlib.sha256((suite.parent.parent / elf).read_bytes(
+                )).hexdigest()
+        except OSError:
+            now = "missing"
+        return "" if found == [(elf, now)] else (
+            f"{suite}: {chain}-{run}.{attempts} ran " + (" and ".join(
+                f"{x} {d}" for x, d in found) or "no image") + f", not {elf}"
+            f" as it now is ({now}): the suite ran another image; run it "
+            f"again ({again[suite]})")
 
     def judged(suite, table, chain, run):
         verdict, attempts = table.get((chain, run), ("absent", 0))
@@ -1624,11 +1714,14 @@ def counts_record(rows, cases, runs, own, changes):
             text = (suite / f"{stem}.remap.txt").read_bytes()
         except OSError:
             text = b""
-        if verdict == "PASS" and text.endswith(b"\n") and text.splitlines(
-                )[-1].startswith(b"BE_MVP_REMAP: PASS "):
+        passed = verdict == "PASS" and text.endswith(b"\n") and \
+            text.splitlines()[-1].startswith(b"BE_MVP_REMAP: PASS ")
+        image = bind and passed and bound(suite, chain, run, attempts)
+        if passed and not image:
             return f"{stem} {hashlib.sha256(text).hexdigest()}"
-        wrong.append(f"{chain}/{run} {verdict}" if verdict != "PASS" else
-                     f"{stem}: its judge's record does not pass")
+        wrong.append(image or (f"{chain}/{run} {verdict}" if verdict != "PASS"
+                               else f"{stem}: its judge's record does not "
+                               f"pass"))
         return None
     mine, theirs = io_call("suite_runs", own), io_call("suite_runs", runs)
     for chain, machine in OWN_RUNS:
@@ -1799,9 +1892,18 @@ def fixture_expect():
                          "guest_changes": {"0": 4, "1": 2}}}
 
 
+# Change 1's REQUEST lines, as hart 0 printed them in a run of remap's own.
+ASKED = ("BE_MVP:21 REQUEST change=1 step=1 domain=0 hart=1 action=withdraw "
+         "state=1 number=1 tick=256 ticks=0x40754be",
+         "BE_MVP:21 REQUEST change=1 step=2 domain=1 hart=2 action=give "
+         "state=1 number=2 tick=257 ticks=0x40c9cac")
+
+
 def fixture_console():
-    """A passing run's console: the guests' lines (guest/mvp-io.c), then
-    hart 0's shutdown."""
+    """A passing run's console: change 1's REQUEST lines (hart 0 prints a
+    guest's lines as it drains them, and these guests' after them: each is
+    then unmet or met by its results, asked_first()), the guests' lines
+    (guest/mvp-io.c), then hart 0's shutdown."""
     g0 = ["MVPINIT 01 START", "MVPINIT 02 UNAME",
           REMAP + "args role=remap-writer page=0x84000000 pace=0x14 "
           "changes=0x4 limit=0x3c",
@@ -1823,7 +1925,7 @@ def fixture_console():
           REMAP + "load r=600 refused seen=0 t_ms=13500",
           REMAP + "end how=changes r=610 changes=2 seen=0 stored=none "
           "t_ms=13700", "MVPINIT 05 RESULT pass", "MVPINIT 06 POWER_OFF"]
-    return "\n".join([f"BE_MVP_G0: {line}" for line in g0] +
+    return "\n".join(list(ASKED) + [f"BE_MVP_G0: {line}" for line in g0] +
                      [f"BE_MVP_G1: {line}" for line in g1] +
                      [DOWN]) + "\n"
 
@@ -2288,6 +2390,16 @@ def self_cases(facts):
          ["given", "w1"], "FAIL"),
         ("an unmet reader", {}, line(late, limit1, (end_g1, end_g1 + error)),
          keep, [], "UNMET"),
+        # The same first load printed before hart 0's first request for
+        # VS domain 1 (the review's case): made under the state at boot, it
+        # is judged so, and fails; printed just after it, still unmet.
+        ("an early reader's first load before its first request", {}, line(
+            late, limit1, (end_g1, end_g1 + error), (ASKED[1] + "\n", ""),
+            (late[1], late[1] + "\n" + ASKED[1])), keep,
+         "ends=changes not met found=account,w1 declared=-", "FAIL"),
+        ("an unmet reader's first load just after its first request", {},
+         line(late, limit1, (end_g1, end_g1 + error), (ASKED[1] + "\n", ""),
+              (late[1], ASKED[1] + "\n" + late[1])), keep, [], "UNMET"),
         ("an unmet reader's second error line", {}, line(
             late, limit1, (end_g1, end_g1 + error + error)), keep,
          ["account"], "FAIL"),
@@ -2626,12 +2738,23 @@ def reader_cases():
         (c, "alternatives", [{"name": "a", "capture": [cap]}, {"name": "b"}],
          "alternatives of no form"),
         # The list of 5.3's cases (require_cases()): a case that the list
-        # lacks; a case whose rows are fewer, or more, than the list's.
+        # lacks; a case whose rows are fewer, or more, than the list's; a
+        # row's switches other than the list's (fewer, more), and the same
+        # set in another order.
         (c, "cases", ["order", "x"], "lacks: x"),
         (c, "cases", ["order"], "give-first: rows none"),
         (c, "cases", ["order", "give-first", "fence"],
          "fence: rows c-fence, c-order"),
-        ("t-ring", "name", "t-ring-2", "ring: rows t-ring-2")]
+        ("t-ring", "name", "t-ring-2", "ring: rows t-ring-2"),
+        ("c-fence", "switches", ..., "row c-fence: switches none; the list "
+         "of 5.3's cases gives INSTALL_NOFENCE"),
+        ("c-fence", "switches", ["INSTALL_NOFENCE", "NO_BOUND"],
+         "row c-fence: switches INSTALL_NOFENCE, NO_BOUND; the list"),
+        ("t-ended", "switches", ["NO_BOUND"], "the list of 5.3's cases "
+         "gives none"),
+        ("c-hgatp-take", "switches", ["NO_TAKE_HGATP_CHECK", "HGATP_REFUSED",
+                                      "NO_RESUME_CHECK", "NO_INSTALL_CHECK"],
+         None)]
 
 
 def list_cases():
@@ -2647,6 +2770,9 @@ def list_cases():
 
     def unpaired(doc):
         doc["cases"][4].pop("pairs")
+
+    def unswitched(doc):
+        doc["cases"][0].pop("switches")
     return [
         ("the list as it stands", lambda doc: None, None),
         ("an array of its keys", lambda doc: list(doc), whole),
@@ -2664,14 +2790,26 @@ def list_cases():
         ("f a boolean", at(0, f=False), entry),
         ("f 2", at(0, f=2), entry),
         ("a key more in an entry", at(0, note="-"), entry),
-        ("pairs where f is 0", at(0, rows=["t-x", "c-order"], pairs=[
+        ("pairs where f is 0", at(0, rows=["t-x", "c-order"], switches={
+            "t-x": [], "c-order": ["GIVE_FIRST"]}, pairs=[
             pair(["t-x"], ["c-order"])]), entry),
         ("f 1 and no pairs", unpaired, entry),
         ("f 1 and pairs empty", hgatp(), entry),
-        ("no rows", at(0, rows=[]), entry),
+        ("no rows", at(0, rows=[], switches={}), entry),
         ("rows an object", at(0, rows={"c-order": 1}), entry),
         ("a row twice", at(0, rows=["c-order", "c-order"]), entry),
-        ("a row's name of no form", at(0, rows=["x-order"]), entry),
+        ("a row's name of no form", at(0, rows=["x-order"], switches={
+            "x-order": ["GIVE_FIRST"]}), entry),
+        ("an entry with no switches", unswitched, entry),
+        ("switches a list", at(0, switches=[["GIVE_FIRST"]]), entry),
+        ("switches for a row that the rows lack", at(0, switches={
+            "c-order": ["GIVE_FIRST"], "c-x": []}), entry),
+        ("a row's switches a text", at(0, switches={
+            "c-order": "GIVE_FIRST"}), entry),
+        ("a switch twice", at(0, switches={
+            "c-order": ["GIVE_FIRST", "GIVE_FIRST"]}), entry),
+        ("a switch's name of no form", at(0, switches={
+            "c-order": ["give_first"]}), entry),
         ("a pair with a key more", hgatp(pair(["t-hgatp"], [
             "c-hgatp-take"], x=[])), entry),
         ("a pair's tests an object", hgatp(pair({"t-hgatp": 1}, [
@@ -2737,8 +2875,8 @@ def named_cases(facts, scratch, inputs):
     at = next(n for n, row in enumerate(doc["rows"])
               if row["name"] == "c-order")
     doc["rows"][at] = {key: doc["rows"][at][key] for key in (
-        "name", "kind", "cases", "machines")} | {"ends": ["changes"],
-                                                 "findings": ["w4"]}
+        "name", "kind", "cases", "switches", "machines")} | {
+            "ends": ["changes"], "findings": ["w4"]}
     tests, record = scratch / "named-tests.json", fixture_record(facts)
     tests.write_text(json.dumps(doc), encoding="utf-8")
     next(item for item in record["csrs"] if item["name"] == "hgatp-1")[
@@ -3269,10 +3407,10 @@ def expect_cases(scratch, remap):
 
 def counts_cases(scratch, remap):
     """`counts` on run directories made here (every row's runs, and
-    remap's own, each judge's record passing but where a case says), with
-    a stand-in for check-io.py's suite_runs() (each suite's table): the
-    record, and each refusal with nothing written. The failures, and the
-    number of cases."""
+    remap's own, each judge's record passing and each attempt's boot ELF
+    as it now is but where a case says), with a stand-in for check-io.py's
+    suite_runs() (each suite's table): the record, and each refusal with
+    nothing written. The failures, and the number of cases."""
     tests, out = REPO / "mvp/scenarios/remap/tests.json", scratch / "c.txt"
     rows = outcome(load_tests, tests, remap)
     if isinstance(rows, str):  # the declaration as it stands refused
@@ -3285,11 +3423,13 @@ def counts_cases(scratch, remap):
             for run in (name, name + "-smepmp")[:len(row["machines"])]]
     base = {"own": dict.fromkeys(own, ("PASS", 1)),
             "runs": dict.fromkeys(runs, ("PASS", 1))}
-    tables, whole = {}, "changes=9 failures=11"
+    tables, whole = {}, "changes=9 failures=9"
     IO_TOOLS[:] = [argparse.Namespace(Refused=Refused,
                                       suite_runs=lambda d: tables[d.name])]
+    elf, stale = sha(b"elf\n"), sha(b"x\n")
+    again = ": the suite ran another image; run it again"
     cases = [
-        (None, None, whole), ("expect", 2, "changes=6 failures=11"),
+        (None, None, whole), ("expect", 2, "changes=6 failures=9"),
         ("runs", (("gcc", "t-record"), ("PASS", 2)), whole),
         ("runs", (("gcc", "t-hgatp"), ("FAIL", 1)), "gcc/t-hgatp FAIL"),
         ("runs", (("gcc", "h-record-smepmp"), None), "smepmp absent"),
@@ -3301,7 +3441,18 @@ def counts_cases(scratch, remap):
         ("record", ("gcc-c-hgatp-take.1", b"BE_MVP_REMAP: FAIL -\n"),
          "gcc-c-hgatp-take.1: its judge's record"),
         ("record", ("gcc-t-ended.1", good[:-1]), "gcc-t-ended.1: its"),
-        ("out", None, "FileExistsError")]
+        ("out", None, "FileExistsError"),
+        # The image as it now is (bind): rebuilt since the run (a stale
+        # digest), missing, or not the run's own.
+        ("elf", ("gcc/remap-tests/t-hgatp/be-mvp-boot.elf", b"x\n"),
+         f"t-hgatp/be-mvp-boot.elf as it now is ({stale}){again} (make "
+         f"remap-test-check)"),
+        ("elf", ("clang/remap/be-mvp-boot.elf", None),
+         f"remap/be-mvp-boot.elf as it now is (missing){again} (make "
+         f"qemu-test)"),
+        ("named", ("gcc-t-ring.1", "gcc/remap/be-mvp-boot.elf"),
+         f"gcc-t-ring.1 ran gcc/remap/be-mvp-boot.elf {elf}, not "
+         f"gcc/remap-tests/t-ring/be-mvp-boot.elf as it now is ({elf})")]
     failures = []
     for n, (where, edit, want) in enumerate(cases):
         tables.update({name: dict(table) for name, table in base.items()})
@@ -3311,12 +3462,28 @@ def counts_cases(scratch, remap):
         elif where in tables:
             tables[where].pop(edit[0]) if edit[1] is None else tables[
                 where].update([edit])
+        # Each suite as tests/run-qemu.sh leaves it in BUILD/qemu (here
+        # AT/qemu): each attempt's judge's record, and attempts.tsv, whose
+        # rows name each attempt's boot ELF under AT with its SHA-256.
         for name, table in tables.items():
-            (at / name).mkdir(parents=True, exist_ok=True)
+            suite, ran = at / "qemu" / name, ["toolchain\trun\tattempt\t"
+                                              "elf\telf_sha256"]
+            suite.mkdir(parents=True, exist_ok=True)
             for (chain, run), (_, attempts) in table.items():
-                stem = f"{chain}-{run}.{attempts}"
-                (at / name / f"{stem}.remap.txt").write_bytes(
+                stem, image = f"{chain}-{run}.{attempts}", run_image(chain,
+                                                                      run)
+                (suite / f"{stem}.remap.txt").write_bytes(
                     edit[1] if where == "record" and edit[0] == stem else good)
+                (at / image).parent.mkdir(parents=True, exist_ok=True)
+                (at / image).write_bytes(b"elf\n")
+                ran.append(f"{chain}\t{run}\t{attempts}\t" + (
+                    edit[1] if where == "named" and edit[0] == stem else
+                    image) + f"\t{elf}")
+            (suite / "attempts.tsv").write_text("\n".join(ran) + "\n",
+                                                encoding="utf-8")
+        if where == "elf":
+            (at / edit[0]).write_bytes(edit[1]) if edit[1] else (
+                at / edit[0]).unlink()
         (at / "expect.json").write_text(json.dumps(doc), encoding="utf-8")
         out.unlink(missing_ok=True)
         if where == "out":
@@ -3326,7 +3493,8 @@ def counts_cases(scratch, remap):
             status = outcome(main, [
                 "counts", "--tests", str(tests), "--remap", str(remap),
                 "--expect", str(at / "expect.json"), "--runs", str(
-                    at / "runs"), "--own", str(at / "own"), "--out", str(out)])
+                    at / "qemu" / "runs"), "--own", str(at / "qemu" / "own"),
+                "--out", str(out)])
         text = out.read_text(encoding="utf-8") if out.exists() else ""
         lines = text.splitlines() or [""]
         if want.startswith("changes="):
@@ -3341,21 +3509,25 @@ def counts_cases(scratch, remap):
                 ("tests", tests), ("cases", CASES),
                 ("expect", at / "expect.json"))]
         named = {f"changes {len(doc['protocol']['changes'])} clang-remap-"
-                 f"k3-like.1 {sha(good)}", f"paired request t-index-four "
+                 f"k3-like.1 {sha(good)}", f"paired request t-index-count "
                  f"gcc-c-index-count.1 {sha(good)}", f"failure record "
                  f"t-record gcc-t-record."
                  f"{tables['runs'][('gcc', 't-record')][1]} {sha(good)}"}
-        if bad or status == 0 and (lines[:4] != head or len(lines) != 32 or
+        if bad or status == 0 and (lines[:4] != head or len(lines) != 28 or
                                    not named <= set(lines)):
             failures.append(f"counts {want}: {status} {err.getvalue()[:80]}")
     rows["t-ended"] = dict(rows["t-ended"], fails=None)
-    wrong = counts_record(rows, read_json(CASES)["cases"], scratch /
-                          "counts-0" / "runs", scratch / "counts-0" / "own",
-                          3)[1]
-    if wrong != ["t-ended: an F test whose step does not fail"]:
-        failures.append(f"counts: an F test whose step does not fail: {wrong}")
+    # With no BIND, the runs of the stale image's case are counted.
+    rebuilt = next(n for n, case in enumerate(cases) if case[0] == "elf")
+    for at, bind in ((0, True), (rebuilt, False)):
+        here = scratch / f"counts-{at}" / "qemu"
+        wrong = counts_record(rows, read_json(CASES)["cases"], here / "runs",
+                              here / "own", 3, bind)[1]
+        if wrong != ["t-ended: an F test whose step does not fail"]:
+            failures.append(f"counts: an F test whose step does not fail "
+                            f"(bind {bind}): {wrong}")
     IO_TOOLS.clear()
-    return failures, len(cases) + 1
+    return failures, len(cases) + 2
 
 
 def self_test(scratch, removals=True):

@@ -909,6 +909,13 @@ REMAP_FORMS = {
     "INSTALL_NOREADBACK": (0x68051073, 0x62000073, 0x00008067)}
 REMAP_FORM = "be_mvp_arch_remap_install_form"
 EXEC_REMAP_FORM = "be_mvp_exec_remap_install_form"
+# Each form's own word that its mutation changes (not its readback), and
+# the word in its place, which the form's exact-word rule alone refuses:
+# its write of hgatp from a1; its VMID's shift by 45, not 44; its fence's
+# VMID operand a0, not zero.
+REMAP_FORM_CHANGES = {"INSTALL_NOFENCE": (0, 0x68059073),
+                      "INSTALL_FENCE_ADDR": (1, 0x02D55293),
+                      "INSTALL_NOREADBACK": (1, 0x62A00073)}
 # The log page's bytes in use (src/mvp-log.h): its header and capacity.
 LOG_USED_BYTES = 128 + 41 * 96
 MVP_LAYOUT_SYMBOL = "be_mvp_payload_layout"
@@ -9140,19 +9147,23 @@ def remap_symbol_cases(symbols):
 def remap_test_mutations(elf, flat, symbols):
     """M16-3d's defects in a remap test image (5.3), each refused: its
     marker's word changed; and where its row has a form, a second call
-    site of the form's entry, in hart 0's look, and the form's readback,
-    where it has one, a nop. Returns (name, address, bytes, the rule's
-    message)."""
+    site of the form's entry, in hart 0's look, one of the form's own
+    words changed (REMAP_FORM_CHANGES), and the form's readback, where it
+    has one, a nop. Returns (name, address, bytes, the rule's message)."""
     mutations = [("the marker's word changed", symbols[REMAP_MARKER],
                   struct.pack("<Q", REMAP_TEST["mask"] ^ 1),
                   f"{REMAP_MARKER} holds")]
     form = remap_form()
     if form:
         look = call_site_in(elf, flat, "remap_look", FENCE_PAIR[0])
-        mutations.append(("a second call site of the form's entry, in hart "
-                          "0's look", look, call_pair(
-                              look, symbols[EXEC_REMAP_FORM]),
-                          f"{EXEC_REMAP_FORM} call sites"))
+        at, word = REMAP_FORM_CHANGES[form]
+        mutations += [("a second call site of the form's entry, in hart "
+                       "0's look", look, call_pair(
+                           look, symbols[EXEC_REMAP_FORM]),
+                       f"{EXEC_REMAP_FORM} call sites"),
+                      (f"the form's word {at} changed",
+                       symbols[REMAP_FORM] + 4 * at,
+                       struct.pack("<I", word), f"{REMAP_FORM} is not")]
     words = REMAP_FORMS.get(form, ())
     if 0x68002573 in words:     # csrr a0, hgatp
         mutations.append(("the form's readback a nop", symbols[REMAP_FORM] +

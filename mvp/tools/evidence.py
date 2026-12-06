@@ -93,10 +93,12 @@ the last step of `check`) holds:
                     remap (M16), its own image check (image-check-remap.txt),
                     its test images' check (image-check-remap-tests.txt),
                     and the counts from its runs (remap-counts.txt), its
-                    head this tree's inputs and remap's expectation, each
-                    run that it names an attempt of the bundle that passed,
-                    of the suite that its line's word names, by the SHA-256
-                    of its judge's record as the bundle holds it
+                    head this tree's inputs and remap's expectation, and
+                    its lines exactly those that the bundle derives again
+                    from its runs: each of remap's own runs, and each test
+                    and control of the list's pairs, by its attempt that
+                    passed, with the SHA-256 of its judge's record as the
+                    bundle holds it; then the totals
   qemu/             every QEMU attempt's capture, checker output, checker
                     record, oracle record (a full read, or CHERI's fixed
                     NOT-ATTACHED record), and boundary record
@@ -441,7 +443,6 @@ REMAP_JUDGE = MVP_DIR / "tests" / "check-remap.py"
 REMAP_TEST_ELF_FORM = re.compile(r"^gcc/remap-tests/([a-z0-9][a-z0-9.-]{0,63})"
                                  r"/be-mvp-boot\.elf$")
 REMAP_TEST_RECORDS = ("image-check-remap-tests", "remap-counts")
-REMAP_COUNTS_END = re.compile(r"BE_MVP_REMAP_COUNTS: changes=\d+ failures=\d+")
 TWINS_LINE = re.compile(r"BE_MVP_IO_TWINS: (?:PASS|FAIL) rows=\d+ failed=\d+")
 # The counts' record's last line (tests/check-io.py counts): PASS alone,
 # with its six counts; the recipe stops at a FAIL (set -o pipefail).
@@ -942,42 +943,73 @@ def remap_test_runs(build, tests=REMAP_TESTS, cases=REMAP_CASES):
     return runs
 
 
-def remap_counts(path, tests, cases, expect, suites, rewrite):
+def remap_counts(path, tests, cases, expect, own, test_suite, rewrite):
     """M16: the counts' record at PATH (tests/check-remap.py counts) held
-    to this tree and to the bundle: its head the schema and the SHA-256 of
-    TESTS, CASES, and remap's expectation EXPECT; each line a changes line
-    of an attempt of the ordinary suite, or a failure or paired line of
-    one of the test suite (SUITES: {word: (directory, attempts)}), that
-    passed and was judged, with the SHA-256 of its judge's record, which
-    the bundle's REWRITE leaves as it is; its last line REMAP_COUNTS_END.
-    Its last line."""
+    to this tree and to the bundle, read a second time apart from the
+    judge's counts: its head the schema and the SHA-256 of TESTS, CASES,
+    and remap's expectation EXPECT; then exactly the lines that this
+    function derives itself, in order: a changes line for each of remap's
+    own runs (the judge's OWN_RUNS), with the number of EXPECT's changes
+    and that run's one attempt that passed in OWN (the ordinary suite: its
+    directory and attempts); for each case of CASES in its order, for each
+    of its pairs, a failure line for each test and a paired line for each
+    of the pair's controls, each naming that row's one attempt that passed
+    in TEST_SUITE (every attempt of a remap run is judged: remap_row());
+    each attempt by the SHA-256 of its judge's record, which the bundle's
+    REWRITE leaves as it is; and the last line, BE_MVP_REMAP_COUNTS: with
+    both totals. Its last line."""
+    judge = remap_judge()
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    if lines[:4] != [f"schema={remap_judge().COUNTS_SCHEMA}"] + [
+    if lines[:4] != [f"schema={judge.COUNTS_SCHEMA}"] + [
             f"{name}_sha256={file_sha(source)}" for name, source in (
                 ("tests", tests), ("cases", cases), ("expect", expect))]:
         raise Refused(f"the remap counts' record is not this tree's: its "
                       f"head {lines[:4]!r}")
-    for line in lines[4:-1]:
-        words = line.split()
-        if len(words) != {"changes": 4, "failure": 5, "paired": 5}.get(
-                "".join(words[:1])):
-            raise Refused(f"the remap counts' record has the line {line!r}")
-        directory, attempts = suites[words[0]]
-        stem, digest = words[-2:]
-        if stem not in {item["stem"] for item in attempts
-                        if item["verdict"] == "PASS" and item["remap"]}:
-            raise Refused(f"the remap counts' record names {stem}, which is "
-                          "no bundled attempt of its suite that passed and "
-                          "was judged")
-        data = optional_bytes(directory / f"{stem}.remap.txt") or b""
-        if sha(data) != digest or rewrite(data) != data:
-            raise Refused(f"the remap counts' record's SHA-256 for {stem} is "
-                          "not that attempt's judge record as the bundle "
-                          "holds it")
-    last = lines[-1] if len(lines) > 4 else ""
-    if not REMAP_COUNTS_END.fullmatch(last):
-        raise Refused(f"the remap counts' record did not finish: {last!r}")
-    return last
+
+    def named(suite, toolchain, run):
+        directory, attempts = suite
+        passed = [item["stem"] for item in attempts if (
+            item["toolchain"], item["run"], item["verdict"]) == (
+                toolchain, run, "PASS")]
+        if len(passed) != 1:
+            raise Refused(f"the remap counts' run {toolchain}/{run} has "
+                          f"{len(passed)} bundled attempts that passed, "
+                          "where one is wanted")
+        data = (directory / f"{passed[0]}.remap.txt").read_bytes()
+        if rewrite(data) != data:
+            raise Refused(f"the judge's record {passed[0]}.remap.txt is not "
+                          "as the bundle holds it: its rewrite changes it")
+        return f"{passed[0]} {sha(data)}"
+    try:
+        changes = len(judge.read_json(expect)["protocol"]["changes"])
+        derived = [f"changes {changes} "
+                   f"{named(own, toolchain, 'remap-' + machine)}"
+                   for toolchain, machine in judge.OWN_RUNS]
+        for case in judge.read_json(cases)["cases"]:
+            for pair in case.get("pairs", []):
+                for test in pair["tests"]:
+                    derived += [f"failure {case['case']} {test} "
+                                f"{named(test_suite, 'gcc', test)}"] + [
+                        f"paired {case['case']} {test} "
+                        f"{named(test_suite, 'gcc', control)}"
+                        for control in pair["controls"]]
+    except (judge.Refused, OSError, KeyError, TypeError, ValueError,
+            AttributeError) as error:
+        raise Refused(f"the remap counts cannot be derived from "
+                      f"{expect.name} and {cases.name} ({error})") from error
+    derived.append(f"BE_MVP_REMAP_COUNTS: changes="
+                   f"{changes * len(judge.OWN_RUNS)} failures="
+                   f"{sum(line.startswith('failure ') for line in derived)}")
+    body = lines[4:]
+    for number, (got, want) in enumerate(zip(
+            body + [None] * (len(derived) - len(body)),
+            derived + [None] * (len(body) - len(derived))), 5):
+        if got != want:
+            raise Refused(f"the remap counts' record's line {number} is "
+                          f"{'no line' if got is None else repr(got)}, "
+                          "where this tree and the bundle give "
+                          f"{'no line' if want is None else repr(want)}")
+    return derived[-1]
 
 
 def io_counts(path, tests, cases, attempts):
@@ -1500,15 +1532,14 @@ def development(build, out, home, tests=IO_TESTS, cases=IO_CASES,
     counted = io_counts(build / "records" / "io-counts.txt", tests, cases,
                         attempts + test_attempts) \
         if declared is not None else ""
-    # M16: each run that remap's counts name, by its judge record as the
-    # bundle's rewrite leaves it.
+    # M16: remap's counts, derived again from the bundle's runs, each by its
+    # judge record as the bundle's rewrite leaves it (remap_counts()).
     rewrite = rewriter(home, code_names=True)
     remap_counted = remap_counts(
         build / "records" / "remap-counts.txt", remap_tests, remap_cases,
-        build / "gen" / "remap" / "expect" / "remap.json", dict(
-            changes=(suite, attempts), failure=(remap_suite, remap_attempts),
-            paired=(remap_suite, remap_attempts)), rewrite) \
-        if remapped is not None else ""
+        build / "gen" / "remap" / "expect" / "remap.json", (suite, attempts),
+        (remap_suite, remap_attempts), rewrite) if remapped is not None \
+        else ""
     sessions_root, sessions_summary, sessions = session_attempts(build)
     boundary_trees(sessions, images)
     made = rehearsal_cases(build, images)
@@ -2907,14 +2938,15 @@ def reference_file(build, toolchain, image, run, note=None,
                                            encoding="ascii")
 
 
-def judged(build, result, image, verdict, costs=None, export=None):
-    """A synthetic capture checker record RESULT of a gcc attempt on IMAGE:
-    unless REFUSED, its log record, bound to IMAGE's reference, naming the
-    export (EXPORT, else a minimal one) written beside it where the image
-    logs."""
-    reference = build / "references" / "gcc" / f"{image}.json"
+def judged(build, result, image, verdict, costs=None, export=None,
+           toolchain="gcc"):
+    """A synthetic capture checker record RESULT of an attempt (gcc's, or
+    TOOLCHAIN's) on IMAGE: unless REFUSED, its log record, bound to IMAGE's
+    reference, naming the export (EXPORT, else a minimal one) written
+    beside it where the image logs."""
+    reference = build / "references" / toolchain / f"{image}.json"
     record = {"costs": costs or {}, "expect": {"image": image},
-              "result": verdict, "toolchain": "gcc"}
+              "result": verdict, "toolchain": toolchain}
     if verdict != "REFUSED":
         data = export or (json.dumps({
             "header": {"count": 9}, "records": [], "schema": EXPORT_SCHEMA},
@@ -4201,15 +4233,16 @@ def io_test_cases(scratch, plain, case, refused):
 
 
 def remap_cases(scratch, plain, case, refused):
-    """M16: a synthetic build with remap's expectation, its boot ELF, its
-    own attempts (k3-like's passing; k3-like-smepmp's made again after an
-    UNMET one), its declaration (tests.json: a test on both machines, t-a;
-    its control, c-a, made again after an UNMET attempt; a hooked
-    boundary-off copy, h-a-off), its test suite, and its test records:
-    refused without remap's image check's record, and with it bundled,
-    each of those among the bundle's files; each rule's misbehaving input
-    refused; then remap_row() and log_export(), each way. PLAIN, a bundle
-    of a build without remap, holds none of it."""
+    """M16: a synthetic build with remap's expectation (two changes), its
+    boot ELFs, its own attempts (Clang's and GCC's k3-like passing; GCC's
+    k3-like-smepmp made again after an UNMET one), its declaration
+    (tests.json: a test on both machines, t-a; its control, c-a, made
+    again after an UNMET attempt; a hooked boundary-off copy, h-a-off),
+    its test suite, and its test records: refused without remap's image
+    check's record, and with it bundled, each of those among the bundle's
+    files; each rule's misbehaving input refused; then remap_row() and
+    log_export(), each way. PLAIN, a bundle of a build without remap,
+    holds none of it."""
     text = (plain / "bundle.txt").read_text(encoding="ascii")
     case("a build without remap bundles no remap test suite, and is asked "
          "for none of its test records", not (
@@ -4222,29 +4255,38 @@ def remap_cases(scratch, plain, case, refused):
         build / "gcc" / "remap" / "be-mvp-boot.elf"
     expect.mkdir(parents=True)
     elf.parent.mkdir()
+    (build / "clang" / "remap").mkdir()
     source = MVP_DIR / "scenarios" / "remap" / "scenario.json"
     judge = "BE_MVP_REMAP: PASS found=- declared=-\n"
     for path, text in (
             (expect / "SCENARIO.txt", f"scenario remap sha256="
              f"{file_sha(source)}\nexpect remap.json\n"),
-            (expect / "remap.json", "{}\n"), (elf, "remap\n")):
+            (expect / "remap.json", '{"protocol": {"changes": [{}, {}]}}\n'),
+            (elf, "remap\n"), (build / "clang" / "remap" / elf.name,
+                               "remap clang\n")):
         path.write_text(text, encoding="ascii")
-    reference_file(build, "gcc", "remap", "complete")
-    for run, number, verdict in (("k3-like", 1, "PASS"), (
-            "k3-like-smepmp", 1, "UNMET"), ("k3-like-smepmp", 2, "PASS")):
-        name = f"gcc-remap-{run}.{number}"
+    own_rows = {}
+    for chain in ("clang", "gcc"):
+        reference_file(build, chain, "remap", "complete")
+    for chain, run, number, verdict in (
+            ("clang", "k3-like", 1, "PASS"), ("gcc", "k3-like", 1, "PASS"),
+            ("gcc", "k3-like-smepmp", 1, "UNMET"),
+            ("gcc", "k3-like-smepmp", 2, "PASS")):
+        name = f"{chain}-remap-{run}.{number}"
         for suffix, text in (
                 ("console.log", "x\n"), ("check.txt", "x\n"),
                 ("oracle.json", "{}\n"), ("boundary.txt", NOT_APPLICABLE),
                 ("remap.txt", judge if name == stem else
                  f"BE_MVP_REMAP: {verdict} {name}\n")):
             (suite / f"{name}.{suffix}").write_text(text, encoding="ascii")
-        judged(build, suite / f"{name}.result.json", "remap", verdict)
+        judged(build, suite / f"{name}.result.json", "remap", verdict,
+               toolchain=chain)
+        own_rows[name] = "\t".join((
+            chain, f"remap-{run}", str(number), "0", "0", verdict, "0" * 64,
+            f"{chain}/remap/be-mvp-boot.elf", file_sha(
+                build / chain / "remap" / elf.name), "off", "-", "-", "-"))
         with (suite / "attempts.tsv").open("a", encoding="ascii") as table:
-            table.write("\t".join((
-                "gcc", f"remap-{run}", str(number), "0", "0", verdict,
-                "0" * 64, "gcc/remap/be-mvp-boot.elf", file_sha(elf), "off",
-                "-", "-", "-")) + "\n")
+            table.write(own_rows[name] + "\n")
     (suite / "summary.txt").write_text("BE_MVP_QEMU_UNMET: unmet=1\n" + (
         suite / "summary.txt").read_text(encoding="ascii"), encoding="ascii")
     tests, cases = scratch / "tests.json", scratch / "remap-cases.json"
@@ -4261,7 +4303,8 @@ def remap_cases(scratch, plain, case, refused):
     cases.write_text(json.dumps(dict(json.loads(REMAP_CASES.read_text(
         encoding="utf-8")), cases=[{
             "case": "a", "property": "x", "f": 1, "rows": [
-                "t-a", "c-a", "h-a-off"], "pairs": [
+                "t-a", "c-a", "h-a-off"], "switches": {
+                    "t-a": [], "c-a": [], "h-a-off": ["OFF"]}, "pairs": [
                     {"tests": ["t-a"], "controls": ["c-a"]}]}])),
         encoding="utf-8")
     tree = build / "partition" / "two-guests" / "payload" / "plain" / \
@@ -4312,19 +4355,21 @@ def remap_cases(scratch, plain, case, refused):
     def named(directory, name):
         return f"{name} {file_sha(directory / f'{name}.remap.txt')}"
     counted, end = build / "records" / "remap-counts.txt", \
-        "BE_MVP_REMAP_COUNTS: changes=2 failures=1"
+        "BE_MVP_REMAP_COUNTS: changes=6 failures=1"
     own, t1, c1, c2 = named(suite, stem), named(runs, "gcc-t-a.1"), named(
         runs, "gcc-c-a.1"), named(runs, "gcc-c-a.2")
-    # A changes line of each own run, and the failure and paired lines of
+    clang, own_s = named(suite, "clang-remap-k3-like.1"), named(
+        suite, "gcc-remap-k3-like-smepmp.2")
+    # A changes line of each own run, in the judge's OWN_RUNS order, with
+    # the expectation's two changes, and the failure and paired lines of
     # the list's one pair, as tests/check-remap.py counts writes them.
-    counted.write_text("\n".join(
-        [f"schema={remap_judge().COUNTS_SCHEMA}"] + [
-            f"{word}_sha256={file_sha(path)}" for word, path in (
-                ("tests", tests), ("cases", cases),
-                ("expect", expect / "remap.json"))] + [
-            f"changes 1 {own}", "changes 1 " + named(
-                suite, "gcc-remap-k3-like-smepmp.2"), f"failure a t-a {t1}",
-            f"paired a t-a {c2}", end]) + "\n", encoding="ascii")
+    head = [f"schema={remap_judge().COUNTS_SCHEMA}"] + [
+        f"{word}_sha256={file_sha(path)}" for word, path in (
+            ("tests", tests), ("cases", cases),
+            ("expect", expect / "remap.json"))]
+    body = [f"changes 2 {clang}", f"changes 2 {own}", f"changes 2 {own_s}",
+            f"failure a t-a {t1}", f"paired a t-a {c2}", end]
+    counted.write_text("\n".join(head + body) + "\n", encoding="ascii")
     out, printed = scratch / "bundle", io.StringIO()
     with contextlib.redirect_stdout(printed):
         missing = refused(development, build, out, home, IO_TESTS, IO_CASES,
@@ -4402,6 +4447,16 @@ def remap_cases(scratch, plain, case, refused):
         finally:
             path.write_bytes(original)
     smepmp = rows["gcc-t-a-smepmp.1"]
+
+    def differs(number, got, want):
+        """The refusal of a counts' record whose line NUMBER is GOT, where
+        the bundle derives WANT (None: no line)."""
+        return (f"the remap counts' record's line {number} is "
+                f"{'no line' if got is None else repr(got)}, where this "
+                "tree and the bundle give "
+                f"{'no line' if want is None else repr(want)}")
+    t9 = f"failure a t-a gcc-t-a.9 {t1.split()[1]}"
+    t1x = t1[:-1] + "01"[t1[-1] == "0"]
     for name, path, old, new, wanted in (
             ("no test suite", summary, None, "", "no QEMU test suite"),
             ("an attempt whose image is remap's own", table,
@@ -4444,22 +4499,60 @@ def remap_cases(scratch, plain, case, refused):
              f"expect_sha256={file_sha(expect / 'remap.json')}",
              f"expect_sha256={'0' * 64}", "is not this tree's: its head"),
             ("a counts' record that names an UNMET attempt", counted, c2, c1,
-             "names gcc-c-a.1, which is no bundled attempt"),
+             differs(9, f"paired a t-a {c1}", f"paired a t-a {c2}")),
             ("a counts' record that names a run not bundled", counted,
-             "gcc-t-a.1 ", "gcc-t-a.9 ", "names gcc-t-a.9, which is no"),
+             "gcc-t-a.1 ", "gcc-t-a.9 ", differs(8, t9, f"failure a t-a {t1}")),
             ("a counts' changes line that names a test attempt", counted,
-             f"changes 1 {own}", f"changes 1 {t1}",
-             "names gcc-t-a.1, which is no"),
+             f"changes 2 {own}", f"changes 2 {t1}",
+             differs(6, f"changes 2 {t1}", f"changes 2 {own}")),
             ("a counts' changes line that names a run that is not judged "
              "(another scenario's), by an empty record's digest", counted,
-             f"changes 1 {own}", f"changes 1 gcc-anchor-k3-like.1 {sha(b'')}",
-             "names gcc-anchor-k3-like.1, which is no"),
+             f"changes 2 {own}", f"changes 2 gcc-anchor-k3-like.1 {sha(b'')}",
+             differs(6, f"changes 2 gcc-anchor-k3-like.1 {sha(b'')}",
+                     f"changes 2 {own}")),
             ("a counts' digest that is not its judge record's", counted, t1,
-             t1[:-1] + "01"[t1[-1] == "0"], "not that attempt's judge record"),
+             t1x, differs(8, f"failure a t-a {t1x}", f"failure a t-a {t1}")),
             ("a counts' line with a word too many", counted, "failure a t-a",
-             "failure a a t-a", "has the line 'failure a a t-a gcc-t-a.1 "),
+             "failure a a t-a", differs(8, f"failure a a t-a {t1}",
+                                        f"failure a t-a {t1}")),
             ("a counts' record that did not finish", counted, end + "\n", "",
-             "the remap counts' record did not finish: 'paired a t-a ")):
+             differs(10, None, end)),
+            ("a counts' record without a line (the paired one)", counted,
+             f"paired a t-a {c2}\n", "", differs(9, end, f"paired a t-a {c2}")),
+            ("a counts' record with a line twice (the failure line)", counted,
+             f"failure a t-a {t1}\n", f"failure a t-a {t1}\n" * 2,
+             differs(9, f"failure a t-a {t1}", f"paired a t-a {c2}")),
+            ("a counts' line of another role (the paired line as a failure)",
+             counted, f"paired a t-a {c2}", f"failure a t-a {c2}",
+             differs(9, f"failure a t-a {c2}", f"paired a t-a {c2}")),
+            ("a counts' changed total of changes", counted, " changes=6 ",
+             " changes=4 ", differs(10, end.replace("=6", "=4"), end)),
+            ("a counts' changed total of failures", counted, " failures=1",
+             " failures=2", differs(10, end.replace("=1", "=2"), end)),
+            ("a counts' changes line with another number of changes",
+             counted, f"changes 2 {own}", f"changes 1 {own}",
+             differs(6, f"changes 1 {own}", f"changes 2 {own}")),
+            ("a counts' own runs in another order", counted,
+             f"changes 2 {clang}\nchanges 2 {own}",
+             f"changes 2 {own}\nchanges 2 {clang}",
+             differs(5, f"changes 2 {own}", f"changes 2 {clang}")),
+            ("a counts' failure line after its paired line", counted,
+             f"failure a t-a {t1}\npaired a t-a {c2}",
+             f"paired a t-a {c2}\nfailure a t-a {t1}",
+             differs(8, f"paired a t-a {c2}", f"failure a t-a {t1}")),
+            ("a counts' line after its last", counted, end + "\n",
+             end + "\nx\n", differs(11, "x", None)),
+            ("a counts' record of its head and its last line alone", counted,
+             "\n".join(body[:-1]) + "\n", "", differs(5, end, body[0])),
+            ("an own run without an attempt that passed (Clang's)",
+             suite / "attempts.tsv", own_rows["clang-remap-k3-like.1"] + "\n",
+             "", "the remap counts' run clang/remap-k3-like has 0 bundled "
+             "attempts that passed, where one is wanted"),
+            ("a test row with two attempts that passed (c-a's, its row "
+             "twice)", table, rows["gcc-c-a.2"],
+             rows["gcc-c-a.2"] + "\n" + rows["gcc-c-a.2"],
+             "the remap counts' run gcc/c-a has 2 bundled attempts that "
+             "passed, where one is wanted")):
         case(f"remap's test suite: {name} refuses the bundle",
              wanted in edited(path, old, new))
     for stale in ("gcc/remap-tests/old", "clang/remap-tests/t-a"):
@@ -4475,8 +4568,20 @@ def remap_cases(scratch, plain, case, refused):
     counted.write_bytes(before.replace(t1.encode(), named(
         runs, "gcc-t-a.1").encode()))
     case("remap's test suite: a named judge record that the bundle's rewrite "
-         "changes refuses the bundle", "as the bundle holds it" in bundled())
+         "changes refuses the bundle", "the judge's record gcc-t-a.1.remap.txt"
+         " is not as the bundle holds it: its rewrite changes it" in bundled())
     record.write_bytes(kept)
+    # An expectation that the head names, from which no count is read.
+    expected, empty = expect / "remap.json", b"{}\n"
+    kept = expected.read_bytes()
+    expected.write_bytes(empty)
+    counted.write_bytes(before.replace(
+        f"expect_sha256={sha(kept)}".encode(),
+        f"expect_sha256={sha(empty)}".encode()))
+    case("remap's test suite: a counts' record of an expectation with no "
+         "protocol refuses the bundle", "the remap counts cannot be derived "
+         "from remap.json and remap-cases.json ('protocol')" in bundled())
+    expected.write_bytes(kept)
     counted.write_bytes(before)
     result = scratch / "unmet.result.json"
     result.write_text(json.dumps({
