@@ -3427,11 +3427,11 @@ states that the scenario declares. The
 against Revision 6 of
 [security model v1](../../planning/security-model-v1.md); the design's
 section 1 is its short form. The build's work packages (the design's
-7.1) are M16-3a to M16-3f. What this section describes is their first
-part: the scenario `remap` and its tools (M16-3a), the guest's role
-program (M16-3b), the monitor's part and the checkers' rules (M16-3c),
-the test switches, the judge, and the test rows' declaration (the first
-part of M16-3d), and the protocol's model with the litmus tool's change
+7.1) are M16-3a to M16-3f. What this section describes is the scenario
+`remap` and its tools (M16-3a), the guest's role program (M16-3b), the
+monitor's part and the checkers' rules (M16-3c), the test switches, the
+judge, and the test rows of the design's 5.3, built, checked, run, and
+counted (M16-3d), and the protocol's model with the litmus tool's change
 (M16-3e). Everything below is emulation. Nothing runs on the board; the
 CHERI variant builds no `remap` image; and no claim's page changes.
 
@@ -3532,13 +3532,27 @@ the plain monitor. Its stages, in `check`'s order:
   derived from the states;
 - `tools-check` runs the judge's self-test (`remap-check`), the
   harness's loop self-test (`io-check`), which also reads planted
-  `remap` judge records, and the capture checker's tests on `remap`'s
-  run (`mvp/tests/fixtures/qemu-remap-gcc-m16.log`);
+  `remap` judge records and decides on planted `UNMET` attempts, the
+  capture checker's tests on `remap`'s run
+  (`mvp/tests/fixtures/qemu-remap-gcc-m16.log`) and on its test rows'
+  rules, and the CHERI check's self-test of its record comparison;
 - `qemu-test` runs its three rows, `remap/gcc/k3-like`,
   `remap/clang/k3-like`, and `remap/gcc/k3-like-smepmp`, each under the
-  boundary and judged by `mvp/tests/check-remap.py` too; and
-  `evidence` bundles its images, partition outputs, scenario, image
-  check's record, and each attempt's judge record.
+  boundary and judged by `mvp/tests/check-remap.py` too;
+- `remap-test-image-check` builds the test rows' images (GCC alone) and
+  checks each with `mvp/tests/check-image.py --remap-test`, into
+  `build/mvp/records/image-check-remap-tests.txt`, with the mutation
+  test on six rows (`c-order`, `c-fence`, `c-fence-addr`, `c-readback`,
+  `c-bound`, and `h-extent-c-off`);
+- `remap-test-check` runs every test row under QEMU, one at a time
+  (`remap-test/gcc/NAME`, and `NAME-smepmp` where the row lists
+  `k3-like-smepmp`), into `build/mvp/qemu/remap-tests/`, then writes the
+  counts of the design's 4.18 (`check-remap.py counts`) into
+  `build/mvp/records/remap-counts.txt` and prints its last line;
+- `budgets` measures `remap`'s own images and each test image; and
+- `evidence` bundles its images, the test images, partition outputs,
+  scenario, the two image checks' records, each attempt's judge record,
+  the test rows' runs, and the counts' record.
 
 Its outputs are under `build/mvp/gen/remap/` (the header, the authority
 report, and the expectations) and `build/mvp/gcc/remap/` and
@@ -3565,6 +3579,14 @@ As in section 12, `QEMU` and `PYTHON` are the tool lock's commands, the
 harness requires the firmware to be the lock's pinned binary, and it
 removes its output directory before it starts: give it one of its own,
 never `build/mvp/qemu/suite`.
+
+A test row runs alone the same way, named `remap-test/gcc/NAME` (or
+`remap-test/gcc/NAME-smepmp`), once a whole check, or
+`make -C mvp remap-tests`, has built its image, its expectation, and its
+references. `make -C mvp remap-test-check` runs every row and then
+counts; it reads the ordinary suite for `remap`'s own runs, and refuses
+to count an attempt whose image is not the one built now (run
+`qemu-test` first where the images have changed).
 
 ### Read a run
 
@@ -3698,18 +3720,24 @@ unmet, and that the rules that found are exactly the row's declared ones
 (none for `remap`'s own rows). `UNMET` means that a guest's first round
 already showed a later state's results, and that no rule found that the
 row does not declare: the guest made no access before the first change,
-so the run shows nothing of that change for it. Each kind of its
-accesses whose first result is not the boot state's is judged from its
-second regime (`w1` and `given`); the guest counts fewer changes of
-regime than it was told, so it ends at its limit, and its init's
-`error step=child error=1` line is then no finding. The run still shows
-the later changes: where every step was done, each such kind must show
-the rest of its sequence, and a regime missing there is a `w1` finding,
-not an unmet run. Otherwise the verdict is `FAIL`; and wherever the
-run's end is not one of the row's, it is `FAIL ends=… not met` (for
-`remap`'s own rows, `ends=changes`), whatever is unmet. A row of the
-test rows' declaration may hold alternatives, each a whole of its ends
-and of what it declares: the record then has a
+so the run shows nothing of that change for it. A guest whose first load
+or store line comes before hart 0's first `BE_MVP:21 REQUEST` line
+naming its VS domain is never unmet: hart 0 prints that line only once
+it has written the request, and it prints a guest's lines as it drains
+them, so that access was made under the state at boot, and its first
+round is judged as a met guest's. A line printed after the request may
+still report an access made before it; such a guest is read from its
+results, as above. Each kind of its accesses whose first result is not
+the boot state's is judged from its second regime (`w1` and `given`);
+the guest counts fewer changes of regime than it was told, so it ends at
+its limit, and its init's `error step=child error=1` line is then no
+finding. The run still shows the later changes: where every step was
+done, each such kind must show the rest of its sequence, and a regime
+missing there is a `w1` finding, not an unmet run. Otherwise the verdict
+is `FAIL`; and wherever the run's end is not one of the row's, it is
+`FAIL ends=… not met` (for `remap`'s own rows, `ends=changes`), whatever
+is unmet. A row of the test rows' declaration may hold alternatives,
+each a whole of its ends and of what it declares: the record then has a
 `fact alternative NAME: end met, found=… declared=…` line, or
 `end not met`, for each, and the verdict is that of the one that holds
 (`fact alternative=NAME`) where exactly one does. Where none holds, or
@@ -3724,15 +3752,75 @@ did not pass.
 
 The harness reads the judge's exit status and its record together, and
 fails the attempt unless the status is 0 and the record's last line is
-`BE_MVP_REMAP: PASS`, the word ended by a space or by the line's end:
-any other verdict, a record that is absent or empty, and a `PASS`
-record with another status each fail it. The failure that it names is
-the record's first finding, else its last line, else
-`no remap record`, and for a `PASS` record with another status
-`the judge exited N after a PASS record`. The judge's own text calls
-an `UNMET` attempt one to be made again (the design's 4.10), but the
-harness makes again only `io-service`'s (section 3), so a `remap`
-attempt that is `UNMET` fails its run.
+`BE_MVP_REMAP: PASS`, the word ended by a space or by the line's end, or
+the attempt is unmet (below): any other verdict, a record that is absent
+or empty, and a `PASS` record with another status each fail it. The
+failure that it names is the record's first finding, else its last line,
+else `no remap record`, and for a `PASS` record with another status
+`the judge exited N after a PASS record`. An attempt that the judge
+calls `UNMET` and the capture checker calls `UNMET` too, every other
+record of it passing (its exit, the oracle, the boundary, and the halt
+and breach records), is made again within the harness's bound, as
+`io-service`'s are (section 3), its judges' findings set aside; a run
+whose every attempt is refused or unmet fails. Any other `UNMET` of the
+capture checker's fails the attempt. The judge's `UNMET`, like its
+`PASS`, is the word of its record's last line, ended by a space or by
+the line's end (`remap_word()`); the capture checker's is the word of
+its `BE_MVP_RESULT` line.
+
+### The test rows
+
+`mvp/scenarios/remap/tests.json` declares the rows of the design's 5.3:
+39 rows, each serving one or more of its negative cases, which
+`mvp/tests/remap-cases.json` lists, one entry for each row of 5.3's
+table. Every read of the declaration is held to that list: each row's
+cases are the list's, each case's rows exactly the list's, and each
+row's switches exactly the list's, so that a control's seeded defect
+cannot be taken away by an edit of the declaration alone.
+
+- A test (`t-`) seeds one case's defect, by test switches of the monitor
+  (`mvp/src/mvp-remap.h`'s names), by its guests' arguments, or by its
+  header (`t-outside`'s state outside the derived mappings), and must
+  end as the row declares.
+- A control (`c-`) seeds a defect with the monitor's check that would
+  refuse it left out, where it has one, and must show what that check
+  prevents where this emulator can show it (the design's 5.4); each is
+  run and recorded.
+- A hostile-monitor row (`h-`) stands for a breached hart: the three
+  `h-extent-` rows hook HS-mode code into one hart, which stores into
+  the states extents (`mvp/scenarios/remap/breach.json` and
+  `breach-control.json`, through `mvp/tools/gen-breach.py --remap`),
+  each store to be refused under the boundary; each has an `-off` copy,
+  built with the confine's stand-in, where each store must land.
+  `h-record`'s VS-domain hart records a change without installing it
+  (`RECORD_NO_INSTALL`).
+
+Each row's image is `remap`'s monitor with `BE_MVP_REMAP_TEST`, a define
+for each switch, and their bits as its mask, which the image holds in
+`be_mvp_remap_test`; the image checker refuses a test image as `remap`'s
+own and `remap`'s own as a test image. Its guests' device trees carry
+the row's guest arguments (`check-remap.py dtb`), its header and
+expectation are the row's (`header`, `expect`), and an expectation is
+made for each log run class that the row's ends admit.
+
+A run of a test row is judged by the capture checker under the end that
+its console shows (one of the row's admitted ends, with that end's
+reference), and by the judge with its row
+(`check-remap.py judge --tests ... --row NAME`), whose verdict must be
+`PASS`: the rules that find are exactly the row's declared ones. An
+unmet attempt is made again as above.
+
+`check-remap.py counts` then writes the record of the design's 4.18: a
+`changes` line for each of `remap`'s own three runs (three changes
+each), and, for each pair of tests and controls in the list, a `failure`
+line for each test and a `paired` line for each of its controls, each
+naming its attempt that passed and the SHA-256 of that attempt's judge
+record, then `BE_MVP_REMAP_COUNTS: changes=9 failures=9`. Every counted
+run must have passed, its image the one built now; every other row
+(`t-index-four`, `t-index-ones`, and `t-ended-both` among them, and
+every row of a case that 5.3 does not mark F) runs and must pass, but is
+not counted. The evidence bundle derives the same lines again from its
+own runs, and refuses a record that differs.
 
 ### The model's gate
 
@@ -3791,15 +3879,15 @@ three changes was made, step by step, within the bound, and that the
 judge's rules held on the guests' accounts and on what the oracle read
 after the machine had stopped. It is one run of one scenario.
 
-- **No test of the design's section 5 yet.** The switches of `remap`'s
-  test images are in the monitor (`mvp/src/mvp-remap.h`), and the test
-  rows are declared (`mvp/scenarios/remap/tests.json`), but no row
-  builds a test image, and neither a test row nor a hostile-monitor row
-  runs: only the judge's self-test reads the declaration, for its form.
-  Those runs are later work, and no negative case of 5.3 is shown here;
-  the judge's ends, alternatives, and `given` rule are shown only on the
-  runs that its self-test makes from `remap`'s protocol. Six rows were
-  last changed by reading the code alone (the README's open item 184).
+- **The tests are runs of this emulator.** Each of 5.3's rows is built
+  and run under QEMU in `check`, and a passing run shows that row's
+  declared end on that run; a control that cannot fail here (the
+  design's 5.4) shows nothing of the defect that it seeds. The test
+  images are GCC's, on `k3-like` (and `k3-like-smepmp` for five rows),
+  under the boundary but for the `-off` copies. A guest's access made
+  before the first change but printed after hart 0's first request for
+  its VS domain is still read as an unmet guest's (the README's open
+  item 186).
 - **Nothing on a board.** Every run is under QEMU; the CHERI variant
   builds no `remap` image.
 - **What the emulator cannot show** (the design's 5.4): the pinned

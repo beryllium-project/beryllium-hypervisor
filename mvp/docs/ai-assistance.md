@@ -1831,3 +1831,105 @@ one.
 
 No AI system accepted a result, re-set a limit, added a
 `Signed-off-by`, or pushed.
+
+## 31. After the release: M16-3, the build's second range
+
+This section covers the second range of M16's build (M16-3, from
+2026-12-05), on the workstation: the rest of the tests of the design's
+section 5 (M16-3d): the test images of its 39 rows and their image
+check, the hostile-monitor images and their declarations, the rows'
+runs in `check`, the harness's repeat of an unmet attempt, the counter
+of the design's 4.18, and the evidence bundle's part of them. Two owner
+sessions made it: the session that sections 26 to 30 name, on
+`claude-fable-5.2`, until it ended on 2026-12-05; then another, on
+`claude-opus-5.5`, from that day. Every sub-agent that wrote code, a
+test, a tool, or a draft ran on `claude-opus-5.5`, in a clone of its
+own whose pushes were disabled, under a brief that named what it might
+read; the two reviewers, the range's and one that read a later mend,
+each ran on an unlisted model, read-only. None had the board, and
+nothing ran on one.
+
+- **The build.** Two lanes of coding sub-agents worked beside each
+  other, each design first and then in parts: the judge's commands and
+  the build's rows for the test images, with the list of the design's
+  cases; and the capture checker's and the image checker's rules for a
+  test image, the hostile-monitor tables, the CHERI check's correction,
+  and the bundle. In each lane a later sub-agent started from the files
+  that the one before had left; the last of each lane worked in the
+  second owner session. The owner session wrote each brief; read every
+  line of each part; joined the two lanes and checked that each one's
+  expectations were the other's; made its own runs of each part's checks
+  and its own changes of the tools, to see that each check fails when it
+  should; and decided each question that a lane raised. The test tools'
+  counted lines came to their soft limit; the sub-agents stopped before
+  it, and the owner session put the limit to the responsible human, who
+  re-set it.
+- **The first batch of runs.** The owner session ran the test rows under
+  QEMU in steps, before the review's fixes and again after them. The
+  runs of one control, `c-order`, showed what the design asks of it in
+  some runs only, since the two VS domains held the changed page
+  together for too short a time; a further coding sub-agent wrote the
+  mend, a hold of that control's later steps under that control's switch
+  alone, which the owner session read line by line and ran again.
+- **The range's review.** One further sub-agent, on an unlisted model,
+  which had written none of it, read the range read-only against the
+  design and the tree, in one round: seven findings, which it marked six
+  blockers and one major. None was in the monitor's protocol or in a
+  proof: each was a way in which a checker, the counter, or the bundle
+  could take a run or a record that it should refuse, or a rule with no
+  failing case of its own. The owner session checked each finding
+  against the code and took six, two of them as major; the seventh, a
+  test row's declared end, it answered as a reading for the responsible
+  human. The two lanes' sub-agents made the fixes; the owner session
+  read each line, made its own changes of each mended rule to see its
+  test fail, and joined them, with one change of its own: the bundle's
+  self-test gives its made-up list of the design's cases each row's
+  switches, as the third finding's fix requires. The range did not go
+  back to the reviewer.
+- **The landing.** The owner session put the work on the public line's
+  working branch as twelve commits, each a step of the build, with the
+  review's fixes as the last, and checked each of them from a clean
+  clone; then the words and the evidence record, a commit each. A whole
+  check on a second host, a development check, failed in one control's
+  run, whose declared alternative could not hold; the owner session
+  corrected that row's declaration, one word, at first in the last of
+  the twelve commits. When the workstation's check of the 8th then
+  failed in the same way, it moved the correction into the 7th, the
+  first commit whose check runs the test rows. A later check of the 8th
+  failed in another control's run, `c-record`'s: hart 0, which in that
+  control takes a record by its state alone, read one that its hart was
+  still writing. The owner session wrote the mend itself, in that
+  control's test code alone (the hart writes the record's state last),
+  showed the failure and the mend in its own runs, had one further
+  reviewer read it once (one nit, taken), and put it in the 7th too.
+  It checked that commit and each after it again from clean clones,
+  after each change. One sub-agent drafted the commit messages, the
+  sentences of the claim ledger's notes, the README's and the guide's
+  words, and the evidence record, each with a list of the places that
+  show it. The owner session read each against the code, corrected
+  them, wrote this section, and completed the evidence record from the
+  checks' own outputs.
+- **The checks.** The owner session ran them: from clean clones, a whole
+  check and the model's check at each of the range's commits, and the
+  gates at the words' commit. Whole checks of some commits also ran on a
+  second host, as development checks: one of them found the row above.
+  No record rests on them.
+- **The held results.** Nothing of them is in this range, and no
+  sub-agent had them.
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| The judge's commands, the build's rows for the test images, and the list of the design's cases | Coding sub-agents in turn, in parts; read and checked by the owner session | M16-3d |
+| The checkers' rules for a test image, the hostile-monitor tables, the CHERI check's correction, and the bundle's part | Coding sub-agents in turn, in parts; read and checked by the owner session | M16-3d |
+| The hold of `c-order`'s later steps | A coding sub-agent; read and checked by the owner session | M16-3d |
+| The review round | A further sub-agent, read-only, one round | The project's rule of one review round |
+| The review's fixes | The lanes' sub-agents, and one change of the bundle's self-test by the owner session; read and checked by the owner session | M16-3d |
+| The correction of `c-position-unaligned`'s declaration, which a development check found | The owner session | M16-3d |
+| The mend of the order of `c-record`'s record writes, which a check found | The owner session; read once by a further reviewer, read-only | M16-3d |
+| The commit messages, the ledger's notes, the README's and the guide's words, the evidence record's draft | Drafted by a sub-agent; read against the code and corrected by the owner session | M16-3 |
+| The evidence record | Completed by the owner session from the checks' outputs | M16-3 |
+| This section | The owner session | M16-3 |
+| Every sign-off, and every push to the public repository | The responsible human alone | Each his own act |
+
+No AI system accepted a result, re-set a limit, added a
+`Signed-off-by`, or pushed.
