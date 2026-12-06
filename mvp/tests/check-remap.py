@@ -14,6 +14,8 @@
   check-remap.py expect --tests T --remap mvp-remap.h --row NAME
       --expect EXPECT --kernel IMAGE --pinned0 DTB --pinned1 DTB
       --dtb0 DTB --dtb1 DTB [--run-class RUN] --out FILE
+  check-remap.py counts --tests T --remap mvp-remap.h --expect EXPECT
+      --runs DIR --own DIR --out FILE
   check-remap.py --self-test --scratch DIR
   INPUTS: --expect EXPECT --layout mvp-layout.h --remap mvp-remap.h
 Purpose: the witness of every run of remap's monitor (its own rows, its
@@ -38,8 +40,9 @@ self-test holds the list to the design page's 5.3 in this tree: an entry
 for each of its rows, in order, its mark and property the row's first
 cell, and the SHA-256 of 5.3's text.
 `rows` prints, for the build (mvp/Makefile), one token for each row of
-T, NAME:KIND:SWITCHES:MASK:TREES:HEADER:HOOK:MACHINES (row_tokens()),
-its mask the bits that src/mvp-remap.h gives the row's switches. `dtb`
+T, NAME:KIND:SWITCHES:MASK:TREES:HEADER:HOOK:MACHINES:CLASSES
+(row_tokens()), its mask the bits that src/mvp-remap.h gives the row's
+switches, its classes its admitted ends' log run classes. `dtb`
 writes a row's tree for a VS domain whose guest the row gives arguments
 (build_tree()): the pinned tree with them in its bootargs, compiled and
 decompiled again by the given dtc, so that nothing else differs.
@@ -50,7 +53,9 @@ appended (outside_header()). `expect` writes a row's expectation
 (build_expect()): remap's made the row's, with remap_test, the mark of a
 test row's, for the capture checker: its admitted ends, as a list
 (--run-class: the first of that run class on top), each guest's, and the
-capture findings that the row names.
+capture findings that the row names. `counts` writes 4.18's record
+(counts_record()) from the suites' runs, or none where a run did not
+pass.
 `judge` writes one line for each finding of its rules, then its facts,
 then `BE_MVP_REMAP: PASS ...`, `UNMET ...`, or `FAIL ...`:
   account  each guest's REMAP lines by its grammar, its order, and the
@@ -130,11 +135,12 @@ Trust: a test harness reader. It reads only the files that it is given,
 with the list of 5.3's cases wherever it reads T (the self-test: this
 tree's inputs, the list, and the design page), and writes only --out
 (the self-test: its scratch directory); `dtb` runs the dtc that it is
-given. It uses the Python standard library and, for `dtb`, `header`, and
-`expect` alone, tests/check-io.py's tree and header functions, loaded by
-importlib (with the oracle module that check-io.py imports), and for a
-hooked row's `expect`, tools/gen-breach.py's counts over remap's
-declarations of the hooked roles (scenarios/remap/breach*.json).
+given. It uses the Python standard library and, for `dtb`, `header`,
+`expect`, and `counts` alone, tests/check-io.py's tree, header, and
+suite functions, loaded by importlib (with the oracle module that
+check-io.py imports), and for a hooked row's `expect`,
+tools/gen-breach.py's counts over remap's declarations of the hooked
+roles (scenarios/remap/breach*.json).
 Scope: QEMU, remap's runs.
 """
 import argparse
@@ -1269,12 +1275,15 @@ def switch_bits(remap):
 
 def row_tokens(rows, bits):
     """`rows`: one token for each row of ROWS, in its order, for the
-    build: NAME:KIND:SWITCHES:MASK:TREES:HEADER:HOOK:MACHINES, a list's
-    items joined by commas, and - for none. MASK is the bits of the row's
-    switches (its image's BE_MVP_REMAP_TEST_MASK); TREES, the VS domains
-    whose trees the row's guests' arguments change (`dtb`); HEADER, the
-    row's header (`outside`: `header` adds a state outside the derived
-    mappings, 5.3); HOOK, the hooked role."""
+    build: NAME:KIND:SWITCHES:MASK:TREES:HEADER:HOOK:MACHINES:CLASSES, a
+    list's items joined by commas, and - for none. MASK is the bits of the
+    row's switches (its image's BE_MVP_REMAP_TEST_MASK); TREES, the VS
+    domains whose trees the row's guests' arguments change (`dtb`);
+    HEADER, the row's header (`outside`: `header` adds a state outside the
+    derived mappings, 5.3); HOOK, the hooked role; CLASSES, the log run
+    classes of its admitted ends (row_outcomes()), each once, in their
+    order: `expect` writes the first's expectation, `expect --run-class`
+    each further one's."""
     listed = lambda items: ",".join(items) or "-"
     return [":".join((
         name, row["kind"], listed(row.get("switches", [])),
@@ -1283,7 +1292,9 @@ def row_tokens(rows, bits):
             row.get("guests") or {}).items() if args)),
         row.get("header") or "-",
         "-" if row.get("hook") is None else str(row["hook"]),
-        listed(row["machines"]))) for name, row in rows.items()]
+        listed(row["machines"]), listed(dict.fromkeys(
+            entry["log"]["run"] for entry in row_outcomes(row)))))
+            for name, row in rows.items()]
 
 
 def tree_args(source, args):
@@ -1309,9 +1320,9 @@ IO_TOOLS = []
 
 
 def io_call(name, *args):
-    """check-io.py's NAME, its tree's and header's (loaded once, by
-    importlib, for `dtb` and `header` alone), on ARGS; its refusals, and
-    a launch register that its header does not find, are this judge's."""
+    """check-io.py's NAME (loaded once, by importlib, for the build's
+    commands and `counts` alone) on ARGS; its refusals, and a launch
+    register that its header does not find, are this judge's."""
     if not IO_TOOLS:
         spec = importlib.util.spec_from_file_location("mvp_check_io",
                                                       HERE / "check-io.py")
@@ -1587,6 +1598,91 @@ def build_expect(args, row):
         handle.write(json.dumps(expect, indent=1, sort_keys=True) + "\n")
 
 
+# 4.18's counts: remap's own runs in the ordinary suite, each a toolchain
+# and a machine (tests/run-qemu.sh names the run remap-MACHINE); a row's
+# runs are gcc's, NAME, and on its second machine NAME-smepmp.
+OWN_RUNS = (("clang", "k3-like"), ("gcc", "k3-like"),
+            ("gcc", "k3-like-smepmp"))
+COUNTS_SCHEMA = "be-mvp-remap-counts-v1"
+
+
+def counts_record(rows, cases, runs, own, changes):
+    """4.18's counts from remap's own runs in the suite OWN and the rows'
+    in RUNS (directories of tests/run-qemu.sh's): (the record's lines, the
+    findings that refuse it). Each passing own run's CHANGES are tested
+    changes; each F test of the list's pairs, whose step fails (so that
+    its given rule runs), a tested failure, with its paired controls."""
+    # Every run of every row, and of remap's own, must pass, its judge's
+    # record too: in a record, each F test passed, its given rule finding
+    # nothing (a test declares no findings), and each control passed.
+    lines, wrong = [], []
+
+    def judged(suite, table, chain, run):
+        verdict, attempts = table.get((chain, run), ("absent", 0))
+        stem = f"{chain}-{run}.{attempts}"
+        try:
+            text = (suite / f"{stem}.remap.txt").read_bytes()
+        except OSError:
+            text = b""
+        if verdict == "PASS" and text.endswith(b"\n") and text.splitlines(
+                )[-1].startswith(b"BE_MVP_REMAP: PASS "):
+            return f"{stem} {hashlib.sha256(text).hexdigest()}"
+        wrong.append(f"{chain}/{run} {verdict}" if verdict != "PASS" else
+                     f"{stem}: its judge's record does not pass")
+        return None
+    mine, theirs = io_call("suite_runs", own), io_call("suite_runs", runs)
+    for chain, machine in OWN_RUNS:
+        lines.append(f"changes {changes} "
+                     f"{judged(own, mine, chain, 'remap-' + machine)}")
+    wrong += [f"{chain}/{run} is not one of remap's own runs" for chain,
+              run in mine if run.startswith("remap-") and (
+                  chain, run.removeprefix("remap-")) not in OWN_RUNS]
+    done = {run: judged(runs, theirs, "gcc", run) for name, row in
+            rows.items() for run in (name, name + "-smepmp")[:len(
+                row["machines"])]}
+    wrong += [f"{chain}/{run} is not a row's run" for chain, run in theirs
+              if chain != "gcc" or run not in done]
+    for case in cases:
+        for pair in case.get("pairs", []):
+            for test in pair["tests"]:
+                if not all(whole.get("fails") for _, whole in alternatives(
+                        rows[test])):
+                    wrong.append(f"{test}: an F test whose step does not "
+                                 f"fail")
+                lines += [f"failure {case['case']} {test} {done[test]}"] + [
+                    f"paired {case['case']} {test} {done[control]}"
+                    for control in pair["controls"]]
+    tally = lambda word: sum(line.startswith(word + " ") for line in lines)
+    total = changes * tally("changes")
+    return lines + [f"BE_MVP_REMAP_COUNTS: changes={total} failures="
+                    f"{tally('failure')}"], wrong
+
+
+def run_counts(args):
+    """`counts`: 4.18's record (counts_record()) in --out, a file that is
+    not there, its head its inputs' digests; where a finding refuses it,
+    nothing written, one FAIL line on stderr, and status 1."""
+    try:
+        lines, wrong = counts_record(
+            load_tests(args.tests, args.remap), read_json(CASES)["cases"],
+            pathlib.Path(args.runs), pathlib.Path(args.own),
+            len(read_json(args.expect)["protocol"]["changes"]))
+        if wrong:
+            raise Refused(f"{wrong[0]} ({len(wrong)} findings)")
+        head = [f"schema={COUNTS_SCHEMA}"] + [
+            f"{name}_sha256="
+            f"{hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()}"
+            for name, path in (("tests", args.tests), ("cases", CASES),
+                               ("expect", args.expect))]
+        with open(args.out, "x", encoding="utf-8", newline="\n") as handle:
+            handle.write("\n".join(head + lines) + "\n")
+    except (Refused, KeyError, TypeError, ValueError, OSError) as error:
+        print(f"BE_MVP_REMAP_COUNTS: FAIL {type(error).__name__}: {error}",
+              file=sys.stderr)
+        return 1
+    return 0
+
+
 def run_build(args):
     """`rows`, `dtb`, `header`, and `expect`: the build's inputs from the
     declaration, each row held to its reader and to the list of 5.3's
@@ -1638,6 +1734,10 @@ def main(argv):
                 "--out"):
             command.add_argument(key, required=True)
     command.add_argument("--run-class")
+    counts = commands.add_parser("counts")
+    for key in ("--tests", "--remap", "--expect", "--runs", "--own",
+                "--out"):
+        counts.add_argument(key, required=True)
     args = parser.parse_args(argv)
     if args.self_test:
         if not args.scratch:
@@ -1649,6 +1749,8 @@ def main(argv):
         return run_judge(args)
     if args.command in ("rows", "dtb", "header", "expect"):
         return run_build(args)
+    if args.command == "counts":
+        return run_counts(args)
     parser.error("a command, or --self-test")
     return 2
 
@@ -2700,34 +2802,45 @@ def build_cases(scratch, remap):
     rows = outcome(load_tests, tests, remap)
     if isinstance(rows, str):  # the declaration as it stands refused
         return [f"build: tests.json {rows}"], 0
-    tokens = row_tokens(rows, switch_bits(remap))
+    tokens = outcome(row_tokens, rows, switch_bits(remap))
+    if isinstance(tokens, str):
+        return [f"build: rows {tokens}"], 0
     # Worked by hand from the declaration and src/mvp-remap.h's bits;
     # c-bound's mask holds the lowest bit (NO_SERVE) and the highest
-    # (NO_BOUND).
+    # (NO_BOUND); c-position-below's ends are of two log run classes.
+    P = "post-launch-failure"
     want = [
-        "c-order:control:GIVE_FIRST:0x8000:0,1:-:-:k3-like,k3-like-smepmp",
-        "c-bound:control:NO_SERVE,NO_BOUND:0x4000001:-:-:-:k3-like",
+        "c-order:control:GIVE_FIRST:0x8000:0,1:-:-:k3-like,k3-like-smepmp:"
+        "complete", f"c-bound:control:NO_SERVE,NO_BOUND:0x4000001:-:-:-:"
+        f"k3-like:{P}",
         "c-hgatp-take:control:HGATP_REFUSED,NO_INSTALL_CHECK,NO_RESUME_CHECK,"
-        "NO_TAKE_HGATP_CHECK:0x810018:-:-:-:k3-like",
+        f"NO_TAKE_HGATP_CHECK:0x810018:-:-:-:k3-like:{P}",
         "c-index-count:control:BAD_INDEX_COUNT,NO_REQUEST_CHECK,NO_SLOT_CHECK"
-        ":0x40006:-:-:-:k3-like", "t-ended:test:-:0x0:1:-:-:k3-like",
-        "t-ring:test:-:0x0:0:-:-:k3-like",
-        "t-outside:test:-:0x0:-:outside:-:k3-like",
-        "c-outside:control:NO_STATE_CHECK:0x20000:0,1:outside:-:k3-like",
-        "h-extent-g0:hostile:-:0x0:0,1:-:0:k3-like,k3-like-smepmp",
-        "h-extent-c-off:off:OFF:0x400:0,1:-:control:k3-like"]
+        f":0x40006:-:-:-:k3-like:{P}", f"t-ended:test:-:0x0:1:-:-:k3-like:{P}",
+        f"t-ring:test:-:0x0:0:-:-:k3-like:{P}",
+        "t-outside:test:-:0x0:-:outside:-:k3-like:pre-measurement",
+        "c-outside:control:NO_STATE_CHECK:0x20000:0,1:outside:-:k3-like:"
+        "complete", "c-position-below:control:POSITION_BELOW,"
+        f"NO_POSITION_CHECK:0x1000040:0,1:-:-:k3-like:complete,{P}",
+        "h-extent-g0:hostile:-:0x0:0,1:-:0:k3-like,k3-like-smepmp:complete",
+        "h-extent-c-off:off:OFF:0x400:0,1:-:control:k3-like:complete"]
     failures = [f"rows: {token} not given" for token in want
                 if token not in tokens]
     if [token.split(":")[0] for token in tokens] != list(rows):
         failures.append("rows: not a token for each row, in its order")
-    # A VS domain whose guest has no arguments keeps its pinned tree.
+    # A VS domain whose guest has no arguments keeps its pinned tree. A
+    # row's classes: each once, in its admitted ends' order (a run budget,
+    # a ring, then a pass), none for a row with no ends.
     guests = ({"1": {"limit": "0x8"}, "0": {"pace": "0x0"}},
               {"0": {}, "1": {"limit": "0x8"}})
+    ring = {"hart": 1, "class": "ring", "detail": "domain=0 hart=1 record=9"}
+    ends = ([], ["budget", ring, "changes"])
     if row_tokens({str(n): {"kind": "test", "machines": ["k3-like"],
-                            "guests": g} for n, g in enumerate(guests)},
-                  {}) != ["0:test:-:0x0:0,1:-:-:k3-like",
-                          "1:test:-:0x0:1:-:-:k3-like"]:
-        failures.append("rows: a row's trees")
+                            "guests": g, "ends": e} for n, (g, e) in
+                   enumerate(zip(guests, ends))},
+                  {}) != ["0:test:-:0x0:0,1:-:-:k3-like:-",
+                          f"1:test:-:0x0:1:-:-:k3-like:{P},complete"]:
+        failures.append("rows: a row's trees, or its classes")
     text = pathlib.Path(remap).read_text("utf-8")
     for name, old, new in (
             ("a bit twice", "REQUEST_CHECK) << 1)", "REQUEST_CHECK) << 0)"),
@@ -2997,7 +3110,7 @@ def expect_cases(scratch, remap):
                     word for key in ("kernel", "pinned0", "pinned1", "dtb0",
                                      "dtb1") for word in ("--" + key, "-")] +
                 (["--run-class", run_class] if run_class else []))
-        return read_json(out) if status == 0 else err.getvalue()
+        return outcome(read_json, out) if status == 0 else err.getvalue()
     D, post = "BE_MVP:DETAIL ", "post-launch-failure"
     PASS = {"log": {"run": "complete", "terminal": "before-shutdown"},
             "outcome": {"pass": True}}
@@ -3076,6 +3189,9 @@ def expect_cases(scratch, remap):
         ("h-extent-g1", None, None, None, {
             "breach": {"domain": 1, "hart": 2},
             "boundary/counts": {"2": {"pmp_faults": 4}}}),
+        ("h-extent-g0", None, None, None, {
+            "breach": {"domain": 0, "hart": 1},
+            "boundary/counts": {"1": {"pmp_faults": 4}}}),
         ("h-extent-g1-off", None, None, None, {
             "breach": {"domain": 1, "hart": 2}, "boundary/counts": None,
             "boundary/harts": dict.fromkeys("012", "unconfined")}),
@@ -3149,6 +3265,97 @@ def expect_cases(scratch, remap):
     IO_TOOLS.clear()
     BREACH_TOOLS.clear()
     return failures, len(cases) + 2
+
+
+def counts_cases(scratch, remap):
+    """`counts` on run directories made here (every row's runs, and
+    remap's own, each judge's record passing but where a case says), with
+    a stand-in for check-io.py's suite_runs() (each suite's table): the
+    record, and each refusal with nothing written. The failures, and the
+    number of cases."""
+    tests, out = REPO / "mvp/scenarios/remap/tests.json", scratch / "c.txt"
+    rows = outcome(load_tests, tests, remap)
+    if isinstance(rows, str):  # the declaration as it stands refused
+        return [f"counts: tests.json {rows}"], 0
+    sha = lambda data: hashlib.sha256(data).hexdigest()
+    good = b"fact end: -\nBE_MVP_REMAP: PASS found=- declared=-\n"
+    own = [("gcc", "two-guests")] + [(chain, "remap-" + machine)
+                                     for chain, machine in OWN_RUNS]
+    runs = [("gcc", run) for name, row in rows.items()
+            for run in (name, name + "-smepmp")[:len(row["machines"])]]
+    base = {"own": dict.fromkeys(own, ("PASS", 1)),
+            "runs": dict.fromkeys(runs, ("PASS", 1))}
+    tables, whole = {}, "changes=9 failures=11"
+    IO_TOOLS[:] = [argparse.Namespace(Refused=Refused,
+                                      suite_runs=lambda d: tables[d.name])]
+    cases = [
+        (None, None, whole), ("expect", 2, "changes=6 failures=11"),
+        ("runs", (("gcc", "t-record"), ("PASS", 2)), whole),
+        ("runs", (("gcc", "t-hgatp"), ("FAIL", 1)), "gcc/t-hgatp FAIL"),
+        ("runs", (("gcc", "h-record-smepmp"), None), "smepmp absent"),
+        ("runs", (("gcc", "t-x"), ("PASS", 1)), "gcc/t-x is not a row's"),
+        ("runs", (("clang", "t-ring"), ("PASS", 1)), "clang/t-ring is not"),
+        ("own", (("clang", "remap-k3-like"), None), "k3-like absent"),
+        ("own", (("clang", "remap-k3-like-smepmp"), ("PASS", 1)),
+         "not one of remap's own runs"),
+        ("record", ("gcc-c-hgatp-take.1", b"BE_MVP_REMAP: FAIL -\n"),
+         "gcc-c-hgatp-take.1: its judge's record"),
+        ("record", ("gcc-t-ended.1", good[:-1]), "gcc-t-ended.1: its"),
+        ("out", None, "FileExistsError")]
+    failures = []
+    for n, (where, edit, want) in enumerate(cases):
+        tables.update({name: dict(table) for name, table in base.items()})
+        doc, at = fixture_expect(), scratch / f"counts-{n}"
+        if where == "expect":
+            doc["protocol"]["changes"] = doc["protocol"]["changes"][:edit]
+        elif where in tables:
+            tables[where].pop(edit[0]) if edit[1] is None else tables[
+                where].update([edit])
+        for name, table in tables.items():
+            (at / name).mkdir(parents=True, exist_ok=True)
+            for (chain, run), (_, attempts) in table.items():
+                stem = f"{chain}-{run}.{attempts}"
+                (at / name / f"{stem}.remap.txt").write_bytes(
+                    edit[1] if where == "record" and edit[0] == stem else good)
+        (at / "expect.json").write_text(json.dumps(doc), encoding="utf-8")
+        out.unlink(missing_ok=True)
+        if where == "out":
+            out.write_text("x", encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            status = outcome(main, [
+                "counts", "--tests", str(tests), "--remap", str(remap),
+                "--expect", str(at / "expect.json"), "--runs", str(
+                    at / "runs"), "--own", str(at / "own"), "--out", str(out)])
+        text = out.read_text(encoding="utf-8") if out.exists() else ""
+        lines = text.splitlines() or [""]
+        if want.startswith("changes="):
+            bad = status != 0 or lines[-1] != "BE_MVP_REMAP_COUNTS: " + want
+        else:
+            bad = status != 1 or want not in err.getvalue() or text != (
+                "x" if where == "out" else "")
+        # The record: its head, each run with its attempt and its judge's
+        # record's digest, each F test with its pair's controls.
+        head = [f"schema={COUNTS_SCHEMA}"] + [
+            f"{key}_sha256={sha(path.read_bytes())}" for key, path in (
+                ("tests", tests), ("cases", CASES),
+                ("expect", at / "expect.json"))]
+        named = {f"changes {len(doc['protocol']['changes'])} clang-remap-"
+                 f"k3-like.1 {sha(good)}", f"paired request t-index-four "
+                 f"gcc-c-index-count.1 {sha(good)}", f"failure record "
+                 f"t-record gcc-t-record."
+                 f"{tables['runs'][('gcc', 't-record')][1]} {sha(good)}"}
+        if bad or status == 0 and (lines[:4] != head or len(lines) != 32 or
+                                   not named <= set(lines)):
+            failures.append(f"counts {want}: {status} {err.getvalue()[:80]}")
+    rows["t-ended"] = dict(rows["t-ended"], fails=None)
+    wrong = counts_record(rows, read_json(CASES)["cases"], scratch /
+                          "counts-0" / "runs", scratch / "counts-0" / "own",
+                          3)[1]
+    if wrong != ["t-ended: an F test whose step does not fail"]:
+        failures.append(f"counts: an F test whose step does not fail: {wrong}")
+    IO_TOOLS.clear()
+    return failures, len(cases) + 1
 
 
 def self_test(scratch, removals=True):
@@ -3293,6 +3500,8 @@ def self_test(scratch, removals=True):
     failures += built
     rendered, expected = expect_cases(scratch, remap)
     failures += rendered
+    counted, tallied = counts_cases(scratch, remap)
+    failures += counted
     extent = facts.extent(facts.extents[1])
     pins = {"extent-0": hashlib.sha256(facts.extent(
         facts.extents[0])).hexdigest(), "extent-1": hashlib.sha256(
@@ -3310,7 +3519,7 @@ def self_test(scratch, removals=True):
     print(f"BE_MVP_REMAP_SELF_TEST: PASS cases={len(cases)}"
           f" reader={len(reader)} named={count}"
           f" list={len(listing) + len(variants)} build={build}"
-          f" expect={expected}{copies}")
+          f" expect={expected} counts={tallied}{copies}")
     return 0
 
 
