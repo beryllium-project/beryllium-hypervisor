@@ -1,0 +1,26 @@
+{
+ "schema": "be-mvp-remap-cases-v1",
+ "spdx": "GPL-3.0-only",
+ "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+ "purpose": "The design's negative cases (planning/mvp-m16-design.md, 5.3): one entry for each row of its table, in its order, each with what remap's tests' declaration (scenarios/remap/tests.json) must hold for it, which tests/check-remap.py holds every read of the declaration to. case is the name by which the declaration's rows name the case; property is the row's first cell, less its mark **F.**; f is 1 where the row has that mark (a tested failure of a step, which 4.18 counts), else 0; rows are exactly the declaration's rows that name the case; and pairs, for an entry whose f is 1, are each a list of tests with the controls that show otherwise, every one of them among the entry's rows, a test's name t-, a control's c-, and none in two pairs. A row of such an entry in no pair is a further test of the case. design_sha256 is the SHA-256 of 5.3's text, from its heading to the next heading, to which the judge's self-test holds this list.",
+ "design_sha256": "56033e44844acfc86dcb32fc2ab7fcc19e53f94590d22d1e61a6d6145b47522d",
+ "cases": [
+  {"case": "order", "property": "The order between two harts (I42)", "f": 0, "rows": ["c-order"]},
+  {"case": "fence", "property": "The fence (I41)", "f": 0, "rows": ["c-fence"]},
+  {"case": "fence-operands", "property": "The fence's operands", "f": 0, "rows": ["c-fence-addr"]},
+  {"case": "readback", "property": "The readback of a write that takes", "f": 0, "rows": ["c-readback"]},
+  {"case": "hgatp", "property": "A write of `hgatp` that does not take", "f": 1, "rows": ["t-hgatp", "c-hgatp-install", "c-hgatp-resume", "c-hgatp-take"], "pairs": [{"tests": ["t-hgatp"], "controls": ["c-hgatp-install", "c-hgatp-resume", "c-hgatp-take"]}]},
+  {"case": "leaves", "property": "The changed hart's leaves (4.7)", "f": 0, "rows": ["c-leaves"]},
+  {"case": "rights", "property": "Hart 0's rights in force (4.7)", "f": 0, "rows": ["c-rights"]},
+  {"case": "bound", "property": "The bound (I44)", "f": 1, "rows": ["t-bound", "c-bound"], "pairs": [{"tests": ["t-bound"], "controls": ["c-bound"]}]},
+  {"case": "request", "property": "A request for an undeclared state; one with a stale change number (I40 (c))", "f": 1, "rows": ["t-index-count", "t-index-four", "t-index-ones", "t-stale", "c-index-count", "c-stale"], "pairs": [{"tests": ["t-index-count", "t-index-four", "t-index-ones"], "controls": ["c-index-count"]}, {"tests": ["t-stale"], "controls": ["c-stale"]}]},
+  {"case": "record", "property": "A record for another request (I43)", "f": 1, "rows": ["t-record", "c-record"], "pairs": [{"tests": ["t-record"], "controls": ["c-record"]}]},
+  {"case": "position", "property": "A record with a ring position that no ring could hold (4.5)", "f": 1, "rows": ["t-position-below", "t-position-beyond", "t-position-unaligned", "c-position-below", "c-position-beyond", "c-position-unaligned"], "pairs": [{"tests": ["t-position-below"], "controls": ["c-position-below"]}, {"tests": ["t-position-beyond"], "controls": ["c-position-beyond"]}, {"tests": ["t-position-unaligned"], "controls": ["c-position-unaligned"]}]},
+  {"case": "ended", "property": "A change that names a VS domain whose guest has ended (4.8)", "f": 1, "rows": ["t-ended", "c-ended", "t-ended-both"], "pairs": [{"tests": ["t-ended"], "controls": ["c-ended"]}]},
+  {"case": "ring", "property": "A ring that a guest fills (4.8). Not a failure of a step, and not counted: the run fails as it does today, with a change under way", "f": 0, "rows": ["t-ring"]},
+  {"case": "outside", "property": "A state outside the derived mappings (I39 (b))", "f": 0, "rows": ["t-outside", "c-outside"]},
+  {"case": "extents", "property": "The extents against a breached hart (I39 (d), I45 (b))", "f": 0, "rows": ["h-extent-c", "h-extent-g0", "h-extent-g1", "h-extent-c-off", "h-extent-g0-off", "h-extent-g1-off"]},
+  {"case": "record-no-install", "property": "A breached VS-domain hart that records without installing", "f": 0, "rows": ["h-record"]},
+  {"case": "give-first", "property": "A breached control hart that asks for the give first", "f": 0, "rows": ["c-order"]}
+ ]
+}

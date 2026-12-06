@@ -208,6 +208,13 @@
    "findings": [
     "given"
    ],
+   "capture": [
+    {
+     "rule": "record-hgatp",
+     "change": 1,
+     "step": 1
+    }
+   ],
    "alternatives": [
     {
      "name": "served",
@@ -358,6 +365,13 @@
     "w1",
     "w2",
     "w3"
+   ],
+   "capture": [
+    {
+     "rule": "record-hgatp",
+     "change": 1,
+     "step": 1
+    }
    ],
    "oracle": {
     "seeds": [

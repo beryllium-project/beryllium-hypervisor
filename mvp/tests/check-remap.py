@@ -2,9 +2,18 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 James Morris <jmorris@namei.org>
 """remap's judge (planning/mvp-m16-design.md, 5.2 and 5.3; M16-3d).
-  check-remap.py words INPUTS --out WORDS
-  check-remap.py judge INPUTS [--row ROW.json] --oracle RECORD
+  check-remap.py words INPUTS [--tests T --row NAME] --out WORDS
+  check-remap.py judge INPUTS [--tests T --row NAME] --oracle RECORD
       --console LOG --out RECORD
+  check-remap.py rows --tests T --remap mvp-remap.h
+  check-remap.py dtb --tests T --remap mvp-remap.h --row NAME
+      --domain 0|1 --pinned DTB --dtc DTC --out DTB
+  check-remap.py header --tests T --remap mvp-remap.h --row NAME
+      --scenario-header H --config C --kernel IMAGE --pinned0 DTB
+      --pinned1 DTB --dtb0 DTB --dtb1 DTB --out DIR
+  check-remap.py expect --tests T --remap mvp-remap.h --row NAME
+      --expect EXPECT --kernel IMAGE --pinned0 DTB --pinned1 DTB
+      --dtb0 DTB --dtb1 DTB [--run-class RUN] --out FILE
   check-remap.py --self-test --scratch DIR
   INPUTS: --expect EXPECT --layout mvp-layout.h --remap mvp-remap.h
 Purpose: the witness of every run of remap's monitor (its own rows, its
@@ -17,6 +26,31 @@ extents. The monitor's own lines are no witness here.
 `words` writes the oracle's words file (be-mvp-oracle-words-v2): P's
 frame and each extent whole, as ranges; each hart's hgatp; and each
 VS-domain hart's request, record, and private words.
+A test row's run names its row: NAME of the tests' declaration T
+(scenarios/remap/tests.json), which `words` and `judge` take as
+load_tests() reads T, and from no other file; a name that T lacks, and
+either option alone, are refused. remap's own runs name none.
+load_tests() holds T's rows to the list of 5.3's cases
+(tests/remap-cases.json, beside this judge): each row's cases are the
+list's, and each case's rows exactly the list's, so that each pair of an
+F case names test rows with the control rows that show otherwise. The
+self-test holds the list to the design page's 5.3 in this tree: an entry
+for each of its rows, in order, its mark and property the row's first
+cell, and the SHA-256 of 5.3's text.
+`rows` prints, for the build (mvp/Makefile), one token for each row of
+T, NAME:KIND:SWITCHES:MASK:TREES:HEADER:HOOK:MACHINES (row_tokens()),
+its mask the bits that src/mvp-remap.h gives the row's switches. `dtb`
+writes a row's tree for a VS domain whose guest the row gives arguments
+(build_tree()): the pinned tree with them in its bootargs, compiled and
+decompiled again by the given dtc, so that nothing else differs.
+`header` writes a row's mvp-scenario.h and mvp-config.c (build_header()):
+the scenario's header with each launch register the row's, and for a
+row whose header is `outside`, 5.3's state outside the derived mappings
+appended (outside_header()). `expect` writes a row's expectation
+(build_expect()): remap's made the row's, with remap_test, the mark of a
+test row's, for the capture checker: its admitted ends, as a list
+(--run-class: the first of that run class on top), each guest's, and the
+capture findings that the row names.
 `judge` writes one line for each finding of its rules, then its facts,
 then `BE_MVP_REMAP: PASS ...`, `UNMET ...`, or `FAIL ...`:
   account  each guest's REMAP lines by its grammar, its order, and the
@@ -93,13 +127,22 @@ several hold. A run that cannot be judged (among them, one whose oracle
 record's own verdict is not PASS) has the one line
 `BE_MVP_REMAP: FAIL <why>`.
 Trust: a test harness reader. It reads only the files that it is given,
-and writes only --out (the self-test: its scratch directory).
+with the list of 5.3's cases wherever it reads T (the self-test: this
+tree's inputs, the list, and the design page), and writes only --out
+(the self-test: its scratch directory); `dtb` runs the dtc that it is
+given. It uses the Python standard library and, for `dtb`, `header`, and
+`expect` alone, tests/check-io.py's tree and header functions, loaded by
+importlib (with the oracle module that check-io.py imports), and for a
+hooked row's `expect`, tools/gen-breach.py's counts over remap's
+declarations of the hooked roles (scenarios/remap/breach*.json).
 Scope: QEMU, remap's runs.
 """
 import argparse
 import contextlib
 import hashlib
+import importlib.util
 import io
+import itertools
 import json
 import pathlib
 import re
@@ -149,11 +192,20 @@ ENDS = ("changes", "shutdown", "budget")
 TESTS_SCHEMA = "be-mvp-remap-tests-v1"
 KINDS = {"test": "t-", "control": "c-", "hostile": "h-", "off": "h-"}
 ROW_KEYS = ALTERNATIVE | {"kind", "cases", "switches", "guests", "header",
-                          "hook", "machines", "alternatives"}
+                          "hook", "machines", "alternatives", "capture"}
 ARGS = {"pace": (0, 0x3e8), "changes": (1, 0x20), "limit": (1, 0x258)}
 MACHINES = (["k3-like"], ["k3-like", "k3-like-smepmp"])
 WORD = re.compile(r"g[01]-(request-(state|number)|record-(state|hgatp|"
                   r"position|number)|private-(state|served))")
+# tests/remap-cases.json: the design's negative cases, one for each row of
+# 5.3's table, each with the rows that name it and, where the row is marked
+# F, its pairs of tests and controls. Every read of tests.json is held to it
+# (require_cases()); the self-test holds it to 5.3 (design_check()).
+HERE = pathlib.Path(__file__).resolve().parent
+CASES = HERE / "remap-cases.json"
+CASES_SCHEMA = "be-mvp-remap-cases-v1"
+DESIGN = HERE.parents[1] / "planning" / "mvp-m16-design.md"
+ROW_NAME = re.compile(r"[tch]-[a-z0-9-]+")
 
 
 class Refused(Exception):
@@ -175,11 +227,15 @@ def strict_pairs(pairs):
     return out
 
 
-def read_json(path):
+def loads(text):
     def bad(text):
         raise Refused(f"a non-finite number: {text}")
-    return json.loads(pathlib.Path(path).read_text(encoding="utf-8"),
-                      object_pairs_hook=strict_pairs, parse_constant=bad)
+    return json.loads(text, object_pairs_hook=strict_pairs,
+                      parse_constant=bad)
+
+
+def read_json(path):
+    return loads(pathlib.Path(path).read_text(encoding="utf-8"))
 
 
 def defines(path):
@@ -839,6 +895,13 @@ def form(row, switches, limits):
         "fails": lambda v: v is None or set(v) == {"change", "step"} and all(
             type(x) is int for x in v.values()) and 1 <= v[
                 "change"] <= limits["changes"] and 1 <= v["step"] <= 2,
+        # A capture finding that the run must show (the capture checker's
+        # remap findings): record-hgatp, a record of an hgatp that is not
+        # its state's root's, at a change's step; a row's alone.
+        "capture": lambda v: unique(v) and v and all(set(c) == {
+            "rule", "change", "step"} and c["rule"] == "record-hgatp" and 1
+            <= c["change"] <= limits["changes"] and 1 <= c["step"] <= 2
+            for c in v),
         "ends": lambda v: unique(v) and v and all(
             end_form(end) and (end in ENDS or hart(end)) for end in v),
         "findings": lambda v: once(v) and set(v) <= set(RULES),
@@ -863,11 +926,12 @@ def form(row, switches, limits):
     return [key for key, value in row.items() if not good(key, value)]
 
 
-def load_tests(path, remap):
+def load_tests(path, remap, cases=CASES):
     """tests.json's rows ({name: row}), each key of its form, bounded by
     the protocol header's maxima (states, changes, the large extent's
     bytes), which is all that this reader has: the judge holds the row
-    that it judges to the scenario's own numbers, from its expectation."""
+    that it judges to the scenario's own numbers, from its expectation.
+    The rows are held to the list of 5.3's cases CASES (require_cases())."""
     tests = read_json(path)
     require(isinstance(tests, dict) and set(tests) == {
         "schema", "scenario", "rows"} and tests["schema"] == TESTS_SCHEMA
@@ -912,7 +976,121 @@ def load_tests(path, remap):
         require(not any(map(boot_end, ends)) or len(ends) == 1,
                 f"row {name}: a boot end beside another end")
         rows[name] = row
+    require_cases(rows, cases)
     return rows
+
+
+def test_row(args):
+    """The row NAME of the declaration T (--tests T --row NAME), as
+    load_tests() reads it, or {} for one of remap's own runs (neither)."""
+    require((args.tests is None) == (args.row is None),
+            "--tests and --row go together")
+    if args.row is None:
+        return {}
+    rows = load_tests(args.tests, args.remap)
+    require(args.row in rows, f"tests.json has no row {args.row}")
+    return rows[args.row]
+
+
+def case_form(entry, names):
+    """Whether ENTRY of the list of 5.3's cases, whose cases are NAMES, is
+    of its form: its case named once; its property a text; f 0 or 1; its
+    rows row names, none twice; and pairs where f is 1 alone, each tests
+    (t-) with controls (c-), each among the rows and none in two pairs.
+    A value of another type than its own fails one of these or raises."""
+    try:
+        pairs = entry.get("pairs", [])
+        paired = [x for pair in pairs for key in ("tests", "controls")
+                  for x in pair[key]]
+        return bool(
+            re.fullmatch(r"[a-z][a-z0-9-]*", entry["case"]) and
+            names.count(entry["case"]) == 1 and
+            set(entry) == {"case", "property", "f", "rows"} | (
+                {"pairs"} if entry["f"] == 1 else set()) and
+            type(entry["property"]) is str and entry["property"] and
+            # f is 0 or 1 with no test of its own: pairs are where f is 1
+            # alone (the keys), and an f other than 0 has some (below).
+            type(entry["f"]) is int and
+            type(entry["rows"]) is list and entry["rows"] and
+            all(ROW_NAME.fullmatch(x) for x in entry["rows"]) and
+            len(set(entry["rows"])) == len(entry["rows"]) and
+            (pairs or not entry["f"]) and
+            all(set(pair) == {"tests", "controls"} for pair in pairs) and
+            all(type(pair[key]) is list for pair in pairs
+                for key in ("tests", "controls")) and
+            all({x[:1] for x in pair["tests"]} == {"t"} for pair in pairs)
+            and all({x[:1] for x in pair["controls"]} == {"c"}
+                    for pair in pairs) and
+            len(set(paired)) == len(paired) and
+            set(paired) <= set(entry["rows"]))
+    except (AttributeError, KeyError, TypeError):
+        return False
+
+
+def read_cases(path=CASES):
+    """The list of 5.3's cases at PATH: its entries, in 5.3's order."""
+    listed = read_json(path)
+    require(isinstance(listed, dict) and set(listed) == {
+        "schema", "spdx", "copyright", "purpose", "design_sha256",
+        "cases"} and listed["schema"] == CASES_SCHEMA and re.fullmatch(
+            r"[0-9a-f]{64}", str(listed["design_sha256"])) and type(
+            listed["cases"]) is list,
+            f"{pathlib.Path(path).name} is not the list of 5.3's cases")
+    names = [entry.get("case") if isinstance(entry, dict) else None
+             for entry in listed["cases"]]
+    for name, entry in zip(names, listed["cases"]):
+        require(case_form(entry, names),
+                f"the list's entry {name!r} is not of its form")
+    return listed["cases"]
+
+
+def require_cases(rows, path=CASES):
+    """ROWS ({name: row}, the declaration's) held to the list of 5.3's
+    cases at PATH: each row's cases are the list's, and each case's rows
+    are exactly the list's, so that each of a pair's tests and controls is
+    a test row or a control row by its name. The list's entries."""
+    entries = read_cases(path)
+    found = {entry["case"]: set() for entry in entries}
+    for name, row in rows.items():
+        unknown = sorted(set(row["cases"]) - set(found))
+        require(not unknown, f"row {name}: a case that the list of 5.3's "
+                f"cases lacks: {', '.join(unknown)}")
+        for case in row["cases"]:
+            found[case].add(name)
+    for entry in entries:
+        got = found[entry["case"]]
+        require(got == set(entry["rows"]), f"{entry['case']}: rows "
+                f"{', '.join(sorted(got)) or 'none'}; the list of 5.3's "
+                f"cases names {', '.join(sorted(entry['rows']))}")
+    return entries
+
+
+def design_cases(design=DESIGN):
+    """5.3's rows as the design page gives them: each row's first cell, in
+    order, its mark **F.** among it; and the SHA-256 of 5.3's text, from
+    its heading to the next heading."""
+    text = pathlib.Path(design).read_text(encoding="utf-8")
+    start = text.index("\n### 5.3 ") + 1
+    section = text[start:text.index("\n### 5.4 ", start) + 1]
+    cells = re.findall(r"^\| (.+?) \| ", section, re.M)
+    require(cells[:2] == ["Property", "---"], "5.3's table is not of its "
+            "form")
+    return cells[2:], hashlib.sha256(section.encode("utf-8")).hexdigest()
+
+
+def design_check(cases=CASES, design=DESIGN):
+    """The list at CASES against the page at DESIGN: an entry for each row
+    of 5.3, in its order, its mark and property the row's first cell; and
+    the list's digest that of 5.3's text. The differences."""
+    cells, digest = design_cases(design)
+    listed = ["**F.** " * entry["f"] + entry["property"]
+              for entry in read_cases(cases)]
+    bad = [f"5.3's row {n + 1}: {cell!r}, listed {got!r}" for n, (
+        cell, got) in enumerate(itertools.zip_longest(cells, listed))
+           if cell != got]
+    if read_json(cases)["design_sha256"] != digest:
+        bad.append(f"5.3's text's SHA-256 is {digest}")
+    return bad
 
 
 def expected_words(facts, oracle):
@@ -997,11 +1175,13 @@ def given(facts, fails, accounts, values, ends):
     return found
 
 
-def run_judge(args):
+def run_judge(args, row=None):
+    """The judge's record of one run; ROW, the self-test's own row in place
+    of the declaration's (test_row())."""
     try:
         facts = Facts(read_json(args.expect), defines(args.layout),
                       defines(args.remap))
-        row = read_json(args.row) if args.row else {}
+        row = test_row(args) if row is None else row
         require(isinstance(row, dict), "a row that is not an object")
         record = read_json(args.oracle)
         console = pathlib.Path(args.console).read_text(encoding="utf-8",
@@ -1060,11 +1240,371 @@ def run_judge(args):
 
 
 def run_words(args):
-    facts = Facts(read_json(args.expect), defines(args.layout),
-                  defines(args.remap))
+    """The oracle's words file, every run's alike; a test row's name held
+    to the declaration first, as `judge` holds it."""
+    try:
+        facts = Facts(read_json(args.expect), defines(args.layout),
+                      defines(args.remap))
+        test_row(args)
+    except (Refused, KeyError, TypeError, ValueError, OSError) as error:
+        print(f"BE_MVP_REMAP: FAIL {type(error).__name__}: {error}",
+              file=sys.stderr)
+        return 1
     pathlib.Path(args.out).write_text(
         json.dumps(facts.words_document(), indent=1) + "\n",
         encoding="utf-8")
+    return 0
+
+
+def switch_bits(remap):
+    """Each switch's bit in a test image's mask ({name: bit}), as the
+    protocol header's block gives it: each name once, each bit once."""
+    found = re.findall(r"defined\(BE_MVP_REMAP_TEST_(\w+)\) << (\d+)\)",
+                       pathlib.Path(remap).read_text("utf-8"))
+    bits = {name: int(bit) for name, bit in found}
+    require(found and len(bits) == len(found) == len(set(bits.values())),
+            "the protocol header's switches are not one bit each")
+    return bits
+
+
+def row_tokens(rows, bits):
+    """`rows`: one token for each row of ROWS, in its order, for the
+    build: NAME:KIND:SWITCHES:MASK:TREES:HEADER:HOOK:MACHINES, a list's
+    items joined by commas, and - for none. MASK is the bits of the row's
+    switches (its image's BE_MVP_REMAP_TEST_MASK); TREES, the VS domains
+    whose trees the row's guests' arguments change (`dtb`); HEADER, the
+    row's header (`outside`: `header` adds a state outside the derived
+    mappings, 5.3); HOOK, the hooked role."""
+    listed = lambda items: ",".join(items) or "-"
+    return [":".join((
+        name, row["kind"], listed(row.get("switches", [])),
+        hex(sum(1 << bits[switch] for switch in row.get("switches", []))),
+        listed(sorted(domain for domain, args in (
+            row.get("guests") or {}).items() if args)),
+        row.get("header") or "-",
+        "-" if row.get("hook") is None else str(row["hook"]),
+        listed(row["machines"]))) for name, row in rows.items()]
+
+
+def tree_args(source, args):
+    """A VS domain's tree's SOURCE, as the locked dtc decompiles it, with
+    ARGS, a row's guest's ({key: value}), in its one bootargs: each of
+    be.pace, be.changes, and be.limit there once, as the guest's reader
+    requires (guest/mvp-io-args.h, mvp_remap_args()), its value the row's
+    where the row gives one. Nothing else changes."""
+    found = re.findall(r'\tbootargs = "([^"]*)";\n', source)
+    require(len(found) == 1, "the tree has not one bootargs")
+    words = found[0].split(" ")
+    for key in ARGS:
+        at = [n for n, word in enumerate(words)
+              if word.startswith(f"be.{key}=")]
+        require(len(at) == 1, f"the tree's be.{key} is not there once")
+        if key in args:
+            words[at[0]] = f"be.{key}={args[key]}"
+    return source.replace(f'\tbootargs = "{found[0]}";\n',
+                          f'\tbootargs = "{" ".join(words)}";\n')
+
+
+IO_TOOLS = []
+
+
+def io_call(name, *args):
+    """check-io.py's NAME, its tree's and header's (loaded once, by
+    importlib, for `dtb` and `header` alone), on ARGS; its refusals, and
+    a launch register that its header does not find, are this judge's."""
+    if not IO_TOOLS:
+        spec = importlib.util.spec_from_file_location("mvp_check_io",
+                                                      HERE / "check-io.py")
+        tools = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tools)
+        IO_TOOLS.append(tools)
+    try:
+        return getattr(IO_TOOLS[0], name)(*args)
+    except (IO_TOOLS[0].Refused, StopIteration) as error:
+        raise Refused(f"check-io.py's {name}: {error}") from error
+
+
+def build_tree(args, row):
+    """`dtb`: ROW's tree for VS domain --domain: its pinned tree with the
+    row's guest's arguments (tree_args()), compiled by the dtc that it is
+    given at the pinned tree's size, then decompiled, which must give the
+    edited source exactly, so that nothing differs but those arguments. A
+    VS domain whose guest the row gives none keeps its pinned tree: it is
+    refused here."""
+    guest = (row.get("guests") or {}).get(str(args.domain))
+    require(guest, f"row {args.row}: VS domain {args.domain}'s tree is "
+            f"the pinned one")
+    pinned = pathlib.Path(args.pinned).read_bytes()
+    source = tree_args(io_call("tree_source", args.dtc, pinned), guest)
+    blob = io_call("run_tool", [args.dtc, "-q", "-I", "dts", "-O", "dtb",
+                                "-S", str(len(pinned)), "-o", "-", "-"],
+                   source.encode("ascii"))
+    require(len(blob) == len(pinned) and io_call(
+        "tree_source", args.dtc, blob) == source,
+        "the row's tree does not decompile to its edited source")
+    pathlib.Path(args.out).write_bytes(blob)
+
+
+PAGE = r"\t\{ \{ [^{}]*\{[^{}]*\} \} \}, \\\n"
+ROOT = r"\t\{ BE_MVP_C\([0-9]+\), BE_MVP_C\([0-9]+\) \}, \\\n"
+
+
+def outside_header(text, most):
+    """`header`, for a row whose header is `outside` (5.3: a state outside
+    the derived mappings): the scenario's header TEXT with a state that no
+    change names appended, VS domain 0 read and VS domain 1 read and
+    write on the last state's declared page, with the last state's roots
+    (no root added), and the states' count one more, at most MOST (the
+    protocol header's). Its states must be in the generator's form, a
+    page each; nothing else changes (the identity is the scenario's)."""
+    count = re.findall(r"#define BE_MVP_SCENARIO_STATES\t\tBE_MVP_C\(([0-9]+)"
+                       r"\)\n", text)
+    pages, roots = (re.findall(
+        rf"#define BE_MVP_SCENARIO_STATE_{name}_INITIALIZER \{{ \\\n"
+        rf"((?:{entry})+)\}}\n", text) for name, entry in (
+            ("PAGES", PAGE), ("ROOTS", ROOT)))
+    require(len(count) == len(pages) == len(roots) == 1,
+            "the header has not its states once, in the generator's form")
+    n, page, root = int(count[0]), re.findall(PAGE, pages[0]), re.findall(
+        ROOT, roots[0])
+    require(n == len(page) == len(root), "the header's states are not its "
+            "count")
+    require(n < most, f"the header has the most states already, {most}")
+    outside = page[-1][:page[-1].rindex("{") + 1] + (
+        " (BE_MVP_GSTAGE_RIGHT_READ), \\\n\t      (BE_MVP_GSTAGE_RIGHT_READ"
+        " | BE_MVP_GSTAGE_RIGHT_WRITE) } } }, \\\n")
+    states = "#define BE_MVP_SCENARIO_STATES\t\tBE_MVP_C({})\n"
+    for old, new in ((states.format(n), states.format(n + 1)),
+                     (pages[0] + "}\n", pages[0] + outside + "}\n"),
+                     (roots[0] + "}\n", roots[0] + root[-1] + "}\n")):
+        require(text.count(old) == 1, "the header's states are not once")
+        text = text.replace(old, new)
+    return text
+
+
+def build_header(args, row):
+    """`header`: ROW's mvp-scenario.h and mvp-config.c in --out, by
+    check-io.py's row_header() (the scenario's header with each launch
+    register the row's, each recomputed from its pinned inputs first);
+    for a row whose header is `outside`, with outside_header(), whose
+    refusal comes before anything is written."""
+    most = defines(args.remap)["REMAP_STATES_MAX"]
+    outside = row.get("header") == "outside"
+    if outside:
+        outside_header(pathlib.Path(args.scenario_header).read_text("utf-8"),
+                       most)
+    io_call("row_header", args)
+    if outside:
+        path = pathlib.Path(args.out) / "mvp-scenario.h"
+        path.write_text(outside_header(path.read_text("utf-8"), most),
+                        "utf-8")
+
+
+# A test image's run budget (src/mvp-runtime.c under BE_MVP_REMAP_TEST:
+# 2^28 ticks), in place of remap's own in its BE_MVP:07 line.
+TEST_BUDGET = 0x10000000
+KERNEL = "[<s>] Kernel command line: "
+POST = {"run": "post-launch-failure", "terminal": "before-fail"}
+BREACH_TOOLS = []
+
+
+def once(pattern, new, text):
+    """TEXT with the one match of the expression PATTERN replaced by NEW."""
+    require(len(re.findall(pattern, text)) == 1,
+            f"{pattern} is not once in {text!r}")
+    return re.sub(pattern, lambda _: new, text)
+
+
+def hook_counts(hook):
+    """The hooked role HOOK's M-mode counts, its zeros left out."""
+    # tools/gen-breach.py's expected_counts() (loaded once, by importlib)
+    # over remap's declaration of the role, as check-io.py's hook_counts()
+    # over io-service's.
+    if not BREACH_TOOLS:
+        spec = importlib.util.spec_from_file_location(
+            "mvp_gen_breach", HERE.parent / "tools" / "gen-breach.py")
+        tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tool)
+        BREACH_TOOLS.append(tool)
+    try:
+        counts = BREACH_TOOLS[0].expected_counts(
+            HERE.parent / "scenarios" / "remap" / ("breach-control.json" if
+                                                   hook == "control" else
+                                                   "breach.json"), hook)
+    except BREACH_TOOLS[0].Refused as error:
+        raise Refused(f"gen-breach.py's expected_counts: {error}") from error
+    return {name: value for name, value in counts.items() if value}
+
+
+def row_outcomes(row):
+    """ROW's admitted ends: remap_test's outcomes."""
+    # One entry for each kind of end (a pass, the run budget, each FAIL
+    # class) that the row's ends and then its alternatives' declare, in
+    # the order of its first end, each an outcome with its log's run class
+    # (tests/log_module.py's); each end's DETAIL in its entry once, its
+    # <N> and <X> by end_met()'s forms.
+    entries = {}
+    for end in row.get("ends", []) + [end for alt in row.get(
+            "alternatives") or [] for end in alt.get("ends", [])]:
+        boot = boot_end(end)
+        if end in ("changes", "shutdown"):
+            entry = {"outcome": {"pass": True}, "log": {
+                "run": "complete", "terminal": "before-shutdown"}}
+        elif end == "budget":
+            entry = {"outcome": {"fail": "run-timeout", "after": "BE_MVP:10",
+                                 "detail": "ticks", "prefix_domains": [0, 1],
+                                 "run_budget_ticks": f"0x{TEST_BUDGET:x}"},
+                     "log": dict(POST)}
+        else:
+            entry = {"outcome": {"fail": end["class"], "after": (
+                "BE_MVP:02" if boot else "BE_MVP:10"), "detail_lines": [],
+                "prefix_domains": [] if boot else [0, 1]}, "log": {
+                    "run": "pre-measurement", "terminal": "none"} if boot
+                     else dict(POST)}
+        entry = entries.setdefault(entry["outcome"].get("fail"), entry)
+        if isinstance(end, dict):
+            template = "BE_MVP:DETAIL " + end["detail"]
+            line = {"template": template, "regex": "^" + re.escape(
+                template).replace("<N>", "(?:" + DEC[1:]).replace(
+                    "<X>", HEX[1:-1]) + "$"}
+            if line not in entry["outcome"]["detail_lines"]:
+                entry["outcome"]["detail_lines"].append(line)
+    return list(entries.values())
+
+
+# `expect`: remap's expectation (tools/gen-scenario.py's) made a test row's,
+# written to --out (a file that is not there): each pinned tree's digest
+# and launch register the row's tree's (check-io.py's row_hashes()); the
+# test images' run budget; each pace, changes, and limit that the row gives
+# a guest in its command line, args line, and bootargs, and its lines cut
+# after its role's r=1 lines (the capture checker holds the rest by the
+# guest's grammar); a tree's source the row's; GIVE_FIRST's gives first; for
+# `outside`, the state outside the derived mappings on its BE_MVP:03 lines,
+# the last state's own lines held to its protocol first; the boundary's and
+# the hook's parts; and remap_test, the test row's mark: its name, its
+# admitted ends (row_outcomes()), the first of them the top level's (or
+# --run-class's first, put first), each guest's admitted ends of its own
+# (a declared child error, its limit; else its changes), and the capture
+# findings that the row names, each at a step that remap's changes have.
+def build_expect(args, row):
+    """`expect`: ROW's expectation, in --out."""
+    text = pathlib.Path(args.expect).read_text(encoding="utf-8")
+    for old, new in io_call("row_hashes", args).items():
+        text = text.replace(old, new)
+    expect = loads(re.sub(r"budget_ticks=0x[0-9a-f]+",
+                          f"budget_ticks=0x{TEST_BUDGET:x}", text))
+    name, guests = row["name"], row.get("guests") or {}
+    switches, hook = row.get("switches", []), row.get("hook")
+    wholes = [whole for _, whole in alternatives(row)]
+    require(all(fault.get("error") == "child" for whole in wholes
+                for fault in whole.get("faults", [])),
+            f"row {name}: a fault that is not its child's error")
+    child = lambda d: [{"domain": d, "error": "child"} in whole.get(
+        "faults", []) for whole in wholes]
+    entries = row_outcomes(row)
+    first = [entry for entry in entries if entry["log"]["run"] == (
+        args.run_class or entries[0]["log"]["run"])][:1]
+    require(first, f"row {name} has no end of the run class "
+            f"{args.run_class}")
+    expect["remap_test"] = {"row": name, "outcomes": first + [
+        entry for entry in entries if entry is not first[0]],
+                            "guest_ends": {str(d): [kind for kind, held in (
+                                ("changes", not all(child(d))),
+                                ("limit", any(child(d)))) if held]
+                                for d in (0, 1)}}
+    expect["outcome"] = first[0]["outcome"]
+    expect["log"].update(first[0]["log"])
+    expect["image"] = name
+    if "capture" in row:
+        changes = expect["protocol"]["changes"]
+        require(all(c["change"] <= len(changes) and c["step"] <= len(
+            changes[c["change"] - 1]["steps"]) for c in row["capture"]),
+            f"row {name}: a capture finding at a step that remap's "
+            f"changes do not have")
+        expect["remap_test"]["capture"] = row["capture"]
+    for item in expect["log"]["ranges"]:
+        if item["object"] == "device-tree" and guests.get(str(
+                item["domain"])):
+            item["source"] = (f"gen/remap/tests/{name}/mvp-guest-g"
+                              f"{item['domain']}.dtb")
+    for d, binding in enumerate(expect["domains"]):
+        lines, old = expect["domain_lines"][str(d)], binding["bootargs"]
+        at = [n for n, line in enumerate(lines)
+              if line.startswith(REMAP + "args ")]
+        require(lines.count(KERNEL + old) == 1 and len(at) == 1,
+                f"VS domain {d}'s lines have not one command line, as its "
+                f"bootargs, and one args line")
+        for key, value in (guests.get(str(d)) or {}).items():
+            binding["bootargs"] = once(rf" be\.{key}=0x[0-9a-f]+",
+                                       f" be.{key}={value}",
+                                       binding["bootargs"])
+            lines[at[0]] = once(rf" {key}=0x[0-9a-f]+", f" {key}={value}",
+                                lines[at[0]])
+            if key == "changes":
+                expect["protocol"]["guest_changes"][str(d)] = int(value, 16)
+        lines[lines.index(KERNEL + old)] = KERNEL + binding["bootargs"]
+        cut = [n for n, line in enumerate(lines)
+               if re.match(REMAP + "(load|store) r=1 ", line)]
+        require(cut, f"VS domain {d}'s lines have no r=1 line")
+        expect["domain_lines"][str(d)] = lines[:cut[-1] + 1]
+    if "GIVE_FIRST" in switches:
+        for change in expect["protocol"]["changes"]:
+            change["steps"].sort(key=lambda step: (step["kind"] != "give",
+                                                   step["domain"]))
+    if row.get("header") == "outside":
+        lines, states = expect["control_lines"], expect["protocol"]["states"]
+        n = len(states)
+        own = [f"BE_MVP:03 STATE_CHECKED state={n - 1} domain="
+               f"{item['domain']} hart={item['hart']} root={item['root']} "
+               f"page={item['pages'][0]['page']} pte="
+               f"{item['pages'][0]['leaf'] or '0x0'}"
+               for item in states[-1]["domains"]]
+        at = [k for k, line in enumerate(lines) if line["template"] == own[0]]
+        require(at and [line["template"] for line in lines[
+            at[0]:at[0] + len(own)]] == own, f"the last state's "
+                f"STATE_CHECKED lines are not its protocol's: {own}")
+        lines[at[0] + len(own):at[0] + len(own)] = [
+            {key: once(f"state={n - 1}", f"state={n}", text)
+             for key, text in line.items()}
+            for line in lines[at[0]:at[0] + len(own)]]
+        for line in lines:
+            if re.match("BE_MVP:03 (EXTENT_WRITTEN|STATES_CHECKED) ",
+                        line["template"]):
+                line.update({key: once(f"states={n}", f"states={n + 1}", text)
+                             for key, text in line.items()})
+    harts = expect["boundary"]["harts"]
+    if "OFF" in switches:
+        harts.update(dict.fromkeys(harts, "unconfined"))
+    if hook is not None:
+        hart = 0 if hook == "control" else expect["domains"][hook]["hart"]
+        expect["breach"] = {"domain": hook, "hart": hart}
+        if "OFF" not in switches:
+            expect["boundary"]["counts"] = {str(hart): hook_counts(hook)}
+    if any(entry["outcome"].get("after") == "BE_MVP:02" for entry in entries):
+        harts.update({key: "boot" if key == "0" else "never-started"
+                      for key in harts})
+    with open(args.out, "x", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(expect, indent=1, sort_keys=True) + "\n")
+
+
+def run_build(args):
+    """`rows`, `dtb`, `header`, and `expect`: the build's inputs from the
+    declaration, each row held to its reader and to the list of 5.3's
+    cases; one FAIL line on stderr, and status 1, for an input that is
+    refused."""
+    try:
+        rows = load_tests(args.tests, args.remap)
+        if args.command == "rows":
+            text = " ".join(row_tokens(rows, switch_bits(args.remap))) + "\n"
+        else:
+            require(args.row in rows, f"tests.json has no {args.row}")
+            text = {"dtb": build_tree, "header": build_header,
+                    "expect": build_expect}[args.command](args, rows[args.row])
+    except (Refused, KeyError, TypeError, ValueError, OSError) as error:
+        print(f"BE_MVP_REMAP: FAIL {type(error).__name__}: {error}",
+              file=sys.stderr)
+        return 1
+    sys.stdout.write(text or "")
     return 0
 
 
@@ -1078,10 +1618,26 @@ def main(argv):
         command = commands.add_parser(name)
         for key in ("--expect", "--layout", "--remap", "--out"):
             command.add_argument(key, required=True)
+        command.add_argument("--tests")
+        command.add_argument("--row")
         if name == "judge":
-            command.add_argument("--row")
             command.add_argument("--oracle", required=True)
             command.add_argument("--console", required=True)
+    rows = commands.add_parser("rows")
+    for key in ("--tests", "--remap"):
+        rows.add_argument(key, required=True)
+    tree = commands.add_parser("dtb")
+    for key in ("--tests", "--remap", "--row", "--pinned", "--dtc", "--out"):
+        tree.add_argument(key, required=True)
+    tree.add_argument("--domain", type=int, choices=(0, 1), required=True)
+    for name, keys in (("header", ("--scenario-header", "--config")),
+                       ("expect", ("--expect",))):
+        command = commands.add_parser(name)
+        for key in ("--tests", "--remap", "--row") + keys + (
+                "--kernel", "--pinned0", "--pinned1", "--dtb0", "--dtb1",
+                "--out"):
+            command.add_argument(key, required=True)
+    command.add_argument("--run-class")
     args = parser.parse_args(argv)
     if args.self_test:
         if not args.scratch:
@@ -1091,6 +1647,8 @@ def main(argv):
         return run_words(args)
     if args.command == "judge":
         return run_judge(args)
+    if args.command in ("rows", "dtb", "header", "expect"):
+        return run_build(args)
     parser.error("a command, or --self-test")
     return 2
 
@@ -1106,7 +1664,8 @@ def fixture_expect():
     def domain(d, root, root_hpa, hgatp, rights):
         return {"domain": d, "hart": d + 1, "root": root,
                 "root_hpa": root_hpa, "hgatp": hgatp,
-                "pages": [{"page": 0, "rights": rights}]}
+                "pages": [{"page": 0, "rights": rights, "leaf": [
+                    None, "0x46000053", "0x460000d7"][len(rights)]}]}
     states = [
         {"index": 0, "name": "A", "domains": [
             domain(0, 0, "0x102020000", "0x8000100000102020",
@@ -1915,11 +2474,13 @@ def self_cases(facts):
 
 def reader_cases():
     """(row, or None for the file; key; value, or ... to delete; refusal)"""
+    cap = {"rule": "record-hgatp", "change": 1, "step": 1}
     keys = {"cases": [[], [1]], "switches": [["NONE"]], "header": ["x"],
             "findings": [{"w2": 0}, ["w2", "w2"], ["w9"]], "hook": [2],
             "guests": [{"2": {}}] + [{"0": {k: x}} for k, x in (
                 ("limit", "8"), ("pace", "0x3e9"), ("changes", "0x0"),
-                ("lim", "0x8"))], "machines": [["k3-like-smepmp"]],
+                ("lim", "0x8"), ("limit", "0x08"), ("limit", "0xA"))],
+            "machines": [["k3-like-smepmp"]],
             "fails": [{"change": 1}, {"change": 1, "step": 0},
                       {"change": 9, "step": 1}, {"change": 1, "step": 3}],
             "ends": [[], {"changes": 0}, [{"hart": 0, "detail": ""}],
@@ -1937,7 +2498,11 @@ def reader_cases():
                 [0, "0x100", "1"], [0, "0x20000", "0x1"])],
             "faults": [{}, [{"domain": 0, "fault": "exec"}],
                        [{"domain": 0, "error": "exec"}],
-                       [{"domain": 0, "error": "child"}] * 2]}
+                       [{"domain": 0, "error": "child"}] * 2],
+            "capture": [[], cap, [{}], [cap] * 2] + [
+                [dict(cap, **c)] for c in (
+                    {"rule": "record-state"}, {"change": 0}, {"change": 9},
+                    {"step": 0}, {"step": 3}, {"change": "1"}, {"x": 0})]}
     c, h, off, t = "c-order", "h-extent-c", "h-extent-c-off", "t-outside"
     boot = {"hart": 0, "class": "x", "detail": "states "}
     return [("t-hgatp", key, value, f"'s {key} not of its form")
@@ -1955,7 +2520,635 @@ def reader_cases():
         (t, "alternatives", [{"name": "a"}, {"name": "b"}], "boot end"),
         ("t-ended", "findings", ["w2"], "a test"), (c, "hook", 0, "a hook"),
         ("t-ring", "alternatives", [{"name": "a", "findings": ["w9"]},
-                                    {"name": "b"}], "a's findings")]
+                                    {"name": "b"}], "a's findings"),
+        (c, "alternatives", [{"name": "a", "capture": [cap]}, {"name": "b"}],
+         "alternatives of no form"),
+        # The list of 5.3's cases (require_cases()): a case that the list
+        # lacks; a case whose rows are fewer, or more, than the list's.
+        (c, "cases", ["order", "x"], "lacks: x"),
+        (c, "cases", ["order"], "give-first: rows none"),
+        (c, "cases", ["order", "give-first", "fence"],
+         "fence: rows c-fence, c-order"),
+        ("t-ring", "name", "t-ring-2", "ring: rows t-ring-2")]
+
+
+def list_cases():
+    """(the case, an edit of a copy of the list of 5.3's cases, which
+    changes it or returns another document, and the refusal that the edit
+    must meet, or None)"""
+    whole, entry = "is not the list of 5.3's cases", "is not of its form"
+    top = lambda **changes: lambda doc: doc.update(changes)
+    at = lambda n, **changes: lambda doc: doc["cases"][n].update(changes)
+    pair = lambda tests, controls, **more: dict(tests=tests,
+                                                controls=controls, **more)
+    hgatp = lambda *pairs: at(4, pairs=list(pairs))
+
+    def unpaired(doc):
+        doc["cases"][4].pop("pairs")
+    return [
+        ("the list as it stands", lambda doc: None, None),
+        ("an array of its keys", lambda doc: list(doc), whole),
+        ("another schema", top(schema="be-mvp-remap-cases-v0"), whole),
+        ("a key more at the top", top(note="-"), whole),
+        ("a digest of 63 digits", top(design_sha256="0" * 63), whole),
+        ("cases an object", top(cases={}), whole),
+        ("an entry that is not an object",
+         lambda doc: doc["cases"].append([]), entry),
+        ("a case named twice",
+         lambda doc: doc["cases"].append(dict(doc["cases"][0])), entry),
+        ("a case's name of no form", at(0, case="Order"), entry),
+        ("a property empty", at(0, property=""), entry),
+        ("a property a number", at(0, property=5), entry),
+        ("f a boolean", at(0, f=False), entry),
+        ("f 2", at(0, f=2), entry),
+        ("a key more in an entry", at(0, note="-"), entry),
+        ("pairs where f is 0", at(0, rows=["t-x", "c-order"], pairs=[
+            pair(["t-x"], ["c-order"])]), entry),
+        ("f 1 and no pairs", unpaired, entry),
+        ("f 1 and pairs empty", hgatp(), entry),
+        ("no rows", at(0, rows=[]), entry),
+        ("rows an object", at(0, rows={"c-order": 1}), entry),
+        ("a row twice", at(0, rows=["c-order", "c-order"]), entry),
+        ("a row's name of no form", at(0, rows=["x-order"]), entry),
+        ("a pair with a key more", hgatp(pair(["t-hgatp"], [
+            "c-hgatp-take"], x=[])), entry),
+        ("a pair's tests an object", hgatp(pair({"t-hgatp": 1}, [
+            "c-hgatp-take"])), entry),
+        ("a pair's controls an object", hgatp(pair(["t-hgatp"], {
+            "c-hgatp-take": 1})), entry),
+        ("a pair with no test", hgatp(pair([], ["c-hgatp-take"])), entry),
+        ("a pair with no control", hgatp(pair(["t-hgatp"], [])), entry),
+        ("a pair's test named as a control", hgatp(pair([
+            "c-hgatp-install"], ["c-hgatp-take"])), entry),
+        ("a pair's control named as a test", at(11, pairs=[pair([
+            "t-ended"], ["t-ended-both"])]), entry),
+        ("a pair's row that the entry's rows lack", hgatp(pair([
+            "t-hgatp"], ["c-other"])), entry),
+        ("a row in two pairs", hgatp(pair(["t-hgatp"], ["c-hgatp-install"]),
+                                     pair(["t-hgatp"], ["c-hgatp-take"])),
+         entry)]
+
+
+def design_variants(page):
+    """(the case, an edit of a copy of the list, an edit of a copy of the
+    design PAGE, and the difference that design_check() must find, or
+    None)"""
+    def one(old, new):
+        require(page.count(old) == 1, f"an edit that does not apply: {old}")
+        return lambda text: text.replace(old, new)
+    same, keep = (lambda text: text), (lambda doc: None)
+
+    def unmark(doc):
+        doc["cases"][7].update(f=0)
+        doc["cases"][7].pop("pairs")
+    return [
+        ("as they stand", keep, same, None),
+        ("a property changed", lambda doc: doc["cases"][2].update(
+            property="The fence's operand"), same, "5.3's row 3: "),
+        ("an F mark taken away", unmark, same, "5.3's row 8: "),
+        ("a case more", lambda doc: doc["cases"].append(dict(
+            doc["cases"][0], case="more")), same, "5.3's row 18: None"),
+        ("a row of 5.3 changed", keep, one("| The fence's operands |",
+                                           "| The fences' operands |"),
+         "5.3's row 3: "),
+        ("5.3's text changed outside its table", keep, one(
+            "**By tools, with no run**", "**By tools, and no run**"),
+         "SHA-256"),
+        ("5.3's table's head changed", keep, one(
+            "| Property | Test |", "| Properties | Test |"),
+         "5.3's table is not of its form"),
+        ("5.2 changed", keep, one("hart's `hgatp` at the end is the root",
+                                  "hart's `hgatp` at its end is the root"),
+         None),
+        ("5.4's heading changed", keep, one(
+            "### 5.4 What is not tested,", "### 5.4 What is not tested;"),
+         None)]
+
+
+def named_cases(facts, scratch, inputs):
+    """The row by name (--tests T --row NAME): a copy of tests.json whose
+    c-order declares w4 alone, judged with hart 1 left at state B's root,
+    and the same run with no row; a name that T lacks, and either option
+    alone, refused; `words`, which holds the name to T as `judge` does
+    and writes every run's document. The failures, and the cases' count."""
+    doc = read_json(REPO / "mvp/scenarios/remap/tests.json")
+    at = next(n for n, row in enumerate(doc["rows"])
+              if row["name"] == "c-order")
+    doc["rows"][at] = {key: doc["rows"][at][key] for key in (
+        "name", "kind", "cases", "machines")} | {"ends": ["changes"],
+                                                 "findings": ["w4"]}
+    tests, record = scratch / "named-tests.json", fixture_record(facts)
+    tests.write_text(json.dumps(doc), encoding="utf-8")
+    next(item for item in record["csrs"] if item["name"] == "hgatp-1")[
+        "value"] = "0x80001000001020c8"
+    run = {"oracle": scratch / "named.record",
+           "console": scratch / "named.console", "out": scratch / "named.out"}
+    run["oracle"].write_text(json.dumps(record), encoding="utf-8")
+    run["console"].write_text(fixture_console(), encoding="utf-8")
+    both = "FAIL Refused: --tests and --row go together"
+    judged = ((tests, "c-order", "PASS found=w4 declared=w4"),
+              (None, None, "FAIL found=w4 declared=-"),
+              (tests, "c-none", "FAIL Refused: tests.json has no row c-none"),
+              (None, "c-order", both), (tests, None, both))
+    failures = []
+    for path, name, want in judged:
+        status = run_judge(argparse.Namespace(**inputs, **{
+            key: str(value) for key, value in run.items()}, row=name,
+            tests=path and str(path)))
+        got = run["out"].read_text(encoding="utf-8").splitlines()[-1]
+        if got != f"BE_MVP_REMAP: {want}" or status != (want[0] == "F"):
+            failures.append(f"--tests {path and path.name} --row {name}: "
+                            f"{got} (exit {status})")
+    plain = scratch / "named-words"
+    run_words(argparse.Namespace(**inputs, tests=None, row=None,
+                                 out=str(plain)))
+    for name, want in (("c-order", 0), ("c-none", 1)):
+        out = scratch / f"named-words-{name}"
+        with contextlib.redirect_stderr(io.StringIO()):
+            status = run_words(argparse.Namespace(
+                **inputs, tests=str(tests), row=name, out=str(out)))
+        if status != want or out.exists() != (want == 0) or (
+                not want and out.read_bytes() != plain.read_bytes()):
+            failures.append(f"words with the row {name}: exit {status}")
+    return failures, len(judged) + 2
+
+
+# The list's two rules, each removed in a copy by returning at its head:
+# the declaration's rows held to the list, and the list held to 5.3.
+LIST_RULES = (("cases", "def require_cases(rows, path=CASES):\n"),
+              ("design", "def design_check(cases=CASES, design=DESIGN):\n"))
+
+
+def outcome(function, *args):
+    """FUNCTION's value on ARGS; or `refused: ` and its refusal's text;
+    or, for any other error, `raised: ` and the error (a rule that
+    raises: a finding)."""
+    try:
+        return function(*args)
+    except Refused as error:
+        return f"refused: {error}"
+    except Exception as error:  # a rule that raises: a finding
+        return f"raised: {error!r}"
+
+
+def build_cases(scratch, remap):
+    """The build's inputs: `rows`' tokens, each field's, and the header's
+    bits; `dtb`'s edit of a tree's source, and the command with stand-ins
+    for check-io.py's two tools (no dtc here). The failures, and the
+    number of cases."""
+    tests = REPO / "mvp/scenarios/remap/tests.json"
+    rows = outcome(load_tests, tests, remap)
+    if isinstance(rows, str):  # the declaration as it stands refused
+        return [f"build: tests.json {rows}"], 0
+    tokens = row_tokens(rows, switch_bits(remap))
+    # Worked by hand from the declaration and src/mvp-remap.h's bits;
+    # c-bound's mask holds the lowest bit (NO_SERVE) and the highest
+    # (NO_BOUND).
+    want = [
+        "c-order:control:GIVE_FIRST:0x8000:0,1:-:-:k3-like,k3-like-smepmp",
+        "c-bound:control:NO_SERVE,NO_BOUND:0x4000001:-:-:-:k3-like",
+        "c-hgatp-take:control:HGATP_REFUSED,NO_INSTALL_CHECK,NO_RESUME_CHECK,"
+        "NO_TAKE_HGATP_CHECK:0x810018:-:-:-:k3-like",
+        "c-index-count:control:BAD_INDEX_COUNT,NO_REQUEST_CHECK,NO_SLOT_CHECK"
+        ":0x40006:-:-:-:k3-like", "t-ended:test:-:0x0:1:-:-:k3-like",
+        "t-ring:test:-:0x0:0:-:-:k3-like",
+        "t-outside:test:-:0x0:-:outside:-:k3-like",
+        "c-outside:control:NO_STATE_CHECK:0x20000:0,1:outside:-:k3-like",
+        "h-extent-g0:hostile:-:0x0:0,1:-:0:k3-like,k3-like-smepmp",
+        "h-extent-c-off:off:OFF:0x400:0,1:-:control:k3-like"]
+    failures = [f"rows: {token} not given" for token in want
+                if token not in tokens]
+    if [token.split(":")[0] for token in tokens] != list(rows):
+        failures.append("rows: not a token for each row, in its order")
+    # A VS domain whose guest has no arguments keeps its pinned tree.
+    guests = ({"1": {"limit": "0x8"}, "0": {"pace": "0x0"}},
+              {"0": {}, "1": {"limit": "0x8"}})
+    if row_tokens({str(n): {"kind": "test", "machines": ["k3-like"],
+                            "guests": g} for n, g in enumerate(guests)},
+                  {}) != ["0:test:-:0x0:0,1:-:-:k3-like",
+                          "1:test:-:0x0:1:-:-:k3-like"]:
+        failures.append("rows: a row's trees")
+    text = pathlib.Path(remap).read_text("utf-8")
+    for name, old, new in (
+            ("a bit twice", "REQUEST_CHECK) << 1)", "REQUEST_CHECK) << 0)"),
+            ("a name twice", "TEST_NO_REQUEST_CHECK) << 1)",
+             "TEST_NO_SERVE) << 1)"), ("no switch", "<<", "<")):
+        (scratch / "mvp-remap.h").write_text(text.replace(old, new), "utf-8")
+        got = str(outcome(switch_bits, scratch / "mvp-remap.h"))
+        if not got.startswith("refused: "):
+            failures.append(f"the header's bits, {name}: {got[:60]}")
+    # The command: its one line; a declaration refused, one FAIL line on
+    # stderr and status 1 (here, a row renamed, which the list refuses).
+    doc = read_json(tests)
+    doc["rows"][-1]["name"] += "-2"
+    (scratch / "tests.json").write_text(json.dumps(doc), encoding="utf-8")
+    for declaration, line in ((tests, " ".join(tokens) + "\n"),
+                              (scratch / "tests.json", "")):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            status = outcome(main, ["rows", "--tests", str(declaration),
+                                    "--remap", str(remap)])
+        if (out.getvalue(), status, err.getvalue()[:18]) != (
+                line, int(not line), "" if line else "BE_MVP_REMAP: FAIL"):
+            failures.append(f"rows on {declaration.name}: {status}")
+    # `dtb`: the row's arguments in the tree's one bootargs, nothing else
+    # changed (another property, and a word that holds an argument's name).
+    tree = ('/dts-v1/;\n\n/ {\n\tmodel = "be.pace=0x14";\n\n\tchosen {\n'
+            '\t\tbootargs = "console=hvc0 -- be.guest=0 be.pace=0x14 '
+            'xbe.limit=0x1 be.changes=0x4 be.limit=0x3c";\n\t};\n};\n')
+    for args, old, new in (
+            ({"pace": "0x0"}, " be.pace=0x14 x", " be.pace=0x0 x"),
+            ({"changes": "0x20", "limit": "0x258", "pace": "0x3e8"},
+             "0x14 xbe.limit=0x1 be.changes=0x4 be.limit=0x3c",
+             "0x3e8 xbe.limit=0x1 be.changes=0x20 be.limit=0x258"),
+            ({}, "", "")):
+        if outcome(tree_args, tree, args) != tree.replace(old, new):
+            failures.append(f"dtb: {args}")
+    for name, old, new, reason in (
+            ("an argument twice", "be.guest=0", "be.pace=0x1 be.guest=0",
+             "be.pace is not there once"),
+            ("an argument absent", " be.changes=0x4", "",
+             "be.changes is not there once"),
+            ("two bootargs", "\tmodel", '\tbootargs = "be.pace=0x1 '
+             'be.changes=0x1 be.limit=0x1";\n\tmodel', "not one bootargs"),
+            ("no bootargs", "\t\tbootargs", "\t\tbootarg",
+             "not one bootargs")):
+        got = str(outcome(tree_args, tree.replace(old, new), {"pace": "0x0"}))
+        if not (got.startswith("refused: ") and reason in got):
+            failures.append(f"dtb, {name}: {got[:60]}")
+    # The command: the stand-ins compile at -S and decompile, each for the
+    # dtc given; one that loses a byte, one of another size, and one that
+    # refuses (check-io.py's refusal, a class apart), each refused for its
+    # reason. A refused tree is written nowhere.
+    class ToolRefused(Exception):
+        """check-io.py's refusal, in the stand-ins."""
+
+    def refuse(data, size):
+        raise ToolRefused(f"dtc refused {len(data)} bytes at -S {size}")
+    pinned = scratch / "pinned.dtb"
+    pinned.write_bytes(tree.encode("ascii").ljust(1024, b"\0"))
+    whole = lambda data, size: data.ljust(size, b"\0")
+    for row, domain, build, want_out in (
+            ("t-ended-both", 0, whole, "0x3"),
+            ("t-ended-both", 1, whole, "0x1"),
+            ("t-ended", 0, whole, "VS domain 0's tree is the pinned one"),
+            ("t-outside", 1, whole, "VS domain 1's tree is the pinned one"),
+            ("t-none", 0, whole, "tests.json has no t-none"),
+            ("t-ended", 1, lambda data, size: whole(data[:-1], size),
+             "does not decompile to its edited source"),
+            ("t-ended", 1, lambda data, size: whole(data, size + 8),
+             "does not decompile to its edited source"),
+            ("t-ended", 1, refuse, "dtc refused")):
+        IO_TOOLS[:] = [argparse.Namespace(
+            Refused=ToolRefused, tree_source=lambda dtc, data: data.rstrip(
+                b"\0").decode("ascii") if dtc == "dtc-stand-in" else "",
+            run_tool=lambda command, data, build=build: build(data, int(
+                command[command.index("-S") + 1])) if command[0] ==
+            "dtc-stand-in" else b"")]
+        out = scratch / f"{row}-{domain}.dtb"
+        out.unlink(missing_ok=True)
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(err):
+            status = outcome(main, [
+                "dtb", "--tests", str(tests), "--remap", str(remap), "--row",
+                row, "--domain", str(domain), "--pinned", str(pinned),
+                "--dtc", "dtc-stand-in", "--out", str(out)])
+        IO_TOOLS.clear()
+        blob, err = out.read_bytes() if out.exists() else None, err.getvalue()
+        if want_out.startswith("0x"):
+            good = (status, blob, err) == (0, tree.replace(
+                " be.changes=0x4 ", f" be.changes={want_out} ").encode(
+                    "ascii").ljust(1024, b"\0"), "")
+        else:
+            good = (status, blob) == (1, None) and err.startswith(
+                "BE_MVP_REMAP: FAIL ") and want_out in err
+        if not good:
+            failures.append(f"dtb {row} {domain}: {status} {err[:60]}")
+    # `header`: the states in the generator's form, a page each; the
+    # outside state appended, VS domain 1 read and write, the last
+    # state's roots; the block after them as it was. Each refusal for its
+    # reason.
+    right = {"r": "(BE_MVP_GSTAGE_RIGHT_READ)", "-": "BE_MVP_C(0)",
+             "rw": "(BE_MVP_GSTAGE_RIGHT_READ | BE_MVP_GSTAGE_RIGHT_WRITE)"}
+    fields = ("\t{ { BE_MVP_SCENARIO_PAGE0_GPA, BE_MVP_SCENARIO_PAGE0_HPA, "
+              "\\\n\t    BE_MVP_SCENARIO_PAGE0_BYTES, BE_MVP_SCENARIO_PAGE0_"
+              "KIND, \\\n\t    BE_MVP_SCENARIO_PAGE0_WRITER, BE_MVP_SCENARIO_"
+              "PAGE0_READER, \\\n\t    {")
+    scenario = lambda states: (
+        f"#define BE_MVP_SCENARIO_STATES\t\tBE_MVP_C({len(states)})\n"
+        "#define BE_MVP_SCENARIO_CHANGES\t\tBE_MVP_C(3)\n#define BE_MVP_"
+        "SCENARIO_STATE_PAGES_INITIALIZER { \\\n" + "".join(
+            f"{fields} {right[a]}, \\\n\t      {right[b]} }} }} }}, \\\n"
+            for a, b, _ in states) + "}\n#define BE_MVP_SCENARIO_STATE_"
+        "ROOTS_INITIALIZER { \\\n" + "".join(
+            f"\t{{ BE_MVP_C({r[0]}), BE_MVP_C({r[1]}) }}, \\\n"
+            for _, _, r in states) + "}\n#define BE_MVP_SCENARIO_ROOT_HGATP_"
+        "INITIALIZER { \\\n\t{ BE_MVP_C(0x8000100000102020), BE_MVP_C(0) "
+        "}, \\\n}\n")
+    three = [("rw", "-", "00"), ("-", "r", "11"), ("r", "r", "21")]
+    base = scenario(three)
+    if outcome(outside_header, base, 4) != scenario(three + [("r", "rw",
+                                                               "21")]):
+        failures.append("header: the outside state")
+    for name, text, reason in (
+            ("at the most", scenario(three + [("r", "r", "21")]),
+             "the most states already, 4"),
+            ("a count not its states'", base.replace(
+                "STATES\t\tBE_MVP_C(3)", "STATES\t\tBE_MVP_C(2)"),
+             "not its count"),
+            ("a state's roots missing", base.replace(
+                "\t{ BE_MVP_C(2), BE_MVP_C(1) }, \\\n", ""), "not its count"),
+            ("the count twice", base + base.splitlines(True)[0],
+             "not its states once"),
+            ("no roots", base.replace("STATE_ROOTS", "STATE_ROOT"),
+             "not its states once"),
+            ("a state of another form", base.replace(
+                " } } }, \\\n}", " } } } \\\n}"), "not its states once"),
+            ("the roots' entries twice", base + "#define BE_MVP_X { \\\n" +
+             base.split("ROOTS_INITIALIZER { \\\n")[1].split("}\n")[0] +
+             "}\n", "the header's states are not once")):
+        got = str(outcome(outside_header, text, 4))
+        if not (got.startswith("refused: ") and reason in got):
+            failures.append(f"header, {name}: {got[:60]}")
+    # The command, with stand-ins for check-io.py's row_header: one that
+    # writes the header and the configuration as given, and one that does
+    # not find a launch register (its StopIteration).
+    def copied(args):
+        out = pathlib.Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        for name, path in (("mvp-scenario.h", args.scenario_header),
+                           ("mvp-config.c", args.config)):
+            (out / name).write_bytes(pathlib.Path(path).read_bytes())
+
+    def lost(args):
+        raise StopIteration(args.row)
+    (scratch / "scenario.h").write_text(base, "utf-8")
+    (scratch / "scenario-4.h").write_text(
+        scenario(three + [("r", "r", "21")]), "utf-8")
+    (scratch / "config.c").write_text("config\n", "utf-8")
+    for n, (row, given, row_header, want_out) in enumerate((
+            ("t-outside", "scenario.h", copied,
+             scenario(three + [("r", "rw", "21")])),
+            ("c-outside", "scenario.h", copied,
+             scenario(three + [("r", "rw", "21")])),
+            ("t-ended", "scenario.h", copied, base),
+            ("t-outside", "scenario-4.h", copied,
+             "the most states already, 4"),
+            ("t-outside", "scenario.h", lost, "check-io.py's row_header"),
+            ("t-none", "scenario.h", copied, "tests.json has no t-none"))):
+        IO_TOOLS[:] = [argparse.Namespace(Refused=ToolRefused,
+                                          row_header=row_header)]
+        out = scratch / f"header-{n}"
+        for name in ("mvp-scenario.h", "mvp-config.c"):
+            (out / name).unlink(missing_ok=True)
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(err):
+            status = outcome(main, [
+                "header", "--tests", str(tests), "--remap", str(remap),
+                "--row", row, "--scenario-header", str(scratch / given),
+                "--config", str(scratch / "config.c"), "--kernel", "-",
+                "--pinned0", "-", "--pinned1", "-", "--dtb0", "-", "--dtb1",
+                "-", "--out", str(out)])
+        IO_TOOLS.clear()
+        written, err = [(out / name).read_text("utf-8") if (
+            out / name).exists() else None for name in (
+                "mvp-scenario.h", "mvp-config.c")], err.getvalue()
+        if want_out.startswith("#define"):
+            good = (status, written, err) == (0, [want_out, "config\n"], "")
+        else:
+            good = (status, written) == (1, [None, None]) and err.startswith(
+                "BE_MVP_REMAP: FAIL ") and want_out in err
+        if not good:
+            failures.append(f"header {row} {given}: {status} {err[:60]}")
+    return failures, len(want) + 36
+
+
+def expect_cases(scratch, remap):
+    """`expect` on an expectation in its generated form (the fixture's
+    protocol, and lines by their templates) for the declaration's rows,
+    with stand-ins for check-io.py's row_hashes() and gen-breach.py's
+    counts. The failures, and the number of cases."""
+    tests, base = REPO / "mvp/scenarios/remap/tests.json", fixture_expect()
+    boot = lambda d, limit="0x3c", changes=None: (
+        f"c -- be.guest={d} be.pace=0x14 be.changes={changes or hex(4 >> d)}"
+        f" be.limit={limit}")
+    args = lambda d, limit="0x3c", changes=None: (
+        REMAP + f"args role=x page=0x84000000 pace=0x14 changes="
+        f"{changes or hex(4 >> d)} limit={limit}")
+    t = lambda text: {"template": text, "regex": "^" + re.escape(text) + "$"}
+    checked = lambda s, d, root, pte: (f"BE_MVP:03 STATE_CHECKED state={s} "
+                                       f"domain={d} hart={d + 1} root={root}"
+                                       f" page=0 pte={pte}")
+    states = lambda n: [t(f"BE_MVP:03 EXTENT_WRITTEN domain={d} roots=3 "
+                          f"states={n}") for d in (0, 1)] + [
+        t(f"BE_MVP:03 STATES_CHECKED states={n} changes=3")]
+    base.update(image="remap", outcome={"pass": True}, boundary={
+        "harts": dict.fromkeys("012", "confined")}, domains=[
+            {"hart": d + 1, "bootargs": boot(d)} for d in (0, 1)],
+                domain_lines={str(d): [KERNEL + boot(d), "MVPINIT 01 START",
+                                       args(d), REMAP + "load r=1 ok",
+                                       REMAP + "store r=1 ok", REMAP +
+                                       "load r=<n> ok", "MVPINIT 05 RESULT"]
+                              for d in (0, 1)},
+                log={"run": "complete", "terminal": "before-shutdown",
+                     "ranges": [{"object": "device-tree", "domain": d,
+                                 "source": f"guest/g{d}.dtb",
+                                 "digest": str(d) * 64} for d in (0, 1)]},
+                control_lines=[t(checked(*line)) for line in (
+                    (0, 0, 0, "0x460000d7"), (0, 1, 0, "0x0"),
+                    (1, 0, 1, "0x0"), (1, 1, 1, "0x46000053"),
+                    (2, 0, 2, "0x46000053"), (2, 1, 1, "0x46000053"))] +
+                states(3) + [t("BE_MVP:07 BLOCKS budget_ticks=0x100000000")])
+    del base["domain_lines"]["1"][4]
+    lines, steps = base["domain_lines"], base["protocol"]["changes"]
+
+    class ToolRefused(Exception):
+        """The tools' refusals, in the stand-ins."""
+    names = {"control": "breach-control.json", 0: "breach.json",
+             1: "breach.json"}
+    IO_TOOLS[:] = [argparse.Namespace(Refused=ToolRefused, row_hashes=(
+        lambda args: {"0" * 64: "a" * 64}))]
+    BREACH_TOOLS[:] = [argparse.Namespace(
+        Refused=ToolRefused, expected_counts=lambda path, hook: {
+            "pmp_faults": 4 if path.name == names[hook] else 9,
+            "failed_calls": 0})]
+
+    def render(name, run_class=None, edit=None, row=None, keep=False):
+        doc, declared = json.loads(json.dumps(base)), read_json(tests)
+        if edit:
+            edit(doc)
+        next(item for item in declared["rows"] if item["name"] == name
+             ).update(row or {})
+        for path, value in (("expect-in.json", doc),
+                            ("expect-tests.json", declared)):
+            (scratch / path).write_text(json.dumps(value), "utf-8")
+        out = scratch / "expect-out.json"
+        if not keep:
+            out.unlink(missing_ok=True)
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(err):
+            status = outcome(main, [
+                "expect", "--tests", str(scratch / "expect-tests.json"),
+                "--remap", str(remap), "--row", name, "--expect",
+                str(scratch / "expect-in.json"), "--out", str(out)] + [
+                    word for key in ("kernel", "pinned0", "pinned1", "dtb0",
+                                     "dtb1") for word in ("--" + key, "-")] +
+                (["--run-class", run_class] if run_class else []))
+        return read_json(out) if status == 0 else err.getvalue()
+    D, post = "BE_MVP:DETAIL ", "post-launch-failure"
+    PASS = {"log": {"run": "complete", "terminal": "before-shutdown"},
+            "outcome": {"pass": True}}
+    fail = lambda cls, *details, after="BE_MVP:10": {
+        "log": POST if after == "BE_MVP:10" else {
+            "run": "pre-measurement", "terminal": "none"},
+        "outcome": {"fail": cls, "after": after, "detail_lines": [
+            t(D + detail) for detail in details], "prefix_domains": [
+                0, 1] if after == "BE_MVP:10" else []}}
+    give = lambda d, kind: {"domain": d, "hart": d + 1, "kind": kind}
+    cap = {"rule": "record-hgatp", "change": 1, "step": 1}
+    cases = [
+        ("t-hgatp", None, None, None, {
+            "image": "t-hgatp", "remap_test/row": "t-hgatp",
+            "remap_test/outcomes": [fail("gstage", "domain=0 hart=1 register"
+                                         "=hgatp wanted=0x90001000001020c8 "
+                                         "readback=0x8000100000102020")],
+            "remap_test/guest_ends": {"0": ["changes"], "1": ["changes"]},
+            "control_lines/9": t("BE_MVP:07 BLOCKS budget_ticks=0x10000000"),
+            "domain_lines": {"0": lines["0"][:5], "1": lines["1"][:4]},
+            "log/ranges/0": dict(base["log"]["ranges"][0], digest="a" * 64),
+            "log/ranges/1/digest": "1" * 64, "breach": None,
+            "remap_test/capture": None,
+            "protocol": base["protocol"], "boundary": base["boundary"]}),
+        ("c-hgatp-take", None, None, None, {"remap_test/outcomes": [{
+            "log": POST, "outcome": {
+                "fail": "run-timeout", "after": "BE_MVP:10",
+                "detail": "ticks", "prefix_domains": [0, 1],
+                "run_budget_ticks": "0x10000000"}}],
+            "remap_test/capture": [cap], "capture": None}),
+        ("c-position-below", None, None, None, {
+            "remap_test/outcomes": [PASS, fail(
+                "ring", "domain=1 hart=2 record=9", "domain=0 hart=1 "
+                "record=9")], "domains/0/bootargs": boot(0, "0x8"),
+            "domain_lines/0/0": KERNEL + boot(0, "0x8"),
+            "domain_lines/1/2": args(1, "0x8"), "log/ranges/1/source":
+            "gen/remap/tests/c-position-below/mvp-guest-g1.dtb"}),
+        ("c-position-below", post, None, None, {
+            "remap_test/outcomes/0/outcome/fail": "ring",
+            "remap_test/outcomes/1": PASS, "log/run": post}),
+        ("t-outside", None, None, None, {
+            "remap_test/outcomes": [fail(
+                "gstage", "states check=2 state=3 domain=1 page=0 value=0x3"
+                " wanted=0x1", after="BE_MVP:02")],
+            "boundary/harts": {"0": "boot", "1": "never-started",
+                               "2": "never-started"},
+            "control_lines": base["control_lines"][:6] + [
+                t(checked(3, 0, 2, "0x46000053")),
+                t(checked(3, 1, 1, "0x46000053"))] + states(4) + [
+                    t("BE_MVP:07 BLOCKS budget_ticks=0x10000000")]}),
+        ("c-order", None, None, None, {
+            "protocol/changes/0/steps": [give(1, "give"),
+                                         give(0, "withdraw")],
+            "protocol/changes/1/steps": steps[1]["steps"],
+            "protocol/changes/2/steps": [give(0, "give"),
+                                         give(1, "withdraw")]}),
+        ("t-ended", None, None, None, {
+            "protocol/guest_changes": {"0": 4, "1": 1},
+            "domains/1/bootargs": boot(1, changes="0x1"),
+            "domain_lines/1/2": args(1, changes="0x1"),
+            "domain_lines/0": lines["0"][:5],
+            "log/ranges/0/source": "guest/g0.dtb"}),
+        ("h-record", None, None, None, {
+            "remap_test/guest_ends": {"0": ["limit"], "1": ["changes"]},
+            "remap_test/outcomes": [PASS]}),
+        ("h-record", None, None, {"ends": ["budget"], "alternatives": [
+            {"name": "a", "ends": ["changes"]}, {"name": "b", "faults": []}]},
+         {"remap_test/guest_ends": {"0": ["changes", "limit"],
+                                    "1": ["changes"]},
+          "remap_test/outcomes/1": PASS,
+          "remap_test/outcomes/0/outcome/fail": "run-timeout"}),
+        ("h-extent-c", None, None, None, {
+            "breach": {"domain": "control", "hart": 0},
+            "boundary/counts": {"0": {"pmp_faults": 4}},
+            "boundary/harts": base["boundary"]["harts"]}),
+        ("h-extent-g1", None, None, None, {
+            "breach": {"domain": 1, "hart": 2},
+            "boundary/counts": {"2": {"pmp_faults": 4}}}),
+        ("h-extent-g1-off", None, None, None, {
+            "breach": {"domain": 1, "hart": 2}, "boundary/counts": None,
+            "boundary/harts": dict.fromkeys("012", "unconfined")}),
+        ("c-leaves", None, None, None, {
+            "remap_test/outcomes/0/outcome/detail_lines/1/template":
+            D + "domain=0 hart=1 cause=0x17 pc=<X> tval=<X> htval="
+            "0x21000000 htinst=<X> spvp=0 vsatp=<X> exits=<N>"}),
+        ("t-hgatp", "complete", None, None, "no end of the run class"),
+        ("c-hgatp-take", None, None, {"capture": [dict(cap, change=4)]},
+         "do not have"),
+        ("c-hgatp-take", None, None, {"capture": [dict(
+            cap, change=2, step=2)]}, "do not have"),
+        ("h-record", None, None, {"faults": [{"domain": 0, "fault": "load"}]},
+         "not its child's error"),
+        ("t-outside", None, lambda doc: doc["control_lines"][4].update(
+            t(checked(2, 0, 2, "0x460000d7"))), None, "not its protocol's"),
+        ("t-outside", None, lambda doc: doc["protocol"]["states"][2][
+            "domains"][1]["pages"][0].update(leaf="0x460000d7"), None,
+         "not its protocol's"),
+        ("t-outside", None, lambda doc: doc["protocol"]["states"][2][
+            "domains"][1].update(root=2), None, "not its protocol's"),
+        ("t-hgatp", None, lambda doc: doc["domain_lines"]["0"].__setitem__(
+            0, KERNEL + "c"), None, "not one command line"),
+        ("t-hgatp", None, lambda doc: doc["domain_lines"]["1"].insert(
+            3, args(1)), None, "and one args line"),
+        ("t-hgatp", None, lambda doc: doc["domain_lines"]["1"].__setitem__(
+            3, REMAP + "load r=2 ok"), None, "no r=1 line"),
+        ("c-fence", None, lambda doc: doc["domain_lines"]["1"].__setitem__(
+            2, args(1).replace(" limit=0x3c", "")), None, "is not once"),
+        ("c-fence", None, lambda doc: [doc["domains"][1].update(
+            bootargs=boot(1) + " be.limit=0x1"), doc["domain_lines"][
+                "1"].__setitem__(0, KERNEL + boot(1) + " be.limit=0x1")],
+         None, "is not once")]
+    failures = []
+    for name, run_class, edit, row, want in cases:
+        got = render(name, run_class, edit, row)
+        top = got["remap_test"]["outcomes"][0] if isinstance(
+            got, dict) else None
+        if isinstance(want, str) != isinstance(got, str) or (
+                isinstance(want, str) and want not in got) or top and (
+                    got["outcome"] != top["outcome"] or {
+                        key: got["log"][key] for key in top["log"]} !=
+                    top["log"] or (scratch / "expect-out.json").read_text(
+                        "utf-8") != json.dumps(got, indent=1,
+                                               sort_keys=True) + "\n"):
+            failures.append(f"expect {name} {run_class}: {str(got)[:80]}")
+            continue
+        for path, value in (want.items() if top else ()):
+            at = got
+            try:
+                for key in path.split("/"):
+                    at = at.get(key) if isinstance(at, dict) else at[int(key)]
+            except (IndexError, TypeError):
+                at = "absent"
+            if at != value:
+                failures.append(f"expect {name} {run_class}: {path}")
+    # The DETAIL's forms: the judge's <N> and <X> (end_met()), whole.
+    regex = str(outcome(lambda: render("c-leaves")["remap_test"]["outcomes"][
+        0]["outcome"]["detail_lines"][0]["regex"]))
+    line = (D + "domain=0 hart=1 cause=0x15 pc=0x80201f2a tval=0x0 htval="
+            "0x21000000 htinst=0x0 spvp=0 vsatp=0x8000000000080000 exits=17")
+    if not re.fullmatch(regex, line) or any(re.fullmatch(regex, line.replace(
+            old, new)) for old, new in (
+                (" exits=17", " exits=017"), ("pc=0x8", "pc=0x08"),
+                ("tval=0x0", "tval=0x"), ("htinst=0x0", "htinst=0xA"),
+                ("pc=0x80201f2a", "pc=0x1" + "0" * 16))):
+        failures.append("expect c-leaves: a DETAIL's regex")
+    # A file that is there already is refused, and left as it was.
+    if "FileExistsError" not in str(render("t-hgatp", keep=True)):
+        failures.append("expect: an --out that is there")
+    IO_TOOLS.clear()
+    BREACH_TOOLS.clear()
+    return failures, len(cases) + 2
 
 
 def self_test(scratch, removals=True):
@@ -1999,21 +3192,20 @@ def self_test(scratch, removals=True):
         record = fixture_record(facts)
         edited = edit_record(record)
         paths = {key: scratch / f"{number}.{key}" for key in
-                 ("row", "record", "console", "out")}
+                 ("record", "console", "out")}
         try:
             console = edit_console(fixture_console())
         except ValueError as error:
             failures.append(f"{name}: {error}")
             continue
-        paths["row"].write_text(json.dumps(row), encoding="utf-8")
         paths["record"].write_text(edited if isinstance(edited, str)
                                    else json.dumps(record), encoding="utf-8")
         paths["console"].write_text(console, encoding="utf-8")
         status = run_judge(argparse.Namespace(
             expect=str(scratch / "expect.json"), layout=str(layout),
-            remap=str(remap), row=str(paths["row"]),
+            remap=str(remap), tests=None, row=None,
             oracle=str(paths["record"]), console=str(paths["console"]),
-            out=str(paths["out"])))
+            out=str(paths["out"])), json.loads(json.dumps(row)))
         out = paths["out"].read_text(encoding="utf-8").splitlines()
         word, _, alt = verdict.partition(" ")
         held = dict(row, **next(item for item in row["alternatives"]
@@ -2046,6 +3238,10 @@ def self_test(scratch, removals=True):
              "no BE_MVP:FAIL line and no BE_MVP:14 SHUTDOWN line": ""}
     failures += [f"the console's end: {want}" for want, console in
                  shown.items() if console_end(console)[1] != want]
+    named, count = named_cases(facts, scratch, {
+        "expect": str(scratch / "expect.json"), "layout": str(layout),
+        "remap": str(remap)})
+    failures += named
     reader = reader_cases()
     for row, key, value, want in reader:
         doc = read_json(REPO / "mvp/scenarios/remap/tests.json")
@@ -2056,8 +3252,47 @@ def self_test(scratch, removals=True):
             got = load_tests(scratch / "tests.json", remap) and None
         except Refused as error:
             got = str(error)
+        except Exception as error:  # a reader that raises: a finding
+            failures.append(f"tests.json, {row}'s {key}: {error!r}")
+            continue
         if got != want and not (want and got and want in got):
             failures.append(f"tests.json, {row}'s {key}: {got}")
+    listed, page = read_json(CASES), DESIGN.read_text(encoding="utf-8")
+    listing, variants = list_cases(), design_variants(page)
+    for name, edit, want in listing:
+        doc = json.loads(json.dumps(listed))
+        new = edit(doc)
+        doc = doc if new is None else new
+        (scratch / "cases.json").write_text(json.dumps(doc), encoding="utf-8")
+        try:
+            got = read_cases(scratch / "cases.json") and None
+        except Refused as error:
+            got = str(error)
+        except Exception as error:  # a reader that raises: a finding
+            failures.append(f"the list's reader, {name}: {error!r}")
+            continue
+        if got != want and not (want and got and want in got):
+            failures.append(f"the list's reader, {name}: {got}")
+    failures += [f"the list against 5.3: {text}" for text in design_check()]
+    for name, edit, edit_page, want in variants:
+        doc = json.loads(json.dumps(listed))
+        edit(doc)
+        (scratch / "cases.json").write_text(json.dumps(doc), encoding="utf-8")
+        (scratch / "design.md").write_text(edit_page(page), encoding="utf-8")
+        try:
+            got = design_check(scratch / "cases.json", scratch / "design.md")
+        except Refused as error:
+            got = [str(error)]
+        except Exception as error:  # a check that raises: a finding
+            failures.append(f"the list against 5.3, {name}: {error!r}")
+            continue
+        if (want is None) != (not got) or want and not any(
+                text.startswith(want) or want in text for text in got):
+            failures.append(f"the list against 5.3, {name}: {got}")
+    built, build = build_cases(scratch, remap)
+    failures += built
+    rendered, expected = expect_cases(scratch, remap)
+    failures += rendered
     extent = facts.extent(facts.extents[1])
     pins = {"extent-0": hashlib.sha256(facts.extent(
         facts.extents[0])).hexdigest(), "extent-1": hashlib.sha256(
@@ -2071,31 +3306,42 @@ def self_test(scratch, removals=True):
         print(f"BE_MVP_REMAP_SELF_TEST: FAIL {failure}")
     if failures:
         return 1
+    copies = f" removals={len(RULES) + len(LIST_RULES)}" if removals else ""
     print(f"BE_MVP_REMAP_SELF_TEST: PASS cases={len(cases)}"
-          f" reader={len(reader)}"
-          f"{' removals=' + str(len(RULES)) if removals else ''}")
+          f" reader={len(reader)} named={count}"
+          f" list={len(listing) + len(variants)} build={build}"
+          f" expect={expected}{copies}")
     return 0
 
 
 def removed(scratch):
     """Each rule removed in a copy: the copy's self-test fails; an
-    unchanged copy's passes."""
+    unchanged copy's passes. A finding's rule is removed by emptying its
+    findings; the list's two (the rows held to it, it held to 5.3) by
+    returning at once."""
     import subprocess
     source = pathlib.Path(__file__).read_text(encoding="utf-8")
     anchor = "    found = sorted(rule for rule, items in findings.items() if items)\n"
     require(source.count(anchor) == 1, "the removals' anchor")
+    require(all(source.count(head) == 1 for _, head in LIST_RULES),
+            "the list's rules' heads")
     failures = []
-    for rule in (None,) + RULES:
-        text = source if rule is None else source.replace(
-            anchor, f"    findings[{rule!r}] = []\n" + anchor)
+    for rule, head in ((None, None),) + tuple((rule, None) for rule in
+                                              RULES) + LIST_RULES:
+        if head:
+            text = source.replace(head, head + "    return []\n")
+        elif rule:
+            text = source.replace(anchor, f"    findings[{rule!r}] = []\n"
+                                  + anchor)
+        else:
+            text = source
         where = scratch / f"copy-{rule or 'unchanged'}"
-        (where / "mvp/tests").mkdir(parents=True, exist_ok=True)
-        (where / "mvp/scenarios/remap").mkdir(parents=True, exist_ok=True)
-        for name in ("mvp-layout.h", "mvp-remap.h",
-                     "../scenarios/remap/tests.json"):
-            (where / "mvp/src").mkdir(parents=True, exist_ok=True)
-            (where / "mvp/src" / name).write_bytes(
-                (REPO / "mvp/src" / name).read_bytes())
+        for name in ("mvp/src/mvp-layout.h", "mvp/src/mvp-remap.h",
+                     "mvp/scenarios/remap/tests.json",
+                     "mvp/tests/remap-cases.json",
+                     "planning/mvp-m16-design.md"):
+            (where / name).parent.mkdir(parents=True, exist_ok=True)
+            (where / name).write_bytes((REPO / name).read_bytes())
         copy = where / "mvp/tests/check-remap.py"
         copy.write_text(text, encoding="utf-8")
         result = subprocess.run(
