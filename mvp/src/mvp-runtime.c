@@ -658,8 +658,26 @@ struct remap_run {
 	be_u64 due[BE_MVP_DOMAINS];
 	be_u64 position[BE_MVP_DOMAINS];
 	be_u64 state[BE_MVP_DOMAINS];
+#if defined(BE_MVP_REMAP_TEST_GIVE_FIRST)
+	be_u64 held;
+#endif
 };
 static struct remap_run remap_run MVP_CONTROL_BSS;
+#if defined(BE_MVP_REMAP_TEST_GIVE_FIRST)
+/*
+ * The order's control (5.3), with every give asked before every withdrawal:
+ * each later step of a change is held, and asked REMAP_TEST_HOLD passes
+ * after the pass in which hart 0 took the record of the step before.
+ * remap_run.held is the pass of the held step's request, 0 while no step
+ * is held (the first pass is 1). So both VS domains hold the declared page
+ * across at least that many of hart 0's ticks, from the give's install to
+ * the withdrawal's: time for the gaining guest, which retries a refused
+ * access at its pace, to reach the page while the other still holds it
+ * (5.2's W2). The bound runs from a request (remap_run.asked), after the
+ * hold.
+ */
+#define REMAP_TEST_HOLD		8U
+#endif
 
 /*
  * Each VS domain's request, in its control mailbox, and record, in its hart
@@ -2117,7 +2135,8 @@ static void remap_tables(void)
 				   change->tick, least);
 #if defined(BE_MVP_REMAP_TEST_GIVE_FIRST)
 		/* A control's seeded defect (5.3): every give before every
-		 * withdrawal. */
+		 * withdrawal, each later step held REMAP_TEST_HOLD passes
+		 * (remap_advance(), control_loop()). */
 		for (give = 2U; give-- > 0U;)
 #else
 		for (give = 0U; give < 2U; ++give)
@@ -4051,14 +4070,24 @@ static void remap_take(be_u32 domain, be_u64 state, be_u64 hgatp,
 	remap_rights(domain);
 }
 
+#if defined(BE_MVP_REMAP_TEST_GIVE_FIRST)
+/* The next step of the change in progress, held, for control_loop() to ask
+ * REMAP_TEST_HOLD passes after the present one (5.3, the order's control);
+ * after its last, the change is done, and nothing is awaited or held. */
+#else
 /* The next step of the change in progress, asked at once; after its last,
  * the change is done, and nothing is awaited. */
+#endif
 static void remap_advance(void) REMAP_CONTROL(remap_advance);
 static void remap_advance(void)
 {
 	remap_run.awaited = 0U;
 	if (++remap_run.step < remap_sealed.steps[remap_run.change]) {
+#if defined(BE_MVP_REMAP_TEST_GIVE_FIRST)
+		remap_run.held = remap_run.tick + REMAP_TEST_HOLD;
+#else
 		remap_ask();
+#endif
 		return;
 	}
 	remap_run.step = 0U;
@@ -4263,10 +4292,19 @@ static void control_loop(void)
 			wake_failed(failure, now);
 		arm_control_tick(now);
 #if defined(BE_MVP_REMAP)
+#if defined(BE_MVP_REMAP_TEST_GIVE_FIRST)
+		/* remap (4.5): each pass a tick. An awaited record not taken
+		 * by the end of the bound's pass after its request's fails the
+		 * run; else a held step is asked in its pass, and not before
+		 * (5.3, the order's control); else a change is asked in its
+		 * tick's pass, or in the first pass after it with no step
+		 * awaited or held. */
+#else
 		/* remap (4.5): each pass a tick. An awaited record not taken
 		 * by the end of the bound's pass after its request's fails the
 		 * run; else a change is asked in its tick's pass, or in the
 		 * first pass after it with no step awaited. */
+#endif
 		++remap_run.tick;
 		if (remap_run.awaited != 0U) {
 #if !defined(BE_MVP_REMAP_TEST_NO_BOUND)
@@ -4278,6 +4316,13 @@ static void control_loop(void)
 			(void)remap_bound;
 #endif
 			remap_look();
+#if defined(BE_MVP_REMAP_TEST_GIVE_FIRST)
+		} else if (remap_run.held != 0U) {
+			if (remap_run.tick >= remap_run.held) {
+				remap_run.held = 0U;
+				remap_ask();
+			}
+#endif
 		} else if (remap_run.change < BE_MVP_SCENARIO_CHANGES &&
 			   remap_run.tick >=
 			   remap_sealed.change[remap_run.change].tick) {
