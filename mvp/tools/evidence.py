@@ -38,7 +38,10 @@ the last step of `check`) holds:
                     (images_commit_named), and io-service's test suite's,
                     each on an io_tests= line of its own, with the twins'
                     verdict (io_test_twins=), where the build has
-                    io-service (M15-3f)
+                    io-service (M15-3f), and remap's on remap_tests= lines,
+                    with its counts' last line (remap_counts=), where the
+                    build has remap (M16), and the QEMU suite's UNMET
+                    total, where it has one
   tool-record.txt   tools/lock/tool-lock.py check, run while bundling
   tool-lock.conf    the lock itself
   scenario/         the scenario (two-guests) and every expectation file
@@ -55,7 +58,9 @@ the last step of `check`) holds:
                     te-poc and anchor images' (io-service's and M16's remap's
                     where the build made them), each variant's and probe's,
                     io-service's test images' (M15-3f, where check made
-                    them: gcc/io-tests/NAME/),
+                    them: gcc/io-tests/NAME/), remap's (M16:
+                    gcc/remap-tests/NAME/, a directory for each row of
+                    scenarios/remap/tests.json, and none other),
                     and the guest inputs and separately pinned userland
                     outputs (the Image, the init, the management module,
                     BusyBox, musl's libc archive, and every DTB), plus
@@ -85,7 +90,13 @@ the last step of `check`) holds:
                     and the claim's counts from its runs (io-counts.txt),
                     its head this tree's inputs and each run that it names
                     an attempt of the bundle that passed; and where it has
-                    remap (M16), its own image check (image-check-remap.txt)
+                    remap (M16), its own image check (image-check-remap.txt),
+                    its test images' check (image-check-remap-tests.txt),
+                    and the counts from its runs (remap-counts.txt), its
+                    head this tree's inputs and remap's expectation, each
+                    run that it names an attempt of the bundle that passed,
+                    of the suite that its line's word names, by the SHA-256
+                    of its judge's record as the bundle holds it
   qemu/             every QEMU attempt's capture, checker output, checker
                     record, oracle record (a full read, or CHERI's fixed
                     NOT-ATTACHED record), and boundary record
@@ -96,7 +107,8 @@ the last step of `check`) holds:
                     hook's record (STEM.breach.txt), with each breach
                     image's plan (qemu/breach/TOOLCHAIN-NAME.plan.json),
                     and, for each attempt of a remap run (M16), its
-                    judge's record (STEM.remap.txt, tests/check-remap.py's);
+                    judge's record (STEM.remap.txt, tests/check-remap.py's,
+                    an UNMET one's too);
                     the attempts table, and the suite's summary; the
                     table's boundary, pmp_mode, dtb_sha256, and
                     control_hart columns say, for each attempt, whether
@@ -114,6 +126,12 @@ the last step of `check`) holds:
                     (tests/check-io.py's, an UNMET one's too), and a hooked
                     image's hook record, with its plan under breach/; no
                     disk image, and no log export
+  qemu/remap-tests/ remap's test runs (M16; make remap-test-check), where
+                    the build has remap, as qemu/io-tests/ holds
+                    io-service's: each attempt's records and its judge's
+                    (an UNMET one's too), and a hooked image's hook record,
+                    with its plan under breach/; no disk image, and no log
+                    export
   sessions/         M7-4's typed sessions (tests/session-typist.py,
                     planning/mvp-m7-plan.md, D-11): sessions.txt and
                     sessions.tsv, and each attempt's capture, checker
@@ -146,11 +164,11 @@ BUILD/references' files must exist and be the one the checker judged
 against (another leaves a rehearsal case out as stale, and refuses any
 other attempt). An image logs unless its reference's run class is
 pre-measurement (3.2); where it logs, its export, log.json beside
-result.json, is required for a PASS or STOP attempt, kept for a FAIL whose
-result names one, and must be the one the result names (export_sha256),
-of schema be-mvp-log-v1 with a header object; a refused attempt (never
-judged) and a pre-measurement image have none, and one there refuses the
-bundle.
+result.json, is required for a PASS, STOP, or UNMET attempt (M16), kept
+for a FAIL whose result names one, and must be the one the result names
+(export_sha256), of schema be-mvp-log-v1 with a header object; a refused
+attempt (never judged) and a pre-measurement image have none, and one
+there refuses the bundle.
 
 The board record (mvp/results/<session>, `make -C mvp board-evidence
 K3_RUN_ROOT=<session>`) is B0's retention (bringup/k3-b0/tests/
@@ -217,7 +235,11 @@ run's row (gcc/io-tests/ and the row's name, then be-mvp-boot.elf), which
 is not read: its SHA-256 must be images.sha256's at that path; its run is
 a row of scenarios/io-service/tests.json, or that row's Smepmp run, and
 the suite holds every such run; a hooked image's plan beside its ELF is
-read for the boundary that its hook record must name. A board run's
+read for the boundary that its hook record must name. An attempt of
+remap's test suite (M16) is held likewise: its image under
+gcc/remap-tests/ and its row's name, its run a row of
+scenarios/remap/tests.json on its first machine (NAME) or its second
+(NAME-smepmp). A board run's
 expectation is looked up by its checked file name among the generated
 scenarios' expectations (BUILD/gen/expect, BUILD/gen/te-poc/expect,
 BUILD/gen/anchor/expect, and BUILD/gen/io-service/expect and
@@ -404,7 +426,22 @@ IO_SERVICE_RECORDS = ("image-check-io-service",)
 # record a build with remap has; and a remap attempt's judge record
 # (tests/check-remap.py judge), last its verdict line.
 REMAP_RECORDS = ("image-check-remap",)
-REMAP_LINE = re.compile(r"BE_MVP_REMAP: (?:PASS|FAIL) .*")
+REMAP_LINE = re.compile(r"BE_MVP_REMAP: (?:PASS|FAIL|UNMET) .*")
+# M16: remap's test runs (tests/run-qemu.sh's remap-test/gcc/NAME, make
+# remap-test-check) under BUILD/qemu/remap-tests: their runs the rows of
+# REMAP_TESTS on their machines (NAME, then NAME-smepmp), the declaration
+# held by the judge's own loader to the list of 5.3's cases and the
+# protocol header's maxima; every attempt judged; beside the checks'
+# records, the test images' check and the counts from the runs (a record
+# that the counter writes only where it passed).
+REMAP_TESTS = MVP_DIR / "scenarios" / "remap" / "tests.json"
+REMAP_CASES = MVP_DIR / "tests" / "remap-cases.json"
+REMAP_HEADER = MVP_DIR / "src" / "mvp-remap.h"
+REMAP_JUDGE = MVP_DIR / "tests" / "check-remap.py"
+REMAP_TEST_ELF_FORM = re.compile(r"^gcc/remap-tests/([a-z0-9][a-z0-9.-]{0,63})"
+                                 r"/be-mvp-boot\.elf$")
+REMAP_TEST_RECORDS = ("image-check-remap-tests", "remap-counts")
+REMAP_COUNTS_END = re.compile(r"BE_MVP_REMAP_COUNTS: changes=\d+ failures=\d+")
 TWINS_LINE = re.compile(r"BE_MVP_IO_TWINS: (?:PASS|FAIL) rows=\d+ failed=\d+")
 # The counts' record's last line (tests/check-io.py counts): PASS alone,
 # with its six counts; the recipe stops at a FAIL (set -o pipefail).
@@ -611,11 +648,13 @@ def source_state():
     return commit, "clean" if changed == 0 else f"dirty changed={changed}"
 
 
-def image_manifest(build):
+def image_manifest(build, remap=(REMAP_TESTS, REMAP_CASES)):
     """(SHA-256, path relative to BUILD) of every image, firmware binary,
     guest input, and deterministic partition output, and of every output
     that check makes for the board under k3/check/ (M11-B); io-service's
-    test images among the images (M15-3f)."""
+    test images among the images (M15-3f), and remap's (M16): those of
+    each row of its declaration REMAP (tests, cases), and no other."""
+    rows = sorted(set((remap_test_runs(build, *remap) or {}).values()))
     paths = []
     for toolchain in TOOLCHAINS:
         directories = [build / toolchain] + [build / toolchain / name
@@ -628,6 +667,17 @@ def image_manifest(build):
         directories += sorted(path for path in
                               (build / toolchain / "io-tests").glob("*")
                               if path.is_dir())
+        # M16: remap's (make remap-test-image-check), gcc's alone.
+        own = rows * (toolchain == "gcc")
+        stale = sorted({path.name for path in (
+            build / toolchain / "remap-tests").glob("*") if path.is_dir()}
+            - set(own))
+        if stale:
+            raise Refused(f"BUILD's {toolchain}/remap-tests holds "
+                          f"{stale[0]}, which is no row of tests.json (a row "
+                          "removed since a build that was not cleaned); "
+                          "remove it, or make -C mvp clean")
+        directories += [build / toolchain / "remap-tests" / row for row in own]
         for directory in directories:
             paths += [directory / name for name in IMAGE_NAMES
                       if (directory / name).is_file()]
@@ -860,6 +910,76 @@ def test_runs(build, tests=IO_TESTS, cases=IO_CASES):
     return runs
 
 
+@functools.cache
+def remap_judge():
+    """The judge (REMAP_JUDGE, tests/check-remap.py) as a module, loaded
+    once."""
+    spec = importlib.util.spec_from_file_location("mvp_check_remap",
+                                                  REMAP_JUDGE)
+    judge = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(judge)
+    return judge
+
+
+def remap_test_runs(build, tests=REMAP_TESTS, cases=REMAP_CASES):
+    """M16: {run: its row} of remap's test rows (TESTS), each on its
+    machines (NAME, then NAME-smepmp), the declaration loaded by the
+    judge's own loader (load_tests()), which holds it to the list of 5.3's
+    cases CASES; or None where BUILD has no remap (the CHERI variant's)."""
+    if "remap" not in scenario_images(build):
+        return None
+    judge, runs = remap_judge(), {}
+    try:
+        for name, row in judge.load_tests(tests, REMAP_HEADER, cases).items():
+            for run in (name, name + SMEPMP_RUN)[:len(row["machines"])]:
+                if not NAME_FORM.match(run) or run in runs:
+                    raise ValueError(f"the run {run!r}")
+                runs[run] = name
+    except (judge.Refused, OSError, ValueError, KeyError, TypeError,
+            AttributeError) as error:
+        raise Refused(f"{tests} is not a declaration that the judge loads "
+                      f"({error})") from error
+    return runs
+
+
+def remap_counts(path, tests, cases, expect, suites, rewrite):
+    """M16: the counts' record at PATH (tests/check-remap.py counts) held
+    to this tree and to the bundle: its head the schema and the SHA-256 of
+    TESTS, CASES, and remap's expectation EXPECT; each line a changes line
+    of an attempt of the ordinary suite, or a failure or paired line of
+    one of the test suite (SUITES: {word: (directory, attempts)}), that
+    passed and was judged, with the SHA-256 of its judge's record, which
+    the bundle's REWRITE leaves as it is; its last line REMAP_COUNTS_END.
+    Its last line."""
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    if lines[:4] != [f"schema={remap_judge().COUNTS_SCHEMA}"] + [
+            f"{name}_sha256={file_sha(source)}" for name, source in (
+                ("tests", tests), ("cases", cases), ("expect", expect))]:
+        raise Refused(f"the remap counts' record is not this tree's: its "
+                      f"head {lines[:4]!r}")
+    for line in lines[4:-1]:
+        words = line.split()
+        if len(words) != {"changes": 4, "failure": 5, "paired": 5}.get(
+                "".join(words[:1])):
+            raise Refused(f"the remap counts' record has the line {line!r}")
+        directory, attempts = suites[words[0]]
+        stem, digest = words[-2:]
+        if stem not in {item["stem"] for item in attempts
+                        if item["verdict"] == "PASS" and item["remap"]}:
+            raise Refused(f"the remap counts' record names {stem}, which is "
+                          "no bundled attempt of its suite that passed and "
+                          "was judged")
+        data = optional_bytes(directory / f"{stem}.remap.txt") or b""
+        if sha(data) != digest or rewrite(data) != data:
+            raise Refused(f"the remap counts' record's SHA-256 for {stem} is "
+                          "not that attempt's judge record as the bundle "
+                          "holds it")
+    last = lines[-1] if len(lines) > 4 else ""
+    if not REMAP_COUNTS_END.fullmatch(last):
+        raise Refused(f"the remap counts' record did not finish: {last!r}")
+    return last
+
+
 def io_counts(path, tests, cases, attempts):
     """M15-4: the counts' record at PATH (tests/check-io.py counts) held to
     this tree and to the bundle: its head the schema and the SHA-256 of
@@ -892,21 +1012,23 @@ def io_counts(path, tests, cases, attempts):
     return last
 
 
-def qemu_attempts(build, runs=None, images=()):
+def qemu_attempts(build, runs=None, images=(), facts=None):
     """The suite's attempts, each bound to its image now; with RUNS
-    (test_runs()), io-service's test suite's (M15-3f): its runs exactly
+    (test_runs(), remap_test_runs()) and FACTS (IO_TEST_SUITE,
+    REMAP_TEST_SUITE), a test suite's (M15-3f, M16): its runs exactly
     RUNS, each attempt's boot ELF its row's test image at its SHA-256 in
-    IMAGES (image_manifest()), every attempt judged (io_row()), and a
+    IMAGES (image_manifest()), every attempt judged (FACTS' judge), and a
     hooked image's record its plan's (breach_row())."""
     tests = runs is not None
-    suite = build / "qemu" / ("io-tests" if tests else "suite")
+    name, form, target, judge = facts or ("suite", ELF_FORM, "qemu-test",
+                                          None)
+    suite = build / "qemu" / name
     try:
         summary = (suite / "summary.txt").read_text(encoding="utf-8")
         table = (suite / "attempts.tsv").read_text(encoding="utf-8")
     except OSError as error:
         raise Refused(f"no QEMU {'test ' * tests}suite ({error}); run make "
-                      f"-C mvp {'io-test-check' if tests else 'qemu-test'}") \
-            from error
+                      f"-C mvp {target}") from error
     last = summary.splitlines()[-1] if summary.strip() else ""
     if not re.fullmatch(r"BE_MVP_QEMU: (?:PASS|FAIL) runs=\d+ attempts=\d+ "
                         r"refused=\d+(?: failed=\d+)?", last):
@@ -924,8 +1046,7 @@ def qemu_attempts(build, runs=None, images=()):
         if attempt["toolchain"] not in TOOLCHAINS or \
                 not NAME_FORM.match(attempt["run"]) or \
                 not attempt["attempt"].isdigit() or \
-                not (TEST_ELF_FORM if tests else ELF_FORM).match(
-                    attempt["elf"]) or \
+                not form.match(attempt["elf"]) or \
                 not SHA_FORM.match(attempt["elf_sha256"]):
             raise Refused(f"attempts.tsv row {row!r} is not of its form")
         elf = attempt["elf"]
@@ -935,7 +1056,7 @@ def qemu_attempts(build, runs=None, images=()):
             if attempt["run"] not in runs:
                 raise Refused(f"the test run {attempt['run']} is not a run "
                               f"of {IO_TESTS.name}'s rows")
-            if TEST_ELF_FORM.match(elf).group(1) != runs.get(attempt["run"]):
+            if form.match(elf).group(1) != runs.get(attempt["run"]):
                 raise Refused(f"the test run {attempt['run']} ran {elf}, "
                               f"not its row's image")
             digests[elf] = listed.get(elf, "missing")
@@ -945,8 +1066,7 @@ def qemu_attempts(build, runs=None, images=()):
         if digests[elf] != attempt["elf_sha256"]:
             raise Refused(f"{attempt['toolchain']}/{attempt['run']} ran "
                           f"{elf} {attempt['elf_sha256'][:12]}, which is "
-                          f"{digests[elf][:12]} now; run make -C mvp "
-                          f"{'io-test-check' if tests else 'qemu-test'}")
+                          f"{digests[elf][:12]} now; run make -C mvp {target}")
         stem = f"{attempt['toolchain']}-{attempt['run']}.{attempt['attempt']}"
         for suffix in ATTEMPT_FILES:
             if not (suite / f"{stem}.{suffix}").is_file():
@@ -955,23 +1075,23 @@ def qemu_attempts(build, runs=None, images=()):
         attempt["stem"] = stem
         attempt["breach"] = breach_row(build, attempt, row, suite, tests)
         attempt["halt"] = halt_row(build, attempt, row, suite)
-        attempt["io"] = io_row(attempt, row, suite, tests)
-        attempt["remap"] = remap_row(attempt, row, suite)
+        attempt["io"] = io_row(attempt, row, suite, judge is io_row)
+        attempt["remap"] = remap_row(attempt, row, suite, judge is remap_row)
         attempts.append(attempt)
     if not attempts:
         raise Refused("attempts.tsv has no attempt")
     missing = sorted(set(runs or ()) - {item["run"] for item in attempts})
     if missing:
         raise Refused(f"the test suite has no run of {', '.join(missing)}; "
-                      "run make -C mvp io-test-check")
+                      f"run make -C mvp {target}")
     return suite, summary, attempts
 
 
 def breach_row(build, attempt, row, suite, planned=False):
     """M11-7: an attempt of a breach image (its plan beside its ELF) has its
     hook record, which names the image and the attempt's boundary, or says
-    the run could not be judged; where PLANNED (io-service's test suite,
-    M15-3f), the plan's own boundary, which is an OFF control's off under
+    the run could not be judged; where PLANNED (a test suite, io-service's
+    or remap's), the plan's own boundary, which is an OFF control's off under
     its run's on, its harts unconfined. Returns the plan, or None."""
     plan = (build / attempt["elf"]).parent / BREACH_PLAN
     if not plan.is_file():
@@ -1033,21 +1153,31 @@ def io_row(attempt, row, suite, tests=False):
     return judged
 
 
-def remap_row(attempt, row, suite):
-    """M16: an attempt of a remap run has its judge's record, whose last
-    line is BE_MVP_REMAP:'s, and PASS where the attempt passed; no other
-    attempt has one."""
+def remap_row(attempt, row, suite, tests=False):
+    """M16: an attempt of a remap run, and in remap's test suite (TESTS)
+    every attempt, has its judge's record, whose last line is
+    BE_MVP_REMAP:'s: PASS where the attempt was written PASS, UNMET where
+    it was written UNMET, and any of the three otherwise; no other attempt
+    has one."""
     record = suite / f"{attempt['stem']}.remap.txt"
-    judged = attempt["run"].startswith("remap")
+    judged = tests or attempt["run"].startswith("remap")
     text = record.read_text(encoding="utf-8") if record.is_file() else ""
     last = text.splitlines()[-1] if text.strip() else ""
+    written = attempt["verdict"]
     if judged and not (REMAP_LINE.fullmatch(last) and (
-            attempt["verdict"] != "PASS" or
-            last.startswith("BE_MVP_REMAP: PASS "))) or \
+            written not in ("PASS", "UNMET") or
+            last.startswith(f"BE_MVP_REMAP: {written} "))) or \
             not judged and record.exists():
         raise Refused(f"attempts.tsv row {row!r} and its judge's record "
                       f"{record.name} do not agree")
     return judged
+
+
+# A test suite's facts for qemu_attempts(): its directory under BUILD/qemu,
+# its images' ELF form, the make target that makes it, and its judge.
+IO_TEST_SUITE = ("io-tests", TEST_ELF_FORM, "io-test-check", io_row)
+REMAP_TEST_SUITE = ("remap-tests", REMAP_TEST_ELF_FORM, "remap-test-check",
+                    remap_row)
 
 
 def boundary_row(attempt, row, record, table="attempts.tsv"):
@@ -1304,7 +1434,7 @@ def log_export(result, known, label):
         raise Refused(f"{label}: its image {key[1]} logs nothing "
                       "(pre-measurement), but it has an export")
     if made is None:
-        if logs and log and verdict in ("PASS", "STOP"):
+        if logs and log and verdict in ("PASS", "STOP", "UNMET"):
             raise Refused(f"{label}: its image {key[1]} logs, but its "
                           f"{result.name} records no export")
         if export.exists():
@@ -1328,15 +1458,17 @@ def log_export(result, known, label):
     return key, export
 
 
-def development(build, out, home, tests=IO_TESTS, cases=IO_CASES):
+def development(build, out, home, tests=IO_TESTS, cases=IO_CASES,
+                remap_tests=REMAP_TESTS, remap_cases=REMAP_CASES):
     expect_dir = build / "gen" / "expect"
     # M15-3f: io-service's test runs (TESTS's rows) and their records,
-    # where the build has io-service; M16: remap's own image check's
-    # record, where the build has remap.
+    # where the build has io-service; M16: remap's (REMAP_TESTS's rows),
+    # with its own image check's record, where the build has remap.
     declared = test_runs(build, tests, cases)
+    remapped = remap_test_runs(build, remap_tests, remap_cases)
     records = RECORDS + (IO_SERVICE_RECORDS + IO_TEST_RECORDS) * (
-        declared is not None) + REMAP_RECORDS * (
-            "remap" in scenario_images(build))
+        declared is not None) + (REMAP_RECORDS + REMAP_TEST_RECORDS) * (
+            remapped is not None)
     missing = [name for name in records
                if not (build / "records" / f"{name}.txt").is_file()]
     missing += [f"capture/{name}" for name in CAPTURE_RECORDS
@@ -1347,13 +1479,18 @@ def development(build, out, home, tests=IO_TESTS, cases=IO_CASES):
         raise Refused("records missing: " + " ".join(missing)
                       + "; run make -C mvp check")
     generated = scenarios(build)
-    images = image_manifest(build)
+    images = image_manifest(build, (remap_tests, remap_cases))
     suite, summary, attempts = qemu_attempts(build)
     boundary_trees(attempts, images)
     runs = qemu_runs(attempts)
     test_suite, test_summary, test_attempts = qemu_attempts(
-        build, declared, images) if declared is not None else (None, "", [])
+        build, declared, images, IO_TEST_SUITE) if declared is not None \
+        else (None, "", [])
     boundary_trees(test_attempts, images)
+    remap_suite, remap_summary, remap_attempts = qemu_attempts(
+        build, remapped, images, REMAP_TEST_SUITE) if remapped is not None \
+        else (None, "", [])
+    boundary_trees(remap_attempts, images)
     twins = (build / "records" / "io-test-twins.txt").read_text(
         encoding="utf-8").rstrip().rpartition("\n")[2] \
         if declared is not None else ""
@@ -1363,6 +1500,15 @@ def development(build, out, home, tests=IO_TESTS, cases=IO_CASES):
     counted = io_counts(build / "records" / "io-counts.txt", tests, cases,
                         attempts + test_attempts) \
         if declared is not None else ""
+    # M16: each run that remap's counts name, by its judge record as the
+    # bundle's rewrite leaves it.
+    rewrite = rewriter(home, code_names=True)
+    remap_counted = remap_counts(
+        build / "records" / "remap-counts.txt", remap_tests, remap_cases,
+        build / "gen" / "remap" / "expect" / "remap.json", dict(
+            changes=(suite, attempts), failure=(remap_suite, remap_attempts),
+            paired=(remap_suite, remap_attempts)), rewrite) \
+        if remapped is not None else ""
     sessions_root, sessions_summary, sessions = session_attempts(build)
     boundary_trees(sessions, images)
     made = rehearsal_cases(build, images)
@@ -1398,7 +1544,7 @@ def development(build, out, home, tests=IO_TESTS, cases=IO_CASES):
     commit, tree = source_state()
 
     prepare(out)
-    writer = Writer(out, rewriter(home, code_names=True))
+    writer = Writer(out, rewrite)
     lock_status = write_tools(writer, "")
     scenario_lines = write_scenario(writer, generated, "")
     writer.text("images.sha256", manifest_text(images))
@@ -1421,10 +1567,13 @@ def development(build, out, home, tests=IO_TESTS, cases=IO_CASES):
         writer.copy(f"records/platform/{record.name}", record)
     plans = {}
     # The QEMU suite under qemu/, and io-service's test suite (M15-3f)
-    # under qemu/io-tests/, each attempt's records by one rule.
+    # under qemu/io-tests/, and remap's (M16) under qemu/remap-tests/,
+    # each attempt's records by one rule.
     for base, directory, items in (("qemu", suite, attempts),
                                    ("qemu/io-tests", test_suite,
-                                    test_attempts)):
+                                    test_attempts),
+                                   ("qemu/remap-tests", remap_suite,
+                                    remap_attempts)):
         if directory:
             writer.copy(f"{base}/summary.txt", directory / "summary.txt")
             writer.copy(f"{base}/attempts.tsv", directory / "attempts.tsv")
@@ -1506,13 +1655,19 @@ def development(build, out, home, tests=IO_TESTS, cases=IO_CASES):
                           ("self_test", "self-test.txt"),
                           ("mutations", "mutation-test.txt"))]
     totals = [line for line in summary.splitlines()
-              if line.startswith(("BE_MVP_QEMU_TOOLCHAIN[", "BE_MVP_QEMU: "))]
+              if line.startswith(("BE_MVP_QEMU_UNMET: ",
+                                  "BE_MVP_QEMU_TOOLCHAIN[", "BE_MVP_QEMU: "))]
     # M15-3f: io-service's test suite's totals, and the twins' verdict.
     totals += [f"io_tests={line}" for line in test_summary.splitlines()
                if line.startswith(("BE_MVP_QEMU_UNMET: ",
                                    "BE_MVP_QEMU_TOOLCHAIN[", "BE_MVP_QEMU: "))]
     totals += [f"io_test_twins={twins}", f"io_counts={counted}"] * (
         declared is not None)
+    # M16: remap's test suite's totals, and its counts' line.
+    totals += [f"remap_tests={line}" for line in remap_summary.splitlines()
+               if line.startswith(("BE_MVP_QEMU_UNMET: ",
+                                   "BE_MVP_QEMU_TOOLCHAIN[", "BE_MVP_QEMU: "))]
+    totals += [f"remap_counts={remap_counted}"] * (remapped is not None)
     totals.append("sessions=" + sessions_summary.rstrip().splitlines()[-1])
     bundle = [
         f"schema={SCHEMA}",
@@ -1539,6 +1694,7 @@ def development(build, out, home, tests=IO_TESTS, cases=IO_CASES):
     print(f"BE_MVP_EVIDENCE: PASS development {out} files={files + 1} "
           f"images={len(images)} qemu_attempts={len(attempts)} "
           f"io_test_attempts={len(test_attempts)} "
+          f"remap_test_attempts={len(remap_attempts)} "
           f"session_attempts={len(sessions)} "
           f"rehearsals={sum(state == 'current' for state, _, _ in made.values())} "
           f"log_exports={len(exported)} references={len(known)}")
@@ -3566,7 +3722,7 @@ def self_test(scratch):
          joined.read_bytes() == b"BE_MVP_PLATFORM_CHECK: PASS\n")
     shutil.rmtree(build / "records" / "platform")
     io_test_cases(scratch / "io-tests", first, case, refused)
-    remap_cases(scratch / "remap", case, refused)
+    remap_cases(scratch / "remap", first, case, refused)
 
     campaign = scratch / "campaign" / "20261024T000000Z"
     campaign.mkdir(parents=True)
@@ -4034,7 +4190,7 @@ def io_test_cases(scratch, plain, case, refused):
     case("io-service's test suite: an image that the manifest does not list "
          "refuses, though its file is there", "which is missing now" in (
              refused(qemu_attempts, build, test_runs(build, tests, cases),
-                     images)
+                     images, IO_TEST_SUITE)
              or ""))
     record = scratch / "gcc-io-service-k3-like.1.io.txt"
     record.write_text("BE_MVP_IO: UNMET x\n", encoding="ascii")
@@ -4044,11 +4200,22 @@ def io_test_cases(scratch, plain, case, refused):
                                     ["io-service-k3-like"], scratch) or ""))
 
 
-def remap_cases(scratch, case, refused):
-    """M16: a synthetic build with remap's expectation, its boot ELF, and
-    a passing attempt of its run: refused without remap's image check's
-    record, and with it bundled, remap's scenario, ELF, and record, and
-    the attempt's judge record, among them; then remap_row(), each way."""
+def remap_cases(scratch, plain, case, refused):
+    """M16: a synthetic build with remap's expectation, its boot ELF, its
+    own attempts (k3-like's passing; k3-like-smepmp's made again after an
+    UNMET one), its declaration (tests.json: a test on both machines, t-a;
+    its control, c-a, made again after an UNMET attempt; a hooked
+    boundary-off copy, h-a-off), its test suite, and its test records:
+    refused without remap's image check's record, and with it bundled,
+    each of those among the bundle's files; each rule's misbehaving input
+    refused; then remap_row() and log_export(), each way. PLAIN, a bundle
+    of a build without remap, holds none of it."""
+    text = (plain / "bundle.txt").read_text(encoding="ascii")
+    case("a build without remap bundles no remap test suite, and is asked "
+         "for none of its test records", not (
+             plain / "qemu" / "remap-tests").exists() and not any(
+                 word in text for word in (
+                     "remap_test", "remap_counts", *REMAP_TEST_RECORDS)))
     build, home = synthetic_build(scratch), str(scratch)
     suite, stem = build / "qemu" / "suite", "gcc-remap-k3-like.1"
     expect, elf = build / "gen" / "remap" / "expect", \
@@ -4060,26 +4227,112 @@ def remap_cases(scratch, case, refused):
     for path, text in (
             (expect / "SCENARIO.txt", f"scenario remap sha256="
              f"{file_sha(source)}\nexpect remap.json\n"),
-            (expect / "remap.json", "{}\n"), (elf, "remap\n"),
-            (suite / f"{stem}.console.log", "x\n"),
-            (suite / f"{stem}.check.txt", "x\n"),
-            (suite / f"{stem}.oracle.json", "{}\n"),
-            (suite / f"{stem}.boundary.txt", NOT_APPLICABLE),
-            (suite / f"{stem}.remap.txt", judge)):
+            (expect / "remap.json", "{}\n"), (elf, "remap\n")):
         path.write_text(text, encoding="ascii")
     reference_file(build, "gcc", "remap", "complete")
-    judged(build, suite / f"{stem}.result.json", "remap", "PASS")
-    with (suite / "attempts.tsv").open("a", encoding="ascii") as table:
-        table.write("\t".join((
-            "gcc", "remap-k3-like", "1", "0", "0", "PASS", "0" * 64,
-            "gcc/remap/be-mvp-boot.elf", file_sha(elf), "off", "-", "-",
-            "-")) + "\n")
-    out = scratch / "bundle"
-    with contextlib.redirect_stdout(io.StringIO()):
-        missing = refused(development, build, out, home)
+    for run, number, verdict in (("k3-like", 1, "PASS"), (
+            "k3-like-smepmp", 1, "UNMET"), ("k3-like-smepmp", 2, "PASS")):
+        name = f"gcc-remap-{run}.{number}"
+        for suffix, text in (
+                ("console.log", "x\n"), ("check.txt", "x\n"),
+                ("oracle.json", "{}\n"), ("boundary.txt", NOT_APPLICABLE),
+                ("remap.txt", judge if name == stem else
+                 f"BE_MVP_REMAP: {verdict} {name}\n")):
+            (suite / f"{name}.{suffix}").write_text(text, encoding="ascii")
+        judged(build, suite / f"{name}.result.json", "remap", verdict)
+        with (suite / "attempts.tsv").open("a", encoding="ascii") as table:
+            table.write("\t".join((
+                "gcc", f"remap-{run}", str(number), "0", "0", verdict,
+                "0" * 64, "gcc/remap/be-mvp-boot.elf", file_sha(elf), "off",
+                "-", "-", "-")) + "\n")
+    (suite / "summary.txt").write_text("BE_MVP_QEMU_UNMET: unmet=1\n" + (
+        suite / "summary.txt").read_text(encoding="ascii"), encoding="ascii")
+    tests, cases = scratch / "tests.json", scratch / "remap-cases.json"
+
+    def row(name, kind, *machines, **more):
+        return dict(name=name, kind=kind, cases=["a"], machines=[
+            "k3-like", *machines], guests={"0": {"limit": "0x8"}, "1": {
+                "limit": "0x8"}}, ends=["changes"], **more)
+    tests.write_text(json.dumps({
+        "schema": "be-mvp-remap-tests-v1", "scenario": "remap", "rows": [
+            row("t-a", "test", "k3-like-smepmp"), row("c-a", "control"),
+            row("h-a-off", "off", switches=["OFF"], hook=1)]}) + "\n",
+        encoding="ascii")
+    cases.write_text(json.dumps(dict(json.loads(REMAP_CASES.read_text(
+        encoding="utf-8")), cases=[{
+            "case": "a", "property": "x", "f": 1, "rows": [
+                "t-a", "c-a", "h-a-off"], "pairs": [
+                    {"tests": ["t-a"], "controls": ["c-a"]}]}])),
+        encoding="utf-8")
+    tree = build / "partition" / "two-guests" / "payload" / "plain" / \
+        "payload.dtb"
+    runs, rows = build / "qemu" / "remap-tests", {}
+    runs.mkdir()
+    for run, image, number, verdict in (
+            ("t-a", "t-a", 1, "PASS"), ("t-a-smepmp", "t-a", 1, "PASS"),
+            ("c-a", "c-a", 1, "UNMET"), ("c-a", "c-a", 2, "PASS"),
+            ("h-a-off", "h-a-off", 1, "PASS")):
+        directory, name = build / "gcc" / "remap-tests" / image, \
+            f"gcc-{run}.{number}"
+        mode = "smepmp" if run.endswith(SMEPMP_RUN) else "plain"
+        directory.mkdir(parents=True, exist_ok=True)
+        for item in IMAGE_NAMES[:4]:
+            (directory / item).write_bytes(f"{image}/{item}\n".encode())
+        for suffix in ATTEMPT_FILES[:4] + ("log.json", "drive.img"):
+            (runs / f"{name}.{suffix}").write_text(f"{name} {suffix}\n",
+                                                   encoding="ascii")
+        (runs / f"{name}.boundary.txt").write_text(
+            f"BE_MVP_BOUNDARY: PASS image={image} pair=remap pmp_mode="
+            f"{mode} control_hart=confined harts=x\n", encoding="ascii")
+        (runs / f"{name}.remap.txt").write_text(
+            f"rule x ok\nBE_MVP_REMAP: {verdict} {name}\n", encoding="ascii")
+        if image == "h-a-off":
+            (directory / BREACH_PLAN).write_text('{"boundary": "off"}\n',
+                                                 encoding="ascii")
+            (runs / f"{name}.breach.txt").write_text(
+                f"BE_MVP_BREACH: PASS image={image} boundary=off hart=2 "
+                "rows=1 x\n", encoding="ascii")
+        rows[name] = "\t".join((
+            "gcc", run, str(number), "0", "0", verdict, "0" * 64,
+            f"gcc/remap-tests/{image}/be-mvp-boot.elf",
+            file_sha(directory / "be-mvp-boot.elf"), "on", mode,
+            file_sha(tree), "confined"))
+    table = runs / "attempts.tsv"
+    table.write_text("\n".join(("\t".join(ATTEMPT_COLUMNS), *rows.values()))
+                     + "\n", encoding="ascii")
+    summary = runs / "summary.txt"
+    summary.write_text(
+        "BE_MVP_QEMU_UNMET[gcc/c-a]: unmet=1 attempts=2\n"
+        "BE_MVP_QEMU_UNMET: unmet=1\n"
+        "BE_MVP_QEMU_TOOLCHAIN[gcc]: runs=4 attempts=5 refused=0\n"
+        "BE_MVP_QEMU: PASS runs=4 attempts=5 refused=0\n", encoding="ascii")
+    (build / "records" / "image-check-remap-tests.txt").write_text(
+        "BE_MVP_IMAGE_CHECK: PASS images=3\n", encoding="ascii")
+
+    def named(directory, name):
+        return f"{name} {file_sha(directory / f'{name}.remap.txt')}"
+    counted, end = build / "records" / "remap-counts.txt", \
+        "BE_MVP_REMAP_COUNTS: changes=2 failures=1"
+    own, t1, c1, c2 = named(suite, stem), named(runs, "gcc-t-a.1"), named(
+        runs, "gcc-c-a.1"), named(runs, "gcc-c-a.2")
+    # A changes line of each own run, and the failure and paired lines of
+    # the list's one pair, as tests/check-remap.py counts writes them.
+    counted.write_text("\n".join(
+        [f"schema={remap_judge().COUNTS_SCHEMA}"] + [
+            f"{word}_sha256={file_sha(path)}" for word, path in (
+                ("tests", tests), ("cases", cases),
+                ("expect", expect / "remap.json"))] + [
+            f"changes 1 {own}", "changes 1 " + named(
+                suite, "gcc-remap-k3-like-smepmp.2"), f"failure a t-a {t1}",
+            f"paired a t-a {c2}", end]) + "\n", encoding="ascii")
+    out, printed = scratch / "bundle", io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        missing = refused(development, build, out, home, IO_TESTS, IO_CASES,
+                          tests, cases)
         (build / "records" / "image-check-remap.txt").write_text(
             "x\n", encoding="ascii")
-        failed = refused(development, build, out, home)
+        failed = refused(development, build, out, home, IO_TESTS, IO_CASES,
+                         tests, cases)
     case("a build with remap is refused without its image check's record",
          "records missing: image-check-remap" in (missing or ""))
     case("remap's scenario, its boot ELF, its image check's record, and its "
@@ -4091,20 +4344,168 @@ def remap_cases(scratch, case, refused):
              encoding="ascii") == judge and
          "  gcc/remap/be-mvp-boot.elf\n" in (out / "images.sha256")
          .read_text(encoding="ascii"))
-    for run, verdict, text, want in (
+    copied = out / "qemu" / "remap-tests"
+    held = sorted(path.relative_to(copied).as_posix() for path in
+                  copied.rglob("*") if path.is_file()) \
+        if failed is None else [failed]
+    case("remap's test runs join the bundle under qemu/remap-tests/: each "
+         "attempt's records and its judge's, an UNMET one's too, and a "
+         "hooked image's record with its plan; no disk image, no export",
+         held == sorted(["summary.txt", "attempts.tsv",
+                         "breach/gcc-h-a-off.plan.json"] + [
+             f"{name}.{suffix}" for name in rows for suffix in (
+                 *ATTEMPT_FILES, "remap.txt", *("breach.txt",) * (
+                     "h-a-off" in name))]))
+    text, listed = ((out / name).read_text(encoding="ascii") if failed is None
+                    else "" for name in ("bundle.txt", "images.sha256"))
+    case("remap's test records join the bundle, and bundle.txt names them; "
+         "it has the test suite's totals, the counts' line, and the QEMU "
+         "suite's UNMET total, and the last line counts the test attempts",
+         all((out / "records" / f"{name}.txt").is_file()
+             for name in REMAP_TEST_RECORDS) and all(
+                 f"\n{line}\n" in text for line in (
+                     "records=" + ",".join(
+                         RECORDS + REMAP_RECORDS + REMAP_TEST_RECORDS),
+                     "BE_MVP_QEMU_UNMET: unmet=1",
+                     "remap_tests=BE_MVP_QEMU_UNMET: unmet=1",
+                     "remap_tests=BE_MVP_QEMU_TOOLCHAIN[gcc]: runs=4 "
+                     "attempts=5 refused=0", "remap_tests=BE_MVP_QEMU: PASS "
+                     "runs=4 attempts=5 refused=0", f"remap_counts={end}"))
+         and " remap_test_attempts=5 " in printed.getvalue())
+    case("images.sha256 lists each row's test images, and image_manifest() "
+         "with the declaration gives that list", all(
+             f"  gcc/remap-tests/{image}/{item}\n" in listed
+             for image in ("t-a", "c-a", "h-a-off")
+             for item in IMAGE_NAMES[:4]) and listed == manifest_text(
+                 image_manifest(build, (tests, cases))))
+    case("remap's own UNMET attempt joins the bundle with its judge's UNMET "
+         "record and its export", failed is None and (
+             out / "qemu" / "gcc-remap-k3-like-smepmp.1.remap.txt")
+         .read_text(encoding="ascii").startswith("BE_MVP_REMAP: UNMET ") and
+         (out / "qemu" / "gcc-remap-k3-like-smepmp.1.log.json").is_file())
+
+    def bundled():
+        with contextlib.redirect_stdout(io.StringIO()):
+            return refused(development, build, scratch / "bundle-2", home,
+                           IO_TESTS, IO_CASES, tests, cases) or ""
+
+    def edited(path, old, new=""):
+        """The bundle's refusal with OLD in PATH made NEW, or PATH gone
+        where OLD is None; PATH restored after."""
+        original = path.read_bytes()
+        if old is None:
+            path.unlink()
+        else:
+            path.write_bytes(original.replace(old.encode(), new.encode(), 1))
+        try:
+            return bundled()
+        finally:
+            path.write_bytes(original)
+    smepmp = rows["gcc-t-a-smepmp.1"]
+    for name, path, old, new, wanted in (
+            ("no test suite", summary, None, "", "no QEMU test suite"),
+            ("an attempt whose image is remap's own", table,
+             "gcc/remap-tests/c-a/", "gcc/remap/", "is not of its form"),
+            ("a Smepmp run of another row's image", table, smepmp,
+             smepmp.replace("/t-a/", "/c-a/"), "not its row's image"),
+            ("a test image changed since", build / "gcc" / "remap-tests" /
+             "c-a" / "be-mvp-boot.elf", "c-a", "c-x",
+             "now; run make -C mvp remap-test-check"),
+            ("an attempt without its judge's record",
+             runs / "gcc-t-a.1.remap.txt", None, "", "do not agree"),
+            ("a PASS attempt with an UNMET judge's record",
+             runs / "gcc-c-a.2.remap.txt", "PASS", "UNMET", "do not agree"),
+            ("an UNMET attempt with a PASS judge's record",
+             runs / "gcc-c-a.1.remap.txt", "UNMET", "PASS", "do not agree"),
+            ("an UNMET attempt with a FAIL judge's record",
+             runs / "gcc-c-a.1.remap.txt", "UNMET", "FAIL", "do not agree"),
+            ("a hooked image's record of a boundary not its plan's",
+             runs / "gcc-h-a-off.1.breach.txt", "boundary=off",
+             "boundary=on", "do not agree"),
+            ("a declared run that the suite lacks", table,
+             "\n" + rows["gcc-h-a-off.1"], "",
+             "has no run of h-a-off; run make -C mvp remap-test-check"),
+            ("a run that no row declares", table, "\tc-a\t", "\tc-z\t",
+             "the test run c-z is not a run"),
+            ("a Smepmp run that its row's machines lack", tests,
+             '"k3-like", "k3-like-smepmp"', '"k3-like"',
+             "the test run t-a-smepmp is not a run"),
+            ("a row of a case that the list lacks", tests,
+             '"control", "cases": ["a"]', '"control", "cases": ["b"]',
+             "is not a declaration that the judge loads"),
+            ("an attempt on a device tree that no partition output has",
+             table, file_sha(tree), "0" * 64, "that no partition output has"),
+            ("no test images' check record",
+             build / "records" / "image-check-remap-tests.txt", None, "",
+             "records missing: image-check-remap-tests"),
+            ("no counts' record", counted, None, "",
+             "records missing: remap-counts"),
+            ("a counts' record of another expectation", counted,
+             f"expect_sha256={file_sha(expect / 'remap.json')}",
+             f"expect_sha256={'0' * 64}", "is not this tree's: its head"),
+            ("a counts' record that names an UNMET attempt", counted, c2, c1,
+             "names gcc-c-a.1, which is no bundled attempt"),
+            ("a counts' record that names a run not bundled", counted,
+             "gcc-t-a.1 ", "gcc-t-a.9 ", "names gcc-t-a.9, which is no"),
+            ("a counts' changes line that names a test attempt", counted,
+             f"changes 1 {own}", f"changes 1 {t1}",
+             "names gcc-t-a.1, which is no"),
+            ("a counts' changes line that names a run that is not judged "
+             "(another scenario's), by an empty record's digest", counted,
+             f"changes 1 {own}", f"changes 1 gcc-anchor-k3-like.1 {sha(b'')}",
+             "names gcc-anchor-k3-like.1, which is no"),
+            ("a counts' digest that is not its judge record's", counted, t1,
+             t1[:-1] + "01"[t1[-1] == "0"], "not that attempt's judge record"),
+            ("a counts' line with a word too many", counted, "failure a t-a",
+             "failure a a t-a", "has the line 'failure a a t-a gcc-t-a.1 "),
+            ("a counts' record that did not finish", counted, end + "\n", "",
+             "the remap counts' record did not finish: 'paired a t-a ")):
+        case(f"remap's test suite: {name} refuses the bundle",
+             wanted in edited(path, old, new))
+    for stale in ("gcc/remap-tests/old", "clang/remap-tests/t-a"):
+        (build / stale).mkdir(parents=True)
+        case(f"remap's test suite: a directory {stale}, no row's, refuses "
+             "the bundle", "which is no row of tests.json" in bundled())
+        (build / stale).rmdir()
+    # A judge record that the bundle's rewrite changes, named by its own
+    # SHA-256: the copy that the bundle holds is not the one named.
+    record = runs / "gcc-t-a.1.remap.txt"
+    kept, before = record.read_bytes(), counted.read_bytes()
+    record.write_bytes(f"{home}\n".encode() + kept)
+    counted.write_bytes(before.replace(t1.encode(), named(
+        runs, "gcc-t-a.1").encode()))
+    case("remap's test suite: a named judge record that the bundle's rewrite "
+         "changes refuses the bundle", "as the bundle holds it" in bundled())
+    record.write_bytes(kept)
+    counted.write_bytes(before)
+    result = scratch / "unmet.result.json"
+    result.write_text(json.dumps({
+        "expect": {"image": "remap"}, "result": "UNMET", "toolchain": "gcc",
+        "log": {"export_sha256": None, "reference": file_sha(
+            build / "references" / "gcc" / "remap.json")}}), encoding="ascii")
+    case("an UNMET attempt of an image that logs, with no export, refuses",
+         "records no export" in (refused(log_export, result, references(
+             build), "x") or ""))
+    for run, verdict, text, want, *every in (
             ("remap-k3-like", "FAIL", "finding x\nBE_MVP_REMAP: FAIL x\n", ""),
             ("remap-k3-like", "PASS", "BE_MVP_REMAP: FAIL x\n", "agree"),
             ("remap-k3-like", "PASS", None, "agree"),
             ("remap-k3-like", "FAIL", "finding x\n", "agree"),
-            ("anchor-k3-like", "PASS", "BE_MVP_REMAP: PASS x\n", "agree")):
+            ("anchor-k3-like", "PASS", "BE_MVP_REMAP: PASS x\n", "agree"),
+            ("remap-k3-like", "UNMET", "BE_MVP_REMAP: UNMET x\n", ""),
+            ("remap-k3-like", "FAIL", "BE_MVP_REMAP: UNMET x\n", ""),
+            ("remap-k3-like", "FAIL", "BE_MVP_REMAP: PASS x\n", ""),
+            ("remap-k3-like", "REFUSED", "BE_MVP_REMAP: UNMET x\n", ""),
+            ("t-a", "PASS", None, "agree", True), ("t-a", "PASS", None, "")):
         record = scratch / f"gcc-{run}.1.remap.txt"
         record.unlink(missing_ok=True)
         if text is not None:
             record.write_text(text, encoding="ascii")
         found = refused(remap_row, dict(run=run, verdict=verdict, stem=
                                         record.name[:-len(".remap.txt")]),
-                        [run], scratch)
-        case(f"a judge's record {text!r} of a {verdict} attempt of {run}: "
+                        [run], scratch, *every)
+        case(f"a judge's record {text!r} of a {verdict} attempt of {run}"
+             f"{' in a test suite' * bool(every)}: "
              + (want and "refused" or "kept"),
              want in (found or "") if want else found is None)
 

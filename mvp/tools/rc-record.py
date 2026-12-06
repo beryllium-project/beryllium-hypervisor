@@ -160,8 +160,9 @@ def lines(path):
 def bundle_exports(bundle, known):
     """The exports (log.json) of the host BUNDLE's QEMU, session, and
     rehearsal attempts, each held to evidence.log_export()'s rule against
-    KNOWN, the bundle's references (M9; item 122): required for a PASS or
-    STOP attempt of an image that logs, the one its result.json names."""
+    KNOWN, the bundle's references (M9; item 122): required for a PASS,
+    STOP, or UNMET attempt of an image that logs, the one its result.json
+    names."""
     results = [*sorted(bundle.glob("qemu/*.result.json")),
                *sorted(bundle.glob("sessions/**/result.json")),
                *sorted(bundle.glob("rehearsal/*/attempt-*/result.json"))]
