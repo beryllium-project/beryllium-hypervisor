@@ -6820,6 +6820,13 @@ def remap_test_cases(latest, reports, root, pins):
                           finding in item for item in record["findings"])
                           if finding else not record["findings"]),
                       (verdict, record["findings"][:3])))
+    # An UNMET run's log export is recorded, as a passing run's is.
+    verdict, record = evaluate(unmet, own, "direct", pins, **options)
+    exported = record.get("log_export")
+    cases.append(("remap's reader unmet: its log's export recorded, as a "
+                  "passing run's", verdict == "UNMET" and exported is not
+                  None and hashlib.sha256(LOG.render(exported)).hexdigest()
+                  == record["log"]["export_sha256"], verdict))
 
     def marked(*entries, **mark):
         expect = json.loads(json.dumps(own))
