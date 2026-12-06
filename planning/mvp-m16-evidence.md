@@ -1376,3 +1376,979 @@ responsible human with this range.
   management request; and an access to a withdrawn page from VS mode,
   by a guest's kernel, is shown by reading alone (the design's fact
   F-20).
+
+## The rest of M16-3d: the second range
+
+### Outcome first
+
+The package's exit (the design's 7.1), and what of it this range holds
+at its last code commit:
+
+- **M16-3d, the tests.** Exit: "Each test passes; each control that can
+  fail fails; each that cannot is run and recorded as such". The first
+  range holds the test switches, the judge with the oracle's reads, and
+  the rows' declaration, `mvp/scenarios/remap/tests.json` (39 rows: 14
+  tests, 18 controls, four hostile-monitor rows, and three
+  boundary-off copies of those). This range holds the rest:
+  - the test images: for each row, GCC alone, the device trees of the
+    VS domains whose guests the row gives arguments, its header, its
+    monitor with `BE_MVP_REMAP_TEST`, a define for each of its
+    switches, and their bits as its mask, a hooked row's hook, its boot
+    image, and an expectation and a reference for each log run class
+    that its ends admit (the 7th commit);
+  - their check: the image checker on each test image, with its
+    objects, and its mutation test on six rows (the 5th, the 7th, and
+    the 12th commits);
+  - the hostile-monitor images: `h-extent-c`, `h-extent-g0`, and
+    `h-extent-g1` each hook one hart's HS-mode code to make four 8-byte
+    stores into the two changed VS domains' extents (into each states
+    page, past its slots, and into each further root 1's entry for a
+    GiB that no window uses), each to be denied under the boundary;
+    each has a boundary-off copy, built with the confine's stand-in,
+    where each store must land (the 1st and the 7th);
+  - their runs: `check` runs every row under QEMU, 44 runs (each row on
+    `k3-like`, and five also on `k3-like-smepmp`), each judged by the
+    capture checker under the end that its console shows and by the
+    judge with its row; an attempt that both call `UNMET`, every other
+    record of it passing, is made again within the harness's bound, as
+    the design's 4.10 has it (the 4th, the 7th, and the 12th);
+  - the counter of 4.18, which writes, from a check's passing runs of
+    every row and of `remap`'s own three,
+    `BE_MVP_REMAP_COUNTS: changes=9 failures=9`: three changes in each
+    of `remap`'s own runs, and one failure for each test of the nine
+    pairs of tests and controls that the list of 5.3's cases gives (the
+    3rd, and the 12th);
+  - that list, `mvp/tests/remap-cases.json`, one entry for each row of
+    5.3's table, to which every read of the declaration is held: each
+    row's cases and, from the 12th commit, each row's switches (the
+    2nd, and the 12th);
+  - the evidence bundle's part: the test images in its manifest, the
+    test rows' runs under `qemu/remap-tests/`, the test images' check,
+    and the counts' record, whose lines the bundle derives again from
+    its own runs (the 11th, and the 12th).
+
+  The three controls that this emulator cannot make fail (the design's
+  5.4: the fence, its operands, and the readback) are built, checked,
+  and run with the rest, each declared to end by its changes with no
+  finding (reading 4, below).
+
+  What the runs show: in each whole check from the 7th commit on, the
+  7th to the 12th and the one among the 13th commit's gates, the image
+  checker passed each of the 39 rows' images, one line for each, and
+  rejected every mutation of each mutated row (four rows to the 11th
+  commit: `c-order` 186, `c-fence` 189, `c-bound` 186, and
+  `h-extent-c-off` 5; six from the 12th, with `c-fence` 190, and
+  `c-fence-addr` 190 and `c-readback` 189); the test rows ran 44 runs in
+  44 attempts, none unmet; and the counts' line was
+  `changes=9 failures=11` to the 11th commit and `changes=9 failures=9`
+  from the 12th (reading 6). At the 13th commit, whose runs' records the
+  owner session read, each run's pair of verdicts, the judge's and the
+  capture checker's, was PASS, PASS; the alternatives held as readings 7
+  and 8 tell; each hooked run's M-mode counts for its hooked hart were
+  the declarations' sums (`pmp_faults` 4, `blocked_calls` 0,
+  `failed_calls` 0, on both machine rows); and in each boundary-off copy
+  each of its four stores landed.
+- **M16-3e, the model and the litmus tests.** Nothing of it changes in
+  this range: no file under `model/` changes, and the litmus tests M1
+  to M5, with their controls and `remap`'s excerpts, come with M16-4's
+  candidate (the first range's reading 49).
+- **M16-3f, the re-proof and the gates,** is not begun as a package. No
+  point of 7.2 falls in this range ("The re-proof points", below).
+
+Beyond M16-3d's own work, the range mends two things of the build: the
+scenario generator's self-test of a v5 scenario now fails unless the
+measurement log's checks ran on its image (the 8th commit; the MVP
+README's open item 180); and the CHERI check sets aside the test rows'
+images of a committed record before it compares the record with its
+plain reference build (the 9th; reading 23, below).
+
+### The commits
+
+The range is 14 commits over `bbafea38`, the public `main` of
+2026-12-06 (the M18 plan's commit): twelve that change code, the
+words, and this record. It was composed and checked over `43a41906`,
+the `main` before it; `bbafea38` changes five planning pages and
+nothing that the range changes, so the tree of each of the first 13
+commits is the one checked, with those five pages ("The checks at
+this range", below).
+The twelve are M16-3d's, but for the two mends above. Their order:
+
+- The tools come before the build's rows, which call each of them: the
+  hostile-monitor tables' generator (the 1st); the judge's commands
+  that take a test row by its name and make each row's inputs, with the
+  list of 5.3's cases (the 2nd); the counter (the 3rd); the capture
+  checker's rules for a test row and for an unmet guest (the 4th); and
+  the image checker's rules for a test image (the 5th). The 7th makes
+  the build's rows, and from it `check` builds, checks, runs, and
+  counts every row.
+- The order's control is held (the 6th) before the build's rows, so
+  that `c-order`'s test image is built held from the first.
+- The fix of the first runs' finding in the image checker (a test image
+  without `remap_bound`) is folded into the 5th commit, the image
+  checker's, since the 7th commit's `check` checks every row's image.
+- The correction of one word of the rows' declaration, which
+  development checks found after the review round, is folded into the
+  7th commit, the first whose `check` runs the rows (reading 29), and so
+  is the mend of one control's test code, which a check of the 8th
+  commit then found (reading 30).
+- The generator's self-test (the 8th), the CHERI check's comparison
+  (the 9th), a case of the capture checker (the 10th), and the bundle
+  (the 11th) follow the rows.
+- The review round's fixes come last, in one commit (the 12th), but for
+  those two folds.
+
+| # | Commit |
+| --- | --- |
+| 1 | mvp: remap's hostile-monitor tables in gen-breach.py (M16-3d) |
+| 2 | mvp: remap's judge takes its test rows and makes their inputs (M16-3d) |
+| 3 | mvp: the counts of remap's tested changes and failures (M16-3d) |
+| 4 | mvp: the capture checker's test rows and unmet guests (M16-3d) |
+| 5 | mvp: the image checker's remap test images (M16-3d) |
+| 6 | mvp: c-order's held step, under GIVE_FIRST alone (M16-3d) |
+| 7 | mvp: build, check, run, and count remap's test rows (M16-3d) |
+| 8 | mvp: remap's scenario self-test requires its log's checks (M16-3d) |
+| 9 | mvp: the CHERI check sets a record's test-row images aside (M16-3d) |
+| 10 | mvp: the capture checker's case of an UNMET run's log export (M16-3d) |
+| 11 | mvp: remap's test suite, its counts, and UNMET in the bundle (M16-3d) |
+| 12 | mvp: the fixes of the second range's review (M16-3d) |
+| 13 | mvp: the words of M16's second range: README, guide, and disclosure |
+| 14 | planning: M16's evidence record, its second range |
+
+The twelve code commits fold 39 working commits, three of them the
+owner session's own (the bundle's self-test list, given each row's
+switches; the correction of `c-position-unaligned`'s declaration; and
+the mend of `c-record`'s test code); the working commits that moved the
+claim ledger's pins alone, and three scratch commits of the pins (at
+the join of two coding sub-agents' work, after the review's fixes, and
+after the mend), are not landed (reading 26). Each commit refreshes the
+ledger's pins of the pinned files that it changes: at each of the
+range's commits, each of the ledger's 277 pins is its file's SHA-256,
+and 23 of them, of seven files, move 38 times in all, each move's
+commit appending a sentence to that pin's note and keeping its earlier
+text.
+
+### The re-proof points
+
+The design's 7.2 places none in this range. It asks for `./be
+model-check`, with stage 1's readings gate, "at the ends of M16-3a,
+M16-3c, and M16-3e, and at the candidate"; for `verify` with every
+suite "At the end of M16-3c"; and for the target digests and the
+litmus record to be "derived again once, at M16-4's candidate, from the
+responsible human's last signed commit", where "`verify` then runs as
+one of the gates". So `verify` is not run in this range. `./be
+model-check` runs at each code commit all the same, after its whole
+check ("The checks at this range", below).
+
+- **The paths that the proofs' records bind** (the litmus tool's
+  inputs: `mvp/src`, `mvp/Makefile`, `mvp/scenarios`, the scenario
+  generator, the device-tree generator, the policy checker, the port
+  tool, the tool lock, `mvp/guest`, and `bringup/k3-b2`) change at
+  seven of the twelve commits:
+  - the 1st: `mvp/scenarios/remap/breach.json` and
+    `breach-control.json`, new;
+  - the 2nd: `mvp/scenarios/remap/tests.json` (two controls name a
+    capture finding that their runs must show), and one comment of
+    `mvp/src/mvp-remap.h`;
+  - the 5th: comments of `mvp/src/mvp-remap.h` and
+    `mvp/src/mvp-runtime.c`;
+  - the 6th: `mvp/src/mvp-runtime.c`, where each added line is inside
+    a block of `#if defined(BE_MVP_REMAP_TEST_GIVE_FIRST)` or is one of
+    that block's own directives, and the one changed line is a comment
+    inside such a block;
+  - the 7th: `mvp/Makefile` (the test rows' rules, a comment, and
+    `check`'s prerequisites), one word of
+    `mvp/scenarios/remap/tests.json` (reading 29), and
+    `mvp/src/mvp-hartmain.c`, where the one moved store is inside a
+    block of `#if defined(BE_MVP_REMAP_TEST_NO_TAKE_NUMBER_CHECK)` or
+    of its negation, and the serve's opening comment gains a clause
+    (reading 30);
+  - the 8th: `mvp/tools/gen-scenario.py`'s self-test;
+  - the 12th: `mvp/Makefile` (two rows more in the image checker's
+    mutation test, and its comment).
+
+  None of the 13 files that M8's target digests pin changes, nor the
+  flags that they record, nor any file under `mvp/verify/`, `model/`,
+  `mvp/guest/`, or `bringup/`.
+- **Stage 1's citations.** Of the functions that stage 1 cites, one
+  changes in text in this range: `control_loop` in `mvp-runtime.c`, at
+  the 6th commit, each added line inside a block of
+  `#if defined(BE_MVP_REMAP_TEST_GIVE_FIRST)`, or one of its directives,
+  within `#if defined(BE_MVP_REMAP)`. The 5th commit's change of that
+  file is a comment beside `be_mvp_remap_test`, which stage 1 does not
+  cite, and keeps the file's line count. So each reading stands for
+  every image built without the define, as in the first range, and stage
+  1 is not asserted of `remap`'s images (6.3, condition 2). Model 0.3's
+  citations, and the protocol's modules', name no file that the range
+  changes. Stage 1's gate in each model check of record:
+  `theorems=26 assumptions_closed=26 citations=100` in each, as at the
+  range's base.
+- **The records.** The litmus record and the target digests are derived
+  again once, at M16-4's candidate (7.2). The range changes the litmus
+  tool's inputs again, in `remap`'s test images and in comments, so the
+  MVP README's open item 173 still says that the record is stale until
+  the candidate.
+
+### The soft limits
+
+The responsible human re-set the harness's limit a third time on
+2026-12-06, to 9,000 (6,000 before), before the range passed 6,000. The
+other limits stand as the first range's record gives them. At this
+range's last code commit, counted by one diff from the build's base, as
+the design's 7.4 counts:
+
+| Kind | Soft limit | Lines |
+| --- | --- | --- |
+| The monitor (`mvp/src`), with the test images' switches | 1,500 (the design's 1,300) | 1,194 |
+| M-mode code | 0 | 0 |
+| The generators: the scenario generator's schema and checks, the identity's keys, the partition tool's extents, the device trees | 1,200 (the design's 800) | 1,061 |
+| The harness: the judge, the oracle's reads, the checkers' rules, the counter, and the rows (their declaration counted apart, below) | 9,000 (the design's 2,200; 3,000 from 2026-12-04; 6,000 from 2026-12-05) | 6,983 |
+| The guest: the role program | 400 | 368 |
+| The model: the protocol's modules and their gate script | 5,000 | 3,165 |
+| The litmus tests and the tool's change | 1,200 | 507 |
+
+The 7th commit passes the 6,000 that was in force before 2026-12-06
+(the harness at 6,185), and its message says so, with the limit as
+re-set. No other kind passed a limit in this range (reading 25). The
+counts at each commit:
+
+- the harness: 3,664 at the 1st, 4,814 at the 2nd, 5,004 at the 3rd,
+  5,544 at the 4th, 5,831 at the 5th and the 6th, 6,185 at the 7th and
+  the 8th, 6,286 at the 9th, 6,292 at the 10th, 6,699 at the 11th, and
+  6,983 at the 12th (3,544 at the range's base);
+- the monitor: 1,166 to the 5th, 1,189 at the 6th (the hold), and
+  1,194 from the 7th (reading 30);
+- the generators: 1,059 to the 7th, and 1,061 from the 8th;
+- the guest, 368, and the litmus kind, 507, throughout.
+
+The range's pieces came in at about twice their estimates: each rule of
+a test tool has a case of its self-test that fails without it, and those
+cases are most of the lines. No case or check was cut to fit a limit.
+Scenario data, pins, fixtures, and the claim ledger are counted apart,
+as in the first range: among them the rows' declaration (2,083 lines of
+JSON at the range's base, 2,097 from the 2nd commit) and `remap`'s two
+hostile-monitor declarations (29 and 30 lines, from the 1st). With the
+rows' declaration, as the first range's record also gave it, the harness
+would stand at 8,796 at the 11th commit and at 9,080 at the 12th, past
+the 9,000 in force. By the first range's reading 52, which counts the
+declaration apart, that passes no limit; this range keeps that reading,
+and its packet tells the responsible human of both figures. The list of
+5.3's cases, under `mvp/tests/`, is counted in the harness.
+
+### The checks at this range
+
+On the workstation, on 2026-12-06, from 03:54Z to 20:27Z: each check
+from a clean clone of its commit as composed, under a umask of 022 and
+with no compiler cache, up to three at a time, each on a set of eight
+CPUs of its own (0 to 7, 8 to 15, or 24 to 31). The range was composed
+and checked over `43a41906`, and its final commits are made over
+`bbafea38`, the M18 plan's commit, which the public `main` gained while
+the range was checked: each of the first 13 final commits has the tree
+of the commit checked, with the five planning pages that `bbafea38`
+changes, which the claim ledger does not pin; only its message, its
+author, and its committer differ besides. Two changes moved into the 7th
+commit, the first whose check runs the test rows, after checks had
+begun: reading 29's correction, which changed the trees of the 7th to
+the 11th commits, and reading 30's mend, which changed those of the 7th
+to the 12th. Each commit whose tree changed was checked again, and its
+earlier checks are kept and are no record: of the 7th to the 11th as
+first composed, four passed and the 8th's failed in reading 29's run;
+with the correction in the 7th, the 7th's, 9th's, and 11th's passed, the
+8th's failed in reading 30's run, and the 10th's was stopped when the
+mend was made; and the 12th's two (as first composed, without the
+correction, from 03:54Z to 05:18Z, and with it) passed. The gates ran
+four times: at the 13th commit as first composed, stopped 37 minutes in,
+before any of them had ended; with reading 29's correction in the 12th
+commit, in full, each passing, and no record; with it in the 7th, in
+full, each passing, and no record; and at the 13th commit as it stands,
+the record.
+
+- **At each of the twelve code commits**: one whole `./mvp/mvp check`,
+  and then `./be model-check`. Each changes files under `mvp/`, so each
+  has a whole check:
+
+  | Commit | CPUs; from, to (UTC) | QEMU runs in attempts | The device path's test runs in attempts | `remap`'s test rows: runs in attempts; the counts' line | `./be model-check` |
+  | --- | --- | --- | --- | --- | --- |
+  | 1st | 24 to 31; 03:54Z, 05:29Z | 124 in 132 | 132 in 132 | not built yet | passed (544 s) |
+  | 2nd | 24 to 31; 05:30Z, 07:05Z | 124 in 127 | 132 in 132 | not built yet | passed (511 s) |
+  | 3rd | 24 to 31; 07:05Z, 08:39Z | 124 in 128 | 132 in 132 | not built yet | passed (525 s) |
+  | 4th | 24 to 31; 08:39Z, 10:14Z | 124 in 130 | 132 in 132 | not built yet | passed (519 s) |
+  | 5th | 24 to 31; 10:14Z, 11:50Z | 124 in 130 | 132 in 132 | not built yet | passed (549 s) |
+  | 6th | 0 to 7; 10:27Z, 11:39Z | 124 in 135 | 132 in 132 | not built yet | passed (323 s) |
+  | 7th | 8 to 15; 15:38Z, 17:02Z | 124 in 133 | 132 in 132 | 44 in 44; `changes=9 failures=11` | passed (330 s) |
+  | 8th | 24 to 31; 15:38Z, 17:27Z | 124 in 129 | 132 in 132 | 44 in 44; `changes=9 failures=11` | passed (525 s) |
+  | 9th | 8 to 15; 17:02Z, 18:26Z | 124 in 134 | 132 in 132 | 44 in 44; `changes=9 failures=11` | passed (327 s) |
+  | 10th | 24 to 31; 17:27Z, 19:16Z | 124 in 136 | 132 in 132 | 44 in 44; `changes=9 failures=11` | passed (535 s) |
+  | 11th | 8 to 15; 18:26Z, 19:49Z | 124 in 131 | 132 in 132 | 44 in 44; `changes=9 failures=11` | passed (324 s) |
+  | 12th | 0 to 7; 19:05Z, 20:27Z | 124 in 136 | 132 in 132 | 44 in 44; `changes=9 failures=9` | passed (288 s) |
+
+  In each whole check the tool lock passed inside it
+  (`roles=33 closure=259`); the six sessions passed, each at its first
+  attempt; the twins' step passed its three rows; `remap`'s own three
+  rows each passed at its first attempt; no attempt of a test row was
+  unmet; each refused attempt (the table's attempts beyond its runs) was
+  the firmware's boot on a domain hart in a run without the boundary,
+  made again within the harness's bound, since a run under the boundary
+  has one attempt; the image checkers rejected every mutation, 161, 165,
+  176, and 208 on the accepted images, as at the range's base, 180 on
+  `remap`'s own to the 4th commit and 184 from the 5th, whose four
+  further cases reading 17 tells, and, from the 7th commit, each mutated
+  test row's (above); the counts' line was `changes=9 failures=11` from
+  the 7th commit to the 11th and `changes=9 failures=9` from the 12th
+  (reading 6); the claim ledger's check passed with 27 checks and 61
+  claims; and each model check gave stage 1's, the policy layer's, Model
+  0.3's, and the protocol's gates' lines as at the range's base.
+- **At the 13th commit**, the words', whose tree differs from the 12th's
+  in `mvp/README.md`, `mvp/docs/guide.md`, and
+  `mvp/docs/ai-assistance.md` alone, the gates of the design's 7.3 but
+  `verify` (above): on 2026-12-06, one after another on CPUs 0 to 7,
+  from 15:38Z to 19:04Z, each passed. The whole check (15:38Z to 16:57Z,
+  4,724 s): 124 QEMU runs in 138 attempts (the 14 refused were boots on
+  a domain hart in runs without the boundary), the device path's 132
+  test runs in 132 attempts, the test rows' 44 runs in 44 attempts with
+  no unmet attempt, `BE_MVP_REMAP_COUNTS: changes=9 failures=9`, and the
+  bundle with `files=2468 images=1944`. The board's build gate (27 s;
+  `BE_MVP_K3_GATE: PASS steps=9 images=38`); the U-Boot rehearsal (316
+  s; 7 cases in 7 attempts); `kernel-repro` (80 s; 28 outputs
+  identical); `./be model-check` (335 s; the protocol's gate
+  `modules=9 statements=163 lemmas=127 theorems=36
+  assumptions_closed=36`, and stage 1's, the policy layer's, and Model
+  0.3's lines as at the range's base); `./mvp/mvp evaluate` (4,886 s;
+  `images=1944 same=1944 differing=0`, the test images among them); the
+  model's evaluator (331 s); and the CHERI check, in a clone of its own
+  (1,642 s; its 234 plain images each equal to the reference build's,
+  and `records=none`).
+- **The outputs compared.** Each whole check's bundle lists its outputs
+  with their SHA-256. From the first range's last whole check (the one
+  among its gates, at its words' commit) to this range's 1st commit's,
+  from each commit's whole check to the next one's, and from the 12th's
+  to the whole check among the 13th commit's gates, each
+  path-independent output that both list (the flat and boot images, the
+  device trees, and the guest's files: 723, and 840 from the 11th
+  commit) is equal byte for byte. The one exception is as designed: the
+  11th commit's check lists 117 more than the 10th's, the test images'
+  flat images and their two boot images each, which its bundle joins. So
+  every output of an accepted scenario, and `remap`'s own, is byte for
+  byte the same from the first range's last check to this range's last:
+  the commits that change the monitor's sources do so in comments (the
+  2nd and the 5th) and under `GIVE_FIRST` alone (the 6th), and the
+  scenario's tools change no accepted scenario's output; from the 11th
+  commit each check lists the test images' outputs besides. The ELF
+  files, and the tables and records that bind their digests, name each
+  clone's directory, and are not compared.
+- **The text checks**: the release clone's code check (the claim
+  ledger's check, lint, the tool lock, the release scan, the text check
+  of the lines that the commit adds and of its message, and the
+  publication gate's audit) at each of the 13 commits that change code
+  or words, each against its own parent; and its plan check of this
+  record's commit (the documentation's source and site checks, the
+  ledger's check, lint, the release scan, the text check, and the gate's
+  audit). Each passed on the commits as composed (the 7th to the 13th
+  again after each of the two changes moved into the 7th), and again on
+  the final commits before the range was proposed.
+- **Development checks**, before the checks of record; no record rests
+  on them, and their logs are not in the tree. Each ran on the
+  workstation, but for the last:
+  - **The first batch**, on 2026-12-06, at the range's content as the
+    review round read it (the content of the 1st to the 5th commits,
+    without the 5th's fix of the first runs' finding, and of the 7th
+    to the 11th), from the review round's end, each step alone on CPUs
+    0 to 7:
+    - every test image built and each budget passed (41 images: the 39
+      rows' and `remap`'s own two); the image check failed at
+      `c-bound`, the first runs' finding (reading 16), so the rows
+      after it were not checked (02:16:00Z to 02:18:54Z);
+    - `c-order`, 30 single attempts, 20 on `k3-like` and 10 on
+      `k3-like-smepmp`: 17 showed the findings `w2` and `w3`, 8 `w2`
+      alone, and 5 neither, which its judge failed and the capture
+      checker passed (02:20:44Z to 02:28:24Z; reading 2);
+    - `c-position-below`, `c-leaves`, `c-rights`, `c-outside`, and
+      `h-record`, 22 runs, each passed by both checkers:
+      `c-position-below` ended by its changes in six, and in two at
+      hart 0's refusal of a DENIAL record of VS domain 1 (its
+      alternative `ring-c1`), each judged against its run class's
+      reference; in each of `c-leaves`'s four the first change's
+      second step was asked and not served, and each ended at the
+      load's guest-page fault (cause `0x15`); `c-rights`'s was asked in
+      three and served in one; and each of `h-record`'s four, on both
+      machines, showed the findings `w1` and `w2` (02:30:24Z to
+      02:35:14Z);
+    - `c-fence`, `c-fence-addr`, `c-readback`, and `c-record`, two runs
+      each on `k3-like`: each passed by both checkers, and each ended by
+      its changes (02:38:39Z to 02:40:41Z);
+    - every other row once on each of its machines, 32 runs, each
+      passed by both checkers, `t-record` among them (reading 1): the
+      three rows whose runs go on to the run's own budget
+      (`c-hgatp-take`, `c-bound`, and `c-ended`) ended at ticks
+      `0x1000005d`, `0x1000013e`, and `0x1000083e`, past the test
+      images' budget of `0x10000000`; in `c-hgatp-install` and
+      `c-hgatp-take` the capture checker found the finding that each
+      row names (change 1's first record holds the state at boot's
+      G-stage root); each hooked run's M-mode counts equal the
+      generator's sums (`pmp_faults` 4, on both machines), and in each
+      boundary-off copy the four stores landed; and `t-outside`
+      started no VS-domain hart, printed no guest line, and ended with
+      hart 0's DETAIL `states check=2 state=3 domain=1 page=0
+      value=0x3 wanted=0x1`, as its row declares, in the log run class
+      `pre-measurement` (02:40:44Z to 02:47:42Z);
+    - one attempt of `c-order`, and on its files a rehearsal of the
+      batch's own reader of the records, held to a second reading
+      written apart from it (02:47:49Z to 02:48:05Z).
+
+    A coding sub-agent judged the batch's 93 attempts again with the
+    judge as the review round's fixes left it: each verdict was the
+    one recorded.
+  - **Four runs of the held `c-order`**, two on each machine, one at a
+    time on CPUs 24 to 27, at the first batch's content with the hold
+    alone, by the coding sub-agent that wrote the hold (03:02:04Z to
+    03:03:12Z): each passed by both checkers, with the findings `w2`
+    and `w3` (its alternative `reader-within`). In each, hart 0 asked
+    each withdrawal eight passes after the give's record, and the
+    reader's eight value lines, which the finding `w2` counts, were all
+    printed between change 1's give and its withdrawal's request.
+  - **The joined tree**, the range's content with the review round's
+    fixes and the hold, on 2026-12-06, each step alone on CPUs 0 to 7:
+    every row's image passed its image check, `c-bound`'s among them,
+    with 186, 190, 190, 189, 186, and 5 mutations rejected on `c-order`,
+    `c-fence`, `c-fence-addr`, `c-readback`, `c-bound`, and
+    `h-extent-c-off`, and each budget passed (03:11:44Z to 03:13:52Z);
+    and `c-order`, 30 single attempts, each passed by both checkers,
+    each with the findings `w2` and `w3` (03:14:10Z to 03:21:56Z). The
+    batch's scratch run of the unmet attempt's path (`c-readback`, with
+    change 1 at tick 2 in place of 256, in a copy of the tree) then
+    failed at its first run, before any boot: the scenario generator's
+    self-test, which is held to `remap`'s committed scenario, refused
+    the copy's changed tick. The step's script now sets that one recipe
+    line aside in the copy alone; its second run, on 2026-12-06 from
+    04:45:20Z to 04:46:31Z, on the joined tree, built `c-readback`'s
+    image with change 1 at tick 2, and ran it with three attempts
+    allowed. The judge and the capture checker each called every attempt
+    `UNMET`, each naming the guests of both VS domains, whose first
+    rounds showed the first change's results; and the run failed, "every
+    attempt unmet", as 4.10 requires. The script then stopped on a fault
+    of its own in its last checks (its `awk` lines took `--` for a
+    file); the owner session made those checks by hand on the run's
+    files, and each held; the script is mended. The batch's last step,
+    the test rows and the counts alone, would now refuse the ordinary
+    suite of the first steps: every monitor's ELF changed with the hold,
+    whose lines move `mvp-runtime.c`'s line numbers in the debug
+    sections, and the counter binds each counted attempt to its image as
+    it now is (reading 14). In its place the joined tree had one whole
+    check and `./be model-check` from a clean clone: on 2026-12-06, from
+    03:22:40Z to 04:44:58Z on CPUs 0 to 7, the whole check passed in
+    4,605 s and `./be model-check` in 325 s, the tree clean after;
+    `remap`'s three rows each passed at its first attempt; the test rows
+    `runs=44 attempts=44 refused=0`, with no unmet attempt;
+    `BE_MVP_REMAP_COUNTS: changes=9 failures=9`; and the bundle with
+    `files=2417 images=1944`, `io_test_attempts=132`, and
+    `remap_test_attempts=44`.
+  - **On a second host**, on eight virtual CPUs, in the evaluator's
+    image: whole checks of earlier builds of the 5th and the 7th
+    commits, side by side, on 2026-12-06 from 03:17Z, whose trees differ
+    from those commits' in the claim ledger's notes alone, and the 7th's
+    in reading 29's word and in reading 30's mend, with its two pins.
+    The 5th's passed (to 04:57Z; 1,710 outputs listed). The 7th's failed
+    in one run of the 44, `c-position-unaligned`'s, the finding of
+    reading 29 (to 05:08Z); in the same check `c-hgatp-install`,
+    `c-leaves`, `c-position-beyond`, `c-rights`, and `t-ring` ended in
+    their alternative `served`, and `c-position-below` in `changes`,
+    each passed by both checkers. Then, with reading 29's correction in
+    the 12th commit, a whole check of the 13th commit as then composed,
+    whose tree differs from the 13th's in reading 30's mend (with the
+    claim ledger's two pins of `mvp/src/mvp-hartmain.c`), the MVP
+    README's open item 184, and the disclosure's section 31: from 07:03Z
+    to 08:54Z, it passed: 124 QEMU runs in 135 attempts (the 11 refused
+    were boundary-off boots), the device path's 132 test runs in 132
+    attempts, and the test rows' 44 runs in 44 attempts, with no unmet
+    attempt; `BE_MVP_REMAP_COUNTS: changes=9 failures=9`; and 1,944
+    outputs listed, of which the 840 compared ("The outputs compared",
+    above) each equal the outputs of the whole check among the 13th
+    commit's gates. In it `c-position-unaligned` ended in its
+    alternative `served`, and both checkers passed it (the judge's line
+    `BE_MVP_REMAP: PASS found=given declared=given`); `c-hgatp-install`,
+    `c-rights`, and `t-ring` also ended in `served`, `c-leaves` and
+    `c-position-beyond` in `asked`, `c-position-below` in `changes`, and
+    `c-order` in `reader-within` on both machine rows. With the
+    correction in the 7th commit, a whole check of that commit as then
+    composed, whose tree differs from the 7th's in reading 30's mend
+    alone: from 10:53Z to 12:43Z, it passed: 124 QEMU runs in 128
+    attempts (the 4 refused were boundary-off boots), the device path's
+    132 test runs in 132 attempts, and the test rows' 44 runs in 44
+    attempts, with no unmet attempt;
+    `BE_MVP_REMAP_COUNTS: changes=9 failures=11`; and 1,710 outputs
+    listed, of which the 723 compared each equal the outputs of the
+    workstation's check of that commit. In it `c-position-unaligned`
+    ended in its alternative `served`, and both checkers passed it (the
+    judge's line `BE_MVP_REMAP: PASS found=given declared=given`);
+    `c-hgatp-install`, `c-leaves`, `c-position-beyond`, `c-rights`, and
+    `t-ring` also ended in `served`, `c-position-below` in `changes`,
+    and `c-order` in `reader-within` on both machine rows. And, with
+    reading 30's mend, a whole check of the 13th commit as it stands:
+    from 15:39Z to 17:32Z, it passed: 124 QEMU runs in 130 attempts (the
+    6 refused were boundary-off boots), the device path's 132 test runs
+    in 132 attempts, and the test rows' 44 runs in 44 attempts, with no
+    unmet attempt; `BE_MVP_REMAP_COUNTS: changes=9 failures=9`; and
+    1,944 outputs listed, of which the 840 compared each equal the
+    outputs of the whole check among the gates of record. In it
+    `c-record` passed at its first attempt; `c-hgatp-install`,
+    `c-leaves`, `c-position-beyond`, `c-rights`, and `t-ring` ended in
+    `served`, `c-position-unaligned` in `asked`, `c-position-below` in
+    `ring` (reading 8), and `c-order` in `reader-within` on both machine
+    rows; and each of the 44 runs passed both checkers.
+
+### The review round
+
+- **The range's independent review round**, on 2026-12-06,
+  from 02:04Z to 02:16Z, read-only, on an unlisted model,
+  read the range as it then stood: the content of the 1st to the 5th
+  commits, without the 5th's fix of the first runs' finding, and of the
+  7th to the 11th. It read no capture of a test row: it was a reading,
+  and the first batch began as it ended. Seven findings: six marked
+  blockers and one major. The owner session checked each against the
+  tree before it answered, and also answered the first batch's own
+  finding. It was one round, and nothing was sent back to the
+  reviewer. The findings, and how each was answered:
+  - (blocker) A guest's early access could be made again as `UNMET`:
+    both checkers called a guest unmet from its first round's results
+    alone, and neither looked at when the access was made, where the
+    design's 4.10 defines the case by time ("a program made no access
+    before the first change"). Taken: in both checkers, a guest whose
+    first load or store line comes before hart 0's first `BE_MVP:21
+    REQUEST` line naming its VS domain is never unmet, and its first
+    round is judged against the state at boot. Each checker has the
+    reviewer's input as a case (FAIL), and the same line printed after
+    the request as another (`UNMET`). What stays is reading 10.
+  - (blocker) `t-record` counts an end that is not the bound. Not taken
+    as a defect; a reading, put to the responsible human (reading 1).
+  - (blocker) The list of 5.3's cases did not bind a control to its
+    defect: a row's switches could be edited in the declaration alone.
+    Taken, as major (no committed row is wrong; the rule guards a later
+    edit): the list holds each row's exact switches, and every read of
+    the declaration requires them (reading 12).
+  - (blocker) The counter, run alone, could count an ordinary suite of
+    another image. Taken, as major (under `check` the suite is that
+    check's own): each counted attempt is bound to its image as it now
+    is (reading 14).
+  - (blocker) The bundle took a counts' record that was not whole or
+    not true: it checked each present line, and not that every line
+    was there, once, in its role, nor the totals. Taken: the bundle
+    derives the record's lines itself and requires them in order
+    (reading 15).
+  - (blocker) Two indexed tests were counted without a control of their
+    own. Taken: they run, and are not counted (reading 6).
+  - (major) Two of the install's forms had no failing case of their own
+    in the image checker's mutation test. Taken: each form's own word
+    changed, on every form's row (reading 17).
+  - The first batch's own finding: `c-bound`'s test image failed the
+    image check (reading 16). Taken.
+
+  The fixes were written by coding sub-agents, one commit for each
+  finding but the first, which has one in each checker; the owner
+  session added one of its own, which gives the bundle's self-test the
+  list's switches for each of its rows. It read every line, and also
+  tried four edits of its own on the judge's mended rules and five on
+  the bundle's, in scratch copies, each caught by the tool's self-test.
+  They join the 12th commit, but the fix of the first batch's finding,
+  which joins the 5th.
+
+### Departures and readings for review
+
+Each is told here; the two marked **for his decision** are put to the
+responsible human with this range.
+
+#### The rows and their runs
+
+1. **For his decision.** The design's 5.3 has, for a record for another
+   request: "hart 0 does not take it, the run fails at the bound, and
+   nothing is given". `t-record` ends earlier, closed: hart 0 does not
+   take the record, so its copy of VS domain 1's rights stays the
+   earlier state's while hart 2 has installed the new one, and hart 0
+   refuses VS domain 1's next denial, which those rights do not
+   explain (4.7's check). The run ends `ring`, with the DETAIL
+   `domain=1 hart=2 record=9`, long before the bound, and nothing is
+   given. The counter counts it as a tested failure, with its control,
+   `c-record`, which ends by its changes: by 4.18, "the run ended, and
+   no VS domain reached what the failed change would have given it".
+   A ring that a guest fills ends with another DETAIL, which names the
+   exit's cause, its registers, and the count of exits, so the row's
+   declaration tells the two apart. The range's review round
+   asked for the bound's end; this is not taken as a defect. The
+   control `c-stale` ends the same way, for the same reason, where 5.3's
+   row states no end for it. Scratch boots of the row showed this end
+   twice on 2026-12-04, and the first range declared the row so; in the
+   first batch the row's one run ended so, and passed. The MVP README's
+   open item 187.
+2. **For his decision.** `c-order`'s control is held. The first range's
+   record left `c-order`'s outcomes to be measured before a remedy was
+   chosen for a run that shows neither of its two alternatives (its
+   reading 42). In the first batch, 5 of 30 attempts showed neither, and
+   failed. The remedy taken is a hold in the control's switch: under
+   `GIVE_FIRST` alone, hart 0 asks each later step of a change
+   `REMAP_TEST_HOLD` (8) of its passes after the pass in which it took
+   the record of the step before, so that both VS domains hold the page
+   together for at least that long; the bound runs from the held step's
+   request. No checker changed, and no attempt is made again for it. In
+   the four runs of the held image, by the captures' times, the two VS
+   domains held the page together for between 211 and 263 ms of the
+   emulator's timer, where it had been between 1 and 71 ms without the
+   hold; and 30 of 30 attempts of the joined tree showed the findings
+   `w2` and `w3`. It is test code, compiled into `c-order`'s image
+   alone: the preprocessed `mvp-runtime.c` of 110 of 111 monitors is
+   unchanged, all but `c-order`'s, and of the 123 flat and boot images
+   of the test rows and of `remap`'s own, only `c-order`'s three differ
+   (a development check of the coding sub-agent's, read by the owner
+   session). Section 8, item 2 lifts S3-C's stop (e) for "test code that
+   is compiled into `remap`'s test images alone, each named in section
+   5". The hold is such code, in `c-order`'s image alone, and it is not
+   the control's seeded defect: it changes no check, and only delays the
+   request of a later step. It is read as covered by those opening
+   words, as the first range's reading 31 read the code that the list
+   after the colon does not name.
+3. Under `GIVE_FIRST`, a change of two steps may last up to 72 of hart
+   0's passes from its first request to its last record (32, then 8,
+   then 32), where hart 0's boot check and the generator require 64
+   passes between the tick of such a change and the next. `c-order`'s
+   changes are 128 passes apart, so nothing of its runs depends on it;
+   in a scenario with closer changes under the switch, the next change
+   would be asked late, and not refused.
+4. The three controls that no run under this emulator can make fail
+   (5.4: the fence, its operands, and the readback; `c-fence`,
+   `c-fence-addr`, and `c-readback`) each declare an end by their
+   changes and no finding. Each is built, its image checked with its
+   install form's rules and mutations, run, and judged, and the bundle
+   keeps its runs: this range reads 7.1's "each that cannot is run and
+   recorded as such" so. Each such run shows nothing of the defect that
+   it seeds.
+5. The first control of a refused `hgatp`, `c-hgatp-install`, leaves
+   hart 0's comparison of the record out too, where 5.3's control has
+   "the install's readback left out" alone: the changed hart writes its
+   record before its resume tail runs, and hart 0 looks at a record
+   before it drains a failure, so with the readback alone left out,
+   hart 0's comparison would end the run first. With both out, the
+   resume tail's comparison fails the hart (the end `resume`). So each
+   of the three checks is shown as the one that ends a run when the
+   checks before it are out: the install's readback in `t-hgatp`, the
+   resume tail's in `c-hgatp-install`, and hart 0's comparison of the
+   record in `c-hgatp-resume`; with all three out, `c-hgatp-take` goes
+   on to the run's own budget, with the findings `w1`, `w2`, and `w3`.
+6. `t-index-four` and `t-index-ones` run and must pass, but are not
+   counted: 5.3's control is "For the index that is the number of
+   states" alone, and 4.18 counts a tested failure only "whose control
+   shows otherwise". `t-ended-both`, which has no control, is not
+   counted either. So the counter's last line is
+   `BE_MVP_REMAP_COUNTS: changes=9 failures=9`; before the review
+   round's answer the list's pairs gave eleven failures.
+7. Five controls declare both outcomes of the first change's second
+   step, hart 2's give, served or only asked (`c-hgatp-install`,
+   `c-position-beyond`, `c-position-unaligned`, `c-leaves`, and
+   `c-rights`): whether hart 2 serves it before hart 1's failure ends
+   the run is a race between two harts. Each row declares both whole,
+   and the judge names the one that held. In the first three the give is
+   asked in either (the finding `given`), which is what the control of a
+   tested failure has to show. The test `t-ring` declares three outcomes
+   of that give, for the moment at which VS domain 0's ring fills and
+   ends the run: not yet asked, asked, or served. Before the 7th commit,
+   the first whose `check` runs the rows, `c-position-unaligned`'s
+   `served` was declared wrong (reading 29). In the whole check among
+   the gates of record, whose runs' records the owner session read,
+   `c-hgatp-install` and `c-leaves` held `served`, the other three
+   `asked`, and `t-ring` `served`. With the development checks, each of
+   the five has shown both of its outcomes, and `c-position-unaligned`'s
+   `served` passed under the corrected word on the second host, at the
+   13th commit's and the 7th commit's earlier forms; `t-ring` has shown
+   `served` alone, and its two other outcomes stay unshown (reading 9).
+8. `c-position-below` holds four alternatives: an end by its changes
+   (`changes`), and three ends at hart 0's refusal of a DENIAL record
+   (`ring-c1`, `ring`, and `ring-c3`). Its runs end in two log run
+   classes, so its image has a reference for each, and the capture
+   checker judges each run against the reference of the class that its
+   console shows. The first batch showed two of the four, `changes`
+   and `ring-c1`; the whole checks among the gates' two earlier full
+   runs, at the 13th commit's earlier forms (readings 29 and 30; no
+   record), each showed a third, `ring-c3`, and the one among the gates
+   of record `ring-c1`; and the second host's whole check of the 13th
+   commit as it stands, a development check, showed the fourth,
+   `ring`. Each passed both checkers.
+9. An alternative that no run shows stays unshown, since a row passes
+   when one holds: with the hold, `c-order`'s runs have shown its
+   alternative `reader-within` (the findings `w2` and `w3`), and not
+   `reader-after` (`w2` alone) (the MVP README's open item 184). One
+   such alternative was wrong, `c-position-unaligned`'s `served`
+   (reading 29).
+
+#### The checkers and the judge
+
+10. **A reading.** A guest whose first load or store line comes before
+    hart 0's first `BE_MVP:21 REQUEST` line naming its VS domain is
+    never unmet: hart 0 prints that line only once it has written the
+    request, and it prints a guest's lines as it drains them, so the
+    access was made under the state at boot. But a line printed after
+    the request may report an access made before it, and such a guest
+    is still read from its results: an access before the first change
+    whose result is a later state's can make its attempt `UNMET`, made
+    again within the harness's bound, and not failed (the MVP README's
+    open item 186).
+11. The design's 4.10 has a run in which a program made no access
+    before the first change "not judged", and "made again within the
+    harness's bound", and section 8, item 4 reads M11's rule of one
+    attempt so. From this range it is so: the harness makes such an
+    attempt again only where the judge and the capture checker both
+    call it `UNMET`, every other record of it passing; any other
+    `UNMET` of the capture checker fails the attempt; and a run whose
+    every attempt is refused or unmet fails. The first range's reading
+    40 and the MVP README's open item 175 are closed.
+12. Every read of the declaration is held to the list of 5.3's cases:
+    each row's cases, each case's rows, and, from the 12th commit, each
+    row's switches as a set, so that a row's defect cannot be taken
+    away by an edit of the declaration alone. A row's ends and findings
+    stay in the declaration alone: they are what the runs measure, and
+    the declaration is read whole at each review.
+13. The capture checker keeps an `UNMET` run's log export, as a passing
+    run's; the rule was so before the range, and the 10th commit gives
+    it a case.
+14. The counter binds each counted attempt to its image as it now is:
+    its suite's row of the attempt must name the run's own boot ELF and
+    that file's SHA-256. So `make -C mvp remap-test-check` alone refuses
+    an ordinary suite that ran another image, and asks for it to be
+    run again; under `check` the suite is that check's own.
+15. The bundle derives the counts' record's lines itself, apart from
+    the judge's command, from its own runs, the expectation's changes,
+    and the list's pairs, and requires the record's lines to equal them,
+    in order, with the totals.
+
+#### The image checker
+
+16. The first batch found that `c-bound`'s test image failed the case
+    "the test image checked as remap's own": under its switch the
+    function table refuses the missing `remap_bound` first. For a row
+    whose switches take `remap_bound` away, the case now expects that
+    refusal, and the marker's own rule is shown by the mutation of the
+    marker's word on every mutated row. The fix is folded into the 5th
+    commit.
+17. The mutation test changes each install form's own word, refused by
+    that form's rule, and runs on six rows (`c-order`, `c-fence`,
+    `c-fence-addr`, `c-readback`, `c-bound`, and `h-extent-c-off`),
+    where `c-fence`'s row alone had stood for the three forms. And the
+    placement rule for `remap`'s functions has failing cases of its
+    own, in the mutation test of `remap`'s images: the fence pair moved
+    into the boot text, the serve into the control text, and hart 0's
+    look into the VS-domain harts' text, each in the image's own
+    symbols, are each refused by that rule's own text; so is a layout
+    in which `remap`'s record line in a VS-domain hart's mailbox would
+    end past a hostile-monitor hook's record there (the 5th commit; the
+    MVP README's open item 178, closed).
+18. `remap`'s test images' objects are held to the rule on merged
+    sections too; other images' objects are not (the MVP README's open
+    item 179).
+
+#### The build and the bundle
+
+19. The test images are GCC's, on `k3-like`; five rows also run on
+    `k3-like-smepmp`, and Clang builds no test image (the MVP README's
+    open item 188).
+20. `budgets` measures `remap`'s own images and each test image; it
+    still measures no image of `io-service`'s (the MVP README's open
+    item 183).
+21. The bundle holds the test rows' runs as it holds `io-service`'s:
+    each attempt's records with its judge's, and a hooked attempt's
+    hook record with its plan; no disk image and no log export. A
+    `remap` judge record may end `UNMET` where its attempt is written
+    so. The record tool takes the bundle unchanged but for a sentence
+    of its text.
+22. The scenario generator's self-test of a v5 scenario, `remap`'s,
+    fails unless the measurement log's checks ran on its image; the
+    other scenarios' self-tests are held by their cases' counts alone,
+    as before (the MVP README's open item 180).
+
+#### The CHERI check
+
+23. The CHERI check compares its plain reference build with a committed
+    record's images wherever the tree holds that record's candidate and
+    the candidate has the reference's build inputs. Since M15's second
+    range such a record lists the test rows' images, which the
+    reference's build does not make, so the comparison would fail for
+    such a record: a defect told to the responsible human with the first
+    range's sign-off. The 9th commit sets aside a record's images under
+    `gcc/io-tests/NAME/` and `gcc/remap-tests/NAME/`, and nothing wider;
+    for each record that it takes, the summary says how many, and the
+    self-test has cases on made-up lists. At the 13th commit the
+    summary's line says `records=none`, as expected: no committed
+    record's candidate has this range's build inputs. The first run in
+    which the check takes a record is planned at M16-4's rehearsal, with
+    its record committed.
+
+#### The limits
+
+24. The harness's limit was re-set to 9,000 on 2026-12-06, when the
+    kind stood at 5,830 against the build's own stop of 5,900: the
+    first range's 3,544, and 2,286 of this range's first pieces (the
+    judge's build commands and counts, the capture checker's rules for
+    a test row, and the image checker's rules for a test image). The
+    range passes 6,000 at its 7th commit.
+25. The monitor's kind moved twice in this range, by the hold (1,166 to
+    1,189, at the 6th commit) and by reading 30's mend (to 1,194, at the
+    7th), and did not pass the design's 1,300; no commit message
+    states the 1,500 that the responsible human set on 2026-12-04, and
+    this record does.
+
+#### The landing
+
+26. **Steps folded.** 39 working commits, three of them the owner
+    session's own, land as the twelve code commits, without the working
+    commits that moved the ledger's pins alone and without three scratch
+    commits of the pins (at the join, after the review's fixes, and
+    after reading 30's mend). On 2026-12-06 at 05:04Z, at 07:04Z over
+    the joined branch with reading 29's correction, at 10:55Z with that
+    correction in the 7th commit, and at 15:35Z with reading 30's mend
+    there too, an owner's scratch tool matched each of the working
+    commits (37 at first, then 38, then 39), by its change outside the
+    claim ledger, with a commit of the joined branch (the one that the
+    first batch checked, with the correction and then the mend added to
+    it; the seven commits of it that the range does not land change the
+    ledger's files alone); rebuilt
+    each landed commit's tree outside the ledger by applying those
+    commits in the landing's order, and found each equal; found the
+    12th commit's tree equal to the joined tree outside the ledger, with
+    the same pins; and found the ledger at each commit the base's but
+    for its pins, each its file's SHA-256, and its notes, each the
+    base's with text appended where a pin moved. Two edits of its inputs
+    (the fold-back given to the 11th commit; the joined tree taken
+    before the review's fixes) were each caught.
+27. **The review's fixes are not folded back** into the commits that
+    they correct; the fix of the first batch's finding is (the 5th
+    commit), and so are reading 29's correction and reading 30's mend
+    (the 7th). So the trees
+    of the 2nd to the 11th commits hold the judge's, the counter's, the
+    list's, and the bundle's rules as the review round found them, and
+    the 12th mends them. `check` passes at each commit
+    (each of the twelve whole checks in the table above passed).
+28. **Open items of the MVP README** that this range adds, 186 to 188:
+    an early access printed after the first request (186; reading 10);
+    `t-record`'s end (187; reading 1); and the test images' toolchain
+    and machines (188; reading 19). It closes 175 (reading 11) and 178
+    (reading 17), and changes 173 (the record stays stale), 179
+    (reading 18), 180 (reading 22), 183 (reading 20), 184 (reading 9),
+    and 185 (what M16-3e owes).
+29. **A row corrected after the review round.** A whole check of an
+    earlier build of the 7th commit (its tree differed from the 7th
+    commit's in the claim ledger's notes and in this reading's one
+    word), run on a second host as a development check from 03:17Z to
+    05:08Z, failed in one run, that of `c-position-unaligned`, whose
+    judge found `served: g1-record-position: 0x45a1`. The row's switch,
+    `POSITION_UNALIGNED`, gives each VS-domain hart's record a position
+    one past its ring's published end (`src/mvp-hartmain.c`), so where
+    hart 2 serves change 1's second step before hart 1's ring failure
+    ends the run, VS domain 1's record position is unaligned too; the
+    alternative `served` declared it `nonzero-aligned`, so every run
+    that ended in it failed its row. The declaration came with M16-3's
+    first range, whose `check` runs no test row; the rows join `check`
+    at the 7th commit. On the second host, the same check's runs of
+    `c-hgatp-install`, `c-leaves`, `c-position-beyond`, `c-rights`, and
+    `t-ring` ended in `served`, and passed. The owner session read each
+    switch of the eight rows that hold alternatives for the words that
+    it changes, and found no other alternative that contradicts it; a
+    row without alternatives is held by every run of it. It corrected
+    the one word (the joined branch's `7c49aea5`) and judged that run's
+    records again: with the old declaration the judge's record is the
+    second host's, byte for byte; with the new it passes, in `served`;
+    and the workstation's kept run of the first batch passes, in
+    `asked`, with either. No case is added to the judge's self-test: one
+    would need such a run's records as a fixture. The correction went to
+    no second review round.
+
+    It was first folded into the 12th commit, which was checked again
+    (its earlier form's check passed, and is kept and no record); the
+    gates' first run, at the earlier words' commit, was stopped 37
+    minutes in, during its whole check. The 7th to the 11th commits
+    then still held the old word, and their checks could pass only where
+    that run ended in `asked`: the 7th's, the 9th's, the 10th's, and the
+    11th's did, but at 10:44Z the 8th's failed in it, with a judge's
+    record that is what the old declaration gives, byte for byte, and
+    that passes, in `served`, with the new. So the correction was moved
+    into the 7th commit, the first whose `check` runs the row: the 7th
+    to the 11th commits were composed again, each differing from its
+    earlier form in that one word alone, and checked again; the 12th's
+    tree did not change, and its second check stands. The earlier forms'
+    checks are kept and are no record. The gates had run in full at the
+    words' commit as then composed (from 07:01Z to 10:27Z, each
+    passing), and are no record either: its MVP README's open item 184
+    said that no run on the workstation had ended so, which the 8th
+    commit's check made untrue. The words' commit was composed again
+    with that sentence corrected, and the gates ran again at it. The
+    words' commit gives the case in the MVP README's open item 184 and
+    in the disclosure's section 31.
+30. **A control mended after the review round.** The 8th commit's second
+    check, after the correction of reading 29, failed in another
+    control's run, that of `c-record` (a record for another request; its
+    switches `RECORD_EARLIER` and `NO_TAKE_NUMBER_CHECK`), which ended
+    `ring` with the DETAIL
+    `domain=0 hart=1 record check=4 number=1 value=0x0 wanted=0x1478`:
+    hart 0 refused VS domain 0's first record, whose position it read as
+    0, below its reader's position in that VS domain's ring. In that
+    control's image hart 0 takes a record once its state is the one
+    asked, without comparing its number (the seeded defect, in
+    `remap_look()`), and the serve wrote the record's state first, then
+    its root, its position, a fence rw, rw, and its number: so hart 0
+    could read a record still being written, and here read the state and
+    the root new and the position not yet written. In each of the
+    eighteen other whole checks that had run the row, fifteen on the
+    workstation (two of them `./mvp/mvp evaluate`'s, in its pinned
+    image) and three on a second host, it had passed at its first
+    attempt. In the owner session's own runs, on that check's clone,
+    with a spin of 50 ms put between the stores of the root and the
+    position, the row failed in each of three runs with that DETAIL,
+    word for word. The mend, in that control's test code alone
+    (`src/mvp-hartmain.c`, under
+    `BE_MVP_REMAP_TEST_NO_TAKE_NUMBER_CHECK`): the serve writes the
+    state after its fence, as the word by which hart 0 takes the record;
+    the protocol's order holds in every other image. With the same spin
+    the row passed in each of three runs, and without it in each of
+    sixteen, eight at once. Of that build's outputs, the control's flat
+    and boot images alone changed, and the test images' image check
+    passed for all 39. The design's section 8, item 9, calls a control
+    that does not fail where the page says that it does a stop of its
+    package; the owner session read this one as a defect of the
+    control's seeding, as reading 2's hold and reading 29's word are,
+    and mended it: the control still leaves hart 0's comparison of the
+    number out, and still has hart 0 take a record that holds an earlier
+    request's number and ask for the give (5.3's row F); `t-record`, its
+    test, does not change. One further reviewer, on an unlisted model,
+    which had written none of it, read the mend read-only, once: one
+    finding, a nit in the serve's opening comment, taken. The mend is
+    folded into the 7th commit, the first whose `check` runs the row;
+    the 7th to the 12th commits were composed again, each differing from
+    its earlier form in that file and in the claim ledger's two pins of
+    it with their notes, and checked again, and so were the words'
+    commit (its disclosure's section 31) and the gates. The earlier
+    forms' checks, and the gates' second run at the earlier words'
+    commit (from 11:39Z to 15:08Z, each gate passing), are kept and are
+    no record.
+
+### What this range does not show
+
+- Nothing ran on a board.
+- What no run under the pinned emulator can show (the design's 5.4,
+  and its facts F-1 and F-2): that the fence is needed, that its
+  operands are wide enough, that an absence is not cached, or that the
+  readback of a write that takes matters. The three controls of those
+  defects run, and show nothing of them (reading 4).
+- An alternative of a row that no run shows (reading 9).
+- `t-record`'s end at the bound, which 5.3's row names: the row ends
+  earlier, at hart 0's refusal of a ring record (reading 1).
+- That an access made before the first change, whose line is printed
+  after hart 0's first request, is not made again (reading 10).
+- The orders that no accepted premise states (the design's O1, O2, O3,
+  and O5): their litmus tests, M1 to M5 and their controls, are not in
+  the tree, and `verify` is not run in this range; the litmus record
+  is stale until M16-4's candidate.
+- The model's theorems are statements about the abstract model alone,
+  not about the monitor's code or a compiled image; no file of the
+  model changes in this range.
+- Stage 1 is not asserted of `remap`'s images (6.3, condition 2).
+- The test images are GCC's, on `k3-like` and, for five rows,
+  `k3-like-smepmp`; Clang builds none.
+- A CHERI check that takes a committed record (reading 23).
+- The device side is specified and not built; a change while a VS
+  domain is paused or terminated is not tested, since `remap` grants
+  no management request; and an access to a withdrawn page from VS
+  mode, by a guest's kernel, is shown by reading alone (the design's
+  fact F-20).
