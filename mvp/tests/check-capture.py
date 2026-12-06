@@ -12,7 +12,7 @@
                    [--toolchain gcc|clang] [--report REPORT] [--json OUT]
                    [--kernel IMAGE --dtb DTB]
                    [--typed TYPED --nonce NONCE --session SESSION]
-                   [--reference REF] [--build-root BUILD] [--log-json OUT]
+                   [--reference REF ...] [--build-root BUILD] [--log-json OUT]
   check-capture.py --check-image TOOLCHAIN:IMG:BIN[:VARIANT] [--pins F]
                    [--kernel IMAGE] --expect FILE [--report REPORT]
   check-capture.py --self-test --expect-dir DIR ... [--pins F] --report R ...
@@ -171,7 +171,10 @@ Verdicts: PASS, the capture shows its expectation; REFUSED, the precondition
 M0-A.2 declares failed (the boot hart is a domain hart of the run, which
 BE_MVP:02 names as `started=<B>` with B STARTED, then exactly `BE_MVP:FAIL
 firmware`); STOP, a probe value fired a stop condition the plan names;
-FAIL, anything else. Exit status 0, 1, 3, and 4 respectively.
+UNMET, a remap run that shows its expectation but for a guest that made no
+access before the first change (planning/mvp-m16-design.md, 4.10), never
+PASS; FAIL, anything else. Exit status: PASS 0, FAIL 1, REFUSED 3, STOP 4,
+UNMET 5.
 
 Monitor stream: the expectation's control lines in order, each matching its
 regular expression; per domain, BE_MVP:09, :10, :11, and :12 in that order,
@@ -362,8 +365,9 @@ domain's kernel and device tree from the build input the reference names
 under --build-root, default build/mvp; the core identity, the console
 grants, and the report's identities from the generator's canonical
 inputs), every field compared with the image's reference manifest
-(--reference, default BUILD/references/TOOLCHAIN/IMAGE.json), the global
-order and the run class's prefix held, DOMAIN_TERMINATED's digest the
+(--reference, default BUILD/references/TOOLCHAIN/IMAGE.json; a remap test
+row gives one for each run class of its ends, and its run's is used), the
+global order and the run class's prefix held, DOMAIN_TERMINATED's digest the
 domain's launch register, and stream 0 a self-report whose difference is
 the finding `self-report differs: OBJECT` (self-report-flip's one finding,
 which its run declares). The report gains the BE_MVP_LOG lines and the
@@ -461,9 +465,17 @@ run all of them, before :14, each VS domain's last RIGHTS before its
 stop line; and each DENY line's kind the state's that its VS domain's
 last RIGHTS set. Its DETAIL forms (the boot's states check, a refused
 request, a refused record, and the bound) are admitted for their
-classes in its runs alone; a role's round lines pair one to one with
-its round templates, between its map and end lines. Nothing of remap's
-numbers is in the rules: the self-test judges two synthetic protocols.
+classes in its runs alone; a met guest's round lines, in its own image,
+pair one to one with its round templates, between its map and end lines.
+Nothing of remap's numbers is in the rules: the self-test judges two
+synthetic protocols. A remap test row's expectation (4.11) alone holds a
+mark, remap_test (test_mark()): the row's admitted ends, each guest's
+admitted kinds of end, and the capture findings that the row names. Its
+run is judged under the end that its console shows (test_entry()); its
+guests' lines after their first round's, and an unmet guest's after its
+map line (4.10), are held to the guest program's grammar
+(remap_guest_findings()); RESULT fail is admitted on one line alone, a
+limit's tail's, where the run admits that end.
 
 The uboot fixtures: until the characterization (M5-6a) and the rehearsal
 (M5-3) record a boot from the Beryllium partition, U-Boot's lines are a
@@ -892,7 +904,7 @@ STEP = re.compile(r"MVPINIT 03 STEP n=([0-9]+)/([0-9]+) rounds=[0-9]+ "
 GUEST_IDS = (re.compile(r"\] Kernel command line: .* be\.guest=(\S*)"),
              re.compile(r"^MVPINIT 01 START guest=(\S*)"))
 SSTC_LINE = "riscv-timer: Timer interrupt in S-mode is available via sstc"
-VERDICT_STATUS = {"PASS": 0, "FAIL": 1, "REFUSED": 3, "STOP": 4}
+VERDICT_STATUS = {"PASS": 0, "FAIL": 1, "REFUSED": 3, "STOP": 4, "UNMET": 5}
 # M1's lines (planning/mvp-m1-plan.md, Markers): hart 0's DENY line, the
 # guests' channel and denial reports, and the channel's boot line.
 DENY_PREFIX = "BE_MVP:DENY "
@@ -2680,7 +2692,8 @@ def denial_findings(capture, state, expect, denies, facts, prefix=()):
     return findings, parsed
 
 
-def remap_findings(capture, state, expect, remaps, denies, facts):
+def remap_findings(capture, state, expect, remaps, denies, facts,
+                   named=None):
     """M16's remap (planning/mvp-m16-design.md, 4.4 to 4.8), against the
     expectation's protocol: hart 0's :21 lines and its DENY lines, each
     taken out of its order. The :21 forms; REQUEST numbers from 1, rising
@@ -2697,7 +2710,8 @@ def remap_findings(capture, state, expect, remaps, denies, facts):
     DENY line is judged by the state that its VS domain's last RIGHTS
     set, the state at boot before any: its access's kind in that state,
     its seq from 1, its injected cause, and its htval; and against its
-    guest's account (below)."""
+    guest's account (below). NAMED, where given, takes each finding that a
+    test row may name: (rule, change, step), its text."""
     protocol = expect["protocol"]
     states = {entry["index"]: {domain["domain"]: domain
                                for domain in entry["domains"]}
@@ -2749,6 +2763,9 @@ def remap_findings(capture, state, expect, remaps, denies, facts):
             elif values["hgatp"] != int(root.get("hgatp", "-1"), 0):
                 findings.append(f"{where} hgatp 0x{values['hgatp']:x} is not"
                                 f" state {values['state']}'s root's")
+                if named is not None:
+                    named["record-hgatp", values["change"],
+                          values["step"]] = findings[-1]
             if values["waited"] > protocol["step_bound_ticks"]:
                 findings.append(f"{where} waited {values['waited']}, beyond "
                                 f"the bound")
@@ -2861,6 +2878,234 @@ def remap_findings(capture, state, expect, remaps, denies, facts):
                                 f"where its account shows {count} refused"
                                 f"{'' if whole else ', at least'}")
     return findings
+
+
+# M16's test rows (planning/mvp-m16-design.md, 4.11): the mark that a row's
+# expectation alone holds, remap_test, with the row's admitted ends, each
+# guest's admitted kinds of end, and the capture findings that the row
+# names; and its guests' lines after their first round's, which a row's
+# expectation leaves to their program's grammar (the design's 4.10;
+# guest/mvp-io.c, remap_child() and remap_main()), each line whole.
+TEST_MARK_KEYS = ("outcomes", "guest_ends", "capture")
+FIRST_ROUND = re.compile(r"MVPINIT 21 REMAP (?:load|store) r=1 ")
+REMAP_LATER = re.compile(
+    rf"MVPINIT 21 REMAP (?:(?:load r={DEC} (?:ok value={DEC}|refused)|store "
+    rf"r={DEC} (?:ok|refused) stored=(?:{DEC}|none)) seen={DEC}|value "
+    rf"k={DEC} r={DEC} since={DEC} now={DEC} was={DEC}) t_ms={DEC}")
+REMAP_END = re.compile(
+    rf"MVPINIT 21 REMAP end how=(changes|limit) r={DEC} changes={DEC} "
+    rf"seen={DEC} stored=(?:{DEC}|none) t_ms={DEC}")
+REMAP_CHILD_ERROR = "MVPINIT 21 REMAP error step=child error=1"
+REMAP_TAILS = {"changes": ("MVPINIT 05 RESULT pass",),
+               "limit": (REMAP_CHILD_ERROR, "MVPINIT 05 RESULT fail")}
+
+
+def round_one(texts):
+    """(the end of a guest's templates to its map line, and to its first
+    round's lines after it), or (None, None) with no map line."""
+    at = next((index + 1 for index, text in enumerate(texts)
+               if text.startswith("MVPINIT 21 REMAP map ")), None)
+    end = at
+    while end is not None and end < len(texts) and \
+            FIRST_ROUND.match(texts[end]):
+        end += 1
+    return at, end
+
+
+def test_mark(expect):
+    """(a test row's mark, or None; what refuses the expectation, or None):
+    the mark's keys; its row its image, which is not remap's; one entry
+    for each kind of end, each an outcome and its log's run and terminal,
+    the first the expectation's own; each guest's admitted kinds of end;
+    the named capture findings; each guest's templates cut after its
+    first round's. No other expectation holds one of the mark's keys."""
+    if "remap_test" not in expect:
+        stray = [key for key in TEST_MARK_KEYS if key in expect]
+        return None, stray and (f"the expectation: the key {stray[0]!r} "
+                                f"outside a test row's mark") or None
+    mark = expect["remap_test"]
+    keys = {"row", "outcomes", "guest_ends"}
+
+    def outcomes():
+        kinds = [entry["outcome"].get("fail") for entry in mark["outcomes"]]
+        return mark["outcomes"] and len(kinds) == len(set(kinds)) and all(
+            set(entry) == {"outcome", "log"} and set(entry["log"]) == {
+                "run", "terminal"} and (entry["outcome"].get("pass") is True)
+            != ("fail" in entry["outcome"]) for entry in mark["outcomes"])
+
+    def capture():
+        named = mark.get("capture", [])
+        return all(set(entry) == {"rule", "change", "step"} and entry[
+            "rule"] == "record-hgatp" and all(type(entry[key]) is int and
+                                              entry[key] >= 1 for key in (
+                                                  "change", "step"))
+                   for entry in named) and len({(entry["change"], entry[
+                       "step"]) for entry in named}) == len(named)
+    rules = (
+        ("its keys", lambda: keys <= set(mark) <= keys | {"capture"}),
+        ("its scenario, image, and row", lambda: expect["scenario"] ==
+         "remap" != expect["image"] == mark["row"]),
+        ("its outcomes", outcomes),
+        ("its top level, not its first end's", lambda: expect["outcome"] ==
+         mark["outcomes"][0]["outcome"] and all(
+             expect["log"][key] == mark["outcomes"][0]["log"][key]
+             for key in ("run", "terminal"))),
+        ("its guest_ends", lambda: set(mark["guest_ends"]) == {"0", "1"} and
+         all(ends in (["changes"], ["limit"], ["changes", "limit"])
+             for ends in mark["guest_ends"].values())),
+        ("its capture", capture),
+        ("its guests' templates, not cut after their first round's",
+         lambda: all(round_one(texts)[1] == len(texts) > round_one(texts)[0]
+                     for texts in (expect["domain_lines"][domain]
+                                   for domain in ("0", "1")))))
+    for what, rule in rules:
+        try:
+            held = rule()
+        except (KeyError, TypeError, AttributeError, IndexError):
+            held = False
+        if not held:
+            return mark, f"the test row's expectation: {what}"
+    return mark, None
+
+
+def test_entry(mark, text):
+    """(the entry of a test row's ends that its console shows, a finding
+    or None), by the row's judge's rule (tests/check-remap.py,
+    console_end()): the class of the first BE_MVP:FAIL line; with none, a
+    BE_MVP:14 SHUTDOWN line's pass; else the first entry, and a finding."""
+    texts = text.splitlines()
+    fail = next((line[len(FAIL_PREFIX):] for line in texts
+                 if line.startswith(FAIL_PREFIX)), None)
+    down = fail is None and any(line.startswith("BE_MVP:14 SHUTDOWN ")
+                                for line in texts)
+    entry = next((entry for entry in mark["outcomes"] if (
+        entry["outcome"].get("fail") == fail if fail is not None else
+        down and entry["outcome"].get("pass"))), None)
+    how = f"by {FAIL_PREFIX}{fail}" if fail is not None else \
+        "by BE_MVP:14 SHUTDOWN" if down else \
+        "with neither BE_MVP:FAIL nor BE_MVP:14 SHUTDOWN"
+    return (entry, None) if entry else (
+        mark["outcomes"][0],
+        f"the run ended {how}, which no admitted end of the row is")
+
+
+def judged_under(expect, entry):
+    """EXPECT as its run is judged under ENTRY, one of its test row's
+    ends: that entry's outcome, and its log's run class and terminal."""
+    return dict(expect, outcome=entry["outcome"],
+                log=dict(expect["log"], **entry["log"]))
+
+
+def chosen_reference(given, run):
+    """(of the references GIVEN, paths, the one whose contract's run is
+    RUN, or None; the findings): a test row whose ends are of two log run
+    classes has one reference for each."""
+    runs, findings = {}, []
+    for path in given:
+        try:
+            runs.setdefault(LOG.Reference(pathlib.Path(path).read_bytes())
+                            .contract[1], []).append(path)
+        except (OSError, LOG.Refused) as error:
+            findings.append(f"log: the reference {path} cannot be read: "
+                            f"{error}")
+    mine = runs.get(run, [])
+    return (mine[0], findings) if len(mine) == 1 else (None, findings + [
+        f"log: {len(mine)} of the {len(given)} references are of the run "
+        f"class {run}, where one must be"])
+
+
+def remap_unmet(expect, capture):
+    """The VS domains whose guest made no access before the first change
+    (the design's 4.10), from the expectation alone: a kind of its role
+    (its load, and the writer's store) whose first line is round 1's, with
+    another result than the protocol's state at boot gives, is unmet, and
+    so is the guest."""
+    protocol = expect["protocol"]
+    boot = protocol["changes"][0]["from"] if protocol["changes"] else \
+        protocol["last_state"]
+    rights = {entry["domain"]: entry["pages"][0]["rights"]
+              for state in protocol["states"] if state["index"] == boot
+              for entry in state["domains"]}
+    unmet = []
+    for domain, lines in enumerate(capture.domains):
+        rows = [match for match in map(REMAP_ROUND.fullmatch, (
+            line.text for line in lines)) if match]
+        kinds = {"load": "read", "store": "write"} if expect["domains"][
+            domain]["role"] == "remap-writer" else {"load": "read"}
+        if any(first and first[2] == "1" and (first[3] == "ok") != (
+                right in rights[domain]) for first, right in (
+                (next((row for row in rows if row[1] == kind), None), right)
+                for kind, right in kinds.items())):
+            unmet.append(domain)
+    return unmet
+
+
+def remap_guest_findings(domain, lines, expect, pins, how, unmet):
+    """A guest's lines where those after its first round's are its
+    program's grammar (the design's 4.10 and 4.11): a test row's guest,
+    or an unmet one. Its required templates in order, kernel lines free
+    between them (a met test row's guest's to its first round's, an
+    unmet guest's to its map line); then load, store, and value lines of
+    any number and order; then its end, of a kind that its run admits
+    (an unmet guest's either), and that end's tail; no other init line.
+    HOW: whole (a passing run), prefix (one that may end the guest
+    anywhere), or none (no VS-domain hart started). The rejected
+    substrings as domain_findings(), but RESULT fail on the line of a
+    limit's tail where its run admits that end."""
+    name = f"G{domain}"
+    if how == "none":
+        return [f"line {line.number}: a {name} line, where no VS-domain "
+                f"hart started" for line in lines]
+    own = expect["domain_lines"][str(domain)]
+    own = own[:round_one(own)[domain not in unmet]]
+    patterns = [domain_pattern(text, domain, pins,
+                                expect.get("domain_placeholders"))
+                for text in own]
+    ends = ("changes", "limit") if domain in unmet else \
+        expect["remap_test"]["guest_ends"][str(domain)]
+    findings, position, last, end, tail, before = [], 0, -1, None, None, ""
+    for at, line in enumerate(lines):
+        body = line.text
+        exempt = ("panic",) if "] Kernel command line: " in body else ()
+        if end is None and position < len(patterns) and \
+                re.fullmatch(patterns[position], body):
+            position, last = position + 1, at
+        elif end is None and position == len(patterns) and \
+                REMAP_LATER.fullmatch(body):
+            pass
+        elif end is None and position == len(patterns) and \
+                REMAP_END.fullmatch(body):
+            end = REMAP_END.fullmatch(body)[1]
+            tail = [domain_pattern(text, domain, pins) for text in
+                    REMAP_TAILS[end] + ("MVPINIT 06 POWER_OFF",
+                                        "[<s>] reboot: Power down")]
+            if end not in ends:
+                findings.append(f"line {line.number}: {name} ends how="
+                                f"{end}, which its run does not admit")
+        elif tail and re.fullmatch(tail[0], body):
+            tail.pop(0)
+            if end in ends and before == REMAP_CHILD_ERROR:
+                exempt += ("RESULT fail",)
+        elif body.startswith("MVPINIT "):
+            findings.append(f"line {line.number}: unexpected {name} init "
+                            f"line {body!r}")
+        before = body if body.startswith("MVPINIT ") else before
+        findings += [f"line {line.number}: rejected {pattern!r} in {name} "
+                     f"line {body[:80]!r}" for pattern in expect["rejected"]
+                     if pattern in body and pattern not in exempt]
+    if position < len(patterns) and (how == "whole" or any(
+            re.fullmatch(pattern, line.text) for line in lines[last + 1:]
+            for pattern in patterns[position + 1:])):
+        findings.append(f"{name} lacks the required line {own[position]!r} "
+                        f"(or a later one is out of order)")
+    elif how == "whole" and (end is None or tail):
+        findings.append(f"{name} lacks its end line, or that end's tail")
+    window_k = expect["domains"][domain]["bytes"] // 1024
+    return findings + [
+        f"{name}: {memory[1]}K available exceeds the {window_k}K window"
+        for memory in (re.search(r"\] Memory: ([0-9]+)K/", line.text)
+                       for line in lines)
+        if memory and int(memory[1]) > window_k]
 
 
 def channel_findings(capture, expect):
@@ -4292,6 +4537,18 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
     boundary = expect.get("boundary")
     whole = data.decode("utf-8", "replace") if isinstance(data, bytes) \
         else data
+    # M16's test rows: the mark's form, or the one finding that refuses the
+    # expectation; the run judged under the admitted end that it shows.
+    mark, wrong = test_mark(expect)
+    if wrong:
+        return "FAIL", {
+            "result": "FAIL", "boot_marker": "FAIL", "terminal": "none",
+            "findings": [wrong], "stops": [], "probe_values": {},
+            "fields": {"mode": mode, "image": expect["image"]},
+            "costs": {}, "markers": [], "lines": {}}
+    entry, ended = test_entry(mark, whole) if mark else (None, None)
+    if mark:
+        expect = judged_under(expect, entry)
     text, recorded = record_block(
         whole, boundary, [hart["hartid"] for hart in
                           options["card_board"]["harts"]]
@@ -4300,6 +4557,8 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
         int(domain): texts for domain, texts in expect.get(
             "forged", {}).items()}, bool(console or "forged" in expect))
     findings, facts = [], {"mode": mode, "image": expect["image"]}
+    if ended:
+        findings.append(ended)
     if capture.cut:
         capture.findings.append("the capture ends mid-line")
     if capture.first is None:
@@ -4353,7 +4612,7 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
               if line not in denies + mgmts + events + received + logs +
               remaps]
     findings += guest_id_findings(capture)
-    stops, values, state = [], {}, None
+    stops, values, state, unmet = [], {}, None, []
     log_record, declared, exported = None, [], None
     refused = refusal(capture, expect, plan, stream, rule, boot_hart) \
         if "probe" in outcome or outcome.get("after") != "none" else None
@@ -4387,6 +4646,9 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
             if parsed is not None and "pages" not in expect:
                 findings += boot_report_findings(state, parsed)
         findings += absent_findings(capture, outcome)
+        # A test row's run budget, as a v3 failure's (required_findings()).
+        if mark and "run_budget_ticks" in outcome:
+            findings += required_findings(capture, outcome)
         # beryllium-cheri: a CHERI variant's faulting domain's last lines.
         findings += cheri_findings(capture, outcome, pins, expect)
         log, requests = {}, {}
@@ -4402,8 +4664,19 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
                     "units" not in expect and not console:
                 findings += channel_findings(capture, expect)
         elif "protocol" in expect:
+            named = {}
             findings += remap_findings(capture, state, expect, remaps,
-                                       denies, facts)
+                                       denies, facts, named)
+            # Each capture finding that a test row names is found, and is
+            # no finding of its run (the design's 4.11).
+            for item in (mark or {}).get("capture", []):
+                key = (item["rule"], item["change"], item["step"])
+                if key in named:
+                    findings.remove(named[key])
+                else:
+                    findings.append(f"the row's capture finding {key[0]} at "
+                                    f"change {key[1]} step {key[2]} is not "
+                                    f"in the capture")
         else:
             findings += [f"line {line.number}: a DENY line, where the image "
                          f"declares no denial" for line in denies]
@@ -4421,6 +4694,9 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
             found, declared, log_record, exported = log_judgement(
                 capture, expect, parsed, options)
             findings += found
+        # M16: a test row's guests, and any unmet guest (the design's 4.10
+        # and 4.11), are remap_guest_findings()'s.
+        unmet = remap_unmet(expect, capture) if "protocol" in expect else []
         if outcome.get("pass"):
             budget = budget_of(state, LAYOUT["RUN_BUDGET"])
             shutdowns = shutdown_findings(state, capture, expect, budget,
@@ -4433,8 +4709,11 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
                 **{"<nonce>": re.escape(nonce)})) if console and nonce and \
                 NONCE_FORM.fullmatch(nonce) else expect
             for domain, lines in enumerate(capture.domains):
-                findings += domain_findings(domain, lines, own, pins,
-                                            outcome.get("time_above_zero"))
+                findings += remap_guest_findings(
+                    domain, lines, expect, pins, "whole", unmet) \
+                    if mark or domain in unmet else domain_findings(
+                        domain, lines, own, pins,
+                        outcome.get("time_above_zero"))
             count = alternations(capture.order)
             facts["alternations"] = str(count)
             floor = expect["concurrency"]["alternations"]
@@ -4447,17 +4726,25 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
             # end; request_findings judges each answer.
             server = expect.get("requests", {}).get("server")
             for domain, lines in enumerate(capture.domains):
-                findings += domain_findings(
-                    domain, lines, expect, pins, False, domain in prefix,
-                    [r"MVPINIT 09 RESPONSE n=[0-9]+ digest=[0-9a-f]{64}"]
-                    if domain == server else ())
+                findings += remap_guest_findings(
+                    domain, lines, expect, pins,
+                    "prefix" if domain in prefix else "whole", unmet) \
+                    if mark or domain in unmet else domain_findings(
+                        domain, lines, expect, pins, False, domain in prefix,
+                        [r"MVPINIT 09 RESPONSE n=[0-9]+ digest=[0-9a-f]{64}"]
+                        if domain == server else ())
+        elif mark:
+            for domain, lines in enumerate(capture.domains):
+                findings += remap_guest_findings(domain, lines, expect, pins,
+                                                 "none", unmet)
         elif "probe" in outcome:
             if any(capture.domains):
                 findings.append("a domain line in a probe capture")
             findings += input_probe_findings(state, received, mode)
             stops, values = probe_stops(state, started)
         findings = capture.findings + findings
-        verdict = "FAIL" if findings else "STOP" if stops else "PASS"
+        verdict = "FAIL" if findings else "STOP" if stops else \
+            "UNMET" if unmet else "PASS"
     if verdict == "REFUSED":
         findings = []
         if boundary is not None:
@@ -4486,6 +4773,9 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
         "lines": {f"g{domain}": len(lines)
                   for domain, lines in enumerate(capture.domains)},
     }
+    # M16's: its unmet guests, where one is (the design's 4.10).
+    if unmet:
+        out["unmet"] = ",".join(f"g{domain}" for domain in unmet)
     # M9's: the log's record, the self-report findings the run declares
     # (self-report-flip's one), and the export main() writes (--log-json).
     if logged and verdict != "REFUSED":
@@ -4510,7 +4800,8 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
 def log_judgement(capture, expect, report, options):
     """M9's log (planning/mvp-m9-plan.md, D-4; tests/log_module.py's
     judge()): (findings, the self-report findings the run declares, the
-    record, the export). The reference is --reference, or the build's
+    record, the export). The reference is --reference (of several, the
+    one of the run's class: chosen_reference()), or the build's
     references/TOOLCHAIN/IMAGE.json; the boot image --image, or the
     build's for the image (log_module.default_paths()); the canonical
     inputs the scenario file, the policy tool's core identity, the grants,
@@ -4525,7 +4816,14 @@ def log_judgement(capture, expect, report, options):
         reference_path, boot_path = LOG.default_paths(root, toolchain,
                                                       expect)
     data, reference = options.get("reference_data"), None
-    path = options.get("reference") or reference_path
+    # M16: a test row whose ends are of two run classes has a reference
+    # for each; the one of the run's class is taken.
+    given = options.get("reference") or []
+    path = given[0] if len(given) == 1 else None if given else \
+        reference_path
+    if len(given) > 1 and data is None:
+        path, found = chosen_reference(given, expect["log"]["run"])
+        findings += found
     if data is None and path is not None:
         try:
             data = pathlib.Path(path).read_bytes()
@@ -6306,6 +6604,14 @@ def remap_cases(pins):
             found = remap_judge(expect, mutated)
             cases.append((f"{label}: {name}", not found if wanted is None
                           else any(wanted in item for item in found), found))
+        # With no map line, one finding for each of G1's DENY lines.
+        found = remap_judge(expect, [line for line in texts
+                                     if not line.startswith(g1 + "map")])
+        cases.append((f"{label}: G1 with no map line, a finding for each "
+                      f"of its DENY lines", sum("G1's" in item and "or sepc" in
+                                                item for item in found) ==
+                      sum(line.startswith(DENY_PREFIX + "hart=2 ")
+                          for line in texts) > 0, found))
         # The bound's failure: a request with no record, after both
         # shutdowns, is admitted where the run is declared to fail.
         failing = dict(expect, outcome={"fail": "tick"})
@@ -6425,6 +6731,270 @@ def remap_mutations(text, report):
         ("the reader's end line another count", replace_in(
             text, "BE_MVP_G1: MVPINIT 21 REMAP end ", "changes=2", "changes=3"),
          report, "G1")]
+
+
+def unmet_guest(text, domain, nth, changes, extra=()):
+    """remap's stand-in TEXT with guest DOMAIN's program started at its VS
+    domain's NTH RIGHTS line (the design's 4.10): its round lines and its
+    denials before that line gone, its rounds and the denials' seq then
+    from 1, and hart 0's counts with them; EXTRA, round lines after its
+    first load's; it ends at its limit, CHANGES seen, with its init's
+    child error and RESULT fail."""
+    parts, tag = lines(text), f"BE_MVP_G{domain}: "
+    remap, deny = tag + "MVPINIT 21 REMAP ", f"BE_MVP:DENY hart={domain + 1} "
+    cut = where(parts, f"BE_MVP:21 RIGHTS domain={domain} ", nth)
+    gone = [at for at, line in enumerate(parts[:cut]) if line.startswith(
+        (deny, *(remap + kind for kind in ("load ", "store ", "value "))))]
+    denials = sum(parts[at].startswith(deny) for at in gone)
+    first = next(at for at in range(cut, len(parts))
+                 if parts[at].startswith(remap + "load "))
+    shift = int(re.search(r" r=([0-9]+) ", parts[first])[1]) - 1
+    lost = len(gone) - denials - 1 - len(extra)
+    counts = {f"BE_MVP:12 DOMAIN_SHUTDOWN hart={domain + 1} ": {
+        "exits": denials, "lines": lost}, "BE_MVP:13 ": {
+            "records": denials + lost}}
+    out = []
+    for at, line in enumerate(parts):
+        if at in gone:
+            continue
+        if line.startswith(remap):
+            line = re.sub(r" r=([0-9]+) ", lambda match: f" r="
+                          f"{int(match[1]) - shift} ", line, count=1)
+            line = re.sub(r"how=changes (r=[0-9]+) changes=[0-9]+ ",
+                          rf"how=limit \1 changes={changes} ", line)
+        if line.startswith(deny):
+            line = re.sub(r" seq=([0-9]+) ", lambda match: f" seq="
+                          f"{int(match[1]) - denials} ", line)
+        for prefix, fewer in counts.items():
+            if line.startswith(prefix):
+                line = re.sub(r" (exits|lines|records)=([0-9]+) ", lambda
+                              match: f" {match[1]}={int(match[2]) - fewer.get(
+                                  match[1], 0)} ", line)
+        if line == tag + "MVPINIT 05 RESULT pass":
+            out.append(tag + REMAP_CHILD_ERROR)
+            line = tag + "MVPINIT 05 RESULT fail"
+        out += [line] + [remap + more for more in extra if at == first]
+    return text_of(out)
+
+
+def remap_test_cases(latest, reports, root, pins):
+    """M16's test rows and unmet guests (the design's 4.10 and 4.11), on
+    remap's stand-in, its expectation, and that expectation marked as a
+    row's: (name, ok, detail) each. A marked run's log is judged against
+    its row's own reference, which no stand-in has: its log findings are
+    set aside here."""
+    own = latest["remap"]
+    options = dict(sbi_version=FRESH_SBI_VERSION, toolchain="gcc",
+                   build_root=root, report=report_for(own, reports))
+    base = standin(latest, root, "remap", REMAP_FIXTURE)
+    unmet, g1, cases = unmet_guest(base, 1, 0, 1), "BE_MVP_G1: MVPINIT ", []
+    for name, text, wanted, finding, field in (
+            ("stand-in", base, "PASS", None, None),
+            ("reader unmet, at its limit", unmet, "UNMET", None, "g1"),
+            ("writer unmet, at its limit", unmet_guest(base, 0, 0, 2),
+             "UNMET", None, "g0"),
+            ("writer unmet by its store alone", unmet_guest(
+                base, 0, 1, 1, ["store r=1 refused stored=none seen=0 "
+                                "t_ms=4216"]), "UNMET", None, "g0"),
+            ("unmet reader with a denial's htinst changed", replace_in(
+                unmet, "BE_MVP:DENY hart=2 ", "htinst=0x3303",
+                "htinst=0x2303"), "FAIL", "or sepc", "g1"),
+            ("reader started after every change", unmet_guest(
+                base, 1, 1, 0), "FAIL", "G1's round template", None),
+            ("unmet reader's RESULT fail after an end by its changes",
+             replace_in(unmet, g1 + "21 REMAP end ", "how=limit",
+                        "how=changes"), "FAIL", "rejected 'RESULT fail'",
+             "g1"),
+            ("unmet reader's RESULT fail, no child error before it",
+             delete(unmet, g1 + "21 REMAP error "), "FAIL",
+             "rejected 'RESULT fail'", "g1"),
+            ("met reader's RESULT fail, refused as before", replace_in(
+                base, g1 + "05 RESULT ", "pass", "fail"), "FAIL",
+             "rejected 'RESULT fail'", None),
+            ("reader's first load ok, but not round 1's", replace_in(
+                base, g1 + "21 REMAP load r=1 ", "r=1 refused",
+                "r=2 ok value=0"), "FAIL", "G1's round line", None)):
+        verdict, record = evaluate(text, own, "direct", pins, **options)
+        cases.append((f"remap's {name}: {wanted}", verdict == wanted and
+                      record.get("unmet") == field and (any(
+                          finding in item for item in record["findings"])
+                          if finding else not record["findings"]),
+                      (verdict, record["findings"][:3])))
+
+    def marked(*entries, **mark):
+        expect = json.loads(json.dumps(own))
+        expect["domain_lines"] = {domain: texts[:round_one(texts)[1]] for
+                                  domain, texts in own["domain_lines"].items()}
+        expect.update(image="t-row", outcome=entries[0][0], remap_test=dict(
+            dict(row="t-row", guest_ends={"0": ["changes"], "1": [
+                "changes"]}, outcomes=[{"outcome": outcome, "log": {
+                    "run": run, "terminal": terminal}} for outcome, run,
+                    terminal in entries]), **mark))
+        expect["log"].update(run=entries[0][1], terminal=entries[0][2])
+        return expect
+
+    def detail(text):
+        return {"template": text, "regex": "^" + re.escape(text) + "$"}
+
+    def failed(before, *tail):
+        parts = lines(base)
+        return text_of(parts[:where(parts, before)] + list(tail) + parts[
+            where(parts, "BE_MVP:14 SHUTDOWN ") + 1:])
+    record9 = "BE_MVP:DETAIL domain=0 hart=1 record=9"
+    states = ("BE_MVP:DETAIL states check=2 state=3 domain=1 page=0 "
+              "value=0x3 wanted=0x1")
+    passing = ({"pass": True}, "complete", "before-shutdown")
+    ring = ({"fail": "ring", "after": "BE_MVP:10", "detail_lines": [
+        detail(record9)], "prefix_domains": [0, 1]}, "post-launch-failure",
+            "before-fail")
+    budget = ({"fail": "run-timeout", "after": "BE_MVP:10", "detail": "ticks",
+               "prefix_domains": [0, 1], "run_budget_ticks": "0x10000000"},
+              "post-launch-failure", "before-fail")
+    boot = ({"fail": "gstage", "after": "BE_MVP:02", "detail_lines": [
+        detail(states)], "prefix_domains": []}, "pre-measurement", "none")
+    change2, rejected = "BE_MVP:21 REQUEST change=2 ", "BE_MVP:FAIL ring"
+    wrong = replace_in(base, "BE_MVP:21 RECORD change=2 step=1 ",
+                       "hgatp=0x80001000001020d0", "hgatp=0x80001000001020c8")
+    for name, expect, text, finding in (
+            ("passing run", marked(passing), base, None),
+            ("guest's later line out of its grammar", marked(passing),
+             replace_in(base, g1 + "21 REMAP load r=", " seen=", " sen=", 1),
+             "unexpected G1 init line"),
+            ("ring failure, its second entry", marked(passing, ring),
+             failed(change2, rejected, record9), None),
+            ("end that no entry admits", marked(passing), failed(
+                change2, rejected, record9), "which no admitted end"),
+            ("run-timeout at its budget", marked(budget), failed(
+                change2, "BE_MVP:FAIL run-timeout",
+                "BE_MVP:DETAIL ticks=0x10000000"), None),
+            ("run-timeout before its budget", marked(budget), failed(
+                change2, "BE_MVP:FAIL run-timeout",
+                "BE_MVP:DETAIL ticks=0xfffffff"), "at least the budget"),
+            ("boot failure, no guest line", marked(boot), failed(
+                "BE_MVP:03 ", "BE_MVP:FAIL gstage", states), None),
+            ("boot failure, a guest line", marked(boot), failed(
+                "BE_MVP:03 ", "BE_MVP:FAIL gstage", states,
+                "BE_MVP_G0: MVPINIT 01 START guest=0 pid=1"),
+             "where no VS-domain hart started"),
+            ("named capture finding", marked(passing, capture=[{
+                "rule": "record-hgatp", "change": 2, "step": 1}]), wrong,
+             None),
+            ("named capture finding not in its capture", marked(
+                passing, capture=[{"rule": "record-hgatp", "change": 1,
+                                   "step": 1}]), wrong, "not in the capture")):
+        verdict, record = evaluate(text, expect, "direct", pins, **options)
+        found = [item for item in record["findings"]
+                 if not item.startswith("log: ")]
+        cases.append((f"a test row's {name}", any(
+            finding in item for item in found) if finding else not found,
+            (verdict, found[:3])))
+    # Its mark's form: each breach refuses the expectation, with one finding.
+    good = marked(passing)
+    for name, expect, what in (
+            ("a capture key, no mark", dict(own, capture=[]), "'capture' "
+             "outside a test row's mark"),
+            ("the mark in remap's own", dict(good, image="remap", remap_test=
+                                             dict(good["remap_test"],
+                                                  row="remap")), "and row"),
+            ("a key more", dict(good, remap_test=dict(good["remap_test"],
+                                                     more=1)), "its keys"),
+            ("two entries of one class", marked(ring, ring), "its outcomes"),
+            ("its top level another's", dict(good, outcome=ring[0]),
+             "its top level"),
+            ("a guest's kinds of end out of order", dict(good, remap_test=dict(
+                good["remap_test"], guest_ends={"0": ["limit", "changes"],
+                                                "1": ["changes"]})),
+             "its guest_ends"),
+            ("a capture finding of another rule", marked(passing, capture=[{
+                "rule": "record-state", "change": 1, "step": 1}]),
+             "its capture"),
+            ("a guest's templates not cut", dict(good, domain_lines=own[
+                "domain_lines"]), "not cut after")):
+        verdict, record = evaluate(base, expect, "direct", pins, **options)
+        cases.append((f"a test row's expectation refused: {name}",
+                      verdict == "FAIL" and len(record["findings"]) == 1 and
+                      what in record["findings"][0], record["findings"][:2]))
+    # A guest's lines (remap_guest_findings()): G1's, its end at its limit.
+    texts = [line[11:] for line in lines(base) if line.startswith(g1[:11])]
+    at = next(index for index, text in enumerate(texts)
+              if text.startswith("MVPINIT 21 REMAP end "))
+    limit = texts[:at] + [texts[at].replace("how=changes", "how=limit"),
+                          REMAP_CHILD_ERROR, "MVPINIT 05 RESULT fail"] + \
+        texts[at + 2:]
+    for name, ends, guest, how, wanted in (
+            ("its end at its limit, admitted", ["limit"], limit, "whole", ()),
+            ("its end at its limit, not admitted", ["changes"], limit,
+             "whole", ("which its run does not admit", "rejected 'RESULT")),
+            ("a line between its child error and RESULT fail", ["limit"],
+             limit[:at + 2] + ["MVPINIT 06 POWER_OFF"] + limit[at + 2:],
+             "whole", ("unexpected G1 init line", "rejected 'RESULT")),
+            ("an end line out of its grammar", ["changes"], texts[:at] + [
+                texts[at].replace(" stored=", " store=")] + texts[at + 1:],
+             "whole", ("unexpected G1 init line", "lacks its end line")),
+            ("more memory than its window", ["changes"], [re.sub(
+                r"Memory: [0-9]+K/", "Memory: 99999999K/", text)
+                for text in texts], "whole", ("exceeds the",)),
+            ("cut before its end, in a failed run", ["changes"], texts[:at],
+             "prefix", ()),
+            ("a kernel line missing, in a failed run", ["changes"], [
+                text for text in texts[:next(index for index, text in
+                                              enumerate(texts) if
+                                              "Kernel command line" in text)
+                                         + 1] if "SBI implementation" not in
+                text], "prefix", ("lacks the required line",)),
+            ("cut before its end, in a passing run", ["changes"],
+             texts[:at], "whole", ("lacks its end line",)),
+            ("cut after its end line, in a passing run", ["changes"],
+             texts[:at + 1], "whole", ("lacks its end line, or that",)),
+            ("cut after its RESULT line, in a passing run", ["changes"],
+             texts[:at + 2], "whole", ("lacks its end line, or that",)),
+            ("a required line missing, in a failed run", ["changes"], [
+                text for text in texts[:at] if not text.startswith(
+                    "MVPINIT 02 ")], "prefix", ("unexpected G1 init line",)),
+            ("a line after its tail", ["changes"], texts + [texts[at - 1]],
+             "whole", ("unexpected G1 init line",))):
+        expect = marked(passing)
+        expect["remap_test"]["guest_ends"]["1"] = ends
+        found = remap_guest_findings(1, [Line(number, text) for number, text
+                                         in enumerate(guest, 1)], expect,
+                                     pins, how, [])
+        cases.append((f"a test row's guest: {name}", bool(found) == bool(
+            wanted) and all(any(item in text for text in found)
+                            for item in wanted), found[:3]))
+    # A console with two FAIL lines, the row admitting both: the entry is
+    # the first's; and the expectation judged under it, its log's too.
+    row = marked(passing, budget, ring)
+    ends = row["remap_test"]["outcomes"]
+    entry = test_entry(row["remap_test"], failed(
+        change2, rejected, record9, "BE_MVP:FAIL run-timeout",
+        "BE_MVP:DETAIL ticks=0x10000000"))
+    under = judged_under(row, ends[2])
+    cases += [("a test row's two FAIL lines: the first's entry",
+               entry == (ends[2], None), entry), (
+        "a test row judged under its third entry", (
+            under["outcome"], under["log"]["run"], under["log"]["terminal"],
+            under["log"]["sequence"]) == (*ring, own["log"]["sequence"]),
+        under["log"])]
+    # Its references, one of each run class.
+    paths = sorted((pathlib.Path(root) / "references" / "gcc").glob("*.json"))
+    complete, failure = (str(next(path for path in paths if json.loads(
+        path.read_text())["contract"]["run"] == run))
+        for run in ("complete", "post-launch-failure"))
+    for name, given, run, chosen, count in (
+            ("the complete run's", [complete, failure], "complete", complete,
+             0),
+            ("the failed run's", [complete, failure], "post-launch-failure",
+             failure, 0),
+            ("none of the run's class", [complete, failure],
+             "pre-measurement", None, 1),
+            ("two of the run's class", [complete, complete], "complete", None,
+             1),
+            ("one that cannot be read", [complete, complete + ".none"],
+             "complete", complete, 1)):
+        path, found = chosen_reference(given, run)
+        cases.append((f"a test row's references: {name}", path == chosen and
+                      len(found) == count, found))
+    return cases
 
 
 def io_service_mutations(text, report):
@@ -6939,8 +7509,10 @@ def self_test(expects, pins, reports, measured, current, prior, latest,
             failed += len(found) != wanted
             print(f"{'ok  ' if len(found) == wanted else 'FAIL'} the unit's "
                   f"DETAIL in {image}'s run: {found[:1]}")
-    # M16: remap's rules on two synthetic protocols (remap_cases()).
-    for name, ok, detail in remap_cases(pins):
+    # M16: remap's rules on two synthetic protocols (remap_cases()), and
+    # its test rows' and unmet guests' (remap_test_cases()).
+    for name, ok, detail in remap_cases(pins) + (remap_test_cases(
+            latest, reports, root, pins) if "remap" in latest else []):
         checks += 1
         failed += not ok
         print(f"{'ok  ' if ok else 'FAIL'} remap: {name}"
@@ -9022,7 +9594,7 @@ def main(argv):
     parser.add_argument("--typed")
     parser.add_argument("--nonce")
     parser.add_argument("--session")
-    parser.add_argument("--reference")
+    parser.add_argument("--reference", action="append")
     parser.add_argument("--build-root")
     parser.add_argument("--log-json")
     parser.add_argument("--self-test", action="store_true")
