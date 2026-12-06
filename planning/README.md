@@ -1928,7 +1928,8 @@ public push now.
   rows' declaration, and the protocol's model with the litmus tool's
   change; the re-proof points; the soft limits; the review rounds; the
   readers of a VS domain's mappings; the departures). Everything in it
-  is under emulation. Proposed 2026-12-05.
+  is under emulation. Proposed 2026-12-05, and accepted with the
+  first range on 2026-12-06 at `43a41906`.
 - `mvp-m16-design.md`: M16's design (its work package M16-2), the
   second of the plan's three decisions. It comes with security model
   v1 Revision 6, on mappings that change among declared states, which
@@ -2008,6 +2009,46 @@ public push now.
   the soft limits; the gates at the result; and what is not shown, with
   what M17 leaves to later plans. Proposed on 2026-12-04, and accepted
   on 2026-12-05 at `61102bdb`.
+- `mvp-m18-plan.md`: the bounded plan of milestone M18: restart,
+  notifications, and a management vocabulary, step (5) of MVP 2.0's
+  seven (S3-C.2), which is the dynamic part of the implementation plan's
+  milestone 3. Today a VS domain runs once in a boot: a paused VS domain
+  never resumes, a guest's reboot request ends the boot, no VS domain
+  notifies another in M2's management protocol and its shared pages, and
+  the management vocabulary is M2's two verbs, `pause` and `terminate`.
+  M18 is to name one use case, U6, static management, in which every
+  right to ask for an action on a VS domain, every notification binding,
+  and every restart attribute and start state is a record of the sealed
+  configuration, and hart 0 decides every action from them alone; to
+  define its vocabulary (`resume`, `restart`, and `notify` beside
+  `pause` and `terminate`, with each answer, each audit record, a run
+  number that makes a request fresh, and an empty delegation envelope);
+  to evaluate both triggers for it; and to build, in one device-free
+  scenario under emulation, a VS domain restarted on its own hart, with
+  its kernel Image and device tree as measured at launch placed again
+  from a pristine copy, resumed after a pause, and notified by another,
+  with tests whose witnesses are outside the monitor; what the tested
+  runs under emulation show holds of honest HS code. No hart is started
+  or stopped after the boot barrier, no physical access profile changes
+  within a boot, no M-mode code is added, and a restart is not measured
+  again. The M15 plan's Q8, a restart of the I/O service VS domain, is
+  deferred, not answered. What is known at the start; requirements
+  M18-R1 to M18-R16; seventeen decisions that the design makes; fifteen
+  rules; M18-1 to M18-4 (the plan; the characterization, an additive
+  revision of the security model, and the design; the build; the words
+  and the gates), with three decisions for the responsible human in
+  order; what may be said, and when; soft limits; fourteen stops; three
+  accepted rules decided by name (the MVP plan's stop condition 4, in
+  its second half, and stop condition 3's last part for one notification
+  interrupt, each for the characterization's scratch alone; security
+  model v1 Revision 7 admitted to stop condition 1's exception, with the
+  claim ledger's pin), others named for the design's sign-off, and
+  eleven read; and Q1 to Q18. Its acceptance would authorize the
+  characterization, in scratch, and the writing of the revision and the
+  design, and no committed code, tool, test, or proof; the revision and
+  the design are presented after M16's result is accepted, and the build
+  waits for that result and the design's sign-off. Proposed 2026-12-06;
+  accepted by the responsible human's sign-off of its commit.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its

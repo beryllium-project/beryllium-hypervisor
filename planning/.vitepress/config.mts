@@ -708,6 +708,10 @@ export default defineConfig({
             link: '/architecture-model-0.3-evidence'
           },
           {
+            text: 'MVP M18 plan: restart, notifications, and a management vocabulary (proposed 2026-12-06)',
+            link: '/mvp-m18-plan'
+          },
+          {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',
             link: '/h57-scaling-analysis'
           },
@@ -1472,6 +1476,10 @@ export default defineConfig({
             link: '/architecture-model-0.3-evidence'
           },
           {
+            text: 'MVP M18 plan: restart, notifications, and a management vocabulary (proposed 2026-12-06)',
+            link: '/mvp-m18-plan'
+          },
+          {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',
             link: '/h57-scaling-analysis'
           },
@@ -2119,6 +2127,10 @@ export default defineConfig({
           {
             text: 'Architecture Model 0.3 evidence record (M17)',
             link: '/architecture-model-0.3-evidence'
+          },
+          {
+            text: 'MVP M18 plan: restart, notifications, and a management vocabulary (proposed 2026-12-06)',
+            link: '/mvp-m18-plan'
           },
           {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',
