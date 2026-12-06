@@ -477,8 +477,8 @@ _Static_assert(BE_MVP_LOG_SEQUENCE == BE_MVP_RUN_LOG_SEQUENCE &&
 #define MVP_SHARED_RODATA __attribute__((section(".rodata.mvp.shared")))
 #define MVP_CONTROL_RODATA __attribute__((section(".rodata.mvp.control")))
 #if defined(BE_MVP_REMAP_TEST)
-/* A remap test image's switches, as a mask (M16-3d), in hart 0's
- * constants: what the image is. No code reads it. */
+/* A remap test image's switches as a mask (M16-3d), in hart 0's constants:
+ * what the image is, which tests/check-image.py reads, and no code does. */
 const be_u64 be_mvp_remap_test MVP_CONTROL_RODATA = BE_MVP_REMAP_TEST_MASK;
 #endif
 /*

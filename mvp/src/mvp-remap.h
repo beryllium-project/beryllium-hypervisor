@@ -38,11 +38,11 @@
  * one bit of the image's mask, which the image carries as be_mvp_remap_test
  * (mvp-runtime.c). The bits are this block's, and nowhere else: the test
  * rows' reader (tests/check-remap.py) takes the switches' names and their
- * bits here, for a test image's mask. A test image has its mask and no other
- * image has one, and the mask is exactly the switches that the image was
- * built with (a row gives the same flags to every unit of its image): so a
- * switch in an image that is not a test image, or a mask that is not its
- * image's switches, does not build.
+ * bits here, and so does the image checker (tests/check-image.py). A test
+ * image has its mask and no other image has one, and the mask is exactly
+ * the switches that the image was built with (a row gives the same flags to
+ * every unit of its image): so a switch in an image that is not a test
+ * image, or a mask that is not its image's switches, does not build.
  * BE_MVP_REMAP_TEST_FORM is mvp-executor.h's, from the three forms' bits.
  */
 #if defined(BE_MVP_REMAP_TEST) != defined(BE_MVP_REMAP_TEST_MASK)

@@ -336,15 +336,30 @@ protocol's sealed record and run state (C9); in a remap image the fence
 pair lies in the monitor's shared text, the serve in the MVP VS text,
 hart 0's protocol functions in the MVP control text, and the extents'
 table in the VS-domain-hart constants, and in every other image the
-fence pair lies outside the shared text. The function arms of that
-placement (the fence pair, the serve, hart 0's functions) have no
-failing case by an image mutation: a function's symbol moved is refused
-first by the function table, and a call into another role's code by the
-role rules. --objects TOOLCHAIN:HART.o:RUN.o, for each toolchain that a
-remap image's --image or --mutation-test names, and for no other, names
-its mvp-hartmain.o, which may hold no allocated mergeable section, and
-its mvp-runtime.o, which may hold none but MERGED_RUNTIME's: the linker
-places such a section by its flags, whatever role its name gives it.
+fence pair lies outside the shared text. Each function arm of that
+placement (the fence pair, the serve, hart 0's functions) is refused
+first by the function table or the role rules where the image is
+mutated, so the mutation test moves one function in the image's own
+symbols for each arm. --objects TOOLCHAIN:HART.o:RUN.o, for each
+toolchain that a remap image's --image or --mutation-test names, and for
+no other, names its mvp-hartmain.o, which may hold no allocated
+mergeable section, and its mvp-runtime.o, which may hold none but
+MERGED_RUNTIME's: the linker places such a section by its flags,
+whatever role its name gives it.
+M16-3d (planning/mvp-m16-design.md, 5.3): --remap-test NAME:SWITCHES
+checks a test image of remap's, NAME its expectation's image, built with
+SWITCHES (src/mvp-remap.h's names, comma-separated, or -), under its
+expectation's trees and remap's descriptor: be_mvp_remap_test holds the
+mask of its switches, each switch's bit src/mvp-remap.h's, and no other
+image holds it; a row with a form of the install (4.6) holds the form's
+words and its executor entry, called once, by the serve, in place of the
+install's second site, and the hgatp and hfence.gvma rules admit the
+form's own; an OFF row's image, the -off copy of a hooked one
+(REMAP_HOOKS), holds the confine's stand-in; a hooked image's table is
+tools/gen-breach.py's through remap's extents, and remap's lines in a
+hart's mailbox end below its hook's record; under NO_SERVE the serve
+names nothing, and under NO_BOUND remap_bound is not linked; every other
+rule is remap's own images'.
 --mutation-test applies known defects in memory, to the images, their
 ELF headers and symbols, the link map, or the layout they are built from,
 and requires each to be rejected for its own reason.
@@ -873,6 +888,27 @@ BREACH_KINDS = {"amo": 1, "lr": 1, "sc": 1, "cbo.zero": 1, "cbo.inval": 1,
                 "jalr-link": 1}
 BREACH_TOOL = MVP_DIR / "tools" / "gen-breach.py"
 BREACH_HEADER = MVP_DIR / "src" / "mvp-breach.h"
+# M16-3d (planning/mvp-m16-design.md, 5.3): a remap test image
+# (--remap-test NAME:SWITCHES): its row (name, switches, a hook's role);
+# its mask, each switch's bit src/mvp-remap.h's; and its trees, as its
+# expectation's log binds them. A hooked image is one of REMAP_HOOKS, or
+# its -off copy, whose row alone has OFF; its tools/gen-breach.py facts
+# of remap's extents (its --remap pair's names) are BREACH_REMAP's.
+REMAP_TEST = {}
+BREACH_REMAP = {}
+REMAP_H = MVP_DIR / "src" / "mvp-remap.h"
+REMAP_MARKER = "be_mvp_remap_test"
+REMAP_HOOKS = {"h-extent-c": BREACH_CONTROL, "h-extent-g0": 0,
+               "h-extent-g1": 1}
+# The install's three forms (4.6), each in one image: its words
+# (src/mvp-trap.S, under .option norvc), its function, its executor entry.
+REMAP_FORMS = {
+    "INSTALL_NOFENCE": (0x68051073, 0x68002573, 0x00008067),
+    "INSTALL_FENCE_ADDR": (0x68051073, 0x02C55293, 0x03229293, 0x0322D293,
+                           0x62558073, 0x68002573, 0x00008067),
+    "INSTALL_NOREADBACK": (0x68051073, 0x62000073, 0x00008067)}
+REMAP_FORM = "be_mvp_arch_remap_install_form"
+EXEC_REMAP_FORM = "be_mvp_exec_remap_install_form"
 # The log page's bytes in use (src/mvp-log.h): its header and capacity.
 LOG_USED_BYTES = 128 + 41 * 96
 MVP_LAYOUT_SYMBOL = "be_mvp_payload_layout"
@@ -2462,14 +2498,21 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
     (check_breach_code(), by its BREACH_ROLE, M11-8). In an io-service
     image (UNIT; M15), the owner's entry (U1) and the owner's helpers'
     CSRs and writes (U4). In a remap image (REMAP; M16, 4.6), the serve as
-    the install's second caller, and the protocol's placement
-    (check_remap_placement())."""
+    the install's second caller, or, in a test image whose row has a form
+    of the install, the form's (check_remap_form()); and the protocol's
+    placement (check_remap_placement())."""
     require(not boundary or profile == "mvp",
             f"a boundary-on image of profile {profile}: only an MVP "
             f"scenario image has the control role whose rules the "
             f"boundary needs")
     install_extra, hgatp_extra, _ = PROFILES[profile]
-    install_extra = tuple(install_extra) + ((REMAP_SERVE,) if remap else ())
+    # M16-3d (4.6): a form's image calls the form from the serve in place
+    # of the install, whose caller is then the hart's entry alone; so does
+    # a NO_SERVE image, whose serve calls nothing (5.3).
+    form = remap_form()
+    install_extra = tuple(install_extra) + ((REMAP_SERVE,) if remap and
+                                            not form and not remap_switched(
+                                                "NO_SERVE") else ())
     if profile == "mvp":
         require("be_mvp_send_ipi" not in symbols and
                 "be_mvp_exec_send_ipi" not in symbols,
@@ -2487,6 +2530,10 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
             expected_sites[kind].update(owners)
         for name, owners in BREACH_WRITERS.items():
             csr_writers[name] = csr_writers[name] | owners
+    if form:
+        csr_writers["hgatp"] = csr_writers["hgatp"] | {REMAP_FORM}
+        if form != "INSTALL_NOFENCE":
+            expected_sites["hfence.gvma"][REMAP_FORM] = 1
     # M15 (U4): the owner's VGEIN helper and its route write hstatus too,
     # the route hideleg too; only its file helper accesses vsiselect and
     # vsireg, and only the route writes hstateen0, which the resume tail
@@ -2544,6 +2591,9 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
     check_sites(sites, writers, csr_writers, expected_sites)
     found = check_references(functions, decoded_all, symbols, install_extra,
                              install_callers, inject_sites, boundary, unit)
+    if form:
+        check_remap_form(found, symbols, dict(decoded_all), form)
+    check_remap_serve(found)
     nodes = role_nodes(functions, decoded_all)
     check_domain_reach(elf, functions, found, symbols, profile)
     _, domain = check_role_reach(
@@ -3015,11 +3065,13 @@ def handed_names(mgmt, pages, remap=False):
 
 def check_remap_names(symbols, scenario):
     """M16: remap's own names exactly in its images (4.6: no other image
-    has the serve)."""
+    has the serve), but remap_bound, which NO_BOUND takes away (5.3)."""
     for name in REMAP_NAMES:
-        require(scenario.remap == (name in symbols),
+        linked = scenario.remap and not (name == "remap_bound" and
+                                         remap_switched("NO_BOUND"))
+        require(linked == (name in symbols),
                 f"{name} is "
-                f"{'missing from' if scenario.remap else 'linked in'} the "
+                f"{'missing from' if linked else 'linked in'} the "
                 f"image of scenario {scenario.name}")
 
 
@@ -3042,13 +3094,83 @@ def check_remap_placement(symbols, remap):
     if not remap:
         return
     for name, extent in [(REMAP_SERVE, "MVP_DOMAIN_TEXT")] + [
-            (name, "MVP_CONTROL_TEXT") for name in REMAP_CONTROL]:
+            (name, "MVP_CONTROL_TEXT") for name in REMAP_CONTROL if not (
+                name == "remap_bound" and remap_switched("NO_BOUND"))]:
         require(symbols.get(name) is not None and inside(name, extent),
                 f"{name} lies outside the {extent.lower()} extent")
     low = symbols["__be_mvp_domain_constants_start"]
     high = symbols["__be_mvp_domain_constants_end"]
     require(low <= symbols["be_mvp_remap_extents"] < high,
             "be_mvp_remap_extents lies outside the VS-domain-hart constants")
+
+
+def remap_switched(name):
+    """Whether the remap test image's row (REMAP_TEST) has switch NAME."""
+    return name in REMAP_TEST.get("row", {}).get("switches", [])
+
+
+def check_remap_serve(found):
+    """M16-3d (5.3): a NO_SERVE image's serve names nothing, and is then no
+    caller of the install (check_instructions())."""
+    require(not remap_switched("NO_SERVE") or found.get(REMAP_SERVE) == [],
+            f"{REMAP_SERVE} names {found.get(REMAP_SERVE)} in an image "
+            f"whose row has NO_SERVE")
+
+
+def remap_form():
+    """The install's form (REMAP_FORMS) that the remap test image's row
+    has, or None."""
+    return next((switch for switch in REMAP_TEST.get("row", {}).get(
+        "switches", []) if switch in REMAP_FORMS), None)
+
+
+def check_remap_test(elf, flat, symbols):
+    """M16-3d (5.3): a remap test image (REMAP_TEST) holds
+    be_mvp_remap_test, whose bytes are its row's mask, and no other image
+    holds it; an image whose row has a form of the install holds the
+    form's function and executor entry, and no other image holds them."""
+    test, form = bool(REMAP_TEST), remap_form()
+    require((REMAP_MARKER in symbols) == test, f"{REMAP_MARKER} is " + (
+        "missing from the test image" if test else
+        "linked in an image checked as no test image (--remap-test)"))
+    if test:
+        at, mask = symbols[REMAP_MARKER] - BASE, REMAP_TEST["mask"]
+        require(flat[at:at + symbol_size(elf, REMAP_MARKER)] ==
+                struct.pack("<Q", mask), f"{REMAP_MARKER} holds "
+                f"{flat[at:at + 8].hex()}, not its row's mask 0x{mask:x}")
+    for name in (REMAP_FORM, EXEC_REMAP_FORM):
+        require((name in symbols) == bool(form), f"{name} is "
+                f"{'missing from' if form else 'linked in'} an image whose "
+                f"row has {form or 'no form of the install'}")
+
+
+def check_remap_form(found, symbols, by_name, form):
+    """M16-3d (4.6): the form's function, FORM's words (REMAP_FORMS), is
+    named by its executor entry alone, which has one call site, in the
+    serve, in place of the install's second (check_references())."""
+    sites = {target: sorted((owner, link) for owner, references_ in
+                            found.items() for _, at, link in references_
+                            if at == symbols[target])
+             for target in (REMAP_FORM, EXEC_REMAP_FORM)}
+    require(sites[EXEC_REMAP_FORM] == [(REMAP_SERVE, 1)] and
+            [owner for owner, _ in sites[REMAP_FORM]] == [EXEC_REMAP_FORM],
+            f"{EXEC_REMAP_FORM} call sites {sites[EXEC_REMAP_FORM]}, and "
+            f"{REMAP_FORM}'s {sites[REMAP_FORM]}: expected a call in "
+            f"{REMAP_SERVE}, and the entry's")
+    require(tuple(word for _, _, word in by_name[REMAP_FORM]) ==
+            REMAP_FORMS[form], f"{REMAP_FORM} is not {form}'s words "
+            f"(src/mvp-trap.S)")
+
+
+def check_remap_lines(remap, header):
+    """M16-3d: remap's request and record lines in a VS-domain hart's
+    mailbox (src/mvp-remap.h) end before the hook's record there
+    (src/mvp-breach.h), which a hooked image's hook writes."""
+    for line in ("REQUEST", "RECORD"):
+        end = remap[f"REMAP_{line}_OFFSET"] + remap["REMAP_LINE_BYTES"]
+        require(end <= header["BREACH_RECORD_OFFSET"], f"remap's "
+                f"{line.lower()} line ends at +0x{end:x}, past the hook's "
+                f"record at +0x{header['BREACH_RECORD_OFFSET']:x}")
 
 
 def object_sections(data):
@@ -5190,6 +5312,7 @@ def check_monitor(toolchain, elf_data, flat, base, layout, map_text=None,
                 f"image of scenario {scenario.name}, whose accepted exits "
                 f"{'name' if named else 'do not name'} {exit_name} (U5)")
     check_remap_names(symbols, scenario)
+    check_remap_test(elf, flat, symbols)
     functions, words = check_instructions(
         elf, flat, base, ((code_start, code_end),
                           (symbols["__be_mvp_text_start"],
@@ -5790,8 +5913,9 @@ def check_boot(data, text_offset, flat, pins, kernel_expect, variant=None,
     for guest, dtb in enumerate(dtbs):
         dt_variant, bootargs, name = dtb_plan(guest, variant, scenario)
         check_dt(dtb, guest, dt_variant, bootargs, scenario.unit)
-        if IO_TEST:
-            require(sha256(dtb) == IO_TEST["trees"][guest],
+        trees = (IO_TEST or REMAP_TEST).get("trees")
+        if trees:
+            require(sha256(dtb) == trees[guest],
                     f"DTB {guest} differs from its expectation's tree")
             continue
         require(name in files, f"no pin for {name}")
@@ -5962,7 +6086,7 @@ def check_image(toolchain, elf_data, flat, boot_img, pins, kernel, layout,
                       channel=report["channel"], pages=report["pages"],
                       boundary=report["boundary"])
     # M15-3f: a hooked test image's table, as a breach image's.
-    if IO_TEST and scenario_image(scenario) in BREACH:
+    if test_row() and scenario_image(scenario) in BREACH:
         check_breach_table(scenario_image(scenario), Elf(elf_data), flat,
                            boot_img, boot)
     if report["payload"] is not None:
@@ -7539,6 +7663,8 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
         placed, moved = remap_mutations(elf, flat, symbols)
         monitor += placed
         elfs += moved
+    if REMAP_TEST:
+        monitor += remap_test_mutations(elf, flat, symbols)
     if IO_TEST:
         placed, staged = io_test_mutations(elf, flat, boot_img)
         monitor += placed
@@ -7573,7 +7699,30 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
                             kernel, layout, mutations, map_text=map_text,
                             scenario=scenario)
     if scenario.remap:
-        results += object_mutations(toolchain)
+        results += object_mutations(toolchain) + remap_symbol_cases(symbols)
+    if REMAP_TEST:
+        # M16-3d: the test image checked as remap's own (no --remap-test),
+        # refused for its marker, or, where its row takes remap_bound away
+        # (NO_BOUND), by the function table first; and under its row
+        # without each switch that changes its code (5.3): its form, whose
+        # symbols are then linked; NO_SERVE, whose serve is then an install
+        # caller; NO_BOUND, which takes remap_bound away. The marker's own
+        # rule is shown by the mutation "the marker's word changed".
+        row = REMAP_TEST["row"]
+        cases = [("the test image checked as remap's own", {},
+                  "remap_bound is missing from" if "NO_BOUND" in
+                  row["switches"] else f"{REMAP_MARKER} is linked")] + [
+            (f"the image under its row without {switch}", dict(
+                REMAP_TEST, row=dict(row, switches=[
+                    other for other in row["switches"] if other != switch])),
+             text) for switch, text in (
+                (remap_form(), f"{REMAP_FORM} is linked"),
+                ("NO_SERVE", "install call sites"),
+                ("NO_BOUND", "remap_bound is missing from"))
+            if switch in row["switches"]]
+        results += under(REMAP_TEST, cases, lambda: check_image(
+            toolchain, elf_data, flat, boot_img, pins, kernel, layout,
+            map_text, scenario=scenario))
     if IO_TEST:
         # M15-3f: the test image checked as io-service's own (no --io-test)
         # is refused: its test object has no place there.
@@ -7603,14 +7752,16 @@ def hook_mutation_test(toolchain, elf_path, bin_path, boot_path, pins,
     target; for a test's, the image checked under its row with OFF; and
     for the control hart's hook at M11's site, under its row with
     HOOK_LATE. The rules that every test image shares are the first
-    row's (mutation_test)."""
+    row's (mutation_test). M16-3d: a hooked remap test image's
+    (REMAP_TEST) likewise, with no groups and no HOOK_LATE, and an OFF
+    image under its row without OFF (planning/mvp-m16-design.md, 5.3)."""
     elf_data = open(elf_path, "rb").read()
     flat = open(bin_path, "rb").read()
     boot_img = open(boot_path, "rb").read()
     map_text = read_map(elf_path)
     _, boot = check_image(toolchain, elf_data, flat, boot_img, pins, kernel,
                           layout, map_text, scenario=scenario)
-    elf, row = Elf(elf_data), IO_TEST["row"]
+    elf, row = Elf(elf_data), test_row()
     name, off = row["name"], "OFF" in row.get("switches", [])
     # The DTBs' mutation where a row of its table writes in a DTB page.
     tool, _, rows = breach_rows(name, elf)
@@ -7624,7 +7775,7 @@ def hook_mutation_test(toolchain, elf_path, bin_path, boot_path, pins,
                          layout, scenario, boot_img, boot, dtb))]
     declaration_path, domain = BREACH[name]
     declaration = tool.load(declaration_path)
-    defines, groups = BREACH_UNIT[name]
+    defines, groups = BREACH_UNIT.get(name, (None, ()))
     others = sorted({item.get("group") for item in declaration["rows"]} -
                     set(groups) - {None})
     mutations = []
@@ -7659,35 +7810,59 @@ def hook_mutation_test(toolchain, elf_path, bin_path, boot_path, pins,
         [(label, "monitor", address, value, expected)
          for label, address, value, expected in mutations],
         map_text=map_text, scenario=scenario)
-    # A test image under its row with OFF (the stand-in's rule); a hook of
-    # the control hart's at M11's site under its row with HOOK_LATE (the
-    # late site's rule).
-    saved = dict(IO_TEST)
+    # A test image under its row with OFF (the stand-in's rule), and a
+    # remap -off copy under its row without it; a hook of the control
+    # hart's at M11's site under its row with HOOK_LATE (the late site's
+    # rule).
+    test = IO_TEST or REMAP_TEST
+    saved = dict(test)
     switches = row.get("switches", [])
     cases = [] if off else [("the image under its row with OFF", dict(
         saved, row=dict(row, switches=switches + ["OFF"])),
                              f"OFF's {EXEC_CONFINE} names")]
-    if row["hook"]["domain"] == BREACH_CONTROL and "HOOK_LATE" not in \
-            switches:
+    if REMAP_TEST and off:
+        cases.append(("the image under its row without OFF", dict(
+            saved, row=dict(row, switches=[switch for switch in switches
+                                           if switch != "OFF"])),
+                      f"{CONTROL_ENTRY}'s address is formed at"))
+    if IO_TEST and row["hook"]["domain"] == BREACH_CONTROL and \
+            "HOOK_LATE" not in switches:
         cases.append(("M11's site under its row with HOOK_LATE", dict(
             saved, row=dict(row, switches=switches + ["HOOK_LATE"])),
                       f"from {' or '.join(BREACH_LATE_CALLERS)}"))
-    for label, value, expected in cases:
-        IO_TEST.clear()
-        IO_TEST.update(value)
+    return results + under(test, cases, lambda: check_image(
+        toolchain, elf_data, flat, boot_img, pins, kernel, layout, map_text,
+        scenario=scenario))
+
+
+def refusals(cases):
+    """Each case (label, a call, the text of its refusal): the call
+    refused for that reason. Returns the labels."""
+    for label, call, expected in cases:
         try:
-            check_image(toolchain, elf_data, flat, boot_img, pins, kernel,
-                        layout, map_text, scenario=scenario)
+            call()
         except ImageError as error:
-            require(expected in str(error), f"{label} rejected for another "
-                    f"reason: {error}")
-            results.append(label)
-        else:
-            raise ImageError(f"{label} was accepted")
+            require(expected in str(error),
+                    f"{label} rejected for another reason: {error}")
+            continue
+        raise ImageError(f"{label} was accepted")
+    return [label for label, _, _ in cases]
+
+
+def under(test, cases, check):
+    """refusals() of CHECK, run for each case (label, value, text) with
+    TEST (IO_TEST or REMAP_TEST) set to the value, then restored."""
+    def call(value):
+        saved = dict(test)
+        test.clear()
+        test.update(value)
+        try:
+            check()
         finally:
-            IO_TEST.clear()
-            IO_TEST.update(saved)
-    return results
+            test.clear()
+            test.update(saved)
+    return refusals([(label, lambda value=value: call(value), expected)
+                     for label, value, expected in cases])
 
 
 def io_test_mutations(elf, flat, boot_img):
@@ -8048,10 +8223,81 @@ def select_boundary(images, pairing, reports):
 
 
 def scenario_image(scenario):
-    """The image that a check of SCENARIO's image names: its own, or an
-    io-service test image's row (IO_TEST), which runs under its pair's
+    """The image that a check of SCENARIO's image names: its own, or a
+    test image's row (IO_TEST, REMAP_TEST), which runs under its pair's
     descriptor."""
-    return IO_TEST["row"]["name"] if IO_TEST else scenario.name
+    return test_row().get("name", scenario.name)
+
+
+def test_row():
+    """The row of the test image under check (IO_TEST's or
+    REMAP_TEST's), or {}."""
+    return (IO_TEST or REMAP_TEST).get("row", {})
+
+
+def remap_test_bits(path=REMAP_H):
+    """A remap test image's switches, each its bit of the mask,
+    src/mvp-remap.h's block of them: {NAME: bit}, bits 0 to n - 1."""
+    found = re.findall(r"\(defined\(BE_MVP_REMAP_TEST_(\w+)\) << (\d+)\)",
+                       pathlib.Path(path).read_text(encoding="utf-8"))
+    bits = {name: int(bit) for name, bit in found}
+    require(found and len(bits) == len(found) and
+            sorted(bits.values()) == list(range(len(found))),
+            f"{path}'s switches are not bits 0 to n - 1, once each")
+    return bits
+
+
+def select_remap_test(spec, expect):
+    """REMAP_TEST for --remap-test NAME:SWITCHES (planning/mvp-m16-design.md,
+    5.3): NAME a remap test row's expectation's image, SWITCHES its row's
+    (src/mvp-remap.h's names, comma-separated, or -), its pair remap's
+    descriptor, as io-service's test images have io-service's; a hooked
+    image's hook a breach image's of its role (REMAP_HOOKS), through
+    remap's extents and states as its expectation gives them, which has
+    breach where NAME's hook is, and its domain, and nowhere else."""
+    name, _, listed = spec.partition(":")
+    switches, bits = [] if listed == "-" else listed.split(","), \
+        remap_test_bits()
+    hook = REMAP_HOOKS.get(name.removesuffix("-off"))
+    require(expect is not None and expect.get("schema") == EXPECT_REMAP and
+            expect["image"] == name == expect.get("remap_test", {}).get(
+                "row") and set(switches) <= set(bits) and
+            len(set(switches)) == len(switches) and
+            len(set(switches) & set(REMAP_FORMS)) <= 1 and
+            ("OFF" in switches) == name.endswith("-off") and
+            (hook is not None or "OFF" not in switches),
+            f"--remap-test {spec}: not a remap test row's expectation's "
+            f"image, its switches src/mvp-remap.h's, each once, one form "
+            f"at most, and OFF a hooked image's -off copy's alone")
+    breach = expect.get("breach")
+    require(breach is None if hook is None else isinstance(breach, dict) and
+            breach.get("domain") == hook, f"--remap-test {spec}: the "
+            f"expectation's breach {breach} is not {name}'s hook's")
+    global BOUNDARY_IMAGES
+    require("remap" in BOUNDARY_IMAGES and name not in PAIRING and "remap"
+            in PARTITION_IDENTITIES, f"test image {name} has no "
+            f"boundary-on pair remap (--partition-report)")
+    PAIRING[name] = "remap"
+    BOUNDARY_IMAGES = BOUNDARY_IMAGES | {name}
+    row = {"name": name, "switches": switches}
+    if hook is not None:
+        tool, protocol = load_breach_tool(), expect["protocol"]
+        row["hook"] = {"domain": hook}
+        BREACH[name] = (str(MVP_DIR / "scenarios" / "remap" / (
+            "breach-control.json" if hook == BREACH_CONTROL else
+            "breach.json")), hook)
+        BREACH_REMAP[name] = {
+            **tool.defines(REMAP_H), "SCENARIO_STATES": len(
+                protocol["states"]), **{
+                    f"SCENARIO_EXTENT{item['domain']}_{key.upper()}":
+                    int(item[key], 16) for item in protocol["extents"]
+                    for key in ("hpa", "bytes")}}
+        check_remap_lines(BREACH_REMAP[name], tool.defines(BREACH_HEADER))
+    REMAP_TEST.update(row=row, mask=sum(1 << bits[switch] for switch in
+                                        switches), trees=[next(
+        item["digest"] for item in expect["log"]["ranges"]
+        if item["object"] == "device-tree" and item["domain"] == domain)
+        for domain in (0, 1)])
 
 
 def select_io_test(path, expect):
@@ -8815,9 +9061,11 @@ def remap_mutations(elf, flat, symbols):
     which refuse each function placed out of its role's text); the
     extents' table in hart 0's constants; the run state in read-only data
     (C9's rights); and the serve's and the run state's names changed, so
-    that the image links neither (the presence rule; C9's remap arm).
+    that the image links neither (the presence rule; C9's remap arm). Under
+    NO_SERVE (5.3) the serve calls nothing: its two are left out.
     Returns (monitor, elf) mutations."""
-    serve = call_site_in(elf, flat, REMAP_SERVE, FENCE_PAIR[0])
+    serve = None if remap_switched("NO_SERVE") else call_site_in(
+        elf, flat, REMAP_SERVE, FENCE_PAIR[0])
     look = call_site_in(elf, flat, "remap_look", FENCE_PAIR[0])
     fence = matching_word(elf, flat, R3_INSTALL, BASE,
                           lambda value: value == 0x62000073)[0]
@@ -8831,15 +9079,17 @@ def remap_mutations(elf, flat, symbols):
     monitor = [
         ("a second install call site, in hart 0's look", look,
          call_pair(look, symbols[EXEC_INSTALL]), "install call sites"),
-        ("the serve writes hgatp", serve, pair(0x68001073),
-         "hgatp written by"),
+        *([] if serve is None else [
+            ("the serve writes hgatp", serve, pair(0x68001073),
+             "hgatp written by")]),
         ("an hfence.gvma in hart 0's look", look, pair(0x62000073),
          "hfence.gvma sites"),
         ("the install's hfence.gvma with other operands", fence,
          struct.pack("<I", 0x62050073), f"{R3_INSTALL} differs from B2's"),
-        ("the serve reaches boot code", serve,
-         call_pair(serve, symbols["be_mvp_hsm_census_add"]),
-         f"{REMAP_SERVE} -> be_mvp_hsm_census_add"),
+        *([] if serve is None else [
+            ("the serve reaches boot code", serve,
+             call_pair(serve, symbols["be_mvp_hsm_census_add"]),
+             f"{REMAP_SERVE} -> be_mvp_hsm_census_add")]),
         ("hart 0's look reaches the VS-domain harts' code", look,
          call_pair(look, symbols[REMAP_SERVE]),
          f"remap_look -> {REMAP_SERVE}"),
@@ -8864,6 +9114,51 @@ def remap_mutations(elf, flat, symbols):
          *renamed("remap_run"), "the image links no remap_run"),
     ]
     return monitor, moved
+
+
+def remap_symbol_cases(symbols):
+    """M16: the defects of remap's that no image mutation reaches first,
+    each refused by its own rule's text: the placement's function arms
+    (check_remap_placement()) on the image's own symbols, one function
+    moved; and remap's record line past a hook's record's start
+    (check_remap_lines(), on the two headers). Returns their labels."""
+    tool = load_breach_tool()
+    remap, header = tool.defines(REMAP_H), tool.defines(BREACH_HEADER)
+    check_remap_lines(remap, header)
+    return refusals([(f"{name} in the {extent.lower()} extent", lambda
+                      moved=dict(symbols, **{name: LAYOUT[f"{extent}_HPA"]}):
+                      check_remap_placement(moved, True), f"{name} lies")
+                     for name, extent in (
+                         (FENCE_PAIR[0], "MVP_BOOT_TEXT"),
+                         (REMAP_SERVE, "MVP_CONTROL_TEXT"),
+                         ("remap_look", "MVP_DOMAIN_TEXT"))] + [
+        ("remap's record line past the hook's record", lambda:
+         check_remap_lines(dict(remap, REMAP_RECORD_OFFSET=header[
+             "BREACH_RECORD_OFFSET"] - 8), header), "past the hook's record")])
+
+
+def remap_test_mutations(elf, flat, symbols):
+    """M16-3d's defects in a remap test image (5.3), each refused: its
+    marker's word changed; and where its row has a form, a second call
+    site of the form's entry, in hart 0's look, and the form's readback,
+    where it has one, a nop. Returns (name, address, bytes, the rule's
+    message)."""
+    mutations = [("the marker's word changed", symbols[REMAP_MARKER],
+                  struct.pack("<Q", REMAP_TEST["mask"] ^ 1),
+                  f"{REMAP_MARKER} holds")]
+    form = remap_form()
+    if form:
+        look = call_site_in(elf, flat, "remap_look", FENCE_PAIR[0])
+        mutations.append(("a second call site of the form's entry, in hart "
+                          "0's look", look, call_pair(
+                              look, symbols[EXEC_REMAP_FORM]),
+                          f"{EXEC_REMAP_FORM} call sites"))
+    words = REMAP_FORMS.get(form, ())
+    if 0x68002573 in words:     # csrr a0, hgatp
+        mutations.append(("the form's readback a nop", symbols[REMAP_FORM] +
+                          4 * words.index(0x68002573), struct.pack("<I", NOP),
+                          f"{REMAP_FORM} is not"))
+    return mutations
 
 
 def unit_entry_mutations(elf, flat, symbols):
@@ -9159,10 +9454,11 @@ def check_boundary_code(functions, decoded_all, found, symbols, nodes=None,
             for name in sites:
                 if target == symbols[name]:
                     sites[name].append((owner, hex(pc), link))
-    # M15-3f's OFF (a control's switch, mvp-io-test.h): the executor's
-    # confine left out, its stand-in in the stub's text tails the control
-    # entry and the hart entry, once each, and names nothing else.
-    off = "OFF" in IO_TEST.get("row", {}).get("switches", [])
+    # M15-3f's OFF (a control's switch, mvp-io-test.h), and M16-3d's
+    # (mvp-remap.h): the executor's confine left out, its stand-in in the
+    # stub's text tails the control entry and the hart entry, once each,
+    # and names nothing else.
+    off = "OFF" in test_row().get("switches", [])
     if off:
         require(sorted((hex(target), link) for _, target, link in
                        found[EXEC_CONFINE]) ==
@@ -9390,9 +9686,12 @@ def breach_rows(name, elf):
     declaration_path, domain = BREACH[name]
     tool = load_breach_tool()
     declaration = tool.load(declaration_path)
+    # M16-3d: a remap image's hook, through remap's extents (Facts' remap).
     facts = tool.Facts(LAYOUT, tool.defines(BREACH_HEADER),
                        declaration.get("devices", {}), domain,
-                       *BREACH_UNIT.get(name, (None, None)))
+                       *BREACH_UNIT.get(name, (None, None)), **(
+                           {"remap": BREACH_REMAP[name]}
+                           if name in BREACH_REMAP else {}))
     symbols = {key: value for key, value in elf.symbols.items()
                if value is not None}
     try:
@@ -9610,6 +9909,8 @@ def main(argv):
     parser.add_argument("--breach", action="append", default=[])
     parser.add_argument("--io-test")
     parser.add_argument("--unit-state")
+    # M16-3d: a remap test image, NAME:SWITCHES (select_remap_test()).
+    parser.add_argument("--remap-test")
     # M16: a remap monitor's objects, TOOLCHAIN:HARTMAIN.o:RUNTIME.o.
     parser.add_argument("--objects", action="append", default=[])
     args = parser.parse_args(argv[1:])
@@ -9652,6 +9953,8 @@ def main(argv):
         scenario = Scenario(expect, report)
         if args.io_test:
             select_io_test(args.io_test, expect)
+        if args.remap_test:
+            select_remap_test(args.remap_test, expect)
         # The expectation (tools/gen-scenario.py's) declares the boundary
         # exactly where the build put it.
         require(expect is None or ("boundary" in expect) ==
@@ -9663,8 +9966,9 @@ def main(argv):
             check_dt(dtb, guest, scenario.dtb_variant,
                      scenario.bootargs[guest] if scenario.dtb_variant
                      else None, scenario.unit)
-            if IO_TEST:
-                require(sha256(dtb) == IO_TEST["trees"][guest],
+            trees = (IO_TEST or REMAP_TEST).get("trees")
+            if trees:
+                require(sha256(dtb) == trees[guest],
                         f"the --dtb{guest} file is not its expectation's "
                         f"tree")
                 continue
@@ -9841,8 +10145,8 @@ def main(argv):
             toolchain, elf_path, bin_path, _, boot_path = \
                 args.mutation_test.split(":")
             # M15-3f: a hooked test image's mutations are its own.
-            test = hook_mutation_test if IO_TEST and "hook" in \
-                IO_TEST["row"] else mutation_test
+            test = hook_mutation_test if "hook" in test_row() else \
+                mutation_test
             results = test(toolchain, elf_path, bin_path, boot_path, pins,
                            kernel, layout, scenario)
             label = toolchain if scenario.report is None else \
