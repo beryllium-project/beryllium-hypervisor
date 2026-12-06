@@ -6933,6 +6933,10 @@ def self_test_v5(scenario_path, scenario, layout, dts, policy, layout_path,
                                      remap, files, policy, dts,
                                      {scenario["name"]: expected})
     failed += failures
+    # The log's checks ran on the scenario's image: log_self_test() gave its
+    # expectation the log section, and counted the checks' cases.
+    if not logged or "log" not in expected:
+        failed.append(f"{scenario['name']}: the log's checks did not run")
     for failure in failed:
         print(f"FAIL {failure}")
     print(f"BE_MVP_SCENARIO_SELF_TEST: {'PASS' if not failed else 'FAIL'} "
