@@ -884,8 +884,9 @@ static void remap_refuse(struct be_mvp_hart_page *page, be_u64 index,
  * protocol fails the hart; (3) the state's G-stage root installed, fenced,
  * and read back, by the install's second call site; (4) the private words;
  * (5) the record's state, hgatp, and the hart's own published position,
- * then a fence rw, rw, the record's number, and a fence w, w. Hart 0 takes
- * the record; the hart reads no word of hart 0's but the request.
+ * then a fence rw, rw, the record's number, and a fence w, w (in one
+ * control's image, the state after the fence: below). Hart 0 takes the
+ * record; the hart reads no word of hart 0's but the request.
  */
 void be_mvp_remap_serve(struct be_mvp_hart_page *page)
 {
@@ -955,7 +956,9 @@ void be_mvp_remap_serve(struct be_mvp_hart_page *page)
 #endif
 	own->state = index;
 	own->served = number;
+#if !defined(BE_MVP_REMAP_TEST_NO_TAKE_NUMBER_CHECK)
 	record->state = index;
+#endif
 	record->hgatp = value;
 #if defined(BE_MVP_REMAP_TEST_POSITION_BELOW)
 	record->position = 0U;
@@ -968,6 +971,14 @@ void be_mvp_remap_serve(struct be_mvp_hart_page *page)
 	record->position = be_mvp_ring_published(&page->outbound);
 #endif
 	be_mvp_exec_fence_rw_rw();
+#if defined(BE_MVP_REMAP_TEST_NO_TAKE_NUMBER_CHECK)
+	/* The control of a record for another request: hart 0 takes the
+	 * record once its state is the one asked (remap_look(), in
+	 * mvp-runtime.c), so in this image alone the state is written after
+	 * the fence, and hart 0 reads no word of a record still being
+	 * written. */
+	record->state = index;
+#endif
 #if defined(BE_MVP_REMAP_TEST_RECORD_EARLIER)
 	if (page->published->desc.domain == 1U && last != 0U)
 		number = last;

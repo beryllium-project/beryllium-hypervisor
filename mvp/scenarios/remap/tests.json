@@ -1408,7 +1408,7 @@
        "g1-request-number": "0x2",
        "g1-record-state": "0x1",
        "g1-record-hgatp": "0x80002000001020e8",
-       "g1-record-position": "nonzero-aligned",
+       "g1-record-position": "nonzero-unaligned",
        "g1-record-number": "0x2",
        "g1-private-state": "0x1",
        "g1-private-served": "0x2"

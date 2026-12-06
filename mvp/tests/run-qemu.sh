@@ -163,6 +163,17 @@
 # function beside the unit's), with that machine's description and the
 # oracle's device list of that platform. A hooked test's Smepmp run,
 # io-test/gcc/NAME-smepmp, is its image on k3-like-smepmp.
+# M16-3d (planning/mvp-m16-design.md, 5.3): remap's test rows
+# (scenarios/remap/tests.json), each run only when named,
+# remap-test/gcc/NAME, with GCC on te-poc's k3-like row: the boot image
+# BUILD_DIR/gcc/remap-tests/NAME/, the expectation and the references
+# where the build made them (BUILD_DIR/gen/remap/tests/NAME/expect/
+# NAME.json; BUILD_DIR/remap-tests/references/gcc/NAME.json, and gcc/
+# CLASS/NAME.json for each further run class of its expectation), and
+# remap's authority report; remap's judge reads and judges it with its row
+# (tests/check-remap.py words and judge, --tests and --row) and its own
+# expectation. A row whose machines include k3-like-smepmp also runs as
+# remap-test/gcc/NAME-smepmp, its image on that row.
 #
 # QEMU's boot hart is a lottery (planning research 2). A boot hart that is
 # a domain hart of its run is refused, as Plan revision M0-A.2 declares:
@@ -172,7 +183,10 @@
 # refused fails. M15-3f (5.2 item 7): an attempt that io-service's judge
 # calls UNMET, every other record of it passing (unmet_attempt()), is made
 # again likewise, under the same bound, a boundary-on run's too (whose
-# refused attempt is not: refused_limit); a run whose every attempt is
+# refused attempt is not: refused_limit); M16-3d (4.10): so is an attempt
+# that remap's judge and the capture checker both call UNMET, every other
+# record of it passing, and an UNMET of the checker's that is not one of
+# these fails (unmet_decision()); a run whose every attempt is
 # refused or unmet fails and says which (ran_out()). A run passes only
 # when an attempt completes and its verdict is PASS. Every attempt's
 # capture, checker output, checker record,
@@ -235,7 +249,8 @@
 # MACHINE), a te-poc variant (te-poc/TOOLCHAIN/VARIANT), an anchor run
 # (anchor/TOOLCHAIN/MACHINE), an anchor variant (anchor/TOOLCHAIN/
 # VARIANT), an io-service run (io-service/TOOLCHAIN/ROW), or a remap run
-# (remap/TOOLCHAIN/ROW); the default is every one. The
+# (remap/TOOLCHAIN/ROW); the default is every one. A test row
+# (io-test/gcc/NAME, remap-test/gcc/NAME) runs only when named. The
 # last line is BE_MVP_QEMU: PASS or FAIL, with the numbers of runs,
 # attempts, and refused attempts; a line per toolchain gives its own. A run
 # with unmet attempts has a BE_MVP_QEMU_UNMET line before its own, and
@@ -248,11 +263,47 @@ set -euo pipefail
 # (tests/check-io.py: no copy met the device's writes, its one finding)
 # and every other record of it passes as for a PASS: the capture checker
 # (the lines 20 among its rules), the exit, the oracle, the boundary, and
-# the halt and breach records.
+# the halt and breach records. M16-3d (planning/mvp-m16-design.md, 4.10):
+# or when remap's judge and the capture checker both say so, each by
+# itself (a guest that started after the first change), every other
+# record passing; the two verdicts' words alone are read.
 unmet_attempt() {
-	[ "${io_verdict:-}" = UNMET ] && [ "$verdict" = PASS ] &&
+	{ { [ "${io_verdict:-}" = UNMET ] && [ "$verdict" = PASS ]; } ||
+		{ [ "${remap_verdict:-}" = UNMET ] && [ "$verdict" = UNMET ]; }; } &&
 		[ "$status" = 0 ] && [ "$oracle_verdict" = PASS ] &&
 		[ -z "$boundary_failure$halt_failure$breach_failure" ]
+}
+
+# The decision, once for each attempt: an UNMET attempt (unmet_attempt())
+# is made again, its judges' findings set aside; the capture checker's
+# UNMET in any other attempt fails it.
+unmet_decision() {
+	if unmet_attempt; then
+		verdict=UNMET io_failure='' remap_failure=''
+	elif [ "$verdict" = UNMET ]; then
+		verdict=FAIL
+	fi
+}
+
+# An attempt's failures beside its capture's verdict, after the decision:
+# QEMU's exit, the oracle, and the boundary each fail it; a judge's, the
+# halt record's, or the breach record's failure fails it unless it was
+# refused (a refused attempt's judges have no run to judge, its hook never
+# ran, and it halted from another boot: it is made again).
+attempt_failures() {
+	[ "$status" = 0 ] || verdict=FAIL
+	if { [ "$monitor" = cheri ] &&
+		[ "$oracle_verdict" != NOT-ATTACHED ]; } ||
+		{ [ "$monitor" != cheri ] &&
+			[ "$oracle_verdict" != PASS ]; }; then
+		oracle_failure=$oracle_detail
+		verdict=FAIL
+	fi
+	[ -z "$boundary_failure" ] || verdict=FAIL
+	[ -z "$io_failure" ] || [ "$verdict" = REFUSED ] || verdict=FAIL
+	[ -z "$remap_failure" ] || [ "$verdict" = REFUSED ] || verdict=FAIL
+	[ -z "$halt_failure" ] || [ "$verdict" = REFUSED ] || verdict=FAIL
+	[ -z "$breach_failure" ] || [ "$verdict" = REFUSED ] || verdict=FAIL
 }
 
 # Whether an attempt is made again: a REFUSED or an UNMET one is, counted,
@@ -303,8 +354,7 @@ remap_failure_of() {
 remap_check() {
 	local text verdict
 	text=$(cat -- "$2" 2>/dev/null) || true
-	verdict=$(tail -n 1 <<<"$text" |
-		sed -n 's/^BE_MVP_REMAP: \([A-Z]*\)\( .*\)\{0,1\}$/\1/p')
+	verdict=$(remap_word /dev/stdin <<<"$text")
 	if [ "$verdict" != PASS ]; then
 		remap_failure_of /dev/stdin <<<"$text"
 	elif [ "$1" != 0 ]; then
@@ -312,9 +362,32 @@ remap_check() {
 	fi
 }
 
-# --loop-self-test: run()'s loop on planted attempts, and unmet_attempt(),
-# remap_failure_of(), and remap_check() on planted records; each case's
-# line, then the verdict line.
+# M16: the word of a remap record's last line, BE_MVP_REMAP: WORD (the
+# word ended by a space or the line's end), or nothing: remap_check()'s
+# reading, and run()'s of the judge's UNMET.
+remap_word() {
+	tail -n 1 -- "$1" 2>/dev/null |
+		sed -n 's/^BE_MVP_REMAP: \([A-Z]*\)\( .*\)\{0,1\}$/\1/p'
+}
+
+# M16-3d: a remap test row's further run classes, one a line: each
+# distinct class of its expectation's outcomes (remap_test.outcomes,
+# log.run) after the first, in their order. Each has a reference of its
+# own, and the capture checker judges a run against its class's.
+further_classes() {
+	"$python" -I -B -c 'import json, sys
+classes = []
+for outcome in json.load(open(sys.argv[1]))["remap_test"]["outcomes"]:
+    if outcome["log"]["run"] not in classes:
+        classes.append(outcome["log"]["run"])
+print(*classes[1:], sep="\n")' "$1"
+}
+
+# --loop-self-test: run()'s loop on planted attempts; its decision
+# (unmet_attempt(), unmet_decision(), attempt_failures()) on planted
+# records; remap_failure_of(), remap_check(), remap_word(), and
+# further_classes() on planted records; each case's line, then the
+# verdict line.
 if [ "${1:-}" = --loop-self-test ]; then
 	failures=0
 	cases=0
@@ -356,25 +429,90 @@ if [ "${1:-}" = --loop-self-test ]; then
 		8 PASS checked UNMET PASS
 	refused_limit=1 loop_case "under the boundary, a refused attempt alone" 8 \
 		FAIL "every attempt refused" REFUSED PASS
+	refused_limit=1 loop_case "under the boundary, every attempt unmet" 3 \
+		FAIL "every attempt unmet" UNMET UNMET UNMET
+	# An attempt's records planted as its judges leave them (io-service's
+	# and remap's verdicts, - where a judge does not run; the capture's;
+	# and one failure beside them, or -), then run()'s decision, failure
+	# lines, and again(): the verdict, whether the attempt is made again,
+	# and the judges' failures, set aside where the decision takes it.
 	attempt_case() {
-		local name=$1 want=$2 io_verdict=$3 verdict=$4 status=$5
-		local oracle_verdict=$6 boundary_failure=$7 halt_failure=$8
-		local breach_failure=$9 got=no
-		unmet_attempt && got=yes
-		report "$([ "$got" = "$want" ] && echo yes || echo no)" \
-			"$name: unmet $got"
+		local name=$1 want=$2 want_again=$3 io_verdict=${4#-}
+		local remap_verdict=${5#-} verdict=$6 status=0 oracle_verdict=PASS
+		local oracle_detail=x oracle_failure='' boundary_failure=''
+		local halt_failure='' breach_failure='' io_failure='' remap_failure=''
+		local monitor=riscv refusals=0 unmet=0 made=no kept ok=no
+		local refused_limit=${refused_limit:-8}
+		case $7 in
+		exit) status=1 ;;
+		oracle) oracle_verdict=FAIL ;;
+		boundary) boundary_failure=x ;;
+		halt) halt_failure=x ;;
+		breach) breach_failure=x ;;
+		esac
+		[ "${io_verdict:-PASS}" = PASS ] || io_failure="finding io"
+		[ "${remap_verdict:-PASS}" = PASS ] || remap_failure="finding remap"
+		kept=$io_failure$remap_failure
+		[ "$want" != UNMET ] || kept=''
+		unmet_decision
+		attempt_failures
+		again && made=yes
+		[ "$verdict" = "$want" ] && [ "$made" = "$want_again" ] &&
+			[ "$io_failure$remap_failure" = "$kept" ] && ok=yes
+		report "$ok" "$name: $verdict, made again $made"
 	}
-	attempt_case "the judge's UNMET, every other record passing" yes \
-		UNMET PASS 0 PASS '' '' ''
-	attempt_case "a capture that fails beside it (a wrong line 20)" no \
-		UNMET FAIL 0 PASS '' '' ''
-	attempt_case "an exit status beside it" no UNMET PASS 1 PASS '' '' ''
-	attempt_case "an oracle failure beside it" no UNMET PASS 0 FAIL '' '' ''
-	attempt_case "a boundary finding beside it" no UNMET PASS 0 PASS x '' ''
-	attempt_case "a halt finding beside it" no UNMET PASS 0 PASS '' x ''
-	attempt_case "a breach finding beside it" no UNMET PASS 0 PASS '' '' x
-	attempt_case "the judge's FAIL" no FAIL PASS 0 PASS '' '' ''
-	attempt_case "a refused attempt" no UNMET REFUSED 0 PASS '' '' ''
+	attempt_case "the judge's UNMET, every other record passing" UNMET yes \
+		UNMET - PASS -
+	attempt_case "a capture that fails beside it (a wrong line 20)" FAIL no \
+		UNMET - FAIL -
+	attempt_case "an exit status beside it" FAIL no UNMET - PASS exit
+	attempt_case "an oracle failure beside it" FAIL no UNMET - PASS oracle
+	attempt_case "a boundary finding beside it" FAIL no UNMET - PASS boundary
+	attempt_case "a halt finding beside it" FAIL no UNMET - PASS halt
+	attempt_case "a breach finding beside it" FAIL no UNMET - PASS breach
+	attempt_case "the judge's FAIL" FAIL no FAIL - PASS -
+	attempt_case "a refused attempt" REFUSED yes UNMET - REFUSED -
+	attempt_case "remap: both PASS" PASS no - PASS PASS -
+	attempt_case "remap: both UNMET, every other record passing" UNMET yes \
+		- UNMET UNMET -
+	attempt_case "remap: the judge's FAIL, the capture's UNMET" FAIL no \
+		- FAIL UNMET -
+	attempt_case "remap: the judge's UNMET, the capture's FAIL" FAIL no \
+		- UNMET FAIL -
+	attempt_case "remap: the judge's PASS, the capture's UNMET" FAIL no \
+		- PASS UNMET -
+	attempt_case "remap: the judge's UNMET, the capture's PASS" FAIL no \
+		- UNMET PASS -
+	for beside in exit oracle boundary halt breach; do
+		attempt_case "remap: both UNMET beside a failure ($beside)" \
+			FAIL no - UNMET UNMET "$beside"
+	done
+	attempt_case "remap: the judge's UNMET, a refused capture" REFUSED yes \
+		- UNMET REFUSED -
+	word_case() {
+		local got
+		got=$(remap_word "$2")
+		report "$([ "$got" = "$3" ] && echo yes || echo no)" \
+			"$1: ${got:-none}"
+	}
+	word_case "an UNMET record of alternatives" <(printf '%s\n' \
+		"finding w1: a: b" "BE_MVP_REMAP: UNMET alternatives held=2 of 2") \
+		UNMET
+	word_case "a word that begins UNMET" <(printf '%s\n' \
+		"BE_MVP_REMAP: UNMET-BROKEN found=- declared=-") ""
+	classes_case() {
+		local python=${PYTHON:-python3} got
+		got=$(further_classes "$2")
+		report "$([ "$got" = "$3" ] && echo yes || echo no)" \
+			"$1: ${got:-none}"
+	}
+	classes_case "a row of two run classes" <(printf '%s' '{"remap_test":
+{"outcomes": [{"log": {"run": "complete"}}, {"log": {"run":
+"post-launch-failure"}}, {"log": {"run": "complete"}}]}}') \
+		post-launch-failure
+	classes_case "a row of one run class" <(printf '%s' '{"remap_test":
+{"outcomes": [{"log": {"run": "complete"}}, {"log": {"run":
+"complete"}}]}}') ""
 	failure_case() {
 		local got
 		got=$(remap_failure_of "$2")
@@ -611,9 +749,12 @@ io_rows=()
 [ "$monitor" != riscv ] || [ ! -e "$io_dir/expect/io-service.json" ] ||
 	io_rows=("k3-like $oracle_k3" "k3-like-smepmp $oracle_smepmp")
 io_test_rows=()
+# M16-3d: remap's test rows, likewise.
+remap_test_rows=()
 for name in "${selected[@]}"; do
 	case $monitor:$name in
 	riscv:io-test/gcc/*) io_test_rows+=("${name#io-test/gcc/}") ;;
+	riscv:remap-test/gcc/*) remap_test_rows+=("${name#remap-test/gcc/}") ;;
 	esac
 done
 # M11-7: the breach rows, each "run image CPU oracle-fields" (the plain
@@ -758,6 +899,14 @@ for name in "${io_test_rows[@]}"; do
 	[ "$test_row" = "$name" ] ||
 		test_platform=k3-like-smepmp test_class=$oracle_smepmp
 	runs+=("gcc/$name $build/gcc/io-tests/$test_row/be-mvp-boot.elf platform:$test_platform - $test_class base $firmware_sbi $io_dir/tests/$test_row/expect/$test_row.json $io_dir/authority-report.json -")
+done
+# M16-3d: remap's test rows, each on te-poc's k3-like row, as remap's own
+# runs are; NAME-smepmp, its image on k3-like-smepmp.
+for name in "${remap_test_rows[@]}"; do
+	test_row=${name%-smepmp} test_cpu="$k3_cpu $oracle_k3"
+	[ "$test_row" = "$name" ] ||
+		test_cpu="$k3_cpu,smepmp=true $oracle_smepmp"
+	runs+=("gcc/$name $build/gcc/remap-tests/$test_row/be-mvp-boot.elf $k3_machine $test_cpu base $firmware_sbi $remap_dir/tests/$test_row/expect/$test_row.json $remap_dir/authority-report.json -")
 done
 for toolchain in "${variant_toolchains[@]}"; do
 	for name in "${anchor_variants[@]}"; do
@@ -1123,7 +1272,8 @@ run() {
 	local breach_verdict breach_failure='' boot_dtb=- halt_verdict
 	local halt_failure='' io=no io_verdict io_failure='' words_extra off_words
 	local io_row=() io_sources=() io_machine=io-service io_name=-
-	local remap=no remap_status remap_failure=''
+	local remap=no remap_status remap_failure='' remap_verdict='' remap_row=()
+	local remap_name class
 
 	[ "$report" = - ] || reported=(--report "$report")
 	[ "$inputs" = - ] ||
@@ -1148,6 +1298,19 @@ run() {
 		io_machine=$("$python" -I -B "$io_checker" machine \
 			--tests "$(dirname -- "$here")/scenarios/io-service/tests.json" \
 			--row "$io_name") || io_machine=none
+		;;
+	"$remap_dir"/tests/*)
+		# M16-3d: a remap test row's references, its first run class's
+		# and each further one's, and its row, its expectation's name (a
+		# Smepmp run's too).
+		remap_name=${expect##*/} remap_name=${remap_name%.json}
+		reported+=(--reference "$build/remap-tests/references/$toolchain/$remap_name.json")
+		for class in $(further_classes "$expect"); do
+			reported+=(--reference "$build/remap-tests/references/$toolchain/$class/$remap_name.json")
+		done
+		reported+=(--image "${elf%.elf}.img")
+		remap_row=(--tests "$(dirname -- "$here")/scenarios/remap/tests.json"
+			--row "$remap_name")
 		;;
 	esac
 	# beryllium-cheri: the control runs cap-store's image without the CPU
@@ -1210,8 +1373,9 @@ run() {
 	fi
 	# M15-3f: an io-service run's reads and judge (tests/check-io.py).
 	case $machine in platform:*) io=yes ;; esac
-	# M16: a remap run's reads and judge (tests/check-remap.py).
-	case $expect in "$remap_dir"/expect/*) remap=yes ;; esac
+	# M16: a remap run's reads and judge (tests/check-remap.py), its own
+	# or a test row's.
+	case $expect in "$remap_dir"/expect/* | "$remap_dir"/tests/*) remap=yes ;; esac
 	# M11-7: a breach image's plan and words, beside its ELF.
 	breach=$(breach_image "$expect")
 	if [ "$breach" = yes ]; then
@@ -1241,10 +1405,11 @@ run() {
 			[ "$mode" != off ] || off_words=$stem.words.json
 		fi
 		# M16: a remap run's reads (tests/check-remap.py words) join them
-		# in the same way, in the same file.
+		# in the same way, in the same file; a test row's by its row.
 		if [ "$remap" = yes ]; then
 			"$python" -I -B "$remap_checker" words "${remap_inputs[@]}" \
-				--expect "$expect" --out "$stem.remap-words.json"
+				--expect "$expect" "${remap_row[@]}" \
+				--out "$stem.remap-words.json"
 			words_extra+=(--extra "$stem.remap-words.json")
 			[ "$mode" != off ] || off_words=$stem.words.json
 		fi
@@ -1342,10 +1507,12 @@ print(fields.get("boot_hart", "none"))' "$stem.result.json" 2>/dev/null || echo 
 			rm -f -- "$stem.remap.txt"
 			remap_status=0
 			"$python" -I -B "$remap_checker" judge "${remap_inputs[@]}" \
-				--expect "$expect" --oracle "$stem.oracle.json" \
+				--expect "$expect" "${remap_row[@]}" \
+				--oracle "$stem.oracle.json" \
 				--console "$stem.console.log" --out "$stem.remap.txt" \
 				>/dev/null 2>&1 || remap_status=$?
 			remap_failure=$(remap_check "$remap_status" "$stem.remap.txt")
+			remap_verdict=$(remap_word "$stem.remap.txt")
 		fi
 		if [ "$breach" = yes ]; then
 			"$python" -I -B "$boundary_checker" breach --plan "$plan" \
@@ -1358,11 +1525,9 @@ print(fields.get("boot_hart", "none"))' "$stem.result.json" 2>/dev/null || echo 
 					tail -n 1 -- "$stem.breach.txt" 2>/dev/null ||
 					echo 'no breach record')
 		fi
-		# M15-3f (5.2 item 7): an UNMET attempt, made again (again()).
-		if unmet_attempt; then
-			verdict=UNMET
-			io_failure=
-		fi
+		# M15-3f (5.2 item 7), M16-3d (4.10): the decision on an UNMET
+		# attempt, made again (again()), or a capture's UNMET that fails.
+		unmet_decision
 		sha=$(sha256sum -- "$stem.console.log" | cut -d' ' -f1)
 		printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
 			"$toolchain" "$name" "$attempt" "$hart" "$status" \
@@ -1371,25 +1536,7 @@ print(fields.get("boot_hart", "none"))' "$stem.result.json" 2>/dev/null || echo 
 			"$([ "$mode" = off ] && echo - || echo "$mode")" "$dtb_sha" \
 			"$control" >>"$attempts_file"
 		harts=${harts:+$harts,}$hart
-		[ "$status" = 0 ] || verdict=FAIL
-		if { [ "$monitor" = cheri ] &&
-			[ "$oracle_verdict" != NOT-ATTACHED ]; } ||
-			{ [ "$monitor" != cheri ] &&
-				[ "$oracle_verdict" != PASS ]; }; then
-			oracle_failure=$oracle_detail
-			verdict=FAIL
-		fi
-		[ -z "$boundary_failure" ] || verdict=FAIL
-		# M15-3f: a refused attempt's judge has no run to judge: the run
-		# is made again, as for the halt and breach records.
-		[ -z "$io_failure" ] || [ "$verdict" = REFUSED ] || verdict=FAIL
-		[ -z "$remap_failure" ] || [ "$verdict" = REFUSED ] || verdict=FAIL
-		# A refused attempt halted from another boot: made again.
-		[ -z "$halt_failure" ] || [ "$verdict" = REFUSED ] || verdict=FAIL
-		# A refused attempt's hook never ran: its record is kept, and the
-		# run is made again.
-		[ -z "$breach_failure" ] || [ "$verdict" = REFUSED ] ||
-			verdict=FAIL
+		attempt_failures
 		again || break
 	done
 	check=$(tail -n 1 -- "$stem.check.txt")
