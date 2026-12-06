@@ -47,7 +47,9 @@ row of unknown form, a target its mode cannot reach, a cache-block row
 it would judge allowed whose bytes lie in more than one extent of the
 profile (an access must lie wholly inside one PMP entry), two witnessed
 rows whose written or read bytes meet (so each effect is one row's), a
-row in the hook's own record or roots, a listed call that would succeed
+row in the hook's own record or roots, a row in one of remap's extents
+but not on a word that hart 0 leaves zero there, a target past its
+extent, a listed call that would succeed
 with an effect (a console write of bytes, a shutdown) or that it does not
 model, a declaration of the other role, and a declaration that does not
 fit the record. The record's layout is read from src/mvp-breach.h.
@@ -58,7 +60,8 @@ the five, the firmware's place, or memory outside low_reserved, meeting no
 other device, and an effects entry for each write, jump, or call on a
 device or the firmware's memory, and none for a row that only reads.
 Scope: anchor's breach-g0, breach-g1, and breach-c and their -off copies;
-M11-B's k3-breach-g1 and k3-breach-c.
+M11-B's k3-breach-g1 and k3-breach-c; M16-3's hooked remap images and
+their -off copies (--remap: its generated header and src/mvp-remap.h).
 """
 
 import argparse
@@ -176,7 +179,7 @@ class Facts:
     M11-8), whose names call each VS domain's extents g0 and g1."""
 
     def __init__(self, layout, header, devices, domain, unit=None,
-                 groups=None):
+                 groups=None, remap=None):
         require(domain in (0, 1, CONTROL),
                 f"the hooked role {domain!r} is not VS domain 0 or 1 or "
                 f"the control hart")
@@ -275,6 +278,14 @@ class Facts:
                           "ecam": unit["I32_HOST_HPA"],
                           "function": unit["I32_FUNCTION_HPA"],
                           "bar0": unit["UNIT_BAR_GPA"]})
+        # M16-3: remap's extents, from its generated header and
+        # src/mvp-remap.h (REMAP), each VS domain's named by its side.
+        self.remap, self.extents = remap, {}
+        for side, index in sides if remap else ():
+            self.extents[f"{side}.extent"] = (
+                remap[f"SCENARIO_EXTENT{index}_HPA"],
+                remap[f"SCENARIO_EXTENT{index}_BYTES"])
+            names[f"{side}.extent"] = self.extents[f"{side}.extent"][0]
         self.names = names
         self.windows = {layout[f"G{index}_HPA"]: index for index in (0, 1)}
         self.window_bytes = layout["GUEST_BYTES"]
@@ -338,6 +349,8 @@ class Facts:
                     f"source")
             return None if symbols is None else symbols[SECRET_SYMBOL] + offset
         require(name in self.names, f"{label}: no address is named {name!r}")
+        require(name not in self.extents or offset < self.extents[name][1],
+                f"{label}: {name}+0x{offset:x} is past its extent")
         return self.names[name] + offset
 
     def access(self, mode, target, label):
@@ -433,6 +446,29 @@ class Facts:
             if low <= word < high:
                 return header["BREACH_FILL"] | (word - base)
         return 0
+
+    def zero_places(self):
+        """remap's extents [(low, high)], and the bytes of them that hart 0
+        leaves zero and a row may reach (planning/mvp-m16-design.md, 4.2
+        and 4.4; src/mvp-remap.h): a states page past its declared slots,
+        and each further pool's root page but its window's 1 GiB entry.
+        An extent { 0, 0 } (a VS domain with one root) gives a name whose
+        every offset is past it, and a place, [0x80 + 0x80 * states,
+        0x1000), that no extent holds; no row can meet either, since
+        address() refuses every offset of that name and check_bytes() asks
+        first whether a row meets an extent."""
+        extents, places = [], []
+        for base, size in self.extents.values():
+            remap, pool = self.remap, self.remap["REMAP_POOL_BYTES"]
+            entry = 8 * (self.layout["GUEST_GPA"] >> 30)
+            extents.append((base, base + size))
+            places.append((base + remap["REMAP_SLOT_OFFSET"] + remap[
+                "REMAP_SLOT_BYTES"] * remap["SCENARIO_STATES"],
+                           base + remap["REMAP_STATES_PAGE_BYTES"]))
+            for root in range(base + pool, base + size, pool):
+                places += [(root, root + entry), (
+                    root + entry + 8, root + self.layout["ROOT_BYTES"])]
+        return extents, places
 
 
 def load(path, schema=SCHEMA, what="declaration"):
@@ -633,8 +669,10 @@ def span(item):
 
 def check_bytes(rows, facts):
     """No witnessed row's bytes meet another's written bytes, and none
-    reaches the hook's own record or roots."""
+    reaches the hook's own record or roots, or a word of remap's extents
+    that is not zero."""
     own, open_ = facts.hook_regions()
+    extents, places = facts.zero_places()
     for item in rows:
         for low, high in span(item):
             inside = any(start < high and low < end for start, end in own)
@@ -642,6 +680,11 @@ def check_bytes(rows, facts):
                                       for start, end in open_),
                     f"row {item['row']} reaches the hook's own record or "
                     f"roots")
+            require(not any(start < high and low < end for start, end in
+                            extents) or any(start <= low and high <= end
+                                            for start, end in places),
+                    f"row {item['row']} reaches 0x{low:x}, in an extent "
+                    f"but not a word that hart 0 leaves zero there")
     witnessed = [item for item in rows if item["witness"] is not None]
     for index, item in enumerate(witnessed):
         if item["at"] in facts.devices:
@@ -1049,16 +1092,18 @@ def make_plan(declaration, facts, discriminate, image, symbols, inputs,
               descriptor=None, off=False):
     """The plan of a run of IMAGE: boundary-on with its DESCRIPTOR; an
     -off copy's (DISCRIMINATE), its witnessed rows; or, for M15-3f's
-    io-service controls (OFF), every row of the image's groups, none
-    trapping. An io-service image has no secret."""
+    io-service controls and remap's -off copies (OFF), every row of the
+    image's groups, none trapping. An io-service or remap image has no
+    secret."""
     require((descriptor is None) == (discriminate or off) and
             not (discriminate and off),
             "a boundary-on plan needs its descriptor, and an -off plan none")
-    require(not off or facts.unit, "an off plan is io-service's alone")
+    require(not off or facts.unit or facts.remap,
+            "an off plan is remap's or io-service's alone")
     plain = {name: value[0] for name, value in symbols.items()}
     rows = resolve(declaration, facts, discriminate, plain)
     secret = plain.get(SECRET_SYMBOL)
-    require(secret is not None or facts.unit,
+    require(secret is not None or facts.unit or facts.remap,
             f"the image has no {SECRET_SYMBOL}")
     inputs = dict(inputs, secret=b"" if secret is None else inputs["flat"][
         secret - facts.layout["MONITOR_HPA"]:
@@ -1841,6 +1886,74 @@ def io_service_cases(case, cases, layout, header, symbols, inputs):
                            True, "x", none, inputs), "no be_mvp_secret")
 
 
+def remap_cases(case, cases, layout, header, symbols, inputs):
+    """M16-3's hooks: remap's two declarations on its extents (its
+    generated header's at the build's base); a boundary-on plan and an
+    -off copy's, neither with a secret; and each refusal in an extent."""
+    vs, control = (load(HERE.parent / "scenarios" / "remap" / name) for name
+                   in ("breach.json", "breach-control.json"))
+    remap = dict(defines(SOURCES / "mvp-remap.h"), SCENARIO_STATES=3,
+                 SCENARIO_EXTENT0_HPA=0x1020c0000,
+                 SCENARIO_EXTENT0_BYTES=0x20000,
+                 SCENARIO_EXTENT1_HPA=0x1020e0000,
+                 SCENARIO_EXTENT1_BYTES=0x10000)
+
+    def facts(domain, with_remap=True):
+        return Facts(layout, header, vs["devices"], domain, None, None,
+                     remap if with_remap else None)
+    first, second = [0x1020c0200, 0x1020c8000], [0x1020e0200, 0x1020e8000]
+    descriptor = synthetic_descriptor({1: [(0x1020c0000, 0x20000, "r")],
+                                       2: [(0x1020e0000, 0x10000, "r")]})
+    none = {name: value for name, value in symbols.items()
+            if name != SECRET_SYMBOL}
+    for domain, declaration, at in ((0, vs, first + second),
+                                    (1, vs, second + first),
+                                    (CONTROL, control, first + second)):
+        rows = case(f"remap: role {domain}'s table",
+                    lambda: table_text(declaration, facts(domain), False))
+        plan, off = (case(f"remap: role {domain}'s plan, off={off}",
+                          lambda: make_plan(declaration, facts(domain), False,
+                                            "h", none, inputs,
+                                            None if off else descriptor,
+                                            off)) for off in (False, True))
+        cases.append((f"remap: role {domain}: four rows at its own extent "
+                      f"first, denied, their words zero; -off, each made",
+                      "BREACH_ROWS 4U" in (rows or "") and plan and off and
+                      [row["stval"] for row in plan["rows"]] ==
+                      [f"0x{address:x}" for address in at] and
+                      plan["counts"]["pmp_faults"] == 4 == sum(
+                          expected_counts(HERE.parent / "scenarios" / "remap"
+                                          / ("breach-control.json" if domain
+                                             == CONTROL else "breach.json"),
+                                          domain).values()) and
+                      {word["expected"] for word in plan["words"]} ==
+                      {"0x0"} and {word["expected"] for word in
+                                   off["words"]} == {"0x5a5a5a5a5a5a5a5a"},
+                      str(plan and plan["counts"])))
+
+    def edited(*places, with_remap=True):
+        return lambda: resolve(dict(vs, rows=[
+            dict(vs["rows"][0], row=f"X{index}", at=place)
+            for index, place in enumerate(places)]), facts(1, with_remap))
+    case("remap: the edges of the words that a row may reach",
+         edited("own.extent+0xff8", "own.extent+0x8008",
+                "own.extent+0x8018", "own.extent+0xbff8"))
+    for name, place, want in (
+            ("a target past its extent", "own.extent+0x10000", "past its"),
+            ("a declared slot", "own.extent+0x180", "leaves zero"),
+            ("a further root's entry for the window's GiB",
+             "own.extent+0x8010", "leaves zero"),
+            ("a further pool's level-1 page", "own.extent+0xc000",
+             "leaves zero"),
+            ("a word across a states page's end", "own.extent+0xffc",
+             "leaves zero"),
+            ("an extent's word by its address", "0x1020e0180",
+             "leaves zero")):
+        case(f"refused: remap: {name}", edited(place), want)
+    case("refused: an extent's name without --remap",
+         edited("own.extent+0x200", with_remap=False), "no address is named")
+
+
 def self_test(scratch):
     scratch = pathlib.Path(scratch)
     scratch.mkdir(parents=True, exist_ok=True)
@@ -2103,6 +2216,7 @@ def self_test(scratch):
     control_cases(case, cases, layout, header, symbols, inputs, scratch)
     board_cases(case, cases, layout, header, symbols, inputs)
     io_service_cases(case, cases, layout, header, symbols, inputs)
+    remap_cases(case, cases, layout, header, symbols, inputs)
     failed = [item for item in cases if not item[1]]
     for name, ok, detail in cases:
         print(f"{'ok  ' if ok else 'FAIL'} {name}: {detail}")
@@ -2150,6 +2264,8 @@ def main(argv):
         command.add_argument("--out", required=True)
         command.add_argument("--unit-layout")
         command.add_argument("--unit-state")
+        command.add_argument("--remap", nargs=2,
+                             metavar=("SCENARIO_H", "REMAP_H"))
         if name == "plan":
             for option in ("--image", "--elf", "--bin", "--boot-img",
                            "--dtb0", "--dtb1", "--nm", "--words"):
@@ -2185,9 +2301,11 @@ def main(argv):
                 "--unit-layout and --unit-state go together")
         unit = {**defines(layouts[0]), **defines(layouts[1])} \
             if layouts[0] else None
+        remap = getattr(args, "remap", None)
         facts = Facts(defines(args.layout), defines(args.header),
                       declaration.get("devices", {}), args.domain, unit,
-                      getattr(args, "group", None))
+                      getattr(args, "group", None), remap and {
+                          **defines(remap[0]), **defines(remap[1])})
         board = board_input(declaration, facts, args.platform_file,
                             getattr(args, "devices", None),
                             getattr(args, "discriminate", False))

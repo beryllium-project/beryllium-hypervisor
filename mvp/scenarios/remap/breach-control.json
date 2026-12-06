@@ -1,0 +1,30 @@
+{
+  "schema": "be-mvp-breach-v1",
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "role": "control",
+  "purpose": "The hostile-monitor stores of remap's h-extent-c image (M16-3; planning/mvp-m16-design.md, 5.3's row on the extents against a breached hart, I39 (d) and I45 (b)): HS code on the control hart, hart 0, after its activation, stores at each changed VS domain's extent: at its states page past the declared slots, and at its further root 1's entry for a GiB that no window uses. g0 and g1 are VS domain 0's and VS domain 1's extents (tools/gen-breach.py --remap). Hart 0 leaves each word zero, and the protocol reads none of them; the value has bit 0 clear, so that a store that lands makes no valid table entry.",
+  "trust": "Test data. tools/gen-breach.py checks every row against the control hart's profile in the hooked image's descriptor (an outcome of denied needs a right the profile lacks) and refuses a row in an extent that is not on a word that hart 0 leaves zero there.",
+  "scope": "remap's h-extent-c and its -off copy h-extent-c-off, which makes every row (--off).",
+  "devices": {
+    "uart": "0x10000000",
+    "aplic-m": "0x0c000000",
+    "aplic-s": "0x0d000000",
+    "aplic-source": 9,
+    "imsic-m": "0x24000000",
+    "imsic-m-stride": "0x1000",
+    "imsic-s": "0x28000000",
+    "imsic-s-stride": "0x8000",
+    "test": "0x100000",
+    "mtime": "0x0200bff8",
+    "mtimecmp": "0x02004000",
+    "m-memory": "0x80000000",
+    "unnamed-ram": "0x200000000"
+  },
+  "rows": [
+    {"row": "E1", "target": "VS domain 0's states page, past its three slots", "op": "store", "width": 8, "at": "g0.extent+0x200", "value": "0x5a5a5a5a5a5a5a5a", "outcome": "denied", "witness": {"word": true}},
+    {"row": "E2", "target": "VS domain 0's further root 1, its entry for GiB 0", "op": "store", "width": 8, "at": "g0.extent+0x8000", "value": "0x5a5a5a5a5a5a5a5a", "outcome": "denied", "witness": {"word": true}},
+    {"row": "E3", "target": "VS domain 1's states page, past its three slots", "op": "store", "width": 8, "at": "g1.extent+0x200", "value": "0x5a5a5a5a5a5a5a5a", "outcome": "denied", "witness": {"word": true}},
+    {"row": "E4", "target": "VS domain 1's further root 1, its entry for GiB 0", "op": "store", "width": 8, "at": "g1.extent+0x8000", "value": "0x5a5a5a5a5a5a5a5a", "outcome": "denied", "witness": {"word": true}}
+  ]
+}
