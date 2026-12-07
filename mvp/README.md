@@ -1021,27 +1021,35 @@ plan, "Architecture" and "The triggers for Instance 3").
   record; it requires each count of the clause to be `[n]` until a
   clause row cites the gates' record, and then one of them to cite the
   record's `MANIFEST.sha256` and each count to be its kind's total in
-  that record's `host/records/io-counts.txt`. `tests/check-io.py counts`
-  writes that record in `check`: each unit of each count by row, run,
-  and the design's case, the units that the counts leave out listed
-  apart (those that the claim's limit names), each with a word for its
-  reason, and each test run that gives no unit other than a boot, with
-  the counts that its cases feed. The judge, the image check, and the
-  bundle hold the test declaration to `tests/io-cases.json` where they
-  load it, and every `make` whose build has io-service first loads it
-  through the judge (item 163): the list of the design's 45 tested
-  negative cases and 5.2's nine items, each with the least test rows and
-  control rows that name it and the witness kinds that its test rows
-  must use, and, apart, the test rows' units that the counts leave out
-  where no rule of the counter sets them apart, each with a word for its
-  reason and why. The buffer test's control counts only where hart 0's
-  refusal comes within the test's own rounds; an attempt whose refusal
-  comes later is `UNMET`, and is made again. The development bundle
-  requires the counts' record and io-service's own image check's record.
-  At the candidate, the litmus record and the target digests were
-  derived again at the signed commit `11c681b2` (item 153), and the nine
-  gates and the board's own gate (`./mvp/mvp k3-board-gate`) ran there
-  (2026-12-03 and 2026-12-04).
+  that record's `host/records/io-counts.txt`. A set from M16's on (its
+  name's number 16 or more) may also use the proof about the abstract
+  model as a method of its rows; the M11 and M15 sets may not. From
+  M16's set on, the clause counts changes and failures of a step, and
+  each count is its kind's total in the record's
+  `host/records/remap-counts.txt`, which `tests/check-remap.py counts`
+  writes; the check derives that record's lines again, from the
+  candidate's tree and from the runs and judge's records that the gates'
+  record holds, and requires the record to be those lines.
+  `tests/check-io.py counts` writes `io-counts.txt` in `check`: each
+  unit of each count by row, run, and the design's case, the units that
+  the counts leave out listed apart (those that the claim's limit
+  names), each with a word for its reason, and each test run that gives
+  no unit other than a boot, with the counts that its cases feed. The
+  judge, the image check, and the bundle hold the test declaration to
+  `tests/io-cases.json` where they load it, and every `make` whose build
+  has io-service first loads it through the judge (item 163): the list
+  of the design's 45 tested negative cases and 5.2's nine items, each
+  with the least test rows and control rows that name it and the witness
+  kinds that its test rows must use, and, apart, the test rows' units
+  that the counts leave out where no rule of the counter sets them
+  apart, each with a word for its reason and why. The buffer test's
+  control counts only where hart 0's refusal comes within the test's own
+  rounds; an attempt whose refusal comes later is `UNMET`, and is made
+  again. The development bundle requires the counts' record and
+  io-service's own image check's record. At the candidate, the litmus
+  record and the target digests were derived again at the signed commit
+  `11c681b2` (item 153), and the nine gates and the board's own gate
+  (`./mvp/mvp k3-board-gate`) ran there (2026-12-03 and 2026-12-04).
 - **The generalized model, Model 0.3 (M17)** (the M17 plan; the model's
   page, `planning/architecture-model-0.3.md`; its evidence record,
   `planning/architecture-model-0.3-evidence.md`). M17 changes nothing
@@ -1075,10 +1083,10 @@ plan, "Architecture" and "The triggers for Instance 3").
   reworded), the guide (section 13), this file, and the disclosure. No
   claim's page changes.
 - **The mapping and invalidation protocol, under emulation (M16-3a to
-  M16-3d, and part of M16-3e)** (the M16 design,
-  `planning/mvp-m16-design.md`, sections 4 to 7; security model v1's
-  Revision 6). In the design, one scenario, `remap`, has two Linux VS
-  domains and one declared page, three states that differ in which VS
+  M16-3e, whose litmus tests come with M16-4's candidate)** (the M16
+  design, `planning/mvp-m16-design.md`, sections 4 to 7; security model
+  v1's Revision 6). In the design, one scenario, `remap`, has two Linux
+  VS domains and one declared page, three states that differ in which VS
   domain's guest holds the page and with what rights, and three
   changes among them. The union of the states is analysed and sealed,
   and bounded by each hart's physical access profile, as a static
@@ -1375,11 +1383,15 @@ plan, "Architecture" and "The triggers for Instance 3").
     twelve controls (all or none), each test `Never` and each control
     `Sometimes`, and a second set of sequences, `remap`'s monitors,
     recorded only where the tree holds their excerpts. The tree holds
-    neither yet, so it reads the `two-guests` set and L1 to L5 as
-    before. The suite's last line, `BE_MVP_LITMUS:`, is `FAIL` where a
-    test's or a control's verdict is not the expected one
-    (`unexpected=N`), as where a run gives none (`error=N`). `verify`
-    builds `remap`'s monitors where the build makes `remap`.
+    neither before M16-4's candidate's commit, which adds the 17 tests
+    (`verify/litmus/M*.litmus`), `remap`'s 34 excerpts
+    (`verify/litmus/sequences/remap/`), and the record derived again
+    (the next bullet); before that commit the tool reads the
+    `two-guests` set and L1 to L5 as before. The suite's last line,
+    `BE_MVP_LITMUS:`, is `FAIL` where a test's or a control's verdict is
+    not the expected one (`unexpected=N`), as where a run gives none
+    (`error=N`). `verify` builds `remap`'s monitors where the build
+    makes `remap`.
 
   `check` runs all of it but the model's gate (`./be model-check`) and
   `verify`: `remap`'s host test, its two negatives in
@@ -1394,7 +1406,51 @@ plan, "Architecture" and "The triggers for Instance 3").
   scenario generator, the device-tree generator, the policy checker,
   `mvp/Makefile`, and the monitor's sources are inputs of the litmus
   record, which is stale from M16-3's first range until M16-4's
-  candidate (open item 173). None of it changes a claim.
+  candidate (open item 173). None of it changes a claim; M16-4 gives
+  the protocol a claim of its own (the next bullet).
+- **The mapping and invalidation protocol's claim (M16-4)** (the
+  design's 4.18, 7.2, and 7.3; the M16 plan's section 9). MVP 1.0's
+  claim, `docs/claim.md`, the M11 candidate's, `docs/claim-boundary.md`,
+  and the M15 candidate's, `docs/claim-device.md`, do not change. The
+  M16 candidate's claim is a page of its own, `docs/claim-mappings.md`:
+  one clause and its required limit, in the design's words. Two of the
+  clause's statements are counts ("In each of [n] tested changes", "In
+  each of [n] tested failures of a step"), written `[n]` until the
+  gates have run at the candidate. A tested change is one change of one
+  passing run of `remap`'s own rows; a tested failure is one passing run
+  of a test of the design's 5.3 in which a step of a change fails, the
+  run ends, and nothing is given, and whose control shows otherwise
+  (the guide's section 14, "The claim, and its counts"). The claim
+  ledger holds the page's rows as a fourth set, the second of its
+  further sets (`candidates`), rendered as
+  `docs/claim-ledger-mappings.md`: six claim rows, the parts of the
+  clause, and one non-claim row for each of the limit's fifteen
+  sentences; the row of the clause's last statement, the one that is
+  proved, cites the protocol's model and the litmus record.
+  `tests/check-remap.py counts` writes the counts' record,
+  `records/remap-counts.txt` among the checks' records (in a gates'
+  record, `host/records/remap-counts.txt`), in `check` since M16-3's
+  second range, and only where every run of every row and of `remap`'s
+  own three passed: a `changes` line for each of `remap`'s own runs,
+  with the number of changes that `remap`'s expectation declares; a
+  `failure` line for each test of the nine pairs of tests and controls
+  that the list of 5.3's cases gives, and a `paired` line for each of
+  their controls; and a last line with the totals,
+  `BE_MVP_REMAP_COUNTS: changes=9 failures=9` in each whole check from
+  the second range's 12th commit on (`t-record` among the failures,
+  open item 187; the last line's form, open item 189).
+  `tools/claim-ledger.py` admits "proof about the abstract model" among
+  the methods of a set from M16's on, and holds such a set's two counts
+  to its gates' record: each `[n]` until a clause row cites the record,
+  and then one of them citing the record's `MANIFEST.sha256` and each
+  count its kind's total in the record's
+  `host/records/remap-counts.txt`; the M11 and M15 sets keep their
+  rules. At the candidate the litmus record and the target digests
+  are derived again, once, from the last commit that the responsible
+  human signed, and never from an unsigned one; the candidate's commit
+  holds them, the litmus tests M1 to M5 and their twelve controls, and
+  `remap`'s excerpts (items 173 and 185), and the gates run there (the
+  design's 7.2 and 7.3).
 - **Hart region** (port rule `hart-region`, `src/mvp-layout.h`). A NOLOAD
   region of two 64 KiB blocks at `0x1_0204_4000`, right after B7's pool,
   in the pool's segment (Q1). Each block holds the hart's 8 KiB trusted
@@ -1869,7 +1925,7 @@ plan, "Architecture" and "The triggers for Instance 3").
 | `src/mvp-breach.{h,c}`, `src/mvp-breach-arch.S` | The test hook of the breach images: its record, its walk of the table, and the attempt helper with the hook's own trap vector; linked into the breach images and no other (new); the control role's hook, record, and page tables, in sections of their own (M11-8); in a test image whose table holds one row, each row's kind read through a volatile lvalue (M15-3f) | M11-7, M11-8, M15-3f |
 | `tests/boundary-negatives.py` | The boundary negatives' device trees, each made from `two-guests`' tree by one named edit; the record of the independent checker's refusal of each; and every tree tried against every run through the gate (new); the control hart's five, from the step-2 tree, and `boundary-control-absent` from step 1's (M11-8) | M11-7, M11-8 |
 | `docs/claim-boundary.md`, `docs/claim-ledger-boundary.md` | The M11 candidate's claim on a page of its own, the clause and its required limit in the M11 plan's words; and the table of the ledger's second set, rendered from `docs/claim-ledger.json` (new). `docs/claim.md` and `docs/claim-ledger.md`, MVP 1.0's, do not change (M11-9). The page's paragraph about the runs on one board, in the board addendum's words (B-11); the limit's second sentence as B-11 has it, and its six sentences about the board; and a section that names the board's four records (M11-B6) | M11-9, M11-B6 |
-| `tools/claim-ledger.py`, `docs/claim-ledger.json` | The ledger's tool and its source (M4-1; the release's rows and their ten checks, unchanged); the second set, the key `candidate`: seven claim rows that are the parts of the page's clause and non-claim rows that are the sentences of its limit, eleven at M11-9; its eight checks (form, methods, evidence, tree, OpenSBI commit, rendering, page, and the three words), each with seeded mutations of its own; `render` writes both tables (M11-9); the second set's method for a diagnostic board run: a board row cites a board record and no clause row does, every board row comes after every clause row, and the page then has a paragraph about the board; with no board row every check and the rendering are as before (M11-B1); a cited record of a sitting must have been made by its source's own tool (its bundle's `tool_tree=source`) (M11-B4); the set's three board rows, the parts of the page's paragraph about the board, and its seventeen non-claim rows, with no change to the tool (M11-B6); a list of further sets (`candidates`), each held to every rule of the second set, and the self-test's cases run on each, the sets kept apart (neither the name nor the page of one is another's, and no text of one names a row of another), and a cited file inside a gates' record held to that record; each count of a set's clause `[n]` until its clause rows cite a gates' record, and then, with one of them citing the record's `MANIFEST.sha256`, its kind's total in the record's `host/records/io-counts.txt`; `render` writes each further set's table beside the other two; the M15 candidate's set, the third (M15-4); in the first list, three rows of Model 0.3 (C-59 to C-61), U-13 replaced, and one clause of C-40's non-claim reworded, in the words of the model's page, with no change to the tool (M17) | M4-1, M11-9, M11-B1, M11-B4, M11-B6, M15-4, M17 |
+| `tools/claim-ledger.py`, `docs/claim-ledger.json` | The ledger's tool and its source (M4-1; the release's rows and their ten checks, unchanged); the second set, the key `candidate`: seven claim rows that are the parts of the page's clause and non-claim rows that are the sentences of its limit, eleven at M11-9; its eight checks (form, methods, evidence, tree, OpenSBI commit, rendering, page, and the three words), each with seeded mutations of its own; `render` writes both tables (M11-9); the second set's method for a diagnostic board run: a board row cites a board record and no clause row does, every board row comes after every clause row, and the page then has a paragraph about the board; with no board row every check and the rendering are as before (M11-B1); a cited record of a sitting must have been made by its source's own tool (its bundle's `tool_tree=source`) (M11-B4); the set's three board rows, the parts of the page's paragraph about the board, and its seventeen non-claim rows, with no change to the tool (M11-B6); a list of further sets (`candidates`), each held to every rule of the second set, and the self-test's cases run on each, the sets kept apart (neither the name nor the page of one is another's, and no text of one names a row of another), and a cited file inside a gates' record held to that record; each count of a set's clause `[n]` until its clause rows cite a gates' record, and then, with one of them citing the record's `MANIFEST.sha256`, its kind's total in the record's `host/records/io-counts.txt`; `render` writes each further set's table beside the other two; the M15 candidate's set, the third (M15-4); in the first list, three rows of Model 0.3 (C-59 to C-61), U-13 replaced, and one clause of C-40's non-claim reworded, in the words of the model's page, with no change to the tool (M17); the M16 candidate's set, the fourth, whose table `render` writes beside the other three; a set from M16's on (its name's number 16 or more) may use the proof about the abstract model among its rows' methods, and the M11 and M15 sets keep their five; from M16's set on, the clause's two counts, changes and failures of a step, each `[n]` until a clause row cites the gates' record and then its kind's total in the record's `host/records/remap-counts.txt`, which the check holds whole to the form that `tests/check-remap.py counts` writes, its changes total to the sum of its changes lines' counts and its failures total to the number of its failure lines; each set's table gives the paragraph of its form (M16-4) | M4-1, M11-9, M11-B1, M11-B4, M11-B6, M15-4, M17, M16-4 |
 | `tools/rc-record.py` | The record of the gates at a candidate (M4-4); `--kind candidate`, for a milestone's candidate that is no release candidate (M11-9) | M4-4, M11-9 |
 | `tests/run-qemu.sh` | The eight-hart QEMU driver (from B7's): provisional at M0-3, each attempt judged by the capture checker and a REFUSED attempt made again at M0-4; te-poc's runs and variants (M1-4); anchor's runs and four runtime negatives with the measured inputs (M2-5); the QEMU oracle at each attempt's end (`tests/qemu_oracle.py`, new), the firmware base for every run, and the earlier firmware, pinned and required, for `firmware-version` alone (M11-2); a boundary-on run under its pair's step-1 tree (`-dtb`), admitted only by the partition record, with the oracle's boundary-on read, `tests/check-boundary.py`'s check of each attempt, and four columns in `attempts.tsv`; the off copies for the rows without the boundary; the `k3-like` rows with Smepmp; the twelve breach runs; and the fourteen negative runs, `boundary-absent` under the firmware without the extension (M11-7); the control hart's ten negative runs and `breach-c`'s six, and the step in `attempts.tsv` (M11-8); a run whose machine halts ended at a declared last line (`tests/qemu_oracle.py`'s `--halt-line` and `--halt-settle`); the firmware addition's five rows and the board's two hostile-monitor images, each only where `check` made its expectation; and, after the board images' runs, each banner's root regions compared with the partition backend's (M11-B1); the shim's FAIL line a terminal marker (item 137); io-service's rows, where the build made its expectation: `k3-like` for each toolchain and `k3-like-smepmp` with GCC (runs `io-service/TOOLCHAIN/ROW`), under the boundary and judged with its authority report, on the machine of its declaration (`platform/io-service.json`) as `tools/gen-platform.py argv` gives it for the row, twelve tokens, each of the declaration's forms, checked before use; the NVMe function's disk a new 1 MiB raw file of zeros beside the attempt's capture, mode 0600, kept (M15-3d); each io-service run read by the oracle's v2 words of `tests/check-io.py` (`tests/qemu_oracle.py`'s schema v2: ranges of RAM words, CSRs of a closed list on named harts, outside events, and the platform's device registers) and judged by that tool; io-service's test rows, each run only when named (`io-test/gcc/NAME`, and a hooked test's `NAME-smepmp` on `k3-like-smepmp`), on the row's machine, a raw row's disk written first, a widened row under its own partition authority; and an `UNMET` attempt made again within the bound, a boundary-on run's too, whose refused attempt still is not, with `--loop-self-test` (M15-3f); `remap`'s rows, where the build made its expectation: `k3-like` for each toolchain and `k3-like-smepmp` with GCC (runs `remap/TOOLCHAIN/ROW`), under the boundary, each read by the oracle's words of `tests/check-remap.py` and judged by that tool after the capture check, the judge's exit status and its record read together, any verdict but `PASS` in the record's last line, a judge record that is absent or empty, or a `PASS` record with an exit status other than 0 failing the attempt, and `--loop-self-test` holding that reading (M16-3c); `tests/qemu_oracle.py` reads a VS-domain hart's `hgatp`; `remap`'s test rows (`remap-test/gcc/NAME`, and `NAME-smepmp`), each run only when named, with its row's expectation and a reference for each of its run classes, and judged with its row; an attempt that `remap`'s judge and the capture checker both call `UNMET`, every other record passing, made again within the bound, and any other `UNMET` of the capture checker failing the attempt (`unmet_decision()`), with `--loop-self-test` cases of it (M16-3d) | M0-3, M0-4, M1-4, M2-5, M11-2, M11-7, M11-8, M11-B1, debt sweep 6, M15-3d, M15-3f, M16-3c, M16-3d |
 | `tests/check-capture.py`, `tests/fixtures/` | The capture checker, its self-test and mutations, and its fixtures (new); the regenerated fixtures and the board's stop-6 capture (M0-C.2); schema-v2 expectations, the denials, the channel, the report, and M1's fixtures (M1-4, M1-5, M1-B); schema-v3 expectations, the pages, the measurement, the requests' HMACs, the management log, the transitions and their order, M2's fixtures, and M1's judged against M1's pins (M2-5); M9's retained captures against the pinned era set `tests/fixtures/pre-m11/`, and the recomputation cases on synthetic stand-ins made from them (M11-2); the stand-ins' layout-derived lines from the current expectation (M11-3); the current images' rules beside the earlier images', chosen by the expectation: the tick and wake bounds, the tick probe's ordered times with its latency recorded and not judged, and the stand-ins' current signalling lines (M11-4); for an expectation that declares the boundary, the boundary-on forms of `BE_MVP:02`, `BE_MVP:08`, and DETAIL, the firmware's commit-digest line, and M-mode's commit records cut from the capture's end; `--check-image` by the image's expectation; and the refused stand-in on `two-guests-off` (M11-7); the boundary-on stand-in under both steps, `confine=<error>` in the boundary class's DETAIL, and stand-ins and mutations of the control hart's negatives (M11-8); no commit record in a run whose firmware has no reset device; the card mode (`--mode card`, `--board`, `--memory`, `--observed`): the form of a boot of the board from a card under the project's firmware, the facts that it writes out, and the stop of the addendum that each finding names; `rom_lines()` and `boot_medium()` for the sittings' tools (M11-B1); the card mode names a refused boot's stop by the earliest stage that the boot did not reach, first among its stops, and writes the product name and the hart count that the capture shows (M11-B4); the card mode takes a line of the firmware's own failure form for a finding of the sitting's stop, first in the record, counts the lines after the banner's last field, records the banner's heap line, and in the second sitting requires the description's heap with its floor free (M11-B5); the shim's FAIL line named and a fail marker, with a case, a base, and a mutation (item 137); the captures made with M7's guest, M7's, M7-4's, and M9's, judged in that guest's era, and the retained kexec judgments' FDT rule at that era's 4 MiB image (`KEXEC_IMAGE_MAX`); the stand-ins' monitor lines that carry the guest's bytes rendered from the build (`guest_standin()`), and two-guests' shell session's stand-in from one fresh capture (item 130); a v4 expectation's report with the checks that it names, A1 to A13, and its units, io-service's VS domains with no channel line, a readback of the unit's (`register=unit-…`) a DETAIL form of io-service's runs alone, and io-service's run (`tests/fixtures/qemu-io-service-gcc-m15.log`) judged with four mutations where the build made its expectations; the log module reads a v4 expectation's log as v2's sequence (`tests/log_module.py`) (M15-3d); a v4 scenario's guests' denial reports, their `MVPINIT 17 ACCESS` and `MVPINIT 19 FILE` lines; and, by the log module, an image with an assignment unit whose handoff fails after the barrier: the barrier's `:20` line and the terminal one at once after it, then hart 0's `BE_MVP:FAIL boot` and the unit's `DETAIL` line, and no `BE_MVP:07` (the log profile's 4.5) (M15-3f); a v5 expectation's protocol: hart 0's `BE_MVP:21` lines and its `DENY` lines judged against it, the DETAIL forms of `remap`'s failures admitted in its runs alone, and a role's round lines paired one to one with its round templates; `remap`'s run (`tests/fixtures/qemu-remap-gcc-m16.log`) judged with five mutations where the build made its expectation; the log module reads a v5 expectation's log as v2's sequence (M16-3c); a remap test row's run judged under the end that its console shows (`remap_test`, the mark of a test row's expectation), with a reference for each of its run classes; a test row's guests, and an unmet guest, held to the guest program's grammar; an unmet guest of any remap run, whose run with no other finding is `UNMET`, exit status 5, and a guest whose first access line comes before hart 0's first request for its VS domain never unmet (M16-3d) | M0-4, M0-C, M1-4, M1-5, M1-B, M2-5, M11-2, M11-3, M11-4, M11-7, M11-8, M11-B1, M11-B4, M11-B5, debt sweep 6, item 130, M15-3d, M15-3f, M16-3c, M16-3d |
@@ -1913,6 +1969,7 @@ plan, "Architecture" and "The triggers for Instance 3").
 | `src/mvp-io-test.h`, `src/mvp-io-test.c` | io-service's test code (new), compiled into its test images alone (`BE_MVP_IO_TEST`; the header refuses itself elsewhere): the canaries, the receivers, the run budget, the owner's file snapshots, each with a mark written last, and each test switch's places and code (`BE_MVP_IO_TEST_<NAME>`), with the static assertions that bind them. `mvp-io-test.c` is hart 0's, run in its boot code before its confinement | M15-3f |
 | `tests/check-io.py` | io-service's judge (new): the oracle's v2 words file of every io-service run (`words`); a run's rules, the unit's stop, the handoff's order, the state of I32 in force by the judge's own encoding of the RISC-V IOMMU's, the AIA's, and the NVMe function's formats, with the IOMMU model's own fault interrupt off, the served blocks, and a test row's witness or a control's lands, in which a named register that the run did not read, or a snapshot without its mark, is a finding (`judge`, last line `BE_MVP_IO: PASS`, `FAIL`, or `UNMET`); the twins' step (`twins`); and the build's inputs of each test row (`rows`, `dtb`, `header`, `expect`, `widen`, `disk`, `machine`). Its self-test (`io-check`) holds each rule's misbehaving cases, its encoding's pinned values, the words file that the oracle admits, and the removal test: each rule removed in a copy, whose self-test must then end in its failure line with a failing status, after an unchanged copy, the removals' control, has passed (corrected in M15-4: from the second range's twelfth commit to its tip every such copy had stopped before any of its cases, and the test took that stop for a removal seen; open item 167); since M15-4, also `counts` (the five counts of the M15 candidate's clause, from io-service's test runs and its own runs, into `records/io-counts.txt`, with the units that they leave out listed apart, each with a word for its reason), the declaration held to the list of the design's cases (`tests/io-cases.json`) wherever the judge loads it, its JSON read strictly (a key twice in one object, or a number that is not finite, refused), and the buffer test's control counted only where hart 0's refusal comes within its test's rounds, else `UNMET` | M15-3f, M15-4 |
 | `docs/claim-device.md`, `docs/claim-ledger-device.md` | The M15 candidate's claim on a page of its own: the clause and its required limit in the design's words (`planning/mvp-m15-design.md`, 4.17), with the clause's last statement narrowed and eight sentences added to the limit, each difference listed on the page; and the table of the ledger's third set, rendered from `docs/claim-ledger.json` (new). `docs/claim.md` and `docs/claim-boundary.md` do not change | M15-4 |
+| `docs/claim-mappings.md`, `docs/claim-ledger-mappings.md` | The M16 candidate's claim on a page of its own: the clause and its required limit in the design's words (`planning/mvp-m16-design.md`, 4.18), the clause's two counts `[n]` until the gates have run at the candidate; and the table of the ledger's fourth set, rendered from `docs/claim-ledger.json` (new). `docs/claim.md`, `docs/claim-boundary.md`, and `docs/claim-device.md` do not change | M16-4 |
 | `tests/io-cases.json` | The list of the design's cases that the test declaration must meet (new): each of the design's 45 tested negative cases (5.3) and 5.2's nine items, with the least test rows and control rows that name it, the judge's witness kinds that its test rows must use, the checks that carry it without a row, and the counts that it may feed; under `apart`, the test rows' units that the counts leave out where no rule of the counter sets them apart, each with its row, kind, cause, address, a word for its reason, and why, each held to one unit of the declaration wherever the judge loads it; and the SHA-256 of the design's text from the start of 5.1 to the end of 5.3, which the judge's self-test compares, with the case names | M15-4 |
 | `src/mvp-remap.h` | The mapping and invalidation protocol's header (`planning/mvp-m16-design.md`, 4.2 to 4.5), compiled into `remap`'s monitors alone: it refuses a build without `BE_MVP_REMAP`. The limits (four declared states, eight changes, four G-stage roots for one VS domain) and the bound of a step (32 of hart 0's ticks); a changed VS domain's extent, its states page and then a whole G-stage pool for each further G-stage root; the states page's places; the request's and the record's lines and words, and a changed hart's two private words, each tied to `src/mvp-layout.h`'s places by static assertions; a refused request's four DETAIL words; the forms of the generated tables' elements; and `be_mvp_remap_slot()`, the one reader of a states page. Each constant is a literal inside `BE_MVP_C()`, which `tools/gen-scenario.py` reads by name; `src/mvp-layout.h` does not change (new); the 27 switches of `remap`'s test images, each a bit of the image's mask, which must be exactly the switches that the image is built with, and no two of one of three groups that exclude each other (the install's forms, a record's position, and a request's undeclared state) (M16-3d) | M16-3c, M16-3d |
 | `tests/remap-test.c` | `remap`'s host test (`remap`), built with `BE_MVP_REMAP` for the plain monitor alone: the states page's one reader on every kind of index and count, each page at the head of a larger object whose bytes past it are nonzero, and on no page; a states page's bytes and the request's, the record's, and the private words' against images built from the header's literals alone; and, at compile time, the request's and the record's lines against a hostile-monitor image's places (`src/mvp-breach.h`); 84 scenarios, 1,871 assertions (new) | M16-3c |
@@ -2634,7 +2691,7 @@ monitor budgets (see [Budgets (measured)](#budgets-measured)).
 ./mvp/mvp k3-read K3_RUN_ROOT=DIR  # M13-2: the board's Linux read over SSH by the fixed list, into DIR, a new directory outside the checkout
 /usr/bin/python3 -I -B mvp/tools/k3-m13-run.py STEP  # M13-4: one step of the probe session at the board, the human present (begin first, with --said, --imageN, and --expectN; status at any time)
 ./mvp/mvp claim-ledger check    # the claim ledger and the release surfaces under docs/ (M4-1), the ledger's second set (M11-9), and its further sets with their counts (M15-4)
-./mvp/mvp claim-ledger render   # write docs/claim-ledger.md, docs/claim-ledger-boundary.md, and docs/claim-ledger-device.md from docs/claim-ledger.json
+./mvp/mvp claim-ledger render   # write docs/claim-ledger.md, docs/claim-ledger-boundary.md, docs/claim-ledger-device.md, and docs/claim-ledger-mappings.md from docs/claim-ledger.json
 /usr/bin/python3 -I -B mvp/tests/check-io.py counts --tests mvp/scenarios/io-service/tests.json --runs RUNS --own OWN  # M15-4: the counts of the M15 candidate's clause from io-service's test runs (RUNS: build/mvp/qemu/io-tests, or a gates' record's host/qemu/io-tests) and its own runs (OWN: build/mvp/qemu/suite, or host/qemu), as check writes records/io-counts.txt
 ./mvp/mvp claim-ledger self-test # the checker's seeded mutations and variants
 ./mvp/mvp rc-record ARGS...     # the release-candidate record under mvp/results/ (M4-4); --kind candidate for a milestone's candidate (M11-9)
@@ -2850,7 +2907,9 @@ Build outputs go under `build/mvp/`; compiler and tool scratch goes to
 `tool-lock refresh` and `board-evidence`, the wrapper commands that write
 outside `build/` are `claim-ledger render`, which rewrites
 `docs/claim-ledger.md` from its JSON source (M4-1), and since M11-9 the
-second set's `docs/claim-ledger-boundary.md` beside it, and `rc-record`, which
+second set's `docs/claim-ledger-boundary.md` beside it, and each further
+set's table beside those (`docs/claim-ledger-device.md` since M15-4,
+`docs/claim-ledger-mappings.md` since M16-4), and `rc-record`, which
 writes the new release-candidate record its `--out` names (M4-4); since
 M5-2 the board session's `k3-env` and `k3-preflight` also keep the full
 environment texts and the partition's UUID in the private store
@@ -14628,7 +14687,8 @@ M5's reset rule.
     is derived again at M16-4's candidate, from the responsible human's
     last signed commit (7.2). The second range changes those inputs
     again, in `remap`'s test images and in comments, so the record is
-    still derived at M16-4's candidate. Open.
+    still derived at M16-4's candidate, whose commit holds it (item 185).
+    Open until `./mvp/mvp verify` has run at the candidate as a gate.
 174. **Three inputs reach the monitors' bytes outside the litmus tool's
     `INPUTS` (found at M16-3).** `bringup/k3-b1/src/b1-handoff.S`
     (compiled into every monitor), `mvp/tools/gen-partition.py` (the
@@ -14780,9 +14840,11 @@ M5's reset rule.
     `c-position-beyond`, `c-rights`, and `t-ring` ended in `served`, and
     passed. Open.
 185. **What M16-3e owes (M16-3).** The litmus tests M1 to M5, with their
-    controls, and `remap`'s excerpts in the litmus record are not in the
-    tree; the litmus tool's support for them is. They come with M16-4's
-    candidate, with the record (item 173) (the design's 7.2). Open.
+    controls, and `remap`'s excerpts in the litmus record come with
+    M16-4's candidate's commit, with the record (item 173) (the design's
+    7.2); before that commit the tree holds the litmus tool's support for
+    them alone. Open until `./mvp/mvp verify` has run them at the
+    candidate as a gate.
 186. **An access made before the first change but printed after the
     first request is read as a late start (M16-3d).** Both the judge and
     the capture checker hold a guest whose first load or store line
@@ -14800,10 +14862,26 @@ M5's reset rule.
     record for an earlier request, so its copy of VS domain 1's rights
     stays the earlier state's while hart 2 has installed the new one,
     and it refuses the next denial. The counter counts it as a tested
-    failure. A reading, for the responsible human. Open.
+    failure. A reading, for the responsible human, whose sign-off of
+    M16-3's second range (2026-12-06) accepted it: `t-record` is counted,
+    and the counts' failures are nine. Open until M16-4's result.
 188. **`remap`'s test images are GCC's, on `k3-like` (M16-3d).** Each
     test row runs with GCC alone, on `k3-like`, and five of them also on
     `k3-like-smepmp`; Clang builds no test image. Open.
+189. **`remap`'s counts' record has no `PASS` line, and is derived from a
+    build, not from a gates' record (M16-3d).** `tests/check-remap.py
+    counts` writes its record only where every run of every row and of
+    `remap`'s own passed, and writes nothing otherwise; its last line,
+    `BE_MVP_REMAP_COUNTS: changes=N failures=N`, gives the totals with
+    no `PASS`, where io-service's, when its counts pass, ends
+    `BE_MVP_IO_COUNTS: PASS`. The counter binds each counted attempt to
+    its boot ELF as the build holds it, which a gates' record does not
+    hold, so it cannot be run on such a record; the evidence bundle
+    derives the record's lines a second time from its own runs, and
+    refuses a record that differs (`tools/evidence.py`). The ledger's
+    check derives the record's lines again, from the candidate's tree
+    and from the runs and judge's records that the gates' record holds,
+    and refuses a record that differs. Open.
 
 
 ## Non-claims
@@ -15011,6 +15089,11 @@ M5's reset rule.
   (the M16 design's 5.4). The protocol's model
   (`model/proof/Mapping*.v`) holds proofs about an abstract model, and
   about `remap`'s declaration: not about the monitor's code or an image.
-  `remap` is not an instance of Model 0.3; the litmus tests M1 to M5 are
-  not in the tree; and stage 1 is not asserted of `remap`'s images. No
-  claim's words change, and the claim ledger gains no row.
+  `remap` is not an instance of Model 0.3; the litmus tests M1 to M5 come
+  with M16-4's candidate's commit (open item 185); and stage 1 is not
+  asserted of `remap`'s images. MVP 1.0's claim and the M11 and M15
+  candidates' claims do not change. M16's claim
+  (`docs/claim-mappings.md`, M16-4) says nothing of every change or of
+  every failure of a step, only of each tested one; its last statement
+  speaks of a proof about an abstract model of the protocol, not about
+  the monitor's code; and it is read with its required limit.

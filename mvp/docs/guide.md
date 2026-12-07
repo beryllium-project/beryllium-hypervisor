@@ -3220,7 +3220,9 @@ Until a clause row of the ledger's set cites the gates' record,
 `./mvp/mvp claim-ledger check` requires each count of the clause to be
 `[n]`; then it requires one of those rows to cite the record's
 `MANIFEST.sha256`, which a digest of the ledger binds, and each count to
-be its kind's total in the record's `host/records/io-counts.txt`.
+be its kind's total in the record's `host/records/io-counts.txt`. From
+M16's set on, the clause counts changes and failures of a step, held to
+the record's `host/records/remap-counts.txt` (section 14).
 
 **The list of the design's cases.** `mvp/tests/io-cases.json` lists the
 54 cases that the declaration must meet: the design's 45 tested negative
@@ -3432,8 +3434,11 @@ section 1 is its short form. The build's work packages (the design's
 monitor's part and the checkers' rules (M16-3c), the test switches, the
 judge, and the test rows of the design's 5.3, built, checked, run, and
 counted (M16-3d), and the protocol's model with the litmus tool's change
-(M16-3e). Everything below is emulation. Nothing runs on the board; the
-CHERI variant builds no `remap` image; and no claim's page changes.
+(M16-3e). M16-4 adds the claim's page, with its rows in the claim
+ledger, and, with its candidate, the litmus tests and their record
+(below). Everything below is emulation. Nothing runs on the board; the
+CHERI variant builds no `remap` image; and M16's claim, on a page of its
+own, changes no other claim's page.
 
 ### What `remap` is
 
@@ -3688,7 +3693,7 @@ with its own encoding of each extent. Its rules:
 - `given`: for a test row whose step fails, nothing that the failed
   change, or a later one, would give, and the writer's first round,
   its load and its store, a pair of results that a state of the steps
-  done gives (no row that runs in this range has a failed step).
+  done gives.
 
 Every run is held to its end as its console shows it: the class of its
 first `BE_MVP:FAIL` line and the first `BE_MVP:DETAIL` line after it,
@@ -3862,15 +3867,119 @@ Beryllium MVP mapping protocol model (M16): PASS modules=9 statements=163 lemmas
 8), now takes the ordering premises of the protocol, the M tests M1 to
 M5 and their twelve controls (the design's 4.14), each test expected
 `Never` and each control `Sometimes`, and a second record of compiled
-sequences, `remap`'s monitors. Neither is in the tree yet, so the tool
-reads L1 to L5 and the `two-guests` monitors' record as before; the
-design's 7.2 has the record derived again, with `remap`'s set, at
-M16-4's candidate. The suite's last line, `BE_MVP_LITMUS:`, is `PASS`
-only when every test ran with its expected verdict, or herd7 is absent
-(`not_run`): a test or a control whose verdict is not the expected one
-makes it `FAIL` with `unexpected=N`, and a run that gives no verdict
-`FAIL` with `error=N`. `verify` builds `remap`'s monitors where the
-build makes `remap`.
+sequences, `remap`'s monitors. The tests and the record's `remap` set
+come with M16-4's candidate's commit, which derives the record again,
+as the design's 7.2 has it; before that commit the tool reads L1 to L5
+and the `two-guests` monitors' record alone. The suite's last line,
+`BE_MVP_LITMUS:`, is `PASS` only when every test ran with its expected
+verdict, or herd7 is absent (`not_run`): a test or a control whose
+verdict is not the expected one makes it `FAIL` with `unexpected=N`, and
+a run that gives no verdict `FAIL` with `error=N`. `verify` builds
+`remap`'s monitors where the build makes `remap`.
+
+### The claim, and its counts
+
+M16's claim is on its own page, [claim-mappings.md](claim-mappings.md):
+a clause, and the required limit with which each part of it is read. Its
+words are the design's 4.18, unchanged. It is not MVP 1.0's claim, and
+[claim.md](claim.md), [claim-boundary.md](claim-boundary.md), and
+[claim-device.md](claim-device.md) do not change. The claim ledger holds
+its rows as a set of their own, apart from the release's, the M11
+candidate's, and the M15 candidate's:
+[claim-ledger-mappings.md](claim-ledger-mappings.md), one row for each
+of the clause's six parts (its four sentences, the second cut at its
+semicolons), with its methods and evidence, and one for each of the
+limit's fifteen sentences, with a note.
+`./mvp/mvp claim-ledger render` writes it with the other three tables,
+and `./mvp/mvp claim-ledger check` checks every set: this one by the
+rules of the earlier candidates' sets, among them that its rows are the
+page's words and that no text of it names a row of another set. The
+clause's last part rests on a proof about the abstract model, the
+ledger's method of that name. The ledger's tool admits that method in a
+candidate's set from the M16 candidate's on, by the number in the set's
+name (16 or more); the M11 and M15 candidates' sets keep their five
+methods.
+
+Two statements of the clause are counts: "each of [n] tested changes"
+and "each of [n] tested failures of a step". The page writes each `[n]`
+until the gates have run at the candidate, and then the gates' record's
+number. One unit of each, always in a run that passed (a control's run
+is never counted):
+
+| Count | One unit |
+| --- | --- |
+| Changes | One change of one run of `remap`'s own rows, which the QEMU suite runs: `remap/gcc/k3-like`, `remap/clang/k3-like`, and `remap/gcc/k3-like-smepmp`, each with the scenario's three changes |
+| Failures of a step | One run of a test that the list of 5.3's cases pairs with controls, in which a step of a change fails, the run ends as the row declares, and the judge's `given` rule finds nothing that the failed change, or a later one, would give; each control of its pairs must pass too. Each such test runs on `k3-like` alone, and counts once |
+
+Of a tested change, two statements rest on the guests' accounts, which
+span the run (the judge's `w1` and `w2`): that no access succeeded,
+after a refused one, until a later change gave the page again, and that
+no guest saw the page change while no VS domain could write it. The
+third, that at the end the page held the writer's last value and each
+changed hart's G-stage root was the root of the state in force, rests on
+the writer's account of its last store and on the witness's one read
+after the machine had stopped (`w3` and `w4`), which the run's three
+changes share: each of `remap`'s own runs ends in state A, after the
+change from C to A.
+
+The pairs that are counted, by the list's cases that 5.3 marks:
+
+| Case | The test, and how it ends | Its controls, each with the check left out, and what each shows |
+| --- | --- | --- |
+| `hgatp` | `t-hgatp`: VS domain 0's slot for state B names a mode that the CPU refuses, so hart 1's write of `hgatp` does not take, and its readback check ends the run (`gstage`) | `c-hgatp-install`, without that check and hart 0's comparison of the record: the give is asked or served (`given`), and the resume tail's check ends the run (`resume`); `c-hgatp-resume`, without that check and the resume tail's: hart 0 refuses the record's `hgatp` (`gstage`, `check=2`); `c-hgatp-take`, without all three: the run goes on to its budget, and the judge finds `w1`, `w2`, and `w3` |
+| `bound` | `t-bound`: hart 1 serves nothing, and hart 0's bound ends the run (`tick`, `waited=33`) | `c-bound`, without the bound: the run goes on to its budget |
+| `request` | `t-index-count`: a request for the state whose index is the number of states, which hart 1 refuses (`tick`) | `c-index-count`, without hart 1's checks: hart 1 installs a root that is no declared state's (`reach`), and hart 0 refuses its record (`gstage`, `check=1`) |
+| `request` | `t-stale`: a request whose change number is below the last that hart 1 served, which hart 1 refuses (`tick`) | `c-stale`, without that check: hart 1 serves it, and hart 0, whose copy of the rights is then not the state's, refuses that VS domain's next denial (`ring`) |
+| `record` | `t-record`: hart 2 writes the record of the earlier request, which hart 0 does not take, so its copy of VS domain 1's rights stays the earlier state's, and it refuses that VS domain's next denial (`ring`) | `c-record`, without the take's check of the change number: hart 0 takes that record, and the run ends by its changes |
+| `position` | `t-position-below`, `t-position-beyond`, and `t-position-unaligned`: a record whose position in the ring is below its cursor, beyond its capacity, or not aligned, which hart 0 refuses (`ring`, `check=4`, `5`, and `3`) | `c-position-below`, `c-position-beyond`, and `c-position-unaligned`, without the position's checks: the first ends by its changes, or at a later refusal of a denial, in one of four declared ways; the other two at a later refusal of a denial, the give asked or served (`given`) |
+| `ended` | `t-ended`: VS domain 1's guest is told to end after one change of regime, so its VS domain has ended when the third change names it, and that change's step fails at the bound (`tick`) | `c-ended`, without the bound: the run goes on to its budget |
+
+Not counted, though each runs and must pass: `t-index-four` and
+`t-index-ones`, requests for other indexes that no state has, which the
+list pairs with no control (5.3's control is for the index that is the
+number of states alone); `t-ended-both`, `t-ended` with both guests'
+counts given, which has no control of its own; `t-ring`, in which a
+guest fills its ring while a change is under way, a run that ends for
+another reason; and `t-outside`, a state outside the derived mappings,
+refused by hart 0 at boot, of a case that 5.3 does not mark. `t-record`
+ends at a refusal of a denial, where 5.3 has its run fail at the bound;
+it is counted (the README's open item 187).
+
+`check-remap.py counts` writes the counts' record in `check` (the test
+rows, above), into `records/remap-counts.txt` of the development bundle
+(`host/records/remap-counts.txt` in a gates' record). Every run of every
+row, and of `remap`'s own, must have passed, or it writes nothing and
+the check fails. The evidence bundle derives the same lines again from
+the runs that it holds, and refuses a record that differs. A gates'
+record holds the counts' record and each judge's record that its lines
+name, under `host/qemu/` and `host/qemu/remap-tests/`, as the build
+wrote it, so that each line's SHA-256 can be checked there.
+`check-remap.py counts` itself cannot be run on such a record: it
+binds each attempt to the boot image at its path in the build, which a
+gates' record does not hold (the README's open item 189).
+
+Until a clause row of the ledger's set cites the gates' record,
+`./mvp/mvp claim-ledger check` requires each count of the clause to be
+`[n]`. Then it requires one of those rows to cite the record's
+`MANIFEST.sha256`, which a digest of the ledger binds; and the
+record's `host/records/remap-counts.txt` to be, line for line, the
+record that it derives itself, as the evidence bundle does: its head,
+the schema and the SHA-256 of the test rows' declaration and of the
+list of 5.3's cases as the set's named tree holds them (read by git),
+and of the expectation that the gates' record holds; a `changes` line
+for each of `remap`'s own three runs, with the expectation's number of
+changes; a `failure` line for each test of the list's pairs, in its
+order, and a `paired` line for each of its controls; each line naming
+its run's one attempt that passed by the gates' record's
+`attempts.tsv`, and the SHA-256 of that attempt's judge's record there,
+which its manifest lists and whose last line passes; and the last line
+with both totals. Each count is then its kind's total there. Without
+git, the check holds what the record alone gives, and says that the
+tree's inputs were not checked.
+
+The litmus tests M1 to M5, with their controls, come with the
+candidate's commit, which derives the litmus record with its `remap`
+set (the litmus tool, above).
 
 ### What this does not show
 
@@ -3898,7 +4007,7 @@ after the machine had stopped. It is one run of one scenario.
   absence is not cached, or that the readback of a valid write
   matters. The order of a request's or a record's words, and of the
   guests' accesses across a handoff, under a weak memory order, is for
-  the litmus tests M1 to M5, which are not in the tree yet.
+  the litmus tests M1 to M5, which come with M16-4's candidate's commit.
 - **The device side is specified, and not built** (the design's 4.12).
   No device and no IOMMU model is in `remap`.
 - **The model is not the code.** The protocol's model and its claims
