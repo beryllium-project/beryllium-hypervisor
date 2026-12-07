@@ -1,0 +1,39 @@
+RISCV M5c2
+(* SPDX-License-Identifier: GPL-3.0-only *)
+(* Copyright (C) 2026 James Morris <jamorris@linux.microsoft.com> *)
+(* Premise O5: "the record before the ring's later records: if the control
+   hart's acquire of a ring reads a head that covers a ring record which the
+   hart posted after its step, then its look for that hart's record, made
+   after the acquire and its fence, reads the step's change number (4.7)"
+   (planning/mvp-m16-design.md, 4.14).
+   Control 2 of M5: "the control hart's fence removed" (4.14's table of
+   tests).
+   Expected: Sometimes
+   Its test is M5 (M5.litmus), which gives each line of the program as
+   compiled in build/mvp/gcc/remap/be-mvp.elf and
+   build/mvp/clang/remap/be-mvp.elf; addresses here are GCC's, then Clang's.
+   Here the program lacks P1's fence r,r, drain's call of
+   be_mvp_exec_fence_r_r at 102069c82 and 1020695e6, between the acquire's
+   load of the head and the look's load. The rest is the test's.
+   The outcome, which M5 forbids and this control must show: hart 0 reads a
+   head that covers the DENIAL record, and then a change number older than
+   the step's.
+   Digests (mvp/verify/litmus/sequences.txt):
+   remap:drain@gcc sha256=752aaec9ba918c5a8c5501c58fad0906e2ca11bf18b013afa5b8a1db20e2fee6
+   remap:drain@clang sha256=d3429a92ee0c335f408f5dc5e274b6fc5a4287b4693f70d6a53ede6bfc6dd42a
+   remap:be_mvp_exec_fence_r_r@gcc sha256=4ca341f21e08d645f114bc82404183b0f4c47da99debac293ab2593818b34212
+   remap:be_mvp_exec_fence_r_r@clang sha256=221fbc8bb743a7064950fe5b8ff7524bbde0a3d6085e5d9131e539387eb5573c
+   remap:be_mvp_arch_fence_r_r@gcc sha256=a173287af103bb3df9e7a542c380e51560c7777708cf7ac49430094df5ce713b
+   remap:be_mvp_arch_fence_r_r@clang sha256=a173287af103bb3df9e7a542c380e51560c7777708cf7ac49430094df5ce713b *)
+{
+rnumber=0; slot=0; head=0;
+0:x10=rnumber; 0:x11=slot; 0:x12=head; 0:x6=1; 0:x7=5; 0:x8=1;
+1:x10=rnumber; 1:x12=head;
+}
+ P0           | P1           ;
+ sd x6,0(x10) | ld x5,0(x12) ;
+ fence w,w    | ld x6,0(x10) ;
+ sd x7,0(x11) |              ;
+ fence w,w    |              ;
+ sd x8,0(x12) |              ;
+exists (1:x5=1 /\ 1:x6=0)

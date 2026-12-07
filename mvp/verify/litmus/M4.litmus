@@ -1,0 +1,107 @@
+RISCV M4
+(* SPDX-License-Identifier: GPL-3.0-only *)
+(* Copyright (C) 2026 James Morris <jamorris@linux.microsoft.com> *)
+(* Premise O3: "the handoff: each access that a losing guest made before its
+   hart's step precedes, in the global memory order, each access that a
+   gaining guest makes after its hart's step" (planning/mvp-m16-design.md,
+   4.14).
+   Expected: Never
+   A chain of three harts, each link with fence rw,rw, as compiled in
+   build/mvp/gcc/remap/be-mvp.elf and build/mvp/clang/remap/be-mvp.elf (the
+   lines in mvp/verify/litmus/sequences/remap/SYMBOL-TOOLCHAIN.s; GCC's
+   address, then Clang's): the losing guest, a reader, loads the page before
+   its hart's step; the gaining guest, a writer, stores to it after its own.
+   P0, the losing hart: its guest's load, then its step in
+   be_mvp_remap_serve, reduced to the wide fence before its record's change
+   number:
+     ld x5,0(x10)    the guest's load of the page, before the step (the
+                     guest's code)
+     fence rw,rw     be_mvp_arch_fence_rw_rw, through
+                     be_mvp_exec_fence_rw_rw, called at 1020703fc 10207019c
+     sd x7,0(x11)    the record's change number, 1      102070402 1020701a0
+   P1, hart 0: remap_look, then the take and remap_advance, whose tail call
+   at 102069922 and 102069c92 asks for the next step (where the record ends
+   its change, control_loop asks for the next change's first step at its
+   tick, at 10206a328 and 102069352, later in hart 0's program):
+     ld x5,0(x11)    the record's change number, remap_look
+                                                        10206996e 102069994
+     bne x5,x9,LC00  where it is not the awaited one, 1, the return
+                                                        102069974 102069998
+     fence rw,rw     be_mvp_arch_fence_rw_rw, through
+                     be_mvp_exec_fence_rw_rw, called at 10206997c 1020699a0
+     sd x6,0(x12)    the next request's state, 1, remap_ask
+                                                        102069828 102069d48
+     fence w,w       be_mvp_arch_fence_w_w, through be_mvp_exec_fence_w_w,
+                     called at                          102069830 102069d50
+     sd x7,0(x13)    its change number, 1               102069834 102069d54
+     fence w,w       the same, called at                10206983c 102069d5c
+     LC00:
+   P2, the gaining hart: its step in be_mvp_remap_serve, reduced to its
+   first wide fence, then its guest's store:
+     ld x5,0(x13)    the request's change number        102070354 102070116
+     fence rw,rw     be_mvp_arch_fence_rw_rw, through
+                     be_mvp_exec_fence_rw_rw, called at 10207036a 10207013a
+     sd x6,0(x10)    the guest's store to the page, 1, after the step (the
+                     guest's code)
+   Between P0's guest's access and its fence, the losing hart's step loads
+   its request, fences rw,rw, installs the request's root, and stores its
+   record's other words; between P2's fence and its guest's access, the
+   gaining hart's step installs its root (be_mvp_exec_install_hgatp, called
+   at 102070398 and 102070164, whose tail call at 10207198a and 102071c0a
+   reaches be_r3_arch_install_management: csrw hgatp, hfence.gvma, csrr
+   hgatp), makes its record, fences rw,rw again, and returns to its guest.
+   Each step's other wide fence is left out: one fence for each link of the
+   chain (4.14). That a guest's access and its hart's step keep their
+   program order across the trap into HS mode, the write of hgatp, the
+   fence, and the sret between them is a premise that 4.14 names and does
+   not prove; the test puts them in one thread. Hart 0's link holds by its
+   branch on the record's change number alone (RVWMO's rule 11 orders a
+   store after a branch on a load), and its fence makes it hold by a fence
+   too (4.5); the take's comparisons and the advance's branch come after the
+   fence, and the test leaves them out, as it leaves out the serve's checks,
+   which branch to the hart's failure with no install. The branches compare
+   for equality, as compiled. A reduced test keeps fewer accesses and
+   orderings than the code, so it allows at least the code's outcomes: Never
+   here is Never there.
+   Forbidden: hart 0 and the gaining hart each read the chain's change
+   number, and the losing guest's load, made before its hart's step, reads
+   the gaining guest's store.
+   Digests (mvp/verify/litmus/sequences.txt):
+   remap:be_mvp_remap_serve@gcc sha256=32012ce9dd09a402b53de14e43bf812b90cc06e10dceaa101944b9b07fba9dd8
+   remap:be_mvp_remap_serve@clang sha256=7162039acade0dc87807d42a851edf2139d6a06a66f50b51529619e6af080bb3
+   remap:be_mvp_exec_install_hgatp@gcc sha256=f9e00b7c4f06551af0ce638f50bea541f8e8b71e1675017ca7431cb4fbe218da
+   remap:be_mvp_exec_install_hgatp@clang sha256=d9e3e11f78ff0577514ff5bfe7748948c3d83542b053b7e71cf70785627d1c96
+   remap:be_r3_arch_install_management@gcc sha256=d928179d49757046c40c5ed17e8fda517ec041707cdee758c33182942f2d2f52
+   remap:be_r3_arch_install_management@clang sha256=d928179d49757046c40c5ed17e8fda517ec041707cdee758c33182942f2d2f52
+   remap:remap_look@gcc sha256=500a10c32991e80bea5685121db15e1d646715b537c6dce20fcd932e2289a9f6
+   remap:remap_look@clang sha256=6bad6f6760ea99acd3fa02fae850e35b2e5eaa19b81fb05ea392125c9fd41280
+   remap:remap_advance@gcc sha256=6a32a688428a1d0be567daf1db706ab068e03d3bd45d211a6abbe086f896f690
+   remap:remap_advance@clang sha256=c229c1881db076b2302be43204cff3dde5ff03652e3d2dfed82e0599eb86e28a
+   remap:remap_ask@gcc sha256=a004d68a16f4e8700d15c41ef7f7475e671513a51303420abbcb4a415d3974a5
+   remap:remap_ask@clang sha256=b924ad61e052db4283d2b5f6ecbf93c6c2c1e44ca1506103f48d53ce3b3fbe6f
+   remap:control_loop@gcc sha256=92097ff412271cf3773830d649dc79d1bfc6b072f14f440f098e258d58f723a0
+   remap:control_loop@clang sha256=4b3172a674f5e00579281f7e0c563c6fdc51cdc5fd323ac5af12c7892cfe9a7c
+   remap:be_mvp_exec_fence_rw_rw@gcc sha256=10a001918306c264c53a22c04068758c5bf7e038bb5ab0310adecea8a1a62a9f
+   remap:be_mvp_exec_fence_rw_rw@clang sha256=67a4c99dc05db3416519997c6d2910c9c743d9363b1621c4dfe004d4df985c68
+   remap:be_mvp_arch_fence_rw_rw@gcc sha256=b069daa9858b94f2e53b35d319c8cbbb6744412519be762b7a19dedd19e73c0d
+   remap:be_mvp_arch_fence_rw_rw@clang sha256=b069daa9858b94f2e53b35d319c8cbbb6744412519be762b7a19dedd19e73c0d
+   remap:be_mvp_exec_fence_w_w@gcc sha256=4ca341f21e08d645f114bc82404183b0f4c47da99debac293ab2593818b34212
+   remap:be_mvp_exec_fence_w_w@clang sha256=221fbc8bb743a7064950fe5b8ff7524bbde0a3d6085e5d9131e539387eb5573c
+   remap:be_mvp_arch_fence_w_w@gcc sha256=4a9c49b5aeb97cd559e75906fa16144d0b05bd33affb259ae823429b7fb89d2b
+   remap:be_mvp_arch_fence_w_w@clang sha256=4a9c49b5aeb97cd559e75906fa16144d0b05bd33affb259ae823429b7fb89d2b *)
+{
+page=0; rnumber=0; qstate=0; qnumber=0;
+0:x10=page; 0:x11=rnumber; 0:x7=1;
+1:x11=rnumber; 1:x12=qstate; 1:x13=qnumber; 1:x9=1; 1:x6=1; 1:x7=1;
+2:x10=page; 2:x13=qnumber; 2:x6=1;
+}
+ P0           | P1             | P2           ;
+ ld x5,0(x10) | ld x5,0(x11)   | ld x5,0(x13) ;
+ fence rw,rw  | bne x5,x9,LC00 | fence rw,rw  ;
+ sd x7,0(x11) | fence rw,rw    | sd x6,0(x10) ;
+              | sd x6,0(x12)   |              ;
+              | fence w,w      |              ;
+              | sd x7,0(x13)   |              ;
+              | fence w,w      |              ;
+              | LC00:          |              ;
+exists (0:x5=1 /\ 1:x5=1 /\ 2:x5=1)

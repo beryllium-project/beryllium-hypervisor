@@ -1,0 +1,41 @@
+RISCV M5c3
+(* SPDX-License-Identifier: GPL-3.0-only *)
+(* Copyright (C) 2026 James Morris <jamorris@linux.microsoft.com> *)
+(* Premise O5: "the record before the ring's later records: if the control
+   hart's acquire of a ring reads a head that covers a ring record which the
+   hart posted after its step, then its look for that hart's record, made
+   after the acquire and its fence, reads the step's change number (4.7)"
+   (planning/mvp-m16-design.md, 4.14).
+   Control 3 of M5: "the look made before the acquire" (4.14's table of
+   tests).
+   Expected: Sometimes
+   Its test is M5 (M5.litmus), which gives each line of the program as
+   compiled in build/mvp/gcc/remap/be-mvp.elf and
+   build/mvp/clang/remap/be-mvp.elf; addresses here are GCC's, then Clang's.
+   Here P1's look, remap_look's load of the record's change number at
+   10206996e and 102069994 (drain's call at 102069c8a and 1020695ee), comes
+   before the acquire's load of the head at 10200895a and 102008892 (drain's
+   call at 102069c60 and 1020695da), and the fence r,r between them is kept.
+   The rest is the test's.
+   The outcome, which M5 forbids and this control must show: hart 0 reads a
+   head that covers the DENIAL record, and then a change number older than
+   the step's.
+   Digests (mvp/verify/litmus/sequences.txt):
+   remap:drain@gcc sha256=752aaec9ba918c5a8c5501c58fad0906e2ca11bf18b013afa5b8a1db20e2fee6
+   remap:drain@clang sha256=d3429a92ee0c335f408f5dc5e274b6fc5a4287b4693f70d6a53ede6bfc6dd42a
+   remap:remap_look@gcc sha256=500a10c32991e80bea5685121db15e1d646715b537c6dce20fcd932e2289a9f6
+   remap:remap_look@clang sha256=6bad6f6760ea99acd3fa02fae850e35b2e5eaa19b81fb05ea392125c9fd41280
+   remap:be_mvp_ring_acquire@gcc sha256=c29c6fb9ed03ee41d224653e746ff7b5d224469e19820cc0d27fca82973cf765
+   remap:be_mvp_ring_acquire@clang sha256=a994f23057b4f865722f8e59fef642e6480bef64d06abf711a618ae0dfd2a211 *)
+{
+rnumber=0; slot=0; head=0;
+0:x10=rnumber; 0:x11=slot; 0:x12=head; 0:x6=1; 0:x7=5; 0:x8=1;
+1:x10=rnumber; 1:x12=head;
+}
+ P0           | P1           ;
+ sd x6,0(x10) | ld x6,0(x10) ;
+ fence w,w    | fence r,r    ;
+ sd x7,0(x11) | ld x5,0(x12) ;
+ fence w,w    |              ;
+ sd x8,0(x12) |              ;
+exists (1:x5=1 /\ 1:x6=0)

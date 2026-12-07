@@ -3,11 +3,14 @@
 #
 # The compiled sequences the ordering premises' litmus tests mirror
 # (planning/mvp-m8-plan.md, D-3, D-9, work package M8-4; specification
-# SHA-256 ade32fa639d255ec2ba08040bbe8dbba2d7d8bf3fc4401947f4c542ecc9dc53d),
+# SHA-256 ade32fa639d255ec2ba08040bbe8dbba2d7d8bf3fc4401947f4c542ecc9dc53d;
+# and, for M1 to M5, planning/mvp-m16-design.md, 4.14),
 # written by mvp/verify/tools/litmus.py --write and checked by litmus.py
 # --check-sequences in ./mvp/mvp verify: the MVP tool lock's objdump and
 # objcopy; each toolchain's monitor ELF, the two-guests scenario's (its
-# make rule, build/mvp/TOOLCHAIN/be-mvp.elf), with its SHA-256 as built
+# make rule, build/mvp/TOOLCHAIN/be-mvp.elf) and, where the tree holds its
+# excerpts, the remap scenario's (build/mvp/TOOLCHAIN/remap/be-mvp.elf;
+# its rows set=remap), with its SHA-256 as built
 # here (reported, not compared: its DWARF names the tree's absolute path)
 # and without its debug sections (objcopy --strip-debug; compared); and
 # each symbol the tests cite, with its binding, section, address, size,
@@ -16,11 +19,11 @@
 # naming the first symbol that differs, until the re-proof rule (D-2)
 # re-derives this record and the tests. Re-written only on the responsible
 # human's direction.
-# Bound: this record covers the two-guests monitors only; te-poc's and anchor's own call sites (deny's DENIAL publish in both; anchor's wait_serve, mgmt_call's MGMT_REQUEST publish, and post_inbound's MGMT_RESULT, PAUSE, and TERMINATE posts), scanned read-only in their ELFs when it was written, have the same fence shapes and are not recorded.
-# Target commit: 11c681b223398c3c94dbb94d1678f387c3fde34a (its mvp/src, mvp/Makefile, mvp/scenarios, mvp/tools/gen-scenario.py, mvp/tools/gen-dts.py, mvp/tools/policy-check.py, mvp/tools/port.py, mvp/tools/lock, mvp/guest, bringup/k3-b2 equal this tree's)
+# Bound: this record covers the two-guests monitors and, for M1 to M5, remap's, only; te-poc's and anchor's own call sites (deny's DENIAL publish in both; anchor's wait_serve, mgmt_call's MGMT_REQUEST publish, and post_inbound's MGMT_RESULT, PAUSE, and TERMINATE posts), scanned read-only in their ELFs when it was written, have the same fence shapes and are not recorded.
+# Target commit: 5416822ee0a60d0535dabb6bd3d90ed8b0453799 (its mvp/src, mvp/Makefile, mvp/scenarios, mvp/tools/gen-scenario.py, mvp/tools/gen-dts.py, mvp/tools/policy-check.py, mvp/tools/port.py, mvp/tools/lock, mvp/guest, bringup/k3-b2 equal this tree's)
 tool role=cross_objdump command=/usr/bin/riscv64-linux-gnu-objdump sha256=851a82b6a61625d642f506ea23b400a9f72b1d944b356e7948b6f395df76a22e
 tool role=cross_objcopy command=/usr/bin/riscv64-linux-gnu-objcopy sha256=bbfe70dc506ead2d094d148935b522356ae4b69b8388815f47dcba2926cbba43
-elf toolchain=gcc file=build/mvp/gcc/be-mvp.elf file_sha256=b87db5994be8d33c5e2da1d2bec936678e215c62085ebb5250d9833f22228985 nodebug_sha256=46b9c58027cb1adcc2cb893f44850e722d72bad5c7fe934bdc17d715be4c433d
+elf toolchain=gcc file=build/mvp/gcc/be-mvp.elf file_sha256=521a451cd2491c83622c54942f89312c88801f8379f30314ff0f1ceacb44e978 nodebug_sha256=0ec37253da517d7fe0a61253a98ea028149dc1a3c656ee47d20f5ddeb7115889
 symbol toolchain=gcc name=be_mvp_arch_fence_r_r bind=global section=.monitor.text address=0x1020084c4 size=0x8 sha256=a173287af103bb3df9e7a542c380e51560c7777708cf7ac49430094df5ce713b excerpt=mvp/verify/litmus/sequences/be_mvp_arch_fence_r_r-gcc.s lines=1
 symbol toolchain=gcc name=be_mvp_arch_fence_r_w bind=global section=.monitor.text address=0x1020084cc size=0x8 sha256=83318464bfc0ed2e0a2c4703a9be95feb7f5abc1a3eacbc8809ce349b8199410 excerpt=mvp/verify/litmus/sequences/be_mvp_arch_fence_r_w-gcc.s lines=1
 symbol toolchain=gcc name=be_mvp_arch_fence_w_w bind=global section=.monitor.text address=0x1020084bc size=0x8 sha256=4a9c49b5aeb97cd559e75906fa16144d0b05bd33affb259ae823429b7fb89d2b excerpt=mvp/verify/litmus/sequences/be_mvp_arch_fence_w_w-gcc.s lines=1
@@ -49,7 +52,7 @@ symbol toolchain=gcc name=load_le bind=local:mvp-ring.c section=.monitor.text ad
 symbol toolchain=gcc name=poll_input bind=local:mvp-runtime.c section=.mvp.text address=0x1020695ee size=0x14e sha256=4195819307bbe1a6d61d38de786edc7485f2a3eceb8bdfef83e056416a0b2033 excerpt=mvp/verify/litmus/sequences/poll_input-gcc.s lines=3
 symbol toolchain=gcc name=serve bind=local:mvp-sbi.c section=.mvp.text address=0x102070f62 size=0x1de sha256=5d8b1669d55d60105672ac1c9897207a12103ec2990f28d9b6f8efa9257cfce1 excerpt=mvp/verify/litmus/sequences/serve-gcc.s lines=1
 symbol toolchain=gcc name=store_le bind=local:mvp-ring.c section=.monitor.text address=0x10200865c size=0x24 sha256=09c6c11d7a6aba36468fd816e04f7d964b6e9b437daaa8aea394e8197c14c5c1 excerpt=mvp/verify/litmus/sequences/store_le-gcc.s lines=1
-elf toolchain=clang file=build/mvp/clang/be-mvp.elf file_sha256=45ad8b527f741e81bba849ec16fb7c7a7d62533852f6fbbc9ca30ad345a718ec nodebug_sha256=72a419c463de7ca296e2f13a06bba6d78dea9fdb47a7514615b0b1a2351248c4
+elf toolchain=clang file=build/mvp/clang/be-mvp.elf file_sha256=2175c44e849fe59cc041f0c2a2aedbee57d47a933cf516a8f14cddafd9cb4221 nodebug_sha256=9ab39169e84bc90f13d53cfe4d3571a7c555ed65cc92d9217d12e7efd6c86359
 symbol toolchain=clang name=be_mvp_arch_fence_r_r bind=global section=.monitor.text address=0x102008498 size=0x8 sha256=a173287af103bb3df9e7a542c380e51560c7777708cf7ac49430094df5ce713b excerpt=mvp/verify/litmus/sequences/be_mvp_arch_fence_r_r-clang.s lines=1
 symbol toolchain=clang name=be_mvp_arch_fence_r_w bind=global section=.monitor.text address=0x1020084a0 size=0x8 sha256=83318464bfc0ed2e0a2c4703a9be95feb7f5abc1a3eacbc8809ce349b8199410 excerpt=mvp/verify/litmus/sequences/be_mvp_arch_fence_r_w-clang.s lines=1
 symbol toolchain=clang name=be_mvp_arch_fence_w_w bind=global section=.monitor.text address=0x102008490 size=0x8 sha256=4a9c49b5aeb97cd559e75906fa16144d0b05bd33affb259ae823429b7fb89d2b excerpt=mvp/verify/litmus/sequences/be_mvp_arch_fence_w_w-clang.s lines=1
@@ -77,4 +80,40 @@ symbol toolchain=clang name=poll_input bind=local:mvp-runtime.c section=.mvp.tex
 symbol toolchain=clang name=publish_blocks bind=local:mvp-runtime.c section=.mvp.text address=0x10207c14c size=0x354 sha256=8e44d4a05cc28b59a8f149ae111f90e354ca584689996f4b2d74214fa39a6eb0 excerpt=mvp/verify/litmus/sequences/publish_blocks-clang.s lines=5
 symbol toolchain=clang name=serve bind=local:mvp-sbi.c section=.mvp.text address=0x102070f36 size=0x222 sha256=728c73e2d3e1eade7bd78c6d1e88dc40af16ba709fdf24cb9d80ee4f82e3cf54 excerpt=mvp/verify/litmus/sequences/serve-clang.s lines=1
 symbol toolchain=clang name=stopped bind=local:mvp-hartmain.c section=.mvp.text address=0x102070312 size=0x76 sha256=3661dd8ac74ac3bb52281b5aee125a6367c6e64d8e0cc65e46f0e096e93620ec excerpt=mvp/verify/litmus/sequences/stopped-clang.s lines=3
-symbols=55 lines=206
+elf set=remap toolchain=gcc file=build/mvp/gcc/remap/be-mvp.elf file_sha256=c49b8ce1db1ae0311c8daffcb1b994366bddf94bf75609466efed06a776f3d8d nodebug_sha256=e212dd8f6961f2928e2e57f10486656493a6a90c704a14295ab96472fb5e9fb0
+symbol set=remap toolchain=gcc name=be_mvp_arch_fence_r_r bind=global section=.monitor.text address=0x1020084c4 size=0x8 sha256=a173287af103bb3df9e7a542c380e51560c7777708cf7ac49430094df5ce713b excerpt=mvp/verify/litmus/sequences/remap/be_mvp_arch_fence_r_r-gcc.s lines=1
+symbol set=remap toolchain=gcc name=be_mvp_arch_fence_rw_rw bind=global section=.monitor.text address=0x10200865c size=0x8 sha256=b069daa9858b94f2e53b35d319c8cbbb6744412519be762b7a19dedd19e73c0d excerpt=mvp/verify/litmus/sequences/remap/be_mvp_arch_fence_rw_rw-gcc.s lines=1
+symbol set=remap toolchain=gcc name=be_mvp_arch_fence_w_w bind=global section=.monitor.text address=0x1020084bc size=0x8 sha256=4a9c49b5aeb97cd559e75906fa16144d0b05bd33affb259ae823429b7fb89d2b excerpt=mvp/verify/litmus/sequences/remap/be_mvp_arch_fence_w_w-gcc.s lines=1
+symbol set=remap toolchain=gcc name=be_mvp_dispatch bind=global section=.mvp.text address=0x102070432 size=0x2ec sha256=cf424a298d676a89edf7ae453035a82c1569a72c31dcdd56224fc8b210381eb5 excerpt=mvp/verify/litmus/sequences/remap/be_mvp_dispatch-gcc.s lines=4
+symbol set=remap toolchain=gcc name=be_mvp_exec_fence_r_r bind=global section=.monitor.text address=0x102008bce size=0x8 sha256=4ca341f21e08d645f114bc82404183b0f4c47da99debac293ab2593818b34212 excerpt=mvp/verify/litmus/sequences/remap/be_mvp_exec_fence_r_r-gcc.s lines=2
+symbol set=remap toolchain=gcc name=be_mvp_exec_fence_rw_rw bind=global section=.monitor.text address=0x102008bf2 size=0x8 sha256=10a001918306c264c53a22c04068758c5bf7e038bb5ab0310adecea8a1a62a9f excerpt=mvp/verify/litmus/sequences/remap/be_mvp_exec_fence_rw_rw-gcc.s lines=2
+symbol set=remap toolchain=gcc name=be_mvp_exec_fence_w_w bind=global section=.monitor.text address=0x102008bc6 size=0x8 sha256=4ca341f21e08d645f114bc82404183b0f4c47da99debac293ab2593818b34212 excerpt=mvp/verify/litmus/sequences/remap/be_mvp_exec_fence_w_w-gcc.s lines=2
+symbol set=remap toolchain=gcc name=be_mvp_exec_install_hgatp bind=global section=.mvp.text address=0x102071986 size=0x8 sha256=f9e00b7c4f06551af0ce638f50bea541f8e8b71e1675017ca7431cb4fbe218da excerpt=mvp/verify/litmus/sequences/remap/be_mvp_exec_install_hgatp-gcc.s lines=2
+symbol set=remap toolchain=gcc name=be_mvp_remap_serve bind=global section=.mvp.text address=0x102070316 size=0x11c sha256=32012ce9dd09a402b53de14e43bf812b90cc06e10dceaa101944b9b07fba9dd8 excerpt=mvp/verify/litmus/sequences/remap/be_mvp_remap_serve-gcc.s lines=11
+symbol set=remap toolchain=gcc name=be_mvp_ring_acquire bind=global section=.monitor.text address=0x10200893a size=0x4c sha256=c29c6fb9ed03ee41d224653e746ff7b5d224469e19820cc0d27fca82973cf765 excerpt=mvp/verify/litmus/sequences/remap/be_mvp_ring_acquire-gcc.s lines=1
+symbol set=remap toolchain=gcc name=be_mvp_ring_publish bind=global section=.monitor.text address=0x102008916 size=0x24 sha256=efe0535ed6c6fbec1ae9b4104ee245ae2cbd4a9ca3be87b3a8ec5c1729eaa569 excerpt=mvp/verify/litmus/sequences/remap/be_mvp_ring_publish-gcc.s lines=1
+symbol set=remap toolchain=gcc name=be_r3_arch_install_management bind=global section=.monitor.text address=0x10200a000 size=0xe sha256=d928179d49757046c40c5ed17e8fda517ec041707cdee758c33182942f2d2f52 excerpt=mvp/verify/litmus/sequences/remap/be_r3_arch_install_management-gcc.s lines=3
+symbol set=remap toolchain=gcc name=control_loop bind=local:mvp-runtime.c section=.mvp.text address=0x10206a27a size=0xb4 sha256=92097ff412271cf3773830d649dc79d1bfc6b072f14f440f098e258d58f723a0 excerpt=mvp/verify/litmus/sequences/remap/control_loop-gcc.s lines=2
+symbol set=remap toolchain=gcc name=drain bind=local:mvp-runtime.c section=.mvp.text address=0x102069bf6 size=0x5f0 sha256=752aaec9ba918c5a8c5501c58fad0906e2ca11bf18b013afa5b8a1db20e2fee6 excerpt=mvp/verify/litmus/sequences/remap/drain-gcc.s lines=5
+symbol set=remap toolchain=gcc name=remap_advance bind=local:mvp-runtime.c section=.mvp.text address=0x1020698ee size=0x46 sha256=6a32a688428a1d0be567daf1db706ab068e03d3bd45d211a6abbe086f896f690 excerpt=mvp/verify/litmus/sequences/remap/remap_advance-gcc.s lines=1
+symbol set=remap toolchain=gcc name=remap_ask bind=local:mvp-runtime.c section=.mvp.text address=0x1020697d2 size=0x11c sha256=a004d68a16f4e8700d15c41ef7f7475e671513a51303420abbcb4a415d3974a5 excerpt=mvp/verify/litmus/sequences/remap/remap_ask-gcc.s lines=4
+symbol set=remap toolchain=gcc name=remap_look bind=local:mvp-runtime.c section=.mvp.text address=0x102069934 size=0x78 sha256=500a10c32991e80bea5685121db15e1d646715b537c6dce20fcd932e2289a9f6 excerpt=mvp/verify/litmus/sequences/remap/remap_look-gcc.s lines=8
+elf set=remap toolchain=clang file=build/mvp/clang/remap/be-mvp.elf file_sha256=29966045e1cc188d6336d85cb3da805a79de1c89b1bbc6071e372171a2a18162 nodebug_sha256=6615e71fccfbd2e4a9e1cfcc8fdd9718a5bd07ba62c674c254104b9eeec24579
+symbol set=remap toolchain=clang name=be_mvp_arch_fence_r_r bind=global section=.monitor.text address=0x102008498 size=0x8 sha256=a173287af103bb3df9e7a542c380e51560c7777708cf7ac49430094df5ce713b excerpt=mvp/verify/litmus/sequences/remap/be_mvp_arch_fence_r_r-clang.s lines=1
+symbol set=remap toolchain=clang name=be_mvp_arch_fence_rw_rw bind=global section=.monitor.text address=0x102008630 size=0x8 sha256=b069daa9858b94f2e53b35d319c8cbbb6744412519be762b7a19dedd19e73c0d excerpt=mvp/verify/litmus/sequences/remap/be_mvp_arch_fence_rw_rw-clang.s lines=1
+symbol set=remap toolchain=clang name=be_mvp_arch_fence_w_w bind=global section=.monitor.text address=0x102008490 size=0x8 sha256=4a9c49b5aeb97cd559e75906fa16144d0b05bd33affb259ae823429b7fb89d2b excerpt=mvp/verify/litmus/sequences/remap/be_mvp_arch_fence_w_w-clang.s lines=1
+symbol set=remap toolchain=clang name=be_mvp_dispatch bind=global section=.mvp.text address=0x102070210 size=0x2a2 sha256=30b14e59ad1465751b74a6cacc4e9504c1a8c6e986667cbf5ff99279c6f77dc0 excerpt=mvp/verify/litmus/sequences/remap/be_mvp_dispatch-clang.s lines=4
+symbol set=remap toolchain=clang name=be_mvp_exec_fence_r_r bind=global section=.monitor.text address=0x102008b4c size=0x8 sha256=221fbc8bb743a7064950fe5b8ff7524bbde0a3d6085e5d9131e539387eb5573c excerpt=mvp/verify/litmus/sequences/remap/be_mvp_exec_fence_r_r-clang.s lines=2
+symbol set=remap toolchain=clang name=be_mvp_exec_fence_rw_rw bind=global section=.monitor.text address=0x102008b70 size=0x8 sha256=67a4c99dc05db3416519997c6d2910c9c743d9363b1621c4dfe004d4df985c68 excerpt=mvp/verify/litmus/sequences/remap/be_mvp_exec_fence_rw_rw-clang.s lines=2
+symbol set=remap toolchain=clang name=be_mvp_exec_fence_w_w bind=global section=.monitor.text address=0x102008b44 size=0x8 sha256=221fbc8bb743a7064950fe5b8ff7524bbde0a3d6085e5d9131e539387eb5573c excerpt=mvp/verify/litmus/sequences/remap/be_mvp_exec_fence_w_w-clang.s lines=2
+symbol set=remap toolchain=clang name=be_mvp_exec_install_hgatp bind=global section=.mvp.text address=0x102071c06 size=0x8 sha256=d9e3e11f78ff0577514ff5bfe7748948c3d83542b053b7e71cf70785627d1c96 excerpt=mvp/verify/litmus/sequences/remap/be_mvp_exec_install_hgatp-clang.s lines=2
+symbol set=remap toolchain=clang name=be_mvp_remap_serve bind=global section=.mvp.text address=0x1020700da size=0x102 sha256=7162039acade0dc87807d42a851edf2139d6a06a66f50b51529619e6af080bb3 excerpt=mvp/verify/litmus/sequences/remap/be_mvp_remap_serve-clang.s lines=11
+symbol set=remap toolchain=clang name=be_mvp_ring_acquire bind=global section=.monitor.text address=0x102008882 size=0x44 sha256=a994f23057b4f865722f8e59fef642e6480bef64d06abf711a618ae0dfd2a211 excerpt=mvp/verify/litmus/sequences/remap/be_mvp_ring_acquire-clang.s lines=1
+symbol set=remap toolchain=clang name=be_mvp_ring_publish bind=global section=.monitor.text address=0x102008860 size=0x22 sha256=b711c6231b4fd53b0c441d9e3a992a064d56587e1764cd58a94d66a31d140f96 excerpt=mvp/verify/litmus/sequences/remap/be_mvp_ring_publish-clang.s lines=1
+symbol set=remap toolchain=clang name=be_r3_arch_install_management bind=global section=.monitor.text address=0x10200a000 size=0xe sha256=d928179d49757046c40c5ed17e8fda517ec041707cdee758c33182942f2d2f52 excerpt=mvp/verify/litmus/sequences/remap/be_r3_arch_install_management-clang.s lines=3
+symbol set=remap toolchain=clang name=control_loop bind=local:mvp-runtime.c section=.mvp.text address=0x1020692c4 size=0xd2 sha256=4b3172a674f5e00579281f7e0c563c6fdc51cdc5fd323ac5af12c7892cfe9a7c excerpt=mvp/verify/litmus/sequences/remap/control_loop-clang.s lines=2
+symbol set=remap toolchain=clang name=drain bind=local:mvp-runtime.c section=.mvp.text address=0x102069502 size=0x3b2 sha256=d3429a92ee0c335f408f5dc5e274b6fc5a4287b4693f70d6a53ede6bfc6dd42a excerpt=mvp/verify/litmus/sequences/remap/drain-clang.s lines=5
+symbol set=remap toolchain=clang name=remap_advance bind=local:mvp-runtime.c section=.mvp.text address=0x102069c64 size=0x3c sha256=c229c1881db076b2302be43204cff3dde5ff03652e3d2dfed82e0599eb86e28a excerpt=mvp/verify/litmus/sequences/remap/remap_advance-clang.s lines=1
+symbol set=remap toolchain=clang name=remap_ask bind=local:mvp-runtime.c section=.mvp.text address=0x102069cf0 size=0x13e sha256=b924ad61e052db4283d2b5f6ecbf93c6c2c1e44ca1506103f48d53ce3b3fbe6f excerpt=mvp/verify/litmus/sequences/remap/remap_ask-clang.s lines=4
+symbol set=remap toolchain=clang name=remap_look bind=local:mvp-runtime.c section=.mvp.text address=0x102069958 size=0x78 sha256=6bad6f6760ea99acd3fa02fae850e35b2e5eaa19b81fb05ea392125c9fd41280 excerpt=mvp/verify/litmus/sequences/remap/remap_look-clang.s lines=8
+symbols=89 lines=308

@@ -1,0 +1,39 @@
+RISCV M2c1
+(* SPDX-License-Identifier: GPL-3.0-only *)
+(* Copyright (C) 2026 James Morris <jamorris@linux.microsoft.com> *)
+(* Premise O2: "a record is read whole" (planning/mvp-m16-design.md, 4.14).
+   Control 1 of M2: "the changed hart's fence removed" (4.14's table of
+   tests).
+   Expected: Sometimes
+   Its test is M2 (M2.litmus), which gives each line of the program as
+   compiled in build/mvp/gcc/remap/be-mvp.elf and
+   build/mvp/clang/remap/be-mvp.elf; addresses here are GCC's, then Clang's.
+   Here the program lacks P0's fence rw,rw, the call of
+   be_mvp_exec_fence_rw_rw at 1020703fc and 10207019c in be_mvp_remap_serve,
+   between the record's other words and its change number. The rest is the
+   test's.
+   The outcome, which M2 forbids and this control must show: hart 0 reads
+   the awaited change number with one of the record's other words as it was
+   before the record.
+   Digests (mvp/verify/litmus/sequences.txt):
+   remap:be_mvp_remap_serve@gcc sha256=32012ce9dd09a402b53de14e43bf812b90cc06e10dceaa101944b9b07fba9dd8
+   remap:be_mvp_remap_serve@clang sha256=7162039acade0dc87807d42a851edf2139d6a06a66f50b51529619e6af080bb3
+   remap:be_mvp_exec_fence_rw_rw@gcc sha256=10a001918306c264c53a22c04068758c5bf7e038bb5ab0310adecea8a1a62a9f
+   remap:be_mvp_exec_fence_rw_rw@clang sha256=67a4c99dc05db3416519997c6d2910c9c743d9363b1621c4dfe004d4df985c68
+   remap:be_mvp_arch_fence_rw_rw@gcc sha256=b069daa9858b94f2e53b35d319c8cbbb6744412519be762b7a19dedd19e73c0d
+   remap:be_mvp_arch_fence_rw_rw@clang sha256=b069daa9858b94f2e53b35d319c8cbbb6744412519be762b7a19dedd19e73c0d *)
+{
+rstate=0; rhgatp=0; rposition=0; rnumber=0;
+0:x10=rstate; 0:x11=rhgatp; 0:x12=rposition; 0:x13=rnumber;
+0:x6=1; 0:x7=2; 0:x8=3; 0:x9=1;
+1:x10=rstate; 1:x11=rhgatp; 1:x12=rposition; 1:x13=rnumber; 1:x9=1;
+}
+ P0           | P1             ;
+ sd x6,0(x10) | ld x5,0(x13)   ;
+ sd x7,0(x11) | bne x5,x9,LC00 ;
+ sd x8,0(x12) | fence rw,rw    ;
+ sd x9,0(x13) | ld x6,0(x10)   ;
+ fence w,w    | ld x7,0(x11)   ;
+              | ld x8,0(x12)   ;
+              | LC00:          ;
+exists (1:x5=1 /\ (1:x6=0 \/ 1:x7=0 \/ 1:x8=0))

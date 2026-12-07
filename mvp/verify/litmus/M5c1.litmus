@@ -1,0 +1,40 @@
+RISCV M5c1
+(* SPDX-License-Identifier: GPL-3.0-only *)
+(* Copyright (C) 2026 James Morris <jamorris@linux.microsoft.com> *)
+(* Premise O5: "the record before the ring's later records: if the control
+   hart's acquire of a ring reads a head that covers a ring record which the
+   hart posted after its step, then its look for that hart's record, made
+   after the acquire and its fence, reads the step's change number (4.7)"
+   (planning/mvp-m16-design.md, 4.14).
+   Control 1 of M5: "both of the hart's fences removed" (4.14's table of
+   tests).
+   Expected: Sometimes
+   Its test is M5 (M5.litmus), which gives each line of the program as
+   compiled in build/mvp/gcc/remap/be-mvp.elf and
+   build/mvp/clang/remap/be-mvp.elf; addresses here are GCC's, then Clang's.
+   Here the program lacks both of P0's fences w,w: the serve's tail call of
+   be_mvp_exec_fence_w_w at 10207041a and 1020701ba, after the record's
+   change number, and be_mvp_dispatch's call at 102070694 and 10207031a,
+   before the head. The rest is the test's.
+   The outcome, which M5 forbids and this control must show: hart 0 reads a
+   head that covers the DENIAL record, and then a change number older than
+   the step's.
+   Digests (mvp/verify/litmus/sequences.txt):
+   remap:be_mvp_remap_serve@gcc sha256=32012ce9dd09a402b53de14e43bf812b90cc06e10dceaa101944b9b07fba9dd8
+   remap:be_mvp_remap_serve@clang sha256=7162039acade0dc87807d42a851edf2139d6a06a66f50b51529619e6af080bb3
+   remap:be_mvp_dispatch@gcc sha256=cf424a298d676a89edf7ae453035a82c1569a72c31dcdd56224fc8b210381eb5
+   remap:be_mvp_dispatch@clang sha256=30b14e59ad1465751b74a6cacc4e9504c1a8c6e986667cbf5ff99279c6f77dc0
+   remap:be_mvp_exec_fence_w_w@gcc sha256=4ca341f21e08d645f114bc82404183b0f4c47da99debac293ab2593818b34212
+   remap:be_mvp_exec_fence_w_w@clang sha256=221fbc8bb743a7064950fe5b8ff7524bbde0a3d6085e5d9131e539387eb5573c
+   remap:be_mvp_arch_fence_w_w@gcc sha256=4a9c49b5aeb97cd559e75906fa16144d0b05bd33affb259ae823429b7fb89d2b
+   remap:be_mvp_arch_fence_w_w@clang sha256=4a9c49b5aeb97cd559e75906fa16144d0b05bd33affb259ae823429b7fb89d2b *)
+{
+rnumber=0; slot=0; head=0;
+0:x10=rnumber; 0:x11=slot; 0:x12=head; 0:x6=1; 0:x7=5; 0:x8=1;
+1:x10=rnumber; 1:x12=head;
+}
+ P0           | P1           ;
+ sd x6,0(x10) | ld x5,0(x12) ;
+ sd x7,0(x11) | fence r,r    ;
+ sd x8,0(x12) | ld x6,0(x10) ;
+exists (1:x5=1 /\ 1:x6=0)

@@ -1,0 +1,70 @@
+RISCV M1
+(* SPDX-License-Identifier: GPL-3.0-only *)
+(* Copyright (C) 2026 James Morris <jamorris@linux.microsoft.com> *)
+(* Premise O1: "a request is read whole: a hart that reads a request's
+   change number reads the state that was written with it"
+   (planning/mvp-m16-design.md, 4.14).
+   Expected: Never
+   Message passing with fence w,w and fence rw,rw on a request, as compiled
+   in build/mvp/gcc/remap/be-mvp.elf and build/mvp/clang/remap/be-mvp.elf
+   (the lines in mvp/verify/litmus/sequences/remap/SYMBOL-TOOLCHAIN.s; GCC's
+   address, then Clang's): hart 0 writes a step's request, and the changed
+   hart reads it at its tick.
+   P0, hart 0 in remap_ask, which remap_advance calls at 102069922 and
+   102069c92 for a change's next step, and control_loop at 10206a328 and
+   102069352 for its first:
+     sd x6,0(x10)    the request's state, 1             102069828 102069d48
+     fence w,w       be_mvp_arch_fence_w_w, through be_mvp_exec_fence_w_w,
+                     called at                          102069830 102069d50
+     sd x7,0(x11)    the request's change number, 1     102069834 102069d54
+     fence w,w       the same, called at                10206983c 102069d5c
+   P1, the changed hart in be_mvp_remap_serve, which be_mvp_dispatch calls
+   at the hart's tick, at 102070602 and 1020704ac:
+     ld x5,0(x11)    the request's change number        102070354 102070116
+     beq x5,x9,LC00  where it is the number last served, 0, no step (GCC:
+                     beq to its return; Clang: bne past it)
+                                                        10207035c 10207011e
+     fence rw,rw     be_mvp_arch_fence_rw_rw, through
+                     be_mvp_exec_fence_rw_rw, called at 10207036a 10207013a
+     ld x6,0(x10)    the request's state                102070372 10207013e
+     LC00:
+   The serve's further checks (a change number below the one served, a state
+   not below the states page's count) branch to the hart's failure, with no
+   install, and a branch orders no later load under RVWMO (its rule 11
+   orders stores), so the test leaves them out. The branch compares for
+   equality, as compiled. A reduced test keeps fewer accesses and orderings
+   than the code, so it allows at least the code's outcomes: Never here is
+   Never there.
+   Forbidden: the changed hart reads the new change number with the state as
+   it was before the request.
+   Digests (mvp/verify/litmus/sequences.txt):
+   remap:remap_ask@gcc sha256=a004d68a16f4e8700d15c41ef7f7475e671513a51303420abbcb4a415d3974a5
+   remap:remap_ask@clang sha256=b924ad61e052db4283d2b5f6ecbf93c6c2c1e44ca1506103f48d53ce3b3fbe6f
+   remap:remap_advance@gcc sha256=6a32a688428a1d0be567daf1db706ab068e03d3bd45d211a6abbe086f896f690
+   remap:remap_advance@clang sha256=c229c1881db076b2302be43204cff3dde5ff03652e3d2dfed82e0599eb86e28a
+   remap:control_loop@gcc sha256=92097ff412271cf3773830d649dc79d1bfc6b072f14f440f098e258d58f723a0
+   remap:control_loop@clang sha256=4b3172a674f5e00579281f7e0c563c6fdc51cdc5fd323ac5af12c7892cfe9a7c
+   remap:be_mvp_remap_serve@gcc sha256=32012ce9dd09a402b53de14e43bf812b90cc06e10dceaa101944b9b07fba9dd8
+   remap:be_mvp_remap_serve@clang sha256=7162039acade0dc87807d42a851edf2139d6a06a66f50b51529619e6af080bb3
+   remap:be_mvp_dispatch@gcc sha256=cf424a298d676a89edf7ae453035a82c1569a72c31dcdd56224fc8b210381eb5
+   remap:be_mvp_dispatch@clang sha256=30b14e59ad1465751b74a6cacc4e9504c1a8c6e986667cbf5ff99279c6f77dc0
+   remap:be_mvp_exec_fence_w_w@gcc sha256=4ca341f21e08d645f114bc82404183b0f4c47da99debac293ab2593818b34212
+   remap:be_mvp_exec_fence_w_w@clang sha256=221fbc8bb743a7064950fe5b8ff7524bbde0a3d6085e5d9131e539387eb5573c
+   remap:be_mvp_arch_fence_w_w@gcc sha256=4a9c49b5aeb97cd559e75906fa16144d0b05bd33affb259ae823429b7fb89d2b
+   remap:be_mvp_arch_fence_w_w@clang sha256=4a9c49b5aeb97cd559e75906fa16144d0b05bd33affb259ae823429b7fb89d2b
+   remap:be_mvp_exec_fence_rw_rw@gcc sha256=10a001918306c264c53a22c04068758c5bf7e038bb5ab0310adecea8a1a62a9f
+   remap:be_mvp_exec_fence_rw_rw@clang sha256=67a4c99dc05db3416519997c6d2910c9c743d9363b1621c4dfe004d4df985c68
+   remap:be_mvp_arch_fence_rw_rw@gcc sha256=b069daa9858b94f2e53b35d319c8cbbb6744412519be762b7a19dedd19e73c0d
+   remap:be_mvp_arch_fence_rw_rw@clang sha256=b069daa9858b94f2e53b35d319c8cbbb6744412519be762b7a19dedd19e73c0d *)
+{
+state=0; number=0;
+0:x10=state; 0:x11=number; 0:x6=1; 0:x7=1;
+1:x10=state; 1:x11=number; 1:x9=0;
+}
+ P0           | P1             ;
+ sd x6,0(x10) | ld x5,0(x11)   ;
+ fence w,w    | beq x5,x9,LC00 ;
+ sd x7,0(x11) | fence rw,rw    ;
+ fence w,w    | ld x6,0(x10)   ;
+              | LC00:          ;
+exists (1:x5=1 /\ 1:x6=0)

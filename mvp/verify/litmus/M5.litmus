@@ -1,0 +1,77 @@
+RISCV M5
+(* SPDX-License-Identifier: GPL-3.0-only *)
+(* Copyright (C) 2026 James Morris <jamorris@linux.microsoft.com> *)
+(* Premise O5: "the record before the ring's later records: if the control
+   hart's acquire of a ring reads a head that covers a ring record which the
+   hart posted after its step, then its look for that hart's record, made
+   after the acquire and its fence, reads the step's change number (4.7)"
+   (planning/mvp-m16-design.md, 4.14).
+   Expected: Never
+   Message passing with fence w,w and fence r,r through a ring, as compiled
+   in build/mvp/gcc/remap/be-mvp.elf and build/mvp/clang/remap/be-mvp.elf
+   (the lines in mvp/verify/litmus/sequences/remap/SYMBOL-TOOLCHAIN.s; GCC's
+   address, then Clang's): the changed hart writes its record, and later its
+   guest's access posts a DENIAL on the hart's outbound ring; hart 0 visits
+   that ring and looks for the record.
+   P0, the changed hart: be_mvp_remap_serve, then be_mvp_dispatch at a later
+   exit:
+     sd x6,0(x10)    the record's change number, 1      102070402 1020701a0
+     fence w,w       be_mvp_arch_fence_w_w, through be_mvp_exec_fence_w_w,
+                     the serve's tail call at           10207041a 1020701ba
+     sd x7,0(x11)    the DENIAL record's bytes, 5, be_mvp_post_denial,
+                     called at                          102070688 10207030e
+     fence w,w       the same, called at                102070694 10207031a
+     sd x8,0(x12)    the head, be_mvp_ring_publish, called at 1020706a0 and
+                     102070324                          10200892e 102008874
+   P1, hart 0's visit of that ring, in drain:
+     ld x5,0(x12)    the head, be_mvp_ring_acquire, called at 102069c60 and
+                     1020695da                          10200895a 102008892
+     fence r,r       be_mvp_arch_fence_r_r, through be_mvp_exec_fence_r_r,
+                     called at                          102069c82 1020695e6
+     ld x6,0(x10)    the record's change number, remap_look, called at
+                     102069c8a and 1020695ee            10206996e 102069994
+   The acquire's checks on the head branch before its fence, and the look's
+   on whether a step is awaited before its load; a branch orders no later
+   load under RVWMO (its rule 11 orders stores), so the test leaves them
+   out. Every other record that the hart posts on that ring after its step
+   is posted after the serve's fence w,w, as the DENIAL is, and either of
+   the hart's two fences alone leaves M5 Never (4.14). The look's place,
+   after the acquire and its fence and before the take, is the visit's order
+   in drain (4.5). A reduced test keeps fewer accesses and orderings than
+   the code, so it allows at least the code's outcomes: Never here is Never
+   there.
+   Forbidden: hart 0 reads a head that covers the DENIAL record, and then a
+   change number older than the step's.
+   Digests (mvp/verify/litmus/sequences.txt):
+   remap:be_mvp_remap_serve@gcc sha256=32012ce9dd09a402b53de14e43bf812b90cc06e10dceaa101944b9b07fba9dd8
+   remap:be_mvp_remap_serve@clang sha256=7162039acade0dc87807d42a851edf2139d6a06a66f50b51529619e6af080bb3
+   remap:be_mvp_dispatch@gcc sha256=cf424a298d676a89edf7ae453035a82c1569a72c31dcdd56224fc8b210381eb5
+   remap:be_mvp_dispatch@clang sha256=30b14e59ad1465751b74a6cacc4e9504c1a8c6e986667cbf5ff99279c6f77dc0
+   remap:be_mvp_ring_publish@gcc sha256=efe0535ed6c6fbec1ae9b4104ee245ae2cbd4a9ca3be87b3a8ec5c1729eaa569
+   remap:be_mvp_ring_publish@clang sha256=b711c6231b4fd53b0c441d9e3a992a064d56587e1764cd58a94d66a31d140f96
+   remap:drain@gcc sha256=752aaec9ba918c5a8c5501c58fad0906e2ca11bf18b013afa5b8a1db20e2fee6
+   remap:drain@clang sha256=d3429a92ee0c335f408f5dc5e274b6fc5a4287b4693f70d6a53ede6bfc6dd42a
+   remap:be_mvp_ring_acquire@gcc sha256=c29c6fb9ed03ee41d224653e746ff7b5d224469e19820cc0d27fca82973cf765
+   remap:be_mvp_ring_acquire@clang sha256=a994f23057b4f865722f8e59fef642e6480bef64d06abf711a618ae0dfd2a211
+   remap:remap_look@gcc sha256=500a10c32991e80bea5685121db15e1d646715b537c6dce20fcd932e2289a9f6
+   remap:remap_look@clang sha256=6bad6f6760ea99acd3fa02fae850e35b2e5eaa19b81fb05ea392125c9fd41280
+   remap:be_mvp_exec_fence_w_w@gcc sha256=4ca341f21e08d645f114bc82404183b0f4c47da99debac293ab2593818b34212
+   remap:be_mvp_exec_fence_w_w@clang sha256=221fbc8bb743a7064950fe5b8ff7524bbde0a3d6085e5d9131e539387eb5573c
+   remap:be_mvp_arch_fence_w_w@gcc sha256=4a9c49b5aeb97cd559e75906fa16144d0b05bd33affb259ae823429b7fb89d2b
+   remap:be_mvp_arch_fence_w_w@clang sha256=4a9c49b5aeb97cd559e75906fa16144d0b05bd33affb259ae823429b7fb89d2b
+   remap:be_mvp_exec_fence_r_r@gcc sha256=4ca341f21e08d645f114bc82404183b0f4c47da99debac293ab2593818b34212
+   remap:be_mvp_exec_fence_r_r@clang sha256=221fbc8bb743a7064950fe5b8ff7524bbde0a3d6085e5d9131e539387eb5573c
+   remap:be_mvp_arch_fence_r_r@gcc sha256=a173287af103bb3df9e7a542c380e51560c7777708cf7ac49430094df5ce713b
+   remap:be_mvp_arch_fence_r_r@clang sha256=a173287af103bb3df9e7a542c380e51560c7777708cf7ac49430094df5ce713b *)
+{
+rnumber=0; slot=0; head=0;
+0:x10=rnumber; 0:x11=slot; 0:x12=head; 0:x6=1; 0:x7=5; 0:x8=1;
+1:x10=rnumber; 1:x12=head;
+}
+ P0           | P1           ;
+ sd x6,0(x10) | ld x5,0(x12) ;
+ fence w,w    | fence r,r    ;
+ sd x7,0(x11) | ld x6,0(x10) ;
+ fence w,w    |              ;
+ sd x8,0(x12) |              ;
+exists (1:x5=1 /\ 1:x6=0)

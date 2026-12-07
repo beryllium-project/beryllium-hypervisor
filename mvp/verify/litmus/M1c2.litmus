@@ -1,0 +1,36 @@
+RISCV M1c2
+(* SPDX-License-Identifier: GPL-3.0-only *)
+(* Copyright (C) 2026 James Morris <jamorris@linux.microsoft.com> *)
+(* Premise O1: "a request is read whole: a hart that reads a request's
+   change number reads the state that was written with it"
+   (planning/mvp-m16-design.md, 4.14).
+   Control 2 of M1: "the changed hart's removed" (4.14's table of tests).
+   Expected: Sometimes
+   Its test is M1 (M1.litmus), which gives each line of the program as
+   compiled in build/mvp/gcc/remap/be-mvp.elf and
+   build/mvp/clang/remap/be-mvp.elf; addresses here are GCC's, then Clang's.
+   Here the program lacks P1's fence rw,rw, the call of
+   be_mvp_exec_fence_rw_rw at 10207036a and 10207013a in be_mvp_remap_serve,
+   between the request's change number and its state. The rest is the
+   test's.
+   The outcome, which M1 forbids and this control must show: the changed
+   hart reads the new change number with the state as it was before the
+   request.
+   Digests (mvp/verify/litmus/sequences.txt):
+   remap:be_mvp_remap_serve@gcc sha256=32012ce9dd09a402b53de14e43bf812b90cc06e10dceaa101944b9b07fba9dd8
+   remap:be_mvp_remap_serve@clang sha256=7162039acade0dc87807d42a851edf2139d6a06a66f50b51529619e6af080bb3
+   remap:be_mvp_exec_fence_rw_rw@gcc sha256=10a001918306c264c53a22c04068758c5bf7e038bb5ab0310adecea8a1a62a9f
+   remap:be_mvp_exec_fence_rw_rw@clang sha256=67a4c99dc05db3416519997c6d2910c9c743d9363b1621c4dfe004d4df985c68
+   remap:be_mvp_arch_fence_rw_rw@gcc sha256=b069daa9858b94f2e53b35d319c8cbbb6744412519be762b7a19dedd19e73c0d
+   remap:be_mvp_arch_fence_rw_rw@clang sha256=b069daa9858b94f2e53b35d319c8cbbb6744412519be762b7a19dedd19e73c0d *)
+{
+state=0; number=0;
+0:x10=state; 0:x11=number; 0:x6=1; 0:x7=1;
+1:x10=state; 1:x11=number; 1:x9=0;
+}
+ P0           | P1             ;
+ sd x6,0(x10) | ld x5,0(x11)   ;
+ fence w,w    | beq x5,x9,LC00 ;
+ sd x7,0(x11) | ld x6,0(x10)   ;
+ fence w,w    | LC00:          ;
+exists (1:x5=1 /\ 1:x6=0)
