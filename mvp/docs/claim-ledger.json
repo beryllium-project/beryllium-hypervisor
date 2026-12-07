@@ -2938,7 +2938,7 @@
       "scope": "M16: the mapping and invalidation protocol, under emulation, in remap's own images and its test images, on QEMU's virt machine. No row here is part of MVP 1.0's claim, of the M11 candidate's, or of the M15 candidate's, and none is about a released image.",
       "page": "claim-mappings.md",
       "opensbi_commit": "ed70256dd22c09962d146e433834239825ef0616",
-      "candidate_tree": null,
+      "candidate_tree": "c1807c6801ce1fb66ee7d523e47e2e7934cf9481",
       "claims": [
         {
           "id": "M16-C01",
@@ -2978,12 +2978,17 @@
               "path": "mvp/tests/check-image.py",
               "sha256": "10c4eababf27ca110672a21e76da6e678f81dae56a8dc9f0d1da374dd8448a88",
               "note": "The image checker, on remap's images under both toolchains: hart 0's handed-over state holds the protocol's sealed record and run state, and a mutation that puts the run state in read-only data is refused; the install is called from boot and from the serve alone, and its bytes are B2's install, and a mutation with a second call site or with other fence operands is refused."
+            },
+            {
+              "path": "mvp/results/20261207-m16-candidate/MANIFEST.sha256",
+              "sha256": "a99a20502a7029b5031d6eb48dafdaf04dbac2c60ae47a38c90c7333a0cab745",
+              "note": "The record of seven of the candidate's gates, made by tools/rc-record.py from a clean clone at the candidate's tree, which its rc.txt names: the tool lock, check, evaluate, the U-Boot rehearsal, kernel-repro, model-check, and the model's evaluator, each with its result line. Among host/qemu/'s runs are remap's own 3, and host/qemu/remap-tests/ holds the test rows' 44 runs, with no disk image; each attempt of these runs has its capture, the capture checker's verdict, the oracle's record of the machine after it had stopped, the boundary's record, and the judge's record. host/records/image-check-remap.txt is the image checker's record of remap's own images, and image-check-remap-tests.txt of the test images of its 39 rows. evaluate built every output again in the pinned evaluator image, and all 1,944 equal the host's (evaluator/compare-images.txt), the 234 test images among them."
             }
           ]
         },
         {
           "id": "M16-C02",
-          "claim": "In each of [n] tested changes, by the guests' own accounts and by a witness that read the machine after it had stopped: after a guest's first refused access to a page that the change withdrew from its VS domain, no access of that guest to the page succeeded until a later change gave it again;",
+          "claim": "In each of 9 tested changes, by the guests' own accounts and by a witness that read the machine after it had stopped: after a guest's first refused access to a page that the change withdrew from its VS domain, no access of that guest to the page succeeded until a later change gave it again;",
           "methods": [
             "semantic checker",
             "emulation"
@@ -3008,6 +3013,11 @@
               "path": "mvp/tests/run-qemu.sh",
               "sha256": "8d7257ae1038a7c9d9648aa99edef7f698e8fc77a416099febdc62f558691c1e",
               "note": "The run harness: it runs remap's own rows, remap/TOOLCHAIN/ROW, on k3-like with GCC and with Clang and on k3-like-smepmp with GCC, under the boundary; each attempt is judged by the capture checker, the boundary's checker, and the judge with the witness's record, and passes only where all three pass."
+            },
+            {
+              "path": "mvp/results/20261207-m16-candidate/MANIFEST.sha256",
+              "sha256": "a99a20502a7029b5031d6eb48dafdaf04dbac2c60ae47a38c90c7333a0cab745",
+              "note": "host/records/remap-counts.txt, which tests/check-remap.py counts wrote, holds in its head the SHA-256 of mvp/scenarios/remap/tests.json, of mvp/tests/remap-cases.json, and of remap's expectation as the record holds it (host/scenario/remap/expect/remap.json); its changes lines name the attempt that passed of each of remap's own 3 runs, clang-remap-k3-like.1, gcc-remap-k3-like.1, and gcc-remap-k3-like-smepmp.1, each with the expectation's 3 changes and the SHA-256 of that attempt's judge's record in host/qemu/, which ends PASS, none of its rules having found anything: 9 tested changes in all, the changes total of its last line, BE_MVP_REMAP_COUNTS: changes=9 failures=9, which the ledger's check ties to this count."
             }
           ]
         },
@@ -3033,6 +3043,11 @@
               "path": "mvp/scenarios/remap/scenario.json",
               "sha256": "93ad608993e0e0b165d976d984076aa5d169dea0a90897466395d0a9d9e3feed",
               "note": "The states: A gives G0 the right to read and write P and G1 nothing; B gives G1 the right to read P and G0 nothing; C gives both the right to read it. So only the writer holds P while it may write it, and in B and C no VS domain may write it."
+            },
+            {
+              "path": "mvp/results/20261207-m16-candidate/MANIFEST.sha256",
+              "sha256": "a99a20502a7029b5031d6eb48dafdaf04dbac2c60ae47a38c90c7333a0cab745",
+              "note": "In host/qemu/, the judge's record of the attempt that passed of each of remap's own 3 runs (.remap.txt), which host/records/remap-counts.txt names by its SHA-256, ends PASS: none of its rules, w2 (the design's W2) among them, found anything."
             }
           ]
         },
@@ -3063,12 +3078,17 @@
               "path": "mvp/tools/gen-scenario.py",
               "sha256": "441c33295c3a66d3048e3d7d1cd872b64bd0a2dc8e088a52259b6842df1cb1c9",
               "note": "The values that the judge compares with: from the scenario file the generator derives each state's roots and each VS-domain hart's hgatp in each state, each change's steps, the last state, and each VS domain's count of changes of regime, into remap's expectation, which the judge reads."
+            },
+            {
+              "path": "mvp/results/20261207-m16-candidate/MANIFEST.sha256",
+              "sha256": "a99a20502a7029b5031d6eb48dafdaf04dbac2c60ae47a38c90c7333a0cab745",
+              "note": "In host/qemu/, the attempt that passed of each of remap's own 3 runs has the oracle's record of the machine after it had stopped (.oracle.json) and the judge's record (.remap.txt), which ends PASS: none of its rules, w3 and w4 (the design's W3 and W4) among them, found anything."
             }
           ]
         },
         {
           "id": "M16-C05",
-          "claim": "In each of [n] tested failures of a step, by the same witnesses, the run ended, and no VS domain reached what the failed change would have given it.",
+          "claim": "In each of 9 tested failures of a step, by the same witnesses, the run ended, and no VS domain reached what the failed change would have given it.",
           "methods": [
             "adversarial test",
             "semantic checker",
@@ -3104,6 +3124,11 @@
               "path": "mvp/tests/check-image.py",
               "sha256": "10c4eababf27ca110672a21e76da6e678f81dae56a8dc9f0d1da374dd8448a88",
               "note": "Each test image is checked as its row's: its marker holds the mask of its row's switches, each switch's bit the protocol header's, and no image but a test image holds that marker; a row with a form of the install holds that form, called once, by the serve; and a test image is refused as remap's own."
+            },
+            {
+              "path": "mvp/results/20261207-m16-candidate/MANIFEST.sha256",
+              "sha256": "a99a20502a7029b5031d6eb48dafdaf04dbac2c60ae47a38c90c7333a0cab745",
+              "note": "host/records/remap-counts.txt has a failure line for each of the 9 counted tests, t-hgatp, t-bound, t-index-count, t-stale, t-record, t-position-below, t-position-beyond, t-position-unaligned, and t-ended, each with its case, and a paired line for each of their 11 controls; each line names the attempt that passed in host/qemu/remap-tests/ and the SHA-256 of its judge's record, and each test's record ends PASS: none of its rules, given among them, found anything. host/qemu/remap-tests/ holds the test rows' 44 runs, with no unmet attempt. The counts' record's last line, BE_MVP_REMAP_COUNTS: changes=9 failures=9, gives this part's count, its failures total, which the ledger's check ties to it."
             }
           ]
         },
@@ -3144,6 +3169,41 @@
               "path": "mvp/verify/litmus/sequences.txt",
               "sha256": "cc0e2fd1a2caf8b84110ed39707c3abf136060cf33fc51998908d245f7cebfde",
               "note": "The litmus record, which the candidate's commit derives with its remap set: the compiled sequences of remap's monitors that the tests mirror. The tests M1 to M5 (premises O1, O2, O3 twice, and O5) and their twelve controls come with it under mvp/verify/litmus/, and ./mvp/mvp verify runs each under herd7, each test expected Never and each control Sometimes. M5's store of the DENIAL record's bytes stands for be_mvp_post_denial's stores, which the record cites by their call alone; M5's forbidden outcome reads neither those bytes nor their slot, so its verdict rests on the cited store of the record's change number, the cited fences, and the cited store of the ring's head. O4, the interleaving's sequential consistency, is discharged by nothing."
+            },
+            {
+              "path": "mvp/verify/litmus/M1.litmus",
+              "sha256": "d0fffae3eac5a8aa223724f78190b90f9caad16add351e3c2753b8c1ca9809dd",
+              "note": "Litmus test M1, of premise O1, \"a request is read whole: a hart that reads a request's change number reads the state that was written with it\" (planning/mvp-m16-design.md, 4.14), on remap's monitors as GCC and Clang compiled them, whose lines the litmus record holds; expected Never. Its 2 controls, each expected Sometimes: M1c1 (\"the control hart's fence removed\") and M1c2 (\"the changed hart's removed\")."
+            },
+            {
+              "path": "mvp/verify/litmus/M2.litmus",
+              "sha256": "0184b4c8e2486ea7036ced476bebb3512d17fba9a808ad35847d1f6663bf4718",
+              "note": "Litmus test M2, of premise O2, \"a record is read whole\" (planning/mvp-m16-design.md, 4.14), on remap's monitors as GCC and Clang compiled them, whose lines the litmus record holds; expected Never. Its 2 controls, each expected Sometimes: M2c1 (\"the changed hart's fence removed\") and M2c2 (\"the control hart's removed\")."
+            },
+            {
+              "path": "mvp/verify/litmus/M3.litmus",
+              "sha256": "598aae6d49c7b996701798b42349a97555af75854d59cd41e4aca4ec519ed459",
+              "note": "Litmus test M3, of premise O3, \"the handoff: each access that a losing guest made before its hart's step precedes, in the global memory order, each access that a gaining guest makes after its hart's step\" (planning/mvp-m16-design.md, 4.14), on remap's monitors as GCC and Clang compiled them, whose lines the litmus record holds; expected Never. Its control, expected Sometimes: M3c1 (\"the control hart's branches removed and its fence narrowed\")."
+            },
+            {
+              "path": "mvp/verify/litmus/M4.litmus",
+              "sha256": "01d6cac1f4856e01f24c7a8ff6380667d0596fa00f6d71ac99921b13d9e32ee2",
+              "note": "Litmus test M4, of premise O3, \"the handoff: each access that a losing guest made before its hart's step precedes, in the global memory order, each access that a gaining guest makes after its hart's step\" (planning/mvp-m16-design.md, 4.14), on remap's monitors as GCC and Clang compiled them, whose lines the litmus record holds; expected Never. Its 4 controls, each expected Sometimes: M4c1 (\"the three fences as the blocks' are\"), M4c2 (\"the losing hart's narrowed\"), M4c3 (\"the gaining hart's narrowed\"), and M4c4 (\"the control hart's branches removed and its fence narrowed\")."
+            },
+            {
+              "path": "mvp/verify/litmus/M5.litmus",
+              "sha256": "1b4a061a1fd89ed26917016696415c2284aec47664d5405d10fe9aff878ef588",
+              "note": "Litmus test M5, of premise O5, \"the record before the ring's later records: if the control hart's acquire of a ring reads a head that covers a ring record which the hart posted after its step, then its look for that hart's record, made after the acquire and its fence, reads the step's change number (4.7)\" (planning/mvp-m16-design.md, 4.14), on remap's monitors as GCC and Clang compiled them, whose lines the litmus record holds; expected Never. Its 3 controls, each expected Sometimes: M5c1 (\"both of the hart's fences removed\"), M5c2 (\"the control hart's fence removed\"), and M5c3 (\"the look made before the acquire\")."
+            },
+            {
+              "path": "mvp/results/20261207-verify-m16-candidate/litmus.txt",
+              "sha256": "ac0da62f0a6e95d052be99322a604adcbea9198f3d5692b96419f97b86c31e08",
+              "note": "The litmus suite's record in the verifier's record of ./mvp/mvp verify at the candidate: herd7 7.58 ran each of the 22 tests, each observing what it expects, M1 to M5 Never and their 12 controls Sometimes, with L1 to L5 Never; each line names its test's SHA-256, and its sequences_sha256 is the litmus record's (mvp/verify/litmus/sequences.txt). Its last line: BE_MVP_LITMUS: PASS premises=9 controls=12 never=10 sometimes=12 not_run=0."
+            },
+            {
+              "path": "mvp/results/20261207-m16-candidate/MANIFEST.sha256",
+              "sha256": "a99a20502a7029b5031d6eb48dafdaf04dbac2c60ae47a38c90c7333a0cab745",
+              "note": "The gates' record: its rc.txt has the model-check gate, ./be model-check, passed in 275 s, and the model's evaluator in 280 s, each with its result line."
             }
           ]
         }

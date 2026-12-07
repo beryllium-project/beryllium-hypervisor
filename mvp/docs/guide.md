@@ -3979,7 +3979,9 @@ tree's inputs were not checked.
 
 The litmus tests M1 to M5, with their controls, come with the
 candidate's commit, which derives the litmus record with its `remap`
-set (the litmus tool, above).
+set (the litmus tool, above). `./mvp/mvp verify` ran them at the
+candidate, as a gate: each test `Never`, and each control `Sometimes`.
+Its record is `mvp/results/20261207-verify-m16-candidate/`.
 
 ### What this does not show
 

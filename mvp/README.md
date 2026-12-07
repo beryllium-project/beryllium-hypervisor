@@ -1450,7 +1450,10 @@ plan, "Architecture" and "The triggers for Instance 3").
   human signed, and never from an unsigned one; the candidate's commit
   holds them, the litmus tests M1 to M5 and their twelve controls, and
   `remap`'s excerpts (items 173 and 185), and the gates run there (the
-  design's 7.2 and 7.3).
+  design's 7.2 and 7.3). At the candidate, the litmus record and the
+  target digests were derived again at the signed commit `5416822e`
+  (item 173), and the ten gates of the design's 7.3, the board's build
+  gate among them, ran there (2026-12-07).
 - **Hart region** (port rule `hart-region`, `src/mvp-layout.h`). A NOLOAD
   region of two 64 KiB blocks at `0x1_0204_4000`, right after B7's pool,
   in the pool's segment (Q1). Each block holds the hart's 8 KiB trusted
@@ -14688,7 +14691,18 @@ M5's reset rule.
     last signed commit (7.2). The second range changes those inputs
     again, in `remap`'s test images and in comments, so the record is
     still derived at M16-4's candidate, whose commit holds it (item 185).
-    Open until `./mvp/mvp verify` has run at the candidate as a gate.
+    M16-4's candidate, the commit at which its gates ran, derives the
+    records again at the signed `5416822e`, the last commit of M16-3's
+    second range: no later commit, to the candidate, changes a path that
+    they bind (the derivation moved the records' target lines, the words
+    of the litmus record's head, and its two `two-guests` ELF lines, and
+    added `remap`'s set: its two ELF lines and 34 symbols, each with its
+    excerpt; no symbol of the earlier set moved, and the target digests
+    moved in their target line alone). Before that commit the records
+    name `11c681b2`. `./mvp/mvp verify` then ran at the candidate with
+    every suite, as a gate (2026-12-07). The binding stays: a later
+    change to the plain guest's Image moves the records' ELF lines
+    again, and needs the same re-derivation. Closed.
 174. **Three inputs reach the monitors' bytes outside the litmus tool's
     `INPUTS` (found at M16-3).** `bringup/k3-b1/src/b1-handoff.S`
     (compiled into every monitor), `mvp/tools/gen-partition.py` (the
@@ -14843,8 +14857,10 @@ M5's reset rule.
     controls, and `remap`'s excerpts in the litmus record come with
     M16-4's candidate's commit, with the record (item 173) (the design's
     7.2); before that commit the tree holds the litmus tool's support for
-    them alone. Open until `./mvp/mvp verify` has run them at the
-    candidate as a gate.
+    them alone. The candidate's commit holds the 17 tests, M1 to M5 and
+    their 12 controls, and `remap`'s 34 excerpts in the litmus record;
+    `./mvp/mvp verify` ran at the candidate as a gate, and gave each
+    test `Never` and each control `Sometimes`. Closed.
 186. **An access made before the first change but printed after the
     first request is read as a late start (M16-3d).** Both the judge and
     the capture checker hold a guest whose first load or store line
@@ -14864,7 +14880,7 @@ M5's reset rule.
     and it refuses the next denial. The counter counts it as a tested
     failure. A reading, for the responsible human, whose sign-off of
     M16-3's second range (2026-12-06) accepted it: `t-record` is counted,
-    and the counts' failures are nine. Open until M16-4's result.
+    and the counts' failures are nine. Closed, with that decision.
 188. **`remap`'s test images are GCC's, on `k3-like` (M16-3d).** Each
     test row runs with GCC alone, on `k3-like`, and five of them also on
     `k3-like-smepmp`; Clang builds no test image. Open.

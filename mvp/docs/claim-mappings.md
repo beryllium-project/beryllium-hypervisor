@@ -25,7 +25,7 @@ M1 to M5 with their controls, come with the candidate's commit
 > emulator, firmware, and guest, the monitor changed the G-stage
 > mappings in force for a VS domain while the system ran, among states
 > that were declared with the configuration and checked and sealed
-> before any hart started, one change at a time. In each of [n] tested
+> before any hart started, one change at a time. In each of 9 tested
 > changes, by the guests' own accounts and by a witness that read the
 > machine after it had stopped: after a guest's first refused access to
 > a page that the change withdrew from its VS domain, no access of that
@@ -33,7 +33,7 @@ M1 to M5 with their controls, come with the candidate's commit
 > guest that held a page saw its contents change in a state that gave no
 > VS domain the right to write it; and at the end the page held the last
 > value that its one writer had stored, and each changed hart's G-stage
-> root was the root of the state in force. In each of [n] tested
+> root was the root of the state in force. In each of 9 tested
 > failures of a step, by the same witnesses, the run ended, and no VS
 > domain reached what the failed change would have given it. That no
 > guest can use a right to a page that a change withdraws, once any
@@ -76,10 +76,30 @@ M1 to M5 with their controls, come with the candidate's commit
 
 ## The candidate
 
-The candidate is one tree of this repository: the tree of the
-candidate's commit, at which the gates of the design's 7.3 run. Until
-they have passed there, the ledger names no tree, and each count of the
-clause is written `[n]`.
+The candidate is one tree of this repository:
+`c1807c6801ce1fb66ee7d523e47e2e7934cf9481`, the tree at which the gates
+passed on 2026-12-07. The ledger names it. It is named by its tree
+because the responsible human's sign-off gives a commit another name and
+keeps its tree: `git log --format='%H %T'` finds the commit of this line
+that has it.
+
+The gates' records are under `mvp/results/`:
+
+- `20261207-m16-candidate/`
+  ([rc.txt](../results/20261207-m16-candidate/rc.txt)): the tool lock,
+  `check`, `evaluate`, the U-Boot rehearsal, `kernel-repro`,
+  `model-check`, and the model's evaluator. Each claim row of the
+  ledger's fourth set cites its `MANIFEST.sha256`;
+- `20261207-cheri-check-m16-candidate/`
+  ([README](../results/20261207-cheri-check-m16-candidate/README.md)):
+  the CHERI check;
+- `20261207-verify-m16-candidate/`
+  ([README](../results/20261207-verify-m16-candidate/README.md)):
+  `verify`, with every suite, the litmus suite's verdicts on M1 to M5
+  and their controls among them.
+
+The records name the candidate's commit as it was when the gates ran,
+before its sign-off, and the same tree.
 
 ## Where the evidence is
 
