@@ -1933,3 +1933,110 @@ nothing ran on one.
 
 No AI system accepted a result, re-set a limit, added a
 `Signed-off-by`, or pushed.
+
+## 32. After the release: M16-4, the words and the gates
+
+This section covers M16-4, the claim's words and the gates (from
+2026-12-07), on the workstation: the claim ledger tool's changes for
+M16's set, the claim's page and the ledger's set, the guide's and the
+README's words, the smaller pages, and the proofs' records derived at
+the candidate with the litmus tests that M16-3e wrote. One owner session
+made it, on `claude-opus-5.5`: the second session that section 31 names.
+Every sub-agent that wrote code, a test, a tool, or a draft ran on
+`claude-opus-5.5`, in a clone of its own whose pushes were disabled,
+under a brief that named what it might read; the reviewer, which read
+the range before the candidate was cut, ran on an unlisted model,
+read-only. None had the board, and nothing ran on one. This section is
+written in two parts: what stands at the candidate, below; and the
+gates, their records, and the evidence, which are added with the result.
+
+- **The inventory.** One sub-agent read the tree, the design, and the
+  plan read-only, and listed every place that M16-4 changes and every
+  step that M16-4 must take, with two drafted briefs. The owner session
+  read it, decided each question that it raised, and wrote the briefs'
+  final texts.
+- **The tools.** One sub-agent wrote the claim ledger tool's changes: a
+  design first, which the owner session answered; then three parts (a
+  proof about the abstract model among the methods of a set from M16's
+  on; the clause's counts in M16's form, held whole to the record that
+  the counter of the design's 4.18 writes; the self-test's made-up set
+  in M16's form). The owner session read every line of each part, ran
+  its checks again, tried the record's form on a record that the counter
+  had written, and accepted the part. The sub-agent reported one slip of
+  its own: looking for such a record, it listed and read a few lines of
+  one file outside its clone, in another lane's scratch build; nothing
+  of it was used.
+- **The words.** A second sub-agent drafted the claim's page, the
+  ledger's set with its notes, the guide's subsection, the README's rows
+  and open items, the glossary's, the roadmap's, and the planning
+  index's lines, and listed the place in the tree behind each statement.
+  The owner session compared the page's clause and limit with the
+  design's 4.18 word for word, read each note against the code, answered
+  each of the drafter's questions, and changed one note's sentence; the
+  drafter then made the words' commits, which the owner session read
+  line by line. After the review round, the owner session changed five
+  of the set's notes, the guide's account of the ledger's check of the
+  counts and one row of its table, two of the README's lines, and one
+  sentence of the claim's page, as its answers to the round required
+  (below).
+- **The litmus tests and the records.** The seventeen litmus tests and
+  their excerpts are M16-3e's, written by that lane's sub-agent and
+  fitted in scratch (section 30). The owner session derived the litmus
+  record and the target digests at the candidate, from the responsible
+  human's last signed commit, after a rehearsal of that derivation at
+  the same commit. In the rehearsal, no symbol row of the earlier sets
+  moved; the two ELF files of the two-guests monitors did, since each
+  monitor holds the expected measurement of the guest's Image, and the
+  target digests moved in their target line alone.
+- **The review.** One further sub-agent, on an unlisted model, which had
+  written none of it, read the range read-only against the design and
+  the tree, with the proofs' records as derived and the drafts of the
+  evidence and of this section, in one round, before the candidate was
+  cut: six findings, which it marked five blockers and one major. None
+  was in the monitor, a proof, or a test row. The first was in the
+  ledger's tool: its check of M16's counts held the counter's record to
+  its shape alone, so that a record that the counter could not have
+  written passed, the self-test's own among them. Four were notes of the
+  ledger's set that said more than the code does, or other. The sixth
+  was that the litmus record does not hold the compiled stores that one
+  store of the test M5 stands for. The owner session checked each
+  finding against the tree and took all six. The tools' sub-agent made
+  the tool's fix, a commit of its own: the ledger derives the record's
+  lines again from the candidate's tree and the gates' record, and
+  requires the record to be those lines; the owner session read each
+  line, and tried it on the counts' record of one whole check, which it
+  takes, and on a copy with one failure line left out, which it refuses
+  at that line. Finding eight of the fix's smaller rules held by no case
+  of the self-test, the owner session asked for cases, which the
+  sub-agent added in a second working commit, folded into the fix's. The
+  owner session rewrote the four notes, with the guide's and the
+  README's words on that check, and one row of the guide's table that
+  said what one of the notes had. The sixth it answered in words, in a
+  note and in the evidence: M5's forbidden outcome reads neither those
+  stores nor their place, so its verdict does not rest on them. The
+  range did not go back to the reviewer.
+- **The landing and the candidate.** The owner session put the work on
+  the public line's working branch as eight commits, each a step: the
+  tools' three, the tool's fix that the review asked for, the words
+  under `mvp/`, the words under `planning/`, this section, and the
+  candidate, which adds the proofs' records alone. It wrote each
+  commit's message, and the ledger's note on each pin that a commit
+  moves.
+- **The held results.** Nothing of them is in this range, and no
+  sub-agent had them.
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| The inventory of M16-4's places and steps | A sub-agent, read-only; read by the owner session | M16-4 |
+| The claim ledger tool's changes and their self-test | One sub-agent, design first and then in parts; every part read by the owner session | M16-4 |
+| The claim's page, the ledger's set, the guide's subsection, the README's rows and items, the smaller pages | A sub-agent's drafts and commits, read against the code by the owner session | M16-4 |
+| The litmus tests and their excerpts | M16-3e's sub-agent (section 30) | M16-3e |
+| The proofs' records derived at the candidate, and their rehearsal | The owner session | M16-4 |
+| The review round | A further sub-agent on an unlisted model, read-only, one round | The project's rule of one review round |
+| The review's fix of the ledger's tool | The tools' sub-agent; read line by line and tried by the owner session | M16-4 |
+| The review's answers in the set's notes, the guide, the README, and the claim's page | The owner session | M16-4 |
+| The range's composition, the commit messages, the ledger's notes, the candidate, and this section | The owner session | M16-4 |
+| Every sign-off, and every push to the public repository | The responsible human alone | Each his own act |
+
+No AI system accepted a result, re-set a limit, changed the claim's
+words, added a `Signed-off-by`, or pushed.
