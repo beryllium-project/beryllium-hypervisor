@@ -1,0 +1,35 @@
+schema=be-mvp-evidence-v1
+kind=development
+source_commit=d1ad6791fd3fb180d22cb7414c05fd194c458488
+source_tree=clean
+lock_sha256=7fba0ae202de3a9d5f34dad3ab3cbfe4faa2b68d68dd2b59af93dfb65c3fd391
+lock_check_status=0
+closure_sha256=87263109e66099d238da9b90e59fe5ca8d8e3bcbaaed0f09c2c9201f8c862866
+scenario=two-guests scenario_sha256=4bda6abe6411e7414b2e0435f73cd90438ae6bbb0956aa44b00509d7a33157f5
+scenario=te-poc scenario_sha256=512cc043e91f7583c6504935701d360f661a5cca07d11c696c6cb364ae5ba524 authority-report.json=acfdb393c424c5bffc327e63e81e65c42093e54e3127c1b78774746b58fa612c policy.te=4a1fac2bdea04cbcf4f3248c21cb41cf2823625b46d284c45d9c69b6a25b8b2d
+scenario=anchor scenario_sha256=b164f4c5d3b105503aa490cd6b7674c22d833666e62b9ad7d70519c7d081db58 authority-report.json=6ec9a48c11138d8e1b5a32c62cfe8abf572ab5b5307025f69d1abc3c35be3c24 policy.te=bfecfa923eaa64782cca2f662091de1329eba2c969408a59f04a8c0234fc79aa
+scenario=io-service scenario_sha256=4bc97384b8f0fb00f5758e4d61e05ec6dd1ee0987f2bcf19c02a04e45fd18ce2 authority-report.json=454b947b32c29d7a936d940bc60c964fb66012e544b8de6f531d62f7519cb8a6 policy.te=deab0bed1e4a1a011a2f8d858bd8bb2203c3ac9814dcbd078941ba4d8603026a
+scenario=remap scenario_sha256=93ad608993e0e0b165d976d984076aa5d169dea0a90897466395d0a9d9e3feed authority-report.json=1907d5043417613ccd0dfa1734d3ad4d0149bedc90729f9c2033c1e82936702c policy.te=4a1fac2bdea04cbcf4f3248c21cb41cf2823625b46d284c45d9c69b6a25b8b2d
+images=1944
+images_commit_named=14
+references=113
+log_exports=111
+records=image-check,variants,probes,budgets,platform-probe,partition-tool,run-tool-check,image-check-io-service,image-check-io-tests,io-test-twins,io-counts,image-check-remap,image-check-remap-tests,remap-counts
+capture_self-test=BE_MVP_CAPTURE_SELF_TEST: PASS cases=506 failed=0
+capture_mutation-test=BE_MVP_CAPTURE_MUTATIONS: PASS mutations=508 rejected=508 seed=0x4d30
+policy_check=BE_MVP_POLICY: PASS scenario=te-poc grants=6 flows=1 checks=8 config=0627b241b5e3285177bda6bf5176df4d3381c043619185a39d7029796bc80c6f
+policy_check_anchor=BE_MVP_POLICY: PASS scenario=anchor grants=12 flows=2 checks=8 config=e28c1539a8218f0d1c1c89d2b5b647321d6a5e8837392b42ce9c986adb925540
+policy_self_test=BE_MVP_POLICY_SELF_TEST: PASS cases=281
+policy_mutations=BE_MVP_POLICY_MUTATIONS: PASS mutations=24 rejected=24
+BE_MVP_QEMU_TOOLCHAIN[gcc]: runs=68 attempts=70 refused=2
+BE_MVP_QEMU_TOOLCHAIN[clang]: runs=56 attempts=61 refused=5
+BE_MVP_QEMU: PASS runs=124 attempts=131 refused=7
+io_tests=BE_MVP_QEMU_TOOLCHAIN[gcc]: runs=132 attempts=132 refused=0
+io_tests=BE_MVP_QEMU: PASS runs=132 attempts=132 refused=0
+io_test_twins=BE_MVP_IO_TWINS: PASS rows=3 failed=0
+io_counts=BE_MVP_IO_COUNTS: PASS requests=73 messages=20 boots=77 stops=2 attacks=8 apart=7
+remap_tests=BE_MVP_QEMU_TOOLCHAIN[gcc]: runs=44 attempts=44 refused=0
+remap_tests=BE_MVP_QEMU: PASS runs=44 attempts=44 refused=0
+remap_counts=BE_MVP_REMAP_COUNTS: changes=9 failures=9
+sessions=BE_MVP_SESSIONS: PASS sessions=6 attempts=6 refused=0
+rehearsal=absent

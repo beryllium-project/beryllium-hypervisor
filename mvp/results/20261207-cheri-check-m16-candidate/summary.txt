@@ -1,0 +1,65 @@
+beryllium: d1ad6791fd3fb180d22cb7414c05fd194c458488
+CHERI stack: <stack-root>; pins: cheri/pins.txt, SHA-256 03b9cc42f2ca138d5db7e89e20faaf44b375257c3301f62ab7c09ce9309ea3f0
+emulator: QEMU emulator version 8.1.0, build/qemu-ia-fix
+firmware: e0aeeae9ac48ed52ec95188dd7cb9a415be266f182c70acb63b8a3c91d628c7d
+build: MVP_MONITOR=cheri MVP_GUEST_FLAVOUR=cheri-linux (build/mvp.cheri.cheri-linux)
+emulated hart (parts 1 and 3): rv64,h=true,cheri_pte=on; cap-store-control's: rv64,h=true
+make image references: PASS
+make image-check: PASS
+make reference-check: PASS
+make port-check: PASS
+make lint: PASS
+make layout-source-check: PASS
+make policy-negatives: PASS
+make guest-self-test: PASS
+make host-test: PASS
+make target-check: PASS
+make budgets: PASS
+make tool-lock-check: PASS
+make platform-probe-check: PASS
+make partition-tool-check: PASS
+make evidence-check: PASS
+make rc-record-check: PASS
+make session-typist-check: PASS
+make qemu-oracle-check: PASS
+make boundary-check: PASS
+make breach-check: PASS
+make verify-tools-check: PASS
+make platform-record-check: PASS
+make uboot-rehearsal-check: PASS
+make partition-descriptor-tools-check: PASS
+  1 BE_MVP_GUEST_BUILD: PASS cheri pins=match
+  1 BE_MVP_HOST: PASS config scenarios=42 assertions=180 gcc=clang
+  1 BE_MVP_HOST: PASS deny scenarios=38 assertions=2933 gcc=clang
+  1 BE_MVP_HOST: PASS gstage scenarios=46 assertions=40765 gcc=clang
+  1 BE_MVP_HOST: PASS hart scenarios=857 assertions=177645 gcc=clang
+  1 BE_MVP_HOST: PASS input scenarios=17 assertions=5188 gcc=clang
+  1 BE_MVP_HOST: PASS log scenarios=47 assertions=874 gcc=clang
+  1 BE_MVP_HOST: PASS payload scenarios=8 assertions=706 gcc=clang
+  1 BE_MVP_HOST: PASS probe scenarios=65 assertions=779 gcc=clang
+  1 BE_MVP_HOST: PASS ring scenarios=160 assertions=409415 gcc=clang
+  1 BE_MVP_HOST: PASS sbi scenarios=141 assertions=16352 gcc=clang
+  1 BE_MVP_HOST: PASS sha256 scenarios=16 assertions=626 gcc=clang
+  2 BE_MVP_IMAGE_CHECK: PASS mutations=180
+  2 BE_MVP_IMAGE_CHECK: PASS mutations=184
+  2 BE_MVP_IMAGE_CHECK: PASS mutations=194
+BE_MVP_CHERI_FIRMWARE_PIN: PASS one byte changed: refused, exit 2, no QEMU start
+BE_MVP_QEMU: PASS runs=56 attempts=68 refused=12
+BE_MVP_CHERI_CAPTURE_MUTATIONS: PASS runs=14 mutations=94 rejected=94
+BE_MVP_SESSIONS: PASS sessions=6 attempts=8 refused=2
+plain make clean: PASS
+plain make image variants probes qemu-images: PASS
+plain reference make image variants probes qemu-images: PASS
+plain reference: main d1ad6791fd3fb180d22cb7414c05fd194c458488 (the merge base; no catch-up merge), built in 123 s
+BE_MVP_CHERI_PLAIN: PASS images=234 (be-mvp-boot-pic.img=76 be-mvp-boot-qemu.img=6 be-mvp-boot.img=78 be-mvp.bin=74) reference=d1ad6791fd3f records=none
+regression build: MVP_MONITOR=cheri MVP_GUEST_FLAVOUR=linux (build/mvp.cheri.linux)
+regression make image references: PASS
+regression make image-check: PASS
+  2 regression BE_MVP_IMAGE_CHECK: PASS mutations=180
+  2 regression BE_MVP_IMAGE_CHECK: PASS mutations=184
+  2 regression BE_MVP_IMAGE_CHECK: PASS mutations=194
+regression BE_MVP_QEMU: PASS runs=50 attempts=57 refused=7
+regression BE_MVP_CHERI_CAPTURE_MUTATIONS: PASS runs=2 mutations=10 rejected=10
+regression BE_MVP_SESSIONS: PASS sessions=6 attempts=7 refused=1
+time: cheri 709 s, plain 261 s, regression 574 s, total 1544 s
+BE_MVP_CHERI_CHECK: PASS

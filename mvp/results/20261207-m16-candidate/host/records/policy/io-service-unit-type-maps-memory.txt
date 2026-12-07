@@ -1,0 +1,2 @@
+BE_MVP_POLICY: FAIL A3: allow dev_t svc_mem_t : memory { read write map }; gives a unit's type more than read or write on memory (R5.6)
+BE_MVP_POLICY_NEGATIVE: PASS name=unit-type-maps-memory fails=A3 source_none=0 undeclared=0

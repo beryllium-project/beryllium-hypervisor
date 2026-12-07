@@ -1,0 +1,5 @@
+finding reach: hart 1's hgatp 0x0 is no declared state's
+fact hart 1: request number 1, hgatp of no declared state
+fact hart 2: request number 0, hgatp of state 0
+fact end: BE_MVP:FAIL gstage; BE_MVP:DETAIL domain=0 hart=1 record check=1 number=1 value=0x3 wanted=0x1
+BE_MVP_REMAP: PASS found=reach declared=reach

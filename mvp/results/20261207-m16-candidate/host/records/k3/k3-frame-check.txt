@@ -1,0 +1,67 @@
+ok   check: the tree as committed
+ok   check: a word in a fixture, and MVP 1.0's tools
+ok   check: fragments found by a wildcard
+ok   check: a second include directive
+ok   check: common.mk not named first
+ok   check: a fragment named twice
+ok   check: an unnamed fragment
+ok   check: an unnamed .mk below mvp/k3/
+ok   check: a named fragment missing
+ok   check: a fragment without the header
+ok   check: a fragment without the guard
+ok   check: a guard naming another fragment
+ok   check: a ?= in a fragment
+ok   check: an include directive in a fragment
+ok   check: a fragment joining an existing target
+ok   check: tools-check joined with a recipe
+ok   check: qemu-test joined with a variable
+ok   check: an existing variable assigned
+ok   check: an existing variable defined
+ok   check: an existing variable for one target
+ok   check: an export directive
+ok   check: observed.json named by another fragment
+ok   check: sitting-pins.txt named by another fragment
+ok   check: a script under mvp/k3/
+ok   check: an executable file
+ok   check: a symbolic link
+ok   check: another kind of file
+ok   check: a .txt file without the header
+ok   check: a .json file that does not parse
+ok   check: the published pins missing
+ok   check: the sitting pins missing
+ok   check: the firmware pins missing
+ok   check: a pin not of its form
+ok   check: a pin naming a parent directory
+ok   check: a file pinned twice
+ok   check: no published file pinned
+ok   check: a sitting pin of another kind
+ok   check: a firmware pin and a card pin for one image
+ok   check: a second card pin for one image
+ok   check: a card pin among the published ones
+ok   check: a pin of another kind among the firmware pins
+ok   check: a new tool without the header
+ok   check: a word in a new tool
+ok   check: a word under mvp/k3/
+ok   published: the pinned files pass
+ok   published: a symbolic link to a pinned file passes
+ok   published: a missing file fails, and every file is reported
+ok   published: a file of another size: fails
+ok   published: a file with another SHA-256: fails
+ok   published: a directory in a file's place: fails
+ok   published: a FIFO in a file's place, never read: fails
+ok   published: a directory that does not exist: refused
+ok   published: a relative directory: refused
+ok   published: pins not of their form: refused
+ok   published: pins of no file: refused
+ok   published: an existing record: refused
+ok   record: each step's verdict, every image, and a manifest that verifies
+ok   record: a named step without its record: refused
+ok   record: a step that failed: refused
+ok   record: a step's record that no step names: refused
+ok   record: a gate without its first step: refused
+ok   record: a first step of other pins: refused
+ok   mvp/mvp: a target in a named fragment is run
+ok   mvp/mvp: a target in an unnamed fragment is not run
+ok   mvp/mvp: an include other than the frame's is refused
+BE_MVP_K3_FRAME_SELF_TEST: PASS cases=65
+BE_MVP_K3_FRAME: PASS fragments=8 files=26 tools=16

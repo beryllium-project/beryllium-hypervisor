@@ -1,0 +1,6 @@
+rule stop ok
+rule order ok
+rule state ok
+rule blocks ok
+rule row ok
+BE_MVP_IO: PASS rules=stop,order,state,blocks,row stop=done steps=15+43 blocks=0 row=c-dma-c disk_sha256=73a3d190c9fcba8a3268a3531cebd190183a3848b278fdcd18ebe17cd87228cc

@@ -1,0 +1,226 @@
+ok   the ledger and the surfaces as they are: passed
+ok   a wrong hash (C-58 evidence 5): failed evidence
+ok   a missing path (C-55 evidence 3): failed evidence
+ok   a record cited by its directory (C-47 evidence 6): failed evidence
+ok   an unknown method (C-38): failed methods
+ok   hardware validation as a method (C-44): failed methods
+ok   not run beside evidence (C-14): failed methods
+skip a tree named as a commit (release from 9d06b024)
+ok   a stale rendered table: failed rendering
+ok   a forbidden literal, "full isolation": failed phrasing
+ok   a conditional phrase without its condition: failed phrasing
+ok   a hyphen and space variant: failed phrasing
+ok   a case variant: failed phrasing
+ok   a home path: failed privacy
+ok   an IPv4 address: failed privacy
+ok   an ssh user and host: failed privacy
+ok   a guide command the wrapper lacks: failed guide commands
+ok   a surface describing another candidate: failed release surfaces
+ok   a release-candidate commit no surface names: failed release surfaces
+ok   a release named without its candidate's number: failed schema
+ok   an extra key (C-03): failed schema
+ok   review items unlike claim.md's: failed schema
+ok   a surface without its header: failed headers
+ok   reproduction and certified-free (word boundaries): passed
+ok   a conditional phrase with its condition: passed
+ok   an image digest and a package version (not an ssh target or an address): passed
+ok   an ssh target with a path: failed privacy
+ok   an address after a space: failed privacy
+ok   a MAC address: failed privacy
+ok   a serial# value: failed privacy
+ok   a time, a MAC's code name, and serial#'s (not a MAC or a serial number): passed
+ok   a guide of wrapper commands and kernel-repro: passed
+ok   an empty list of further sets: failed schema
+ok   further sets given as an object, not a list: failed schema
+ok   an extra key in a candidate row (M11-C05): failed candidate schema
+ok   two candidate rows' IDs swapped (M11-C03 and M11-C01): failed candidate schema
+ok   a candidate note naming a release row (M11-N14): failed candidate schema
+ok   a proof as a candidate method (M11-C02): failed candidate methods
+ok   not run as a candidate method (M11-C07): failed candidate methods
+ok   a candidate row without evidence (M11-C07): failed candidate methods
+ok   a wrong hash in a candidate row (M11-C02 evidence 5): failed candidate evidence
+ok   a missing path in a candidate row (M11-C05 evidence 3): failed candidate evidence
+ok   a cited record whose rc.txt names another tree (M11-C03 evidence 6): failed candidate evidence
+ok   a cited record while the set names no tree (M11-C05 evidence 6): failed candidate evidence
+ok   an OpenSBI commit that is not the build's: failed candidate firmware
+ok   a stale candidate table: failed candidate rendering
+ok   a word added to the page's clause: failed candidate page
+ok   a word added to the page's limit: failed candidate page
+ok   an extra blockquote on the page: failed candidate page
+ok   a sentence of the limit cut over two rows (M11-N17): failed candidate page
+ok   a part of the clause cut mid-phrase (M11-C07): failed candidate page
+ok   a named tree that the page does not name: failed candidate page
+ok   "isolated" in a candidate note (M11-N01): failed candidate words
+ok   "Sandboxed" on the page: failed candidate words
+ok   "verified" in a candidate evidence note (M11-C06 evidence 4): failed candidate words
+ok   the three words in a release surface: passed
+ok   "unverified", "isolation", and "verify" on the page: passed
+ok   a candidate note naming another candidate's row (M11-N14): failed candidate schema
+ok   the board base as it is: passed
+ok   a board row citing a board record and a plain file (M11-C08): passed
+ok   a board row with other methods beside the board's (M11-C10): passed
+ok   a board row without a board record (M11-C08): failed candidate evidence
+ok   a clause row citing a board record (M11-C07): failed candidate evidence
+ok   a board row before a clause row (M11-C08): failed candidate methods
+ok   a word added to the board's paragraph: failed candidate page
+ok   the board's paragraph missing: failed candidate page
+ok   the board's diagnostic sentence missing: failed candidate page
+ok   an emulator sentence unqualified (M11-N02): failed candidate page
+ok   the further sets' base as it is: passed
+ok   M15: an extra key in a candidate row (M15-C07): failed candidate M15 schema
+ok   M15: two candidate rows' IDs swapped (M15-C03 and M15-C06): failed candidate M15 schema
+ok   M15: a candidate note naming a release row (M15-N01): failed candidate M15 schema
+ok   M15: a proof as a candidate method (M15-C01): failed candidate M15 methods
+ok   M15: not run as a candidate method (M15-C05): failed candidate M15 methods
+ok   M15: a candidate row without evidence (M15-C07): failed candidate M15 methods
+ok   M15: a wrong hash in a candidate row (M15-C05 evidence 3): failed candidate M15 evidence
+ok   M15: a missing path in a candidate row (M15-C04 evidence 4): failed candidate M15 evidence
+ok   M15: a cited record whose rc.txt names another tree (M15-C04 evidence 7): failed candidate M15 evidence
+ok   M15: a cited record while the set names no tree (M15-C05 evidence 7): failed candidate M15 evidence
+ok   M15: an OpenSBI commit that is not the build's: failed candidate M15 firmware
+ok   M15: a stale candidate table: failed candidate M15 rendering
+ok   M15: a word added to the page's clause: failed candidate M15 page
+ok   M15: a word added to the page's limit: failed candidate M15 page
+ok   M15: an extra blockquote on the page: failed candidate M15 page
+ok   M15: a sentence of the limit cut over two rows (M15-N21): failed candidate M15 page
+ok   M15: a part of the clause cut mid-phrase (M15-C07): failed candidate M15 page
+ok   M15: a named tree that the page does not name: failed candidate M15 page
+ok   M15: "isolated" in a candidate note (M15-N10): failed candidate M15 words
+ok   M15: "Sandboxed" on the page: failed candidate M15 words
+ok   M15: "verified" in a candidate evidence note (M15-C02 evidence 1): failed candidate M15 words
+ok   M15: the three words in a release surface: passed
+ok   M15: "unverified", "isolation", and "verify" on the page: passed
+ok   M15: a candidate note naming another candidate's row (M15-N01): failed candidate M15 schema
+ok   M15: a count that is not the record's (M15-C02): failed candidate M15 counts
+ok   M15: a count [m] (M15-C02): failed candidate M15 counts
+ok   M15: a kind of count named twice (M15-C02): failed candidate M15 counts
+ok   M15: a row without evidence whose count is not the record's (M15-C02): failed candidate M15 methods
+ok   M15: a set named as an earlier set: failed candidate M11 schema
+ok   M16: an extra key in a candidate row (M16-C05): failed candidate M16 schema
+ok   M16: two candidate rows' IDs swapped (M16-C06 and M16-C05): failed candidate M16 schema
+ok   M16: a candidate note naming a release row (M16-N10): failed candidate M16 schema
+ok   M16: a proof as a candidate method of a set from M16's on (M16-C04): passed
+ok   M16: not run as a candidate method (M16-C02): failed candidate M16 methods
+ok   M16: a candidate row without evidence (M16-C03): failed candidate M16 methods
+ok   M16: a wrong hash in a candidate row (M16-C04 evidence 2): failed candidate M16 evidence
+ok   M16: a missing path in a candidate row (M16-C03 evidence 1): failed candidate M16 evidence
+ok   M16: a cited record whose rc.txt names another tree (M16-C04 evidence 5): failed candidate M16 evidence
+ok   M16: a cited record while the set names no tree (M16-C05 evidence 7): failed candidate M16 evidence
+ok   M16: an OpenSBI commit that is not the build's: failed candidate M16 firmware
+ok   M16: a stale candidate table: failed candidate M16 rendering
+ok   M16: a word added to the page's clause: failed candidate M16 page
+ok   M16: a word added to the page's limit: failed candidate M16 page
+ok   M16: an extra blockquote on the page: failed candidate M16 page
+ok   M16: a sentence of the limit cut over two rows (M16-N15): failed candidate M16 page
+ok   M16: a part of the clause cut mid-phrase (M16-C06): failed candidate M16 page
+ok   M16: a named tree that the page does not name: failed candidate M16 page
+ok   M16: "isolated" in a candidate note (M16-N13): failed candidate M16 words
+ok   M16: "Sandboxed" on the page: failed candidate M16 words
+ok   M16: "verified" in a candidate evidence note (M16-C06 evidence 1): failed candidate M16 words
+ok   M16: the three words in a release surface: passed
+ok   M16: "unverified", "isolation", and "verify" on the page: passed
+ok   M16: a candidate note naming another candidate's row (M16-N10): failed candidate M16 schema
+ok   M16: a count that is not the record's (M16-C02): failed candidate M16 counts
+ok   M16: a count [m] (M16-C02): failed candidate M16 counts
+ok   M16: a kind of count named twice (M16-C02): failed candidate M16 counts
+ok   M16: a row without evidence whose count is not the record's (M16-C02): failed candidate M16 methods
+ok   M16: a set named as an earlier set: failed candidate M11 schema
+ok   a well-formed marker (skipped): skipped snapshot of bbbbbbbb: the cited commits are the source repository's (SNAPSHOT.txt)
+ok   a marker without its schema: FAIL SNAPSHOT.txt: schema is not be-snapshot-v1
+ok   a marker with a short source commit: FAIL SNAPSHOT.txt: source_commit is not a full commit
+ok   a marker naming a commit of the repository itself: FAIL SNAPSHOT.txt: source_commit 999343bf is a commit of this repository, which is then no snapshot of it
+ok   a marker in a subdirectory, not the root (no marker): FAIL d1ad6791fd3fb180d22cb7414c05fd194c458488 is not a commit in the repository
+ok   a well-formed release marker (skipped): skipped release from bbbbbbbb: the cited commits are the private internal repository's (RELEASE.txt)
+ok   a release marker without its schema: FAIL RELEASE.txt: schema is not be-release-v1
+ok   a release marker with a short source commit: FAIL RELEASE.txt: source_commit is not a full commit
+ok   a release marker naming a commit of the repository itself: FAIL RELEASE.txt: source_commit 999343bf is a commit of this repository, which is then no fresh-history release of it
+ok   a release marker in a subdirectory, not the root (no marker): FAIL d1ad6791fd3fb180d22cb7414c05fd194c458488 is not a commit in the repository
+ok   a release marker beside a snapshot marker: FAIL SNAPSHOT.txt and RELEASE.txt are both at the root, and a repository carries one marker
+ok   a commit named where a tree is wanted: FAIL candidate_tree 7363ca81 is not a tree in the repository
+ok   a tree that only a side branch's commit has: FAIL candidate_tree 6c2738d0 is the tree of no commit on this line (HEAD and its ancestors)
+ok   the tree of an ancestor of HEAD: PASS tree=2b5f92a4 commit=204bc0b1
+ok   the first commit's tree in a shallow clone of the line: skipped (a shallow clone: the commit that has the candidate's tree may be absent (fetch the history to check it))
+ok   a cited record whose rc.txt names the set's tree (the evidence check alone): PASS artifacts=1 records=1
+ok   a cited board record, its bundle record=sitting tool_tree=other: FAIL M11-C08 evidence 1: sitting-other/MANIFEST.sha256: a sitting's record that its source's own tool did not make (its bundle does not say tool_tree=source)
+ok   a cited board record, its bundle record=sitting: FAIL M11-C08 evidence 1: sitting-none/MANIFEST.sha256: a sitting's record that its source's own tool did not make (its bundle does not say tool_tree=source)
+ok   a cited board record, its bundle record=sitting tool_tree=source: PASS artifacts=1 records=1
+ok   a cited board record, its bundle tool_tree=other: PASS artifacts=1 records=1
+ok   a proof among the methods of a set named M15 candidate (the methods check alone): FAIL M15-C01: 'proof about the abstract model' is not a method of the candidate's rows (host unit test, adversarial test, semantic checker, emulation, diagnostic board run)
+ok   a proof among the methods of a set named M16 candidate (the methods check alone): PASS 
+ok   a cited file of a gates' record whose rc.txt names the set's tree (the evidence check alone): PASS artifacts=1 records=0
+ok   a cited file of a gates' record while the set names no tree (the evidence check alone): FAIL M99-C01 evidence 1: cites a gates' record while the set names no candidate tree
+ok   a cited file of a gates' record whose rc.txt names another tree (the evidence check alone): FAIL M99-C01 evidence 1: the record's rc.txt names the tree aaaaaaaa, not the set's candidate tree bbbbbbbb
+ok   a cited file of a gates' record that its manifest does not cover (the evidence check alone): FAIL M99-C01 evidence 1: gates-changed/host/records/counts.txt lies in the gates' record gates-changed: host/records/later.txt is not listed
+ok   a cited file of a gates' record whose rc.txt names no tree (the evidence check alone): FAIL M99-C01 evidence 1: the record's rc.txt holds 0 candidate_tree= lines, not one
+ok   a cited file of a gates' record whose rc.txt names two trees (the evidence check alone): FAIL M99-C01 evidence 1: the record's rc.txt holds 2 candidate_tree= lines, not one
+ok   the clause's counts: each [n] while no row cites a gates' record (the counts check alone): PASS slots=5 record=none
+ok   the clause's counts: a number while no row cites a gates' record (the counts check alone): FAIL the count 3 of requests is given while no clause row cites a gates' record
+ok   the clause's counts: [n] while a row cites a gates' record (the counts check alone): FAIL the count [n] of requests is not the record's total 5
+ok   the clause's counts: each its kind's total in the cited record (the counts check alone): PASS slots=5 record=counts
+ok   the clause's counts: a number that is not its kind's total (the counts check alone): FAIL the count 4 of requests is not the record's total 5
+ok   the clause's counts: a gates' record cited by its rc.txt alone (the counts check alone): FAIL no clause row cites counts/MANIFEST.sha256, so the ledger does not bind its counts' record
+ok   the clause's counts: a gates' record without its counts' record (the counts check alone): FAIL counts-none/host/records/io-counts.txt is not a counts' record that passed
+ok   the clause's counts: a counts' record that ends FAIL (the counts check alone): FAIL counts-fail/host/records/io-counts.txt is not a counts' record that passed
+ok   the clause's counts: a counts' record of another schema (the counts check alone): FAIL counts-head/host/records/io-counts.txt is not a counts' record that passed
+ok   the clause's counts: a counts' record whose unit lines are not its totals (the counts check alone): FAIL counts-short/host/records/io-counts.txt: its requests total 5 is not its 4 unit lines
+ok   the clause's counts: a counts' record with a unit line more than its total (the counts check alone): FAIL counts-long/host/records/io-counts.txt: its requests total 5 is not its 6 unit lines
+ok   the clause's counts: two gates' records cited (the counts check alone): FAIL the clause rows cite 2 gates' records, not one
+ok   the clause's counts: an each of ... tested that is no count (the counts check alone): FAIL 'each of [n] tested devices' is no count of the clause
+ok   the clause's counts: an each of ... tested, the clause's only one, that is no count (the counts check alone): FAIL 'each of [n] tested devices' is no count of the clause
+ok   the clause's counts: the kinds out of order (the counts check alone): FAIL the clause counts messages, requests, boots, pauses and terminations, attacks, not requests, messages, boots, pauses and terminations, attacks once each, in that order
+ok   the clause's counts: a count 07 (the counts check alone): FAIL the count 07 of requests is neither [n] nor a number
+ok   the clause's counts: M16's kinds, each [n] while no row cites a gates' record (the counts check alone): PASS slots=2 record=none
+ok   the clause's counts: M16's kinds held to a counts' record of the device path's form (the counts check alone): FAIL counts/host/records/remap-counts.txt: host/scenario/remap/expect/remap.json is missing
+ok   the clause's counts: M15's kinds in M16's clause (the counts check alone): FAIL 'each of [n] tested requests' is no count of the clause
+ok   the clause's counts: M16's kinds out of order (the counts check alone): FAIL the clause counts failures of a step, changes, not changes, failures of a step once each, in that order
+ok   the clause's counts: M16's kinds in M15's clause (the counts check alone): FAIL 'each of [n] tested changes' is no count of the clause
+ok   the clause's counts: M15's kinds held to a remap counts' record (the counts check alone): FAIL remapline/remap/host/records/io-counts.txt is not a counts' record that passed
+ok   M16's counts' record: the record as the counter writes it (the counts check alone): PASS slots=2 record=remap
+ok   M16's counts' record: where git cannot run, the record as the counter writes it (the counts check alone): PASS slots=2 record=remap inputs=unchecked (no git)
+ok   M16's counts' record: a count that is not its total (the counts check alone): FAIL the count 8 of changes is not the record's total 9
+ok   M16's counts' record: the record that its form alone took before, its lines alike and its head's digests none (the counts check alone): FAIL remap-old/host/records/remap-counts.txt: its line 2 is 'tests_sha256=0000000000000000000000000000000000000000000000000000000000000000', where the candidate's tree and the gates' record give 'tests_sha256=407ad99faa2dd021be1a61190153d86de19de1b1bfc0065db227b93abc0b3e24'
+ok   M16's counts' record: where git cannot run, that record (the counts check alone): FAIL remap-old/host/records/remap-counts.txt: its line 4 is 'expect_sha256=0000000000000000000000000000000000000000000000000000000000000000', where the gates' record gives 'expect_sha256=8c12c9e52126afaa0c9dcb28777fe6927fe989cf991aa1b88599ced0a42151bf'
+ok   M16's counts' record: a line left out (the counts check alone): FAIL remap-short/host/records/remap-counts.txt: its line 9 is 'failure c2 t-b gcc-t-b.1 2db4b3a9ecb10758acb13b61f35437b4099f3811b8e281682116da0c1632f3e5', where the candidate's tree and the gates' record give 'paired c1 t-a gcc-c-a.2 dac4363103a4949103101f7819c07a1ee89d8617afa8b0a6bbc11bdaccf183ae'
+ok   M16's counts' record: a line added (the counts check alone): FAIL remap-long/host/records/remap-counts.txt: its line 13 is 'failure c3 t-c gcc-t-c.1 bd4ef5a0775f7705a1758f3ecde220fd045cce6a3b3b816fc684aada794bc24a', where the candidate's tree and the gates' record give 'BE_MVP_REMAP_COUNTS: changes=9 failures=2'
+ok   M16's counts' record: its last line left out (the counts check alone): FAIL remap-unfinished/host/records/remap-counts.txt: its line 13 is no line, where the candidate's tree and the gates' record give 'BE_MVP_REMAP_COUNTS: changes=9 failures=2'
+ok   M16's counts' record: a line after its last line (the counts check alone): FAIL remap-after/host/records/remap-counts.txt: its line 14 is 'BE_MVP_REMAP_COUNTS: changes=9 failures=2', where the candidate's tree and the gates' record give no line
+ok   M16's counts' record: two lines exchanged (the counts check alone): FAIL remap-exchanged/host/records/remap-counts.txt: its line 11 is 'paired c2 t-b gcc-c-b2.1 fb2462ed347471efb6ea6933ab67405c009892367280683680c0cebce51e64fc', where the candidate's tree and the gates' record give 'paired c2 t-b gcc-c-b1.1 a9b1696eb92e8c0033bd3e8d80c196fcd256dcbd6f1425f8f3cf74d204e3a94d'
+ok   M16's counts' record: a changes line twice (the counts check alone): FAIL remap-changes-twice/host/records/remap-counts.txt: its line 6 is 'changes 3 clang-remap-k3-like.1 b9461b217ae703be4ab42a9863cb562aa28df7f4f4aae803d51d31d4169b6d69', where the candidate's tree and the gates' record give 'changes 3 gcc-remap-k3-like.2 0eafa5f74246ec0531541410804e674d88c2a9c40d21ac00a029f240d4006d8a'
+ok   M16's counts' record: a failure line twice (the counts check alone): FAIL remap-failure-twice/host/records/remap-counts.txt: its line 9 is 'failure c1 t-a gcc-t-a.1 4b63f8409b9ea993e0235d6206f29bf9bb6979625a64891ee207c7b9649ccb93', where the candidate's tree and the gates' record give 'paired c1 t-a gcc-c-a.2 dac4363103a4949103101f7819c07a1ee89d8617afa8b0a6bbc11bdaccf183ae'
+ok   M16's counts' record: its tests digest not the one that its inputs give (the counts check alone): FAIL remap-tests/host/records/remap-counts.txt: its line 2 is 'tests_sha256=bd4ef5a0775f7705a1758f3ecde220fd045cce6a3b3b816fc684aada794bc24a', where the candidate's tree and the gates' record give 'tests_sha256=407ad99faa2dd021be1a61190153d86de19de1b1bfc0065db227b93abc0b3e24'
+ok   M16's counts' record: its cases digest not the one that its inputs give (the counts check alone): FAIL remap-cases/host/records/remap-counts.txt: its line 3 is 'cases_sha256=bd4ef5a0775f7705a1758f3ecde220fd045cce6a3b3b816fc684aada794bc24a', where the candidate's tree and the gates' record give 'cases_sha256=c9b35cff2680fc42cb802c5238a5338a990014ad9dd124a104c3ecad19e358d9'
+ok   M16's counts' record: its expect digest not the one that its inputs give (the counts check alone): FAIL remap-expect/host/records/remap-counts.txt: its line 4 is 'expect_sha256=bd4ef5a0775f7705a1758f3ecde220fd045cce6a3b3b816fc684aada794bc24a', where the candidate's tree and the gates' record give 'expect_sha256=8c12c9e52126afaa0c9dcb28777fe6927fe989cf991aa1b88599ced0a42151bf'
+ok   M16's counts' record: a changes line's count not the expectation's (the counts check alone): FAIL remap-changes/host/records/remap-counts.txt: its line 5 is 'changes 2 clang-remap-k3-like.1 b9461b217ae703be4ab42a9863cb562aa28df7f4f4aae803d51d31d4169b6d69', where the candidate's tree and the gates' record give 'changes 3 clang-remap-k3-like.1 b9461b217ae703be4ab42a9863cb562aa28df7f4f4aae803d51d31d4169b6d69'
+ok   M16's counts' record: its expectation with a key twice (the counts check alone): FAIL remap-expect-twice/host/records/remap-counts.txt: host/scenario/remap/expect/remap.json is no expectation whose protocol lists its changes (ValueError('a key twice in an object'))
+ok   M16's counts' record: a changes line naming a refused attempt (the counts check alone): FAIL remap-refused/host/records/remap-counts.txt: its line 6 is 'changes 3 gcc-remap-k3-like.1 bd4ef5a0775f7705a1758f3ecde220fd045cce6a3b3b816fc684aada794bc24a', where the candidate's tree and the gates' record give 'changes 3 gcc-remap-k3-like.2 0eafa5f74246ec0531541410804e674d88c2a9c40d21ac00a029f240d4006d8a'
+ok   M16's counts' record: a paired line naming an unmet attempt (the counts check alone): FAIL remap-unmet/host/records/remap-counts.txt: its line 9 is 'paired c1 t-a gcc-c-a.1 e1a437db3ca0f289242fe000c438e15fb4a3639bbebb49b1aadd312e34a4e79f', where the candidate's tree and the gates' record give 'paired c1 t-a gcc-c-a.2 dac4363103a4949103101f7819c07a1ee89d8617afa8b0a6bbc11bdaccf183ae'
+ok   M16's counts' record: where git cannot run, a paired line naming an unmet attempt (the counts check alone): FAIL remap-unmet/host/records/remap-counts.txt: its line 9 is 'paired c1 t-a gcc-c-a.1 e1a437db3ca0f289242fe000c438e15fb4a3639bbebb49b1aadd312e34a4e79f', where the gates' record gives 'paired c1 t-a gcc-c-a.2 dac4363103a4949103101f7819c07a1ee89d8617afa8b0a6bbc11bdaccf183ae'
+ok   M16's counts' record: where git cannot run, a failure line naming another test's attempt that passed (the counts check alone): FAIL remap-other-test/host/records/remap-counts.txt: its line 8 is 'failure c1 t-a gcc-t-b.1 2db4b3a9ecb10758acb13b61f35437b4099f3811b8e281682116da0c1632f3e5', where the gates' record gives "<a failure or paired line of a test row's attempt that passed>"
+ok   M16's counts' record: a failure line naming an attempt that attempts.tsv lacks (the counts check alone): FAIL remap-lacked/host/records/remap-counts.txt: its line 8 is 'failure c1 t-a gcc-t-a.7 4b63f8409b9ea993e0235d6206f29bf9bb6979625a64891ee207c7b9649ccb93', where the candidate's tree and the gates' record give 'failure c1 t-a gcc-t-a.1 4b63f8409b9ea993e0235d6206f29bf9bb6979625a64891ee207c7b9649ccb93'
+ok   M16's counts' record: a run with two attempts that passed (the counts check alone): FAIL remap-twice/host/records/remap-counts.txt: the run gcc/c-a has 2 attempts that passed in host/qemu/remap-tests/attempts.tsv, where one is wanted
+ok   M16's counts' record: a run whose one attempt that passed is not a number (the counts check alone): FAIL remap-lettered/host/records/remap-counts.txt: the run gcc/t-a has 0 attempts that passed in host/qemu/remap-tests/attempts.tsv, where one is wanted
+ok   M16's counts' record: a judge's record missing (the counts check alone): FAIL remap-missing/host/records/remap-counts.txt: host/qemu/remap-tests/gcc-c-b2.1.remap.txt is missing
+ok   M16's counts' record: a judge's record that is a symbolic link (to a copy of it) (the counts check alone): FAIL remap-linked/host/records/remap-counts.txt: host/qemu/remap-tests/gcc-c-b2.1.remap.txt is missing
+ok   M16's counts' record: a judge's record whose SHA-256 is not its line's (the counts check alone): FAIL remap-moved/host/records/remap-counts.txt: its line 12 is 'paired c2 t-b gcc-c-b2.1 fb2462ed347471efb6ea6933ab67405c009892367280683680c0cebce51e64fc', where the candidate's tree and the gates' record give 'paired c2 t-b gcc-c-b2.1 af6fb3d07fe56aa5cdd8273b3b8543fee9aee1017628482f8a4cc59517255899'
+ok   M16's counts' record: a judge's record that does not pass (the counts check alone): FAIL remap-failed/host/records/remap-counts.txt: host/qemu/remap-tests/gcc-t-b.1.remap.txt: its last line does not begin BE_MVP_REMAP: PASS
+ok   M16's counts' record: a judge's record with no newline after its last line (the counts check alone): FAIL remap-unended-judge/host/records/remap-counts.txt: host/qemu/remap-tests/gcc-c-b2.1.remap.txt: its last line does not begin BE_MVP_REMAP: PASS
+ok   M16's counts' record: a judge's record that the manifest does not list (the counts check alone): FAIL remap-unlisted/host/records/remap-counts.txt: host/qemu/clang-remap-k3-like.1.remap.txt is not listed with its SHA-256 in the record's MANIFEST.sha256
+ok   M16's counts' record: a judge's record listed with another SHA-256 (the counts check alone): FAIL remap-relisted/host/records/remap-counts.txt: host/qemu/remap-tests/gcc-c-b2.1.remap.txt is not listed with its SHA-256 in the record's MANIFEST.sha256
+ok   M16's counts' record: a last line whose total its lines do not give (the counts check alone): FAIL remap-total/host/records/remap-counts.txt: its line 13 is 'BE_MVP_REMAP_COUNTS: changes=9 failures=3', where the candidate's tree and the gates' record give 'BE_MVP_REMAP_COUNTS: changes=9 failures=2'
+ok   M16's counts' record: no newline after its last line (the counts check alone): FAIL remap-unended/host/records/remap-counts.txt: its last line has no newline at its end
+ok   M16's counts' record: a set that names no tree (the counts check alone): FAIL remap/host/records/remap-counts.txt: the set names no candidate tree, from which the record's lines are derived
+ok   M16's counts' record: a tree that the repository lacks (the counts check alone): FAIL remap/host/records/remap-counts.txt: candidate_tree 01234567 is not a tree in the repository
+ok   M16's counts' record: a tree without the list of cases (the counts check alone): FAIL remap/host/records/remap-counts.txt: the candidate's tree c3c4ddf8 has no mvp/tests/remap-cases.json
+ok   M16's counts' record: a list of cases with a key twice (the counts check alone): FAIL remap-cases-twice/host/records/remap-counts.txt: the candidate's tree's mvp/tests/remap-cases.json is no list of cases (ValueError('a key twice in an object'))
+ok   M16's counts' record: a list of cases naming a test that is no run's name (the counts check alone): FAIL remap/host/records/remap-counts.txt: 't/a' is no run's name
+ok   M16's counts' record: its tree absent from a shallow clone (the counts check alone): skipped (a shallow clone: the commit that has the candidate's tree may be absent (fetch the history to check it))
+ok   M16's own runs, the judge's at this tree: PASS runs=3
+ok   a further set apart from the second set (the schema check alone): PASS candidate=M15 claims=7 non_claims=21
+ok   a further set whose page the second set has (the schema check alone): FAIL candidate: page claim-boundary.md is an earlier set's; the sets are kept apart
+ok   the further sets' base, with a set from M16's on: PASS further=M15,M16
+ok   a further set's table, which names its place and the other sets: PASS 
+ok   render, a further set whose page is not a claim-<name>.md: FAIL status=1 tables=0
+ok   render, a further set whose page the second set has: FAIL status=1 tables=0
+ok   render, a further set apart from the second set: PASS status=0 tables=4
+ok   each set's table, with its form's paragraph on its counts' record: PASS 
+claim ledger self-test: PASS mutations=36 variants=8 candidate_mutations=150 candidate_variants=30

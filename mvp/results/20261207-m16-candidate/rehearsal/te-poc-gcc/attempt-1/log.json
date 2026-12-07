@@ -1,0 +1,346 @@
+{
+ "header": {
+  "capacity": 41,
+  "configuration_identity": "0627b241b5e3285177bda6bf5176df4d3381c043619185a39d7029796bc80c6f",
+  "count": 14,
+  "hashAlg": "sha256",
+  "header_length": 128,
+  "magic": "BEMVPLOG",
+  "record_length": 96,
+  "scenario_sha256": "512cc043e91f7583c6504935701d360f661a5cca07d11c696c6cb364ae5ba524",
+  "state": "closed",
+  "version": 1
+ },
+ "records": [
+  {
+   "content": {
+    "base": "0x0000000102000000",
+    "expected": 0,
+    "length": "0x000000000000c000",
+    "object": "monitor-text",
+    "outcome": "recorded",
+    "producer": 0,
+    "representation": "as-placed",
+    "type": "measured"
+   },
+   "content_type": "beryllium-log-v1",
+   "digests": [
+    {
+     "digest": "10cdcd68a315d054b8d32dfae801e7156c9f462f5e9c298b8045360c677b1b6f",
+     "hashAlg": "sha256"
+    }
+   ],
+   "recnum": 0,
+   "register": 0,
+   "srec": 0
+  },
+  {
+   "content": {
+    "base": "0x000000010200c000",
+    "expected": 0,
+    "length": "0x0000000000003000",
+    "object": "monitor-rodata",
+    "outcome": "recorded",
+    "producer": 0,
+    "representation": "as-placed",
+    "type": "measured"
+   },
+   "content_type": "beryllium-log-v1",
+   "digests": [
+    {
+     "digest": "7fb859a45d2fa2c7bbcca662b2fe99958fee9edf217b1a7bd7469eb3b4cc47fa",
+     "hashAlg": "sha256"
+    }
+   ],
+   "recnum": 1,
+   "register": 0,
+   "srec": 1
+  },
+  {
+   "content": {
+    "base": "0x000000010200f000",
+    "expected": 0,
+    "length": "0x0000000000001000",
+    "object": "monitor-input",
+    "outcome": "recorded",
+    "producer": 0,
+    "representation": "as-placed",
+    "type": "measured"
+   },
+   "content_type": "beryllium-log-v1",
+   "digests": [
+    {
+     "digest": "2fec16de518673d44b5b635ef4157724081ffd237e9878b1df879b843479b057",
+     "hashAlg": "sha256"
+    }
+   ],
+   "recnum": 2,
+   "register": 0,
+   "srec": 2
+  },
+  {
+   "content": {
+    "base": "0x0000000102068000",
+    "expected": 0,
+    "length": "0x0000000000018000",
+    "object": "mvp-text",
+    "outcome": "recorded",
+    "producer": 0,
+    "representation": "as-placed",
+    "type": "measured"
+   },
+   "content_type": "beryllium-log-v1",
+   "digests": [
+    {
+     "digest": "699c41144ee7a7106e1b5fbd2a457e4d7579ee1ce8b5edfad8d584467924dbc5",
+     "hashAlg": "sha256"
+    }
+   ],
+   "recnum": 3,
+   "register": 0,
+   "srec": 3
+  },
+  {
+   "content": {
+    "base": "0x0000000102080000",
+    "expected": 0,
+    "length": "0x0000000000002000",
+    "object": "mvp-rodata",
+    "outcome": "recorded",
+    "producer": 0,
+    "representation": "as-placed",
+    "type": "measured"
+   },
+   "content_type": "beryllium-log-v1",
+   "digests": [
+    {
+     "digest": "3d641990f67ba7dd727fb0e1939aa3f07abda5527d62a828b26523456ffca883",
+     "hashAlg": "sha256"
+    }
+   ],
+   "recnum": 4,
+   "register": 0,
+   "srec": 4
+  },
+  {
+   "content": {
+    "base": "0x0000000000000000",
+    "expected": 0,
+    "length": "0x0000000000000000",
+    "object": "core-identity",
+    "outcome": "recorded",
+    "producer": 0,
+    "representation": "as-computed",
+    "type": "measured"
+   },
+   "content_type": "beryllium-log-v1",
+   "digests": [
+    {
+     "digest": "45c2aeac61cd6df421aeba879cc9c8241dcb029622f9318f38a490cff3ac3f6c",
+     "hashAlg": "sha256"
+    }
+   ],
+   "recnum": 5,
+   "register": 1,
+   "srec": 0
+  },
+  {
+   "content": {
+    "base": "0x0000000000000000",
+    "expected": 0,
+    "length": "0x0000000000000000",
+    "object": "console-grants",
+    "outcome": "recorded",
+    "producer": 0,
+    "representation": "as-computed",
+    "type": "measured"
+   },
+   "content_type": "beryllium-log-v1",
+   "digests": [
+    {
+     "digest": "96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+     "hashAlg": "sha256"
+    }
+   ],
+   "recnum": 6,
+   "register": 1,
+   "srec": 1
+  },
+  {
+   "content": {
+    "base": "0x0000000000000000",
+    "expected": 0,
+    "length": "0x0000000000000000",
+    "object": "configuration-identity",
+    "outcome": "recorded",
+    "producer": 0,
+    "representation": "build-recorded",
+    "type": "informational"
+   },
+   "content_type": "beryllium-log-v1",
+   "digests": [
+    {
+     "digest": "0627b241b5e3285177bda6bf5176df4d3381c043619185a39d7029796bc80c6f",
+     "hashAlg": "sha256"
+    }
+   ],
+   "recnum": 7,
+   "register": 1,
+   "srec": 2
+  },
+  {
+   "content": {
+    "base": "0x0000000000000000",
+    "expected": 0,
+    "length": "0x0000000000000000",
+    "object": "policy-identity",
+    "outcome": "recorded",
+    "producer": 0,
+    "representation": "build-recorded",
+    "type": "informational"
+   },
+   "content_type": "beryllium-log-v1",
+   "digests": [
+    {
+     "digest": "4a1fac2bdea04cbcf4f3248c21cb41cf2823625b46d284c45d9c69b6a25b8b2d",
+     "hashAlg": "sha256"
+    }
+   ],
+   "recnum": 8,
+   "register": 1,
+   "srec": 3
+  },
+  {
+   "content": {
+    "base": "0x0000000110200000",
+    "expected": 0,
+    "length": "0x00000000002613a4",
+    "object": "kernel-image",
+    "outcome": "recorded",
+    "producer": 0,
+    "representation": "as-placed",
+    "type": "measured"
+   },
+   "content_type": "beryllium-log-v1",
+   "digests": [
+    {
+     "digest": "0d4efd408661299d0b9f59e02a987f1cd7e434a6fa897ea24e9f96c9748fa50c",
+     "hashAlg": "sha256"
+    }
+   ],
+   "recnum": 9,
+   "register": 2,
+   "srec": 0
+  },
+  {
+   "content": {
+    "base": "0x0000000113e00000",
+    "expected": 0,
+    "length": "0x0000000000001000",
+    "object": "device-tree",
+    "outcome": "gated-pass",
+    "producer": 0,
+    "representation": "as-placed",
+    "type": "measured"
+   },
+   "content_type": "beryllium-log-v1",
+   "digests": [
+    {
+     "digest": "5aca65d93e8488f44f0c8a746993ce8ceb231542fc9aa64bd491ede90fb9156b",
+     "hashAlg": "sha256"
+    }
+   ],
+   "recnum": 10,
+   "register": 2,
+   "srec": 1
+  },
+  {
+   "content": {
+    "base": "0x0000000114200000",
+    "expected": 0,
+    "length": "0x00000000002613a4",
+    "object": "kernel-image",
+    "outcome": "recorded",
+    "producer": 0,
+    "representation": "as-placed",
+    "type": "measured"
+   },
+   "content_type": "beryllium-log-v1",
+   "digests": [
+    {
+     "digest": "0d4efd408661299d0b9f59e02a987f1cd7e434a6fa897ea24e9f96c9748fa50c",
+     "hashAlg": "sha256"
+    }
+   ],
+   "recnum": 11,
+   "register": 3,
+   "srec": 0
+  },
+  {
+   "content": {
+    "base": "0x0000000117e00000",
+    "expected": 0,
+    "length": "0x0000000000001000",
+    "object": "device-tree",
+    "outcome": "gated-pass",
+    "producer": 0,
+    "representation": "as-placed",
+    "type": "measured"
+   },
+   "content_type": "beryllium-log-v1",
+   "digests": [
+    {
+     "digest": "d761366dce46edb1fe2ecf17bc517c84f79b4630c1af332d5be58855c3cafef0",
+     "hashAlg": "sha256"
+    }
+   ],
+   "recnum": 12,
+   "register": 3,
+   "srec": 1
+  },
+  {
+   "content": {
+    "base": "0x0000000000000000",
+    "expected": 14,
+    "length": "0x0000000000000000",
+    "object": "close",
+    "outcome": "none",
+    "producer": 0,
+    "representation": "none",
+    "type": "close"
+   },
+   "content_type": "beryllium-log-v1",
+   "digests": [
+    {
+     "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+     "hashAlg": "sha256"
+    }
+   ],
+   "recnum": 13,
+   "register": null,
+   "srec": 0
+  }
+ ],
+ "registers": {
+  "barrier": [
+   "021acc6bcf9b2d4e5942002415ef6da93ebb9fc6f4e674127ed9e3de06bca580",
+   "67fd8cf266bce4467715c7b1c25de4f71d399457b2ffa211a9979c9e128c77f8",
+   "a37a35e3e88f59e86c1d1073d021e6ecb832077c41949e4136be812d00061df4",
+   "f4ba96e72ccbfb37e068bd0e3820ea796328568b425baad363f3e2c60a26a9c2"
+  ],
+  "replayed": [
+   "021acc6bcf9b2d4e5942002415ef6da93ebb9fc6f4e674127ed9e3de06bca580",
+   "67fd8cf266bce4467715c7b1c25de4f71d399457b2ffa211a9979c9e128c77f8",
+   "a37a35e3e88f59e86c1d1073d021e6ecb832077c41949e4136be812d00061df4",
+   "f4ba96e72ccbfb37e068bd0e3820ea796328568b425baad363f3e2c60a26a9c2"
+  ],
+  "replayed_label": "unprotected",
+  "terminal": [
+   "021acc6bcf9b2d4e5942002415ef6da93ebb9fc6f4e674127ed9e3de06bca580",
+   "67fd8cf266bce4467715c7b1c25de4f71d399457b2ffa211a9979c9e128c77f8",
+   "a37a35e3e88f59e86c1d1073d021e6ecb832077c41949e4136be812d00061df4",
+   "f4ba96e72ccbfb37e068bd0e3820ea796328568b425baad363f3e2c60a26a9c2"
+  ]
+ },
+ "schema": "be-mvp-log-v1"
+}

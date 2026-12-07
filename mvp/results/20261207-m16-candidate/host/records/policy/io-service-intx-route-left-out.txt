@@ -1,0 +1,2 @@
+BE_MVP_POLICY: FAIL A13: unit0's source aplic-s:34 has 0 routes, not one
+BE_MVP_POLICY_NEGATIVE: PASS name=intx-route-left-out fails=A13 source_none=0 undeclared=0

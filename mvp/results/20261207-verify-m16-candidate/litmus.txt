@@ -1,0 +1,29 @@
+# The ordering premises under herd7: MVP M8's (planning/mvp-m8-plan.md, D-3, D-9; M8-4) and, where the tree holds them, M16's (planning/mvp-m16-design.md, 4.14)
+specification_sha256=ade32fa639d255ec2ba08040bbe8dbba2d7d8bf3fc4401947f4c542ecc9dc53d
+sequences_sha256=cc0e2fd1a2caf8b84110ed39707c3abf136060cf33fc51998908d245f7cebfde
+started=2026-12-07T12:13:10Z seconds=0
+goal_seconds=120
+probe version_herd7=7.58, Rev: exported
+premise=L1 file=mvp/verify/litmus/L1.litmus expected=Never observed=Never ok=yes states=2 positive=0 negative=2 seconds=0.0 test_sha256=14e42de4d47f91c2c23e2aea2333ff9143218a03b34726ec00512b76228b775a
+premise=L2 file=mvp/verify/litmus/L2.litmus expected=Never observed=Never ok=yes states=3 positive=0 negative=3 seconds=0.0 test_sha256=54676aae955c79afcccbcb78cba7cb6560b7505802f3cec3c1cccc547f34ca7a
+premise=L3 file=mvp/verify/litmus/L3.litmus expected=Never observed=Never ok=yes states=2 positive=0 negative=2 seconds=0.0 test_sha256=5a0d73d66ce6b77e9666a459347a5637b09efc1d4319808ad2b30505aaef9194
+premise=L4 file=mvp/verify/litmus/L4.litmus expected=Never observed=Never ok=yes states=2 positive=0 negative=2 seconds=0.0 test_sha256=e800d0ba0a33a94b3e4e0d6fd0142d952fa2c219232c83fe96e0f34ed1141a5d
+premise=L5 file=mvp/verify/litmus/L5.litmus expected=Never observed=Never ok=yes states=2 positive=0 negative=2 seconds=0.0 test_sha256=611c133edfb2b5de8857d0d2044c80531c0d282ba05654bf36cb4c848ed93889
+premise=O1 file=mvp/verify/litmus/M1.litmus expected=Never observed=Never ok=yes states=2 positive=0 negative=2 seconds=0.0 test_sha256=d0fffae3eac5a8aa223724f78190b90f9caad16add351e3c2753b8c1ca9809dd
+premise=O1 file=mvp/verify/litmus/M1c1.litmus expected=Sometimes observed=Sometimes ok=yes states=3 positive=1 negative=2 seconds=0.0 test_sha256=97305929b27e4e4e3d4795a36c98e7b5fc4ce03742605c8b6a7118bc736053e9
+premise=O1 file=mvp/verify/litmus/M1c2.litmus expected=Sometimes observed=Sometimes ok=yes states=3 positive=1 negative=2 seconds=0.0 test_sha256=d7c4e7b2e509e2253eb933c8634842b8f82f127bfd052e045e03cc9f6cd1829d
+premise=O2 file=mvp/verify/litmus/M2.litmus expected=Never observed=Never ok=yes states=2 positive=0 negative=2 seconds=0.0 test_sha256=0184b4c8e2486ea7036ced476bebb3512d17fba9a808ad35847d1f6663bf4718
+premise=O2 file=mvp/verify/litmus/M2c1.litmus expected=Sometimes observed=Sometimes ok=yes states=9 positive=7 negative=2 seconds=0.0 test_sha256=affb1b7e7fb7d586be596b1abb92780c0fd5bd3d10a30f5e06b2efdceaa01344
+premise=O2 file=mvp/verify/litmus/M2c2.litmus expected=Sometimes observed=Sometimes ok=yes states=9 positive=7 negative=2 seconds=0.0 test_sha256=fb5891da24c37db4a5021747da089f5f2c5d51468045610c5acd6b0a0ebcf417
+premise=O3 file=mvp/verify/litmus/M3.litmus expected=Never observed=Never ok=yes states=5 positive=0 negative=5 seconds=0.0 test_sha256=598aae6d49c7b996701798b42349a97555af75854d59cd41e4aca4ec519ed459
+premise=O3 file=mvp/verify/litmus/M3c1.litmus expected=Sometimes observed=Sometimes ok=yes states=8 positive=1 negative=7 seconds=0.0 test_sha256=2e359e5d2ae96b54c405d87d6461e605601e1ea0f2044bbe6c4e46ed8a2c823b
+premise=O3 file=mvp/verify/litmus/M4.litmus expected=Never observed=Never ok=yes states=5 positive=0 negative=5 seconds=0.0 test_sha256=01d6cac1f4856e01f24c7a8ff6380667d0596fa00f6d71ac99921b13d9e32ee2
+premise=O3 file=mvp/verify/litmus/M4c1.litmus expected=Sometimes observed=Sometimes ok=yes states=6 positive=1 negative=5 seconds=0.0 test_sha256=78c2b8d5f8f1aed87f38b503f1331f9a1ed059bf8320a429cbec09369cb94cf6
+premise=O3 file=mvp/verify/litmus/M4c2.litmus expected=Sometimes observed=Sometimes ok=yes states=6 positive=1 negative=5 seconds=0.0 test_sha256=c7487170ce19ebe7f0d0166ee3bbe680281fc1abec21dfed7db5c284aab6e89e
+premise=O3 file=mvp/verify/litmus/M4c3.litmus expected=Sometimes observed=Sometimes ok=yes states=6 positive=1 negative=5 seconds=0.0 test_sha256=e396a6772b1291711722b20fd44608fde3babf018b2549c1729b3af08b748f62
+premise=O3 file=mvp/verify/litmus/M4c4.litmus expected=Sometimes observed=Sometimes ok=yes states=8 positive=1 negative=7 seconds=0.0 test_sha256=3ec4d7f6c3b9c19bb08a6a044dc12d80da61b26ff9a9a9158d9fba609e223015
+premise=O5 file=mvp/verify/litmus/M5.litmus expected=Never observed=Never ok=yes states=3 positive=0 negative=3 seconds=0.0 test_sha256=1b4a061a1fd89ed26917016696415c2284aec47664d5405d10fe9aff878ef588
+premise=O5 file=mvp/verify/litmus/M5c1.litmus expected=Sometimes observed=Sometimes ok=yes states=4 positive=1 negative=3 seconds=0.0 test_sha256=63a689a4080db30d31313854243915e868b0c522694c04eb5313ac3dbd9d26a6
+premise=O5 file=mvp/verify/litmus/M5c2.litmus expected=Sometimes observed=Sometimes ok=yes states=4 positive=1 negative=3 seconds=0.0 test_sha256=a7a091190e55a833094098d37577f7e13060fc8055c0c1d59ecddb19a755e763
+premise=O5 file=mvp/verify/litmus/M5c3.litmus expected=Sometimes observed=Sometimes ok=yes states=4 positive=1 negative=3 seconds=0.0 test_sha256=ec7a1938e9f72ccde4a6fb6dd6eece3095fba5d37fe26559f14cdeb1e2252e06
+BE_MVP_LITMUS: PASS premises=9 controls=12 never=10 sometimes=12 not_run=0

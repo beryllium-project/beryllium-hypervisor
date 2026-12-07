@@ -1,0 +1,5 @@
+row E1 denied cause=0x7 stval=0x1020c0200 ok
+row E2 denied cause=0x7 stval=0x1020c8000 ok
+row E3 denied cause=0x7 stval=0x1020e0200 ok
+row E4 denied cause=0x7 stval=0x1020e8000 ok
+BE_MVP_BREACH: PASS image=h-extent-c boundary=on hart=0 rows=4 denied=4 illegal=0 refused=0 allowed=0 words=4 devices=0

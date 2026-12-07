@@ -1,0 +1,22 @@
+label=te-poc/gcc
+kind=scenario
+file=te-poc-gcc.img
+stage=done
+error=-
+qemu_exit=0
+oracle_verdict=PASS
+oracle=guest shutdown; read complete
+seconds=10.2
+sbi_version=3.0
+boot_hart=0
+uboot=U-Boot 2022.10 (Oct 03 2022 - 19:25:32 +0000)
+bytes_read=3182592
+crc32=b0a7fada
+fdt=0xff736890
+fdt_end=0xff73edd6
+rule_hart=0
+shim_fdt=0xff736890
+terminal=BE_MVP:14 SHUTDOWN type=0 reason=0
+console_bytes=32087
+console_sha256=4237801df484a1dccb26bd45fc22df83c83f7ccc42d5ef4251011f6396d4098a
+BE_MVP_UBOOT_SESSION[te-poc/gcc]: PASS boot_hart=0 qemu_exit=0 oracle=PASS fdt=0xff736890 crc32=b0a7fada seconds=10.2

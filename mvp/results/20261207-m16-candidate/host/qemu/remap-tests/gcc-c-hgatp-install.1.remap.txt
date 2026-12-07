@@ -1,0 +1,8 @@
+finding given: change 1 step 2: asked
+fact hart 1: request number 1, hgatp of state 0
+fact hart 2: request number 2, hgatp of state 0
+fact end: BE_MVP:FAIL resume; BE_MVP:DETAIL domain=0 hart=1 cause=0x8000000000000005 pc=0x1217e tval=0x0 htval=0x0 htinst=0x0 spvp=0 vsatp=0x8000200000080996 exits=154
+fact alternative served: end met, found=given,w4,words declared=given
+fact alternative asked: end met, found=given declared=given
+fact alternative=asked
+BE_MVP_REMAP: PASS found=given declared=given

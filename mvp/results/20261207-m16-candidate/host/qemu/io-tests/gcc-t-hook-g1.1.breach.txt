@@ -1,0 +1,18 @@
+row CFG1 denied cause=0x7 stval=0x30010004 ok
+row CFG2 denied cause=0x7 stval=0x30010010 ok
+row CFG3 denied cause=0x7 stval=0x30000004 ok
+row CFG4 denied cause=0x7 stval=0x3000003c ok
+row CFG5 denied cause=0x7 stval=0x3010258 ok
+row CFG6 denied cause=0x7 stval=0x3010030 ok
+row CFG7 denied cause=0x7 stval=0x118101410 ok
+row CFG8 denied cause=0x7 stval=0x118108ff8 ok
+row CFG9 denied cause=0x7 stval=0x118102ff0 ok
+row G25A denied cause=0x7 stval=0x118101408 ok
+row G25B denied cause=0x7 stval=0x118103050 ok
+row G25C denied cause=0x7 stval=0x118103058 ok
+row G25D denied cause=0x7 stval=0x3010024 ok
+row G26A denied cause=0x7 stval=0x3010010 ok
+row G26B denied cause=0x7 stval=0x118103050 ok
+row G26C denied cause=0x7 stval=0x118103058 ok
+row G26D denied cause=0x7 stval=0x3010024 ok
+BE_MVP_BREACH: PASS image=t-hook-g1 boundary=on hart=2 rows=17 denied=17 illegal=0 refused=0 allowed=0 words=0 devices=0

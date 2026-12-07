@@ -1,0 +1,7 @@
+io-service gcc: text_end=0x10200c000 data_end=0x102012000 mvp_text_end=0x102080000 mvp_end=0x1020a4000 functions=312 words=17992 asserts=18 flat_bytes=0xa4000 boot_bytes=0x309000 dtb0_offset=0x307000 dtb1_offset=0x308000 bin_sha256=0c5adcee60c2588022b9a0fbe17e89166e4bdcf784e03bb6dde9dadf49eb7c8d boot_sha256=c355a95c372a83493e55994e2c551094a756e21b34be54eb9920175815535afd
+io-service clang: text_end=0x10200c000 data_end=0x102012000 mvp_text_end=0x102080000 mvp_end=0x1020a4000 functions=322 words=19566 asserts=18 flat_bytes=0xa4000 boot_bytes=0x309000 dtb0_offset=0x307000 dtb1_offset=0x308000 bin_sha256=de854e8407138de1f04c67e83ffc83f64f5c6760a9230f585e080631d65d4bc9 boot_sha256=57f046b0f6152a97134de861cd1b5b850b87222f6bfe2d40dc38e09379d607e4
+BE_MVP_IMAGE_CHECK: PASS io-service-gcc io-service-clang
+io-service gcc: mutations rejected: 208
+BE_MVP_IMAGE_CHECK: PASS mutations=208
+io-service clang: mutations rejected: 208
+BE_MVP_IMAGE_CHECK: PASS mutations=208

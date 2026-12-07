@@ -1,0 +1,7 @@
+fact hart 1: request number 1, hgatp of state 1
+fact hart 2: request number 2, hgatp of state 1
+fact end: BE_MVP:FAIL guest-page-fault; BE_MVP:DETAIL domain=0 hart=1 cause=0x15 pc=0x15768 tval=0x3f84a44000 htval=0x21000000 htinst=0x3303 spvp=0 vsatp=0x8000200000080996 exits=155
+fact alternative served: end met, found=- declared=-
+fact alternative asked: end met, found=w4,words declared=-
+fact alternative=served
+BE_MVP_REMAP: PASS found=- declared=-

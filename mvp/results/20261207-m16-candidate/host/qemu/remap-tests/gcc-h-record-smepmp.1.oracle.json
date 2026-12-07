@@ -1,0 +1,2076 @@
+{
+  "schema": "be-mvp-qemu-oracle-v1",
+  "result": {
+    "verdict": "PASS",
+    "detail": "guest shutdown; read complete"
+  },
+  "end": {
+    "kind": "guest-shutdown",
+    "reason": "guest-shutdown"
+  },
+  "register_classes": {
+    "pmp": "readable",
+    "menvcfg": "readable",
+    "mseccfg": "readable"
+  },
+  "status_before": {
+    "running": false,
+    "status": "shutdown",
+    "singlestep": null
+  },
+  "harts": [
+    {
+      "cpu_index": "0x0000000000000000",
+      "mhartid": "0x0000000000000000",
+      "pc": "0x00000000800077de",
+      "pmpcfg0": "0x191b1b1d1d9b9d00",
+      "pmpcfg2": "0x0000199b1d1b9b9b",
+      "pmpaddr": [
+        "0x0000000040804807",
+        "0x0000000020007fff",
+        "0x0000000020017fff",
+        "0x00000000408013ff",
+        "0x00000000408023ff",
+        "0x000000004080b7ff",
+        "0x000000004080f7ff",
+        "0x00000000408217ff",
+        "0x0000000003000fff",
+        "0x0000000009000fff",
+        "0x0000000040804fff",
+        "0x000000004081afff",
+        "0x0000000000801fff",
+        "0x0000000040813fff",
+        "0x0000000000000000",
+        "0x0000000000000000"
+      ],
+      "menvcfg": "0x80000000000000c0",
+      "mseccfg": "0x0000000000000005"
+    },
+    {
+      "cpu_index": "0x0000000000000001",
+      "mhartid": "0x0000000000000001",
+      "pc": "0x000000010200a1f4",
+      "pmpcfg0": "0x9b9b1b1d1b9b9d00",
+      "pmpcfg2": "0x00001f191b199b1d",
+      "pmpaddr": [
+        "0x003fffffffffffff",
+        "0x0000000020007fff",
+        "0x0000000020017fff",
+        "0x00000000460001ff",
+        "0x00000000408027ff",
+        "0x00000000408187ff",
+        "0x0000000003000fff",
+        "0x0000000009000fff",
+        "0x000000004081cfff",
+        "0x0000000000801fff",
+        "0x0000000040809fff",
+        "0x0000000040811fff",
+        "0x0000000040833fff",
+        "0x00000000447fffff",
+        "0x0000000000000000",
+        "0x0000000000000000"
+      ],
+      "menvcfg": "0x80000000000000c0",
+      "mseccfg": "0x0000000000000005"
+    },
+    {
+      "cpu_index": "0x0000000000000002",
+      "mhartid": "0x0000000000000002",
+      "pc": "0x000000010200a1f0",
+      "pmpcfg0": "0x9b9b1b1d199b9d00",
+      "pmpcfg2": "0x00001f191b199b1d",
+      "pmpaddr": [
+        "0x003fffffffffffff",
+        "0x0000000020007fff",
+        "0x0000000020017fff",
+        "0x00000000460001ff",
+        "0x00000000408027ff",
+        "0x00000000408197ff",
+        "0x0000000003000fff",
+        "0x0000000009000fff",
+        "0x000000004081cfff",
+        "0x0000000000801fff",
+        "0x000000004080dfff",
+        "0x0000000040815fff",
+        "0x0000000040839fff",
+        "0x00000000457fffff",
+        "0x0000000000000000",
+        "0x0000000000000000"
+      ],
+      "menvcfg": "0x80000000000000c0",
+      "mseccfg": "0x0000000000000005"
+    },
+    {
+      "cpu_index": "0x0000000000000003",
+      "mhartid": "0x0000000000000003",
+      "pc": "0x00000000800186a4",
+      "pmpcfg0": "0x0000000000000000",
+      "pmpcfg2": "0x0000000000000000",
+      "pmpaddr": [
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000"
+      ],
+      "menvcfg": "0x0000000000000000",
+      "mseccfg": "0x0000000000000000"
+    },
+    {
+      "cpu_index": "0x0000000000000004",
+      "mhartid": "0x0000000000000004",
+      "pc": "0x00000000800186a4",
+      "pmpcfg0": "0x0000000000000000",
+      "pmpcfg2": "0x0000000000000000",
+      "pmpaddr": [
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000"
+      ],
+      "menvcfg": "0x0000000000000000",
+      "mseccfg": "0x0000000000000000"
+    },
+    {
+      "cpu_index": "0x0000000000000005",
+      "mhartid": "0x0000000000000005",
+      "pc": "0x00000000800186a4",
+      "pmpcfg0": "0x0000000000000000",
+      "pmpcfg2": "0x0000000000000000",
+      "pmpaddr": [
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000"
+      ],
+      "menvcfg": "0x0000000000000000",
+      "mseccfg": "0x0000000000000000"
+    },
+    {
+      "cpu_index": "0x0000000000000006",
+      "mhartid": "0x0000000000000006",
+      "pc": "0x00000000800186a4",
+      "pmpcfg0": "0x0000000000000000",
+      "pmpcfg2": "0x0000000000000000",
+      "pmpaddr": [
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000"
+      ],
+      "menvcfg": "0x0000000000000000",
+      "mseccfg": "0x0000000000000000"
+    },
+    {
+      "cpu_index": "0x0000000000000007",
+      "mhartid": "0x0000000000000007",
+      "pc": "0x00000000800186a4",
+      "pmpcfg0": "0x0000000000000000",
+      "pmpcfg2": "0x0000000000000000",
+      "pmpaddr": [
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000",
+        "0x0000000000000000"
+      ],
+      "menvcfg": "0x0000000000000000",
+      "mseccfg": "0x0000000000000000"
+    }
+  ],
+  "words": [
+    {
+      "name": "boot-entry",
+      "address": "0x0000000108000000",
+      "value": "0x000000000600006f",
+      "expected": "0x000000000600006f"
+    },
+    {
+      "name": "t0-0",
+      "address": "0x0000000080044708",
+      "value": "0x0000000000000001",
+      "expected": null
+    },
+    {
+      "name": "t0-1",
+      "address": "0x0000000080044710",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t0-2",
+      "address": "0x0000000080044718",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t0-3",
+      "address": "0x0000000080044720",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t0-4",
+      "address": "0x0000000080044728",
+      "value": "0x80000000000000c0",
+      "expected": null
+    },
+    {
+      "name": "t0-5",
+      "address": "0x0000000080044730",
+      "value": "0x0000000000000005",
+      "expected": null
+    },
+    {
+      "name": "t0-6",
+      "address": "0x0000000080044738",
+      "value": "0x191b1b1d1d9b9d00",
+      "expected": null
+    },
+    {
+      "name": "t0-7",
+      "address": "0x0000000080044740",
+      "value": "0x0000199b1d1b9b9b",
+      "expected": null
+    },
+    {
+      "name": "t0-8",
+      "address": "0x0000000080044748",
+      "value": "0x000000004080480f",
+      "expected": null
+    },
+    {
+      "name": "t0-9",
+      "address": "0x0000000080044750",
+      "value": "0x0000000020007fff",
+      "expected": null
+    },
+    {
+      "name": "t0-10",
+      "address": "0x0000000080044758",
+      "value": "0x0000000020017fff",
+      "expected": null
+    },
+    {
+      "name": "t0-11",
+      "address": "0x0000000080044760",
+      "value": "0x00000000408013ff",
+      "expected": null
+    },
+    {
+      "name": "t0-12",
+      "address": "0x0000000080044768",
+      "value": "0x00000000408023ff",
+      "expected": null
+    },
+    {
+      "name": "t0-13",
+      "address": "0x0000000080044770",
+      "value": "0x000000004080b7ff",
+      "expected": null
+    },
+    {
+      "name": "t0-14",
+      "address": "0x0000000080044778",
+      "value": "0x000000004080f7ff",
+      "expected": null
+    },
+    {
+      "name": "t0-15",
+      "address": "0x0000000080044780",
+      "value": "0x00000000408217ff",
+      "expected": null
+    },
+    {
+      "name": "t0-16",
+      "address": "0x0000000080044788",
+      "value": "0x0000000003000fff",
+      "expected": null
+    },
+    {
+      "name": "t0-17",
+      "address": "0x0000000080044790",
+      "value": "0x0000000009000fff",
+      "expected": null
+    },
+    {
+      "name": "t0-18",
+      "address": "0x0000000080044798",
+      "value": "0x0000000040804fff",
+      "expected": null
+    },
+    {
+      "name": "t0-19",
+      "address": "0x00000000800447a0",
+      "value": "0x000000004081afff",
+      "expected": null
+    },
+    {
+      "name": "t0-20",
+      "address": "0x00000000800447a8",
+      "value": "0x0000000000801fff",
+      "expected": null
+    },
+    {
+      "name": "t0-21",
+      "address": "0x00000000800447b0",
+      "value": "0x0000000040813fff",
+      "expected": null
+    },
+    {
+      "name": "t0-22",
+      "address": "0x00000000800447b8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t0-23",
+      "address": "0x00000000800447c0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t1-0",
+      "address": "0x00000000800447c8",
+      "value": "0x0000000000000001",
+      "expected": null
+    },
+    {
+      "name": "t1-1",
+      "address": "0x00000000800447d0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t1-2",
+      "address": "0x00000000800447d8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t1-3",
+      "address": "0x00000000800447e0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t1-4",
+      "address": "0x00000000800447e8",
+      "value": "0x80000000000000c0",
+      "expected": null
+    },
+    {
+      "name": "t1-5",
+      "address": "0x00000000800447f0",
+      "value": "0x0000000000000005",
+      "expected": null
+    },
+    {
+      "name": "t1-6",
+      "address": "0x00000000800447f8",
+      "value": "0x9b9b1b1d1b9b9d00",
+      "expected": null
+    },
+    {
+      "name": "t1-7",
+      "address": "0x0000000080044800",
+      "value": "0x00001f191b199b1d",
+      "expected": null
+    },
+    {
+      "name": "t1-8",
+      "address": "0x0000000080044808",
+      "value": "0x003fffffffffffff",
+      "expected": null
+    },
+    {
+      "name": "t1-9",
+      "address": "0x0000000080044810",
+      "value": "0x0000000020007fff",
+      "expected": null
+    },
+    {
+      "name": "t1-10",
+      "address": "0x0000000080044818",
+      "value": "0x0000000020017fff",
+      "expected": null
+    },
+    {
+      "name": "t1-11",
+      "address": "0x0000000080044820",
+      "value": "0x00000000460001ff",
+      "expected": null
+    },
+    {
+      "name": "t1-12",
+      "address": "0x0000000080044828",
+      "value": "0x00000000408027ff",
+      "expected": null
+    },
+    {
+      "name": "t1-13",
+      "address": "0x0000000080044830",
+      "value": "0x00000000408187ff",
+      "expected": null
+    },
+    {
+      "name": "t1-14",
+      "address": "0x0000000080044838",
+      "value": "0x0000000003000fff",
+      "expected": null
+    },
+    {
+      "name": "t1-15",
+      "address": "0x0000000080044840",
+      "value": "0x0000000009000fff",
+      "expected": null
+    },
+    {
+      "name": "t1-16",
+      "address": "0x0000000080044848",
+      "value": "0x000000004081cfff",
+      "expected": null
+    },
+    {
+      "name": "t1-17",
+      "address": "0x0000000080044850",
+      "value": "0x0000000000801fff",
+      "expected": null
+    },
+    {
+      "name": "t1-18",
+      "address": "0x0000000080044858",
+      "value": "0x0000000040809fff",
+      "expected": null
+    },
+    {
+      "name": "t1-19",
+      "address": "0x0000000080044860",
+      "value": "0x0000000040811fff",
+      "expected": null
+    },
+    {
+      "name": "t1-20",
+      "address": "0x0000000080044868",
+      "value": "0x0000000040833fff",
+      "expected": null
+    },
+    {
+      "name": "t1-21",
+      "address": "0x0000000080044870",
+      "value": "0x00000000447fffff",
+      "expected": null
+    },
+    {
+      "name": "t1-22",
+      "address": "0x0000000080044878",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t1-23",
+      "address": "0x0000000080044880",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t2-0",
+      "address": "0x0000000080044888",
+      "value": "0x0000000000000001",
+      "expected": null
+    },
+    {
+      "name": "t2-1",
+      "address": "0x0000000080044890",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t2-2",
+      "address": "0x0000000080044898",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t2-3",
+      "address": "0x00000000800448a0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t2-4",
+      "address": "0x00000000800448a8",
+      "value": "0x80000000000000c0",
+      "expected": null
+    },
+    {
+      "name": "t2-5",
+      "address": "0x00000000800448b0",
+      "value": "0x0000000000000005",
+      "expected": null
+    },
+    {
+      "name": "t2-6",
+      "address": "0x00000000800448b8",
+      "value": "0x9b9b1b1d199b9d00",
+      "expected": null
+    },
+    {
+      "name": "t2-7",
+      "address": "0x00000000800448c0",
+      "value": "0x00001f191b199b1d",
+      "expected": null
+    },
+    {
+      "name": "t2-8",
+      "address": "0x00000000800448c8",
+      "value": "0x003fffffffffffff",
+      "expected": null
+    },
+    {
+      "name": "t2-9",
+      "address": "0x00000000800448d0",
+      "value": "0x0000000020007fff",
+      "expected": null
+    },
+    {
+      "name": "t2-10",
+      "address": "0x00000000800448d8",
+      "value": "0x0000000020017fff",
+      "expected": null
+    },
+    {
+      "name": "t2-11",
+      "address": "0x00000000800448e0",
+      "value": "0x00000000460001ff",
+      "expected": null
+    },
+    {
+      "name": "t2-12",
+      "address": "0x00000000800448e8",
+      "value": "0x00000000408027ff",
+      "expected": null
+    },
+    {
+      "name": "t2-13",
+      "address": "0x00000000800448f0",
+      "value": "0x00000000408197ff",
+      "expected": null
+    },
+    {
+      "name": "t2-14",
+      "address": "0x00000000800448f8",
+      "value": "0x0000000003000fff",
+      "expected": null
+    },
+    {
+      "name": "t2-15",
+      "address": "0x0000000080044900",
+      "value": "0x0000000009000fff",
+      "expected": null
+    },
+    {
+      "name": "t2-16",
+      "address": "0x0000000080044908",
+      "value": "0x000000004081cfff",
+      "expected": null
+    },
+    {
+      "name": "t2-17",
+      "address": "0x0000000080044910",
+      "value": "0x0000000000801fff",
+      "expected": null
+    },
+    {
+      "name": "t2-18",
+      "address": "0x0000000080044918",
+      "value": "0x000000004080dfff",
+      "expected": null
+    },
+    {
+      "name": "t2-19",
+      "address": "0x0000000080044920",
+      "value": "0x0000000040815fff",
+      "expected": null
+    },
+    {
+      "name": "t2-20",
+      "address": "0x0000000080044928",
+      "value": "0x0000000040839fff",
+      "expected": null
+    },
+    {
+      "name": "t2-21",
+      "address": "0x0000000080044930",
+      "value": "0x00000000457fffff",
+      "expected": null
+    },
+    {
+      "name": "t2-22",
+      "address": "0x0000000080044938",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t2-23",
+      "address": "0x0000000080044940",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-0",
+      "address": "0x0000000080044948",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-1",
+      "address": "0x0000000080044950",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-2",
+      "address": "0x0000000080044958",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-3",
+      "address": "0x0000000080044960",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-4",
+      "address": "0x0000000080044968",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-5",
+      "address": "0x0000000080044970",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-6",
+      "address": "0x0000000080044978",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-7",
+      "address": "0x0000000080044980",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-8",
+      "address": "0x0000000080044988",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-9",
+      "address": "0x0000000080044990",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-10",
+      "address": "0x0000000080044998",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-11",
+      "address": "0x00000000800449a0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-12",
+      "address": "0x00000000800449a8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-13",
+      "address": "0x00000000800449b0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-14",
+      "address": "0x00000000800449b8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-15",
+      "address": "0x00000000800449c0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-16",
+      "address": "0x00000000800449c8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-17",
+      "address": "0x00000000800449d0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-18",
+      "address": "0x00000000800449d8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-19",
+      "address": "0x00000000800449e0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-20",
+      "address": "0x00000000800449e8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-21",
+      "address": "0x00000000800449f0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-22",
+      "address": "0x00000000800449f8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t3-23",
+      "address": "0x0000000080044a00",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-0",
+      "address": "0x0000000080044a08",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-1",
+      "address": "0x0000000080044a10",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-2",
+      "address": "0x0000000080044a18",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-3",
+      "address": "0x0000000080044a20",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-4",
+      "address": "0x0000000080044a28",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-5",
+      "address": "0x0000000080044a30",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-6",
+      "address": "0x0000000080044a38",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-7",
+      "address": "0x0000000080044a40",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-8",
+      "address": "0x0000000080044a48",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-9",
+      "address": "0x0000000080044a50",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-10",
+      "address": "0x0000000080044a58",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-11",
+      "address": "0x0000000080044a60",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-12",
+      "address": "0x0000000080044a68",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-13",
+      "address": "0x0000000080044a70",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-14",
+      "address": "0x0000000080044a78",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-15",
+      "address": "0x0000000080044a80",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-16",
+      "address": "0x0000000080044a88",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-17",
+      "address": "0x0000000080044a90",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-18",
+      "address": "0x0000000080044a98",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-19",
+      "address": "0x0000000080044aa0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-20",
+      "address": "0x0000000080044aa8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-21",
+      "address": "0x0000000080044ab0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-22",
+      "address": "0x0000000080044ab8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t4-23",
+      "address": "0x0000000080044ac0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-0",
+      "address": "0x0000000080044ac8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-1",
+      "address": "0x0000000080044ad0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-2",
+      "address": "0x0000000080044ad8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-3",
+      "address": "0x0000000080044ae0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-4",
+      "address": "0x0000000080044ae8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-5",
+      "address": "0x0000000080044af0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-6",
+      "address": "0x0000000080044af8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-7",
+      "address": "0x0000000080044b00",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-8",
+      "address": "0x0000000080044b08",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-9",
+      "address": "0x0000000080044b10",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-10",
+      "address": "0x0000000080044b18",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-11",
+      "address": "0x0000000080044b20",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-12",
+      "address": "0x0000000080044b28",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-13",
+      "address": "0x0000000080044b30",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-14",
+      "address": "0x0000000080044b38",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-15",
+      "address": "0x0000000080044b40",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-16",
+      "address": "0x0000000080044b48",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-17",
+      "address": "0x0000000080044b50",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-18",
+      "address": "0x0000000080044b58",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-19",
+      "address": "0x0000000080044b60",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-20",
+      "address": "0x0000000080044b68",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-21",
+      "address": "0x0000000080044b70",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-22",
+      "address": "0x0000000080044b78",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t5-23",
+      "address": "0x0000000080044b80",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-0",
+      "address": "0x0000000080044b88",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-1",
+      "address": "0x0000000080044b90",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-2",
+      "address": "0x0000000080044b98",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-3",
+      "address": "0x0000000080044ba0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-4",
+      "address": "0x0000000080044ba8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-5",
+      "address": "0x0000000080044bb0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-6",
+      "address": "0x0000000080044bb8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-7",
+      "address": "0x0000000080044bc0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-8",
+      "address": "0x0000000080044bc8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-9",
+      "address": "0x0000000080044bd0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-10",
+      "address": "0x0000000080044bd8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-11",
+      "address": "0x0000000080044be0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-12",
+      "address": "0x0000000080044be8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-13",
+      "address": "0x0000000080044bf0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-14",
+      "address": "0x0000000080044bf8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-15",
+      "address": "0x0000000080044c00",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-16",
+      "address": "0x0000000080044c08",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-17",
+      "address": "0x0000000080044c10",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-18",
+      "address": "0x0000000080044c18",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-19",
+      "address": "0x0000000080044c20",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-20",
+      "address": "0x0000000080044c28",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-21",
+      "address": "0x0000000080044c30",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-22",
+      "address": "0x0000000080044c38",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t6-23",
+      "address": "0x0000000080044c40",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-0",
+      "address": "0x0000000080044c48",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-1",
+      "address": "0x0000000080044c50",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-2",
+      "address": "0x0000000080044c58",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-3",
+      "address": "0x0000000080044c60",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-4",
+      "address": "0x0000000080044c68",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-5",
+      "address": "0x0000000080044c70",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-6",
+      "address": "0x0000000080044c78",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-7",
+      "address": "0x0000000080044c80",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-8",
+      "address": "0x0000000080044c88",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-9",
+      "address": "0x0000000080044c90",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-10",
+      "address": "0x0000000080044c98",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-11",
+      "address": "0x0000000080044ca0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-12",
+      "address": "0x0000000080044ca8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-13",
+      "address": "0x0000000080044cb0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-14",
+      "address": "0x0000000080044cb8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-15",
+      "address": "0x0000000080044cc0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-16",
+      "address": "0x0000000080044cc8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-17",
+      "address": "0x0000000080044cd0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-18",
+      "address": "0x0000000080044cd8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-19",
+      "address": "0x0000000080044ce0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-20",
+      "address": "0x0000000080044ce8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-21",
+      "address": "0x0000000080044cf0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-22",
+      "address": "0x0000000080044cf8",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "t7-23",
+      "address": "0x0000000080044d00",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "g0-request-state",
+      "address": "0x000000010202e0c0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "g0-request-number",
+      "address": "0x000000010202e0c8",
+      "value": "0x0000000000000005",
+      "expected": null
+    },
+    {
+      "name": "g0-record-state",
+      "address": "0x00000001020480c0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "g0-record-hgatp",
+      "address": "0x00000001020480c8",
+      "value": "0x8000100000102020",
+      "expected": null
+    },
+    {
+      "name": "g0-record-position",
+      "address": "0x00000001020480d0",
+      "value": "0x0000000000001478",
+      "expected": null
+    },
+    {
+      "name": "g0-record-number",
+      "address": "0x00000001020480d8",
+      "value": "0x0000000000000005",
+      "expected": null
+    },
+    {
+      "name": "g0-private-state",
+      "address": "0x0000000102063c00",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "g0-private-served",
+      "address": "0x0000000102063c08",
+      "value": "0x0000000000000005",
+      "expected": null
+    },
+    {
+      "name": "g1-request-state",
+      "address": "0x000000010203e0c0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "g1-request-number",
+      "address": "0x000000010203e0c8",
+      "value": "0x0000000000000004",
+      "expected": null
+    },
+    {
+      "name": "g1-record-state",
+      "address": "0x00000001020580c0",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "g1-record-hgatp",
+      "address": "0x00000001020580c8",
+      "value": "0x8000200000102030",
+      "expected": null
+    },
+    {
+      "name": "g1-record-position",
+      "address": "0x00000001020580d0",
+      "value": "0x0000000000004b88",
+      "expected": null
+    },
+    {
+      "name": "g1-record-number",
+      "address": "0x00000001020580d8",
+      "value": "0x0000000000000004",
+      "expected": null
+    },
+    {
+      "name": "g1-private-state",
+      "address": "0x0000000102067c00",
+      "value": "0x0000000000000000",
+      "expected": null
+    },
+    {
+      "name": "g1-private-served",
+      "address": "0x0000000102067c08",
+      "value": "0x0000000000000004",
+      "expected": null
+    }
+  ],
+  "ranges": [
+    {
+      "name": "p-frame",
+      "address": "0x0000000118000000",
+      "words": 512,
+      "sha256": "cde91defc44f473b85b2ca42d87a2664c747a2168f8b13744a58f6c1174147d8",
+      "nonzero": [
+        [
+          0,
+          "0x0000000000d9a357"
+        ]
+      ]
+    },
+    {
+      "name": "extent-0",
+      "address": "0x00000001020c0000",
+      "words": 16384,
+      "sha256": "423453f9ffd8221b16d588901c8c81a3694f55211797708c4273cb67fe82543a",
+      "nonzero": [
+        [
+          0,
+          "0x0000000000000003"
+        ],
+        [
+          16,
+          "0x8000100000102020"
+        ],
+        [
+          17,
+          "0x0000000084000000"
+        ],
+        [
+          18,
+          "0x0000000118000000"
+        ],
+        [
+          19,
+          "0x0000000000001000"
+        ],
+        [
+          20,
+          "0x00000000460000d7"
+        ],
+        [
+          21,
+          "0x0000000102025000"
+        ],
+        [
+          32,
+          "0x80001000001020c8"
+        ],
+        [
+          48,
+          "0x80001000001020d0"
+        ],
+        [
+          49,
+          "0x0000000084000000"
+        ],
+        [
+          50,
+          "0x0000000118000000"
+        ],
+        [
+          51,
+          "0x0000000000001000"
+        ],
+        [
+          52,
+          "0x0000000046000053"
+        ],
+        [
+          53,
+          "0x00000001020d5000"
+        ],
+        [
+          4098,
+          "0x0000000040833001"
+        ],
+        [
+          6144,
+          "0x00000000440000df"
+        ],
+        [
+          6145,
+          "0x00000000440800df"
+        ],
+        [
+          6146,
+          "0x00000000441000df"
+        ],
+        [
+          6147,
+          "0x00000000441800df"
+        ],
+        [
+          6148,
+          "0x00000000442000df"
+        ],
+        [
+          6149,
+          "0x00000000442800df"
+        ],
+        [
+          6150,
+          "0x00000000443000df"
+        ],
+        [
+          6151,
+          "0x00000000443800df"
+        ],
+        [
+          6152,
+          "0x00000000444000df"
+        ],
+        [
+          6153,
+          "0x00000000444800df"
+        ],
+        [
+          6154,
+          "0x00000000445000df"
+        ],
+        [
+          6155,
+          "0x00000000445800df"
+        ],
+        [
+          6156,
+          "0x00000000446000df"
+        ],
+        [
+          6157,
+          "0x00000000446800df"
+        ],
+        [
+          6158,
+          "0x00000000447000df"
+        ],
+        [
+          6159,
+          "0x00000000447800df"
+        ],
+        [
+          6160,
+          "0x00000000448000df"
+        ],
+        [
+          6161,
+          "0x00000000448800df"
+        ],
+        [
+          6162,
+          "0x00000000449000df"
+        ],
+        [
+          6163,
+          "0x00000000449800df"
+        ],
+        [
+          6164,
+          "0x0000000044a000df"
+        ],
+        [
+          6165,
+          "0x0000000044a800df"
+        ],
+        [
+          6166,
+          "0x0000000044b000df"
+        ],
+        [
+          6167,
+          "0x0000000044b800df"
+        ],
+        [
+          6168,
+          "0x0000000044c000df"
+        ],
+        [
+          6169,
+          "0x0000000044c800df"
+        ],
+        [
+          6170,
+          "0x0000000044d000df"
+        ],
+        [
+          6171,
+          "0x0000000044d800df"
+        ],
+        [
+          6172,
+          "0x0000000044e000df"
+        ],
+        [
+          6173,
+          "0x0000000044e800df"
+        ],
+        [
+          6174,
+          "0x0000000044f000df"
+        ],
+        [
+          6175,
+          "0x0000000044f800df"
+        ],
+        [
+          8194,
+          "0x0000000040835001"
+        ],
+        [
+          10240,
+          "0x00000000440000df"
+        ],
+        [
+          10241,
+          "0x00000000440800df"
+        ],
+        [
+          10242,
+          "0x00000000441000df"
+        ],
+        [
+          10243,
+          "0x00000000441800df"
+        ],
+        [
+          10244,
+          "0x00000000442000df"
+        ],
+        [
+          10245,
+          "0x00000000442800df"
+        ],
+        [
+          10246,
+          "0x00000000443000df"
+        ],
+        [
+          10247,
+          "0x00000000443800df"
+        ],
+        [
+          10248,
+          "0x00000000444000df"
+        ],
+        [
+          10249,
+          "0x00000000444800df"
+        ],
+        [
+          10250,
+          "0x00000000445000df"
+        ],
+        [
+          10251,
+          "0x00000000445800df"
+        ],
+        [
+          10252,
+          "0x00000000446000df"
+        ],
+        [
+          10253,
+          "0x00000000446800df"
+        ],
+        [
+          10254,
+          "0x00000000447000df"
+        ],
+        [
+          10255,
+          "0x00000000447800df"
+        ],
+        [
+          10256,
+          "0x00000000448000df"
+        ],
+        [
+          10257,
+          "0x00000000448800df"
+        ],
+        [
+          10258,
+          "0x00000000449000df"
+        ],
+        [
+          10259,
+          "0x00000000449800df"
+        ],
+        [
+          10260,
+          "0x0000000044a000df"
+        ],
+        [
+          10261,
+          "0x0000000044a800df"
+        ],
+        [
+          10262,
+          "0x0000000044b000df"
+        ],
+        [
+          10263,
+          "0x0000000044b800df"
+        ],
+        [
+          10264,
+          "0x0000000044c000df"
+        ],
+        [
+          10265,
+          "0x0000000044c800df"
+        ],
+        [
+          10266,
+          "0x0000000044d000df"
+        ],
+        [
+          10267,
+          "0x0000000044d800df"
+        ],
+        [
+          10268,
+          "0x0000000044e000df"
+        ],
+        [
+          10269,
+          "0x0000000044e800df"
+        ],
+        [
+          10270,
+          "0x0000000044f000df"
+        ],
+        [
+          10271,
+          "0x0000000044f800df"
+        ],
+        [
+          10272,
+          "0x0000000040835401"
+        ],
+        [
+          10752,
+          "0x0000000046000053"
+        ]
+      ]
+    },
+    {
+      "name": "extent-1",
+      "address": "0x00000001020e0000",
+      "words": 8192,
+      "sha256": "966143ca531d97ed43807b26c4f8ed632a713be75fe659cb674ac5574eca542d",
+      "nonzero": [
+        [
+          0,
+          "0x0000000000000003"
+        ],
+        [
+          16,
+          "0x8000200000102030"
+        ],
+        [
+          32,
+          "0x80002000001020e8"
+        ],
+        [
+          33,
+          "0x0000000084000000"
+        ],
+        [
+          34,
+          "0x0000000118000000"
+        ],
+        [
+          35,
+          "0x0000000000001000"
+        ],
+        [
+          36,
+          "0x0000000046000053"
+        ],
+        [
+          37,
+          "0x00000001020ed000"
+        ],
+        [
+          48,
+          "0x80002000001020e8"
+        ],
+        [
+          49,
+          "0x0000000084000000"
+        ],
+        [
+          50,
+          "0x0000000118000000"
+        ],
+        [
+          51,
+          "0x0000000000001000"
+        ],
+        [
+          52,
+          "0x0000000046000053"
+        ],
+        [
+          53,
+          "0x00000001020ed000"
+        ],
+        [
+          4098,
+          "0x000000004083b001"
+        ],
+        [
+          6144,
+          "0x00000000450000df"
+        ],
+        [
+          6145,
+          "0x00000000450800df"
+        ],
+        [
+          6146,
+          "0x00000000451000df"
+        ],
+        [
+          6147,
+          "0x00000000451800df"
+        ],
+        [
+          6148,
+          "0x00000000452000df"
+        ],
+        [
+          6149,
+          "0x00000000452800df"
+        ],
+        [
+          6150,
+          "0x00000000453000df"
+        ],
+        [
+          6151,
+          "0x00000000453800df"
+        ],
+        [
+          6152,
+          "0x00000000454000df"
+        ],
+        [
+          6153,
+          "0x00000000454800df"
+        ],
+        [
+          6154,
+          "0x00000000455000df"
+        ],
+        [
+          6155,
+          "0x00000000455800df"
+        ],
+        [
+          6156,
+          "0x00000000456000df"
+        ],
+        [
+          6157,
+          "0x00000000456800df"
+        ],
+        [
+          6158,
+          "0x00000000457000df"
+        ],
+        [
+          6159,
+          "0x00000000457800df"
+        ],
+        [
+          6160,
+          "0x00000000458000df"
+        ],
+        [
+          6161,
+          "0x00000000458800df"
+        ],
+        [
+          6162,
+          "0x00000000459000df"
+        ],
+        [
+          6163,
+          "0x00000000459800df"
+        ],
+        [
+          6164,
+          "0x0000000045a000df"
+        ],
+        [
+          6165,
+          "0x0000000045a800df"
+        ],
+        [
+          6166,
+          "0x0000000045b000df"
+        ],
+        [
+          6167,
+          "0x0000000045b800df"
+        ],
+        [
+          6168,
+          "0x0000000045c000df"
+        ],
+        [
+          6169,
+          "0x0000000045c800df"
+        ],
+        [
+          6170,
+          "0x0000000045d000df"
+        ],
+        [
+          6171,
+          "0x0000000045d800df"
+        ],
+        [
+          6172,
+          "0x0000000045e000df"
+        ],
+        [
+          6173,
+          "0x0000000045e800df"
+        ],
+        [
+          6174,
+          "0x0000000045f000df"
+        ],
+        [
+          6175,
+          "0x0000000045f800df"
+        ],
+        [
+          6176,
+          "0x000000004083b401"
+        ],
+        [
+          6656,
+          "0x0000000046000053"
+        ]
+      ]
+    }
+  ],
+  "csrs": [
+    {
+      "name": "hgatp-0",
+      "hart": 0,
+      "csr": "hgatp",
+      "value": "0x0000000000000000"
+    },
+    {
+      "name": "hgatp-1",
+      "hart": 1,
+      "csr": "hgatp",
+      "value": "0x8000100000102020"
+    },
+    {
+      "name": "hgatp-2",
+      "hart": 2,
+      "csr": "hgatp",
+      "value": "0x8000200000102030"
+    }
+  ],
+  "events": [],
+  "status_after": {
+    "running": false,
+    "status": "shutdown",
+    "singlestep": null
+  },
+  "qemu_exit": "0x00000000"
+}

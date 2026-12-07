@@ -1,0 +1,2 @@
+BE_MVP_POLICY: FAIL A12: the other master fw-cfg has 0 records of its kind, not one (I29)
+BE_MVP_POLICY_NEGATIVE: PASS name=fw-cfg-unrecorded fails=A12 source_none=0 undeclared=0

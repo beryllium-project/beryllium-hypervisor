@@ -1,0 +1,10 @@
+# seconds after QEMU's start, UTC, what, echo, text; a line is typed a key at a time, then Enter once its echo matched
++0.170 2026-12-07T11:19:40.554Z key - <space>
++0.533 2026-12-07T11:19:40.917Z line ok setenv be_part 1
++1.036 2026-12-07T11:19:41.420Z line ok setenv be_image anchor-gcc.img
++2.211 2026-12-07T11:19:42.596Z line ok setenv be_ld 'load virtio 0:${be_part} 0x140000000 /${be_image} && crc32 0x140000000 ${filesize}'
++2.934 2026-12-07T11:19:43.319Z line ok setenv be_go 'booti 0x140000000 - ${fdtcontroladdr}'
++3.627 2026-12-07T11:19:44.012Z line ok setenv be_boot 'if run be_ld; then run be_go; fi'
++4.531 2026-12-07T11:19:44.916Z line ok setenv be_orig_bootcmd 'echo BE_UBOOT_REHEARSAL: FALLTHROUGH; sleep 1'
++5.224 2026-12-07T11:19:45.608Z line ok setenv bootcmd 'run be_boot; run be_orig_bootcmd'
++5.464 2026-12-07T11:19:45.849Z line ok boot

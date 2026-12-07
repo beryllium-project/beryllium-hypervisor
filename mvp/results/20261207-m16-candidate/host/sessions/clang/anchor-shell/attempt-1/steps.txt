@@ -1,0 +1,29 @@
++0.234 2026-12-07T09:17:42.243Z ready line=209 {"monitor": "BE_MVP:15 INPUT_ARMED grants=g0 prefix=0x7e"}
++0.234 2026-12-07T09:17:42.243Z ready line=210 {"monitor": "BE_MVP:16 FOCUS none"}
++0.422 2026-12-07T09:17:42.431Z ready line=326 {"contains": "MVPINIT 11 SHELL tty=/dev/hvc0", "domain": 0}
++0.422 2026-12-07T09:17:42.431Z step=0 focus "g0" keys=2
++0.449 2026-12-07T09:17:42.457Z step=0 line=332 {"monitor": "BE_MVP:16 FOCUS g0"}
++0.949 2026-12-07T09:17:42.958Z step=1 send "echo NONCE" keys=22
++1.210 2026-12-07T09:17:43.218Z step=1 line=336 {"domain": 0, "line": "# echo NONCE"}
++1.210 2026-12-07T09:17:43.218Z step=2 line=337 {"contains": "NONCE", "domain": 0}
++1.710 2026-12-07T09:17:43.719Z step=3 send "be-anchor request 7" keys=20
++1.947 2026-12-07T09:17:43.956Z step=3 line=338 {"domain": 0, "line": "# be-anchor request 7"}
++1.948 2026-12-07T09:17:43.956Z step=4 line=340 {"contains": "MVPINIT 09 REQUEST n=7", "domain": 0}
++2.448 2026-12-07T09:17:44.457Z step=5 send "be-deny store-shared" keys=21
++2.709 2026-12-07T09:17:44.718Z step=5 line=341 {"domain": 0, "line": "# be-deny store-shared"}
++2.709 2026-12-07T09:17:44.718Z step=6 line=343 {"contains": "MVPINIT 08 DENIED n=1 kind=store gpa=0x84001ff8", "domain": 0}
++3.210 2026-12-07T09:17:45.218Z step=7 send "be-deny load-unmapped" keys=22
++3.472 2026-12-07T09:17:45.481Z step=7 line=344 {"domain": 0, "line": "# be-deny load-unmapped"}
++3.473 2026-12-07T09:17:45.481Z step=8 line=346 {"contains": "MVPINIT 08 DENIED n=2 kind=load gpa=0x84002000", "domain": 0}
++3.973 2026-12-07T09:17:45.982Z step=9 negative "no-grant" keys=2
++3.998 2026-12-07T09:17:46.007Z step=9 line=347 {"monitor": "BE_MVP:17 INPUT_DROP no-grant"}
++4.499 2026-12-07T09:17:46.507Z step=10 send "be-anchor pause" keys=16
++4.708 2026-12-07T09:17:46.717Z step=10 line=348 {"domain": 0, "line": "# be-anchor pause"}
++4.787 2026-12-07T09:17:46.796Z step=11 line=352 {"contains": "MVPINIT 10 MGMT fid=pause target=1 result=0", "domain": 0}
++5.288 2026-12-07T09:17:47.296Z step=12 send "be-anchor terminate" keys=20
++5.524 2026-12-07T09:17:47.533Z step=12 line=353 {"domain": 0, "line": "# be-anchor terminate"}
++5.576 2026-12-07T09:17:47.585Z step=13 line=356 {"contains": "MVPINIT 10 MGMT fid=terminate target=1 result=0", "domain": 0}
++6.077 2026-12-07T09:17:48.086Z step=14 send "exit" keys=5
++6.156 2026-12-07T09:17:48.165Z step=14 line=357 {"domain": 0, "line": "# exit"}
++6.156 2026-12-07T09:17:48.165Z step=15 line=358 {"contains": "MVPINIT 11 SHELL exit=0", "domain": 0}
++6.156 2026-12-07T09:17:48.165Z session typed

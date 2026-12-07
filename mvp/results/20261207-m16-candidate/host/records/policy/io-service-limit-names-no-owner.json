@@ -1,0 +1,796 @@
+{
+ "checks": [
+  {
+   "analysis": "A1",
+   "detail": "9 types, 4 classes, 13 rules; 4 subjects and 12 objects, each labeled once",
+   "result": "pass"
+  },
+  {
+   "analysis": "A2",
+   "detail": "13 rules, each reachable under the labeling",
+   "result": "pass"
+  },
+  {
+   "analysis": "A3",
+   "detail": "no domain type holds a permission on monitor memory or map on another domain's private type; every channel rule has its storage, and all shared storage its channel rules; every domain rule names another domain's type; over owners, and each unit's type holds read or write on memory alone, none on monitor memory, and no memory rule targets it",
+   "result": "pass"
+  },
+  {
+   "analysis": "A4",
+   "detail": "13 rules, each within its need set",
+   "result": "pass"
+  },
+  {
+   "analysis": "A5",
+   "detail": "req_t: static, not revocable, single writer client_t; resp_t: static, not revocable, single writer svc_t; svc_mem_t: reached by dev_t, not shared over owners",
+   "result": "pass"
+  },
+  {
+   "analysis": "A6",
+   "detail": "F = D = {(client_t, svc_t), (svc_t, client_t)}; F+ = D+",
+   "result": "pass"
+  },
+  {
+   "analysis": "A7",
+   "detail": "vacuous: domains hold only pause and terminate, which make no grant, and no delegation exists",
+   "result": "pass"
+  },
+  {
+   "analysis": "A8",
+   "detail": "15 grants, each allowed by its rule",
+   "result": "pass"
+  },
+  {
+   "analysis": "A9",
+   "detail": "unit0: svc_t alone has a device permission on dev_t, and its registers are in G1's root alone",
+   "result": "pass"
+  },
+  {
+   "analysis": "A10",
+   "detail": "each unit's memory rules within its owner's, its reach mapped in its owner's root with its rights; no labeled memory on a register, a window, or an interrupt file; each page of a unit's registers its own; its reached registers, accesses, and controls its own",
+   "result": "pass"
+  },
+  {
+   "analysis": "A11",
+   "detail": "unit0: closed over function-00:02.0, in one unit, barred by nothing of I30 (d), and its reach at its elements' grain",
+   "result": "pass"
+  },
+  {
+   "analysis": "A12",
+   "detail": "function-00:02.0's reset is not-established, and the limit does not name G1 (I37 (c))",
+   "result": "fail"
+  },
+  {
+   "analysis": "A13",
+   "detail": "each source of a unit routed once, to a guest interrupt file on its owner's hart, its owner holding interrupt",
+   "result": "pass"
+  }
+ ],
+ "configuration": {
+  "console_input": [
+   {
+    "console_input": false,
+    "domain_index": 0,
+    "subject": "G0"
+   },
+   {
+    "console_input": false,
+    "domain_index": 1,
+    "subject": "G1"
+   }
+  ],
+  "variants": []
+ },
+ "flows": [
+  {
+   "declared": "yes",
+   "from_subject": "G0",
+   "to_subject": "G1",
+   "via_object": "request_page"
+  },
+  {
+   "declared": "yes",
+   "from_subject": "G1",
+   "to_subject": "G0",
+   "via_object": "response_page"
+  }
+ ],
+ "grants": [
+  {
+   "class": "memory",
+   "derived": {
+    "flags": "0xdf",
+    "gpa": "0x80000000",
+    "size": "0x4000000"
+   },
+   "object": "g0_window",
+   "permissions": [
+    "execute",
+    "map",
+    "read",
+    "write"
+   ],
+   "source": "allow client_t client_mem_t : memory { read write execute map };",
+   "subject": "G0"
+  },
+  {
+   "class": "memory",
+   "derived": {
+    "flags": "0xd7",
+    "gpa": "0x84000000",
+    "size": "0x1000"
+   },
+   "object": "request_page",
+   "permissions": [
+    "map",
+    "read",
+    "write"
+   ],
+   "source": "allow client_t req_t : memory { read write map };",
+   "subject": "G0"
+  },
+  {
+   "class": "channel",
+   "derived": null,
+   "object": "request",
+   "permissions": [
+    "send"
+   ],
+   "source": "allow client_t req_t : channel { send };",
+   "subject": "G0"
+  },
+  {
+   "class": "memory",
+   "derived": {
+    "flags": "0x53",
+    "gpa": "0x84001000",
+    "size": "0x1000"
+   },
+   "object": "response_page",
+   "permissions": [
+    "map",
+    "read"
+   ],
+   "source": "allow client_t resp_t : memory { read map };",
+   "subject": "G0"
+  },
+  {
+   "class": "channel",
+   "derived": null,
+   "object": "response",
+   "permissions": [
+    "receive"
+   ],
+   "source": "allow client_t resp_t : channel { receive };",
+   "subject": "G0"
+  },
+  {
+   "class": "domain",
+   "derived": null,
+   "object": "G1",
+   "permissions": [
+    "pause",
+    "terminate"
+   ],
+   "source": "allow client_t svc_t : domain { pause terminate };",
+   "subject": "G0"
+  },
+  {
+   "class": "memory",
+   "derived": {
+    "flags": "0xdf",
+    "gpa": "0x80000000",
+    "size": "0x4000000"
+   },
+   "object": "g1_window",
+   "permissions": [
+    "execute",
+    "map",
+    "read",
+    "write"
+   ],
+   "source": "allow svc_t svc_mem_t : memory { read write execute map };",
+   "subject": "G1"
+  },
+  {
+   "class": "memory",
+   "derived": {
+    "flags": "0x53",
+    "gpa": "0x84000000",
+    "size": "0x1000"
+   },
+   "object": "request_page",
+   "permissions": [
+    "map",
+    "read"
+   ],
+   "source": "allow svc_t req_t : memory { read map };",
+   "subject": "G1"
+  },
+  {
+   "class": "channel",
+   "derived": null,
+   "object": "request",
+   "permissions": [
+    "receive"
+   ],
+   "source": "allow svc_t req_t : channel { receive };",
+   "subject": "G1"
+  },
+  {
+   "class": "memory",
+   "derived": {
+    "flags": "0xd7",
+    "gpa": "0x84001000",
+    "size": "0x1000"
+   },
+   "object": "response_page",
+   "permissions": [
+    "map",
+    "read",
+    "write"
+   ],
+   "source": "allow svc_t resp_t : memory { read write map };",
+   "subject": "G1"
+  },
+  {
+   "class": "channel",
+   "derived": null,
+   "object": "response",
+   "permissions": [
+    "send"
+   ],
+   "source": "allow svc_t resp_t : channel { send };",
+   "subject": "G1"
+  },
+  {
+   "class": "device",
+   "derived": null,
+   "object": "unit0",
+   "permissions": [
+    "drive"
+   ],
+   "source": "allow svc_t dev_t : device { drive interrupt };",
+   "subject": "G1"
+  },
+  {
+   "class": "device",
+   "derived": null,
+   "object": "unit0",
+   "permissions": [
+    "interrupt"
+   ],
+   "source": "allow svc_t dev_t : device { drive interrupt };",
+   "subject": "G1"
+  },
+  {
+   "class": "device",
+   "derived": null,
+   "object": "unit0",
+   "permissions": [
+    "interrupt"
+   ],
+   "source": "allow svc_t dev_t : device { drive interrupt };",
+   "subject": "G1"
+  },
+  {
+   "class": "memory",
+   "derived": null,
+   "object": "g1_window",
+   "permissions": [
+    "read",
+    "write"
+   ],
+   "source": "allow dev_t svc_mem_t : memory { read write };",
+   "subject": "unit0"
+  }
+ ],
+ "identity": {
+  "configuration_identity": "3c9630ca6a8aa089143e530b3f44a4b26fde27684818d77e59a809e075690b3c",
+  "core_identity": "8bfa099fbe98dd50f6641680a779b1f85e916a38a11b81f180966339d7217102",
+  "labeling_identity": "d85ce3e83567757a9bd14509ef5457c57e9a013236aabb6450251cf755b52a9f",
+  "manifest_identity": "2a28f4a24c6d7d16d5d96fdc17522d420ab693ca430d4e6b0f44b837065e4f42",
+  "platform_identity": "e451516f51290c964f13585e804d4e8a8c57ed51a518085463bb996e5c42e849",
+  "policy_identity": "deab0bed1e4a1a011a2f8d858bd8bb2203c3ac9814dcbd078941ba4d8603026a"
+ },
+ "labeling": {
+  "objects": [
+   {
+    "bytes": "0x4000000",
+    "class": "memory",
+    "hpa": "0x110000000",
+    "name": "g0_window",
+    "type": "client_mem_t"
+   },
+   {
+    "bytes": "0x4000000",
+    "class": "memory",
+    "hpa": "0x114000000",
+    "name": "g1_window",
+    "type": "svc_mem_t"
+   },
+   {
+    "bytes": "0x1000",
+    "class": "memory",
+    "hpa": "0x118000000",
+    "name": "request_page",
+    "type": "req_t"
+   },
+   {
+    "bytes": "0x1000",
+    "class": "memory",
+    "hpa": "0x118001000",
+    "name": "response_page",
+    "type": "resp_t"
+   },
+   {
+    "class": "channel",
+    "name": "request",
+    "object": "request_page",
+    "type": "req_t"
+   },
+   {
+    "class": "channel",
+    "name": "response",
+    "object": "response_page",
+    "type": "resp_t"
+   },
+   {
+    "class": "device",
+    "name": "unit0",
+    "type": "dev_t"
+   },
+   {
+    "bytes": "0x20000",
+    "class": "memory",
+    "hpa": "0x102000000",
+    "name": "accepted_image",
+    "type": "monitor_mem_t"
+   },
+   {
+    "bytes": "0x20000",
+    "class": "memory",
+    "hpa": "0x102020000",
+    "name": "pool",
+    "type": "monitor_mem_t"
+   },
+   {
+    "bytes": "0x28000",
+    "class": "memory",
+    "hpa": "0x102040000",
+    "name": "hart_region",
+    "type": "monitor_mem_t"
+   },
+   {
+    "bytes": "0x3c000",
+    "class": "memory",
+    "hpa": "0x102068000",
+    "name": "mvp_region",
+    "type": "monitor_mem_t"
+   },
+   {
+    "bytes": "0x4a7000",
+    "class": "memory",
+    "hpa": "0x108000000",
+    "name": "staging",
+    "type": "monitor_mem_t"
+   }
+  ],
+  "subjects": [
+   {
+    "name": "monitor",
+    "type": "monitor_t"
+   },
+   {
+    "domain_index": 0,
+    "name": "G0",
+    "type": "client_t"
+   },
+   {
+    "domain_index": 1,
+    "name": "G1",
+    "type": "svc_t"
+   }
+  ]
+ },
+ "objects": [
+  {
+   "class": "memory",
+   "extent": {
+    "base": "0x110000000",
+    "size": "0x4000000"
+   },
+   "name": "g0_window",
+   "type": "client_mem_t"
+  },
+  {
+   "class": "memory",
+   "extent": {
+    "base": "0x114000000",
+    "size": "0x4000000"
+   },
+   "name": "g1_window",
+   "type": "svc_mem_t"
+  },
+  {
+   "class": "memory",
+   "extent": {
+    "base": "0x118000000",
+    "size": "0x1000"
+   },
+   "name": "request_page",
+   "type": "req_t"
+  },
+  {
+   "class": "memory",
+   "extent": {
+    "base": "0x118001000",
+    "size": "0x1000"
+   },
+   "name": "response_page",
+   "type": "resp_t"
+  },
+  {
+   "class": "channel",
+   "extent": {
+    "base": "0x118000000",
+    "size": "0x1000"
+   },
+   "name": "request",
+   "type": "req_t"
+  },
+  {
+   "class": "channel",
+   "extent": {
+    "base": "0x118001000",
+    "size": "0x1000"
+   },
+   "name": "response",
+   "type": "resp_t"
+  },
+  {
+   "class": "memory",
+   "extent": {
+    "base": "0x102000000",
+    "size": "0x20000"
+   },
+   "name": "accepted_image",
+   "type": "monitor_mem_t"
+  },
+  {
+   "class": "memory",
+   "extent": {
+    "base": "0x102020000",
+    "size": "0x20000"
+   },
+   "name": "pool",
+   "type": "monitor_mem_t"
+  },
+  {
+   "class": "memory",
+   "extent": {
+    "base": "0x102040000",
+    "size": "0x28000"
+   },
+   "name": "hart_region",
+   "type": "monitor_mem_t"
+  },
+  {
+   "class": "memory",
+   "extent": {
+    "base": "0x102068000",
+    "size": "0x3c000"
+   },
+   "name": "mvp_region",
+   "type": "monitor_mem_t"
+  },
+  {
+   "class": "memory",
+   "extent": {
+    "base": "0x108000000",
+    "size": "0x4a7000"
+   },
+   "name": "staging",
+   "type": "monitor_mem_t"
+  }
+ ],
+ "other_masters": [
+  {
+   "kind": "limit",
+   "master": "element-0",
+   "reach": "wherever its state directs, untranslated: what it reads of its state in memory, what it records, words that it is told to write, and its messages"
+  },
+  {
+   "kind": "limit",
+   "master": "aplic-m",
+   "reach": "the M-level interrupt files at the addresses that its configuration forms, untranslated; with every source delegated, none"
+  },
+  {
+   "kind": "limit",
+   "master": "aplic-s",
+   "reach": "the S-level and guest interrupt files at the addresses that aplic-m's message address and each source's target form, untranslated"
+  },
+  {
+   "kind": "limit",
+   "master": "fw-cfg",
+   "reach": "all of the address map: a transfer reads and writes wherever its descriptor points, untranslated"
+  },
+  {
+   "kind": "quiesced",
+   "master": "function-00:00.0",
+   "reach": null
+  }
+ ],
+ "policy": {
+  "classes": [
+   {
+    "name": "memory",
+    "permissions": [
+     "read",
+     "write",
+     "execute",
+     "map"
+    ]
+   },
+   {
+    "name": "channel",
+    "permissions": [
+     "send",
+     "receive"
+    ]
+   },
+   {
+    "name": "domain",
+    "permissions": [
+     "enter",
+     "switch_to",
+     "terminate",
+     "pause"
+    ]
+   },
+   {
+    "name": "device",
+    "permissions": [
+     "drive",
+     "interrupt",
+     "reset"
+    ]
+   }
+  ],
+  "rules": [
+   {
+    "class": "memory",
+    "permissions": [
+     "read",
+     "write",
+     "execute",
+     "map"
+    ],
+    "source": "client_t",
+    "target": "client_mem_t",
+    "text": "allow client_t client_mem_t : memory { read write execute map };"
+   },
+   {
+    "class": "memory",
+    "permissions": [
+     "read",
+     "write",
+     "map"
+    ],
+    "source": "client_t",
+    "target": "req_t",
+    "text": "allow client_t req_t : memory { read write map };"
+   },
+   {
+    "class": "channel",
+    "permissions": [
+     "send"
+    ],
+    "source": "client_t",
+    "target": "req_t",
+    "text": "allow client_t req_t : channel { send };"
+   },
+   {
+    "class": "memory",
+    "permissions": [
+     "read",
+     "map"
+    ],
+    "source": "client_t",
+    "target": "resp_t",
+    "text": "allow client_t resp_t : memory { read map };"
+   },
+   {
+    "class": "channel",
+    "permissions": [
+     "receive"
+    ],
+    "source": "client_t",
+    "target": "resp_t",
+    "text": "allow client_t resp_t : channel { receive };"
+   },
+   {
+    "class": "domain",
+    "permissions": [
+     "pause",
+     "terminate"
+    ],
+    "source": "client_t",
+    "target": "svc_t",
+    "text": "allow client_t svc_t : domain { pause terminate };"
+   },
+   {
+    "class": "memory",
+    "permissions": [
+     "read",
+     "write",
+     "execute",
+     "map"
+    ],
+    "source": "svc_t",
+    "target": "svc_mem_t",
+    "text": "allow svc_t svc_mem_t : memory { read write execute map };"
+   },
+   {
+    "class": "memory",
+    "permissions": [
+     "read",
+     "map"
+    ],
+    "source": "svc_t",
+    "target": "req_t",
+    "text": "allow svc_t req_t : memory { read map };"
+   },
+   {
+    "class": "channel",
+    "permissions": [
+     "receive"
+    ],
+    "source": "svc_t",
+    "target": "req_t",
+    "text": "allow svc_t req_t : channel { receive };"
+   },
+   {
+    "class": "memory",
+    "permissions": [
+     "read",
+     "write",
+     "map"
+    ],
+    "source": "svc_t",
+    "target": "resp_t",
+    "text": "allow svc_t resp_t : memory { read write map };"
+   },
+   {
+    "class": "channel",
+    "permissions": [
+     "send"
+    ],
+    "source": "svc_t",
+    "target": "resp_t",
+    "text": "allow svc_t resp_t : channel { send };"
+   },
+   {
+    "class": "device",
+    "permissions": [
+     "drive",
+     "interrupt"
+    ],
+    "source": "svc_t",
+    "target": "dev_t",
+    "text": "allow svc_t dev_t : device { drive interrupt };"
+   },
+   {
+    "class": "memory",
+    "permissions": [
+     "read",
+     "write"
+    ],
+    "source": "dev_t",
+    "target": "svc_mem_t",
+    "text": "allow dev_t svc_mem_t : memory { read write };"
+   }
+  ],
+  "types": [
+   "monitor_t",
+   "client_t",
+   "svc_t",
+   "client_mem_t",
+   "svc_mem_t",
+   "req_t",
+   "resp_t",
+   "dev_t",
+   "monitor_mem_t"
+  ]
+ },
+ "scenario": "io-service",
+ "schema": "be-mvp-authority-report-v3",
+ "subjects": [
+  {
+   "domain_index": 0,
+   "name": "G0",
+   "type": "client_t"
+  },
+  {
+   "domain_index": 1,
+   "name": "G1",
+   "type": "svc_t"
+  }
+ ],
+ "units": [
+  {
+   "accesses": [],
+   "acts": {
+    "clear": [
+     "function-00:02.0:function-reset"
+    ],
+    "quiesce": [
+     "function-00:02.0:function-reset",
+     "function-00:02.0:controller-enable"
+    ],
+    "restart": []
+   },
+   "controls": [],
+   "devices": [
+    "function-00:02.0"
+   ],
+   "limit_names_owner": false,
+   "masters": [
+    {
+     "master": "function-00:02.0",
+     "reach": [
+      {
+       "base": "0x114000000",
+       "gpa": "0x80000000",
+       "objects": [
+        "g1_window"
+       ],
+       "rights": [
+        "read",
+        "write"
+       ],
+       "size": "0x4000000"
+      }
+     ],
+     "registers": []
+    }
+   ],
+   "name": "unit0",
+   "owner": "G1",
+   "owner_index": 1,
+   "registers": [
+    {
+     "base": "0x40000000",
+     "flags": "0xd7",
+     "gpa": "0x40000000",
+     "rights": [
+      "read",
+      "write"
+     ],
+     "root": "G1",
+     "size": "0x4000"
+    }
+   ],
+   "routes": [
+    {
+     "base": "0x28011000",
+     "file": "file-h2-g1",
+     "hart": 2,
+     "identity": null,
+     "size": "0x1000",
+     "source": "function-00:02.0:message"
+    },
+    {
+     "base": "0x28011000",
+     "file": "file-h2-g1",
+     "hart": 2,
+     "identity": 255,
+     "size": "0x1000",
+     "source": "aplic-s:34"
+    }
+   ],
+   "subject": true,
+   "type": "dev_t"
+  }
+ ]
+}

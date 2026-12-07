@@ -1,0 +1,7 @@
+finding w1: g0 load: [True], not [True, False, True]
+finding w1: g0 store: [True], not [True, False, True]
+finding w2: g1: 8 value lines, seen=4866107
+fact hart 1: request number 5, hgatp of state 0
+fact hart 2: request number 4, hgatp of state 0
+fact end: BE_MVP:14 SHUTDOWN type=0 reason=0
+BE_MVP_REMAP: PASS found=w1,w2 declared=w1,w2

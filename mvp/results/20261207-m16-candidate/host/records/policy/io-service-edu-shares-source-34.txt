@@ -1,0 +1,2 @@
+BE_MVP_POLICY: FAIL A11: unit0 is not closed: function-00:06.0 join it by sources (I30)
+BE_MVP_POLICY_NEGATIVE: PASS name=edu-shares-source-34 fails=A11 source_none=0 undeclared=0

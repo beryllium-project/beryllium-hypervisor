@@ -1,0 +1,24 @@
+BE_MVP_COUNTS: boot_hart=7 rule_hart=7 started=7 exits_g0=239 exits_g1=126 denials_g0=4 denials_g1=1 mgmt_g0=13 mgmt_g1=2 records=174 wakes=265 overlap_ticks=0x1d29a4a shorter_ticks=0x1d29a4a alternations=112 g0=83 g1=62
+BE_MVP_COSTS: g0_denial1_service_ticks=117 g0_denial2_service_ticks=80 g0_denial3_service_ticks=31 g0_denial4_service_ticks=27 g0_mgmt10_service_ticks=36865 g0_mgmt11_service_ticks=38943 g0_mgmt12_service_ticks=301794 g0_mgmt13_service_ticks=474068 g0_mgmt1_service_ticks=49471 g0_mgmt2_service_ticks=41054 g0_mgmt3_service_ticks=41318 g0_mgmt4_service_ticks=37769 g0_mgmt5_service_ticks=36751 g0_mgmt6_service_ticks=36849 g0_mgmt7_service_ticks=36302 g0_mgmt8_service_ticks=37053 g0_mgmt9_service_ticks=37318 g0_ping_to_receipt_ticks=262663 g0_receipt_to_pong_ticks=0 g0_run_ticks=69561358 g0_run_ticks_per_exit=291051 g1_denial1_service_ticks=1690 g1_mgmt1_service_ticks=193859 g1_mgmt2_service_ticks=169280 g1_ping_to_receipt_ticks=1023 g1_receipt_to_pong_ticks=0 g1_run_ticks=30579274 g1_run_ticks_per_exit=242692 hart0_idle_permille=996 hart0_idle_ticks=69514897 hart0_records=174 hart0_run_ticks=69789773 hart0_wakes=265
+BE_MVP_LOG: contract=v3/complete r2=kept state=closed count=15 lines=18 bytes=4818 boot_image=nominal reference=8d04326178f65440 export=2434653afff8a85d
+BE_MVP_LOG_REGISTERS: at=barrier r0=05f7541e9c979deec7b8e505e8a8b92c93b89b6b50b0e9e5bf6110e6dc8c2a68 r1=3cb1c2cda6fbda4d1d795f8393a4398890cffa2c3178604f8995c2af61d7f913 r2=5ba497be6716d669aa115ff58eb58e264822f492990a7fc615af56930e3caa88 r3=723662add6d83a8248bfc5809930ecb7ca5654626586d1ff4dcc9d62a4ec3f66
+BE_MVP_LOG_REGISTERS: at=terminal r0=05f7541e9c979deec7b8e505e8a8b92c93b89b6b50b0e9e5bf6110e6dc8c2a68 r1=3cb1c2cda6fbda4d1d795f8393a4398890cffa2c3178604f8995c2af61d7f913 r2=5ba497be6716d669aa115ff58eb58e264822f492990a7fc615af56930e3caa88 r3=723662add6d83a8248bfc5809930ecb7ca5654626586d1ff4dcc9d62a4ec3f66
+BE_MVP_LOG_REGISTERS: at=replayed r0=05f7541e9c979deec7b8e505e8a8b92c93b89b6b50b0e9e5bf6110e6dc8c2a68 r1=3cb1c2cda6fbda4d1d795f8393a4398890cffa2c3178604f8995c2af61d7f913 r2=5ba497be6716d669aa115ff58eb58e264822f492990a7fc615af56930e3caa88 r3=723662add6d83a8248bfc5809930ecb7ca5654626586d1ff4dcc9d62a4ec3f66 (unprotected)
+BE_MVP_LOG_TICKS: barrier=0x138996 launch_g0=0x9675f launch_g1=0x96ba8
+BE_MVP_LOG_RECORD: seq=0 object=monitor-text stream=0 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=1 object=monitor-rodata stream=0 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=2 object=monitor-input stream=0 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=3 object=mvp-text stream=0 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=4 object=mvp-rodata stream=0 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=5 object=core-identity stream=1 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=6 object=console-grants stream=1 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=7 object=configuration-identity stream=1 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=8 object=policy-identity stream=1 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=9 object=kernel-image stream=2 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=10 object=device-tree stream=2 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=11 object=kernel-image stream=3 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=12 object=device-tree stream=3 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=13 object=secret-page stream=3 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=14 object=close stream=255 reference=equal recomputed=none
+BE_MVP_RESULT: PASS terminal=shutdown-requested
+BE_MVP_CAPTURE[direct breach-c-off]: PASS

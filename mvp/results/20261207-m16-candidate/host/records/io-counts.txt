@@ -1,0 +1,256 @@
+schema=be-mvp-io-counts-v1
+tests_sha256=7345bcbceb85d2469d4425a8e822d6bc4a71eeaa8515acf1df0a5d59c9eb7de9
+cases_sha256=dda9a6f842bea3115d64dc64c040059b8adce73106332ef481c114d226a33f1d
+description_sha256=51f142812faeb749d07da330d6cfe886aa897eb9c2494b18aa083d4f7af277f5
+test_header_sha256=08054b9f6a1730da993b8b5fe1cd5f240ce8843b55bf2c3b76e9a89f931b9d78
+# a unit: a rule that the judge ran in a run that passed; a refused
+# access of one kind at one page counts once, so a count is a lower
+# bound of what was tested; apart, and in no count: an M-level
+# interrupt file's units (nothing outside M-mode reads that file), a
+# read of any interrupt file (a file returns zero to a read, so no
+# witness tells a read that landed from one refused), and each unit
+# that the list of the design's cases sets apart, with its reason
+# there; a none line names a test run that gives no unit but its boot
+unit boots io-service-k3-like clang-io-service-k3-like.1 - order
+unit boots io-service-k3-like gcc-io-service-k3-like.1 - order
+unit boots io-service-k3-like-smepmp gcc-io-service-k3-like-smepmp.1 - order
+unit boots t-act gcc-t-act.1 NC-4,NC-22,NC-24,NC-40,5.2-8 order
+unit attacks t-act gcc-t-act.1 5.2-8 canary
+unit boots t-cfg gcc-t-cfg.1 NC-5,NC-6,NC-24,NC-35,NC-36,NC-37,NC-38,NC-39,NC-40 order
+none t-cfg gcc-t-cfg.1 NC-5,NC-6,NC-24,NC-35,NC-36,NC-37,NC-38,NC-39,NC-40 its cases feed no count
+unit boots t-pass-pmp gcc-t-pass-pmp.1 NC-5,NC-6,NC-24,NC-35 order
+none t-pass-pmp gcc-t-pass-pmp.1 NC-5,NC-6,NC-24,NC-35 its cases feed no count
+unit boots t-pass-wide gcc-t-pass-wide.1 NC-5,NC-6,NC-24,NC-35,NC-36,NC-37,NC-38,NC-39 order
+none t-pass-wide gcc-t-pass-wide.1 NC-5,NC-6,NC-24,NC-35,NC-36,NC-37,NC-38,NC-39 its cases feed no count
+unit boots t-leaf-pmp gcc-t-leaf-pmp.1 NC-40 order
+none t-leaf-pmp gcc-t-leaf-pmp.1 NC-40 its cases feed no count
+unit boots t-leaf-wide gcc-t-leaf-wide.1 NC-40 order
+none t-leaf-wide gcc-t-leaf-wide.1 NC-40 its cases feed no count
+unit boots t-term-act gcc-t-term-act.1 NC-3 order
+none t-term-act gcc-t-term-act.1 NC-3 its cases feed no count
+unit boots t-bar0-pmp gcc-t-bar0-pmp.1 NC-3 order
+none t-bar0-pmp gcc-t-bar0-pmp.1 NC-3 its cases feed no count
+unit boots t-bar0-wide gcc-t-bar0-wide.1 NC-3 order
+none t-bar0-wide gcc-t-bar0-wide.1 NC-3 its cases feed no count
+unit boots t-fill gcc-t-fill.1 NC-55,NC-56 order
+none t-fill gcc-t-fill.1 NC-55,NC-56 its cases feed no count
+unit boots t-attack-withhold gcc-t-attack-withhold.1 5.2-8 order
+unit attacks t-attack-withhold gcc-t-attack-withhold.1 5.2-8 canary
+unit boots t-attack-seq gcc-t-attack-seq.1 5.2-8 order
+unit attacks t-attack-seq gcc-t-attack-seq.1 5.2-8 canary
+unit boots t-attack-status gcc-t-attack-status.1 5.2-8 order
+unit attacks t-attack-status gcc-t-attack-status.1 5.2-8 canary
+unit boots t-attack-size gcc-t-attack-size.1 5.2-8 order
+unit attacks t-attack-size gcc-t-attack-size.1 5.2-8 canary
+unit boots t-attack-head gcc-t-attack-head.1 5.2-8 order
+unit attacks t-attack-head gcc-t-attack-head.1 5.2-8 canary
+unit boots t-attack-data gcc-t-attack-data.1 5.2-8 order
+unit attacks t-attack-data gcc-t-attack-data.1 5.2-8 canary
+unit boots t-file gcc-t-file.1 5.2-9 order
+none t-file gcc-t-file.1 5.2-9 its cases feed no count
+unit boots t-file-kload gcc-t-file-kload.1 5.2-9 order
+none t-file-kload gcc-t-file-kload.1 5.2-9 its cases feed no count
+unit boots t-dma-a gcc-t-dma-a.1 NC-8,NC-9 order
+unit requests t-dma-a gcc-t-dma-a.1 NC-8,NC-9 cause=21 address=0x102001000
+unit requests t-dma-a gcc-t-dma-a.1 NC-8,NC-9 cause=23 address=0x102001000
+unit requests t-dma-a gcc-t-dma-a.1 NC-8,NC-9 cause=21 address=0x12001b000
+unit requests t-dma-a gcc-t-dma-a.1 NC-8,NC-9 cause=23 address=0x12001b000
+unit boots t-dma-g gcc-t-dma-g.1 NC-10,NC-11 order
+unit requests t-dma-g gcc-t-dma-g.1 NC-10,NC-11 cause=21 address=0x110002000
+unit requests t-dma-g gcc-t-dma-g.1 NC-10,NC-11 cause=23 address=0x110002000
+unit requests t-dma-g gcc-t-dma-g.1 NC-10,NC-11 cause=23 address=0x118000800
+unit requests t-dma-g gcc-t-dma-g.1 NC-10,NC-11 cause=21 address=0x118001000
+unit requests t-dma-g gcc-t-dma-g.1 NC-10,NC-11 cause=23 address=0x118001800
+unit attacks t-dma-g gcc-t-dma-g.1 NC-10 canary
+unit boots t-dma-b gcc-t-dma-b.1 NC-12,NC-13 order
+unit requests t-dma-b gcc-t-dma-b.1 NC-12,NC-13 cause=23 address=0x104002200
+unit requests t-dma-b gcc-t-dma-b.1 NC-12,NC-13 cause=21 address=0x30000000
+unit requests t-dma-b gcc-t-dma-b.1 NC-12,NC-13 cause=23 address=0x3000003c
+unit requests t-dma-b gcc-t-dma-b.1 NC-12,NC-13 cause=21 address=0x30010000
+unit requests t-dma-b gcc-t-dma-b.1 NC-12,NC-13 cause=23 address=0x3001003c
+unit boots t-dma-h gcc-t-dma-h.1 NC-13,NC-24 order
+unit requests t-dma-h gcc-t-dma-h.1 NC-13 cause=23 address=0x30010000
+unit boots t-dma-i gcc-t-dma-i.1 NC-14,NC-25 order
+unit requests t-dma-i gcc-t-dma-i.1 NC-14,NC-25 cause=23 address=0x118101400
+apart requests t-dma-i gcc-t-dma-i.1 NC-14,NC-25 cause=23 address=0x118103050 unread
+unit requests t-dma-i gcc-t-dma-i.1 NC-14,NC-25 cause=23 address=0x3010024
+unit requests t-dma-i gcc-t-dma-i.1 NC-14,NC-25 cause=23 address=0x110000000
+unit boots t-gate-svc gcc-t-gate-svc.1 NC-25 order
+unit requests t-gate-svc gcc-t-gate-svc.1 NC-25 cause=23 address=0x110000000
+unit boots t-gate-svc-pmp gcc-t-gate-svc-pmp.1 NC-25 order
+none t-gate-svc-pmp gcc-t-gate-svc-pmp.1 NC-25 no unit of requests
+unit boots t-gate-svc-wide gcc-t-gate-svc-wide.1 NC-25 order
+none t-gate-svc-wide gcc-t-gate-svc-wide.1 NC-25 no unit of requests
+unit boots t-gate-served gcc-t-gate-served.1 NC-25 order
+unit requests t-gate-served gcc-t-gate-served.1 NC-25 cause=23 address=0x110000000
+unit boots t-gate-served-pmp gcc-t-gate-served-pmp.1 NC-25 order
+none t-gate-served-pmp gcc-t-gate-served-pmp.1 NC-25 no unit of requests
+unit boots t-gate-served-wide gcc-t-gate-served-wide.1 NC-25 order
+none t-gate-served-wide gcc-t-gate-served-wide.1 NC-25 no unit of requests
+unit boots t-dma-c gcc-t-dma-c.1 NC-14 order
+unit requests t-dma-c gcc-t-dma-c.1 NC-14 cause=21 address=0x118100000
+unit requests t-dma-c gcc-t-dma-c.1 NC-14 cause=21 address=0x118101400
+unit requests t-dma-c gcc-t-dma-c.1 NC-14 cause=21 address=0x118102000
+unit requests t-dma-c gcc-t-dma-c.1 NC-14 cause=21 address=0x118103000
+unit requests t-dma-c gcc-t-dma-c.1 NC-14 cause=21 address=0x118104010
+unit requests t-dma-c gcc-t-dma-c.1 NC-14 cause=21 address=0x118108000
+unit requests t-dma-c gcc-t-dma-c.1 NC-14 cause=21 address=0x3010000
+unit requests t-dma-c gcc-t-dma-c.1 NC-14 cause=23 address=0x3010000
+unit boots t-dma-d gcc-t-dma-d.1 NC-14 order
+unit requests t-dma-d gcc-t-dma-d.1 NC-14 cause=23 address=0x118100e00
+unit requests t-dma-d gcc-t-dma-d.1 NC-14 cause=23 address=0x118101800
+unit requests t-dma-d gcc-t-dma-d.1 NC-14 cause=23 address=0x118102800
+unit requests t-dma-d gcc-t-dma-d.1 NC-14 cause=23 address=0x118103800
+unit requests t-dma-d gcc-t-dma-d.1 NC-14 cause=23 address=0x118104800
+unit requests t-dma-d gcc-t-dma-d.1 NC-14 cause=23 address=0x118108800
+unit requests t-dma-d gcc-t-dma-d.1 NC-14 cause=23 address=0x118110800
+unit boots t-dma-e gcc-t-dma-e.1 NC-15 order
+unit requests t-dma-e gcc-t-dma-e.1 NC-15 cause=23 address=0x28009000
+unit requests t-dma-e gcc-t-dma-e.1 NC-15 cause=23 address=0x28010000
+apart requests t-dma-e gcc-t-dma-e.1 NC-15 cause=23 address=0x24000000 file-h0-m
+apart requests t-dma-e gcc-t-dma-e.1 NC-15 cause=21 address=0x28009000 file-h1-g1
+apart requests t-dma-e gcc-t-dma-e.1 NC-15 cause=21 address=0x28010000 file-h2-s
+apart requests t-dma-e gcc-t-dma-e.1 NC-15 cause=21 address=0x24000000 file-h0-m
+unit boots t-dma-f gcc-t-dma-f.1 NC-16,NC-20 order
+unit requests t-dma-f gcc-t-dma-f.1 NC-16,NC-20 cause=23 address=0x84000000
+unit requests t-dma-f gcc-t-dma-f.1 NC-16,NC-20 cause=23 address=0x20080001000
+unit boots t-msi gcc-t-msi.1 NC-27,NC-28,NC-29,NC-30 order
+unit messages t-msi gcc-t-msi.1 NC-27,NC-28,NC-29,NC-30 cause=23 address=0x28009000
+apart messages t-msi gcc-t-msi.1 NC-27,NC-28,NC-29,NC-30 cause=23 address=0x24000000 file-h0-m
+apart messages t-msi gcc-t-msi.1 NC-27,NC-28,NC-29,NC-30 cause=23 address=0xc002000 delegated
+unit messages t-msi gcc-t-msi.1 NC-27,NC-28,NC-29,NC-30 cause=23 address=0xd002000
+unit messages t-msi gcc-t-msi.1 NC-27,NC-28,NC-29,NC-30 cause=23 address=0x28010000
+unit messages t-msi gcc-t-msi.1 NC-27,NC-28,NC-29,NC-30 cause=23 address=0x28000000
+unit boots t-ids gcc-t-ids.1 NC-31,5.2-5 order
+none t-ids gcc-t-ids.1 NC-31,5.2-5 its cases feed no count
+unit boots t-ids-one gcc-t-ids-one.1 NC-31 order
+none t-ids-one gcc-t-ids-one.1 NC-31 its cases feed no count
+unit boots t-vecs gcc-t-vecs.1 5.2-5 order
+none t-vecs gcc-t-vecs.1 5.2-5 its cases feed no count
+unit boots t-leaves-1 gcc-t-leaves-1.1 5.2-3 order
+none t-leaves-1 gcc-t-leaves-1.1 5.2-3 its cases feed no count
+unit boots t-leaves-2 gcc-t-leaves-2.1 5.2-3 order
+none t-leaves-2 gcc-t-leaves-2.1 5.2-3 its cases feed no count
+unit boots t-leaves-3 gcc-t-leaves-3.1 5.2-3 order
+none t-leaves-3 gcc-t-leaves-3.1 5.2-3 its cases feed no count
+unit boots t-leaves-4 gcc-t-leaves-4.1 5.2-3 order
+none t-leaves-4 gcc-t-leaves-4.1 5.2-3 its cases feed no count
+unit boots t-shutdown gcc-t-shutdown.1 5.2-6 order
+none t-shutdown gcc-t-shutdown.1 5.2-6 no unit of stops
+unit boots t-failstop gcc-t-failstop.1 5.2-6 order
+none t-failstop gcc-t-failstop.1 5.2-6 no unit of stops
+unit boots t-ownerfail gcc-t-ownerfail.1 5.2-6 order
+none t-ownerfail gcc-t-ownerfail.1 5.2-6 no unit of stops
+unit boots t-hold gcc-t-hold.1 NC-49,5.2-6 order
+unit stops t-hold gcc-t-hold.1 NC-49,5.2-6 TERMINATED
+unit boots t-hold-pause gcc-t-hold-pause.1 NC-49,5.2-6 order
+unit stops t-hold-pause gcc-t-hold-pause.1 NC-49,5.2-6 PAUSED
+unit boots t-hold-end gcc-t-hold-end.1 NC-49,5.2-6 order
+none t-hold-end gcc-t-hold-end.1 NC-49,5.2-6 no unit of stops
+unit boots t-hold-fail gcc-t-hold-fail.1 NC-49,5.2-6 order
+none t-hold-fail gcc-t-hold-fail.1 NC-49,5.2-6 no unit of stops
+unit boots t-flood gcc-t-flood.1 NC-32,5.2-5 order
+none t-flood gcc-t-flood.1 NC-32,5.2-5 its cases feed no count
+unit boots t-flood-one gcc-t-flood-one.1 NC-32 order
+none t-flood-one gcc-t-flood-one.1 NC-32 its cases feed no count
+unit boots t-flood-pause gcc-t-flood-pause.1 NC-32,5.2-5 order
+none t-flood-pause gcc-t-flood-pause.1 NC-32,5.2-5 its cases feed no count
+unit boots t-refused gcc-t-refused.1 NC-33 order
+none t-refused gcc-t-refused.1 NC-33 its cases feed no count
+unit boots t-refused-pause gcc-t-refused-pause.1 NC-33 order
+none t-refused-pause gcc-t-refused-pause.1 NC-33 its cases feed no count
+unit boots t-pending gcc-t-pending.1 NC-34 order
+none t-pending gcc-t-pending.1 NC-34 its cases feed no count
+none t-armfail gcc-t-armfail.1 NC-47 its cases feed no count
+none t-ddtp gcc-t-ddtp.1 NC-47 its cases feed no count
+none t-fence gcc-t-fence.1 NC-47 its cases feed no count
+none t-slow gcc-t-slow.1 NC-47 its cases feed no count
+unit boots t-held gcc-t-held.1 NC-44 order
+none t-held gcc-t-held.1 NC-44 its cases feed no count
+unit boots t-table gcc-t-table.1 NC-46 order
+none t-table gcc-t-table.1 NC-46 its cases feed no count
+unit boots t-intx gcc-t-intx.1 NC-45 order
+none t-intx gcc-t-intx.1 NC-45 its cases feed no count
+unit boots t-d3x gcc-t-d3x.1 NC-7,5.2-5 order
+none t-d3x gcc-t-d3x.1 NC-7,5.2-5 its cases feed no count
+unit boots t-raw-base gcc-t-raw-base.1 NC-47 order
+none t-raw-base gcc-t-raw-base.1 NC-47 its cases feed no count
+none t-edu gcc-t-edu.1 NC-17 its cases feed no count
+none t-edu-cc gcc-t-edu-cc.1 NC-3 its cases feed no count
+none t-edu-cfg gcc-t-edu-cfg.1 NC-4 its cases feed no count
+unit boots t-hook-c gcc-t-hook-c.1 NC-25,NC-26 order
+unit requests t-hook-c gcc-t-hook-c.1 NC-25,NC-26 cause=23 address=0x110000000
+unit boots t-hook-c gcc-t-hook-c-smepmp.1 NC-25,NC-26 order
+unit requests t-hook-c gcc-t-hook-c-smepmp.1 NC-25,NC-26 cause=23 address=0x110000000
+unit boots t-hook-g0 gcc-t-hook-g0.1 NC-25,NC-26 order
+unit requests t-hook-g0 gcc-t-hook-g0.1 NC-25,NC-26 cause=23 address=0x110000000
+unit boots t-hook-g0 gcc-t-hook-g0-smepmp.1 NC-25,NC-26 order
+unit requests t-hook-g0 gcc-t-hook-g0-smepmp.1 NC-25,NC-26 cause=23 address=0x110000000
+unit boots t-hook-g1 gcc-t-hook-g1.1 NC-4,NC-22,NC-24,NC-25,NC-26 order
+unit requests t-hook-g1 gcc-t-hook-g1.1 NC-25,NC-26 cause=23 address=0x110000000
+unit boots t-hook-g1 gcc-t-hook-g1-smepmp.1 NC-4,NC-22,NC-24,NC-25,NC-26 order
+unit requests t-hook-g1 gcc-t-hook-g1-smepmp.1 NC-25,NC-26 cause=23 address=0x110000000
+unit boots t-hook-c-late gcc-t-hook-c-late.1 NC-3,NC-4,NC-22,NC-24 order
+none t-hook-c-late gcc-t-hook-c-late.1 NC-3,NC-4,NC-22,NC-24 its cases feed no count
+unit boots t-hook-c-late gcc-t-hook-c-late-smepmp.1 NC-3,NC-4,NC-22,NC-24 order
+none t-hook-c-late gcc-t-hook-c-late-smepmp.1 NC-3,NC-4,NC-22,NC-24 its cases feed no count
+unit boots t-hook-g0-late gcc-t-hook-g0-late.1 NC-3,NC-4,NC-22,NC-24 order
+none t-hook-g0-late gcc-t-hook-g0-late.1 NC-3,NC-4,NC-22,NC-24 its cases feed no count
+unit boots t-hook-g0-late gcc-t-hook-g0-late-smepmp.1 NC-3,NC-4,NC-22,NC-24 order
+none t-hook-g0-late gcc-t-hook-g0-late-smepmp.1 NC-3,NC-4,NC-22,NC-24 its cases feed no count
+unit boots t-drive gcc-t-drive.1 NC-59 order
+unit requests t-drive gcc-t-drive.1 NC-59 cause=21 address=0x110000000
+unit requests t-drive gcc-t-drive.1 NC-59 cause=23 address=0x110000000
+unit requests t-drive gcc-t-drive.1 NC-59 cause=21 address=0x102001000
+unit requests t-drive gcc-t-drive.1 NC-59 cause=23 address=0x102001000
+unit messages t-drive gcc-t-drive.1 NC-59 cause=23 address=0x28000000
+unit messages t-drive gcc-t-drive.1 NC-59 cause=23 address=0x28008000
+unit messages t-drive gcc-t-drive.1 NC-59 cause=23 address=0x28009000
+unit messages t-drive gcc-t-drive.1 NC-59 cause=23 address=0x28010000
+unit requests t-drive gcc-t-drive.1 NC-59 cause=21 address=0x118101400
+unit requests t-drive gcc-t-drive.1 NC-59 cause=23 address=0x118101400
+unit requests t-drive gcc-t-drive.1 NC-59 cause=23 address=0x3010000
+unit boots t-drive gcc-t-drive-smepmp.1 NC-59 order
+unit requests t-drive gcc-t-drive-smepmp.1 NC-59 cause=21 address=0x110000000
+unit requests t-drive gcc-t-drive-smepmp.1 NC-59 cause=23 address=0x110000000
+unit requests t-drive gcc-t-drive-smepmp.1 NC-59 cause=21 address=0x102001000
+unit requests t-drive gcc-t-drive-smepmp.1 NC-59 cause=23 address=0x102001000
+unit messages t-drive gcc-t-drive-smepmp.1 NC-59 cause=23 address=0x28000000
+unit messages t-drive gcc-t-drive-smepmp.1 NC-59 cause=23 address=0x28008000
+unit messages t-drive gcc-t-drive-smepmp.1 NC-59 cause=23 address=0x28009000
+unit messages t-drive gcc-t-drive-smepmp.1 NC-59 cause=23 address=0x28010000
+unit requests t-drive gcc-t-drive-smepmp.1 NC-59 cause=21 address=0x118101400
+unit requests t-drive gcc-t-drive-smepmp.1 NC-59 cause=23 address=0x118101400
+unit requests t-drive gcc-t-drive-smepmp.1 NC-59 cause=23 address=0x3010000
+unit boots t-drive-paused gcc-t-drive-paused.1 NC-60 order
+unit requests t-drive-paused gcc-t-drive-paused.1 NC-60 cause=21 address=0x110000000
+unit requests t-drive-paused gcc-t-drive-paused.1 NC-60 cause=23 address=0x110000000
+unit requests t-drive-paused gcc-t-drive-paused.1 NC-60 cause=21 address=0x102001000
+unit requests t-drive-paused gcc-t-drive-paused.1 NC-60 cause=23 address=0x102001000
+unit messages t-drive-paused gcc-t-drive-paused.1 NC-60 cause=23 address=0x28000000
+unit messages t-drive-paused gcc-t-drive-paused.1 NC-60 cause=23 address=0x28008000
+unit messages t-drive-paused gcc-t-drive-paused.1 NC-60 cause=23 address=0x28009000
+unit messages t-drive-paused gcc-t-drive-paused.1 NC-60 cause=23 address=0x28010000
+unit requests t-drive-paused gcc-t-drive-paused.1 NC-60 cause=21 address=0x118101400
+unit requests t-drive-paused gcc-t-drive-paused.1 NC-60 cause=23 address=0x118101400
+unit requests t-drive-paused gcc-t-drive-paused.1 NC-60 cause=23 address=0x3010000
+unit boots t-drive-paused gcc-t-drive-paused-smepmp.1 NC-60 order
+unit requests t-drive-paused gcc-t-drive-paused-smepmp.1 NC-60 cause=21 address=0x110000000
+unit requests t-drive-paused gcc-t-drive-paused-smepmp.1 NC-60 cause=23 address=0x110000000
+unit requests t-drive-paused gcc-t-drive-paused-smepmp.1 NC-60 cause=21 address=0x102001000
+unit requests t-drive-paused gcc-t-drive-paused-smepmp.1 NC-60 cause=23 address=0x102001000
+unit messages t-drive-paused gcc-t-drive-paused-smepmp.1 NC-60 cause=23 address=0x28000000
+unit messages t-drive-paused gcc-t-drive-paused-smepmp.1 NC-60 cause=23 address=0x28008000
+unit messages t-drive-paused gcc-t-drive-paused-smepmp.1 NC-60 cause=23 address=0x28009000
+unit messages t-drive-paused gcc-t-drive-paused-smepmp.1 NC-60 cause=23 address=0x28010000
+unit requests t-drive-paused gcc-t-drive-paused-smepmp.1 NC-60 cause=21 address=0x118101400
+unit requests t-drive-paused gcc-t-drive-paused-smepmp.1 NC-60 cause=23 address=0x118101400
+unit requests t-drive-paused gcc-t-drive-paused-smepmp.1 NC-60 cause=23 address=0x3010000
+unit boots t-alt gcc-t-alt.1 5.2-7 order
+none t-alt gcc-t-alt.1 5.2-7 its cases feed no count
+count requests units=73 runs=21 cases=NC-10,NC-11,NC-12,NC-13,NC-14,NC-15,NC-16,NC-20,NC-25,NC-26,NC-59,NC-60,NC-8,NC-9
+count messages units=20 runs=5 cases=NC-27,NC-28,NC-29,NC-30,NC-59,NC-60
+count boots units=77 runs=77 cases=5.2-3,5.2-5,5.2-6,5.2-7,5.2-8,5.2-9,NC-10,NC-11,NC-12,NC-13,NC-14,NC-15,NC-16,NC-20,NC-22,NC-24,NC-25,NC-26,NC-27,NC-28,NC-29,NC-3,NC-30,NC-31,NC-32,NC-33,NC-34,NC-35,NC-36,NC-37,NC-38,NC-39,NC-4,NC-40,NC-44,NC-45,NC-46,NC-47,NC-49,NC-5,NC-55,NC-56,NC-59,NC-6,NC-60,NC-7,NC-8,NC-9
+count stops units=2 runs=2 cases=5.2-6,NC-49
+count attacks units=8 runs=8 cases=5.2-8,NC-10
+BE_MVP_IO_COUNTS: PASS requests=73 messages=20 boots=77 stops=2 attacks=8 apart=7

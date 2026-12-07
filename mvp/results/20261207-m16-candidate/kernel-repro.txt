@@ -1,0 +1,93 @@
+linux_git=file://<repo>/build/mvp/linux-src
+linux_tag=v7.2
+linux_tag_object=237a1c39e8dfd3e1c6f1f023eea37a48ec04cc63
+linux_commit=8d3ae59288f1e7d58d76558a6ee96d533bc5019f
+cross_compile=riscv64-linux-gnu-
+cc=riscv64-linux-gnu-gcc (GCC) 16.2.1 20260819 (Red Hat Cross 16.2.1-1)
+ld=GNU ld version 2.46.1-1.fc44
+host_cc=cc (GCC) 16.2.1 20261029 (Red Hat 16.2.1-3)
+make=GNU Make 4.4.1
+python=Python 3.14.10
+dtc=Version: DTC 1.7.2-g53373d13
+sysroot=headers_install INSTALL_HDR_PATH=<OUT>/sysroot; tools/include/nolibc headers OUTPUT=<OUT>/
+sysroot_files=1065 sysroot_sha256=c931b51b8789ec8c57c2169a954d421ec8cc7aa3e5c7e5a951ec08a241cc1df0
+init_flags=-std=gnu11 -march=rv64imac_zicsr -mabi=lp64 -Os -ffreestanding -fno-builtin -fno-pic -fno-stack-protector -fno-asynchronous-unwind-tables -fno-unwind-tables -mno-relax -msmall-data-limit=0 -Wall -Wextra -Werror -Wconversion -Wformat=2 -Wmissing-prototypes -Wshadow -Wstrict-prototypes -Wundef -nostdinc -nostdlib -static -no-pie -s -Wl,-e,_start -Wl,--build-id=none -Wl,--no-relax -Wl,--fatal-warnings -isystem <OUT>/sysroot/include -I <MVP_DIR>/guest -I <MVP_DIR>/src
+init_sources=guest/mvp-io.c src/mvp-sha256.c
+busybox_source=1.36.1 tag=1_36_1 commit=1a64f6a20aaf6ea4dbba68bbfa8cc1ab7e5c57c4 tarball=busybox-1.36.1.tar.bz2 sha256=b8cc24c9574d809e7279c3be349795c5d5ceb6fdf19ca709f80cde50e47de314 signature=busybox-1.36.1.tar.bz2.sig license=GPL-2.0-only
+busybox_key=guest/keys/busybox.asc sha256=41d0554e1abb52e962d52ed360181ca9def8876f512553dc660edd0a4a3cb160 fingerprint=C9E9416F76E610DBD09D040F47B70C55ACC9965B
+busybox_validsig=C9E9416F76E610DBD09D040F47B70C55ACC9965B 2023-05-18 1684449258 0 4 0 17 2 00 C9E9416F76E610DBD09D040F47B70C55ACC9965B
+musl_source=1.2.6 tag=v1.2.6 commit=9fa28ece75d8a2191de7c5bb53bed224c5947417 tarball=musl-1.2.6.tar.gz sha256=d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a signature=musl-1.2.6.tar.gz.asc license=MIT
+musl_key=guest/keys/musl.asc sha256=bf6baaa63c2c4958636850a24bb9d2d514c8b6a1b3ab9c08f3b75910fb6f57be fingerprint=836489290BB6B70F99FFDA0556BCDB593020450F
+musl_validsig=836489290BB6B70F99FFDA0556BCDB593020450F 2026-03-20 1774021285 0 4 0 1 2 00 836489290BB6B70F99FFDA0556BCDB593020450F
+musl_configure=--target=riscv64-linux-gnu --prefix=<OUT>/musl --disable-shared --enable-wrapper=gcc CROSS_COMPILE=riscv64-linux-gnu- CC=riscv64-linux-gnu-gcc CFLAGS=-march=rv64imac -mabi=lp64
+musl_make=AR=<riscv64-linux-gnu-ar with D> RANLIB=riscv64-linux-gnu-ranlib -D; install
+musl_tree=files=231 sha256=f40c5fdb71f1cab9af013fc36d1710d983b477bd3aec2492ff8956781b4896c4
+busybox_config_sha256=f5ee43205deff8e81c495e76af1ccddd332d66747096a88c7558e11e92f9cb90
+busybox_make=CROSS_COMPILE=riscv64-linux-gnu- CC=<OUT>/musl/bin/musl-gcc CFLAGS=-march=rv64imac -mabi=lp64 LDFLAGS=-fno-link-libatomic KCONFIG_NOTIMESTAMP=1 SOURCE_DATE_EPOCH=1786915946 busybox
+busybox_applets=[ ash cat dmesg echo false free head hexdump ls mount printf ps sh sleep test true umount uname uptime wc
+busybox_links_none_of=regcomp regexec iconv iconv_open
+userland_build_seconds=12
+kernel_build=built
+m4=/usr/bin/m4 (m4 (GNU M4) 1.4.21)
+bison=/usr/bin/bison (bison (GNU Bison) 3.8.2)
+flex=/usr/bin/flex (flex 2.6.4)
+config_values_checked=25
+config_values_overridden=CONFIG_MODULES CONFIG_BLOCK
+mvp_config_values_checked=4
+device_config_values_checked=4
+kbuild_tools=RUSTC=/dev/null/rustc BINDGEN=/dev/null/bindgen PAHOLE=/dev/null/pahole
+config_delta=# CONFIG_IO_STRICT_DEVMEM is not set;CONFIG_DEVMEM=y;CONFIG_STRICT_DEVMEM=y
+config_delta_m2=# CONFIG_MODULE_ALLOW_MISSING_NAMESPACE_IMPORTS is not set;# CONFIG_MODULE_COMPRESS is not set;# CONFIG_MODULE_FORCE_LOAD is not set;# CONFIG_MODULE_SIG is not set;# CONFIG_MODULE_SRCVERSION_ALL is not set;# CONFIG_MODULE_UNLOAD is not set;# CONFIG_MODVERSIONS is not set;# CONFIG_STRICT_MODULE_RWX is not set;# CONFIG_TEST_ASYNC_DRIVER_PROBE is not set;# CONFIG_TEST_LOCKUP is not set;# CONFIG_TRIM_UNUSED_KSYMS is not set;CONFIG_DRIVER_DEFERRED_PROBE_TIMEOUT=10;CONFIG_EXECMEM=y;CONFIG_MODPROBE_PATH="/sbin/modprobe";CONFIG_MODULES=y;CONFIG_MODULES_USE_ELF_RELA=y
+config_delta_proc=# CONFIG_CHECKPOINT_RESTORE is not set;# CONFIG_DYNAMIC_DEBUG is not set;# CONFIG_DYNAMIC_DEBUG_CORE is not set;# CONFIG_MEM_ALLOC_PROFILING is not set;# CONFIG_PROC_CHILDREN is not set;# CONFIG_PROC_KCORE is not set;# CONFIG_PROC_PAGE_MONITOR is not set;# CONFIG_PROC_SYSCTL is not set;# CONFIG_SCHEDSTATS is not set;CONFIG_PROC_FS=y
+config_delta_device=# CONFIG_ATA is not set;# CONFIG_BCM_VK is not set;# CONFIG_BLK_DEV is not set;# CONFIG_BLK_DEV_BSGLIB is not set;# CONFIG_BLK_DEV_INTEGRITY is not set;# CONFIG_BLK_DEV_WRITE_MOUNTED is not set;# CONFIG_BLK_DEV_ZONED is not set;# CONFIG_BLK_ERROR_INJECTION is not set;# CONFIG_BLK_INLINE_ENCRYPTION is not set;# CONFIG_BLK_WBT is not set;# CONFIG_BLOCK_LEGACY_AUTOLOAD is not set;# CONFIG_BTRFS_FS is not set;# CONFIG_CB710_CORE is not set;# CONFIG_CXL_BUS is not set;# CONFIG_DW_XDATA_PCIE is not set;# CONFIG_EXFAT_FS is not set;# CONFIG_EXT2_FS is not set;# CONFIG_EXT4_FS is not set;# CONFIG_F2FS_FS is not set;# CONFIG_FIREWIRE is not set;# CONFIG_FIREWIRE_NOSY is not set;# CONFIG_FUSION is not set;# CONFIG_GENWQE is not set;# CONFIG_GFS2_FS is not set;# CONFIG_HP_ILO is not set;# CONFIG_IOSCHED_BFQ is not set;# CONFIG_ISO9660_FS is not set;# CONFIG_JFS_FS is not set;# CONFIG_LPC_ICH is not set;# CONFIG_LPC_SCH is not set;# CONFIG_MD is not set;# CONFIG_MFD_JANZ_CMODIO is not set;# CONFIG_MFD_RDC321X is not set;# CONFIG_MFD_VX855 is not set;# CONFIG_MISC_ALCOR_PCI is not set;# CONFIG_MISC_RP1 is not set;# CONFIG_MISC_RTSX_PCI is not set;# CONFIG_MQ_IOSCHED_DEADLINE is not set;# CONFIG_MQ_IOSCHED_KYBER is not set;# CONFIG_MSDOS_FS is not set;# CONFIG_NILFS2_FS is not set;# CONFIG_NOZOMI is not set;# CONFIG_NTB is not set;# CONFIG_NTFS3_FS is not set;# CONFIG_NTFS_FS is not set;# CONFIG_NVME_FC is not set;# CONFIG_NVME_HOST_AUTH is not set;# CONFIG_NVME_MULTIPATH is not set;# CONFIG_NVME_TARGET is not set;# CONFIG_NVME_VERBOSE_ERRORS is not set;# CONFIG_PARTITION_ADVANCED is not set;# CONFIG_PCIEASPM is not set;# CONFIG_PCIEPORTBUS is not set;# CONFIG_PCIE_CADENCE_PLAT_HOST is not set;# CONFIG_PCIE_DW_PLAT_HOST is not set;# CONFIG_PCIE_MICROCHIP_HOST is not set;# CONFIG_PCIE_PTM is not set;# CONFIG_PCIE_TPH is not set;# CONFIG_PCIE_XILINX is not set;# CONFIG_PCI_DEBUG is not set;# CONFIG_PCI_DOE is not set;# CONFIG_PCI_DYNAMIC_OF_NODES is not set;# CONFIG_PCI_ENDPOINT is not set;# CONFIG_PCI_ENDPOINT_TEST is not set;# CONFIG_PCI_FTPCI100 is not set;# CONFIG_PCI_IOV is not set;# CONFIG_PCI_MESON is not set;# CONFIG_PCI_PASID is not set;# CONFIG_PCI_PRI is not set;# CONFIG_PCI_PWRCTRL_GENERIC is not set;# CONFIG_PCI_QUIRKS is not set;# CONFIG_PCI_STUB is not set;# CONFIG_PCI_SW_SWITCHTEC is not set;# CONFIG_PCI_TSM is not set;# CONFIG_PHANTOM is not set;# CONFIG_RAID_ATTRS is not set;# CONFIG_RAPIDIO is not set;# CONFIG_SCSI is not set;# CONFIG_SERIAL_JSM is not set;# CONFIG_SERIAL_RP2 is not set;# CONFIG_SWAP is not set;# CONFIG_TARGET_CORE is not set;# CONFIG_TIFM_CORE is not set;# CONFIG_UDF_FS is not set;# CONFIG_USB4 is not set;# CONFIG_VFAT_FS is not set;# CONFIG_VGA_ARB is not set;# CONFIG_XFS_FS is not set;CONFIG_BLK_DEV_NVME=y;CONFIG_BLOCK=y;CONFIG_EFI_PARTITION=y;CONFIG_FS_IOMAP=y;CONFIG_MSDOS_PARTITION=y;CONFIG_NVME_CORE=y;CONFIG_PCI=y;CONFIG_PCI_DOMAINS=y;CONFIG_PCI_DOMAINS_GENERIC=y;CONFIG_PCI_ECAM=y;CONFIG_PCI_HOST_COMMON=y;CONFIG_PCI_HOST_GENERIC=y;CONFIG_PCI_MSI=y;CONFIG_SBITMAP=y;CONFIG_SCSI_MOD=y
+CONFIG_RUSTC_VERSION=0
+CONFIG_RUSTC_LLVM_VERSION=0
+CONFIG_PAHOLE_VERSION=0
+source_date_epoch=1786915946
+kbuild_build_timestamp=Sun Aug 16 21:32:26 UTC 2026
+kbuild_build_user=be
+kbuild_build_host=beryllium
+kbuild_build_version=1
+localversion=
+kcflags=-ffile-prefix-map=<LINUX_SRC>/= -ffile-prefix-map=<OBJ>/=
+kaflags=-ffile-prefix-map=<LINUX_SRC>/= -ffile-prefix-map=<OBJ>/=
+make_targets=vmlinux modules; Image scripts_dtc
+module_make=-C <OBJ> M=<MVP_DIR>/guest/mgmt MO=<OUT>/mgmt modules
+module_kcflags=-ffile-prefix-map=<LINUX_SRC>/= -ffile-prefix-map=<OBJ>/= -ffile-prefix-map=<MVP_DIR>/guest/mgmt/= -ffile-prefix-map=<OUT>/mgmt/=
+jobs=8
+kernel_build_seconds=32
+pins=match
+source busybox version=1.36.1 tag=1_36_1 commit=1a64f6a20aaf6ea4dbba68bbfa8cc1ab7e5c57c4 url=https://busybox.net/downloads/busybox-1.36.1.tar.bz2 sha256=b8cc24c9574d809e7279c3be349795c5d5ceb6fdf19ca709f80cde50e47de314 signature=https://busybox.net/downloads/busybox-1.36.1.tar.bz2.sig key=guest/keys/busybox.asc fingerprint=C9E9416F76E610DBD09D040F47B70C55ACC9965B license=GPL-2.0-only
+source musl version=1.2.6 tag=v1.2.6 commit=9fa28ece75d8a2191de7c5bb53bed224c5947417 url=https://musl.libc.org/releases/musl-1.2.6.tar.gz sha256=d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a signature=https://musl.libc.org/releases/musl-1.2.6.tar.gz.asc key=guest/keys/musl.asc fingerprint=836489290BB6B70F99FFDA0556BCDB593020450F license=MIT
+file init sha256=b1424ae1d06834daf337c1f2237d5acb0f2e3da65062bd34637d96d987a4c695 bytes=33928
+file be-mgmt.ko sha256=57d0fd955848dc440ae910c7767c6d6b8f3fe3523cb72689186c264bf2b77f6a bytes=5880
+file busybox sha256=508f2893e5dbaef70062230379fc0cc2422b6d4f2a9603524202e2b48b76439c bytes=178456
+file musl-libc.a sha256=578556667ef60864f99e4bb57d150f5966138d6ce03cbe122ad37cebe21f6944 bytes=4300500
+file Image sha256=0d4efd408661299d0b9f59e02a987f1cd7e434a6fa897ea24e9f96c9748fa50c bytes=2495396
+file mvp-guest-g0.dtb sha256=f51be0c7c1cf25f11eeb721dc4dcf19d34902794cf3f15cd43df0255523e0783 bytes=4096
+file mvp-guest-g1.dtb sha256=ea0a5196104cbf48001ae1d14fb67a2587f3e1859644072446baad4b6780bcea bytes=4096
+file mvp-guest-g1-init-exit.dtb sha256=7cc47c2f65499ca72454588b181d7cf8ebf5a9b45818de2f0e054759a0684afd bytes=4096
+file mvp-guest-g0-rdcycle.dtb sha256=4043572a9cbcdaee41c51d91ed83ebc0b622352167173f7ced97bbcc15c6de66 bytes=4096
+file mvp-guest-g0-sbi-time.dtb sha256=568b90cee8cf8bb9a06f423a0efb212f9ffdd16b2a9384fac983bdf990b79cbf bytes=4096
+file mvp-guest-g1-sbi-time.dtb sha256=d8c1f4d8f43b7ce569ebe5187237c2c21f945cf3eae8c05e27407d566e7d45e0 bytes=4096
+file mvp-guest-g0-reference.dtb sha256=9a523ff8e0834bca6bc09b09aa43d6c7a0bc94fa307a88105c02ce5469a308e1 bytes=4096
+file mvp-guest-g1-reference.dtb sha256=0e079e289a434d44d9c965617c136c8552de0d0ccad305a9e2ea249f044bceb5 bytes=4096
+file mvp-guest-g0-te-poc.dtb sha256=5aca65d93e8488f44f0c8a746993ce8ceb231542fc9aa64bd491ede90fb9156b bytes=4096
+file mvp-guest-g1-te-poc.dtb sha256=d761366dce46edb1fe2ecf17bc517c84f79b4630c1af332d5be58855c3cafef0 bytes=4096
+file mvp-guest-g0-anchor.dtb sha256=55acfb900d8e43daee8f5c3d2b1c13e624f8af7e8cc97dd900d6f23d8728c71b bytes=4096
+file mvp-guest-g1-anchor.dtb sha256=903799a1d59ba17851076a9be688a8db992bd441a737137d64912e0bd6b6a025 bytes=4096
+file mvp-guest-g0-shell.dtb sha256=aabf721bc86adcd78d7bd6c91f081df15e3c564802c154f419647ab71ab749e7 bytes=4096
+file mvp-guest-g1-shell.dtb sha256=ff9e5ca0f2ef0c978fac295c7de6da7137a61ee303ac860b0707df959c4f114c bytes=4096
+file mvp-guest-g0-te-poc-shell.dtb sha256=777d225af04ad8336811a76ce944d6cdb0e6c298b6d2a10ed7d1adf867e987df bytes=4096
+file mvp-guest-g1-te-poc-shell.dtb sha256=b408340c0babce04416957d053b1c23166b416c4b42ecde243f68b3959e817b6 bytes=4096
+file mvp-guest-g0-anchor-shell.dtb sha256=9efc1d9df7f4936aa9efa2956abc1189f1829daa0c913e9e9c11d95debff727e bytes=4096
+file mvp-guest-g0-hostile.dtb sha256=2cee0fc98003e17bbc98684a701a5c1b65752952392b342db00deea721ce9099 bytes=4096
+file mvp-guest-g0-io-service.dtb sha256=112b3507db0a74e1ef48d8077663ce21056ced9b398eb4e8cfa5ea354602c7fc bytes=4096
+file mvp-guest-g1-io-service.dtb sha256=13bc5dc6e3a6bce111dbdcb8255efd25953c841a1958aa2ca05a9e5144c751ed bytes=4096
+file mvp-guest-g1-io-raw.dtb sha256=4a3f6dd011e30fbda5a324b65658366a91b87e727adbdead6c4af9c64d4d8165 bytes=4096
+file mvp-guest-g0-remap.dtb sha256=90284ad03f1b69a152506303b8d68da9c1612285b3fe81968d68ab220207bacf bytes=4096
+file mvp-guest-g1-remap.dtb sha256=219892bac80e07634b8779fda6a38442240ca43af456a32e46873f727e0e9587 bytes=4096
+kernel image_size=0x296ca0
+kernel text_offset=0x200000
+kernel banner=Linux version 7.2.0 (be@beryllium) (riscv64-linux-gnu-gcc (GCC) 16.2.1 20260819 (Red Hat Cross 16.2.1-1), GNU ld version 2.46.1-1.fc44) #1 PREEMPT Sun Aug 16 21:32:26 UTC 2026
+toolchain gcc=riscv64-linux-gnu-gcc (GCC) 16.2.1 20260819 (Red Hat Cross 16.2.1-1)

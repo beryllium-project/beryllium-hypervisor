@@ -1,0 +1,8 @@
+finding given: change 1 step 2: asked
+fact hart 1: request number 1, hgatp of state 1
+fact hart 2: request number 2, hgatp of state 0
+fact end: BE_MVP:FAIL ring; BE_MVP:DETAIL domain=0 hart=1 record=9
+fact alternative served: end met, found=given,w4,words declared=given
+fact alternative asked: end met, found=given declared=given
+fact alternative=asked
+BE_MVP_REMAP: PASS found=given declared=given

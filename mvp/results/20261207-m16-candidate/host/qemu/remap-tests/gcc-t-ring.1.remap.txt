@@ -1,0 +1,8 @@
+fact hart 1: request number 1, hgatp of state 1
+fact hart 2: request number 2, hgatp of state 1
+fact end: BE_MVP:FAIL ring; BE_MVP:DETAIL domain=0 hart=1 cause=0x17 pc=0x1578c tval=0x3fa922f000 htval=0x21000000 htinst=0xb03023 spvp=0 vsatp=0x8000200000080997 exits=448
+fact alternative not-asked: end met, found=w4,words declared=-
+fact alternative asked: end met, found=w4,words declared=-
+fact alternative served: end met, found=- declared=-
+fact alternative=served
+BE_MVP_REMAP: PASS found=- declared=-

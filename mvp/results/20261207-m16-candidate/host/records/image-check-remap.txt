@@ -1,0 +1,7 @@
+remap gcc: text_end=0x10200c000 data_end=0x102012000 mvp_text_end=0x102080000 mvp_end=0x1020a4000 functions=284 words=15958 asserts=18 flat_bytes=0xa4000 boot_bytes=0x309000 dtb0_offset=0x307000 dtb1_offset=0x308000 bin_sha256=83a8bfc265dbdb7e0eb75ee14920a0d3880f532e91feabc513452534c2c276c1 boot_sha256=ef6502ff95a4b2d44f76e52e81a271ce94124403bb7ef1882a763acdc6d9f19a
+remap clang: text_end=0x10200c000 data_end=0x102012000 mvp_text_end=0x102080000 mvp_end=0x1020a4000 functions=280 words=17087 asserts=18 flat_bytes=0xa4000 boot_bytes=0x309000 dtb0_offset=0x307000 dtb1_offset=0x308000 bin_sha256=2db6784236121a4c880100d18ac7a8b0b39760d41cc1ba79a9a69b42cc53b910 boot_sha256=af9d29e1b8c13419bf8a8678e00c768db96735c47d577f0415b24531e17abea8
+BE_MVP_IMAGE_CHECK: PASS remap-gcc remap-clang
+remap gcc: mutations rejected: 184
+BE_MVP_IMAGE_CHECK: PASS mutations=184
+remap clang: mutations rejected: 184
+BE_MVP_IMAGE_CHECK: PASS mutations=184

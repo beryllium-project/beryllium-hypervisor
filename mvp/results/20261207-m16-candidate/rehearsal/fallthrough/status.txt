@@ -1,0 +1,23 @@
+label=fallthrough
+image=gcc/be-mvp-boot.img
+image_sha256=0a8ca5c9fe3b728ee4029ab8a183d2fa020975e78d0c2dcdc0edd3ed17933415
+boundary=on
+pmp_mode=plain
+dtb=partition/two-guests/two-guests/plain/two-guests.dtb
+dtb_sha256=6028ec9377c4bea6eb0ed89a45cccf019e7de693a5907b15bd2b1890a3c066b0
+control_hart=confined
+qemu_image_bytes=3182592
+qemu_image_sha256=2582b0ef47b1d021f7ea58cf074ae3a6c82f30b1d54f0c52f96b866ceff0f1f6
+qemu_image_crc32=a9dd8263
+qemu_text_offset=0x88000000
+qemu_image_source=built
+qemu_image=gcc/be-mvp-boot-qemu.img
+disk_file=two-guests-gcc.img
+be_image=missing.img
+disk_sha256=c5500ced398d51dd0781c59b015a85d6c13e1cc91b223b9e46697cade2ddfdca
+expect=-
+report=-
+measured_kernel=-
+measured_dtb=-
+attempt=1 session=PASS check=- check_exit=- boot_hart=0 qemu_exit=0 oracle=PASS boundary=PASS disk=same console_sha256=635072fff5f16410364c95ce39cb4983c4ffee8258da5c55dff97cde85641f5d
+BE_MVP_UBOOT_REHEARSAL[fallthrough]: PASS attempts=1 refused=0 boot_harts=0 session=PASS check=- check_exit=- qemu_exit=0 oracle=PASS boundary=PASS image=2582b0ef47b1 crc32=a9dd8263 (FALLTHROUGH, no Starting kernel)

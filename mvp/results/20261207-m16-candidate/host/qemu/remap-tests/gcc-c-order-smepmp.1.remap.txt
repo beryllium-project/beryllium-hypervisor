@@ -1,0 +1,9 @@
+finding w2: g1: 8 value lines, seen=217893
+finding w3: g1's first value 5165495, not 5353937
+fact hart 1: request number 4, hgatp of state 0
+fact hart 2: request number 5, hgatp of state 0
+fact end: BE_MVP:14 SHUTDOWN type=0 reason=0
+fact alternative reader-within: end met, found=w2,w3 declared=w2,w3
+fact alternative reader-after: end met, found=w2,w3 declared=w2
+fact alternative=reader-within
+BE_MVP_REMAP: PASS found=w2,w3 declared=w2,w3

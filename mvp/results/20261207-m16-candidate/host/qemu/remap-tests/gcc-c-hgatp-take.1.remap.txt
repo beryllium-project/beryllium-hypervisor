@@ -1,0 +1,7 @@
+finding w1: g0 load: [True], not [True, False, True]
+finding w2: g1: 8 value lines, seen=2799001
+finding w3: g1's first value 6008258, not 8828734
+fact hart 1: request number 5, hgatp of state 0
+fact hart 2: request number 4, hgatp of state 0
+fact end: BE_MVP:FAIL run-timeout; BE_MVP:DETAIL ticks=0x100003f5
+BE_MVP_REMAP: PASS found=w1,w2,w3 declared=w1,w2,w3

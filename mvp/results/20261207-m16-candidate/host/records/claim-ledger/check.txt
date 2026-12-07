@@ -1,0 +1,38 @@
+claim ledger schema: PASS
+claim ledger methods: PASS
+claim ledger evidence: PASS artifacts=181 records=11
+claim ledger commits: skipped (release from 9d06b024: the cited commits are the private internal repository's (RELEASE.txt))
+claim ledger rendering: PASS
+claim ledger release surfaces: PASS candidate=4 commit=d70a8535
+claim ledger guide commands: PASS commands=63
+claim ledger phrasing: PASS surfaces=12 literals=35 conditionals=3 review_items=3
+claim ledger privacy: PASS files=557
+claim ledger headers: PASS surfaces=12
+claim ledger candidate schema: PASS candidate=M11 claims=10 non_claims=17
+claim ledger candidate methods: PASS
+claim ledger candidate evidence: PASS artifacts=53 records=3
+claim ledger candidate tree: PASS tree=7a826991 commit=101f85e0
+claim ledger candidate firmware: PASS commit=ed70256d
+claim ledger candidate rendering: PASS claim-ledger-boundary.md
+claim ledger candidate page: PASS page=claim-boundary.md parts=7 sentences=17 board=3
+claim ledger candidate words: PASS words=3
+claim ledger candidate counts: PASS slots=0
+claim ledger candidate M15 schema: PASS candidate=M15 claims=7 non_claims=21
+claim ledger candidate M15 methods: PASS
+claim ledger candidate M15 evidence: PASS artifacts=43 records=1
+claim ledger candidate M15 tree: PASS tree=c1ab1ee8 commit=ae5e801a
+claim ledger candidate M15 firmware: PASS commit=ed70256d
+claim ledger candidate M15 rendering: PASS claim-ledger-device.md
+claim ledger candidate M15 page: PASS page=claim-device.md parts=7 sentences=21
+claim ledger candidate M15 words: PASS words=3
+claim ledger candidate M15 counts: PASS slots=5 record=mvp/results/20261204-m15-candidate
+claim ledger candidate M16 schema: PASS candidate=M16 claims=6 non_claims=15
+claim ledger candidate M16 methods: PASS
+claim ledger candidate M16 evidence: PASS artifacts=29 records=0
+claim ledger candidate M16 tree: PASS tree=none (not named yet)
+claim ledger candidate M16 firmware: PASS commit=ed70256d
+claim ledger candidate M16 rendering: PASS claim-ledger-mappings.md
+claim ledger candidate M16 page: PASS page=claim-mappings.md parts=6 sentences=15
+claim ledger candidate M16 words: PASS words=3
+claim ledger candidate M16 counts: PASS slots=2 record=none
+BE_MVP_CLAIM_LEDGER: PASS checks=36 claims=61 boundary=18 candidate=M11 candidate_claims=10 candidate_non_claims=17 candidates=M15,M16 M15_claims=7 M15_non_claims=21 M16_claims=6 M16_non_claims=15
