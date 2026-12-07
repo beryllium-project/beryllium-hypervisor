@@ -3577,3 +3577,715 @@ security_model_v1_revision_6_code_change=none
 security_model_v1_revision_6_model_change=none
 security_model_v1_revision_6_claim_change=none
 ```
+
+## Revision 7 (2026-12-07): restart, resume, and notifications under static management
+
+**Status.** Proposed by the commit that adds this section, on the public
+development line, where each commit is prepared unsigned and the
+responsible human signs it off and pushes it. If the commit that adds
+this section is on the public `main` with the responsible human's
+`Signed-off-by`, this revision is accepted as written. Any other answer
+needs a revised commit before the sign-off. The signed commit differs
+from the one reviewed only by that line and its committer date; if it
+must be rebased first, the internal record says so. The project's
+internal records keep both commit IDs and the instruction. This
+document's decision record, above, is not updated for a revision
+accepted this way: the signed commit on the public `main` is the
+record.
+
+This section belongs to the fifth of MVP 2.0's seven steps in the
+[MVP plan](mvp-plan.md) (S3-C.2, step (5)): "dynamic management
+(milestone 3's dynamic part: restart, notifications, a management
+vocabulary), after H08 and H09 are evaluated for it". It is part of
+work package M18-2 of the accepted [M18 plan](mvp-m18-plan.md), whose
+acceptance decided, by name: "Security model v1 Revision 7 is admitted,
+by name, to the exception of the MVP plan's stop condition 1". It comes
+before M18's design, which is the next commit.
+
+- It is appended to this document's accepted text, which it quotes and
+  does not edit. Every change below is an addition to a named part, or
+  a reading of an accepted sentence; R7.7 lists the readings, and the
+  sentences that M18's images make untrue of themselves alone. Parts 1
+  to 7, Revisions 1 to 6, and the analyses, instances, claims, and
+  status records above keep their text. One pin of the claim ledger
+  changes with it (R7.8).
+- To Part 1 it adds one object class, adds instances to four more, and
+  adds eight invariants, what each new action holds against each
+  of three accepted attackers, and five rows of the trusted computing
+  base. It adds no attacker. To Part 2's notation it adds one class and
+  one permission of an existing class. It says how Parts 3 to 7 read
+  for U6, the use case that it names, and it evaluates both triggers
+  for U6.
+- It changes nothing of Revision 5's invariants for a unit: a VS
+  domain that owns an assignment unit is not restartable here, and a
+  unit's owner restarted (I36 (c)) is left to a plan of its own.
+- It selects no design. It says what any restart, resume, and
+  notification under static management has to provide. M18's design
+  chooses how, on the facts. Two things are fixed before any design, by
+  the accepted boundary and not by this text: no confined hart is
+  started or stopped (I25), so a restart takes place on the VS domain's
+  own hart, in HS mode; and no confined hart writes the sealed
+  configuration (I22 (d)), so whatever a restart places again comes
+  from data fixed before the barrier.
+- It implements, runs, proves, and tests nothing. Its invariants are
+  specification, asserted of no image: no configuration restarts,
+  resumes, or notifies a VS domain today.
+
+**Terms.** S3-D.2's, Revision 4's to 6's, the M18 plan's, and these.
+
+- A **boot** lasts from a reset of the machine to its end. A VS
+  domain's **run** lasts from an entry from its start state until it
+  stops, is terminated, or is restarted, or until the boot ends. A
+  pause interrupts a run and does not end it: a resume goes on with the
+  same run, its number, and its counts. Today each VS domain has one
+  run in a boot.
+- A **restart** ends a VS domain's run and begins its next one on the
+  same hart. A VS domain is **restartable** when its sealed
+  configuration says so: its **restart attribute**.
+- The **start state** is what the sealed configuration fixes for the
+  first instruction of every run: the VS domain's window with its
+  **measured ranges** (its kernel Image, to its file's length, and its
+  device tree, as placed, which the control hart measures at its
+  launch) and zeros elsewhere; the first-entry frame; and the value of
+  each class of its hart's state that the start state names.
+- A **pristine copy** is a monitor-owned extent that holds a
+  restartable VS domain's measured ranges, filled before the barrier,
+  from which a restart places them again.
+- A **resume** continues a paused run from its saved frame.
+- A **notification** is a set of bits that a **sender** asks to be
+  made pending for a **receiver**. A **binding** is a record of the
+  sealed configuration that lets one sender set a declared set of bits
+  of one receiver. A receiver's **word** holds its pending bits; its
+  **doorbell** is the one interrupt that tells its guest that the word
+  is not empty.
+- A **run number** names a VS domain's run: 1 at boot, one more at each
+  restart. It is Part 6's "generation", for runs.
+- **U6, static management**: a configuration in which every right to
+  ask for an action on a VS domain, every binding, and every restart
+  attribute and start state are records of the sealed configuration,
+  fixed before boot, and in which the control hart decides every action
+  from them alone. The actions are five: M2's pause and terminate, a
+  resume, a restart, and a notification.
+
+**Facts.** *Fact* marks what a source shows. The sources: the accepted
+M18 plan's thirty-four facts, each with its own source; the privileged
+architecture, version 20250508; the SBI specification v3.0; and the MVP
+line at this revision's base, `767251e3`, which this revision does not
+change. A characterization under emulation, in scratch outside the
+project's repositories, informed this text and is not evidence for it.
+
+- *Fact*: today a VS domain runs once in a boot. Its hart enters it
+  once, and a guest's reboot request ends the boot (`mvp/src/mvp-sbi.c`,
+  `sbi_srst`; the M18 plan, facts 12 and 14). A paused VS domain's hart
+  waits in HS mode and leaves that wait only for a terminate
+  (`mvp/src/mvp-hartmain.c`, `parked`; fact 11).
+- *Fact*: "All other hart state is UNSPECIFIED." at a reset of the
+  machine, beyond the few fields that the architecture names (the
+  privileged architecture, its reset). A hart that re-enters a guest
+  from HS mode passes through no reset: each CSR and each guest
+  interrupt file keeps what the run before and the monitor left in it.
+- *Fact*: "the __x__RET instruction is allowed to clear any outstanding
+  LR address reservation but is not required to." (the privileged
+  architecture). So a reservation of one run may reach the next unless
+  the monitor drops it.
+- *Fact*: the guests' Linux makes the same SBI call for a clean reboot
+  and for a panic under its `panic=-1`: a system reset of type cold
+  reboot with reason none (Linux `v7.3`, `sbi_srst_reboot` and
+  `emergency_restart`).
+- *Fact*: the pinned emulator empties a hart's whole translation cache
+  at every fence, at every change between a guest and HS mode, and at
+  every write of `hgatp` or `vsatp` that changes it, and it treats
+  `fence.i` as a no-op while it drops translated code that a store
+  changes. So no run under it can show that a VS-stage or a G-stage
+  fence, or `fence.i`, is needed at a restart (the M18 design's
+  section 2).
+
+### R7.1 Part 1, object classes: the run, and the notification
+
+Part 1's table gains one row, and four accepted rows grow in their
+instances column. The other rows are unchanged.
+
+| Class | Instances today | Authority recorded in |
+| --- | --- | --- |
+| `run` (new) | one for each VS domain, for the whole boot | none: a run holds no authority of its own. Its number names it; the sealed configuration fixes its start state |
+| `notification` (instances column, added) | … and, in a configuration that declares them, one binding for each sender and receiver, with the bits that the sender may set; and one word for each receiver, in its own hart's private state | the sealed configuration's bindings, each allowed by a rule of the policy (R7.6). Nothing that runs adds one |
+| `domain` (instances column, added) | … and, in a configuration that declares them, a VS domain's restart attribute, and grants of a resume and of a restart | the manifest's records of each VS domain, with its grants, sealed. The restart attribute names the VS domain's pristine copy and start state |
+| `memory` (instances column, added) | … and, for each restartable VS domain, its pristine copy: monitor-owned, written by the control hart before the barrier and by nothing afterwards | the sealed configuration (I22 (b), (d); I48) |
+| `interrupt` (instances column, added) | … and, in a configuration that declares notifications, one doorbell for each receiver, raised by that receiver's own hart | the sealed configuration's bindings; the receiving hart's own interrupt state |
+
+Four things about these classes.
+
+- **A run is not policy.** No `allow` rule names a run, and no type is
+  added. A run's number is an identifier, and identifiers are not
+  authority (S1 H03).
+- **A restart grants nothing of its own.** The order of authority stays
+  "policy, then manifest, then mappings". A restarted VS domain holds
+  what its first run held: the same window, pages, channel endpoints,
+  bindings, grants, G-stage root, and VMID.
+- **A notification is not storage.** A binding lets a sender set bits;
+  it gives no frame and no right to read or write memory. The word is
+  the receiver's hart's own, and only that hart writes it.
+- **No action is a grant, and none is a revocation, in Part 6's
+  sense.** A terminate ends a run and keeps every grant; a later
+  restart needs its own grant (R7.6).
+
+### R7.2 Part 1, invariants: I46 to I53
+
+Part 1's invariant table gains eight rows after Revision 6's I45. They
+are M18-R3 to M18-R10 of the M18 plan, in its order.
+
+- **Scope.** Configurations whose sealed configuration declares a
+  restartable VS domain, a grant of a resume or of a restart, or a
+  binding. None exists; M18's design defines the first. I46 to I53 are
+  not asserted of an image without them: there, the accepted text holds
+  as it stands.
+- **Fixed-instance status:** "not applicable". The fixed profile has no
+  restart, resume, or notification, and no Model 0.1 or 0.2 obligation
+  speaks of a second run.
+- **Evidence:** none. R7.3 says what would show each. Until a result of
+  M18's is accepted, nothing here is claimed of any image.
+
+I46 to I51 have clauses, which follow the table.
+
+| # | Invariant | Fixed-instance obligation | Status beyond the fixed instance |
+| --- | --- | --- | --- |
+| I46 | **The hart, its profile, and the boundary are kept.** A restart and a resume take place on the VS domain's own hart, which stays confined and is not stopped, started, or suspended: it handles them in HS mode, then enters VS mode again. Clauses (a) to (d) | not applicable | none; M18. I25 and M11-R2 state the boundary; this says that the new actions keep it |
+| I47 | **A restart starts from the start state.** Before a restarted VS domain's first instruction, everything of its earlier runs that its hart can reach, and that the start state does not keep, is cleared or set to the start state's value: clauses (a) to (f) | not applicable | none; M18. H17 asks for a defined entry state for every subject; this says it of every run |
+| I48 | **The measured bytes, from a pristine copy.** The ranges that a restart places again are those that the control hart measured at the VS domain's launch, byte for byte, and come from data fixed before the barrier: clauses (a) to (d) | not applicable | none; M18 |
+| I49 | **Runs are told apart.** Each VS domain's run number rises by one at each restart, and nothing of one run is taken as another's: clauses (a) to (d) | not applicable | none; M18. Part 6, item 6, has "a stale generation" fail closed |
+| I50 | **The peers.** What a restart and a resume do to a VS domain's declared pages and channels, to its peers' view of them, and to the records in its peers' rings, is fixed, and a peer is told of a restart only by a binding: clauses (a) to (e) | not applicable | none; M18 |
+| I51 | **A notification.** At most one word of bits, from a bound sender to its receiver, made pending by the receiver's own hart: clauses (a) to (e) | not applicable | none; M18. Part 1's `notification` row named the class for this |
+| I52 | **Every wait has a bound, and every failure a result.** No step of a restart, a resume, or a notification waits on anything that code in VS or VU mode controls. A step that fails, or a bound that passes, fails the boot or leaves the VS domain stopped; no VS domain runs from a partly cleared or a partly placed state | not applicable | none; M18. I44 says the like of a change |
+| I53 | **The log stands.** I19 and I20 hold as written: a restart, a resume, and a notification add no record to the log and extend no register. A placement again is not another measurement | not applicable | none; M18 |
+
+**The clauses.**
+
+| Clause | Text |
+| --- | --- |
+| I46 (a) | No hart is started, stopped, or suspended after the barrier, and the firmware sees no call for a restart or a resume. M-mode takes no range, no profile, and no hart from HS-mode code (I24), and no call is added to a confined hart's allowlist (I27) |
+| I46 (b) | No physical access profile changes with a restart, a resume, or a notification, or within a boot (I25). The restartable VS domain's hart's profile is built before boot with everything that a restart reads (I48 (c)) |
+| I46 (c) | The G-stage root that a restart installs is the one sealed for the VS domain, by the accepted install, with its VMID. No guest instruction executes from the write of `hgatp` until the fence that the install makes has completed and the register has been read back (I7, as I41 reads it for a re-entry). No hart writes a G-stage table after the barrier (I22 (d)) |
+| I46 (d) | The re-entry is a confined path: it returns neither to the boot path nor to `confine`, and its last step before the restarted guest's first instruction is a point that a check of the linked image can name |
+| I47 (a) | The window: every word that is not in a measured range is zero, and is read back so before the new entry. The measured ranges hold the start state's bytes (I48) |
+| I47 (b) | The saved frame: the sealed first-entry frame, whole. Nothing of the earlier run's frame reaches the new one |
+| I47 (c) | The hart's state: for each class of it, on each machine, firmware, and guest profile that a design selects, the design says whether it is reachable and cleared or set (with its readback where the architecture allows one), retained on purpose, absent, or inaccessible to the guest throughout the run. A class that is reachable, and that HS mode cannot clear or set to the start state's value, is a stop, not a reading |
+| I47 (d) | The orders: the Image's bytes reach instruction fetch only after an instruction-fetch fence that follows their placement; the earlier run's VS-stage translations are discarded, for the VS domain's VMID, before the new entry; and I46 (c) holds for the G-stage |
+| I47 (e) | The work of the earlier run: every request, answer, and notification of it that is in flight when the restart is decided is answered, refused, or dropped, each with its audit line, before the new entry (I49 (c)) |
+| I47 (f) | The start state is the same for every run, and nothing of an earlier run chooses it |
+| I48 (a) | The ranges that a restart places again are those that the control hart measured at the VS domain's launch (`measure_log`), at the places where it measured them: the kernel Image, to its file's length, and the device tree, as placed |
+| I48 (b) | They come from the pristine copy. The control hart fills it from the staging before any VS-domain hart starts, compares it with the bytes that it measured, and writes nothing to it afterwards; no hart writes it after the barrier. It is part of "the sealed configuration" of I22 (b) and (d), and immutable published data in I16's sense |
+| I48 (c) | The copy is read-only in the restarting hart's profile, and in no other profile and no G-stage mapping. It has no writable alias, overlaps neither the staging nor a secret page (I22 (e)), and needs no change of a profile after the barrier |
+| I48 (d) | Before the new entry, each restored range is compared with the digest that the log recorded for it at launch, and not with the copy alone. A difference fails the boot (I52) |
+| I49 (a) | Each VS domain's run number is 1 at boot and one more at each restart. The control hart keeps it in its own state, and advances it at its decision to restart, before the new entry. No run number wraps: a restart that would wrap it fails the boot, and so does any other counter of runs |
+| I49 (b) | Every record and answer that the harts pass about a VS domain, and every audit line about it, names its run. A request, its order, its report, and its answer name both parties' runs, and a notification names its sender's and its receiver's. Each party's run is bound when the request is issued: the requester's by its own hart, and the target's by the request's place against the target's latest restart, so that a request issued before a restart is of the earlier run. A VS-domain hart learns its own run's number from the control hart's record of its restart, and from nothing that its guest writes |
+| I49 (c) | At its decision to restart a VS domain, the control hart takes no new work for the earlier run. Each request that involves that run and is outstanding, whether the control hart has taken it or it is still queued, is answered, with its audit line, before the restart is posted, but a VS domain's own request for its restart, which the restart completes. Nothing queued before a restart lands after it (Revision 5's evidence row for I36) |
+| I49 (d) | A request, an answer, or a notification that names an earlier run of either party is a stale generation (Part 6, item 6). It is refused, and never taken as the later run's |
+| I50 (a) | The sealed first-entry frame and the published generation stay immutable. A restart reads them and writes neither |
+| I50 (b) | Every word that the monitor's harts share for a restart, a resume, or a notification is ring state or immutable published data (I16): the work is carried in today's one-writer records. A design that adds a shared word names its writer and its order, and states the ordering premise that it needs |
+| I50 (c) | A declared page that the restarted VS domain may write is cleared, by its own hart, before the new entry; a declared page that only a peer writes is kept as the peer left it. A peer's records in its own rings are kept and served |
+| I50 (d) | A peer is told of a restart only by a bit that a binding of the sealed configuration names for that purpose, and no guest can set that bit (I51 (b)): it is the only word of a restart that the peer is sent. A peer may also see a restart by its effects, which R7.4 names among the allowed effects: the answer to a request of its own, a declared page that the restart clears, and the time. None of them is a word of a restart, and no binding bounds them |
+| I50 (e) | Anything that a restart or a resume keeps and a peer can see, and every effect of I50 (d) by which a peer can see a restart, is named in the claim's limit |
+| I51 (a) | A notification carries at most one word of bits, from a sender to a receiver that a binding of the sealed configuration names, and only bits that the binding lets that sender set. Repeated notifications coalesce: the bits are ORed into the receiver's word |
+| I51 (b) | Two bindings to one receiver set no common bit. A bit that names a restart is set only by the control hart, as a consequence of a restart that it decided, by a record of its own kind, and no guest's request can set it |
+| I51 (c) | The control hart checks the binding, and the receiver's own hart makes the bits pending: it ORs them into its word, in its private state (I15), and raises its doorbell on its own hart. No hart's profile holds another hart's guest interrupt file for a notification, and a notification raises no interrupt but the one doorbell |
+| I51 (d) | What a receiver's hart takes from a notification's record is which bits, and what names the record. It takes them only for its own current run, and only where a binding to its VS domain lets the sender that the record names set those bits, by its own copy of the sealed bindings (I9, I23); from a restart's notice, only the bit that a binding to it names for the restart of the VS domain that the notice names. What it takes bounds its notification word, and not its doorbell, which its guest can also raise |
+| I51 (e) | Delivery is fixed for each phase of the receiver: running, made pending; paused, made pending and raised at its resume; stopped or terminated, refused; restarting, refused. A restart's notice follows the same rule, and its audit line says whether it was made pending or not delivered, where its receiver had stopped or been terminated first. At a restart the earlier run's word is dropped, with an audit line; in the new run the doorbell is raised only once its guest has asked for it |
+
+**Readings that keep these exact.**
+
+| Of | Reading |
+| --- | --- |
+| I46, "not stopped, started, or suspended" | A restart ends a guest's run and not its hart's. The hart takes the request, clears and places in HS mode, and enters VS mode again through the confined path, as it does after any exit |
+| I47 (c), "inaccessible to the guest throughout the run" | A class that the guest cannot read or write at any point of any run, by the controls that every entry sets (for example, `sstatus`.FS and VS held off), is not cleared. The design names each such class and the control that makes it so |
+| I47 (c), the reservation set | Where no run on the pinned emulator can show whether a reservation survives the re-entry (it drops one at every change of mode), a design gives a static rule for it, such as a store-conditional to a word of the hart's own before the new entry, or names it in the limit |
+| I48 (d), "the digest that the log recorded" | The digest of each measured range at launch, as the control hart computed it for the log, and published to the restarting hart before the barrier. The comparison reads the window after the placement; it is not a measurement, and adds nothing to the log (I53) |
+| I49 (b), "names its run" | By a word that the record carries. A run read from a record's place in its one-writer ring, before or after the restart's report, would name it only by inference: M18's design puts that to the responsible human, and takes the word (its D-Q9) |
+| I49 (c), "answered" | Four cases, each with its own rule. A request that involves the restarting VS domain and that the control hart has taken: a restart is decided only when there is none, and a check that finds one answers it `SBI_ERR_INVALID_STATE`, with its audit line, before the restart is posted. A request that names it and is still queued in its requester's ring: refused `SBI_ERR_INVALID_STATE`, with its audit line, by its place in the ring, before the restart is posted, and never taken as the later run's. A restart that the VS domain asked for itself: completed by the restart, which posts no answer to the earlier run and does not return to it. The earlier run's own records in its ring before its report (its console lines, its denials) are taken in that run's name. Any other record that names the earlier run where only the later run's may stand: its audit line, then the boot fails, as for any malformed record (I49 (d)) |
+| I49 (d), "refused" | A stale request is answered `SBI_ERR_INVALID_STATE`, with its audit line. A stale order (a notification's among them), answer, or report, which no party can answer, fails the boot after its audit line: it is refused by failing closed, and never taken |
+| I50 (c), "cleared" | A declared page that the restarted VS domain may write holds nothing of its earlier run at its new entry. A peer that reads that page sees the clearing: a retention, or a loss, that the limit names. No order is given to a peer's own loads of the page against the clearing: a peer that reads during it may see some words of the earlier run and some zero, and neither an answer nor a notice orders its later loads after the clearing, unless a design names that order and the premise that gives it |
+| I51 (e), "restarting" | From the control hart's decision to restart a VS domain until it takes the restarting hart's report, which that hart posts at its completion point: a point before the new run's first instruction, after which every check that the new run needs has passed, and nothing runs but the restore and the return to the guest. A notification asked for in that time is refused, as Q17 of the M18 plan has a request to a restarting VS domain refused. The report says that the hart is committed to a checked re-entry; it is not evidence that the guest's first instruction ran, and nothing waits on the guest |
+| I52, "fails the boot or leaves the VS domain stopped" | M18's design takes the first for every failure of a restart's step: no VS domain runs from a partly cleared or a partly placed state |
+
+### R7.3 What would show each invariant
+
+No row here is evidence. Each says what kind of evidence a design is
+to name, in the claim ledger's vocabulary, and what no run under the
+pinned emulator can show.
+
+| Invariant | What would show it |
+| --- | --- |
+| I46 | The physical access profiles, by the descriptor's check, unchanged with the restart's row; M-mode's commit records and the PMP as read at the end, by the boundary judge, after a restart; the allowlist, unchanged; the image checker's rules for the re-entry's path, its cut point, and the install's callers; proof about an abstract model that every entry, the first and each after a restart, follows an install: of the model's own predicate for an installed root, which the model assumes the install sets, and not of the install's code, its fence, or its readback. **No run under the pinned emulator shows a fence needed** |
+| I47 | An adversarial test: a first run that leaves its window and its hart's state not empty, then a restart, with a witness outside the monitor that reads the window and the hart's state at the cut point, before the new run's first instruction; its control, the entry steps alone, which fails. For each class of the state matrix, on each machine row on which it is reachable, a seeded value and its control, which leaves that class's write out; a state read, which routes nothing to the guest, where a class would be seen only through a route. For the orders, the image checker's rules for the sites, and reading; no run shows them needed |
+| I48 | An adversarial test that changes a byte of the copy, saying when, whose restart fails the boot by the comparison with the launch's digest, with a control that compares with the copy alone and does not see it; a witness outside the monitor that reads the restored ranges at the cut point against the build's Image and device tree; the descriptor's check of the copy's row; an adversarial test of a store into the copy by each hart |
+| I49 | Proof about an abstract model of the lifecycle with run numbers; adversarial tests: a request that names an earlier run, and a request queued before a restart, each refused, with a control that takes it |
+| I50 | Adversarial tests: a peer's records and its declared page across a restart, read by the oracle; a restart told to a peer by its bit; and, in a configuration whose binding from the restartable VS domain names no bit for its restart, no notice. The first-entry frame and the generation, by a check of the published data |
+| I51 | Adversarial tests: a notification from an unbound sender; a notification with bits outside its binding; a notification to a paused, a stopped, a terminated, and a restarting receiver; each against the receiver's word and its guest's own account; the image checker's rule for the doorbell's one source and the resume tail's admission of it |
+| I52 | Adversarial tests of each failure that a test can seed (a residue, a changed copy, and each readback and each check that a test can make fail), each failing the boot; proof about the abstract model that no transition of the lifecycle has a guest's step among its antecedents. The model has no clock: the waits' bounds are shown by reading and by measurement, not by the proof |
+| I53 | The log's checker, with the log and its registers equal before and after a restart; the measurement's records and registers by the checker's rebuild and replay, unchanged, with a control that extends a register once at a restart and is found |
+
+Each proof named here is of an abstract model. It shows what the
+model's transitions keep, under the model's stated assumptions, and
+nothing of the compiled path, the architecture's orders, or how long a
+wait takes, which the other evidence of each row shows.
+
+### R7.4 Part 1, threat model: the new actions, against each attacker
+
+No attacker is added. The new actions are read against the three that
+the accepted text has, and the lists below gain what follows. Nothing
+in them is removed or reworded.
+
+- **Code in VS or VU mode** ("Every non-Beryllium domain, from its
+  first instruction"). The new actions bind it.
+  - It can ask, through its own hart, for the actions that its VS
+    domain's sealed grants allow, on the targets that they name, in the
+    target phases that each allows, and it can notify only the
+    receivers that a binding names, with that binding's bits.
+  - A restartable VS domain's guest can ask for its own restart, by its
+    system-reset call, whenever it runs. Under the guests' `panic=-1`
+    its panic asks the same.
+  - A restarted guest reaches nothing of its earlier run that I47 and
+    I50 do not keep, and runs the bytes that the log measured (I48).
+  - It cannot set the bit that names a restart (I51 (b)), act on a
+    grant that another VS domain holds, or make the control hart take
+    one action for another.
+- **Revision 4's attacker on a VS-domain hart** (HS-mode code on a
+  confined hart, after that hart's activation). **It can fake its own
+  VS domain's restart, and gains no reach.**
+  - Its reach is its hart's profile, which no new action changes
+    (I46 (b)). The pristine copy is read-only to it: it can read its
+    own VS domain's measured bytes, which it could read already, and
+    write none (I48 (c)).
+  - It can skip any step of its own restart, keep any of its earlier
+    run's state, run any bytes in its own window, put any bits in its
+    own notification word, and raise its own doorbell at any time.
+    **Nothing is promised of the state of a VS domain whose hart can
+    fake its own restart.**
+  - It can post any record to the control hart, which takes from it
+    only a request in its VS domain's own name (I23: the ring that it
+    writes names it), under its VS domain's grants and bindings, and
+    for its current run. It reaches no other hart's CSRs, its guest
+    interrupt files, or its private state (I22 (f)).
+- **Revision 4's attacker on the control hart.** R4.3 lets it already
+  "pause or terminate a VS domain". It reaches no VS domain's memory, no
+  declared page, no pristine copy, and none of the published data (I22
+  (a), (d)). With the new vocabulary it can also:
+  - resume any paused VS domain, and restart any restartable VS domain
+    in a phase that a restart allows, at any time and in any order, or
+    hold back any action that a guest asked for;
+  - set, in a receiver's word, any bits that some binding to that
+    receiver names, as if their sender had asked (I51 (d)), at any
+    time and in any order; the bit that names a restart among them;
+  - advance a VS domain's run number in a record, or not advance it.
+
+  A VS-domain hart takes from a restart record nothing but its new
+  run's number, and places the measured bytes from its own read-only
+  copy (I48), so **a restart that this attacker causes still starts
+  the VS domain from its start state**, where that VS domain's own hart
+  is not breached. It cannot put into the notification word of a
+  receiver whose own hart is not breached a bit that no binding to that
+  receiver names, or make a VS domain that is not restartable restart.
+  **Against it, a notification's origin and time are untrusted; its
+  bits are bounded by the bindings.** Its records have the forms that
+  a valid record has: a receiver checks a record's form and run, and
+  trusts nothing of its origin.
+- **Allowed effects** (added). A guest may restart its own VS domain,
+  where it is restartable, as often as it runs, and so make its hart
+  and the control hart do the work of a restart; it may notify its
+  bound receivers as often as it runs, which coalesces. A breached
+  VS-domain hart may do what the list above names. A breached control
+  hart may take any action that the vocabulary has, on any VS domain
+  that it applies to, and set any bound bit. A VS domain may see a
+  peer's restart, pause, or resume by its effects, beside the restart's
+  notice: by the answer to a request of its own that names the peer,
+  under its grant, as M2's answers show a peer's phase today; by a
+  declared page that the peer's restart clears, along that page's
+  declared direction; and by the time. These are effects of the
+  accepted kinds ("Management may pause, starve, or terminate protected
+  work", an intended channel, and "Architectural timing differences"),
+  and the limit names them (I50 (d), (e)). No binding bounds them, and
+  the flow analysis does not report them (R7.6, A6).
+- **Required containment** (added), for each attacker and each
+  combination of them.
+  - No act of a guest, and no act of a breached, confined hart, alone
+    or with others, gives any guest a frame or a right outside the
+    sealed configuration, or alters a pristine copy, a binding, or a
+    restart attribute.
+  - Of a VS domain whose own hart is not breached: no act of a guest,
+    of another VS domain's breached hart, or of a breached control
+    hart, alone or together, makes it run bytes other than its measured
+    ranges at a restart, or lets its restarted guest reach anything of
+    its earlier run that I47 does not keep.
+  - Of a receiver whose own hart is not breached: no such act puts into
+    its notification word a bit that no binding to it names. The
+    doorbell is not bounded so: the receiver's own guest can raise it,
+    so it shows no notification; the word does.
+  - Of a VS domain whose own hart is breached, nothing is promised of
+    its own state, its word, or its bytes; it gains no reach beyond its
+    hart's profile, and no other VS domain's containment above
+    depends on it.
+- **Deferred, unchanged**, with three named additions:
+  - what a real hart keeps across a re-entry from HS mode, beyond its
+    architectural state: its caches, its predictors, and its
+    translation cache where a fence is missing or too narrow. Nothing in
+    this revision is tried on a board;
+  - what a VS domain learns from the timing of a peer's restart, from
+    the clearing of a page that the peer wrote, or from the fact of a
+    restart that a binding tells it;
+  - a reservation, an interrupt, or a message that a real machine
+    delivers after the clearing, where the pinned emulator delivers it
+    at once.
+
+### R7.5 Part 1, trusted computing base: what the new actions trust
+
+The TCB table gains the rows below. The existing rows are unchanged,
+and Revision 3's distinction applies.
+
+| Trusted element | Evidence class today | Note |
+| --- | --- | --- |
+| The monitor's code that carries out a restart, on the restarting hart: the clear and its readback, the placement and its comparison with the launch's digests, the clearing of the hart's state, the fences, and the entry steps | none; M18 | running TCB, for I46 to I48 against code in VS or VU mode. R4.4's reading stands: the HS-mode code of a confined hart after its activation is not trusted for the containment that R4.3 adds, and R7.4 says what a restart keeps without it |
+| The control hart's fill of each pristine copy and its comparison, before the barrier; its publication of the places and the digests of the launch's ranges, and of each receiver's bindings | none; M18 | running TCB, by its output: a copy or a digest that differs from what was measured weakens I48 with no sign at run time |
+| The decision function, its record of each VS domain's phase and run number, and the order in which the control hart answers the work of a run that ends | none; M18. Today's decision function is Leaf A's, of the M8 pilot; its contract is a candidate for stage 2 | running TCB, for I49 and I51 (a) to (c) |
+| The receiver's hart's code that takes a notification and raises its doorbell; the resume tail's admission of that doorbell | none; M18 | running TCB, for I51 (c) to (e) |
+| The hart's hardware: that the clearing and the fences that the monitor executes discard what I47 needs gone; that a store-conditional drops a reservation; that each class that a design calls inaccessible stays so | none. Under the pinned emulator no run can show the fences needed (the facts above) | running TCB, beside the accepted row for the H extension as implemented |
+
+### R7.6 Parts 2 to 7, for U6
+
+**Part 2.** The notation gains one class and one permission.
+
+```
+class domain       { enter switch_to terminate pause restart }
+class notification { signal }
+```
+
+- `enter` grants a resume of a paused VS domain, as the M2 plan's Q4
+  named it ("resuming would be `enter`, a third grant"); it grants no
+  first entry and no switch. `restart` grants a restart of the target,
+  in a phase that the vocabulary allows. `switch_to` stays without a
+  function.
+- A rule of class `notification` lets its source type signal the VS
+  domain whose type is its target: the object of a notification names
+  its receiver. The bits that each sender may set are the binding's, in
+  the sealed configuration, and not the policy's: the policy bounds who
+  may signal whom.
+- A restartable VS domain's own restart is allowed by its restart
+  attribute, a record of the sealed configuration, and by no rule of
+  the policy, as a VS domain's own shutdown is allowed by none today.
+  A3 refuses a `domain` rule on its source's own type, and stays so.
+  The policy bounds every action of one VS domain on another, and
+  every binding.
+- "What the notation does not express in v1" gains a run, a start
+  state, a bit, and a VS domain's own restart: they are the monitor's
+  mechanism and the configuration's records, as the hart binding is
+  (Revision 1).
+
+**Part 3.** The analyses run on a configuration of U6 as they run on a
+static one. Each reads the new rules so, and each reading has a
+negative case of the policy checker.
+
+- **A1** requires `restart` in class `domain`, and `signal` in class
+  `notification`, as declared above.
+- **A2** reads a VS domain as the object of class `notification` that
+  its own type labels, as it reads it for class `domain`: a
+  `notification` rule is reachable where its target labels a VS
+  domain. Negative case: A3's first, which reaches no VS domain.
+- **A3** reads a `notification` rule as a contradiction where its
+  target is not a VS domain's type, or is its own source type: a
+  receiver is another VS domain. A `domain` rule on its source's own
+  type stays a contradiction, `restart` among its permissions: A3
+  checks that a `domain` rule "names another domain's type", as
+  Revision 1's Instance 3 reports it. Negative cases: a rule that lets
+  a VS domain's type signal `monitor_mem_t`; a `domain` rule of
+  `restart` on a restartable VS domain's own type.
+- **A4** is unchanged: it reports a rule whose permissions are not a
+  subset of its need set, and a rule with no need entry. A
+  configuration of U6 declares the need set of each of its rules:
+  `enter` and `restart` where a grant of them is needed, and `signal`
+  where a binding is. Negative case: a need set that leaves out
+  `restart`.
+- **A5** reports each binding as static, not revocable, with a single
+  sender for each bit: a binding is not storage, and a word's bits each
+  have one sender (I51 (b)). Two bindings to one receiver that set a
+  common bit fail, and so does a restart's bit that is also a sender's.
+  Negative case: two bindings that share a bit.
+- **A6** keeps `F`, `D`, and `F+ = D+` as they are: a binding adds to
+  neither relation, so a memory or channel finding stays one, and no
+  notification hides one. Beside them, it compares two relations of
+  notifications, each derived on its own: `S`, from the policy's rules
+  (`s1 S s2` if a rule gives `s1` `signal` on the type that labels
+  `s2`'s VS domain); and `B`, from the sealed bindings (`s1 B s2` if a
+  binding lets the VS domain that `s1` labels set bits of the one that
+  `s2` labels). It requires `S = B`, and reports by name a binding with
+  no rule (A8 reports it too) and a rule with no binding, apart from
+  the memory and channel findings. Both are relations of the
+  configuration: their equality says what it declares and binds, and
+  nothing of what runs. A peer's view of a restart by its effects is
+  outside both (R7.4). Negative cases: a binding with no rule, and a
+  `notification` rule with no binding. This reading keeps Part 1's
+  required containment for notifications (R7.7).
+- **A7** reads U6 as no delegation. In a configuration that declares
+  the vocabulary, every `domain` permission that a VS domain's type
+  holds names a function of it (`pause`, `terminate`, `enter`,
+  `restart`), and none of them makes a grant; a `domain` permission
+  with no function is refused. In every other configuration A7 reads
+  as before, and refuses any but `pause` and `terminate`. A7 stays a
+  refusing check of the policy checkers, and stays out of `Policy.v`'s
+  seal, which reads it as "not a condition" (each as it is). Negative
+  case: a VS domain's type with `switch_to`.
+- **A8** requires a rule for each new record of the manifest that
+  gives one VS domain an action on another: a grant of a resume or a
+  restart, a `domain` rule that holds `enter` or `restart`; a binding,
+  a `notification` rule from its sender's type to its receiver's. A
+  restart attribute names no other VS domain, and A8 does not read it:
+  Part 4 checks it. Negative cases: a binding with no rule, and a grant
+  of `restart` with no rule.
+- A9 to A13 read a unit's records, which no new action alters: a
+  restartable VS domain owns no unit.
+
+**Part 4.** "Validate" stands. The restart attribute, the pristine
+copy's place, the start state, the grants, and the bindings are part of
+what is checked before sealing, and the configuration identity covers
+them. A configuration that declares a restartable VS domain that holds
+a secret page, owns a unit, or declares M16's changes fails validation.
+
+**Part 5: the triggers.** U6, beside U1 to U5: a configuration of static
+management as the terms define it, with five actions.
+
+| Trigger | Result for U6 | Evidence |
+| --- | --- | --- |
+| The capability trigger | does not fire | Every grant, binding, and restart attribute is a static record of the sealed configuration. A request designates its target at run time, by a VS domain's number, but nothing is delegated, attenuated, transferred, or revoked: each request asks for an action under a grant that its requester holds for the whole boot, and a terminate keeps every grant. The self-restart is an attribute of the sealed configuration, the same for every restartable VS domain, and not a per-caller special case. The checklist below finds none of its four errors possible |
+| The runtime-check trigger | does not fire | Every decision is a function of the sealed records and the VS domains' tracked phases and run numbers: a request is checked against a grant that was checked against the policy before sealing (A8), and no rule of the policy is read while the system runs. A refusal for a phase or a stale run is the vocabulary's precondition, not a rule that denies what the derived state allows. No access that the mappings allow is denied by a check |
+
+**What would make each fire.** The capability trigger: a grant passed
+from one VS domain to another, narrowed, or made by a request; a grant
+taken back while the system runs; a restarted VS domain whose grants a
+request chooses. The runtime-check trigger: an action refused by a rule
+read at run time that the sealed grants do not express, such as a
+restart that the policy forbids in some state of a peer; or a
+notification checked against the receiver's type while the system runs,
+in place of a sealed binding.
+
+**The capability trigger, with a checklist.** The answer above was
+checked against a checklist from the project's own analysis notes,
+which are not public. It names four errors that a system with
+capabilities makes, and the shape of an invariant that rules them out.
+For U6:
+
+- *A right that moves sideways, between holders that share an
+  ancestor, where no derivation was meant.* U6 has no derivation and
+  no ancestor. Each grant is a sealed record that names its holder, and
+  the control hart learns who asks from the ring that the record came
+  from (I23), never from a word that the requester writes. A test asks
+  for an action without a grant, where the peer holds that grant.
+- *A change of authority, or of ownership, made without exclusion
+  against interrupts and other harts.* No authority changes in U6. The
+  state that does change has one writer for each word: each run number
+  and each decision, the control hart's; a VS domain's phase, its own
+  hart's; a word of bits, the receiver's hart's. The control hart
+  decides on one path, one record at a time. The gap between its view
+  of a target's phase and the target's own transition is closed as
+  today: the target's hart acts on a record only in a phase that admits
+  it, and a target that has stopped has the request answered
+  `SBI_ERR_INVALID_STATE`.
+- *A recursive removal that takes away the wrong things: more or less
+  than what derives from what is removed, or things found by their
+  place and not by their link.* U6 removes no right, and has nothing to
+  recurse over. Its nearest step is the restart's: it drops exactly the
+  earlier run's word of bits and answers exactly that run's outstanding
+  requests, each found by its run number, and nothing of a peer's. Tests
+  queue a request, and a notification, before a restart.
+- *A lookup of an absent entry that does not fail closed.* The decision
+  refuses a target that is no VS domain (`SBI_ERR_INVALID_PARAM`), an
+  absent grant or binding (`SBI_ERR_DENIED`), and an unknown function
+  (`SBI_ERR_NOT_SUPPORTED`); a record that names an unknown or an
+  earlier run is refused (I49 (d)); a VS domain with no pristine copy
+  is not restartable, before boot and at run time. Each has its test.
+- *The invariant's shape*: an abstract map from each holder to its
+  rights, with a link from each derived right to its source; a relation
+  that ties the concrete state to that map; a derivation that has no
+  cycle, so that a recursive removal ends; and a predicate that each
+  reset re-establishes. For U6 the map is flat and sealed: each VS
+  domain's grants, bindings, and restart attribute, with no links. The
+  abstract state of the new model is, for each VS domain, its phase,
+  its run number, and its word of bits, beside the sealed map; the tie
+  to the concrete state is a candidate for stage 2, with the decision
+  function's contract; and the reset predicate is the start state,
+  which each restart re-establishes (I47).
+
+A design in which a VS domain creates, delegates, or takes back a right,
+or in which a binding or a grant is made while the system runs, is not
+U6: the plan that builds it evaluates both triggers again.
+
+**Part 6.** Its items, read for U6, and the vocabulary that it leaves
+undefined, defined for U6 alone.
+
+- Item 1: the ceiling is the policy and the sealed configuration, its
+  grants and bindings among it. No configuration that U6 reaches grants
+  more: a restart re-establishes the first run's authority.
+- Item 2: there is no management subject type. A VS domain that holds a
+  grant asks for an action on its target; its **delegation envelope is
+  strict and empty**: it may grant nothing.
+- Item 3: no dynamic grant is requested, so none is checked by A7 at
+  run time (A7, above).
+- Item 4: no action creates root authority, relabels, or reassigns. A
+  restart installs the sealed root again, under the sealed VMID.
+- Item 5: nothing is revoked. A terminate is not a revocation: the
+  grants stay, and a later restart of the terminated VS domain needs a
+  grant of its own.
+- Item 6: a malformed request is refused, and a stale generation, a
+  record that names an earlier run, fails closed (I49 (d)).
+- **The form of a request**: a function of the management extension,
+  its target VS domain, and, for a notification, its bits. The
+  requester is named by its ring, and its run by the control hart's
+  record. **The generation**: the run number (I49). **The audit
+  record**: one line of the control hart's for each request, with the
+  requester and its run, the function, the target and its run, and the
+  answer, apart from the answer that the guest receives. M18's design
+  gives the words.
+
+**Part 7: the inventory, extended.** Nothing here is made.
+
+| Element | Change | Where it would land |
+| --- | --- | --- |
+| The abstract model | A model of the lifecycle (pause, resume, terminate, restart) and of the notification, as transitions with the run number, and the statements of R7.3: an entry after each lifecycle event only from a completed install, authority immutable, the safety of requests, and the freshness of each run's first entry. Model 0.2's, Model 0.3's, and stage 1's statements stay as they are, of every other image | `model/proof/`, new modules; the accepted modules unchanged |
+| Stage 1 | None. It is not asserted of M18's images | |
+| The scenario's format | A VS domain's restart attribute and its pristine copy's place; the grants of a resume and a restart; the bindings, with each sender's bits and the bit that tells of a restart | `mvp/scenarios/`, `scenario.json` |
+| The partition descriptor | For each restartable VS domain, its pristine copy: read-only in its own hart's profile alone | The descriptor's rows; its schema as it is |
+| The executable model and the MVP's policy checker | The class `notification`; the permission `restart`; A7's list of the permissions that have a function, in a configuration that declares the vocabulary alone; the readings of A2, A3, A5, A6, and A8 above, each with its negative case | `mvp/tools/policy-check.py`, a path that the proofs' records bind; `model/src/policy.c` where a design gives the model's checker an instance of U6 |
+
+### R7.7 Scope, and what this revision does not say
+
+- **The readings.** This revision reads these accepted texts, and edits
+  none of them.
+
+  | Accepted text | Reading |
+  | --- | --- |
+  | The MVP plan's stop condition 3, its first part: "a hart started or stopped after the boot barrier"; I25 | Kept. A restart is not a hart's stop or start (I46) |
+  | I19 and I20 | Kept. A restart, a resume, and a notification add no record and extend no register (I53) |
+  | I22 (b) and (d): "the sealed configuration" | It includes each pristine copy, the launch's digests that the control hart publishes for a restart, and each receiver's copy of its bindings (I48 (b), I51 (d)) |
+  | I16: "after the barrier the shared words are of two kinds" | Kept. A pristine copy and the words that the control hart publishes for a restart and a notification are immutable published data, which I16's list does not name; the records of the new actions are ring state |
+  | I15's list of the words of a hart's state page that are private to it: "(`controls`, `state`, `entered`)" | A restarting hart's own words (its run's number, its word of bits, whatever it keeps of its doorbell) are private words of the same kind: written by that hart alone after the barrier and read by no other. A design names each |
+  | I7 | It applies to each restart's install (I46 (c)) |
+  | Part 1's required containment: "no flow exists between domains except declared channels in their declared direction" | Kept, with A6's reading: a binding, which A6 compares with its rule, is a declared flow, in its direction. A peer's view of a restart, a pause, or a resume by its effects (an answer under its own grant, a declared page along its declared direction, the time) is an allowed effect of the accepted kinds, which R7.4 names. Against a breached control hart, R7.4 says what holds |
+  | R4.3: "What it sends reaches another VS domain only as that VS domain's console input, under its grant, or through a further breach" | Of an image with bindings, it also reaches another VS domain as bits that a binding to it names, and as a resume or a restart of it (R7.4). Of every other image the sentence stands |
+  | Part 6, items 1 to 6 | Read for U6 (R7.6) |
+  | R5.8: "who may ask for a restart" | Answered for U6: a VS domain that holds a sealed grant of `restart` on the target; and a restartable VS domain itself, by its system-reset call. Nobody else |
+  | I36 (c) | Kept. A VS domain that owns a unit is not restartable in U6 |
+  | Revision 6's I39 to I45 | Kept. A configuration that declares M16's changes declares no restartable VS domain (Part 4) |
+  | I6 and I8 | Kept. A failed restart publishes no authority (I52), and a restart writes nothing of what is sealed (I48 (b)) |
+  | Revision 6: "Restart, notifications, and a management vocabulary are step (5)'s." | Kept, and fulfilled: they are step (5)'s, for U6; the rest of step (5)'s dynamic management stays open |
+  | The MVP plan's claim table: "no hart writes `hgatp` after the boot barrier" | A judgment of MVP 1.0's images, on the evidence that its row names, and no rule of later images: `remap`'s images write `hgatp` at a change (R6.7's reading of R1.2), and M18's at a restart (I46 (c)). The ledger's C-05 is decided by M18's result |
+  | The M16 design's 4.20, which the M18 plan's section 12 lists | Its restart of a VS domain is taken here, for U6; the rest stays left, by name, as that list has it |
+
+- **What M18's images make untrue of themselves alone.** Each sentence
+  below stays as true as it was of every other image, and of every
+  accepted scope; of M18's images, what is said here holds in its
+  place. R1.2's sentence on `hgatp` was already read by Revision 6 as
+  of images without declared states: of `remap`'s images I41 holds in
+  its place, and of M18's what is said here.
+
+  | Accepted text | Where | In its place, of M18's images |
+  | --- | --- | --- |
+  | R1.2: M2's `pause` and `terminate` "save the paused domain's exit into its own hart's saved frame and never restore it" | Revision 1, "I5 and I7 under the binding" | A resume restores that frame, on that hart, for that VS domain alone. No transition on one hart reads or writes another VS domain's saved state |
+  | R1.2: "each hart writes `hgatp` once, fences, and reads it back before its domain runs" | the same | A restarting hart writes it again, with the same sealed value, fences, and reads it back before the new run (I46 (c)), as Revision 6 read the sentence for M16's images |
+  | Part 1's `notification` row: "none; named for the first protected-domain milestone" | Part 1, object classes | R7.1's instances |
+  | The MVP plan's scope: "never migrates, overcommits, or restarts a domain." | the MVP plan, scope | A restartable VS domain is restarted on its own hart; it is never migrated or overcommitted |
+  | The MVP plan's Q11, of a terminated VS domain's hart: "It parks in HS, in `wfi`, for the rest of the run" | the MVP plan, Q11 | It waits in HS until a restart that a peer's grant asks for, or to the end of the boot |
+  | The MVP plan: "The domains poll the pages; there is no notification." | the MVP plan, M2's deliverable 2 | M2's pages are still polled; a binding adds bits and a doorbell |
+  | The M2 plan, of `pause` and `terminate`: "terminated, it parks for the run", and the guest's state is "never restored" | the M2 plan, Q15 and its section on the two calls | A terminated VS domain's hart waits until a restart that a peer's grant asks for, or to the end of the boot; a resume restores a paused VS domain's saved frame; a restart restores nothing of the earlier run |
+  | The M0 plan: "After this step no hart is started or stopped, no root is written, and no frame changes owner" | the M0 plan, the substrate | No hart is started or stopped, and no frame changes owner; a restarting hart writes `hgatp` again, with its sealed root |
+  | Stage 1's P6, `parked_never_resumes` ("no exit and no entry again") | `model/proof/ConcreteClaims.v` | A resumed or restarted VS domain enters again; stage 1 is not asserted of M18's images |
+  | Model 0.3: "each hart's one entry into its VS domain" | the Model 0.3 page | A restarted VS domain's hart enters it once in each run; Model 0.3's statements stay of the configuration sealed at boot, and of every other image |
+
+  The claim ledger's rows C-05 ("no hart writes hgatp again") and C-07,
+  whose non-claim has "a paused domain does not resume.", are of MVP
+  1.0's images. Their words are decided by M18's result, under S3-C's
+  stop (d), and nothing of them changes by implication.
+- **No design, and no mechanism.** "Run", "start state", "pristine
+  copy", "binding", "word", and "doorbell" are all that this text
+  assumes. Where the copy lies, which classes of a hart's state the
+  matrix names, the interrupt that is the doorbell, the records and
+  their words, and the functions' numbers are for M18's design. The
+  accepted claim boundary says that this document does not "select a
+  runtime mechanism"; that stays so.
+- **Not U3.** Nothing is created, delegated, or taken back, and no
+  binding or grant is made while the system runs. Creating a VS domain,
+  assigning a region, creating a channel, and revoking a grant stay
+  open, with the delegation envelope that is not empty.
+- **No device.** No unit's reach changes, and a VS domain that owns a
+  unit is not restartable.
+- **No measurement.** A restart is not measured (I53). What may be said
+  of a restarted VS domain's bytes rests on I48.
+- **Not proved, and not tried on a board.** The invariants are
+  specification. Nothing here is a theorem of the abstract model, and
+  nothing here was run on hardware.
+- **CHERI.** Nothing here uses a capability. A restart resets or keeps
+  each class of a hart's state by I47's matrix; it clears no capability
+  register, and implies nothing of a capability machine. How one would
+  restart a compartment is a question for the CHERI platform line.
+- **Availability and side channels** are outside it, as they are
+  outside the accepted model, but for I52's bound.
+- **Evidence.** R7.3 says what would show each invariant. What a
+  breached hart records or prints shows nothing.
+- **Open items.**
+  - A restart on a guest's failure (the M18 plan's Q6): not in U6. A
+    system reset with reason failure, and a fault, end the boot as
+    today.
+  - A panic of a restartable VS domain's guest under `panic=-1` asks
+    for its restart, since the guests' Linux makes the same call for
+    both (the facts above): a reading for M18's design's sign-off.
+  - The restart of a unit's owner (the M18 plan's Q12), and a restart
+    in a configuration that declares M16's changes (its Q11): each in
+    a plan of its own.
+  - Doorbells other than the one that M18's design takes.
+  - The board.
+
+### R7.8 What this revision does not change
+
+The text above this section is byte-identical to its accepted form:
+Parts 1 to 7, Revisions 1 to 6, the decision record, and the status
+records. This section is appended. No code, no model file, no tool, no
+scenario, no claim text, and no other accepted plan changes with it.
+The two policy fixture readers of this file each find a policy by its
+own label and take the first `text` block after it:
+`model/tools/gen-policy-fixtures.mjs` by the heading `### Instance 1`,
+and `mvp/tools/policy-check.py` by the heading `### Instance 2` and by
+the bold label `**Instance 4: one unit`. Each label and its block come
+before this section, so each first match stays as it was; this section
+adds no line that begins with any of those labels, and every block of
+it comes after the last of them.
+
+One accepted document does change, by one pin. Appending this section
+changes this file's SHA-256. The claim ledger records that value as
+evidence for its row on the launch gate (I19 and I20), C-52, in the
+entry for this file's path (`mvp/docs/claim-ledger.json`), and the
+ledger's check compares it. The same commit therefore refreshes that pin
+and its note, as the commits of Revisions 4 to 6 did, and as the M18
+plan's section 12 has it. The row's claim, methods, and non-claim are
+unchanged.
+
+### Status record addendum (Revision 7)
+
+```text
+security_model_v1_revision_7=accepted-if-its-proposing-commit-is-on-the-public-main-with-the-responsible-human's-sign-off;otherwise-proposed
+security_model_v1_revision_7_base=767251e3f7bc94286d5790376d9cffc50b1fd8ba
+security_model_v1_revision_7_plan=mvp-m18-plan.md;work-package-M18-2;MVP-2.0-step-5-of-S3-C.2;before-the-M18-design
+security_model_v1_revision_7_admitted_by=mvp-m18-plan.md-section-12;admitted-by-name-to-the-exception-of-the-MVP-plan's-stop-condition-1
+security_model_v1_revision_7_use_case=U6-static-management;five-actions-pause-terminate-resume-restart-notify
+security_model_v1_revision_7_classes_added=run;notification-instances;domain-restart-attribute-and-grants;memory-pristine-copy;interrupt-doorbell
+security_model_v1_revision_7_invariants_added=I46,I47,I48,I49,I50,I51,I52,I53
+security_model_v1_revision_7_threat_model_added=no-attacker;the-new-actions-read-against-code-in-VS-or-VU-mode-and-against-Revision-4's-attacker-on-a-VS-domain-hart-and-on-the-control-hart;a-breached-VS-domain-hart-can-fake-its-own-restart-and-gains-no-reach;a-breached-control-hart-may-resume-restart-and-set-any-bound-bit;allowed-effects-a-peer-sees-a-restart-pause-or-resume-by-an-answer-a-cleared-declared-page-and-the-time;containment-for-each-attacker-and-combination-of-a-VS-domain-or-receiver-whose-own-hart-is-not-breached-the-measured-bytes-at-a-restart-and-no-bit-in-its-word-that-no-binding-names;the-doorbell-unbounded;deferred-what-a-real-hart-keeps-across-a-re-entry-and-what-a-restart's-timing-tells
+security_model_v1_revision_7_tcb_rows_added=the-restart-path;the-copy's-fill-and-the-published-digests-and-bindings;the-decision-function-and-the-run-numbers;the-receiver's-delivery-and-the-tail's-admission;the-hart's-hardware
+security_model_v1_revision_7_notation_added=domain-permission-restart;class-notification-with-signal
+security_model_v1_revision_7_analyses_added=none;A1-A2-A3-A5-A6-A7-A8-read-for-U6-each-with-a-negative-case;A4-unchanged-with-U6's-need-sets;A6-compares-the-signal-rules-with-the-bindings-apart-from-F-and-D;A7's-new-permissions-in-a-configuration-that-declares-the-vocabulary-alone;a-VS-domain's-own-restart-by-its-attribute-and-by-no-rule
+security_model_v1_revision_7_triggers_U6=capability-trigger-does-not-fire-with-the-checklist;runtime-check-trigger-does-not-fire
+security_model_v1_revision_7_part_6=defined-for-U6;the-request-form;the-run-number-as-the-generation;the-audit-line;the-envelope-strict-and-empty
+security_model_v1_revision_7_readings=stop-condition-3-first-part-and-I25;I19-and-I20;I22b-and-d;I16;I15's-list;I7;the-required-containment-with-A6;R4.3;Part-6;R5.8;I36c;I39-to-I45;I6-and-I8;Revision-6's-step-5-sentence-fulfilled;the-MVP-plan's-hgatp-judgment-of-MVP-1.0's-images;the-M16-design's-4.20
+security_model_v1_revision_7_untrue_of_M18's_images_alone=R1.2-never-restore-it;R1.2-hgatp-once;the-notification-row;the-MVP-plan's-scope;its-Q11;its-no-notification;the-M2-plan's-Q15-parks-for-the-run-and-never-restored;the-M0-plan's-no-root-is-written;stage-1's-P6;Model-0.3's-one-entry
+security_model_v1_revision_7_scope=configurations-that-declare-a-restartable-VS-domain-a-resume-or-restart-grant-or-a-binding;none-exists;every-other-image-keeps-the-accepted-text
+security_model_v1_revision_7_design=not-selected;chosen-in-the-M18-design
+security_model_v1_revision_7_units=Revision-5's-invariants-unchanged;a-unit's-owner-is-not-restartable
+security_model_v1_revision_7_accepted_text_changed=none-in-this-document;the-claim-ledger's-pin-of-this-file-and-its-note-in-the-same-commit
+security_model_v1_revision_7_code_change=none
+security_model_v1_revision_7_model_change=none
+security_model_v1_revision_7_claim_change=none
+```

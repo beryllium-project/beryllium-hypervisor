@@ -1447,9 +1447,9 @@
         },
         {
           "path": "planning/security-model-v1.md",
-          "sha256": "21dd66bca806d42ffdf94bf268380021a42cfe15e040b442d730c2c95b5efbb4",
+          "sha256": "0511872a639a91c35416ac13263d089e3ab5a1f95ff076a8a872107843be304b",
           "evidence_source_commit": "f4f9cbfb31442bd205ebea69c4d37693eaf320c4",
-          "note": "Part 1 Revision 3 (accepted 2026-11-03 at 4bc079db): I19 (hart 0 alone writes the log and the registers, before any domain hart starts, and closes it with the expected count) and I20 (no domain hart starts unless every required launch comparison has succeeded and the log is closed), each marked unproved; the running and the offline evidence TCBs. On the public development line after MVP 1.0, Part 1 Revision 4 (the physical boundary under the monitor), Revision 5 (the device and DMA object model), and Revision 6 (mappings that change among declared states) are appended to this file; the text above them, I19 and I20 among it, is byte-identical. This SHA-256 is the file's with all three; the source commit named here holds the file without them (SHA-256 ccce905d7acd…)."
+          "note": "Part 1 Revision 3 (accepted 2026-11-03 at 4bc079db): I19 (hart 0 alone writes the log and the registers, before any domain hart starts, and closes it with the expected count) and I20 (no domain hart starts unless every required launch comparison has succeeded and the log is closed), each marked unproved; the running and the offline evidence TCBs. On the public development line after MVP 1.0, Part 1 Revision 4 (the physical boundary under the monitor), Revision 5 (the device and DMA object model), Revision 6 (mappings that change among declared states), and Revision 7 (restart, resume, and notifications under static management) are appended to this file; the text above them, I19 and I20 among it, is byte-identical. This SHA-256 is the file's with all four; the source commit named here holds the file without them (SHA-256 ccce905d7acd…)."
         },
         {
           "path": "mvp/results/20261105-com260-rc4/platform-record.md",
