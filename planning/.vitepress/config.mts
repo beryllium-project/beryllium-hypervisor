@@ -692,7 +692,7 @@ export default defineConfig({
             link: '/mvp-m16-design'
           },
           {
-            text: 'MVP M16 evidence record and result (M16-3 and M16-4; the result proposed 2026-12-07)',
+            text: 'MVP M16 evidence record and result (M16-3 and M16-4; the result accepted 2026-12-07)',
             link: '/mvp-m16-evidence'
           },
           {
@@ -710,6 +710,10 @@ export default defineConfig({
           {
             text: 'MVP M18 plan: restart, notifications, and a management vocabulary (proposed 2026-12-06)',
             link: '/mvp-m18-plan'
+          },
+          {
+            text: 'MVP M18 design: restart, notifications, and a management vocabulary (proposed 2026-12-07)',
+            link: '/mvp-m18-design'
           },
           {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',
@@ -1460,7 +1464,7 @@ export default defineConfig({
             link: '/mvp-m16-design'
           },
           {
-            text: 'MVP M16 evidence record and result (M16-3 and M16-4; the result proposed 2026-12-07)',
+            text: 'MVP M16 evidence record and result (M16-3 and M16-4; the result accepted 2026-12-07)',
             link: '/mvp-m16-evidence'
           },
           {
@@ -1478,6 +1482,10 @@ export default defineConfig({
           {
             text: 'MVP M18 plan: restart, notifications, and a management vocabulary (proposed 2026-12-06)',
             link: '/mvp-m18-plan'
+          },
+          {
+            text: 'MVP M18 design: restart, notifications, and a management vocabulary (proposed 2026-12-07)',
+            link: '/mvp-m18-design'
           },
           {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',
@@ -2113,7 +2121,7 @@ export default defineConfig({
             link: '/mvp-m16-design'
           },
           {
-            text: 'MVP M16 evidence record and result (M16-3 and M16-4; the result proposed 2026-12-07)',
+            text: 'MVP M16 evidence record and result (M16-3 and M16-4; the result accepted 2026-12-07)',
             link: '/mvp-m16-evidence'
           },
           {
@@ -2131,6 +2139,10 @@ export default defineConfig({
           {
             text: 'MVP M18 plan: restart, notifications, and a management vocabulary (proposed 2026-12-06)',
             link: '/mvp-m18-plan'
+          },
+          {
+            text: 'MVP M18 design: restart, notifications, and a management vocabulary (proposed 2026-12-07)',
+            link: '/mvp-m18-design'
           },
           {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',

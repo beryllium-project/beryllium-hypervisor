@@ -1938,9 +1938,8 @@ public push now.
   has no page of its own). Everything in it is under emulation. Proposed
   2026-12-05, and accepted with the first range on 2026-12-06 at
   `43a41906`; its second section with the second range on 2026-12-06 at
-  `5416822e`; its third, with M16's result, proposed on 2026-12-07, and
-  accepted when its commits are on this `main` with the responsible
-  human's sign-off.
+  `5416822e`; its third, with M16's result, on 2026-12-07 at
+  `767251e3`.
 - `mvp-m16-design.md`: M16's design (its work package M16-2), the
   second of the plan's three decisions. It comes with security model
   v1 Revision 6, on mappings that change among declared states, which
@@ -2060,6 +2059,32 @@ public push now.
   the design are presented after M16's result is accepted, and the build
   waits for that result and the design's sign-off. Proposed 2026-12-06,
   and accepted on 2026-12-06 at `bbafea38`.
+- `mvp-m18-design.md`: M18's design (its work package M18-2), the
+  second of the plan's three decisions. It comes with security model
+  v1 Revision 7, on restart, resume, and notifications under static
+  management, which the commit before the design's appends to
+  `security-model-v1.md`. One scenario of its own, `restart`, has
+  `anchor`'s shape without its secret page: two Linux VS domains, a
+  request page and a response page, and VS domain 1 restartable. Five
+  actions on a VS domain, each by its own sealed grant: M2's pause and
+  terminate, a resume, a restart, and a notification; hart 0 decides
+  each from the sealed configuration and the VS domains' tracked phases
+  and run numbers. The restarted VS domain's own hart clears its
+  window, places the kernel Image and the device tree again from a
+  pristine copy that hart 0 filled before the barrier, compares them
+  with the digests measured at launch, and enters the guest again. A
+  notification is a set of bits that hart 0 checks against a sealed
+  binding and the receiver's own hart makes pending, with one doorbell.
+  No hart is started or stopped, no physical access profile changes
+  within a boot, no M-mode code is added, and nothing is measured
+  again. The page has the facts that it rests on, with their evidence;
+  the seventeen decisions that the plan leaves to it; the evidence for
+  each invariant of Revision 7, with each negative case; the claim's
+  words for the result; the proof-impact review; the build's work
+  packages, gates, and soft limits; what its sign-off decides by name;
+  and nine questions. Its acceptance would authorize M18-3, the build, and
+  M18-4, the words and the gates, under emulation, and nothing on the
+  board. Proposed 2026-12-07.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its
