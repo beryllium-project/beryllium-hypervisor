@@ -63,7 +63,10 @@ set names its tree, the page names it too); the plan's three words,
 never used of the boundary; and the clause's counts (each "each of N
 tested KIND", for requests, messages, boots, pauses and terminations, and
 attacks, once each, in that order, N [n] until a clause row cites a gates'
-record, then its kind's total in that record's host/records/io-counts.txt,
+record, then its kind's total in that record's host/records/io-counts.txt;
+from M16's set on, for changes and failures of a step, its total in that
+record's host/records/remap-counts.txt, held whole to the form that
+tests/check-remap.py counts writes, each total to the lines that it counts;
 skipped where the set's methods or evidence fail). A further candidate's
 set (a later milestone's claim on a page of its own) goes in the list
 "candidates", which is absent or not empty: each set is held to the second
@@ -230,6 +233,24 @@ COUNTS_HEAD = "schema=be-mvp-io-counts-v1"
 COUNTS_LAST = re.compile(r"BE_MVP_IO_COUNTS: PASS requests=([0-9]+) "
                          r"messages=([0-9]+) boots=([0-9]+) stops=([0-9]+) "
                          r"attacks=([0-9]+) apart=[0-9]+")
+# From M16's set on (planning/mvp-m16-design.md, 4.18), the clause counts
+# changes and failures of a step, once each, in this order, each the name
+# of its total in the counts' record that tests/check-remap.py counts
+# writes, held whole to its form: its head (the schema and its inputs'
+# SHA-256), a changes line for each of remap's own runs, a failure line for
+# each counted test and a paired line for each of its controls, and the
+# last line, which carries both totals and no PASS (the record is written
+# only where nothing refuses it).
+REMAP_SLOT = re.compile(r"each of (\S+) tested (changes|failures of a "
+                        r"step)\b")
+REMAP_KINDS = {"changes": "changes", "failures of a step": "failures"}
+REMAP_COUNTS = "host/records/remap-counts.txt"
+REMAP_RECORD = re.compile(
+    r"schema=be-mvp-remap-counts-v1\n"
+    r"tests_sha256=[0-9a-f]{64}\ncases_sha256=[0-9a-f]{64}\n"
+    r"expect_sha256=[0-9a-f]{64}\n"
+    r"(?:(?:changes [0-9]+|(?:failure|paired) \S+ \S+) \S+ [0-9a-f]{64}\n)*"
+    r"BE_MVP_REMAP_COUNTS: changes=([0-9]+) failures=([0-9]+)\n")
 
 
 class Skip(Exception):
@@ -1087,29 +1108,100 @@ def check_candidate_words(context):
     return out, f"words={len(WORDS)}"
 
 
+def io_totals(text):
+    """The totals of the counts' record TEXT that tests/check-io.py counts
+    writes, a match of COUNTS_LAST, where its first line is its head and
+    its last ends PASS; else None."""
+    lines = text.splitlines()
+    return COUNTS_LAST.fullmatch(lines[-1]) if lines[:1] == [COUNTS_HEAD] \
+        else None
+
+
+def io_units(text):
+    """Each total's units in that record: {total: (its unit lines of that
+    kind, the words that name them)}."""
+    heads = [line.split()[:2] for line in text.splitlines()]
+    return {name: (heads.count(["unit", name]),
+                   f"its {heads.count(['unit', name])} unit lines")
+            for name in COUNT_KINDS.values()}
+
+
+def remap_units(text):
+    """Each total's units in the counts' record TEXT that
+    tests/check-remap.py counts writes, read once REMAP_RECORD has taken it
+    whole: the counts of its changes lines, summed, and its failure lines,
+    {total: (units, the words that name them)}."""
+    lines = [line.split() for line in text.splitlines()]
+    changes = sum(int(words[1]) for words in lines if words[0] == "changes")
+    failures = sum(words[0] == "failure" for words in lines)
+    return {"changes": (changes, f"{changes}, the sum of its changes lines"),
+            "failures": (failures, f"its {failures} failure lines")}
+
+
+# The clause's counts by the set's form (counts_form()): its slot, its
+# kinds, its counts' record in a gates' record, that record's totals where
+# it has its form (else the words of the finding), each total's units, and
+# the rendering's paragraph on the record.
+IO_FORM = {
+    "slot": COUNT_SLOT, "kinds": COUNT_KINDS, "record": COUNTS,
+    "totals": io_totals, "units": io_units,
+    "unlike": "a counts' record that passed", "paragraph": [
+        "Each count of the clause (each of N tested requests, messages,",
+        "boots, pauses and terminations, or attacks) is `[n]` until the",
+        "clause rows cite the candidate's gates' record, one of them by its",
+        "`MANIFEST.sha256`, and then the total of its kind in that record's",
+        "`host/records/io-counts.txt`, which `tests/check-io.py counts`",
+        "writes: the ledger's check holds each count to that record."]}
+REMAP_FORM = {
+    "slot": REMAP_SLOT, "kinds": REMAP_KINDS, "record": REMAP_COUNTS,
+    "totals": REMAP_RECORD.fullmatch, "units": remap_units,
+    "unlike": "a counts' record in the form that tests/check-remap.py "
+              "counts writes", "paragraph": [
+        "Each count of the clause (each of N tested changes, and each of N",
+        "tested failures of a step) is `[n]` until the clause rows cite the",
+        "candidate's gates' record, one of them by its `MANIFEST.sha256`, and",
+        "then the total of its kind in that record's",
+        "`host/records/remap-counts.txt`, which `tests/check-remap.py counts`",
+        "writes: the ledger's check holds each count to that record, and each",
+        "total to the lines that it counts."]}
+
+
+def counts_form(candidate):
+    """The form of a set's counts: 4.18's (REMAP_FORM) from M16's set on,
+    and before it the device path's (IO_FORM, planning/mvp-m15-design.md,
+    4.17). A later set that counts other things fails until its form is
+    added."""
+    return REMAP_FORM if milestone(candidate) >= FROM_M16 else IO_FORM
+
+
 def check_candidate_counts(context):
-    """The clause's counts: each "each of N tested KIND" of the clause rows'
-    parts, joined by one space, whose every "each of" with "tested" before
-    the next . , ; or : is one; the kinds of COUNT_KINDS, once each, in that
-    order; each N "[n]" while no clause row cites a file of a gates' record,
-    and, once one does, its kind's total in that one record's counts'
-    record (COUNTS), which ends PASS and has as many unit lines of each
-    kind as its total, and one row cites the record's MANIFEST.sha256,
-    which a digest of the ledger binds. A clause with no count passes."""
-    repo = context["repo"].resolve()
+    """The clause's counts, in the set's form (counts_form()): each "each
+    of N tested KIND" of the clause rows' parts, joined by one space, whose
+    every "each of" with "tested" before the next . , ; or : is one; the
+    form's kinds, once each, in that order; each N "[n]" while no clause
+    row cites a file of a gates' record, and, once one does, its kind's
+    total in that one record's counts' record (the form's), which has the
+    form's shape (before M16's set: its head, and a last line that ends
+    PASS; from it: the whole record as tests/check-remap.py counts writes
+    it) and as many units of each total as the total (the unit lines of
+    its kind; from M16's set on, the changes lines' counts, summed, and the
+    failure lines), and one row cites the record's MANIFEST.sha256, which a
+    digest of the ledger binds. A clause with no count passes."""
+    repo, form = context["repo"].resolve(), counts_form(context["set"])
+    kinds = form["kinds"]
     rows = [row for row in context["set"]["claims"]
             if BOARD_RUN not in row["methods"]]
     clause = " ".join(row["claim"] for row in rows)
-    found = COUNT_SLOT.findall(clause)
+    found = form["slot"].findall(clause)
     out = [f"{span!r} is no count of the clause" for span in (
         re.match(r"[^.,;:]*", clause[match.start():]).group(0)
         for match in re.finditer(r"\beach of\b", clause))
-        if re.search(r"\btested\b", span) and not COUNT_SLOT.match(span)]
+        if re.search(r"\btested\b", span) and not form["slot"].match(span)]
     if not found:
         return out, "slots=0"
-    if [kind for _, kind in found] != list(COUNT_KINDS):
+    if [kind for _, kind in found] != list(kinds):
         out.append(f"the clause counts {', '.join(kind for _, kind in found)}"
-                   f", not {', '.join(COUNT_KINDS)} once each, in that order")
+                   f", not {', '.join(kinds)} once each, in that order")
     out += [f"the count {token} of {kind} is neither [n] nor a number"
             for token, kind in found if not COUNT_TOKEN.fullmatch(token)]
     slots = [(token, kind) for token, kind in found
@@ -1131,22 +1223,20 @@ def check_candidate_counts(context):
                         for entry in row["evidence"]}:
         return out + [f"no clause row cites {manifest}, so the ledger does "
                       "not bind its counts' record"], ""
-    path = repository_file(repo, f"{record.relative_to(repo)}/{COUNTS}")
-    lines = path.read_text(encoding="utf-8", errors="replace").splitlines() \
-        if path else []
-    last = COUNTS_LAST.fullmatch(lines[-1] if lines else "")
-    where = f"{record.relative_to(repo)}/{COUNTS}"
-    if lines[:1] != [COUNTS_HEAD] or not last:
-        return out + [f"{where} is not a counts' record that passed"], ""
-    totals = dict(zip(COUNT_KINDS.values(), last.groups()))
-    for name, total in totals.items():
-        units = sum(line.split()[:2] == ["unit", name] for line in lines)
-        if units != int(total):
-            out.append(f"{where}: its {name} total {total} is not its "
-                       f"{units} unit lines")
+    where = f"{record.relative_to(repo)}/{form['record']}"
+    path = repository_file(repo, where)
+    text = path.read_bytes().decode("utf-8", "replace") if path else ""
+    totals = form["totals"](text)
+    if not totals:
+        return out + [f"{where} is not {form['unlike']}"], ""
+    totals = dict(zip(kinds.values(), totals.groups()))
+    for name, (units, words) in form["units"](text).items():
+        if units != int(totals[name]):
+            out.append(f"{where}: its {name} total {totals[name]} is not "
+                       f"{words}")
     out += [f"the count {token} of {kind} is not the record's total "
-            f"{totals[COUNT_KINDS[kind]]}" for token, kind in slots
-            if token != totals[COUNT_KINDS[kind]]]
+            f"{totals[kinds[kind]]}" for token, kind in slots
+            if token != totals[kinds[kind]]]
     return out, f"slots={len(found)} record={record.relative_to(repo)}"
 
 
@@ -1273,10 +1363,10 @@ def render_candidate(candidate, place=2):
     rows (the parts of its page's clause, and a board row's of its
     paragraph about the board), its non-claim rows (the sentences of the
     limit), and each artifact's full identity; where the clause has
-    counts, a sentence on the record that they are held to. PLACE is the
-    set's place among the ledger's sets, the second set's 2, which the
-    table names."""
-    tree = candidate["candidate_tree"]
+    counts, a paragraph on the record that they are held to, in the set's
+    form (counts_form()). PLACE is the set's place among the ledger's sets,
+    the second set's 2, which the table names."""
+    tree, form = candidate["candidate_tree"], counts_form(candidate)
     named = f"`{tree}`" if tree else "not named yet"
     ordinal = ORDINALS[place - 2] if place - 2 < len(ORDINALS) else \
         f"{place}th"
@@ -1296,15 +1386,9 @@ def render_candidate(candidate, place=2):
     ] if board_rows(candidate) else [
         "row is a part of the page's clause, in order, and the parts are the",
         "whole clause. Each non-claim row is a sentence of the page's limit,"]
-    counts = [
-        "Each count of the clause (each of N tested requests, messages,",
-        "boots, pauses and terminations, or attacks) is `[n]` until the",
-        "clause rows cite the candidate's gates' record, one of them by its",
-        "`MANIFEST.sha256`, and then the total of its kind in that record's",
-        "`host/records/io-counts.txt`, which `tests/check-io.py counts`",
-        "writes: the ledger's check holds each count to that record."
-    ] if COUNT_SLOT.search(" ".join(row["claim"] for row in candidate[
-        "claims"] if BOARD_RUN not in row["methods"])) else []
+    counts = form["paragraph"] if form["slot"].search(" ".join(
+        row["claim"] for row in candidate["claims"]
+        if BOARD_RUN not in row["methods"])) else []
     lines = HEADER + [
         "", f"# The claim ledger: the {candidate['name']}", "",
         "This file is rendered from [`claim-ledger.json`](claim-ledger.json)",
@@ -1641,17 +1725,20 @@ def candidate_cases(head_tree, claims, base, place):
         ("a candidate note naming another candidate's row",
          "candidate schema", note(notes[0], lambda row_: row_.update(
              note=row_["note"] + f" ({another}-C01)")))]
-    # The clause's counts, where it has them: the first count's row edited,
-    # and the page's clause written again from the clause rows, so that the
-    # counts check alone fails; with that row's evidence gone too, the
-    # methods check alone (the counts check is not run on such a set).
-    first = next((number for number in clause if COUNT_SLOT.search(
+    # The clause's counts, where it has them, in the set's form: the first
+    # count's row edited, and the page's clause written again from the
+    # clause rows, so that the counts check alone fails; with that row's
+    # evidence gone too, the methods check alone (the counts check is not
+    # run on such a set).
+    form = counts_form(candidate)
+    kinds = list(form["kinds"])
+    first = next((number for number in clause if form["slot"].search(
         parts[number]["claim"])), None)
 
     def count(change, bare=False):
         def edit(data, work):
             row_ = get(data)["claims"][first]
-            row_["claim"] = COUNT_SLOT.sub(change, row_["claim"], count=1)
+            row_["claim"] = form["slot"].sub(change, row_["claim"], count=1)
             row_["evidence"] = [] if bare else row_["evidence"]
             requote(work / page, 0, " ".join(
                 get(data)["claims"][number]["claim"] for number in clause))
@@ -1670,7 +1757,7 @@ def candidate_cases(head_tree, claims, base, place):
             lambda match: f"each of [m] tested {match.group(2)}")),
         ("a kind of count named twice", "candidate counts", count(
             lambda match: f"each of {match.group(1)} tested " + (
-                "attacks" if match.group(2) != "attacks" else "requests"))),
+                kinds[-1] if match.group(2) != kinds[-1] else kinds[0]))),
         ("a row without evidence whose count is not the record's",
          "candidate methods", count(bumped, True))
     ] if first is not None else []
@@ -1897,17 +1984,18 @@ def board_cases(base):
 
 def candidate_direct_cases(scratch, record, further):
     """The candidate sets' cases that call one check alone: the tree's, in a
-    scratch repository whose line is a first commit and its child (HEAD),
-    with a side branch from the first, and in a shallow clone of that line;
-    a cited gates' record whose rc.txt names the set's tree; board records
-    made here, each cited alone (the evidence check alone); a proof among
-    a row's methods in a set named M15 candidate and in one named M16
-    candidate (the methods check alone); a gates' record
-    made here, a file in it cited alone; clauses and gates' records with
-    counts' records made here (the counts check alone); and, of the further
-    sets' base FURTHER, the first further set's page the second set's (the
-    schema check alone), its table, which names its place, and render on
-    it.
+    scratch repository whose line is a first commit and its child (HEAD), with
+    a side branch from the first, and in a shallow clone of that line; a cited
+    gates' record whose rc.txt names the set's tree; board records made here,
+    each cited alone (the evidence check alone); a proof among a row's methods
+    in a set named M15 candidate and in one named M16 candidate (the methods
+    check alone); a gates' record made here, a file in it cited alone; clauses
+    and gates' records with counts' records of each form made here, each clause
+    in a set named M15 candidate or M16 candidate (the counts check alone);
+    and, of the further sets' base FURTHER, the first further set's page the
+    second set's (the schema check alone), its table, which names its place,
+    render on it, and each form's paragraph in the tables of that set and of it
+    named M16 candidate.
     [(name, the outcome wanted, the outcome, findings, detail, the detail
     wanted or None)], a skip's detail its reason in parentheses, as check
     prints it; a FAIL wanted is a FAIL by the one finding wanted."""
@@ -2072,8 +2160,33 @@ def candidate_direct_cases(scratch, record, further):
             (scratch / name / COUNTS).write_text("\n".join(given) + "\n",
                                                  encoding="utf-8")
         evidence_tool().write_manifest(scratch / name)
+    # And records of M16's form (tests/check-remap.py counts): one whole,
+    # and others with one of its lines changed, left out, or added.
+    head = ["schema=be-mvp-remap-counts-v1"] + [
+        f"{name}_sha256={'0' * 64}" for name in ("tests", "cases", "expect")]
+    body = [f"changes 3 gcc-remap-k3-like.1 {'1' * 64}"] * 3 + [
+        f"failure c t gcc-t.1 {'2' * 64}"] * 2 + [
+        f"paired c t gcc-c.1 {'3' * 64}"]
+    last = "BE_MVP_REMAP_COUNTS: changes=9 failures=2"
+    for name, given in (
+            ("remap", head + body + [last]),
+            ("remap-pass", head + body + [last.replace(": ", ": PASS ")]),
+            ("remap-head", body + [last]),
+            ("remap-sum", head + [body[0].replace(" 3 ", " 2 ")] + body[1:]
+             + [last]),
+            ("remap-failure", head + body + body[3:4] + [last]),
+            ("remap-line", head + body + ["unit changes t-x"] + [last])):
+        (scratch / name / REMAP_COUNTS).parent.mkdir(parents=True)
+        (scratch / name / "rc.txt").write_text(f"candidate_tree={tree}\n",
+                                               encoding="utf-8")
+        (scratch / name / REMAP_COUNTS).write_text("\n".join(given) + "\n",
+                                                   encoding="utf-8")
+        evidence_tool().write_manifest(scratch / name)
     numbers, kinds = ["5", "4", "3", "2", "1"], list(COUNT_KINDS)
-    for name, tokens, said, cited, finding in (
+    sixteen = list(REMAP_KINDS)
+    # Each case's clause in a set named M15 candidate, or in the set that a
+    # sixth field names.
+    for name, tokens, said, cited, finding, *named in (
             ("each [n] while no row cites a gates' record", ["[n]"] * 5,
              kinds, (), "slots=5 record=none"),
             ("a number while no row cites a gates' record", ["3"] + [
@@ -2119,16 +2232,53 @@ def candidate_direct_cases(scratch, record, further):
              "terminations, attacks, not requests, messages, boots, pauses "
              "and terminations, attacks once each, in that order"),
             ("a count 07", ["07"] + ["[n]"] * 4, kinds, (), "the count 07 of "
-             "requests is neither [n] nor a number")):
+             "requests is neither [n] nor a number"),
+            # M16's form: its two kinds, in its clause, held to its records;
+            # and each form's kinds in the other's clause, or held to the
+            # other's record.
+            ("M16's kinds, each [n] while no row cites a gates' record",
+             ["[n]"] * 2, sixteen, (), "slots=2 record=none", "M16 candidate"),
+            ("M16's kinds, each its total in the cited record", ["9", "2"],
+             sixteen, ("remap",), "slots=2 record=remap", "M16 candidate"),
+            ("M16's kinds, a number that is not its total", ["8", "2"],
+             sixteen, ("remap",), "the count 8 of changes is not the record's "
+             "total 9", "M16 candidate"),
+            ("a remap counts' record whose changes total is not the sum of "
+             "its lines", ["9", "2"], sixteen, ("remap-sum",), f"remap-sum/"
+             f"{REMAP_COUNTS}: its changes total 9 is not 8, the sum of its "
+             "changes lines", "M16 candidate"),
+            ("a remap counts' record with a failure line more than its total",
+             ["9", "2"], sixteen, ("remap-failure",), f"remap-failure/"
+             f"{REMAP_COUNTS}: its failures total 2 is not its 3 failure "
+             "lines", "M16 candidate"),
+            *((f"M16's kinds held to a counts' record {what}", ["9", "2"],
+               sixteen, (record_,), f"{record_}/{REMAP_COUNTS} is not "
+               f"{REMAP_FORM['unlike']}", "M16 candidate")
+              for what, record_ in (
+                  ("whose last line says PASS", "remap-pass"),
+                  ("without its head", "remap-head"),
+                  ("with a line in none of its forms", "remap-line"),
+                  ("of the device path's form", "counts"))),
+            ("M15's kinds in M16's clause", ["[n]"], ["requests"], (),
+             "'each of [n] tested requests' is no count of the clause",
+             "M16 candidate"),
+            ("M16's kinds out of order", ["[n]"] * 2, sixteen[::-1], (),
+             "the clause counts failures of a step, changes, not changes, "
+             "failures of a step once each, in that order", "M16 candidate"),
+            ("M16's kinds in M15's clause", ["[n]"], ["changes"], (),
+             "'each of [n] tested changes' is no count of the clause"),
+            ("M15's kinds held to a remap counts' record", numbers, kinds, (
+                "remap",), f"remap/{COUNTS} is not a counts' record that "
+             "passed")):
         passes = finding.startswith("slots=")
+        claim = {"id": "M99-C01", "methods": ["emulation"], "claim": " ".join(
+            f"each of {token} tested {kind}," for token, kind in zip(
+                tokens, said)), "evidence": [
+            {"path": record_ + "/MANIFEST.sha256" * ("/" not in record_)}
+            for record_ in cited]}
         outcome, findings, detail = only(run(check_candidate_counts, {
-            "repo": scratch, "set": {"claims": [{
-                "id": "M99-C01", "methods": ["emulation"], "claim": " ".join(
-                    f"each of {token} tested {kind}," for token, kind in zip(
-                        tokens, said)), "evidence": [{
-                            "path": record_ + "/MANIFEST.sha256" * (
-                                "/" not in record_)}
-                            for record_ in cited]}]}}),
+            "repo": scratch, "set": {"name": (named or ["M15 candidate"])[0],
+                                     "claims": [claim]}}),
             None if passes else finding)
         out.append((f"the clause's counts: {name} (the counts check alone)",
                     "PASS" if passes else "FAIL", outcome, findings, detail,
@@ -2178,6 +2328,22 @@ def candidate_direct_cases(scratch, record, further):
             "FAIL" if status else "PASS") if written == tables else
                     "tables not the renderers'", [], f"status={status} "
                     f"tables={len(written)}", None))
+    # Each form's paragraph in a set's table, and not the other's: the
+    # first further set named M15 candidate and M16 candidate, each with one
+    # clause row, of its form's counts.
+    missing = [name for name, own, other, clause in (
+        ("M15 candidate", IO_FORM, REMAP_FORM, "In each of [n] tested "
+         "requests,"),
+        ("M16 candidate", REMAP_FORM, IO_FORM, "In each of [n] tested "
+         "changes, and each of [n] tested failures of a step,"))
+        for table in [render_candidate(dict(later, name=name, claims=[dict(
+            later["claims"][0], claim=clause, methods=["emulation"])]), 4)]
+        if "\n".join(own["paragraph"]) not in table or
+        other["paragraph"][0] in table]
+    out.append(("each set's table, with its form's paragraph on its counts' "
+                "record", "PASS", "FAIL" if missing else "PASS",
+                [f"{name}: not its form's paragraph" for name in missing], "",
+                None))
     return out
 
 
