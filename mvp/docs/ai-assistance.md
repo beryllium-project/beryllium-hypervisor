@@ -2080,3 +2080,93 @@ holds the result.
 | The ledger's set in its result state, the claim page's section on the candidate, and two of the README's items closed | A scratch tool that a sub-agent wrote, read line by line by the owner session; each note read against the record | M16-4 |
 | The evidence record's last section | A sub-agent's draft and a second sub-agent's tool to fill it, each read against its sources by the owner session, which wrote the final text | M16-4 |
 | The planning pages' result lines, the root README's note, and the second part of this section | The owner session | M16-4 |
+
+## 33. After the release: M18's plan, Revision 7, and M18's design
+
+This section covers the plan of M18, restart, notifications, and a
+management vocabulary, of 2026-12-06, and the work that followed it,
+on the workstation: a characterization under emulation, Revision 7 of
+the security model, and M18's design. The owner session ran on
+`claude-opus-5.5`. Every sub-agent that read for the plan, drafted a
+text, or wrote a prototype ran on `claude-opus-5.5`. The plan's
+reviewer ran on `gpt-6.2-sol`, and the reviewer of the revision and
+the design on `gpt-6.2-sol`. Each sub-agent worked under a brief that
+named what it might read, and wrote only in scratch, outside the
+project's repositories. None had the board, and nothing ran on one.
+
+- **The plan.** Four read-only sub-agents read for it: the project's
+  own texts and code; what the architecture and the SBI specification
+  require and offer; how other separation kernels and hypervisors do
+  dynamic management; and the models, the proofs, and the two
+  triggers. The owner session decided the plan's content. A drafting
+  sub-agent wrote the page and its entries from those decisions, which
+  bound it. The owner session read the page, and committed it. A
+  further sub-agent, which had written none of it, reviewed it once,
+  read-only: 27 findings, two of them blockers and fourteen major. The
+  owner session answered each once, and took all 27. The page did not
+  go back to the reviewer. The responsible human signed it off.
+- **The characterization (M18-2).** Two sub-agents worked on it, one
+  after the other. The first ended on a network error after it had read
+  its brief and before it had written any of the work, and the second
+  started afresh. It read the plan's facts again in the tree and in the
+  pinned sources, and planned its runs. On the owner session's word, it
+  wrote prototypes of the restart and of three doorbells in a scratch
+  clone whose pushes were disabled, and made 133 boot attempts under
+  emulation: 123 boots that completed, and 10 that the firmware refused,
+  counted apart. A fact that rests on boots rests on at least two
+  completed boots of each image and machine row that it names; a fact
+  from a tool's output or from a source rests on none. The owner session
+  accepted the plan of runs, read the report, the candidates, and the
+  proposals whole, checked them against the raw records and the scratch
+  clone, and set down its working choices. The characterization is
+  scratch, and is evidence for no claim.
+- **The design's factual parts.** The characterization's sub-agent
+  drafted them from its records: the facts, what the emulator shows,
+  the candidates, the restart, the notification, the resume, the tests
+  as tried, the scenario, and the prototypes' changes by file. It
+  listed each statement's source, what had moved in the tree since the
+  characterization's base, and its corrections of its own earlier
+  texts.
+- **Revision 7, the design, and this section.** The owner session
+  decided each of the design's seventeen rows. A drafting sub-agent
+  wrote Revision 7, the design, and this section from those decisions,
+  the factual parts, and the sources, and marked each question that
+  the decisions did not answer. The owner session read every line
+  against the plan, the records, and the sources, decided each marked
+  question, and edited the texts.
+- **The checklist.** On the responsible human's choice, Revision 7
+  checks its evaluation of the capability trigger against a checklist
+  from the project's own analysis notes, which are not public. Revision
+  7's words are its own.
+- **The limit.** The characterization's estimates put the design at
+  the plan's limit for its length. The owner session put the limit to
+  the responsible human, who re-set it to 1,800 lines before the
+  design was written. The answers to the review brought the design to
+  2,093 lines; its section 8, item 11, has his sign-off re-set the
+  limit to 2,200.
+- **The review.** One further sub-agent, on `gpt-6.2-sol`, which had
+  written none of these texts, read the revision, the design, and this
+  section, read-only, against the plan, the accepted tree, the pinned
+  sources, and the characterization's records, in one round: 30
+  findings, of which 7 were blockers, 17 major, 5 minor, and 1 a nit,
+  and all 30 were taken. A second drafting sub-agent, on
+  `claude-opus-5.5`, which had written none of the review, checked each
+  finding against its sources and drafted the answers and the fixes,
+  which the owner session read and decided. The owner session answered
+  each finding once. The texts did not go back to the reviewer.
+- **The held results.** Nothing of them is in these pages, and no
+  sub-agent had them.
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| The M18 plan | A drafting sub-agent, from the owner session's decisions, with four readers' notes; read by the owner session; one review by a further sub-agent | The M16 design's D-Q5 |
+| The characterization and its prototypes | Sub-agents, one after the other, in scratch; the plan of runs and the records accepted by the owner session | M18-2 |
+| The design's factual parts | The characterization's sub-agent, with each statement's source; read against the records by the owner session | M18-2 |
+| The design's decisions | The owner session | M18-2 |
+| Revision 7, the design's other parts, and this section | Drafted by a sub-agent; read against the sources and edited by the owner session | M18-2 |
+| The review of the revision and the design | A further sub-agent, read-only, in one round | The project's rule of one review round |
+| The answers to the review, and the fixes | Drafted by a second drafting sub-agent, with each finding checked against its sources; read and decided by the owner session | The project's rule of one review round |
+| Every sign-off, every re-set limit, and every push to the public repository | The responsible human alone | Each his own act |
+
+No AI system accepted a result, re-set a limit, added a
+`Signed-off-by`, or pushed.
