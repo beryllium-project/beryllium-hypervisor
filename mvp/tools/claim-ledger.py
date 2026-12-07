@@ -41,7 +41,9 @@ nine checks: its schema (exactly its keys; its name, M<number> candidate,
 whose first word prefixes its IDs, in order; its page, a claim-<name>.md;
 its tree null or 40 hex digits; no text naming a row of the first set), and
 if that fails, the other eight skip; its methods (host unit test,
-adversarial test, semantic checker, and emulation alone, and in a board row
+adversarial test, semantic checker, and emulation alone, from M16's set
+on (its name's number 16 or more) with the proof about the abstract model,
+and in a board row
 the release's diagnostic board run (M11-B, B-11), every board row after
 every clause row; and evidence for every row); its evidence, by the
 release's rules, a board record (a MANIFEST.sha256 beside mvp/bundle.txt
@@ -192,6 +194,9 @@ CANDIDATE_NAME = re.compile(r"(M[1-9][0-9]*) candidate")
 CANDIDATE_PAGE = re.compile(r"claim-(?!ledger)[a-z0-9]+(?:-[a-z0-9]+)*\.md")
 CANDIDATE_METHODS = ["host unit test", "adversarial test", "semantic checker",
                      "emulation", BOARD_RUN]
+# From M16's set on (its name's number 16 or more) a set's rows may also use
+# the proof about the abstract model (planning/mvp-m16-design.md, 4.18).
+PROOF, FROM_M16 = "proof about the abstract model", 16
 RELEASE_ROW = re.compile(r"(?<![A-Za-z0-9-])[CU]-[0-9]{2,}")
 # The further sets, in the order that they came; each is kept apart from
 # every other set, as the second set is from the release's rows.
@@ -779,12 +784,29 @@ def board_rows(candidate):
     return [row for row in candidate["claims"] if BOARD_RUN in row["methods"]]
 
 
+def milestone(candidate):
+    """The number of a set's milestone, from its name (M16 candidate: 16);
+    0 where it has no such name, as no set past its schema check has."""
+    name = candidate.get("name") if isinstance(candidate, dict) else None
+    name = CANDIDATE_NAME.fullmatch(name) if isinstance(name, str) else None
+    return int(name.group(1)[1:]) if name else 0
+
+
+def candidate_methods(candidate):
+    """The methods of a set's rows: CANDIDATE_METHODS, and from M16's set on
+    the proof about the abstract model (planning/mvp-m16-design.md, 4.18)."""
+    return CANDIDATE_METHODS + [PROOF] * (milestone(candidate) >= FROM_M16)
+
+
 def check_candidate_methods(context):
-    """The methods that the plan's "Claim text" names, and a board row's
-    diagnostic board run, and no other (no proof, no `not run`); none
-    repeated; evidence for every row; and every board row after every
-    clause row, so that the page is cut by method."""
+    """The methods that the plan's "Claim text" names, from M16's set on
+    with the proof about the abstract model (candidate_methods()), and a
+    board row's diagnostic board run, and no other (no proof in a set
+    before M16's, never `not run`); none repeated; evidence for every row;
+    and every board row after every clause row, so that the page is cut by
+    method."""
     out, board = [], None
+    allowed = candidate_methods(context["set"])
     for row in context["set"]["claims"]:
         if BOARD_RUN in row["methods"]:
             board = board or row
@@ -796,10 +818,10 @@ def check_candidate_methods(context):
             if OVERCLAIM.search(method):
                 out.append(f"{name}: {method!r} names an evidence term the "
                            "vocabulary excludes")
-            elif method not in CANDIDATE_METHODS:
+            elif method not in allowed:
                 out.append(f"{name}: {method!r} is not a method of the "
                            "candidate's rows "
-                           f"({', '.join(CANDIDATE_METHODS)})")
+                           f"({', '.join(allowed)})")
         if len(set(methods)) != len(methods):
             out.append(f"{name}: a method is repeated")
         if not row["evidence"]:
@@ -1562,9 +1584,17 @@ def candidate_cases(head_tree, claims, base, place):
         ("a candidate note naming a release row", "candidate schema", note(
             notes[0], lambda row_: row_.update(note=row_["note"] +
                                                " (C-25)"))),
+        # A proof among a row's methods: refused in a set before M16's, and
+        # taken from M16's set on (on a row without one, so that none
+        # repeats).
         ("a proof as a candidate method", "candidate methods", row(
             rows[2], lambda part: part["methods"].append(
-                "proof about the abstract model"))),
+                "proof about the abstract model")))
+        if milestone(candidate) < FROM_M16 else
+        ("a proof as a candidate method of a set from M16's on", None, row(
+            next((number for number in (rows[2], *clause)
+                  if PROOF not in parts[number]["methods"]), rows[2]),
+            lambda part: part["methods"].append(PROOF))),
         ("not run as a candidate method", "candidate methods", row(
             rows[3], lambda part: part.update(methods=[NOT_RUN]))),
         ("a candidate row without evidence", "candidate methods", row(
@@ -1870,7 +1900,9 @@ def candidate_direct_cases(scratch, record, further):
     scratch repository whose line is a first commit and its child (HEAD),
     with a side branch from the first, and in a shallow clone of that line;
     a cited gates' record whose rc.txt names the set's tree; board records
-    made here, each cited alone (the evidence check alone); a gates' record
+    made here, each cited alone (the evidence check alone); a proof among
+    a row's methods in a set named M15 candidate and in one named M16
+    candidate (the methods check alone); a gates' record
     made here, a file in it cited alone; clauses and gates' records with
     counts' records made here (the counts check alone); and, of the further
     sets' base FURTHER, the first further set's page the second set's (the
@@ -1962,6 +1994,20 @@ def candidate_direct_cases(scratch, record, further):
         outcome, findings, detail = result
         return ("FAIL by another finding" if findings and findings != [
             finding] else outcome), findings, detail
+    # A proof among a row's methods (the methods check alone): refused, by
+    # its one finding, in a set before M16's, and taken in M16's.
+    for name, finding in (("M15", f"M15-C01: {PROOF!r} is not a method of "
+                           "the candidate's rows (" +
+                           ", ".join(CANDIDATE_METHODS) + ")"),
+                          ("M16", None)):
+        out.append((f"a proof among the methods of a set named {name} "
+                    "candidate (the methods check alone)", "FAIL" if finding
+                    else "PASS", *only(run(check_candidate_methods, {
+                        "set": {"name": f"{name} candidate", "claims": [{
+                            "id": f"{name}-C01", "methods": [
+                                "emulation", PROOF], "evidence": [
+                                {"path": "mvp/docs/claim.md"}]}]}}),
+                        finding), None))
     # A gates' record of its own, a file in it cited alone: held to the
     # record as its MANIFEST.sha256 is, so that a citation fails where the
     # set names no tree or another, or the record does not verify.
