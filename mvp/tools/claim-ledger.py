@@ -65,14 +65,15 @@ tested KIND", for requests, messages, boots, pauses and terminations, and
 attacks, once each, in that order, N [n] until a clause row cites a gates'
 record, then its kind's total in that record's host/records/io-counts.txt;
 from M16's set on, for changes and failures of a step, its total in that
-record's host/records/remap-counts.txt, held whole to the form that
-tests/check-remap.py counts writes, each total to the lines that it counts;
-skipped where the set's methods or evidence fail). A further candidate's
-set (a later milestone's claim on a page of its own) goes in the list
-"candidates", which is absent or not empty: each set is held to the second
-set's rules, its checks named with its prefix (candidate M15 schema);
-neither its name nor its page is an earlier set's, and no text of it names
-another set's row. A cited
+record's host/records/remap-counts.txt, which must be the lines that the
+ledger derives again, from the candidate's tree and from the runs and
+judge's records that the gates' record holds (where git cannot run, those
+that the record alone gives); skipped where the set's methods or evidence
+fail). A further candidate's set (a later milestone's claim on a page of
+its own) goes in the list "candidates", which is absent or not empty:
+each set is held to the second set's rules, its checks named with its
+prefix (candidate M15 schema); neither its name nor its page is an
+earlier set's, and no text of it names another set's row. A cited
 file inside a gates' record (a directory above it holds MANIFEST.sha256
 and rc.txt) is held as a cited MANIFEST.sha256 of the record is: the
 record verifies, and its rc.txt names the set's tree. join adds records to a
@@ -93,6 +94,7 @@ holds before its set exists and after.
 """
 
 import argparse
+import ast
 import contextlib
 import hashlib
 import io
@@ -238,21 +240,14 @@ COUNTS_LAST = re.compile(r"BE_MVP_IO_COUNTS: PASS requests=([0-9]+) "
 # From M16's set on (planning/mvp-m16-design.md, 4.18), the clause counts
 # changes and failures of a step, once each, in this order, each the name
 # of its total in the counts' record that tests/check-remap.py counts
-# writes, held whole to its form: its head (the schema and its inputs'
-# SHA-256), a changes line for each of remap's own runs, a failure line for
-# each counted test and a paired line for each of its controls, and the
-# last line, which carries both totals and no PASS (the record is written
-# only where nothing refuses it).
+# writes. The ledger derives that record's lines again (remap_lines()) and
+# holds the record to them, line by line (remap_read()).
 REMAP_SLOT = re.compile(r"each of (\S+) tested (changes|failures of a "
                         r"step)\b")
 REMAP_KINDS = {"changes": "changes", "failures of a step": "failures"}
 REMAP_COUNTS = "host/records/remap-counts.txt"
-REMAP_RECORD = re.compile(
-    r"schema=be-mvp-remap-counts-v1\n"
-    r"tests_sha256=[0-9a-f]{64}\ncases_sha256=[0-9a-f]{64}\n"
-    r"expect_sha256=[0-9a-f]{64}\n"
-    r"(?:(?:changes [0-9]+|(?:failure|paired) \S+ \S+) \S+ [0-9a-f]{64}\n)*"
-    r"BE_MVP_REMAP_COUNTS: changes=([0-9]+) failures=([0-9]+)\n")
+# A run's name, as tools/evidence.py's NAME_FORM has it.
+RUN_NAME = r"[a-z0-9][a-z0-9.-]{0,63}"
 
 
 class Skip(Exception):
@@ -1128,26 +1123,226 @@ def io_units(text):
             for name in COUNT_KINDS.values()}
 
 
-def remap_units(text):
-    """Each total's units in the counts' record TEXT that
-    tests/check-remap.py counts writes, read once REMAP_RECORD has taken it
-    whole: the counts of its changes lines, summed, and its failure lines,
-    {total: (units, the words that name them)}."""
-    lines = [line.split() for line in text.splitlines()]
-    changes = sum(int(words[1]) for words in lines if words[0] == "changes")
-    failures = sum(words[0] == "failure" for words in lines)
-    return {"changes": (changes, f"{changes}, the sum of its changes lines"),
-            "failures": (failures, f"its {failures} failure lines")}
+def io_read(context, record, text, where):
+    """Before M16's set: the counts' record TEXT at WHERE, which
+    tests/check-io.py counts writes, held to its head, a last line that
+    ends PASS, and as many unit lines of each kind as its total. (Its
+    totals or None, the findings, the detail's words.)"""
+    del context, record
+    totals = io_totals(text)
+    if not totals:
+        return None, [f"{where} is not a counts' record that passed"], ""
+    totals = dict(zip(COUNT_KINDS.values(), totals.groups()))
+    return totals, [f"{where}: its {name} total {totals[name]} is not "
+                    f"{words}" for name, (units, words) in io_units(
+                        text).items() if units != int(totals[name])], ""
+
+
+class Underived(Exception):
+    """Why a line of M16's counts' record cannot be derived."""
+
+
+def strict_json(data):
+    """DATA (bytes) as JSON, read as the judge reads it
+    (tests/check-remap.py's read_json()): UTF-8, no key twice in an object,
+    and no NaN or infinity."""
+    def pairs(items):
+        if len({key for key, _ in items}) != len(items):
+            raise ValueError("a key twice in an object")
+        return dict(items)
+
+    def constant(word):
+        raise ValueError(f"a non-finite number: {word}")
+    return json.loads(data.decode("utf-8"), object_pairs_hook=pairs,
+                      parse_constant=constant)
+
+
+def git_blob(repo, tree, path):
+    """PATH's bytes in TREE, a tree of the repository REPO, as git reads
+    them; None where the tree has no such file."""
+    result = subprocess.run([GIT, "-C", str(repo), "cat-file", "blob",
+                             f"{tree}:{path}"], capture_output=True,
+                            check=False,
+                            env=clean_environment(GIT_OPTIONAL_LOCKS="0"))
+    return result.stdout if result.returncode == 0 else None
+
+
+def remap_lines(context, record, given):
+    """M16's counts' record as tests/check-remap.py counts writes it for
+    the set's candidate tree and the runs that the gates' record RECORD
+    holds, derived as tools/evidence.py's remap_counts() derives it for the
+    bundle (its rules mirrored here, that file not imported); else
+    Underived. Its head: the schema, the SHA-256 of the test declaration
+    and of the list of cases as the candidate's tree holds them (read by
+    git), and of the record's expectation. Then a changes line for each of
+    the form's own runs, in order, with the expectation's number of
+    changes; for each case of the list in its order, for each of its pairs,
+    a failure line for each test, each followed by a paired line for each
+    of the pair's controls; each of those lines naming its run's one
+    attempt that passed in its suite's attempts.tsv (gcc's, for a test
+    row's run) and the SHA-256 of that attempt's judge's record, which is
+    there, listed with that digest in the record's MANIFEST.sha256, and
+    ends in a line that begins BE_MVP_REMAP: PASS. Last, both totals.
+    Where git cannot run, the lines that the record alone gives, from GIVEN
+    (the record's lines): the tree's two digests held to their form, and
+    each failure or paired line before the last line to its own run (a
+    failure line's, its test's), a line whose run cannot be derived the
+    reason, in angle brackets."""
+    form, repo = REMAP_FORM, context["repo"].resolve()
+    tree, tables = context["set"].get("candidate_tree"), {}
+    listed = {match.group(2): match.group(1) for match in (
+        re.fullmatch(r"([0-9a-f]{64})  (\S.*)", line) for line in (
+            record / "MANIFEST.sha256").read_text(
+                encoding="utf-8", errors="replace").splitlines()) if match}
+
+    def held(name):
+        path = record / name
+        return path.read_bytes() if path.is_file() and \
+            not path.is_symlink() else None
+
+    def named(suite, toolchain, run):
+        """'STEM SHA' of TOOLCHAIN/RUN's one attempt that passed in SUITE."""
+        if not re.fullmatch(RUN_NAME, run):
+            raise Underived(f"{run!r} is no run's name")
+        if suite not in tables:
+            rows = (held(f"{suite}/attempts.tsv") or b"").decode(
+                "utf-8", "replace").splitlines()
+            head = rows[0].split("\t") if rows else []
+            if not {"toolchain", "run", "attempt", "verdict"} <= set(head):
+                raise Underived(f"{suite}/attempts.tsv is missing, or lacks "
+                                "a column toolchain, run, attempt, or "
+                                "verdict")
+            tables[suite] = [dict(zip(head, row.split("\t")))
+                             for row in rows[1:]]
+        passed = [row["attempt"] for row in tables[suite] if (
+            row.get("toolchain"), row.get("run"), row.get("verdict")) == (
+                toolchain, run, "PASS") and re.fullmatch(
+                    r"[0-9]+", row.get("attempt", ""))]
+        if len(passed) != 1:
+            raise Underived(f"the run {toolchain}/{run} has {len(passed)} "
+                            f"attempts that passed in {suite}/attempts.tsv, "
+                            "where one is wanted")
+        stem = f"{toolchain}-{run}.{passed[0]}"
+        name = f"{suite}/{stem}.remap.txt"
+        data = held(name)
+        if data is None:
+            raise Underived(f"{name} is missing")
+        digest = hashlib.sha256(data).hexdigest()
+        if listed.get(name) != digest:
+            raise Underived(f"{name} is not listed with its SHA-256 in the "
+                            "record's MANIFEST.sha256")
+        if not data.endswith(b"\n") or not data.splitlines()[-1].startswith(
+                b"BE_MVP_REMAP: PASS "):
+            raise Underived(f"{name}: its last line does not begin "
+                            "BE_MVP_REMAP: PASS")
+        return f"{stem} {digest}"
+    expect = held(form["expect"])
+    if expect is None:
+        raise Underived(f"{form['expect']} is missing")
+    try:
+        changes = len(strict_json(expect)["protocol"]["changes"])
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        raise Underived(f"{form['expect']} is no expectation whose protocol "
+                        f"lists its changes ({error!r})") from None
+    if tree is None:
+        raise Underived("the set names no candidate tree, from which the "
+                        "record's lines are derived")
+    inputs = None
+    if not context.get("git"):
+        if git(repo, "cat-file", "-t", tree).stdout.strip() != "tree":
+            # Skipped in a shallow clone, as the tree check is.
+            raise Underived(not_found(repo, f"candidate_tree {tree[:8]} is "
+                                      "not a tree in the repository")[0][0])
+        inputs = {name: git_blob(repo, tree, path)
+                  for name, path in form["inputs"]}
+        for name, path in form["inputs"]:
+            if inputs[name] is None:
+                raise Underived(f"the candidate's tree {tree[:8]} has no "
+                                f"{path}")
+    lines = [f"schema={form['schema']}"]
+    for name, path in form["inputs"]:
+        mine = (given[len(lines):] or [""])[0]
+        lines.append(
+            f"{name}_sha256={hashlib.sha256(inputs[name]).hexdigest()}"
+            if inputs else mine if re.fullmatch(
+                rf"{name}_sha256=[0-9a-f]{{64}}", mine) else
+            f"{name}_sha256=<the SHA-256 of {path} in the candidate's tree>")
+    lines.append(f"expect_sha256={hashlib.sha256(expect).hexdigest()}")
+    lines += [f"changes {changes} "
+              f"{named(form['suites'][0], toolchain, 'remap-' + machine)}"
+              for toolchain, machine in form["own"]]
+    suite = form["suites"][1]
+    if inputs:
+        try:
+            for case in strict_json(inputs["cases"])["cases"]:
+                for pair in case.get("pairs", []):
+                    for test in pair["tests"]:
+                        lines += [f"failure {case['case']} {test} "
+                                  f"{named(suite, 'gcc', test)}"] + [
+                            f"paired {case['case']} {test} "
+                            f"{named(suite, 'gcc', control)}"
+                            for control in pair["controls"]]
+        except (AttributeError, KeyError, TypeError, ValueError) as error:
+            raise Underived(f"the candidate's tree's {form['inputs'][1][1]} "
+                            f"is no list of cases ({error!r})") from None
+    else:
+        # Each line held to its own run, so that what a line names that
+        # cannot be derived is found at that line.
+        for line in given[len(lines):-1]:
+            match = re.fullmatch(rf"(failure|paired) (\S+) (\S+) "
+                                 rf"gcc-({RUN_NAME})\.[0-9]+ [0-9a-f]{{64}}",
+                                 line)
+            word, case, test, run = match.groups() if match else [None] * 4
+            try:
+                lines.append(
+                    f"{word} {case} {test} {named(suite, 'gcc', run)}"
+                    if match and (word == "paired" or test == run) else
+                    "<a failure or paired line of a test row's attempt that "
+                    "passed>")
+            except Underived as why:
+                lines.append(f"<{why}>")
+    failures = sum(line.startswith("failure ") for line in lines)
+    lines.append(f"BE_MVP_REMAP_COUNTS: changes={changes * len(form['own'])} "
+                 f"failures={failures}")
+    return lines
+
+
+def remap_read(context, record, text, where):
+    """From M16's set on: the counts' record TEXT at WHERE held to the
+    lines that remap_lines() derives, one by one, the first that differs
+    named as tools/evidence.py names it, and to the newline after its last;
+    its totals, the derived last line's. (Its totals or None, the findings,
+    the detail's words.)"""
+    given = text.split("\n")
+    ended = given[-1] == ""
+    given = given[:-1] if ended else given
+    try:
+        lines = remap_lines(context, record, given)
+    except Underived as why:
+        return None, [f"{where}: {why}"], ""
+    source = "the gates' record gives" if context.get("git") else \
+        "the candidate's tree and the gates' record give"
+    for number, (got, want) in enumerate(zip(
+            given + [None] * (len(lines) - len(given)),
+            lines + [None] * (len(given) - len(lines))), 1):
+        if got != want:
+            return None, [f"{where}: its line {number} is "
+                          f"{'no line' if got is None else repr(got)}, where "
+                          f"{source} "
+                          f"{'no line' if want is None else repr(want)}"], ""
+    if not ended:
+        return None, [f"{where}: its last line has no newline at its end"], ""
+    return dict(re.findall(r"(\w+)=([0-9]+)", lines[-1])), [], \
+        " inputs=unchecked (no git)" if context.get("git") else ""
 
 
 # The clause's counts by the set's form (counts_form()): its slot, its
-# kinds, its counts' record in a gates' record, that record's totals where
-# it has its form (else the words of the finding), each total's units, and
-# the rendering's paragraph on the record.
+# kinds, its counts' record in a gates' record, the function that reads
+# that record (its totals, or the findings), and the rendering's paragraph
+# on the record; M16's, what its record's lines are derived from.
 IO_FORM = {
     "slot": COUNT_SLOT, "kinds": COUNT_KINDS, "record": COUNTS,
-    "totals": io_totals, "units": io_units,
-    "unlike": "a counts' record that passed", "paragraph": [
+    "read": io_read, "paragraph": [
         "Each count of the clause (each of N tested requests, messages,",
         "boots, pauses and terminations, or attacks) is `[n]` until the",
         "clause rows cite the candidate's gates' record, one of them by its",
@@ -1156,16 +1351,29 @@ IO_FORM = {
         "writes: the ledger's check holds each count to that record."]}
 REMAP_FORM = {
     "slot": REMAP_SLOT, "kinds": REMAP_KINDS, "record": REMAP_COUNTS,
-    "totals": REMAP_RECORD.fullmatch, "units": remap_units,
-    "unlike": "a counts' record in the form that tests/check-remap.py "
-              "counts writes", "paragraph": [
+    "read": remap_read, "schema": "be-mvp-remap-counts-v1",
+    # The test declaration and the list of cases, as the candidate's tree
+    # holds them; the expectation and the two suites, as the gates' record
+    # (its bundle, under host/) holds them; and remap's own runs, frozen
+    # with the form, so that a later change of the judge's (OWN_RUNS of
+    # tests/check-remap.py) does not move M16's set (the self-test holds
+    # the two equal at this tree).
+    "inputs": (("tests", "mvp/scenarios/remap/tests.json"),
+               ("cases", "mvp/tests/remap-cases.json")),
+    "expect": "host/scenario/remap/expect/remap.json",
+    "suites": ("host/qemu", "host/qemu/remap-tests"),
+    "own": (("clang", "k3-like"), ("gcc", "k3-like"),
+            ("gcc", "k3-like-smepmp")),
+    "paragraph": [
         "Each count of the clause (each of N tested changes, and each of N",
         "tested failures of a step) is `[n]` until the clause rows cite the",
         "candidate's gates' record, one of them by its `MANIFEST.sha256`, and",
         "then the total of its kind in that record's",
         "`host/records/remap-counts.txt`, which `tests/check-remap.py counts`",
-        "writes: the ledger's check holds each count to that record, and each",
-        "total to the lines that it counts."]}
+        "writes: the ledger's check derives that record's lines again, from",
+        "the candidate's tree and from the runs and judge's records that the",
+        "gates' record holds, requires the record to be those lines, and",
+        "holds each count to its total there."]}
 
 
 def counts_form(candidate):
@@ -1182,13 +1390,12 @@ def check_candidate_counts(context):
     every "each of" with "tested" before the next . , ; or : is one; the
     form's kinds, once each, in that order; each N "[n]" while no clause
     row cites a file of a gates' record, and, once one does, its kind's
-    total in that one record's counts' record (the form's), which has the
-    form's shape (before M16's set: its head, and a last line that ends
-    PASS; from it: the whole record as tests/check-remap.py counts writes
-    it) and as many units of each total as the total (the unit lines of
-    its kind; from M16's set on, the changes lines' counts, summed, and the
-    failure lines), and one row cites the record's MANIFEST.sha256, which a
-    digest of the ledger binds. A clause with no count passes."""
+    total in that one record's counts' record (the form's), which the
+    form's reader holds (before M16's set: its head, a last line that ends
+    PASS, and as many unit lines of each kind as its total, io_read();
+    from it: the lines that remap_lines() derives again, remap_read()),
+    and one row cites the record's MANIFEST.sha256, which a digest of the
+    ledger binds. A clause with no count passes."""
     repo, form = context["repo"].resolve(), counts_form(context["set"])
     kinds = form["kinds"]
     rows = [row for row in context["set"]["claims"]
@@ -1228,18 +1435,14 @@ def check_candidate_counts(context):
     where = f"{record.relative_to(repo)}/{form['record']}"
     path = repository_file(repo, where)
     text = path.read_bytes().decode("utf-8", "replace") if path else ""
-    totals = form["totals"](text)
-    if not totals:
-        return out + [f"{where} is not {form['unlike']}"], ""
-    totals = dict(zip(kinds.values(), totals.groups()))
-    for name, (units, words) in form["units"](text).items():
-        if units != int(totals[name]):
-            out.append(f"{where}: its {name} total {totals[name]} is not "
-                       f"{words}")
-    out += [f"the count {token} of {kind} is not the record's total "
-            f"{totals[kinds[kind]]}" for token, kind in slots
-            if token != totals[kinds[kind]]]
-    return out, f"slots={len(found)} record={record.relative_to(repo)}"
+    totals, findings, said = form["read"](context, record, text, where)
+    if totals is None:
+        return out + findings, ""
+    out += findings + [
+        f"the count {token} of {kind} is not the record's total "
+        f"{totals[kinds[kind]]}" for token, kind in slots
+        if token != totals[kinds[kind]]]
+    return out, f"slots={len(found)} record={record.relative_to(repo)}{said}"
 
 
 CANDIDATE_CHECKS = (("candidate schema", check_candidate_schema),
@@ -1988,6 +2191,93 @@ def board_cases(base):
          "names the emulator without 'Under emulation,'"))]
 
 
+def remap_base(scratch):
+    """M16's counts' record as tests/check-remap.py counts writes it, its
+    lines written here and not by remap_lines(), in a gates' record of its
+    own, remap, in a scratch repository, remapline, whose index's tree
+    holds a made-up declaration and list of cases (a case with a control,
+    one with no pair, and one with two controls). The record: rc.txt
+    naming that tree; the expectation, its three changes; each suite's
+    attempts.tsv, a run of each passing at its second attempt (after a
+    refused one, and an unmet one); each attempt's judge's record but the
+    refused one's; the counts' record; and MANIFEST.sha256. {the
+    repository, the tree, a tree of it without the list of cases, the
+    record, its lines, each judge's record's SHA-256 by its stem, and the
+    writers of a judge's record and of an attempts.tsv row}."""
+    columns, repo = evidence_tool().ATTEMPT_COLUMNS, scratch / "remapline"
+    record, sha = repo / "remap", {}
+    cases = [{"case": "c1", "pairs": [{"tests": ["t-a"],
+                                       "controls": ["c-a"]}]},
+             {"case": "c0"},
+             {"case": "c2", "pairs": [{"tests": ["t-b"],
+                                       "controls": ["c-b1", "c-b2"]}]}]
+    expect = {"protocol": {"changes": [{"change": number}
+                                       for number in (1, 2, 3)]}}
+    data = {"tests": b'{"schema": "a made-up declaration"}\n',
+            "cases": json.dumps({"cases": cases}).encode() + b"\n",
+            "expect": json.dumps(expect).encode() + b"\n"}
+    for name, path in REMAP_FORM["inputs"]:
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_bytes(data[name])
+    git(repo, "-c", "init.defaultBranch=main", "init", "-q")
+    git(repo, "add", "mvp")
+    tree = git(repo, "write-tree").stdout.strip()
+    git(repo, "rm", "-q", "--cached", REMAP_FORM["inputs"][1][1])
+    bare = git(repo, "write-tree").stdout.strip()
+    (record / REMAP_FORM["expect"]).parent.mkdir(parents=True)
+    (record / REMAP_FORM["expect"]).write_bytes(data["expect"])
+    (record / "rc.txt").write_text(f"candidate_tree={tree}\n",
+                                   encoding="utf-8")
+
+    def judge(directory, stem, verdict):
+        """STEM's judge's record in DIRECTORY, its verdict VERDICT; its
+        SHA-256."""
+        text = f"fact run: {stem}\nBE_MVP_REMAP: {verdict} found=- " \
+            "declared=-\n"
+        (directory / f"{stem}.remap.txt").write_text(text, encoding="utf-8")
+        return hashlib.sha256(text.encode()).hexdigest()
+
+    def row(toolchain, run, attempt, verdict):
+        """An attempts.tsv row, each other column's value -."""
+        values = {"toolchain": toolchain, "run": run, "attempt": attempt,
+                  "verdict": verdict}
+        return "\t".join(values.get(column, "-") for column in columns) + "\n"
+    for suite, attempts in zip(REMAP_FORM["suites"], (
+            ("clang remap-k3-like 1 PASS", "gcc remap-k3-like 1 REFUSED",
+             "gcc remap-k3-like 2 PASS", "gcc remap-k3-like-smepmp 1 PASS",
+             "gcc two-guests 1 PASS"),
+            ("gcc t-a 1 PASS", "gcc c-a 1 UNMET", "gcc c-a 2 PASS",
+             "gcc t-b 1 PASS", "gcc c-b1 1 PASS", "gcc c-b2 1 PASS"))):
+        (record / suite).mkdir(parents=True, exist_ok=True)
+        table = "\t".join(columns) + "\n" + "".join(
+            row(*words.split()) for words in attempts)
+        (record / suite / "attempts.tsv").write_text(table, encoding="utf-8")
+        for toolchain, run, attempt, verdict in map(str.split, attempts):
+            if verdict != "REFUSED" and run != "two-guests":
+                stem = f"{toolchain}-{run}.{attempt}"
+                sha[stem] = judge(record / suite, stem, verdict)
+    lines = ["schema=be-mvp-remap-counts-v1"] + [
+        f"{name}_sha256={hashlib.sha256(data[name]).hexdigest()}"
+        for name in ("tests", "cases", "expect")] + [
+        f"changes 3 {stem} {sha[stem]}" for stem in (
+            "clang-remap-k3-like.1", "gcc-remap-k3-like.2",
+            "gcc-remap-k3-like-smepmp.1")] + [
+        f"{word} {case} {test} {stem} {sha[stem]}"
+        for word, case, test, stem in (
+            ("failure", "c1", "t-a", "gcc-t-a.1"),
+            ("paired", "c1", "t-a", "gcc-c-a.2"),
+            ("failure", "c2", "t-b", "gcc-t-b.1"),
+            ("paired", "c2", "t-b", "gcc-c-b1.1"),
+            ("paired", "c2", "t-b", "gcc-c-b2.1"))] + [
+        "BE_MVP_REMAP_COUNTS: changes=9 failures=2"]
+    (record / REMAP_COUNTS).parent.mkdir(parents=True)
+    (record / REMAP_COUNTS).write_text("\n".join(lines) + "\n",
+                                       encoding="utf-8")
+    evidence_tool().write_manifest(record)
+    return {"repo": repo, "tree": tree, "bare": bare, "record": record,
+            "lines": lines, "sha": sha, "judge": judge, "row": row}
+
+
 def candidate_direct_cases(scratch, record, further):
     """The candidate sets' cases that call one check alone: the tree's, in a
     scratch repository whose line is a first commit and its child (HEAD), with
@@ -1997,12 +2287,14 @@ def candidate_direct_cases(scratch, record, further):
     in a set named M15 candidate and in one named M16 candidate (the methods
     check alone); a gates' record made here, a file in it cited alone; clauses
     and gates' records with counts' records of each form made here, each clause
-    in a set named M15 candidate or M16 candidate (the counts check alone);
-    and, of the further sets' base FURTHER, the first further set's page the
-    second set's (the schema check alone), its sets (a set from M16's on among
-    them, M99 only where the ledger has none), the first further set's table,
-    which names its place, render on it, and each form's paragraph in the
-    tables of that set and of it named M16 candidate.
+    in a set named M15 candidate or M16 candidate, and M16's in remap_base()'s
+    repository, its record and copies of it with one thing changed, where git
+    runs and where it cannot (the counts check alone); M16's own runs, the
+    judge's at this tree; and, of the further sets' base FURTHER, the first
+    further set's page the second set's (the schema check alone), its sets (a
+    set from M16's on among them, M99 only where the ledger has none), the
+    first further set's table, which names its place, render on it, and each
+    form's paragraph in the tables of that set and of it named M16 candidate.
     [(name, the outcome wanted, the outcome, findings, detail, the detail
     wanted or None)], a skip's detail its reason in parentheses, as check
     prints it; a FAIL wanted is a FAIL by the one finding wanted."""
@@ -2167,28 +2459,9 @@ def candidate_direct_cases(scratch, record, further):
             (scratch / name / COUNTS).write_text("\n".join(given) + "\n",
                                                  encoding="utf-8")
         evidence_tool().write_manifest(scratch / name)
-    # And records of M16's form (tests/check-remap.py counts): one whole,
-    # and others with one of its lines changed, left out, or added.
-    head = ["schema=be-mvp-remap-counts-v1"] + [
-        f"{name}_sha256={'0' * 64}" for name in ("tests", "cases", "expect")]
-    body = [f"changes 3 gcc-remap-k3-like.1 {'1' * 64}"] * 3 + [
-        f"failure c t gcc-t.1 {'2' * 64}"] * 2 + [
-        f"paired c t gcc-c.1 {'3' * 64}"]
-    last = "BE_MVP_REMAP_COUNTS: changes=9 failures=2"
-    for name, given in (
-            ("remap", head + body + [last]),
-            ("remap-pass", head + body + [last.replace(": ", ": PASS ")]),
-            ("remap-head", body + [last]),
-            ("remap-sum", head + [body[0].replace(" 3 ", " 2 ")] + body[1:]
-             + [last]),
-            ("remap-failure", head + body + body[3:4] + [last]),
-            ("remap-line", head + body + ["unit changes t-x"] + [last])):
-        (scratch / name / REMAP_COUNTS).parent.mkdir(parents=True)
-        (scratch / name / "rc.txt").write_text(f"candidate_tree={tree}\n",
-                                               encoding="utf-8")
-        (scratch / name / REMAP_COUNTS).write_text("\n".join(given) + "\n",
-                                                   encoding="utf-8")
-        evidence_tool().write_manifest(scratch / name)
+    # And M16's: its counts' record as the counter writes it, in a gates'
+    # record of its own in a repository that holds the candidate's tree.
+    remap = remap_base(scratch)
     numbers, kinds = ["5", "4", "3", "2", "1"], list(COUNT_KINDS)
     sixteen = list(REMAP_KINDS)
     # Each case's clause in a set named M15 candidate, or in the set that a
@@ -2240,32 +2513,14 @@ def candidate_direct_cases(scratch, record, further):
              "and terminations, attacks once each, in that order"),
             ("a count 07", ["07"] + ["[n]"] * 4, kinds, (), "the count 07 of "
              "requests is neither [n] nor a number"),
-            # M16's form: its two kinds, in its clause, held to its records;
-            # and each form's kinds in the other's clause, or held to the
-            # other's record.
+            # M16's form: its two kinds, in its clause; and each form's kinds
+            # in the other's clause, or held to the other's record (M16's
+            # record derived again: the cases after this table).
             ("M16's kinds, each [n] while no row cites a gates' record",
              ["[n]"] * 2, sixteen, (), "slots=2 record=none", "M16 candidate"),
-            ("M16's kinds, each its total in the cited record", ["9", "2"],
-             sixteen, ("remap",), "slots=2 record=remap", "M16 candidate"),
-            ("M16's kinds, a number that is not its total", ["8", "2"],
-             sixteen, ("remap",), "the count 8 of changes is not the record's "
-             "total 9", "M16 candidate"),
-            ("a remap counts' record whose changes total is not the sum of "
-             "its lines", ["9", "2"], sixteen, ("remap-sum",), f"remap-sum/"
-             f"{REMAP_COUNTS}: its changes total 9 is not 8, the sum of its "
-             "changes lines", "M16 candidate"),
-            ("a remap counts' record with a failure line more than its total",
-             ["9", "2"], sixteen, ("remap-failure",), f"remap-failure/"
-             f"{REMAP_COUNTS}: its failures total 2 is not its 3 failure "
-             "lines", "M16 candidate"),
-            *((f"M16's kinds held to a counts' record {what}", ["9", "2"],
-               sixteen, (record_,), f"{record_}/{REMAP_COUNTS} is not "
-               f"{REMAP_FORM['unlike']}", "M16 candidate")
-              for what, record_ in (
-                  ("whose last line says PASS", "remap-pass"),
-                  ("without its head", "remap-head"),
-                  ("with a line in none of its forms", "remap-line"),
-                  ("of the device path's form", "counts"))),
+            ("M16's kinds held to a counts' record of the device path's form",
+             ["9", "2"], sixteen, ("counts",), f"counts/{REMAP_COUNTS}: "
+             f"{REMAP_FORM['expect']} is missing", "M16 candidate"),
             ("M15's kinds in M16's clause", ["[n]"], ["requests"], (),
              "'each of [n] tested requests' is no count of the clause",
              "M16 candidate"),
@@ -2275,8 +2530,8 @@ def candidate_direct_cases(scratch, record, further):
             ("M16's kinds in M15's clause", ["[n]"], ["changes"], (),
              "'each of [n] tested changes' is no count of the clause"),
             ("M15's kinds held to a remap counts' record", numbers, kinds, (
-                "remap",), f"remap/{COUNTS} is not a counts' record that "
-             "passed")):
+                "remapline/remap/MANIFEST.sha256",), f"remapline/remap/"
+             f"{COUNTS} is not a counts' record that passed")):
         passes = finding.startswith("slots=")
         claim = {"id": "M99-C01", "methods": ["emulation"], "claim": " ".join(
             f"each of {token} tested {kind}," for token, kind in zip(
@@ -2290,6 +2545,294 @@ def candidate_direct_cases(scratch, record, further):
         out.append((f"the clause's counts: {name} (the counts check alone)",
                     "PASS" if passes else "FAIL", outcome, findings, detail,
                     finding if passes else None))
+    # M16's counts' record, derived again (the counts check alone), on
+    # remap_base()'s record and on copies of it, each with one thing
+    # changed: taken where it is the derived lines, where git runs and
+    # where it cannot (then the lines that the record alone gives); else
+    # refused, by its first line that is not the derived one, or by why a
+    # line cannot be derived.
+    lines, sha, tree = remap["lines"], remap["sha"], remap["tree"]
+    give = "the candidate's tree and the gates' record give"
+
+    def copy(name, given=None, change=None, unlisted=None, relisted=None):
+        """remap's record as NAME: its counts' record's lines GIVEN, CHANGE
+        (of its directory) made, its manifest written again, and the file
+        UNLISTED then left out of it, or the file RELISTED listed in it with
+        another file's SHA-256."""
+        directory = remap["repo"] / name
+        shutil.copytree(remap["record"], directory)
+        if given is not None:
+            (directory / REMAP_COUNTS).write_text("\n".join(given) + "\n",
+                                                  encoding="utf-8")
+        if change:
+            change(directory)
+        evidence_tool().write_manifest(directory)
+        if unlisted:
+            listed = directory / "MANIFEST.sha256"
+            listed.write_text("".join(
+                line_ for line_ in listed.read_text("utf-8").splitlines(True)
+                if not line_.endswith(f"  {unlisted}\n")), encoding="utf-8")
+        if relisted:
+            listed = directory / "MANIFEST.sha256"
+            listed.write_text(re.sub(
+                rf"(?m)^[0-9a-f]{{64}}(?=  {re.escape(relisted)}$)", other,
+                listed.read_text("utf-8")), encoding="utf-8")
+        return name
+
+    def at(number, got, source=give, want=None):
+        """The finding that the record's line NUMBER is GOT, where SOURCE
+        gives WANT (the record's own line NUMBER, unless given)."""
+        return (f"its line {number} is {got!r}, where {source} "
+                f"{lines[number - 1] if want is None else want!r}")
+    other, suite = hashlib.sha256(b"another file\n").hexdigest(), \
+        REMAP_FORM["suites"][1]
+    old = lines[:1] + [f"{name}_sha256={'0' * 64}" for name in (
+        "tests", "cases", "expect")] + [
+        f"changes 3 gcc-remap-k3-like.1 {'1' * 64}"] * 3 + [
+        f"failure c t gcc-t.1 {'2' * 64}"] * 2 + [
+        f"paired c t gcc-c.1 {'3' * 64}", lines[-1]]
+    unmet = f"paired c1 t-a gcc-c-a.1 {sha['gcc-c-a.1']}"
+    moved = "fact run: another\nBE_MVP_REMAP: PASS found=- declared=-\n"
+    unended = moved[:-1]
+    expect_twice = (remap["record"] / REMAP_FORM["expect"]).read_text(
+        "utf-8").replace('{"change": 1}', '{"change": 1, "change": 1}', 1)
+    listed_cases = git(remap["repo"], "cat-file", "blob",
+                       f"{tree}:{REMAP_FORM['inputs'][1][1]}").stdout
+    cases_twice = listed_cases.replace('{"case": "c1"',
+                                       '{"case": "c1", "case": "c1"', 1)
+
+    def edited(number, line_):
+        return lines[:number - 1] + [line_] + lines[number:]
+
+    def changed(path, text=None):
+        """A change of a copy: its file PATH removed, or written as TEXT."""
+        def change(directory):
+            if text is None:
+                (directory / path).unlink()
+            else:
+                (directory / path).write_text(text, encoding="utf-8")
+        return change
+
+    def clause(tokens, record_):
+        """M16's clause, its counts TOKENS, citing the record RECORD_."""
+        return {"id": "M16-C01", "methods": ["emulation"],
+                "claim": "each of {} tested changes, each of {} tested "
+                         "failures of a step,".format(*tokens.split()),
+                "evidence": [{"path": f"{record_}/MANIFEST.sha256"}]}
+
+    def twice(directory):
+        """A second attempt of c-a that passed, with its judge's record."""
+        with open(directory / suite / "attempts.tsv", "a",
+                  encoding="utf-8") as table:
+            table.write(remap["row"]("gcc", "c-a", "3", "PASS"))
+        remap["judge"](directory / suite, "gcc-c-a.3", "PASS")
+
+    def linked(directory):
+        """c-b2's judge's record a symbolic link to a copy of it beside the
+        record."""
+        path = directory / suite / "gcc-c-b2.1.remap.txt"
+        target = directory.with_name(f"{directory.name}.copy")
+        shutil.copyfile(path, target)
+        path.unlink()
+        path.symlink_to(target.resolve())
+
+    def lettered(directory):
+        """t-a's attempt that passed numbered one, not 1, and its judge's
+        record named so."""
+        table = directory / suite / "attempts.tsv"
+        table.write_text(table.read_text("utf-8").replace(
+            remap["row"]("gcc", "t-a", "1", "PASS"),
+            remap["row"]("gcc", "t-a", "one", "PASS")), encoding="utf-8")
+        (directory / suite / "gcc-t-a.1.remap.txt").rename(
+            directory / suite / "gcc-t-a.one.remap.txt")
+
+    def tree_with(text):
+        """A tree of remap's repository: its test declaration and the list
+        of cases TEXT (its index then as it was)."""
+        repo, path = remap["repo"], REMAP_FORM["inputs"][1][1]
+        was, blob = git(repo, "write-tree").stdout.strip(), git(
+            repo, "hash-object", "-w", "--stdin", stdin=text).stdout.strip()
+        git(repo, "update-index", "--add", "--cacheinfo",
+            f"100644,{blob},{path}")
+        made = git(repo, "write-tree").stdout.strip()
+        git(repo, "read-tree", was)
+        return made
+
+    def digest(text):
+        return hashlib.sha256(text.encode()).hexdigest()
+    for name, record_, reason, tree_, tokens, wanted in (
+            ("the record as the counter writes it", "remap", None, tree,
+             "9 2", "slots=2 record=remap"),
+            ("where git cannot run, the record as the counter writes it",
+             "remap", "no repository", tree, "9 2",
+             "slots=2 record=remap inputs=unchecked (no git)"),
+            ("a count that is not its total", "remap", None, tree, "8 2",
+             "the count 8 of changes is not the record's total 9"),
+            ("the record that its form alone took before, its lines alike "
+             "and its head's digests none", copy("remap-old", old), None,
+             tree, "9 2", at(2, old[1])),
+            ("where git cannot run, that record", "remap-old",
+             "no repository", tree, "9 2", at(
+                 4, old[3], "the gates' record gives")),
+            ("a line left out", copy("remap-short", lines[:8] + lines[9:]),
+             None, tree, "9 2", at(9, lines[9])),
+            ("a line added", copy("remap-long", lines[:12] + [
+                f"failure c3 t-c gcc-t-c.1 {other}"] + lines[12:]), None,
+             tree, "9 2", at(13, f"failure c3 t-c gcc-t-c.1 {other}")),
+            ("its last line left out", copy("remap-unfinished", lines[:12]),
+             None, tree, "9 2",
+             f"its line 13 is no line, where {give} {lines[12]!r}"),
+            ("a line after its last line", copy("remap-after", lines + [
+                lines[12]]), None, tree, "9 2",
+             f"its line 14 is {lines[12]!r}, where {give} no line"),
+            ("two lines exchanged", copy("remap-exchanged", lines[:10] + [
+                lines[11], lines[10]] + lines[12:]), None, tree, "9 2",
+             at(11, lines[11])),
+            ("a changes line twice", copy("remap-changes-twice", lines[:5] +
+                                          lines[4:]), None, tree, "9 2",
+             at(6, lines[4])),
+            ("a failure line twice", copy("remap-failure-twice", lines[:8] +
+                                          lines[7:]), None, tree, "9 2",
+             at(9, lines[7])),
+            *((f"its {kind} digest not the one that its inputs give",
+               copy(f"remap-{kind}", edited(number, f"{kind}_sha256={other}")),
+               None, tree, "9 2", at(number, f"{kind}_sha256={other}"))
+              for number, kind in ((2, "tests"), (3, "cases"),
+                                   (4, "expect"))),
+            ("a changes line's count not the expectation's", copy(
+                "remap-changes", edited(5, lines[4].replace(
+                    "changes 3 ", "changes 2 ", 1))), None, tree, "9 2",
+             at(5, lines[4].replace("changes 3 ", "changes 2 ", 1))),
+            ("its expectation with a key twice", copy(
+                "remap-expect-twice", edited(
+                    4, f"expect_sha256={digest(expect_twice)}"), changed(
+                        REMAP_FORM["expect"], expect_twice)), None, tree,
+             "9 2", f"{REMAP_FORM['expect']} is no expectation whose "
+             "protocol lists its changes (ValueError('a key twice in an "
+             "object'))"),
+            ("a changes line naming a refused attempt", copy(
+                "remap-refused", edited(
+                    6, f"changes 3 gcc-remap-k3-like.1 {other}")), None, tree,
+             "9 2", at(6, f"changes 3 gcc-remap-k3-like.1 {other}")),
+            ("a paired line naming an unmet attempt", copy(
+                "remap-unmet", edited(9, unmet)), None, tree, "9 2",
+             at(9, unmet)),
+            ("where git cannot run, a paired line naming an unmet attempt",
+             "remap-unmet", "no repository", tree, "9 2", at(
+                 9, unmet, "the gates' record gives")),
+            ("where git cannot run, a failure line naming another test's "
+             "attempt that passed", copy("remap-other-test", edited(
+                 8, f"failure c1 t-a gcc-t-b.1 {sha['gcc-t-b.1']}")),
+             "no repository", tree, "9 2", at(
+                 8, f"failure c1 t-a gcc-t-b.1 {sha['gcc-t-b.1']}",
+                 "the gates' record gives", "<a failure or paired line of a "
+                 "test row's attempt that passed>")),
+            ("a failure line naming an attempt that attempts.tsv lacks", copy(
+                "remap-lacked", edited(
+                    8, lines[7].replace("gcc-t-a.1", "gcc-t-a.7"))), None,
+             tree, "9 2", at(8, lines[7].replace("gcc-t-a.1", "gcc-t-a.7"))),
+            ("a run with two attempts that passed", copy(
+                "remap-twice", change=twice), None, tree, "9 2",
+             f"the run gcc/c-a has 2 attempts that passed in {suite}/"
+             "attempts.tsv, where one is wanted"),
+            ("a run whose one attempt that passed is not a number", copy(
+                "remap-lettered", edited(
+                    8, f"failure c1 t-a gcc-t-a.one {sha['gcc-t-a.1']}"),
+                lettered), None, tree, "9 2",
+             f"the run gcc/t-a has 0 attempts that passed in {suite}/"
+             "attempts.tsv, where one is wanted"),
+            ("a judge's record missing", copy("remap-missing", change=changed(
+                f"{suite}/gcc-c-b2.1.remap.txt")), None, tree, "9 2",
+             f"{suite}/gcc-c-b2.1.remap.txt is missing"),
+            ("a judge's record that is a symbolic link (to a copy of it)",
+             copy("remap-linked", change=linked), None, tree, "9 2",
+             f"{suite}/gcc-c-b2.1.remap.txt is missing"),
+            ("a judge's record whose SHA-256 is not its line's", copy(
+                "remap-moved", change=changed(f"{suite}/gcc-c-b2.1.remap.txt",
+                                              moved)), None, tree, "9 2",
+             at(12, lines[11], want="paired c2 t-b gcc-c-b2.1 " +
+                hashlib.sha256(moved.encode()).hexdigest())),
+            ("a judge's record that does not pass", copy(
+                "remap-failed", change=changed(
+                    f"{suite}/gcc-t-b.1.remap.txt", "fact run: gcc-t-b.1\n"
+                    "BE_MVP_REMAP: FAIL found=given declared=-\n")), None,
+             tree, "9 2", f"{suite}/gcc-t-b.1.remap.txt: its last line does "
+             "not begin BE_MVP_REMAP: PASS"),
+            ("a judge's record with no newline after its last line", copy(
+                "remap-unended-judge", edited(
+                    12, f"paired c2 t-b gcc-c-b2.1 {digest(unended)}"),
+                changed(f"{suite}/gcc-c-b2.1.remap.txt", unended)), None,
+             tree, "9 2", f"{suite}/gcc-c-b2.1.remap.txt: its last line does "
+             "not begin BE_MVP_REMAP: PASS"),
+            ("a judge's record that the manifest does not list", copy(
+                "remap-unlisted", unlisted=f"{REMAP_FORM['suites'][0]}/"
+                "clang-remap-k3-like.1.remap.txt"), None, tree, "9 2",
+             f"{REMAP_FORM['suites'][0]}/clang-remap-k3-like.1.remap.txt is "
+             "not listed with its SHA-256 in the record's MANIFEST.sha256"),
+            ("a judge's record listed with another SHA-256", copy(
+                "remap-relisted", relisted=f"{suite}/gcc-c-b2.1.remap.txt"),
+             None, tree, "9 2", f"{suite}/gcc-c-b2.1.remap.txt is not listed "
+             "with its SHA-256 in the record's MANIFEST.sha256"),
+            ("a last line whose total its lines do not give", copy(
+                "remap-total", edited(13, lines[12].replace(
+                    "failures=2", "failures=3"))), None, tree, "9 2",
+             at(13, lines[12].replace("failures=2", "failures=3"))),
+            ("no newline after its last line", copy(
+                "remap-unended", change=changed(REMAP_COUNTS, "\n".join(
+                    lines))), None, tree, "9 2",
+             "its last line has no newline at its end"),
+            ("a set that names no tree", "remap", None, None, "9 2",
+             "the set names no candidate tree, from which the record's "
+             "lines are derived"),
+            ("a tree that the repository lacks", "remap", None,
+             "0123456789" * 4, "9 2", "candidate_tree 01234567 is not a "
+             "tree in the repository"),
+            ("a tree without the list of cases", "remap", None,
+             remap["bare"], "9 2", f"the candidate's tree "
+             f"{remap['bare'][:8]} has no {REMAP_FORM['inputs'][1][1]}"),
+            ("a list of cases with a key twice", copy(
+                "remap-cases-twice", edited(
+                    3, f"cases_sha256={digest(cases_twice)}")), None,
+             tree_with(cases_twice), "9 2", "the candidate's tree's "
+             f"{REMAP_FORM['inputs'][1][1]} is no list of cases "
+             "(ValueError('a key twice in an object'))"),
+            ("a list of cases naming a test that is no run's name", "remap",
+             None, tree_with(listed_cases.replace('"t-a"', '"t/a"', 1)),
+             "9 2", "'t/a' is no run's name")):
+        passes = wanted.startswith("slots=")
+        finding = wanted if passes or wanted.startswith("the count ") else \
+            f"{record_}/{REMAP_COUNTS}: {wanted}"
+        outcome, findings, detail = only(run(check_candidate_counts, {
+            "repo": remap["repo"], "git": reason, "set": {
+                "name": "M16 candidate", "candidate_tree": tree_,
+                "claims": [clause(tokens, record_)]}}),
+            None if passes else finding)
+        out.append((f"M16's counts' record: {name} (the counts check alone)",
+                    "PASS" if passes else "FAIL", outcome, findings, detail,
+                    wanted if passes else None))
+    # Its tree absent from a shallow clone, the record copied into one:
+    # skipped, as the tree check is (not_found()).
+    shutil.copytree(remap["record"], shallow / "remap")
+    out.append(("M16's counts' record: its tree absent from a shallow clone "
+                "(the counts check alone)", "skipped", *run(
+                    check_candidate_counts, {
+                        "repo": shallow, "git": None, "set": {
+                            "name": "M16 candidate", "candidate_tree": tree,
+                            "claims": [clause("9 2", "remap")]}}),
+                f"({SHALLOW})"))
+    # M16's own runs, frozen with its form, are the judge's (OWN_RUNS of
+    # tests/check-remap.py) at this tree.
+    judges = [ast.literal_eval(node.value) for node in ast.parse(
+        (REPO / "mvp/tests/check-remap.py").read_text("utf-8")).body
+        if isinstance(node, ast.Assign) and [
+            getattr(target, "id", None) for target in node.targets] == [
+                "OWN_RUNS"]]
+    out.append(("M16's own runs, the judge's at this tree", "PASS", "PASS" if
+                judges == [REMAP_FORM["own"]] else "FAIL", [] if judges == [
+                    REMAP_FORM["own"]] else [f"the judge's OWN_RUNS are "
+                                             f"{judges!r}, not the form's "
+                                             f"{REMAP_FORM['own']!r}"],
+                f"runs={len(REMAP_FORM['own'])}", None))
     sets = candidate_sets(json.loads((further / "claim-ledger.json"
                                       ).read_text("utf-8")))
     second, later = sets[0][2], sets[1][2]
