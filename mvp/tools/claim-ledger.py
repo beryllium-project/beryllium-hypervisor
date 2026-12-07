@@ -87,7 +87,9 @@ the set has board rows; else the docs with two made-up board rows, their
 paragraph, "Under emulation," in the limit, and its diagnostic sentence, so
 that every case holds before the board's rows exist and after. Each
 further set's cases run likewise on a base of their own: the docs where
-the ledger has further sets, else the docs with a made-up one (M99).
+the ledger has a set from M16's on, else the docs with a made-up one (M99)
+after the ledger's further sets, so that every case of a set from M16's on
+holds before its set exists and after.
 """
 
 import argparse
@@ -1805,29 +1807,32 @@ def requote(path, index, text):
 
 def further_base(base):
     """The further sets' cases' base, the copy of the docs BASE: as it is
-    where the ledger has further sets; else with one made-up set, M99, on a
-    page of its own, claim-example.md: five rows of a clause, each holding
-    one count of the kind that a clause may state, two sentences of a
-    limit, rows citing two files of the tree, and its table rendered."""
-    if FURTHER in json.loads((base / "claim-ledger.json").read_text("utf-8")):
+    where the ledger has a set from M16's on; else with one made-up set
+    from M16's on, M99, after the ledger's further sets, on a page of its
+    own, claim-example.md: three rows of a clause, the first two holding
+    the two counts of M16's form and the third the proof about the
+    abstract model, two sentences of a limit, rows citing three files of
+    the tree, and its table rendered."""
+    further = json.loads((base / "claim-ledger.json").read_text(
+        "utf-8")).get(FURTHER, [])
+    if not isinstance(further, list) or any(
+            milestone(set_) >= FROM_M16 for set_ in further):
         return
 
     def cites(path, note):
         return [{"path": path, "sha256": file_sha(REPO / path), "note": note}]
-    declaration = ("mvp/scenarios/io-service/tests.json",
+    judge = ("mvp/tests/check-remap.py", "The judge of the example's runs.")
+    declaration = ("mvp/scenarios/remap/tests.json",
                    "The declaration of the example's runs.")
-    judge = ("mvp/tests/check-io.py", "The judge of the example's runs.")
-    parts = (("In the self-test's example, each of [n] tested requests of "
-              "its device was refused,", ["adversarial test", "emulation"],
-              declaration),
-             ("each of [n] tested messages of its device was refused,",
-              ["adversarial test", "emulation"], declaration),
-             ("each of [n] tested boots passed its handoff in order,",
-              ["semantic checker", "emulation"], judge),
-             ("each of [n] tested pauses and terminations stopped its device "
-              "first,", ["adversarial test"], declaration),
-             ("and each of [n] tested attacks left the canaries unchanged.",
-              ["adversarial test", "semantic checker"], judge))
+    model = ("model/proof/MappingClaims.v", "The example's rule, stated "
+             "about an abstract model.")
+    parts = (("In the self-test's example, in each of [n] tested changes, "
+              "no guest kept a right that the change withdrew,",
+              ["adversarial test", "emulation"], judge),
+             ("in each of [n] tested failures of a step, the run ended,",
+              ["adversarial test"], declaration),
+             ("and a rule of the example is stated about an abstract model "
+              "of it.", [PROOF], model))
     sentences = ("The example is made up, and its page is no claim of the "
                  "project.", "Its rows and its page are written by the "
                  "self-test alone.")
@@ -1848,7 +1853,8 @@ def further_base(base):
         "The self-test's example of a further set's page. Its clause:", "",
         *quoted(" ".join(part for part, _, _ in parts)), "", "Its limit:", "",
         *quoted(" ".join(sentences))]) + "\n", encoding="utf-8")
-    mutate(base, "ledger", lambda data: data.update({FURTHER: [example]}))
+    mutate(base, "ledger", lambda data: data.update(
+        {FURTHER: data.get(FURTHER, []) + [example]}))
 
 
 def board_base(base, record):
@@ -1993,9 +1999,10 @@ def candidate_direct_cases(scratch, record, further):
     and gates' records with counts' records of each form made here, each clause
     in a set named M15 candidate or M16 candidate (the counts check alone);
     and, of the further sets' base FURTHER, the first further set's page the
-    second set's (the schema check alone), its table, which names its place,
-    render on it, and each form's paragraph in the tables of that set and of it
-    named M16 candidate.
+    second set's (the schema check alone), its sets (a set from M16's on among
+    them, M99 only where the ledger has none), the first further set's table,
+    which names its place, render on it, and each form's paragraph in the
+    tables of that set and of it named M16 candidate.
     [(name, the outcome wanted, the outcome, findings, detail, the detail
     wanted or None)], a skip's detail its reason in parentheses, as check
     prints it; a FAIL wanted is a FAIL by the one finding wanted."""
@@ -2296,6 +2303,19 @@ def candidate_direct_cases(scratch, record, further):
                         check_candidate_schema, {"set": candidate,
                                                  "earlier": [second]}),
                         finding), None))
+    # The further sets' base holds a set from M16's on in every state: the
+    # ledger's own where it has one, else M99 after the ledger's further
+    # sets.
+    own = [set_["name"] for _, _, set_, _ in candidate_sets(json.loads((
+        DOCS / "claim-ledger.json").read_text("utf-8")))[1:]]
+    names = [set_["name"] for _, _, set_, _ in sets[1:]]
+    wanted = own + ["M99 candidate"] * all(
+        milestone({"name": name}) < FROM_M16 for name in own)
+    out.append(("the further sets' base, with a set from M16's on", "PASS",
+                "PASS" if names == wanted else "FAIL", [] if names == wanted
+                else [f"its further sets are {', '.join(names)}, not "
+                      f"{', '.join(wanted)}"], "further=" + ",".join(
+                          name.split()[0] for name in names), None))
     table = (further / rendering_name(later)).read_text("utf-8")
     missing = [words for words in ("ledger's third set", "and from every "
                                    "other") if words not in table]
