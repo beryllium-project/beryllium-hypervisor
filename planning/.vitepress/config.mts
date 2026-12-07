@@ -692,7 +692,7 @@ export default defineConfig({
             link: '/mvp-m16-design'
           },
           {
-            text: 'MVP M16 evidence record (M16-3)',
+            text: 'MVP M16 evidence record and result (M16-3 and M16-4; the result proposed 2026-12-07)',
             link: '/mvp-m16-evidence'
           },
           {
@@ -1460,7 +1460,7 @@ export default defineConfig({
             link: '/mvp-m16-design'
           },
           {
-            text: 'MVP M16 evidence record (M16-3)',
+            text: 'MVP M16 evidence record and result (M16-3 and M16-4; the result proposed 2026-12-07)',
             link: '/mvp-m16-evidence'
           },
           {
@@ -2113,7 +2113,7 @@ export default defineConfig({
             link: '/mvp-m16-design'
           },
           {
-            text: 'MVP M16 evidence record (M16-3)',
+            text: 'MVP M16 evidence record and result (M16-3 and M16-4; the result proposed 2026-12-07)',
             link: '/mvp-m16-evidence'
           },
           {

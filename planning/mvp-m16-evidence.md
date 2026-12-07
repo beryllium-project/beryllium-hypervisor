@@ -3,19 +3,21 @@
 
 # MVP M16 evidence record
 
-This record holds the evidence of M16's build, M16-3, made under the
-accepted [M16 plan](mvp-m16-plan.md) (accepted 2026-12-01, `dd7eb991` on
+This record holds the evidence of M16's build, M16-3, and of M16-4, the
+words and the gates, made under the accepted
+[M16 plan](mvp-m16-plan.md) (accepted 2026-12-01, `dd7eb991` on
 `main`),
 [Revision 6 of the security model](security-model-v1.md#revision-6-2026-12-04-mappings-that-change-among-declared-states)
 (accepted 2026-12-04, `f4b93ba0`), and [design](mvp-m16-design.md)
-(accepted 2026-12-04, `d7531c0b`). It grows with the build: one section
-for each range of commits that comes to the responsible human. It
-records what was run, when, on which content, and what it printed; it
-makes no claim beyond those lines. Every run of record here is under
-emulation, on the workstation `l1` (an Intel i9-14900K, 24 cores and 32
-threads, 62 GB, Fedora 44). Development checks, on the workstation and
-on a second host, are told as such, and no record rests on them. Nothing
-here ran on a board.
+(accepted 2026-12-04, `d7531c0b`). It grew with the work: one section
+for each range of commits that came to the responsible human. Its last
+section, M16-4's, also holds M16's result, which has no page of its
+own. It records what was run, when, on which content, and what it
+printed; it makes no claim beyond those lines. Every run of record here
+is under emulation, on the workstation `l1` (an Intel i9-14900K, 24
+cores and 32 threads, 62 GB, Fedora 44). Development checks, on the
+workstation and on a second host, are told as such, and no record rests
+on them. Nothing here ran on a board.
 
 ## M16-3a to M16-3c, with the first parts of M16-3d and M16-3e: the first range
 
@@ -2352,3 +2354,1006 @@ responsible human with this range.
   no management request; and an access to a withdrawn page from VS
   mode, by a guest's kernel, is shown by reading alone (the design's
   fact F-20).
+
+## M16-4: the words, the gates, and the result
+
+This section is M16-4's, the plan's last work package, "The words and
+the gates" (the plan's section 8). It records the tools that the claim
+needs; the claim's page and the ledger's set; the guide's, the
+README's, and the planning pages' words; the candidate, with the
+proofs' records derived there; the gates at the candidate; and the
+result. As M17-4's result was, M16's is given here, in its evidence
+record, and has no page of its own (reading 4, below).
+
+### Outcome first
+
+M16-4's exit (the plan's section 8: "The gates pass. M16's result is
+accepted, by the sign-off of its range") is met as far as the gates go:
+the ten gates of the design's 7.3 passed at one candidate, each from a
+clean clone (the driver's last line, `ALL GATES DONE`, at 17:27Z on
+2026-12-07). The rest is the responsible human's sign-off of this range.
+
+- **The candidate is one tree,
+  `c1807c6801ce1fb66ee7d523e47e2e7934cf9481`:** the tree of exact commit
+  `d1ad6791fd3fb180d22cb7414c05fd194c458488`, as that commit was when
+  the gates ran, before any sign-off. The gates ran at it one at a time,
+  from 08:42Z on 2026-12-07 to 17:27Z on 2026-12-07 ("The gates",
+  below), `verify` with every suite among them; the board's build gate
+  ran nothing on the board.
+- **M16-3f, the re-proof and the gates.** Its exit (the design's 7.1) is
+  "The accepted proofs' verdicts unchanged at each point". The points of
+  7.2 before the candidate are in the first range's section:
+  `./be model-check` at the ends of M16-3a, M16-3c, and M16-3e, and
+  `verify` with every suite at the end of M16-3c, each with the accepted
+  verdicts. At the candidate, `./be model-check` printed the accepted
+  gates' lines as at the second range's 13th commit, and `verify` gave
+  every suite's verdict of M16-3c's run and of the M15 candidate's
+  record ("`verify` at the candidate", below).
+- **The proofs' records** are derived at the candidate from the signed
+  `5416822ee0a60d0535dabb6bd3d90ed8b0453799`, the public `main` over
+  which the range was cut (the design's 7.2): the target digests, and
+  the litmus record with `remap`'s set of sequences, which comes with
+  the seventeen litmus tests, M1 to M5 and their twelve controls, and
+  with `remap`'s 34 excerpts. The candidate's commit holds them and the
+  two ledger pins that they move (C-56, and M16-C06's entry for the
+  litmus record), and nothing else. The derivation printed
+  `RECORDED symbols=89 lines=308`. The MVP README's open items 173 and
+  185 close with the result's commits.
+- **The claim's page,** `mvp/docs/claim-mappings.md`, holds the clause
+  and its required limit in the design's words (its 4.18), unchanged:
+  six parts and fifteen sentences. The claim ledger holds the page as
+  its fourth set, `M16 candidate`, with six claim rows and fifteen
+  non-claim rows. The range's 10th commit has the page and the set name
+  the candidate's tree, and the set's claim rows cite the gates' record
+  by its `MANIFEST.sha256`. From that commit the ledger's check derives
+  that record's `host/records/remap-counts.txt` again, from the
+  candidate's tree and from the runs and judge's records that the
+  gates' record holds, requires the record to be those lines, and holds
+  the clause's two counts to its totals: 9 tested
+  changes and 9 tested failures of a step ("The
+  claim's counts", below).
+- **The tools that the claim needs,** four commits of
+  `mvp/tools/claim-ledger.py` alone: a proof about the abstract model
+  as a candidate set's method, from M16's set on; each set's counts
+  held to its counts' record in its own form; the self-test's made-up
+  set in M16's form; and, after the review round, M16's counts' record
+  derived again and held to the candidate's tree and the gates' record
+  line for line (the round's first finding).
+- **The words:** the claim's page, the ledger's set and its rendering,
+  `mvp/docs/claim-ledger-mappings.md`; the guide's section 14, with a
+  new subsection, "The claim, and its counts"; the README; the
+  glossary; the roadmap; the planning index; and the AI-assistance
+  disclosure's section 32, in two parts. As in M15-4, the README and
+  the planning pages come in two states: what lands before the
+  candidate is true at the candidate, and the lines that speak of the
+  result land with the result.
+- **One review round,** before the candidate was cut, on an unlisted
+  model: six findings, five of them blockers and one major, none in the
+  monitor, a proof, or a test row, and all six taken: the ledger's
+  check of M16's counts now derives the counts' record again, four of
+  the set's notes now say what the code does, and what M5 rests on is
+  said in words ("The review round", below).
+- **The soft limits:** none was re-set in M16-4. At the range's tip
+  the harness stands at 7,766 of its 9,000, and the litmus
+  kind at 859 of its 1,200 ("The soft limits", below).
+
+It is emulation: nothing ran on a board. The claim speaks of the
+tested changes and the tested failures of a step, and of one statement
+proved about an abstract model of the protocol, and is read with its
+required limit. MVP 1.0's claim, the M11 candidate's, and the M15
+candidate's do not change, and no image of the release is a `remap`
+image.
+
+### The commits
+
+The range is eleven commits over
+`5416822ee0a60d0535dabb6bd3d90ed8b0453799`, the public `main` when the
+candidate was cut: the tools, each a whole step, with the fix that the
+review round asked for; the words, as they are true at the candidate;
+the disclosure's first part; the candidate, which holds the proofs'
+records; and, after the gates, the records, the candidate named, and the
+result.
+
+| # | Commit |
+| --- | --- |
+| 1 | mvp: the claim ledger admits a proof about the abstract model as a candidate set's method, from M16's set on |
+| 2 | mvp: the claim ledger holds each set's counts in its own form, M16's to `remap`'s counts' record |
+| 3 | mvp: the claim ledger's self-test makes its further set in M16's form |
+| 4 | mvp: the claim ledger derives M16's counts' record again from the candidate's tree and the gates' record (the review round's first finding) |
+| 5 | mvp: M16's claim page, the ledger's fourth set and its rendering, the guide, and the README |
+| 6 | planning: the glossary, the roadmap, and the planning index for M16-4, with M18's plan as accepted |
+| 7 | docs: the disclosure's section 32 (M16-4, to the candidate) |
+| 8 | verify: the proofs' records at M16's candidate, with the litmus tests M1 to M5 (items 173 and 185). **The candidate** |
+| 9 | The three records of the gates at the candidate |
+| 10 | The candidate named: the ledger's set names its tree and cites its record, with its counts; the claim page's section on the candidate; the README's result lines |
+| 11 | The result: this record's M16-4 section, the planning pages' result lines, the disclosure's second part, and the root README's note |
+
+This record names the range's commits by their place in it: their IDs
+change when the responsible human signs them off. The candidate alone
+is named by its ID as it was when the gates ran, since the records
+hold that ID, and by its tree, which a sign-off on the same `main`
+keeps. So the range is signed on the `main` over which it was cut,
+before any other push to it (reading 14, below).
+
+The first three commits are the three parts of the tools' design, and
+the 4th is the tool's fix that the review round asked for; each was
+read line by line by the owner session before it landed. The 5th holds
+the words under `mvp/` but the disclosure's, which land together: the
+page links the guide's section and the ledger's rendering, the set
+cites the page, and the ledger's check holds each to the other; it
+also holds the words that the review round's answers changed. The 6th
+holds the words under `planning/`. The candidate's commit holds the
+proofs' records, the seventeen tests and their excerpts, and the
+ledger's pins on them, and nothing else (reading 3, below). The lines
+that speak of the result land in the 10th and the 11th commits.
+
+**The tools' sizes.** The tools' design estimated about 205 counted
+lines of `claim-ledger.py`, between 160 and 280. The three commits add
+44, 195, and 37 (the design's estimates for the three pieces: 39, 142,
+and 25), so 276 in all; the harness kind, 6,983 at the range's base,
+stands at 7,027, 7,222, and 7,259 after them. Most of the lines are
+cases of the tool's self-test. Each new rule of the tool was also
+removed in a copy, eleven removals in all (two, seven, and two), and in
+each the self-test failed by exactly the cases that hold that rule (the
+tools' sub-agent's runs; their outputs are not in the tree). After the
+review round, the 4th commit adds 507 more, and the harness kind then
+stands at 7,766; of its rules, nine were each removed in a copy, and in
+each the self-test failed by the cases that hold that rule; eight
+smaller ones, which the owner session changed one at a time in copies,
+were held by no case, so ten cases were added to hold them, and each
+change then failed at its own (the tools' sub-agent's runs and the owner
+session's; their outputs are not in the tree).
+
+Who wrote what, and with which tools, is the AI-assistance
+disclosure's section 32.
+
+### The claim's page and the ledger's set
+
+**The page.** `mvp/docs/claim-mappings.md` opens: "This page is the
+single statement of the claim for the M16 candidate, the mapping and
+invalidation protocol, under emulation." It says that it is not part
+of MVP 1.0, and that it changes none of the release's claim, the M11
+candidate's, or the M15 candidate's. The design's 4.18 opens the
+clause and the limit with the labels "Clause." and "Limit."; the page
+leaves them out, as M15's page does: its first blockquote is the
+clause, and its second follows the heading "Required limit". Both are
+4.18's word for word, by the ledger tool's own reader of a page's
+blockquotes and by the owner session's own comparison: the clause in
+six parts, and the limit in fifteen sentences. Until the 10th commit
+each count in the clause is written `[n]`, and the page's section "The
+candidate" says that the ledger names no tree. Its section "Where the
+evidence is" says what one unit of each count is, what the counts'
+record holds, and that the litmus tests M1 to M5 come with the
+candidate's commit.
+
+**The set.** The ledger's fourth set, after the release's, the M11
+candidate's, and the M15 candidate's: name `M16 candidate`; page
+`claim-mappings.md`; rendering `claim-ledger-mappings.md`; firmware
+commit `ed70256dd22c09962d146e433834239825ef0616`, as the other further
+sets have it; and scope: "M16: the mapping and invalidation protocol,
+under emulation, in remap's own images and its test images, on QEMU's
+virt machine. No row here is part of MVP 1.0's claim, of the M11
+candidate's, or of the M15 candidate's, and none is about a released
+image." Its claim rows, each a part of the clause:
+
+| Row | The clause's part | Methods | Evidence at the 5th commit |
+| --- | --- | --- | --- |
+| M16-C01 | The changes, among declared and sealed states, one at a time | host unit test, semantic checker, emulation | 6: the scenario, its generator, the two monitor sources of the protocol, the capture checker, the image checker |
+| M16-C02 | In each tested change, no access after the first refused one until a later change gives the page again | semantic checker, emulation | 4: the guest program, the oracle, the judge, the run harness |
+| M16-C03 | No change of a page's contents in a state that gives no VS domain the right to write it | semantic checker, emulation | 3: the guest program, the judge, the scenario |
+| M16-C04 | At the end, the writer's last value, and each changed hart's root that of the state in force | semantic checker, emulation | 4: the oracle, the judge, the guest program, the scenario's generator |
+| M16-C05 | In each tested failure of a step, the run ended and nothing was given | adversarial test, semantic checker, emulation | 6: the list of 5.3's cases, the rows' declaration, the judge, the two monitor sources, the image checker |
+| M16-C06 | The order, proved about an abstract model, under named premises | proof about the abstract model, semantic checker | 6: the protocol's claim, model, scenario, and assumptions modules, its gate script, and the litmus record |
+
+That is 29 evidence entries, of 18 files, each with its SHA-256. The
+fifteen non-claim rows, M16-N01 to M16-N15, each hold one sentence of
+the limit and a note that says what it rests on: among them the
+emulator's source at its pin (N01), the plan's section 9 (N03),
+Revision 6 (N02, N04 to N06, and N10 to N13), the design's 4.14 (N07),
+the scenario file (N08 and N09), the rows' declaration (N14), and this
+record (N15).
+
+**At the 5th commit** the set names no tree (`candidate_tree` is null)
+and each count is `[n]`. The ledger's check there:
+`BE_MVP_CLAIM_LEDGER: PASS checks=36 claims=61 boundary=18 candidate=M11 candidate_claims=10 candidate_non_claims=17 candidates=M15,M16 M15_claims=7 M15_non_claims=21 M16_claims=6 M16_non_claims=15`.
+Before the tools' commits existed, the set and the page were tried in a
+copy of the words' tree with the tool as signed: the rendering passed,
+with four tables, and the check failed on M16's methods alone (the proof
+of C06); with that method left out, it failed on the counts alone ("no
+count of the clause"), every other check of the set passing: the tools'
+first two commits answer the two.
+
+**At the 10th commit** the set names
+`c1807c6801ce1fb66ee7d523e47e2e7934cf9481`; each of its claim rows cites
+the gates' record's `MANIFEST.sha256`, last among its evidence, 41
+evidence entries of 25 files in all; C06 cites the tests M1 to M5 and
+also cites the `verify` record's `litmus.txt`, so that the litmus
+suite's verdicts are bound (reading 11); and its two counts are written:
+9 tested changes and 9 tested failures of a step. The ledger's check
+there: `M16 tree: PASS tree=c1807c68 commit=d1ad6791`,
+`M16 counts: PASS slots=2 record=mvp/results/20261207-m16-candidate`,
+and the last line
+`BE_MVP_CLAIM_LEDGER: PASS checks=36 claims=61 boundary=18 candidate=M11 candidate_claims=10 candidate_non_claims=17 candidates=M15,M16 M15_claims=7 M15_non_claims=21 M16_claims=6 M16_non_claims=15`.
+The page's section "The candidate" names the tree, the three records,
+and the dates of the gates, as M15's page does.
+
+### The candidate's proofs' records and the litmus tests
+
+The design's 7.2: "The target digests and the litmus record are
+derived again once, at M16-4's candidate, from the responsible human's
+last signed commit, and never from an unsigned one; `verify` then runs
+as one of the gates." By the first range's reading 49, M1 to M5, their
+controls, and `remap`'s excerpts come with the candidate's commit.
+
+- **Where.** In a clean clone at the 7th commit, at the gates' own path,
+  so that each ELF file's whole digest that the record reports is the
+  gates' build's (07:17Z to 07:19Z on 2026-12-07). The paths that the
+  records bind (the litmus tool's inputs: `mvp/src`, `mvp/Makefile`,
+  `mvp/scenarios`, the scenario generator, the device-tree generator,
+  the policy checker, the port tool, the tool lock, `mvp/guest`, and
+  `bringup/k3-b2`), and the three further inputs of the MVP README's
+  open item 174, were required equal to
+  `5416822ee0a60d0535dabb6bd3d90ed8b0453799`'s first: equal.
+- **What.** The 34 excerpts copied in; the target digests written with
+  the target `5416822ee0a60d0535dabb6bd3d90ed8b0453799` and checked,
+  `RECORDED files=13`, then `PASS files=13`, the committed file's but
+  for its target line; the litmus record written with that target and
+  checked, `RECORDED symbols=89 lines=308`, then
+  `PASS elfs=4 symbols=89 lines=308 elf_files=equal`; the seventeen
+  tests fitted to the record's addresses and digests,
+  `FIT: 17 files; recorded remap symbols 34, uncited []`; the tool's
+  self-test, `PASS cases=75`.
+- **Compared** with the owner session's derivation at the signed tip
+  ("The rehearsals", below) and with the files of M16-3e:
+  `sequences.txt: equal to the owner's scratch derivation but for file_sha256=`;
+  `excerpts: 34 files equal to the scratch's`;
+  `tests: 17 compared with Part 4b's and the scratch's`;
+  `target-digests.txt: the committed file's but for its target line`;
+  `verdict=EQUAL`.
+- **The ledger's pins.** Two rows cite the litmus record: C-56, whose
+  pin moves with the record, and M16-C06, whose entry the 5th commit
+  pinned to the record as signed, and which moves too. The entries of
+  the earlier tests L1, L3, L4, and L5 (in C-54, C-56, C-57, and C-58)
+  do not move, since no symbol row of the record moves and those tests
+  are not changed: C-56's and M16-C06's pins of
+  `mvp/verify/litmus/sequences.txt` moved (`a1c728f3cec6` to
+  `cc0e2fd1a2ca`), and C-54's, of `mvp/verify/litmus/L1.litmus`, did
+  not. Each moved pin's note gains a sentence of the owner session's.
+
+**The tests.** Seventeen files under `mvp/verify/litmus/`, one for each
+of M1 to M5 and their twelve controls, as the design's 4.14 tables
+them: M1, a request read whole (O1), with two controls; M2, a record
+read whole (O2), with two; M3, the handoff where a writer loses (O3),
+with one; M4, the handoff where a reader loses (O3), with four; and
+M5, the record before the ring's later records (O5), with three. Each
+test is one file for both toolchains: GCC's and Clang's sequences have
+the same accesses, fences, and branches in the same order, and differ
+only in the sense of the serve's branch on the request's number (GCC's
+`beq`, Clang's `bne`: the same two paths), which M1 models and says
+so. Each line gives its GCC address and its Clang address.
+
+They were written and run in M16-3e, in scratch, never committed: first
+fitted to scratch monitors on 2026-12-04 (from 14:42Z), then fitted
+again to `remap`'s monitors as the work that became M16-3's first range
+built them (21:02Z to 21:30Z), and run once under `herd7`, at 21:20:30Z:
+`BE_MVP_LITMUS: PASS premises=9 controls=12 never=10 sometimes=12 not_run=0`,
+each of M1 to M5 and L1 to L5 `Never` and each control `Sometimes`. The
+owner session read them then (21:32Z): their seventeen programs,
+comments removed, equal the scratch fitting's, and fourteen of them
+equal the drafts written with the litmus tool's change, byte for byte;
+M2 and its two controls differ from their drafts by one line break, with
+the same tokens. The review round read them before the candidate was cut
+("The review round", below).
+
+**The 34 excerpts**, under `mvp/verify/litmus/sequences/remap/`, are
+the recorded sequences of `remap`'s monitors that the tests cite,
+GCC's and Clang's; `fit.py` found every recorded `remap` symbol cited.
+
+### The checks at each commit
+
+Each of the first five commits' whole `./mvp/mvp check` ran from a
+clean clone, on CPUs of its own; the ledger's check and its self-test
+are in it.
+
+| Commit | CPUs; from, to (UTC) | What the check showed |
+| --- | --- | --- |
+| 1 | 8 to 15; 02:06:12Z, 03:30:27Z | 124 QEMU runs in 128 attempts; the device rows' 132 in 132; the test rows' 44 in 44, no attempt unmet; `changes=9 failures=9`; the ledger's self-test `candidate_mutations=83 candidate_variants=20`; the ledger's check 27 checks |
+| 2 | 24 to 31; 02:06:12Z, 03:57:07Z | 124 QEMU runs in 133 attempts; the device rows' 132 in 132; the test rows' 44 in 44, no attempt unmet; `changes=9 failures=9`; the ledger's self-test `candidate_mutations=94 candidate_variants=23`; the ledger's check 27 checks |
+| 3 | 0 to 7; 02:19:58Z, 03:45:06Z | 124 QEMU runs in 132 attempts; the device rows' 132 in 132; the test rows' 44 in 44, no attempt unmet; `changes=9 failures=9`; the ledger's self-test `candidate_mutations=120 candidate_variants=27`; the ledger's check 27 checks |
+| 4 | 8 to 15; 05:47:32Z, 07:13:02Z | 124 QEMU runs in 129 attempts; the device rows' 132 in 132; the test rows' 44 in 44, no attempt unmet; `changes=9 failures=9`; the ledger's self-test `candidate_mutations=150 candidate_variants=30`; the ledger's check 27 checks |
+| 5 | 24 to 31; 05:47:32Z, 07:40:25Z | 124 QEMU runs in 132 attempts; the device rows' 132 in 132; the test rows' 44 in 44, no attempt unmet; `changes=9 failures=9`; the ledger's self-test `candidate_mutations=150 candidate_variants=30`; the ledger's check 36 checks |
+
+The 6th and the 7th change no code: the 6th changes `planning/` alone,
+and the 7th the disclosure. Each got the release clone's text checks,
+the ledger's check among them, and each passed: the 6th's
+`check-plan.sh` from 07:55Z to 07:59Z, and the 7th's `check-result.sh`
+from 07:59Z to 08:03Z on 2026-12-07; the ledger's line in each
+`BE_MVP_CLAIM_LEDGER: PASS checks=36 claims=61 boundary=18 candidate=M11 candidate_claims=10 candidate_non_claims=17 candidates=M15,M16 M15_claims=7 M15_non_claims=21 M16_claims=6 M16_non_claims=15`.
+The 7th's, `check-result.sh`, is the code check with the documentation's
+checks before it. The 8th is the candidate, whose checks are the gates.
+The 9th, the 10th, and the 11th report their own checks in their
+messages, as M15-4's result did: a page cannot hold the result of a
+check of the tree that it is part of. Among them is the design's 7.3:
+"M16-4 runs a whole `./mvp/mvp check` on the result's whole content
+before it is presented", at the 11th commit's tree.
+
+The release clone's text checks on the first eight final commits:
+PASS on each, from 07:40Z to 08:06Z on 2026-12-07.
+
+Development checks came first, in the clones where the work was done; no
+record rests on them. At each tools' working commit the ledger's check
+printed the base's output byte for byte (the set was not yet in that
+tree), lint passed, and the self-test passed with
+`candidate_mutations=83 candidate_variants=20`, then 94 and 23, then 120
+and 27 (82 and 19 at the base). In the words' working tree, over the
+tools' second, the check passed with 36 checks, the self-test with 120
+and 26, and lint. The tools' sub-agent ran no whole check: its clone
+held none of the build's pinned sources, which it would have fetched.
+
+### The rehearsals
+
+- **The derivation, at the signed tip** (2026-12-07, 00:34:20Z to
+  00:34:27Z; the owner session's, in a fresh clone of
+  `5416822ee0a60d0535dabb6bd3d90ed8b0453799`, its guest's outputs seeded
+  from another clone and checked against the tip's pins, `files=28`,
+  with no fetch and no kernel build). The four ELF files were built (the
+  `two-guests` and `remap` monitors, GCC's and Clang's). The committed
+  record's sequences check failed on its `elf` lines alone (open item
+  173). With the 34 excerpts copied in, `--write` with that commit as
+  the target printed `RECORDED symbols=89 lines=308`, and
+  `--check-sequences`
+  `PASS elfs=4 symbols=89 lines=308 elf_files=equal`. Against M16-3e's
+  record, the target line and the four `elf` lines' whole-file digests
+  alone differ: every digest without debug sections, and every symbol
+  row, is equal. `fit.py`:
+  `FIT: 17 files; recorded remap symbols 34, uncited []`; the 17 tests
+  byte for byte M16-3e's; the tool's self-test `PASS cases=75`; and
+  `herd7`, once, in the verifier's image:
+  `BE_MVP_LITMUS: PASS premises=9 controls=12 never=10 sometimes=12 not_run=0`.
+  So the second range moved no symbol that the record cites, in either
+  set or toolchain: its monitor changes are under the test switches,
+  which neither set's images define.
+- **The gates, at a scratch commit of the range's content before the
+  candidate** (03:47Z to 07:13Z on 2026-12-07): the gates but `verify`,
+  each PASS. It is a rehearsal, and no record rests on it.
+- **The records and the set's second state,** on that rehearsal's
+  record: two records made, the gates' record and the CHERI check's,
+  `--verify` PASS
+  (`records: no verify record (verify has not passed here)`); the
+  ledger's check with the record cited, PASS
+  (`M16 counts: PASS slots=2 record=mvp/results/20261207-m16-candidate`);
+  with a stand-in `verify` record
+  (`verify-standin: mvp/results/20261207-verify-m16-candidate elfs=4 symbols=89 lines=308 verdicts=22`).
+  The rehearsal stopped before `verify`, so it made no `verify` record;
+  the stand-in was the owner session's (a `verify.txt` of the three
+  lines that the set's second state reads, and the derivation's `herd7`
+  record), and no verifier made it. Its CHERI check, at the trial's 9th
+  commit, took no committed record (PASS: its 234 plain images each
+  equal to the reference build's, and `records=none`: the guard compared
+  no record). The trial's 9th held the review's fix to
+  `mvp/tools/claim-ledger.py`, which the rehearsal's candidate lacked,
+  and the guard compares no record whose candidate differs from the tree
+  under check outside its exclusions.
+- **The ledger in each state of the set** (the tools' sub-agent's, at
+  its third working commit and three scratch commits over it, with a
+  stand-in set: 4.18's words, and methods and files of its own). With
+  no set from M16's on, the check printed the base's output; with the
+  set and its counts `[n]`, it passed, `checks=36`, and
+  `claim ledger candidate M16 counts: PASS slots=2 record=none`; with
+  the set naming a scratch tree, the tree's check passed; and with a
+  stand-in gates' record whose counts' record was in the counter's
+  form, nine and nine, the counts' check passed with it. In each state
+  the rendering and the self-test passed, with
+  `candidate_mutations=120 candidate_variants=27`.
+
+### The gates
+
+Each gate ran from a clean clone of
+`d1ad6791fd3fb180d22cb7414c05fd194c458488`: one at a time, in the order
+below, as a transient service on `l1` (CPUs 0 to 7), behind an empty
+environment; the board's build gate after `check`, in the same clone,
+with the vendor's published files read by path, each against its pin;
+the CHERI check in a second clean clone, whose local `main` was the
+candidate, so that its plain reference was the candidate itself; and the
+two evaluators in their pinned images, with the quiet file of the M12
+lane, which shares the host, set around each, since their containers
+cannot be pinned to CPUs. Each clone took its fetched inputs from the
+host, as M15's candidate's clones did: the evaluator's package cache
+(265 RPMs) and the verifier's (482 RPMs, with its five source archives),
+the firmware base's source and the pinned Linux from the host's mirrors,
+the two userland archives with their signatures
+(`busybox-1.36.1.tar.bz2` and `musl-1.2.6.tar.gz`), and the two earlier
+builds that the lock pins by SHA-256 (the earlier firmware,
+`fw_dynamic.bin`, and the rehearsal's U-Boot, `u-boot.bin`). The driver
+stops at the first gate that fails: none did.
+
+| Gate | When (UTC) | Result |
+| --- | --- | --- |
+| The tool lock | 08:42Z on 2026-12-07 | PASS, in 3 s: `BE_MVP_LOCK: PASS roles=33 host_only_skipped=0 closure=259 lock_sha256=7fba0ae202de` |
+| `./mvp/mvp check` | 08:42Z to 09:58Z on 2026-12-07 | PASS, in 4,552 s: 124 QEMU runs in 131 attempts; the device rows' 132 runs in 132 attempts; the test rows' 44 runs in 44 attempts, no attempt unmet; six sessions; the twins' step, three rows; `BE_MVP_REMAP_COUNTS: changes=9 failures=9`; the bundle, `files=2427 images=1944`; the ledger's 36 checks, with `M16 counts: PASS slots=2 record=none` |
+| The board's build gate, `./mvp/mvp k3-board-gate` | 09:58Z to 09:59Z on 2026-12-07 | PASS, in 24 s: `BE_MVP_K3_GATE: PASS steps=9 images=38`; nothing ran on the board |
+| `./mvp/mvp evaluate` | 09:59Z to 11:15Z on 2026-12-07 | PASS, in 4,617 s: `images=1944 same=1944 differing=0`, the host's build against the pinned evaluator's |
+| The U-Boot rehearsal | 11:15Z to 11:20Z on 2026-12-07 | PASS, in 279 s: 7 cases in 7 attempts |
+| `kernel-repro` | 11:20Z to 11:21Z on 2026-12-07 | PASS, in 69 s: 28 outputs identical in two builds |
+| `./be model-check` | 11:21Z to 11:26Z on 2026-12-07 | PASS, in 275 s: stage 1, the differential, Model 0.3, and the protocol's gate |
+| The model's evaluator | 11:26Z to 11:31Z on 2026-12-07 | PASS, in 280 s |
+| The CHERI check | 11:31Z to 11:56Z on 2026-12-07 | PASS, in 1,544 s: its three parts; the 234 plain images of its default build each equal a reference build's of the same commit, `records=none` |
+| `./mvp/mvp verify` | 11:56Z to 17:27Z on 2026-12-07 | PASS, in 19,867 s: every suite's verdict is M16-3c's run's and the M15 candidate's record's |
+
+**What each gate gains** (the design's 7.3). From M16-3: `check` runs
+`remap`'s rows, 5.3's tests and controls, the generator's host tests,
+and the image checker's mutations; `evaluate` compares `remap`'s
+images; `kernel-repro` builds the guest's Image with the role program;
+`./be model-check` and the model's evaluator check the protocol's
+modules, the differential's four instances as they were; the U-Boot
+rehearsal, the board's build gate, and the CHERI check gain no case,
+their images changing with the guest's Image. From M16-4: `check` runs
+the ledger's checks of its fourth set and the tools' self-test cases,
+and `verify`'s litmus suite runs M1 to M5 and their controls.
+
+**The outputs compared.** `check`'s list of its outputs against the
+second range's gates' list (at its 13th commit): the 840
+path-independent outputs that both lists hold are equal byte for byte,
+and none is in one list alone.
+
+**The accepted gates' lines in `./be model-check`:** stage 1's
+`theorems=26 assumptions_closed=26 citations=100`; the policy layer's
+differential
+`BE_MODEL_DIFFERENTIAL: PASS instances=4 mutations=91 three_way=73 two_way=22 comparisons=241`;
+Model 0.3's `statements=220 assumptions_closed=220`,
+`reads=83 port_rules=52`, and `cases=395 agree=395`; and the protocol's
+gate
+`modules=9 statements=163 lemmas=127 theorems=36 assumptions_closed=36 constants_checked=163`,
+in 16 seconds of the three minutes that the design's 7.4 allows. At the
+second range's 13th commit the first three were as at that range's base,
+`theorems=26 assumptions_closed=26 citations=100`,
+`BE_MODEL_DIFFERENTIAL: PASS instances=4 mutations=91 three_way=73 two_way=22 comparisons=241`,
+and `statements=220 assumptions_closed=220` (with
+`reads=83 port_rules=52` and `cases=395 agree=395`), and the protocol's
+gate printed
+`modules=9 statements=163 lemmas=127 theorems=36 assumptions_closed=36`.
+
+**Beside the gates** ran light work alone, on CPUs other than theirs:
+the owner session's text checks of three rehearsal commits of M18's
+design range, from 09:31Z to 09:45Z, a trial of that range's sign-off on
+a copy, the publication gate's audit of one of those commits, and the
+reading of records. No other whole check, gate, or container of the
+build's ran on the workstation. A development check of one of those
+commits ran on a second host, from 09:46Z to 11:39Z; no record rests on
+it.
+
+### `verify` at the candidate
+
+`./mvp/mvp verify` ran with every suite at
+`d1ad6791fd3fb180d22cb7414c05fd194c458488`, from 11:56:47Z on 2026-12-07
+to 17:27:54Z on 2026-12-07, 19,867 seconds, with exit status 0; its tree
+was clean afterwards. Its records are the ones derived at the candidate,
+now committed. Each suite:
+
+- the sequences check: PASS, `elfs=4 symbols=89 lines=308`;
+- the target digests: PASS, `files=13`;
+- token-equal: PASS, 28 cases, 686 tokens;
+- the qualification: PASS, `arms=9 qualified=6`;
+- the litmus suite:
+  `BE_MVP_LITMUS: PASS premises=9 controls=12 never=10 sometimes=12 not_run=0`;
+- WP: OPEN, 130 of 134 goals, 18 of 24 mutants killed;
+- CN: OPEN, 5 of 55;
+- CBMC, Leaf A: SUCCESSFUL, 336 properties, unwind 4;
+- CBMC, the ring: OPEN, 13,547 of 14,931;
+- the near-limit list: 4,436 runs, none near, 265 crossed.
+
+**Against the last run on this host,** `verify` at the end of M16-3c
+(2026-12-04, 22:47:10Z, to 2026-12-05, 04:22:06Z, 20,094 s:
+`elfs=2 symbols=55 lines=206`; `files=13`; 28 cases and 686 tokens;
+`arms=9 qualified=6`; `premises=5 never=5`; WP 130 of 134 goals and 18
+of 24 mutants; CN 5 of 55; Leaf A 336 properties; the ring 13,547 of
+14,931; 4,419 runs, 265 crossed): of the record's 32 files, 27 are equal
+once run metadata is set aside, and five differ: `verify.txt`,
+`qualification.txt`, `qualification.json`, `litmus.txt`, and
+`leaf-a/wp/mutants.txt`. **Against the M15 candidate's record,**
+`mvp/results/20261204-verify-m15-candidate/`: of the record's 32 files,
+26 are equal once run metadata is set aside, and six differ:
+`verify.txt`, `qualification.txt`, `qualification.json`, `litmus.txt`,
+`leaf-a/wp/mutants.txt`, and `leaf-a/wp/vacuity.txt`. The sequences
+check and the litmus suite now read `remap`'s set as well, so their
+lines differ in form from both: four ELF files and 89 symbols where
+there were two and 55, and the suite's nine premises and twelve
+controls, each test `Never` and each control `Sometimes`. The other
+differences are prover runs of the WP arm that ended at their time limit
+in one run and inside it in the other, and the length of the near-limit
+list. Against M16-3c's run: the qualification case
+`wrong-implementation`, unproved in both, one of whose three open goals
+failed here where all three were at their limit there; mutant m14,
+killed in both, by one more goal at its limit (`D_place_here`); mutant
+m17, killed in both, by one fewer (the same goal); and 4,436 listed runs
+for 4,419, the 17 more the litmus suite's new tests, with 265 crossed in
+each. Against the M15 candidate's record: the same qualification case;
+mutant m16, killed in both, whose goal `D_E7` ended at its limit here
+and failed there; the vacuity case `vacuity-ensures`, unproved in both,
+whose open goal failed here and ended at its limit there; and 265
+crossed runs for 264. No verdict, no count of goals proved, and no count
+of mutants killed changed, so the plan's stop 11 did not apply.
+
+**The four citations of the design's 6.3, condition 2,** read again by
+hand at the candidate, as its 7.2 asks: `be_mvp_hart_main`,
+`be_mvp_dispatch`, `control_loop`, and `build_gstage`, whose text
+changes under `BE_MVP_REMAP`. Each was read again on 2026-12-07, in
+`mvp/src/mvp-hartmain.c` and `mvp/src/mvp-runtime.c` at the candidate;
+and, with comments removed and every `BE_MVP_REMAP` name taken as
+undefined, each monitor source that M16 changed is the design's
+commit's, `d7531c0b`, line for line, but for one line of
+`mvp/src/mvp-monitor.lds`, which names a section that only `remap`'s
+executor object has, as at the end of M16-3c. No file under `mvp/src`
+changes in M16-4 (`git diff` over the range lists no file there), so
+each changed line is where the second range left it: inside a block that
+the define guards, a preprocessor condition that holds as before without
+it, or a comment. Each reading stands for every image built without the
+define, and stage 1 is not asserted of `remap`'s images.
+
+### The claim's counts
+
+The design's 4.18 says what one unit of each count is, and the page's
+section "Where the evidence is" says it again.
+
+- **A tested change** is one change of one passing run of `remap`'s own
+  rows: three runs, `remap/gcc/k3-like`, `remap/clang/k3-like`, and
+  `remap/gcc/k3-like-smepmp`, each making the scenario's three changes
+  (state A to B at tick 256, B to C at 384, and C to A at 512).
+- **A tested failure of a step** is one passing run of a test of the
+  design's 5.3 in which a step of a change fails, the run ends, and
+  nothing is given, and whose control shows otherwise. The list of
+  5.3's cases, `mvp/tests/remap-cases.json`, names nine pairs: a write
+  of `hgatp` that does not take (`t-hgatp`, with three controls,
+  `c-hgatp-install`, `c-hgatp-resume`, and `c-hgatp-take`); the bound
+  (`t-bound`, `c-bound`); a request for an undeclared state
+  (`t-index-count`, `c-index-count`); one with a stale change number
+  (`t-stale`, `c-stale`); a record for another request (`t-record`,
+  `c-record`); a record with a ring position that no ring could hold,
+  three ways (`t-position-below`, `-beyond`, and `-unaligned`, each
+  with its control); and a change that names a VS domain whose guest
+  has ended (`t-ended`, `c-ended`).
+- **Not counted:** `t-index-four` and `t-index-ones`, which run and
+  must pass but have no control of their own (the second range's
+  reading 6); `t-ended-both`, which has none either; `t-ring`, a run
+  that a guest's ring ends while a change is under way, not a failure
+  of a step; and `t-outside`, whose state outside the derived mappings
+  fails at boot, before any step.
+
+**The counts' record**, `records/remap-counts.txt`, written by
+`tests/check-remap.py counts` in `check` from `remap`'s own runs and
+the test rows' runs: its head names its schema,
+`be-mvp-remap-counts-v1`, and the SHA-256 of the rows' declaration, of
+the list of 5.3's cases, and of `remap`'s expectation; then a
+`changes` line for each of `remap`'s own runs, a `failure` line for
+each counted test, and a `paired` line for each of its controls (nine
+and eleven), each naming the attempt that passed and its judge's
+record's SHA-256; and a last line with the totals and no `PASS` (the
+MVP README's open item 189). The evidence bundle derives the same
+lines again from the runs that it holds, and refuses a record that
+differs. In each whole check from the second range's 12th commit on,
+its last line was `BE_MVP_REMAP_COUNTS: changes=9 failures=9`.
+
+**At the candidate,** in the gates' `check`:
+`BE_MVP_REMAP_COUNTS: changes=9 failures=9`. The gates' record holds it
+as `host/records/remap-counts.txt`, with each judge's record that it
+names, under `host/qemu/` and `host/qemu/remap-tests/`. The counter
+binds each counted attempt to its boot ELF as the build holds it, which
+a gates' record does not hold, so it cannot be run on the record (open
+item 189); the owner session ran it again in the gates' clone, which
+keeps its build, and compared its output with the record's: equal, byte
+for byte. From the 10th commit the ledger's check derives the record
+again, as the bundle does: its head from the rows' declaration and the
+list of 5.3's cases as the candidate's tree holds them (by git), and
+from the expectation that the gates' record holds; a `changes` line for
+each of `remap`'s own three runs, a `failure` line for each counted test
+and a `paired` line for each of its controls, in the list's order, each
+naming its run's one passing attempt by the gates' record's
+`attempts.tsv` and the SHA-256 of that attempt's judge's record there,
+which the record's manifest lists and whose last line passes; and the
+last line. It requires the record to be those lines, and each count of
+the page to be its kind's total there:
+`claim ledger candidate M16 counts: PASS slots=2 record=mvp/results/20261207-m16-candidate`.
+Until the review round it held the record to its form alone (its first
+finding).
+
+### The records
+
+The three records of the gates, under `mvp/results/`, are the 9th
+commit:
+
+- `20261207-m16-candidate/`: the tool lock, `check`, `evaluate`, the
+  U-Boot rehearsal, `kernel-repro`, `./be model-check`, and the model's
+  evaluator, made by `./mvp/mvp rc-record --kind candidate` from the
+  gates' clone and its logs, and checked by its own `--verify`
+  (`BE_MVP_RC_RECORD: PASS verify mvp/results/20261207-m16-candidate`):
+  2,527 files, 64.2 MB. Its `rc.txt` names
+  `d1ad6791fd3fb180d22cb7414c05fd194c458488` and its tree. It holds the
+  development bundle of the gates' `check` under `host/`, the counts'
+  record among it;
+- `20261207-verify-m16-candidate/`: `verify`'s record, in the form of
+  the earlier candidates' (32 files), with a README;
+- `20261207-cheri-check-m16-candidate/`: the CHERI check's summary, with
+  the stack's root written `<stack-root>`, and a README.
+
+The board's build gate leaves its own record in the gates' clone; it is
+not committed, as in M15-4. Of a home path or an identifier of the host,
+the records hold none, by the record tool's two privacy rules, the
+ledger's privacy check, and the release's scan.
+
+At the 9th commit, the CHERI check ran again, from 17:34Z to 18:01Z on
+2026-12-07 (1,610 s), in a clean clone that holds the candidate's
+commit, so that its guard takes the committed record's images and sets
+aside its test rows' (PASS: its 234 plain images each equal to the
+reference build's, and the guard took `20261207-m16-candidate`,
+`records=20261207-m16-candidate:234`: it compared 234 of the record's
+images and set aside 492, the test rows'). Beside it ran only light
+work, on other CPUs: the release clone's text checks of a provisional
+commit of the 9th's tree, and the ledger's self-test at the 10th's.
+
+### The soft limits
+
+No limit was re-set in M16-4. At the range's tip, counted by one diff
+from the build's base, `d7531c0b`, as the design's 7.4 counts and as
+the two ranges' sections count:
+
+| Kind | Soft limit | Lines |
+| --- | --- | --- |
+| The monitor (`mvp/src`), with the test images' switches | 1,500 (the design's 1,300) | 1,194 |
+| M-mode code | 0 | 0 |
+| The generators | 1,200 (the design's 800) | 1,061 |
+| The harness: the judge, the oracle's reads, the checkers' rules, the counter, the claim ledger's tool, and the rows (their declaration counted apart, below) | 9,000 (the design's 2,200; 3,000 from 2026-12-04; 6,000 from 2026-12-05) | 7,766 |
+| The guest: the role program | 400 | 368 |
+| The model: the protocol's modules and their gate script | 5,000 | 3,165 |
+| The litmus tests, their excerpts, and the tool's change | 1,200 | 859 |
+
+M16-4 changes nothing under `mvp/src`, `mvp/guest`, or `model/`, and
+none of the generators, so their counts are the second range's. The
+harness gains the claim ledger's tool's 783 lines: 276 in the first
+three commits (7,259 after the 3rd), and 507 in the 4th, the review's
+fix. The litmus kind gains the seventeen tests, 250 counted lines (a
+test's comment is not counted), and the 34 excerpts, 102, at the
+candidate's commit: 507 before it. The litmus record itself,
+`sequences.txt`, is counted apart, as before.
+
+The rows' declaration, `mvp/scenarios/remap/tests.json` (2,097 lines),
+is counted apart, by the first range's reading 52; with it, the harness
+would stand at 9,863 (reading 17, below). The
+second range's record gave the same pair at its 12th commit: 6,983 and
+9,080.
+
+### The review round
+
+One round, before the candidate was cut, read-only, on an unlisted
+model, as each range of M16 has had, of: the tools' three commits; the
+words' commits; the proofs' records as derived, with the seventeen
+tests and their 34 excerpts, which no round had read before; and the
+drafts of this section and of the disclosure's section 32, with a slot
+for each fact of the gates (2026-12-07, from 02:53Z to 03:46Z). It
+found six things, which it marked five blockers and one major, none of
+them in the monitor, a proof, or a test row:
+
+- the ledger's check of M16's counts held the counter's record to its
+  form alone: any number of well-formed `changes`, `failure`, and
+  `paired` lines, with any digests in its head, passed, and the
+  self-test's own passing record had duplicated lines and zero digests;
+- four notes of the set said more than the code does, or other: the
+  judge's (it reads two things of the monitor's own lines, the run's
+  end, and whether hart 0's first request line for a VS domain came
+  before that guest's first access line); the rows' (not every test
+  seeds its defect by a switch or declares a failed step, and not every
+  control leaves a check out); the guest program's (it prints a value
+  line for the first eight changes of a value alone); and the changed
+  hart's refusals (a number below the last served, and not one equal to
+  it, which does nothing);
+- the litmus record does not hold the compiled stores of
+  `be_mvp_post_denial`, which M5's store of the DENIAL record's bytes
+  stands for.
+
+Each finding was checked against the tree by the owner session and
+answered once, and all six were taken. The first by the 4th commit,
+whose rules the counts' section above gives, read line by line by the
+owner session, and tried by it on the counts' record of a whole check
+at an earlier form of the words' commit (28 lines, both totals 9), which
+it takes with git and without, and on a copy with one failure line and
+its paired line left out and the total moved to match, which it refuses
+at that line where git runs. The four notes are rewritten in the 5th,
+with the guide's row of `t-stale`, which said what the hart's note had,
+and the guide's, the README's, and the claim page's words on the
+ledger's check. The sixth in words, in C06's note and in reading 25,
+below. Nothing was sent back to the reviewer. The gates' facts were
+filled from the gates' own logs after the round.
+
+### What this result does not show
+
+- Nothing ran on a board.
+- What no run under the pinned emulator can show (the design's 5.4,
+  and its facts F-1 and F-2): that the fence is needed, that its
+  operands are wide enough, that an absence is not cached, or that the
+  readback of a valid write matters. The three controls of those
+  defects run, and show nothing of them (the second range's reading
+  4). Nothing is shown of a real translation cache, or of the tagging
+  of translations by VMID. Not tested, as 5.4 lists: a cached absence
+  after a give, Svinval, and a walker that writes A or D, none of which
+  the gates' CPU has; and a word of a request or of a record loaded
+  twice, which the compiled sequences' excerpts alone show.
+- What a change binds: a guest, and not HS-mode code on a breached
+  hart. HS-mode code on a breached VS-domain hart is bounded by its
+  hart's physical access profile, built for the union of the declared
+  states, and can record a fence that it did not make; against a
+  breached control hart the guests are bounded by the union, and not by
+  the state in force (the limit's sentences, M16-N04 to M16-N06).
+- The state in force, in the measurement log: the log names the
+  configuration, its declared states and changes among it, and never
+  the state in force (M16-N12).
+- The model's theorems are about the abstract model alone, not the
+  monitor's code or a compiled image. Its interleaving is sequentially
+  consistent, a premise, O4, that nothing discharges; O1, O2, O3, and
+  O5 are discharged by the litmus tests under `herd7`'s model of RVWMO,
+  and by nothing on a machine; the hart's translation hardware and the
+  firmware's configuration are named and not proved. A record shows
+  the write of `hgatp` and its readback, never the fence, which rests
+  on the image checker's rule alone (4.14, "What the proofs do not
+  give").
+- The litmus tests leave out the serve's unsigned checks and the
+  take's and the acquire's checks, which branch only to the hart's
+  failure (reading 9).
+- Stage 1 is not asserted of `remap`'s images (6.3, condition 2), and
+  neither stage 1 nor Model 0.3 has a `remap` instance.
+- An alternative of a row that no run shows, and `t-record`'s end at
+  the bound, which 5.3 names: the row ends earlier, at hart 0's refusal
+  of a ring record (the second range's readings 9 and 1).
+- That an access made before the first change, whose line is printed
+  after hart 0's first request, is not made again (the second range's
+  reading 10).
+- The test images are GCC's, on `k3-like`; five rows also run on
+  `k3-like-smepmp`; Clang builds none (open item 188).
+- The counts count only the tested changes and the tested failures of a
+  step that the list of 5.3's cases names; no other change and no
+  other failure is counted.
+- The device side is specified and not built; a change while a VS
+  domain is paused or terminated is not tested, since `remap` grants no
+  management request; and an access to a withdrawn page from VS mode,
+  by a guest's kernel, is shown by reading alone (the design's fact
+  F-20).
+- No contract proof of a decision function of the protocol, and no
+  cut-point contract: the design's 4.14 names candidates and decides
+  nothing for them.
+
+### What M16 leaves to later plans
+
+Each by name, from the design's 4.14, 4.19, and 4.20, and from the
+plan's section 12; none is decided here.
+
+- **Step (5)'s** (the design's 4.20): who may ask for a change, and in
+  what words; a change that an event starts; a change beside
+  management requests; a state made while the system runs, with a
+  delegation envelope for it; a change of a page inside a window, or of
+  a page that a guest's kernel maps (each a point of re-proof of the
+  denial decision); a page cleared between two holders; a private
+  frame that passes between VS domains (a profile that changes within
+  a boot); a change that names a paused, terminated, or stopped VS
+  domain, and a VS domain's restart; a result of a failed step other
+  than a failed run; and the device side, built.
+- **For later stages of the formal work** (4.14): a contract proof of
+  the VS-domain hart's check of a request, and of the control hart's
+  check of a record that it takes; and a cut-point contract for the
+  function that holds the install's second call site.
+- **The implementation plan's milestone 4** names what M16 does not
+  take: validation on hardware, conformance tests, the question of
+  which interfaces are portable, and migration and overcommit (the
+  plan's section 12).
+- **The CHERI platform line** (4.19, the MVP plan's D12): whether a
+  sweep of memory for stale capabilities, or an indirection, would
+  replace a fence or stand beside it. The protocol is off for the
+  CHERI variant.
+- **A `remap` instance** of stage 1 and of Model 0.3.
+- **What follows M16** (the design's D-Q5): the M18 plan was accepted
+  on 2026-12-06 (`bbafea38`); its revision and its design come after
+  this result is accepted.
+- **The MVP README's open items of M16** that stay open: 174, 176,
+  177, 179 to 184, 186, 188, and 189.
+
+### Departures and readings for review
+
+The result's sign-off decides each item marked so, and accepts the
+others or sends them back. It accepts M16's result as this section
+gives it, with the claim's page and the ledger's fourth set as they
+stand at the 10th commit: the design left the claim's words to it (its
+section 8, item 7), and the plan the result's sentences, the limit's
+sentence on dynamic operation, and C-05's words (its section 12).
+Items 1 and 3 to 6 are the owner session's decisions of 2026-12-07;
+item 2 is the responsible human's own.
+
+#### The sign-off
+
+1. **For his decision. The names:** the page
+   `mvp/docs/claim-mappings.md`, its rendering
+   `mvp/docs/claim-ledger-mappings.md`, the set `M16 candidate`, and its
+   rows `M16-C01` to `M16-C06` and `M16-N01` to `M16-N15`: the ledger's
+   fourth set, after the release's, the M11 candidate's, and the M15
+   candidate's.
+2. **His decision, recorded with the second range.** `t-record` is
+   counted, so the clause's failures of a step are nine: his sign-off
+   of the second range accepted its packet's item on it (the second
+   range's reading 1). The MVP README's open item 187 closes with the
+   result.
+3. **For his decision. The page and the set land before the
+   candidate,** in the 5th commit, each count `[n]` and no tree named;
+   the candidate's commit holds only the proofs' records derived there
+   and the ledger's pins that they move. The plan's section 9 says
+   "Before the result, nothing. The claim's text does not change." The
+   page is in the same range as the result, and nothing of it reaches
+   the public line before his sign-off of the whole range: read so.
+4. **For his decision. No result page.** The result is given in this
+   record, as M17-4's was in Model 0.3's; the plan's M16-4 row names no
+   result page.
+5. **For his decision. `mvp/docs/claim.md`'s sentence on dynamic
+   operation, and the release's row C-05, stand as they are.** The
+   sentence: "nothing is claimed about migration, overcommit, or
+   dynamic multicore operation". C-05's words, "no hart writes hgatp
+   again", are of MVP 1.0's images, and stay true of each of them; a
+   `remap` hart writes `hgatp` again at each step (the design's section
+   8, item 5). M16's claim is on a page of its own, and says what it
+   says of `remap`'s changes alone.
+6. **For his decision. The ledger tool's tie of M16's two counts to the
+   counter's record** is a change of `mvp/tools/claim-ledger.py` beyond
+   the one that the design's 6.1 enumerates for M16-4, a candidate
+   set's methods (its section 8, item 2: "for these and no others").
+   The design's 4.18 asks for it in substance: its counter "derives
+   both from a check's runs, as M15's does", and M15's counts are held
+   by the same tool to its gates' record. After the review round the
+   tie goes further than M15's: the ledger derives M16's counts' record
+   again from the candidate's tree and the gates' record, and requires
+   the record to be those lines (the round's first finding).
+
+#### The claim and the ledger
+
+7. **N14's sentence** ("The negative cases' images are built with one
+   toolchain and run on one machine row, the hostile-monitor images on
+   both rows") is the design's, and is read so: the hostile-monitor
+   images are the four `h-*` rows, which run on both rows; their three
+   boundary-off copies run on `k3-like` alone; and the control
+   `c-order` runs on both, which is more than the sentence says. N14's
+   note says so exactly.
+8. **"at the end", in C04,** is read as the witness's reads after the
+   machine stopped, once in each run: the three changes of a run share
+   them, and each run ends in state A. The witness reads more than
+   4.18 names, each extent whole among it, and the judge holds those
+   reads in each passing run too; they are not statements of the
+   clause.
+9. **The litmus tests,** read with their fitting: 4.14's last sentence,
+   "The tests branch with signed comparisons on values below 2^63,
+   where the compiled branches are unsigned, and say so", has no case,
+   since every branch that the tests keep is `beq` or `bne`, as
+   compiled; the serve's unsigned checks, and the take's and the
+   acquire's, branch only to the hart's failure, and the tests leave
+   them out and say so. GCC stores the states page's value in the
+   record's `hgatp` word, on the path where it has just compared equal
+   to the install's return; 4.4 says that the record carries the value
+   that the install returned: the same value on that path.
+10. **N01** rests on the emulator's source at its pin, QEMU v10.2.2, as
+    the design's fact F-1 does, and not on a run.
+11. **C06 and the litmus record.** C06 cites
+    `mvp/verify/litmus/sequences.txt` from the 5th commit, when the
+    file holds the `two-guests` set alone; the candidate's commit
+    derives the `remap` set and brings the tests, and moves the pin.
+    The limit's sentence "its ordering premises are discharged by
+    litmus tests on the compiled sequences" lands one commit before the
+    tests, and the page's opening says that they come with the
+    candidate's commit.
+12. **M18's plan lines** in the glossary, the roadmap, and the planning
+    index are brought to its acceptance on 2026-12-06 (`bbafea38`) in
+    the 6th commit, where they still said "proposed".
+13. **Each counted test once.** The counter counts a test of 5.3 by
+    its run under GCC on `k3-like`, once. A test that ran on two
+    machine rows would have two passing runs, and 4.18's "one passing
+    run of a test" could be read to count each. None of the nine
+    counted tests runs on two rows (the rows that do are `c-order`,
+    `h-extent-c`, `h-extent-g0`, `h-extent-g1`, and `h-record`), so the
+    count is the same under either reading; the counter is not changed.
+
+#### The candidate and its records
+
+14. **The records' target, and a `main` that must not move.** The
+    proofs' records are derived from
+    `5416822ee0a60d0535dabb6bd3d90ed8b0453799`, the last commit that the
+    responsible human signed, which is the range's base; the ledger and
+    the page name the candidate by its tree, which a sign-off keeps only
+    on the same `main`. So the range is signed before any other push to
+    the public `main`; a moved `main` would mean a new candidate and the
+    gates again.
+15. **The counter and the gates' record.** The counter cannot run on a
+    gates' record (open item 189): the owner session ran it in the kept
+    gates' clone, and compared ("The claim's counts", above).
+16. **The CHERI check's guard and a committed record** (the second
+    range's reading 23). The rehearsal's check took none (above). At the
+    9th commit, in a clone that holds the candidate's commit, as at the
+    M11 candidate's records' commit, it ran with the gates' record
+    committed. At the 9th commit the guard set aside 117 images under
+    `gcc/remap-tests/` and 375 under `gcc/io-tests/`, and compared the
+    other 234, each equal to the reference build's. A clone of the
+    public line holds the candidate under another ID after the sign-off,
+    and there the guard compares no record (the MVP README's open item
+    134).
+
+#### The tools and the limits
+
+17. **The harness, with the rows' declaration,** would stand at
+    9,863, past the 9,000 in force. The first
+    range's reading 52 counts the declaration apart, and this range
+    keeps that reading; its packet gives both figures.
+18. **The tools came in above their estimates:** 276 counted lines
+    against about 205, within the design's range of 160 to 280; the
+    second piece 195 against 142. The review's fix, which no estimate
+    foresaw, added 507 more. No case or check was cut to fit.
+19. **The tools' choices,** accepted with the tools' design: a set's
+    number is read from its name, and every set from M16's on takes
+    M16's form of the counts (a later set that counts other things
+    fails, closed, until the tool learns its form); M16's form held the
+    whole record, read as bytes, to one pattern, and after the review
+    round derives the record again and holds it line for line, its own
+    runs held with the form (a case of the self-test holds them to the
+    judge's at the tree), and, where git cannot run, only what the
+    record alone gives held, the cases and tests that it names left
+    unchecked and its detail saying `inputs=unchecked (no git)` (the
+    host's `check` runs with git; the evaluator's runs without it); the
+    self-test's made-up set, `M99 candidate`, is in M16's form, built
+    only where the ledger has no set from M16's on.
+20. **Two slips of the tools' sub-agent.** Between 01:39:38Z and
+    01:42:21Z on 2026-12-07 it searched for a counts' record beyond its
+    clone and its report directory, which its brief did not allow; it
+    found one in another scratch build, listed that file's directory,
+    and printed its first six lines and its last three. Nothing of it
+    was used. And its third working commit was first made with the
+    session's own committer and time zone, and made again at once with
+    the scratch identity, in UTC, on the same tree; the earlier object
+    was removed, and nothing left the clone. The range's commits are
+    composed afresh, with the public identity.
+
+#### The landing
+
+21. **The working commits as landed.** The tools' five working commits
+    land as the first four: the first three each on the tree of the
+    working commit that the owner session read, and the review's fix
+    with its cases, two working commits, as the 4th, on the tree of the
+    second. The words' two were made over the tools' second working
+    commit; they land as the 5th and the 6th, over the 4th, with the
+    same changes and the owner session's answers to the review round,
+    and their checks of record ran there. Each commit has the public
+    identity and the owner session's message. No other working commit
+    was folded into another.
+22. **The checks.** The five code commits' whole checks ran two or three
+    at once, each on eight CPUs of its own (0 to 7, 8 to 15, or 24 to
+    31); the 2nd's last ten minutes, and the 4th's and the 5th's, ran
+    beside the rehearsal's gates, which took CPUs 0 to 7 from 03:47Z to
+    07:13Z. The rehearsal's whole check of the set's second state, at a
+    scratch commit of the 10th commit's form over the rehearsal's
+    candidate and the review's fixes, followed on those CPUs, from
+    07:19Z to 08:42Z, and passed; the gates of record came after it. Two
+    more whole checks ran at forms of the 4th and the 5th commits that
+    were later replaced, and no record rests on either: the 5th's first
+    form, over the 3rd before the review's fix came under it (03:30Z to
+    04:56Z; it passed, one attempt of the device rows' `gcc/c-alt` unmet
+    and made again, as the harness allows); and the 4th's first form,
+    stopped by the owner session at 05:40Z, 38 minutes in, when the
+    fix's second working commit was folded into it. What ran beside the
+    gates at the candidate, and beside `verify`, is under "The gates",
+    above.
+23. **Open items of the MVP README.** The 5th commit adds item 189 (the
+    counts' record has no `PASS` line, and its counter cannot run on a
+    gates' record), and rewords items 173, 185, and 187, which the 10th
+    commit closes.
+24. **This record's opening paragraph,** which says that it holds the
+    evidence of M16's build, M16-3, is brought to M16-4 in the 11th
+    commit; no other line of the two ranges' sections changes.
+25. **M5's store of the DENIAL record's bytes** stands for the stores
+    of `be_mvp_post_denial`, which the litmus record does not hold: the
+    test cites them by their call in `be_mvp_dispatch` alone (the review
+    round's sixth finding). M5's forbidden outcome reads the ring's head
+    and the record's change number, and neither those bytes nor their
+    slot, so its verdict rests on the cited store of the change number
+    (in `be_mvp_remap_serve`), the cited fences, and the cited store of
+    the head (in `be_mvp_ring_publish`); the test says that either fence
+    alone leaves it `Never`. O5's discharge does not rest on the
+    uncited stores, and M5 and the record are left as derived; C06's
+    note says so.

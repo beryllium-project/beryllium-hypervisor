@@ -49,6 +49,22 @@
 > `20261204-cheri-check-m15-candidate/`. Nothing of it ran on a board,
 > and the released images have no device path.
 >
+> **M16, the mapping and invalidation protocol**, is the fourth of MVP
+> 2.0's seven steps ([its plan](planning/mvp-m16-plan.md)). In one
+> fixed scenario under emulation, `remap`, with the boundary on, the
+> monitor changes the G-stage mappings in force for a VS domain while
+> the system runs, one change at a time, among states that are
+> declared and sealed with the configuration. What is claimed of it,
+> with the limit that the claim is read with, is
+> [`mvp/docs/claim-mappings.md`](mvp/docs/claim-mappings.md); its
+> evidence record, which holds its result, is
+> [`planning/mvp-m16-evidence.md`](planning/mvp-m16-evidence.md); and
+> the records of its gates are
+> [`mvp/results/20261207-m16-candidate/`](mvp/results/20261207-m16-candidate/rc.txt)
+> and, beside it, `20261207-verify-m16-candidate/` and
+> `20261207-cheri-check-m16-candidate/`. Nothing of it ran on a board,
+> and the released images change no mapping while they run.
+>
 > **The project's CHERI platform work** came first, from the research
 > branch `cheri-platform`: a CHERI-aware variant of the monitor and
 > CHERI Linux guests, run on RISC-V CHERI v0.9.3 under emulation, as

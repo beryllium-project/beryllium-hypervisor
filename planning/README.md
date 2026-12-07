@@ -1920,20 +1920,27 @@ public push now.
   build does not begin before M15's result is accepted. Proposed
   2026-12-01, and accepted on 2026-12-01 at `dd7eb991`.
 - `mvp-m16-evidence.md`: M16's evidence record, one section for each
-  range of the build (M16-3) as it comes to the responsible human: what
-  was run, when, on which content, and what it printed. Its first
-  section holds M16-3a to M16-3c and the first parts of M16-3d and
-  M16-3e (the scenario `remap` and its tools, the guest's role program,
-  the monitor's part of the protocol, the test switches, the judge, and
-  the rows' declaration, and the protocol's model with the litmus tool's
-  change; the re-proof points; the soft limits; the review rounds; the
-  readers of a VS domain's mappings; the departures); its second, the
-  rest of M16-3d (the test rows of the design's section 5, their
-  images, their runs and counts in `check`, the evidence bundle's part,
-  the CHERI check's correction, and the review's fixes). Everything in
-  it is under emulation. Proposed 2026-12-05, and accepted with the
-  first range on 2026-12-06 at `43a41906`; its second section with the
-  second range on 2026-12-06 at `5416822e`.
+  range of the build (M16-3) as it came to the responsible human, and
+  one for M16-4: what was run, when, on which content, and what it
+  printed. Its first section holds M16-3a to M16-3c and the first parts
+  of M16-3d and M16-3e (the scenario `remap` and its tools, the guest's
+  role program, the monitor's part of the protocol, the test switches,
+  the judge, and the rows' declaration, and the protocol's model with
+  the litmus tool's change; the re-proof points; the soft limits; the
+  review rounds; the readers of a VS domain's mappings; the departures);
+  its second, the rest of M16-3d (the test rows of the design's section
+  5, their images, their runs and counts in `check`, the evidence
+  bundle's part, the CHERI check's correction, and the review's fixes);
+  its third, M16-4 (the claim ledger tool's changes, the claim's page
+  and the ledger's set, the candidate with the proofs' records derived
+  again, the gates at the candidate, the clause's counts, the records,
+  the review round, the departures and readings, and M16's result, which
+  has no page of its own). Everything in it is under emulation. Proposed
+  2026-12-05, and accepted with the first range on 2026-12-06 at
+  `43a41906`; its second section with the second range on 2026-12-06 at
+  `5416822e`; its third, with M16's result, proposed on 2026-12-07, and
+  accepted when its commits are on this `main` with the responsible
+  human's sign-off.
 - `mvp-m16-design.md`: M16's design (its work package M16-2), the
   second of the plan's three decisions. It comes with security model
   v1 Revision 6, on mappings that change among declared states, which

@@ -2040,3 +2040,43 @@ gates, their records, and the evidence, which are added with the result.
 
 No AI system accepted a result, re-set a limit, changed the claim's
 words, added a `Signed-off-by`, or pushed.
+
+**Added with the result.** The second part: the gates, their records,
+the candidate named, and the evidence record's last section, which
+holds the result.
+
+- **The gates and their records.** The owner session ran the ten gates
+  at the candidate, each from a clean clone, made the three records
+  with the record tool, read the verifier's record against the two
+  earlier ones, and derived the clause's counts again from the gates'
+  own runs. No sub-agent took part.
+- **The candidate named.** A scratch tool, which one sub-agent on
+  `claude-opus-5.5` wrote from the owner session's brief and tried on a
+  record of its own making, read the gates' record, named the
+  candidate's tree in the ledger's set, wrote each count and each
+  note's numbers from the record, wrote the claim page's section on the
+  candidate, and closed two of the README's open items. The owner
+  session read the tool line by line, changed its words for one of
+  those items and, after the review's fix of the ledger's tool, its
+  reading of the counts' record, read each note against the record, and
+  wrote the closing words of a third item and the README's and the
+  guide's sentences on the gates.
+- **The evidence record's last section.** A further sub-agent on
+  `claude-opus-5.5` drafted it, with a slot for each fact of the gates,
+  from the lanes' reports, the commits' messages, and the checks' kept
+  logs, and listed the place behind each statement; the review round
+  read that draft (the first part, above). A second sub-agent wrote a
+  scratch tool that fills the slots from the gates' own logs and
+  records, and tried it on the rehearsal's. The owner session read
+  each line of both against their sources, decided each question that
+  they raised, wrote the readings that the tool leaves to it, and wrote
+  the final text.
+- **The planning pages' result lines, and the root README's note.** The
+  owner session's.
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| The gates' runs, their records, and the counts derived again | The owner session | M16-4 |
+| The ledger's set in its result state, the claim page's section on the candidate, and two of the README's items closed | A scratch tool that a sub-agent wrote, read line by line by the owner session; each note read against the record | M16-4 |
+| The evidence record's last section | A sub-agent's draft and a second sub-agent's tool to fill it, each read against its sources by the owner session, which wrote the final text | M16-4 |
+| The planning pages' result lines, the root README's note, and the second part of this section | The owner session | M16-4 |
