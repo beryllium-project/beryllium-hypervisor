@@ -716,6 +716,10 @@ export default defineConfig({
             link: '/mvp-m18-design'
           },
           {
+            text: 'MVP M19 plan: the second board\'s platform record (proposed 2026-12-09)',
+            link: '/mvp-m19-plan'
+          },
+          {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',
             link: '/h57-scaling-analysis'
           },
@@ -1488,6 +1492,10 @@ export default defineConfig({
             link: '/mvp-m18-design'
           },
           {
+            text: 'MVP M19 plan: the second board\'s platform record (proposed 2026-12-09)',
+            link: '/mvp-m19-plan'
+          },
+          {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',
             link: '/h57-scaling-analysis'
           },
@@ -2143,6 +2151,10 @@ export default defineConfig({
           {
             text: 'MVP M18 design: restart, notifications, and a management vocabulary (proposed 2026-12-07)',
             link: '/mvp-m18-design'
+          },
+          {
+            text: 'MVP M19 plan: the second board\'s platform record (proposed 2026-12-09)',
+            link: '/mvp-m19-plan'
           },
           {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',

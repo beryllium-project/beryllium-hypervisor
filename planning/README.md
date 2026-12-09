@@ -2084,7 +2084,32 @@ public push now.
   packages, gates, and soft limits; what its sign-off decides by name;
   and nine questions. Its acceptance would authorize M18-3, the build, and
   M18-4, the words and the gates, under emulation, and nothing on the
-  board. Proposed 2026-12-07.
+  board. Proposed 2026-12-07, and accepted on 2026-12-07 at `0c445a97`,
+  with Revision 7 at `688121de`.
+- `mvp-m19-plan.md`: the bounded plan of milestone M19, the second
+  board's platform record, which the MVP plan lists among MVP 2.0's
+  contents apart from its seven steps (S3-C.2: "the K3 Mini-ITX as a
+  second platform record"). The project's second K3 board is a K3
+  Pico-ITX, which the plan asks for in the Mini-ITX's place. Since M11
+  the MVP's boot prelude needs SBI 3.0, and this board's resident
+  firmware reports SBI 2.0; with no microSD slot, and a NOR that the
+  board policy does not write, M19 chooses the MVP 1.0 release's
+  images, as tagged `mvp-1.0`, whose prelude asks for SBI 2.0, and asks
+  whether they pass there, from system reset under the board's resident
+  firmware, as release candidate 4's campaign ran them on the COM260.
+  What is known at the start, from one read-only look at the board's
+  Linux and its console log; the questions; nine rules, among them the
+  board policy narrowed for a board with no reset dongle, where every
+  reset is the responsible human's; M19-1 to M19-6 (the reading; the
+  tools' changes, signed before any session at U-Boot; the board before
+  the campaign, with one characterization and one typed test boot; a
+  review point; the campaign, on his reply; the result); soft limits;
+  twelve stops; the reading of S3-C.2 and Q32 as a substitution; the
+  amendment of stops (j) and (q) by name, for this board alone; and Q1
+  to Q15. Its acceptance would authorize no write on the board beyond
+  S3-A.1's, no firmware, no NOR write but U-Boot's saved environment,
+  nothing over USB, no kexec, and no change to the release, its tag, an
+  image, or the claim. Proposed 2026-12-09.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its
