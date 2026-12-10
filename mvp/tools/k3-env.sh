@@ -424,7 +424,7 @@ do_restore() {
 }
 
 do_characterize() {
-	local file=$1 out=$run_root/characterize name pair names
+	local file=$1 out=$run_root/characterize name pair names digest
 
 	[ ! -e "$run_root/session.txt" ] ||
 		stop 1 "$run_root already holds a session"
@@ -450,11 +450,14 @@ do_characterize() {
 			typed "${pair#*:}" "$out/$name.txt"
 		fi
 	done
-	# fsuuid against blkid on Fedora, by the SHA-256 the preflight kept.
+	# fsuuid against blkid on Fedora, by the SHA-256 the preflight kept
+	# (with K3_BOARD, in its private copy).
+	digest=$(value partition_uuid_sha256 "$before/preflight.txt")
+	[ -z "$board" ] || digest=$(value partition_uuid_sha256 \
+		"$store_root/preflight/$(value private_copy "$before/preflight.txt")")
 	[ "$(tr -d '\r' <"$store/fsuuid.raw" |
 		sed -E 's/^\[ *[0-9]+\.[0-9]+\] //' | grep . | tr -d '\n' |
-		sha256sum | cut -d' ' -f1)" = \
-		"$(value partition_uuid_sha256 "$before/preflight.txt")" ] ||
+		sha256sum | cut -d' ' -f1)" = "$digest" ] ||
 		stop 3 "fsuuid nvme 0:$be_part is not the UUID blkid read on Fedora"
 	record "fsuuid=equals-blkid"
 	tr -d '\r' <"$out/ls.txt" |

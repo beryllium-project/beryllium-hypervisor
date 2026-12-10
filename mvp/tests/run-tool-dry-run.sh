@@ -263,6 +263,9 @@
 #   m19-env-k3        no bootfs: the release's preflight stops, the board's
 #                     passes (AT-UBOOT); a stop key or be_ name in record 1:
 #                     stop 3
+#   m19-characterize  the characterization: fsuuid against the digest in the
+#                     preflight's private copy; the run root's preflight.txt
+#                     holds memory=private and no private fact
 #   m19-missed        a missed s after the install: stop 12 at once, one
 #                     reset; once the MVP has ended, the restore, PASS
 #   m19-hang          a hang: stop=4 outcome-timeout, no reset; a resume
@@ -279,8 +282,9 @@
 #                     another than its first image, stop 3; its two runs,
 #                     PASS, the list in the run root; its board record,
 #                     with the second board's words and the images' tag
-#                     and manifest; a hang, stop=4 at its first run, and
-#                     no further run
+#                     and manifest, and its preflights' private facts in
+#                     the private store alone; a hang, stop=4 at its first
+#                     run, and no further run
 #
 # run-from-reset, campaign, and characterize need tests/check-capture.py's
 # uboot mode (planning/mvp-m5-plan.md, M5-2) for their verdicts: without it
@@ -2583,6 +2587,41 @@ print(json.dumps(dict(json.loads(sys.argv[1]), bootstopkey="x", be_x="1")))' "$h
 	pass m19-env-k3 "no bootfs: the release's preflight STOP, the board's AT-UBOOT and record PASS; a stop key and a be_ name in record 1: stop 3"
 }
 
+case_m19_characterize() {
+	local -x K3_BOARD=k3-pico-itx
+	local image flat expect
+
+	pico_board m19-characterize '{}' '{"bsp_printenv": true}'
+	prepare m19-characterize "$probe_image"
+	private_preflight "$K3_RUN_ROOT/preflight-before/preflight.txt"
+	IFS=: read -r _ _ _ image flat expect _ <<<"$(group_of "$probe_image")"
+	expect m19-characterize.run "$judged_status" env K3_IMAGE="$image" K3_FLAT="$flat" \
+		K3_EXPECT="$expect" TOOLCHAIN=gcc "$tools/k3-env.sh" characterize "$probe_image"
+	has "$K3_RUN_ROOT/env/characterize.txt" fsuuid=equals-blkid
+	if judged m19-characterize "the preflight's private copy, fsuuid against its digest, the characterization"; then
+		has "$K3_RUN_ROOT/env/characterize.txt" verdict=PASS
+		pass m19-characterize "the preflight's private copy, mode 0600, the whole report; preflight.txt without the private facts; fsuuid against the copy's digest; the characterization, PASS"
+	fi
+}
+
+# private_preflight FILE: a K3_BOARD preflight's preflight.txt, or its
+# record's copy: memory=private and the partition digest private, the
+# region check's lines, and no private fact; its private copy, mode 0600,
+# the whole report.
+private_preflight() {
+	local copy
+
+	{ grep -qx memory=private "$1" && grep -qx partition_uuid_sha256=private "$1" &&
+		grep -q '^region shared-pages=0x118000000-0x118003000 result=free$' "$1" &&
+		! grep -q '^hostname=\|^boot_id=\|^cmdline=\|^fdt_reserved=\|^iomem_system_ram\|Kernel command line' "$1"; } ||
+		fail "$1: a private fact, or no memory=private"
+	copy=$K3_ENV_STORE/preflight/$(sed -n 's/^private_copy=//p' "$1")
+	{ [ -f "$copy" ] && [ "$(stat -c %a -- "$copy")" = 600 ] &&
+		grep -q '^hostname=' "$copy" && grep -qx iomem_system_ram_begin "$copy" &&
+		grep -q '^partition_uuid_sha256=[0-9a-f]\{64\}$' "$copy"; } ||
+		fail "$1: its private copy is not the whole report, mode 0600"
+}
+
 case_m19_missed() {
 	local -x K3_BOARD=k3-pico-itx
 
@@ -2750,8 +2789,13 @@ case_m19_campaign() {
 			grep -q '^- On the K3 Pico-ITX from a cold boot (`' "$name" &&
 			grep -q "^- On the COM260 after a kexec, M0's record (\`" "$name" &&
 			grep -qF '| Field | K3 Pico-ITX, cold boot (GCC) | COM260, M0 after kexec |' "$name" &&
-			! grep -q 'MVP claim\|one COM260\|On K3 ' "$name"; } ||
-			fail "m19-campaign: the platform record does not name the second board and its comparator"
+			! grep -q 'MVP claim\|one COM260\|On K3 ' "$name" &&
+			grep -qF 'Kept private (planning/mvp-m19-plan.md, rule 7)' "$name"; } ||
+			fail "m19-campaign: the platform record does not name the second board and its comparator, or its map is not private"
+		for name in "$K3_RUN_ROOT"/preflight-*/preflight.txt "$out/m19-campaign-record/preflight.txt" \
+			"$out/m19-campaign-record/mvp/preflight-after.txt"; do
+			private_preflight "$name"
+		done
 	fi
 	pico_board m19-campaign-hang '{}' '{"captures": {}}'
 	expect m19-campaign-hang.preflight 0 "$tools/k3-preflight.sh" "$K3_RUN_ROOT/preflight-before"
@@ -2763,7 +2807,7 @@ case_m19_campaign() {
 		[ "$(wc -l <<<"$name")" = 1 ] && grep -qx 'stop=4 outcome-timeout' "$name" &&
 		[ ! -e "$K3_RUN_ROOT/env/select-01.txt" ]; } ||
 		fail "m19-campaign: a hang not stop=4 at the list's first run, with no further run"
-	pass m19-campaign "the list: a flat image not the release's, stop 3 before any copy; pairs with it refused (2); staged with its digest; the install of its second image, stop 3; of its first, PASS; a group with it refused (2); its two runs and select, the list in the run root; its board record (the second board's words, the images' tag and manifest, both images listed); a hang: stop=4 outcome-timeout at its first run, no further run"
+	pass m19-campaign "the list: a flat image not the release's, stop 3 before any copy; pairs with it refused (2); staged with its digest; the install of its second image, stop 3; of its first, PASS; a group with it refused (2); its two runs and select, the list in the run root; its board record (the second board's words, the images' tag and manifest, both images listed, the map private, each preflight without its private facts, each private copy whole); a hang: stop=4 outcome-timeout at its first run, no further run"
 }
 
 # The session cases, each on boards of its own, in four lanes at once (each
@@ -2775,11 +2819,11 @@ cases=(env-session console-window preconditions missed-s late-s late-prompt
 	saveenv-fresh port-open-rule mvp-hang fall-through reset run-from-reset
 	staged-sha256 campaign campaign-session campaign-session-stops
 	characterize diagnostic guest-type input-characterize m19-check-boot
-	m19-boot m19-unplanned m19-halt m19-env-k3 m19-missed m19-hang
+	m19-boot m19-unplanned m19-halt m19-env-k3 m19-characterize m19-missed m19-hang
 	m19-run-list m19-campaign)
 lanes=("campaign unexplained-banner bad-environment-crc saveenv-fresh late-s campaign-session m19-unplanned m19-hang"
 	"echo-mismatch env-session preconditions console-window diagnostic staged-sha256 late-prompt campaign-session-stops m19-halt m19-run-list"
-	"missed-s restore-mismatch run-from-reset port-open-rule input-characterize m19-boot m19-missed"
+	"missed-s restore-mismatch run-from-reset port-open-rule input-characterize m19-boot m19-missed m19-characterize"
 	"mvp-hang fall-through reset characterize guest-type m19-check-boot m19-env-k3 m19-campaign")
 [ "$(printf '%s\n' "${lanes[@]}" | tr ' ' '\n' | sort)" = \
 	"$(printf '%s\n' "${cases[@]}" | sort)" ] || fail "the lanes do not hold each case once"

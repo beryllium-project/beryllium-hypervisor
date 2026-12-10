@@ -51,7 +51,13 @@
 #                   ~/.local/state/beryllium/k3-env)
 #   K3_RESET, K3CTL, K3CTL_PIN  as tools/k3-console.sh reads them (recorded)
 #   K3_BOARD        k3-pico-itx (tools/k3-console.sh): no bootfs is read, and
-#                   env_k3_check=AT-UBOOT (tools/k3-env.sh judges the effect)
+#                   env_k3_check=AT-UBOOT (tools/k3-env.sh judges the effect);
+#                   the whole report goes to the private store (preflight/,
+#                   named in private_copy=), and preflight.txt keeps it without
+#                   the host name, the boot ID, the kernel's command line, the
+#                   memory map (memory=private), the FDT reservations, and the
+#                   partition UUID's SHA-256 (planning/mvp-m19-plan.md, rule
+#                   7), with the region check's lines but its stop lines
 #
 # Exit status: 0 when harts 0 to 2 each list h and sstc in both their
 # device-tree riscv,isa-extensions and their /proc/cpuinfo isa lines,
@@ -84,6 +90,27 @@ ssh_command=(ssh -o BatchMode=yes -o ConnectTimeout=10 "${extra_options[@]}"
 	-- "$k3_ssh")
 board=${K3_BOARD:-}
 [[ $board =~ ^(k3-pico-itx)?$ ]] || { printf 'k3-preflight: K3_BOARD=%s is not k3-pico-itx\n' "$board" >&2; exit 2; }
+store=${K3_ENV_STORE:-${HOME:-/nonexistent}/.local/state/beryllium/k3-env}/preflight
+
+# K3_BOARD's private facts (above): the whole report to the private store,
+# preflight.txt without them, then printed.
+keep_private() {
+	local copy
+
+	copy=$(umask 077 && mkdir -p -- "$store" &&
+		mktemp --suffix=-preflight.txt -- "$store/$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX") &&
+		cp -- "$report" "$copy" || exit 2
+	awk -v copy="${copy##*/}" '
+		$0 == "iomem_system_ram_begin" { skip = 1; print "memory=private" }
+		!skip && !/^(hostname|boot_id|cmdline|fdt_reserved)=/ && !/Kernel command line/ {
+			sub(/^partition_uuid_sha256=.*/, "partition_uuid_sha256=private")
+			print
+		}
+		$0 == "iomem_system_ram_end" { skip = 0 }
+		END { print "private_copy=" copy }' "$copy" >"$report"
+	grep -v '^stop: ' -- "$output/region-check.txt" >>"$report" 2>/dev/null || true
+	cat -- "$report"
+}
 
 if ! "${ssh_command[@]}" bash -s ${board:+-- "$board"} >"$report" 2>&1 <<'EOF'
 set -u
@@ -256,7 +283,7 @@ else
 fi
 EOF
 then
-	cat -- "$report"
+	if [ -n "$board" ]; then keep_private; else cat -- "$report"; fi
 	printf 'BE_MVP_PREFLIGHT: FAIL could not run the probe over SSH (%s)\n' "$k3_ssh" >&2
 	exit 2
 fi
@@ -271,7 +298,6 @@ fi
 uuid=$(sed -n 's/^partition_uuid=//p' "$report")
 sed -i '/^partition_uuid=/d' "$report"
 if [ -n "$uuid" ]; then
-	store=${K3_ENV_STORE:-${HOME:-/nonexistent}/.local/state/beryllium/k3-env}/preflight
 	(umask 077 && mkdir -p -- "$store" &&
 		printf '%s\n' "$uuid" >"$store/$(date -u +%Y%m%dT%H%M%SZ)-partition-uuid.txt")
 	printf 'partition_uuid_sha256=%s\n' \
@@ -305,7 +331,7 @@ fi
 	printf 'workstation_k3ctl_client=%s\n' "$client"
 	[ -z "$board" ] || printf 'workstation_k3_board=%s\n' "$board"
 } >>"$report"
-cat -- "$report"
+[ -n "$board" ] || cat -- "$report"
 
 # Every MVP extent against every System RAM child and FDT reservation the
 # record holds (the layout rule).
@@ -314,7 +340,7 @@ set +e
 	>"$output/region-check.txt" 2>&1
 region_status=$?
 set -e
-cat -- "$output/region-check.txt"
+[ -n "$board" ] || cat -- "$output/region-check.txt"
 region=PASS
 [ "$region_status" = 0 ] || region=STOP
 
@@ -368,5 +394,6 @@ if [ "$harts_ok" = yes ] && [ "$hsm_ok" = yes ] && [ "$region" = PASS ] &&
 	[ "$env_k3" != STOP ]; then
 	verdict=PASS
 fi
+[ -z "$board" ] || keep_private
 printf 'BE_MVP_PREFLIGHT: %s %s\n' "$verdict" "$facts" | tee -- "$output/verdict.txt"
 [ "$verdict" = PASS ]

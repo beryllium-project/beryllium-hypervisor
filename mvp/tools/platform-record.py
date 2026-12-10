@@ -303,8 +303,11 @@ def report(text):
 def preflight(inputs):
     path = inputs.record / "preflight.txt"
     lines = inputs.text("preflight", path).splitlines()
-    begin = lines.index("iomem_system_ram_begin")
-    end = lines.index("iomem_system_ram_end")
+    # The second board's preflight keeps the map private, with its region
+    # check's own lines (planning/mvp-m19-plan.md, rule 7).
+    private = "memory=private" in lines
+    begin = len(lines) if private else lines.index("iomem_system_ram_begin")
+    end = len(lines) if private else lines.index("iomem_system_ram_end")
     out = {"facts": [], "dt_cpus": [], "extensions": {}, "links": {},
            "cpu_map": {}, "caches": [], "topology": [], "cpuinfo": {},
            "log": [], "iomem": lines[begin + 1:end]}
@@ -326,6 +329,8 @@ def preflight(inputs):
             else:
                 out["dt_cpus" if kind == "dt_cpu" else "topology"].append(
                     fields)
+        elif private and kind == "region":
+            continue
         elif kind == "dt_cache" or line.startswith("["):
             out["caches" if kind == "dt_cache" else "log"].append(
                 rest if kind == "dt_cache" else line)
@@ -335,12 +340,17 @@ def preflight(inputs):
             raise Refused(f"preflight.txt line {line[:60]!r}")
     facts = dict(out["facts"])
     if not out["dt_cpus"] or not facts["timebase_frequency"].isdigit() or \
-            not {"kernel", "hsm_detected", "fdt_reserved"} <= set(facts):
+            not {"kernel", "hsm_detected"} | (
+                set() if private else {"fdt_reserved"}) <= set(facts):
         raise Refused("preflight.txt lacks a hart, timebase, kernel, HSM, "
                       "or FDT reservation line")
-    inputs.text("preflight", LAYOUT)
-    out["region_check"] = tool(PROBE_TOOL, "region-check", LAYOUT,
-                               path).splitlines()
+    if private:
+        out["region_check"] = [line for line in lines if line.startswith(
+            ("region ", "system_ram_children=", "region_check="))]
+    else:
+        inputs.text("preflight", LAYOUT)
+        out["region_check"] = tool(PROBE_TOOL, "region-check", LAYOUT,
+                                   path).splitlines()
     if not re.fullmatch(r"region_check=(PASS|STOP)",
                         (out["region_check"] or [""])[-1]):
         raise Refused("tools/platform-probe.py region-check did not finish")
@@ -357,7 +367,7 @@ def preflight(inputs):
             low <= int(item.split("-")[0], 16) and
             int(item.split("-")[1], 16) <= high + 1 for low, high in ram)
          else "outside every System RAM range"]
-        for item in facts["fdt_reserved"].split(",")]
+        for item in ([] if private else facts["fdt_reserved"].split(","))]
     return out
 
 
@@ -1939,12 +1949,20 @@ def render(data):
             "### Fedora's log\n\nThe lines the preflight kept "
             f"(`hsm_detected={dict(pre['facts'])['hsm_detected']}`):\n",
             block(pre["log"]),
+            # The second board's map is private (preflight() above).
+            *(["### Memory\n\nKept private (planning/mvp-m19-plan.md, "
+               "rule 7): `preflight.txt` holds `memory=private` in place of "
+               "`/proc/iomem`'s System RAM ranges and has no FDT "
+               "reservations, which the private store keeps. The MVP extents "
+               "against both, as the preflight's `tools/platform-probe.py "
+               "region-check` found them (its stop lines aside):\n"]
+              if dict(pre["facts"]).get("memory") == "private" else [
             "### Memory\n\n`/proc/iomem`, each System RAM range with its "
             "children:\n", block(pre["iomem"]),
             "FDT reservations (`fdt_reserved`):\n",
             table(["Range [low, high)", "Lies"], pre["reservations"]),
             "The MVP extents against both (`tools/platform-probe.py "
-            "region-check` with `src/mvp-layout.h` on `preflight.txt`):\n",
+            "region-check` with `src/mvp-layout.h` on `preflight.txt`):\n"]),
             block(pre["region_check"]),
             "The shared pages among them, M1's channel page their first "
             "(planning/mvp-m2-plan.md, \"Memory and load paths\"): "
