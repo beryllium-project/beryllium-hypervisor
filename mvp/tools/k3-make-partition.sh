@@ -136,7 +136,9 @@
 # root is on: its btrfs mounted at / (on the K3 Pico-ITX also at /home and
 # /var, subvolumes of it), which cannot be unmounted. Without --online a
 # mounted source is refused (precondition 5), and with it an unmounted one
-# (the form above is the one for it). Its preconditions differ in four:
+# (the form above is the one for it). Its preconditions differ in five:
+#   4. as above, and each partition's start in the kernel
+#      (/sys/class/block/<name>/start) is the table's;
 #   5. the source is mounted at /, and every mount of it is its btrfs,
 #      read-write in both the mount's options and the superblock's; the
 #      kernel's view of the filesystem (/sys/fs/btrfs/<UUID>/) has the
@@ -156,7 +158,8 @@
 #   7. as above, and btrfs device stats reports the source's five error
 #      counters once each, each 0 (as root); the filesystem shrinks by the
 #      sectors that the source loses, rounded up to 4 KiB, plus 64 MiB;
-#  11. --ack names the online form and the source's sizes.
+#  11. --ack names the online form and the source's sizes, and findmnt -T
+#      puts --backup-dir on a partition of the disk other than the source.
 # Its steps differ in four:
 #   2. a scrub of the filesystem in the foreground, read-only, on its mount
 #      at / (btrfs scrub start -B -R -r), in place of btrfs check, which
@@ -165,17 +168,25 @@
 #      recorded (scrub.before.txt, device-stats.before.txt);
 #   3. the filesystem shrunk on /, in use, with no mount of its own;
 #   4. the check before the first table write: the table is still the
-#      backed-up one, the source's mounts are the ones the preconditions
-#      found, and its filesystem has the shrunk size;
+#      backed-up one, the kernel's starts are the table's, the source's
+#      mounts are the ones the preconditions found, and its filesystem has
+#      the shrunk size; then sfdisk -N, and at once partx -u of the source,
+#      its size and start, and the filesystem's size read again (from the
+#      kernel's shrink a grow is bounded by the shrunk partition, and one
+#      before it shows in the read): a failed read or another size writes
+#      the backed-up table back, and partx -u, before the stop; only then
+#      --append, the table's check, partx -a, and the new start's check;
 #   6. the scrub again (scrub.after.txt, device-stats.after.txt).
 # A scrub reads every block and checks its checksum; it does not check the
 # trees' references, as btrfs check does. At the next boot systemd-growfs
 # grows the filesystem to its partition's end (the 64 MiB margin), and
-# systemd-repart finds no free space after the source. A stop says, beyond
-# the above, that the filesystem was shrunk to fit the new table before the
-# table was written, which of sfdisk's two writes returned success (with
-# no mkfs.ext4 for a new partition that was not appended), and what the
-# next boot does.
+# systemd-repart finds no free space after the source. A stop after a table
+# write reads the table back (sfdisk --dump and --verify) and names it: the
+# backed-up one, the source's entry shrunk alone, or with the new partition
+# appended; any other is unknown, to be looked at before any reboot. It
+# says apart whether the filesystem was shrunk to fit them, and whether a
+# scrub counted an error, which withholds every word of a boot; and what
+# the next boot does, for a planned table alone.
 #
 # Test only, never on the board (tests/test-k3-make-partition.sh): K3MP_ROOT
 # prefixes every /dev, /sys, /proc, and /run path (a fixture tree whose
@@ -506,6 +517,21 @@ kernel_size() {
 		awk -v name="$1" '$1 == name { print $2 }'
 }
 
+# The first NUMBER=START whose start the kernel does not show at START
+# (/sys/class/block/<name>/start), in words; or nothing.
+starts_problem() {
+	local pair start
+
+	for pair; do
+		start=$(cat -- "$root_prefix/sys/class/block/${disk_name}p${pair%=*}/start" 2>/dev/null) || true
+		[ "$start" = "${pair#*=}" ] || {
+			printf 'the kernel'\''s start of partition %s is %s, not the table'\''s %s' \
+				"${pair%=*}" "${start:-unknown}" "${pair#*=}"
+			return
+		}
+	done
+}
+
 # Every partition of the backed-up table: its number, TYPE, UUID, and LABEL,
 # probed on the device.
 identities() {
@@ -696,6 +722,7 @@ fi
 dump_ok=0
 dump_norm=
 declare -A header=() p_start=() p_size=() p_name=()
+starts=()
 parts=()
 if [ "$disk_ok" = 1 ] && [ "$is_root" = 0 ]; then
 	skip "sfdisk --dump -- $disk_link (preconditions 4, 6, 8, and 9: the partition table, the geometry, the partition names, and the free entry)"
@@ -766,8 +793,20 @@ elif [ "$disk_ok" = 1 ]; then
 			refuse 4 "the kernel's partitions (lsblk) are not the table's; reboot, or find out why, first"
 			dump_ok=0
 		fi
+		if [ "$online" = 1 ] && [ "$dump_ok" = 1 ]; then
+			for number in "${parts[@]}"; do
+				starts+=("$number=${p_start[$number]}")
+			done
+			start_issue=$(starts_problem "${starts[@]}")
+			if [ -n "$start_issue" ]; then
+				refuse 4 "$start_issue; reboot, or find out why, first"
+				dump_ok=0
+			fi
+		fi
 		if [ "$dump_ok" = 1 ]; then
 			fact table "gpt ${header[label-id]:-}, 512-byte sectors, usable $first_lba to $last_lba, 128 entries, the backup GPT in sectors $((last_lba + 1)) to $((last_lba + 33)); the kernel's partitions are the table's"
+			[ "$online" = 0 ] ||
+				fact starts "the kernel's partitions start where the table's do (/sys/class/block/<name>/start)"
 		fi
 	else
 		refuse 4 "sfdisk --dump -- $disk_link failed: $(printf '%s\n' "$dump" | head -n 1)"
@@ -1016,6 +1055,8 @@ if [ -n "$backup_dir" ]; then
 		backup=$(cd -- "$backup_dir" && pwd -P)
 		backup_source=$(findmnt -n -o SOURCE -T "$backup" 2>/dev/null || true)
 		backup_source=${backup_source%%\[*}
+		backup_part=$(readlink -f -- "$backup_source" 2>/dev/null || true)
+		backup_part=${backup_part#"$root_prefix/dev/${disk_name}p"}
 		backup_problem=$(backup_dir_problem "$backup")
 		if [ -n "$(find "$backup" -mindepth 1 -maxdepth 1 -printf x)" ]; then
 			refuse 11 "--backup-dir $backup is not empty"
@@ -1025,6 +1066,8 @@ if [ -n "$backup_dir" ]; then
 			{ [[ $backup_source == /* ]] &&
 				[ "$(readlink -f -- "$backup_source" || true)" = "$src_dev" ]; }; }; then
 			refuse 11 "--backup-dir $backup is on the source partition"
+		elif [ "$online" = 1 ] && ! [[ $backup_part =~ ^[1-9][0-9]*$ ]]; then
+			refuse 11 "--backup-dir $backup is not on a partition of $disk_link (findmnt -T: ${backup_source:-nothing})"
 		else
 			fact backups "$backup, on ${backup_source:-an unknown device}, empty, the caller's, writable by the caller alone"
 		fi
@@ -1087,9 +1130,8 @@ mounted=0
 mnt_made=0
 resized=0
 table_touched=0
-shrunk_entry=0
-appended=0
 kernel_told=0
+fit='' scrub_failed=0 restored=''
 mkfs_done=0
 applying=0
 mnt=$root_prefix/run/k3-make-partition.XXXXXX
@@ -1197,24 +1239,13 @@ restore_text() {
 
 # What the disk holds now, for a stop.
 state_report() {
+	if [ "$online" = 1 ] && [ "$table_touched" = 1 ]; then
+		online_state
+		return
+	fi
 	if [ "$table_touched" = 1 ]; then
 		printf 'The partition table of %s was written (or may have been).\n' \
 			"$disk_link"
-		if [ "$online" = 1 ]; then
-			printf 'The btrfs filesystem was shrunk to fit the new table before the table was written, so either table is safe to boot.\n'
-			if [ "$appended" = 1 ]; then
-				printf 'sfdisk shrank partition %s'\''s entry and appended partition %s.\n' \
-					"$source_part" "$new_part"
-			elif [ "$shrunk_entry" = 1 ]; then
-				printf 'sfdisk shrank partition %s'\''s entry but did not append partition %s.\n' \
-					"$source_part" "$new_part"
-			else
-				printf 'sfdisk may have changed the table.\n'
-			fi
-			printf 'At the next boot systemd-repart grows partition %s into any free space right after it, and systemd-growfs grows the filesystem to its partition'\''s end: with partition %s right after partition %s, nothing moves but the filesystem'\''s 64 MiB margin; with partition %s shrunk and no partition %s, partition %s grows back into the free space after it; with the table restored as below, the filesystem grows back to its old size.\n' \
-				"$source_part" "$new_part" "$source_part" "$source_part" \
-				"$new_part" "$source_part"
-		fi
 		printf 'To restore it as it was, run\n  %s\nthen reboot; the GPT copies are %s and %s.\n' \
 			"$(restore_text)" "$backup/gpt-primary.before.bin" \
 			"$backup/gpt-backup.before.bin"
@@ -1223,7 +1254,7 @@ state_report() {
 				"$source_part" "$new_part"
 		if [ "$mkfs_done" = 1 ]; then
 			printf 'An ext4 filesystem was made on %s.\n' "$new_link"
-		elif [ "$online" = 0 ] || [ "$appended" = 1 ]; then
+		else
 			printf 'Partition %s has no filesystem yet: once the kernel shows it (after a reboot, if it does not now), make it with\n  mkfs.ext4 -q -L %s -m 0 -- %s\nor restore the table.\n' \
 				"$new_part" "$new_label" "$new_id"
 		fi
@@ -1233,7 +1264,7 @@ state_report() {
 	if [ "$resized" = 1 ]; then
 		printf 'The btrfs filesystem on %s was shrunk by %s bytes; it fits either table, and grows back with btrfs filesystem resize %s:max on a mount.\n' \
 			"$src_link" "$shrink_bytes" "$b_devid"
-		[ "$online" = 0 ] || [ "$table_touched" = 1 ] ||
+		[ "$online" = 0 ] ||
 			printf 'It is the mounted root: at the next boot systemd-growfs grows it back to its partition'\''s end, or now: btrfs filesystem resize %s:max /.\n' \
 				"$b_devid"
 	elif [ "$current_step" -ge 3 ]; then
@@ -1244,6 +1275,64 @@ state_report() {
 		printf 'The backups are in %s.\n' "$backup"
 	fi
 	printf 'Nothing was rolled back; the human decides what to do next.\n'
+}
+
+# The online form's report after a table write: the table read back
+# (sfdisk --dump and --verify) and named, the filesystem's fit apart from
+# its health, and the next boot for a planned table alone.
+online_state() {
+	local dump norm shrunk which='' then='then reboot' boot=1
+	local words='none of the planned ones, or could not be read: its state is unknown; look at it before anything else'
+
+	dump=$(sfdisk --dump -- "$disk_link" 2>/dev/null) || dump=''
+	norm=$(printf '%s\n' "$dump" | normalize_dump "$disk_link-part")
+	shrunk=$(printf '%s\n' "$dump_norm" | awk -F "$us" -v OFS="$us" \
+		-v n="$source_part" -v size="$new_src_size" \
+		'$1 == "part" && $2 == n { $4 = size } { print }')
+	if [ -z "$dump" ] || ! sfdisk --verify -- "$disk_link" >/dev/null 2>&1; then
+		:
+	elif [ "$norm" = "$dump_norm" ]; then
+		which=before words='the backed-up one'
+	elif [ "$norm" = "$shrunk" ]; then
+		which=shrunk words="the backed-up one with partition $source_part's entry shrunk"
+	elif [ -z "$(table_problem "$dump")" ]; then
+		which=planned words="the planned one: partition $source_part's entry shrunk and partition $new_part appended"
+	fi
+	printf 'The partition table of %s, read back (sfdisk --dump, and --verify), is %s.\n' \
+		"$disk_link" "$words"
+	if [ "$fit" = "$fs_new" ]; then
+		printf 'The btrfs filesystem was shrunk to %s bytes before the table was written: it fits the backed-up table and either planned one.\n' \
+			"$fs_new"
+	else
+		printf 'The btrfs filesystem'\''s size, read again after partition %s'\''s entry was shrunk, was not the planned %s bytes (read: %s).\n' \
+			"$source_part" "$fs_new" "$fit"
+		[ "$which" = before ] || boot=0
+	fi
+	if [ "$scrub_failed" = 1 ]; then
+		printf 'A scrub counted an error, or failed: the filesystem'\''s health is not established; copy the backups off the board and decide before any reboot.\n'
+		boot=0
+	fi
+	case $boot$which in
+	1before) printf 'At the next boot systemd-growfs grows the filesystem to its partition'\''s end.\n' ;;
+	1shrunk) printf 'At the next boot systemd-repart grows partition %s back into the free space after it, and systemd-growfs the filesystem to its end.\n' "$source_part" ;;
+	1planned) printf 'At the next boot nothing moves but the filesystem'\''s 64 MiB margin, which systemd-growfs takes.\n' ;;
+	*) then='and reboot only once you have looked and decided' ;;
+	esac
+	printf 'To restore it as it was, run\n  %s\n%s; the GPT copies are %s and %s.\n' \
+		"$(restore_text)" "$then" "$backup/gpt-primary.before.bin" \
+		"$backup/gpt-backup.before.bin"
+	printf 'The kernel'\''s partitions (lsblk -b): %s.\n' "$(lsblk -b -l -n -o NAME,SIZE \
+		-- "$disk_link" 2>/dev/null | awk -v disk="$disk_name" 'index($1, disk "p") == 1 {
+		printf "%s%s %s", sep, $1, $2; sep = ", " }')"
+	if [ "$mkfs_done" = 1 ]; then
+		printf 'An ext4 filesystem was made on %s.\n' "$new_link"
+	elif [ "$which" = planned ]; then
+		printf 'Partition %s has no filesystem yet: once the kernel shows it, make it with\n  mkfs.ext4 -q -L %s -m 0 -- %s\nor restore the table.\n' \
+			"$new_part" "$new_label" "$new_id"
+	fi
+	printf 'The backups are in %s.\n' "$backup"
+	printf '%s; the human decides what to do next.\n' \
+		"${restored:-Nothing was rolled back}"
 }
 
 cleanup_mount() {
@@ -1352,7 +1441,7 @@ scrub_check() {
 	say check "scrub.$1.txt: exit 0, and read_errors, csum_errors, verify_errors, super_errors, malloc_errors, uncorrectable_errors, unverified_errors, and corrected_errors each printed once, each 0"
 	if live; then
 		problem=$(scrub_problem "$status" "$backup/scrub.$1.txt")
-		[ -z "$problem" ] || stop "$problem$2"
+		[ -z "$problem" ] || { scrub_failed=1; stop "$problem$2"; }
 	fi
 }
 
@@ -1410,6 +1499,42 @@ shrink_online() {
 	run sync || stop "sync failed"
 }
 
+# Step 4, online: partx -u of the source at once after its entry was
+# shrunk (a grow from then is bounded by the shrunk partition, and one
+# before shows in the read), then its size and start, and the filesystem's.
+shrink_kernel() {
+	local problem='' size=unknown
+
+	run partx -u --nr "$source_part" -- "$disk_link" ||
+		problem="partx -u --nr $source_part failed"
+	say check "lsblk: partition $source_part is $src_bytes_new bytes, and it starts at $src_start (/sys/class/block); btrfs filesystem show --raw: devid $b_devid's size is still $fs_new bytes"
+	live || return 0
+	[ -n "$problem" ] ||
+		[ "$(kernel_size "${disk_name}p$source_part")" = "$src_bytes_new" ] ||
+		problem="the kernel does not show partition $source_part at $src_bytes_new bytes"
+	[ -n "$problem" ] || problem=$(starts_problem "$source_part=$src_start")
+	if btrfs_facts; then
+		size=${b_size:-unknown}
+	fi
+	fit=$size
+	if [ "$size" != "$fs_new" ]; then
+		restore_table
+		stop "${problem:+$problem; }the filesystem's size, read again after partition $source_part's entry was shrunk, is not $fs_new bytes (read: $size)"
+	fi
+	[ -z "$problem" ] ||
+		stop "$problem; the filesystem's size is still $fs_new bytes; partition $new_part was not appended"
+}
+
+# Write the backed-up table back, and the kernel's partition back to its
+# size (partx -u), for a stop in shrink_kernel.
+restore_table() {
+	printf '%s: %s %s\n' "$tag" "$(now)" "$(restore_text)"
+	restored='The tool wrote the backed-up table back, and partx -u gave the kernel its old size'
+	sfdisk --no-reread --no-tell-kernel -- "$disk_link" <"$backup/sfdisk-dump.before.txt" &&
+		run partx -u --nr "$source_part" -- "$disk_link" ||
+		restored='The tool tried to write the backed-up table back, and sfdisk or partx -u failed'
+}
+
 # The apply sequence. In the plan it prints each step, command, and check;
 # with --apply it also runs them.
 sequence() {
@@ -1450,7 +1575,7 @@ sequence() {
 
 	step 4 "shrink partition $source_part to $new_src_size sectors and append partition $new_part"
 	if [ "$online" = 1 ]; then
-		say check "the table is still the backed-up one; partition $source_part is mounted at${online_targets} alone, as above; btrfs filesystem show --raw: devid $b_devid's size is now $fs_new bytes"
+		say check "the table is still the backed-up one, and the kernel's starts are its starts; partition $source_part is mounted at${online_targets} alone, as above; btrfs filesystem show --raw: devid $b_devid's size is now $fs_new bytes"
 	else
 		say check "the table is still the backed-up one, and partition $source_part is not mounted"
 	fi
@@ -1460,12 +1585,15 @@ sequence() {
 		[ "$current" = "$dump_norm" ] ||
 			stop "the partition table changed since the backup; it was not written"
 		if [ "$online" = 1 ]; then
+			problem=$(starts_problem "${starts[@]}")
+			[ -z "$problem" ] || stop "$problem; the partition table was not written"
 			[ "$(findmnt -n -r -o TARGET,FSTYPE,VFS-OPTIONS,FS-OPTIONS -S "$src_dev" 2>/dev/null || true)" = "$online_mounts" ] ||
 				stop "partition $source_part's mounts changed since the preconditions; the partition table was not written"
 			btrfs_facts ||
 				stop "btrfs filesystem show --raw failed; the partition table was not written"
 			[ "$b_size" = "$fs_new" ] ||
 				stop "the filesystem's size is ${b_size:-unknown} bytes, not $fs_new; the partition table was not written"
+			fit=$fs_new
 		else
 			[ -z "$(findmnt -n -o TARGET -S "$src_dev" 2>/dev/null || true)" ] ||
 				stop "partition $source_part is mounted; the partition table was not written"
@@ -1475,22 +1603,18 @@ sequence() {
 	run -i ",$new_src_size" sfdisk --no-reread --no-tell-kernel \
 		-N "$source_part" -- "$disk_link" ||
 		stop "sfdisk -N $source_part failed"
-	if live; then
-		shrunk_entry=1
-	fi
+	[ "$online" = 0 ] || shrink_kernel
 	run -i "start=$new_start, size=$new_size, type=$linux_type, name=$new_label" \
 		sfdisk --no-reread --no-tell-kernel --append -- "$disk_link" ||
 		stop "sfdisk --append failed"
-	if live; then
-		appended=1
-	fi
 	say check "the written table is the plan: header and entries ${parts[*]} unchanged but partition $source_part's size, and partition $new_part as above"
 	if live; then
 		current=$(sfdisk --dump -- "$disk_link") || stop "sfdisk --dump failed"
 		problem=$(table_problem "$current")
 		[ -z "$problem" ] || stop "the written table is not the planned one: $problem"
 	fi
-	run partx -u --nr "$source_part" -- "$disk_link" ||
+	[ "$online" = 1 ] ||
+		run partx -u --nr "$source_part" -- "$disk_link" ||
 		stop "partx -u --nr $source_part failed; reboot before making the filesystem"
 	if live; then
 		kernel_told=1
@@ -1498,6 +1622,8 @@ sequence() {
 	run partx -a --nr "$new_part" -- "$disk_link" ||
 		stop "partx -a --nr $new_part failed; reboot before making the filesystem"
 	say check "lsblk: partition $source_part is $src_bytes_new bytes and partition $new_part $((new_size * 512)) bytes; $new_id resolves to $new_dev"
+	[ "$online" = 0 ] ||
+		say check "/sys/class/block: partition $source_part starts at $src_start and partition $new_part at $new_start"
 	if live; then
 		for number in "$source_part" "$new_part"; do
 			size=$src_bytes_new
@@ -1505,6 +1631,9 @@ sequence() {
 			[ "$(kernel_size "${disk_name}p$number")" = "$size" ] ||
 				stop "the kernel does not show partition $number at $size bytes; reboot before making the filesystem, which was not made"
 		done
+		[ "$online" = 0 ] || problem=$(starts_problem "$source_part=$src_start" "$new_part=$new_start")
+		[ -z "$problem" ] ||
+			stop "$problem; reboot before making the filesystem, which was not made"
 		tries=0
 		until part_resolves "$new_part"; do
 			tries=$((tries + 1))

@@ -104,16 +104,27 @@
 #                        a /proc/swaps without its header line;
 #                        device stats with an error, a counter missing, or
 #                        another device's path; a gap of 4096 sectors after
-#                        partition 3; --apply with the offline --ack
-#   online-scrub-*, online-mounts-changed, online-size, online-append-fails
+#                        partition 3; --apply with the offline --ack;
+#                        partition 3's start in /sys not the table's; no
+#                        device for the backup directory (findmnt -T fails)
+#   online-scrub-*, online-mounts-changed, online-size, online-grow,
+#   online-restore-fails, online-append-fails, online-append-written,
+#   online-start-new, online-stale, online-unknown
 #                        exit 6: the scrub exits 3, counts an uncorrectable
 #                        error, or prints no verify_errors (each at step 2,
 #                        nothing resized, the table unwritten); the second
-#                        scrub counts a checksum error (step 6); the resize
-#                        adds a mount, or takes 4 KiB more (step 4, the
-#                        table unwritten); sfdisk --append fails (step 4,
-#                        no mkfs.ext4 offered for partition 4): each with
-#                        the state's words
+#                        scrub counts a checksum error (step 6: no word of a
+#                        boot); the resize adds a mount, or takes 4 KiB more
+#                        (step 4, the table unwritten); the filesystem grows
+#                        as sfdisk -N runs (step 4: the table written back,
+#                        the kernel's size too; or that write fails, and no
+#                        word of a boot); sfdisk --append fails before or
+#                        after it writes, or partition 4's start in /sys is
+#                        not the table's; partx -u leaves the kernel's size
+#                        (step 4: no restore, the size fits); --append
+#                        writes, fails, and --verify fails (the table
+#                        unknown): each with the table read back and named,
+#                        and the state's words
 #   lint                 `shellcheck -s bash` of the tool, this test, and the
 #                        wrappers (skipped, and said, when it is absent)
 #
@@ -586,6 +597,8 @@ stats|online|{"stats": {"corruption_errs": 2}}|(7) btrfs device stats reports er
 stats-absent|online|{"stats": {"flush_io_errs": "omit"}}|(7) btrfs device stats -- / failed or does not report partition 3's five counters once each
 stats-device|online|{"stats_device": "2"}|(7) btrfs device stats -- / failed or does not report partition 3's five counters once each
 gap|online|{"table": {"3": {"size": 971646991}}, "kernel": {"3": 971646991}}|(6) a gap of 4096 sectors follows partition 3: neither less than 1 MiB, which the new partition takes, nor at least the new size
+kernel-start|online|{"kernel_start": {"3": 5122049}}|(4) the kernel's start of partition 3 is 5122049, not the table's 5122048; reboot, or find out why, first
+backup-unknown|online|{"backup_on": null}|(11) --backup-dir @ROOT@/var/k3mp-backup is not on a partition of @ROOT@/dev/disk/by-id/nvme-WD_Red_SN700_500GB_FAKE0000SERIAL (findmnt -T: nothing)
 ack|ack|{}|(11) --ack is not exactly 'I accept shrinking the mounted root /dev/disk/by-id/nvme-WD_Red_SN700_500GB_FAKE0000SERIAL-part3 online from 971651080 to 969553920 sectors'
 REFUSALS
 
@@ -631,18 +644,38 @@ online_stop scrub-absent '{"scrub": [{"verify_errors": "omit"}]}' 2 \
 	'scrub.before.txt does not report verify_errors once; nothing was shrunk'
 online_stop scrub-after '{"scrub": [{}, {"csum_errors": 1}]}' 6 \
 	'scrub.after.txt reports csum_errors 1' \
-	'The btrfs filesystem was shrunk to fit the new table before the table was written, so either table is safe to boot.' \
-	"sfdisk shrank partition 3's entry and appended partition 4." \
-	"with partition 4 right after partition 3, nothing moves but the filesystem's 64 MiB margin"
+	"read back (sfdisk --dump, and --verify), is the planned one: partition 3's entry shrunk and partition 4 appended." \
+	'it fits the backed-up table and either planned one' \
+	"the filesystem's health is not established" '!At the next boot' '!then reboot;'
 online_stop mounts-changed '{"resize_mount": "/srv"}' 4 \
 	"partition 3's mounts changed since the preconditions; the partition table was not written" \
 	"It is the mounted root: at the next boot systemd-growfs grows it back to its partition's end, or now: btrfs filesystem resize 1:max /."
 online_stop size '{"resize_extra": 4096}' 4 \
 	"the filesystem's size is 496344494080 bytes, not 496344498176; the partition table was not written"
+online_stop grow '{"grow": 497485352960}' 4 \
+	"the filesystem's size, read again after partition 3's entry was shrunk, is not 496344498176 bytes (read: 497485352960)" \
+	'is the backed-up one.' 'The tool wrote the backed-up table back, and partx -u' \
+	'nvme0n1p3 497485352960' "grows the filesystem to its partition's end"
+online_stop restore-fails '{"grow": 497485352960, "fail": ["restore"]}' 4 \
+	"the filesystem's size, read again after partition 3's entry was shrunk, is not 496344498176 bytes (read: 497485352960)" \
+	"is the backed-up one with partition 3's entry shrunk." 'The tool tried to write the backed-up table back, and sfdisk or partx -u failed' \
+	'was not the planned 496344498176 bytes (read: 497485352960).' '!At the next boot' 'and reboot only once you have looked and decided'
 online_stop append-fails '{"fail": ["append"]}' 4 'sfdisk --append failed' \
-	"sfdisk shrank partition 3's entry but did not append partition 4." \
-	'At the next boot systemd-repart grows partition 3 into any free space right after it' \
+	"is the backed-up one with partition 3's entry shrunk." \
+	'At the next boot systemd-repart grows partition 3 back into the free space' \
 	'!Partition 4 has no filesystem yet'
+online_stop append-written '{"fail": ["append-written"]}' 4 'sfdisk --append failed' \
+	"partition 3's entry shrunk and partition 4 appended." \
+	"At the next boot nothing moves but the filesystem's 64 MiB margin" \
+	'Partition 4 has no filesystem yet'
+online_stop start-new '{"kernel_start": {"4": 974675969}}' 4 \
+	"the kernel's start of partition 4 is 974675969, not the table's 974675968; reboot before making the filesystem, which was not made"
+online_stop stale '{"kernel_stale": true}' 4 \
+	"the kernel does not show partition 3 at 496411607040 bytes; the filesystem's size is still 496344498176 bytes; partition 4 was not appended" \
+	"is the backed-up one with partition 3's entry shrunk." 'nvme0n1p3 497485352960'
+online_stop unknown '{"fail": ["append-written", "verify"]}' 4 'sfdisk --append failed' \
+	'its state is unknown; look at it before anything else' \
+	'and reboot only once you have looked and decided' '!At the next boot'
 
 if command -v shellcheck >/dev/null; then
 	name=lint

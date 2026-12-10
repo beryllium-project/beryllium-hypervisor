@@ -6,8 +6,8 @@
 # layout (tests/test-k3-make-partition.sh, apply-online: partitions 4 and 5
 # gone, partition 3 mounted at /, /home, and /var, 7 free sectors after
 # it), with K3MP_ROOT as @ROOT@; lines starting with # are not compared.
-# The scrub replaces btrfs check, the resize runs on /, and nothing is
-# mounted or unmounted.
+# The scrub replaces btrfs check, the resize runs on /, nothing is mounted
+# or unmounted, and partx -u follows sfdisk -N at once.
 dd if=@ROOT@/dev/disk/by-id/nvme-WD_Red_SN700_500GB_FAKE0000SERIAL of=@ROOT@/var/k3mp-backup/gpt-primary.before.bin bs=512 count=34 conv=excl
 dd if=@ROOT@/dev/disk/by-id/nvme-WD_Red_SN700_500GB_FAKE0000SERIAL of=@ROOT@/var/k3mp-backup/gpt-backup.before.bin bs=512 skip=976773135 count=33 conv=excl
 sync
@@ -16,9 +16,9 @@ btrfs filesystem resize 1:-1140854784 /
 sync
 sfdisk --no-reread --no-tell-kernel -N 3 -- @ROOT@/dev/disk/by-id/nvme-WD_Red_SN700_500GB_FAKE0000SERIAL
   stdin: ,969553920
+partx -u --nr 3 -- @ROOT@/dev/disk/by-id/nvme-WD_Red_SN700_500GB_FAKE0000SERIAL
 sfdisk --no-reread --no-tell-kernel --append -- @ROOT@/dev/disk/by-id/nvme-WD_Red_SN700_500GB_FAKE0000SERIAL
   stdin: start=974675968, size=2097167, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=beryllium
-partx -u --nr 3 -- @ROOT@/dev/disk/by-id/nvme-WD_Red_SN700_500GB_FAKE0000SERIAL
 partx -a --nr 4 -- @ROOT@/dev/disk/by-id/nvme-WD_Red_SN700_500GB_FAKE0000SERIAL
 mkfs.ext4 -q -L beryllium -m 0 -- @ROOT@/dev/disk/by-id/nvme-WD_Red_SN700_500GB_FAKE0000SERIAL-part4
 e2fsck -f -n -- @ROOT@/dev/disk/by-id/nvme-WD_Red_SN700_500GB_FAKE0000SERIAL-part4

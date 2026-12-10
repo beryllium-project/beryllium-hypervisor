@@ -49,17 +49,22 @@ Scope:   the forms tools/k3-make-partition.sh runs. state.json: disk (the
          (partx -u leaves the kernel's size), and fail (resize or check:
          that btrfs command fails; append: sfdisk --append fails). For the
          online form: mount_info (a mount's fstype, vfs, or fs options in
-         place of the defaults), swaps (/proc/swaps's entries, [path,
-         type], @ROOT@ for K3MP_ROOT; a string: the whole file; false: no
-         file), swap_on (the
-         partition findmnt -T reports for a swap file), kernel_fs (a
-         filesystem's devices, label, or exclusive_operation in the
-         kernel's view; false: no file), stats (a device stats counter's
+         place of the defaults), swaps (/proc/swaps's entries, [path, type],
+         @ROOT@ for K3MP_ROOT; a string: the whole file; false: no file),
+         swap_on (the partition findmnt -T reports for a swap file),
+         kernel_fs (a filesystem's devices, label, or exclusive_operation in
+         the kernel's view; false: no file), stats (a device stats counter's
          value, or "omit"), stats_device (the partition whose path device
          stats prints), scrub (one entry for each scrub, in order: its
          status, or a counter's value, or "omit"), resize_extra (bytes the
-         resize takes beyond the request), and resize_mount (a mount the
-         resize adds).
+         resize takes beyond the request), resize_mount (a mount the resize
+         adds), kernel_start (a partition's start in /sys/class/block/<name>/
+         start, if not its entry's), grow (the source's filesystem size once
+         sfdisk -N runs), fail's append-written (--append writes, then
+         fails), restore (the dump's write back fails, nothing written), and
+         verify (sfdisk --verify fails, else it passes), and backup_on null
+         (findmnt -T fails); sfdisk with its two options alone writes the
+         dump on its standard input back.
 """
 
 import json
@@ -185,6 +190,11 @@ def sfdisk(fake):
                   f"size={entry['size']:>12}, type={entry['type']}, "
                   f"uuid={entry['uuid']}, name=\"{entry['name']}\"")
         return 0
+    if len(args) == 3 and args[:2] == ["--verify", "--"]:
+        if "verify" in fake.state["fail"]:
+            return fake.fail("The backup GPT table is corrupt.")
+        print("No errors detected.")
+        return 0 if fake.device(args[2]) == "disk" else 1
     stdin = sys.stdin.read()
     fake.log(stdin)
     if args[:2] != ["--no-reread", "--no-tell-kernel"]:
@@ -196,12 +206,26 @@ def sfdisk(fake):
         mode, number, device = "resize", rest[1], rest[3]
     elif len(rest) == 3 and rest[:2] == ["--append", "--"]:
         mode, number, device = "append", None, rest[2]
+    elif len(rest) == 2 and rest[0] == "--":
+        mode, number, device = "restore", None, rest[1]
     else:
         return fake.unsupported()
     if fake.device(device) != "disk":
         return fake.fail(f"cannot open {device}")
     if mode == "append" and "append" in fake.state["fail"]:
         return fake.fail("failed to add #4 partition: Invalid argument")
+    if mode == "restore" and "restore" in fake.state["fail"]:
+        return fake.fail("failed to write disklabel: Input/output error")
+    if mode == "restore":
+        table.clear()
+        for found in re.finditer(r"-part([0-9]+) : start= *([0-9]+), size= *"
+                                 r"([0-9]+), type=([^,]+), uuid=([^,]+), "
+                                 r'name="([^"]*)"', stdin):
+            table[found[1]] = {"start": int(found[2]), "size": int(found[3]),
+                               "type": found[4], "uuid": found[5],
+                               "name": found[6]}
+        fake.save()
+        return 0
     if mode == "resize":
         match = re.fullmatch(r",([1-9][0-9]*)\n?", stdin)
         if number not in table or not match:
@@ -220,7 +244,11 @@ def sfdisk(fake):
     if overlaps(table, number, entry["start"], entry["size"], disk["last_lba"]):
         return fake.fail(f"partition {number} would overlap or leave the disk")
     table[number] = entry
+    if mode == "resize" and "grow" in fake.state:
+        fake.state["filesystems"][number]["size"] = fake.state.pop("grow")
     fake.save()
+    if mode == "append" and "append-written" in fake.state["fail"]:
+        return fake.fail("failed to add #4 partition: Invalid argument")
     print("The partition table has been altered.")
     return 0
 
@@ -539,6 +567,8 @@ def findmnt(fake):
         return findmnt_options(fake, fake.device(args[5]))
     if len(args) == 5 and args[:3] == ["-n", "-o", "SOURCE"] \
             and args[3] == "-T" and os.path.isdir(args[4]):
+        if fake.state.get("backup_on") is None:
+            return 1
         print(f"{fake.node(fake.state['backup_on'])}[/var]")
         return 0
     if len(args) == 5 and args[:3] == ["-n", "-o", "SOURCE"] \
@@ -641,6 +671,9 @@ def make_nodes(root, state, number):
                                 f"{by_id}-part{number}"))
     holders = pathlib.Path(root, "sys", "class", "block", name, "holders")
     holders.mkdir(parents=True)
+    start = state.get("kernel_start", {}).get(number,
+                                              state["table"][number]["start"])
+    (holders.parent / "start").write_text(f"{start}\n", encoding="utf-8")
     for holder in state["holders"].get(number, []):
         (holders / holder).touch()
 
