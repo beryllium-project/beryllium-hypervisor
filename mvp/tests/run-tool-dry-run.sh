@@ -1434,11 +1434,18 @@ install() {
 	K3_ENV_CONFIRM=$(bootcmd_sha12) env_step "$1.install" 0 install "$probe_image"
 }
 # pico_board NAME [PICO] [UBOOT]: board NAME, the second board's (no bootfs;
-# PICO, the fake U-Boot's pico; a 2 s window; UBOOT's keys over those).
+# PICO, the fake U-Boot's pico; a 2 s window; UBOOT's keys over those), and
+# its human, who presses the reset of each `human` row of resets.tsv (each
+# reset of this board is the human's: K3_RESET=human).
 pico_board() {
 	board "$1" '{"env_k3": null}' "$("$python" -B -c 'import json, sys
 print(json.dumps(dict({"pico": json.loads(sys.argv[1]), "autoboot_seconds": 2},
                       **json.loads(sys.argv[2]))))' "${2:-"{}"}" "${3:-"{}"}")"
+	(pressed=0 && while kill -0 "$daemon" 2>/dev/null; do
+		asked=$(grep -c '	human	' "$K3_RUN_ROOT/resets.tsv" 2>/dev/null) || asked=0
+		for (( ; pressed < asked; pressed++)); do echo reset >>"$FAKE_K3CTL/pulses.log"; done
+		sleep 0.1
+	done) &
 }
 
 # ------------------------------------------------- runs, judged in uboot
@@ -2488,7 +2495,7 @@ case_m19_check_boot() {
 }
 
 case_m19_boot() {
-	local -x K3_BOARD=k3-pico-itx
+	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30
 	local late_by_design=yes edit name pico uboot kind
 
 	for edit in 'tlv|{"add": ["reset tlv data"]}|{}|sign reset tlv data' \
@@ -2518,13 +2525,13 @@ case_m19_boot() {
 	K3_ECHO_SECONDS=5 env_step m19-boot-late.record 0 record
 	{ [ "$(autoboot_s counts "$FAKE_UBOOT")" = 'stopped=2 ignored=0 late=0 after-prompt=2' ] &&
 		[ ! -s "$K3_RUN_ROOT/env/unplanned.txt" ] &&
-		[ "$(grep -c '	k3ctl	' "$K3_RUN_ROOT/resets.tsv")" = 2 ]; } ||
+		[ "$(grep -c '	human	' "$K3_RUN_ROOT/resets.tsv")" = 2 ]; } ||
 		fail "m19-boot-late: not two late prompts in two boots, $(autoboot_s counts "$FAKE_UBOOT")"
 	pass m19-boot "reset tlv data, the fallback model, and a window of 0: stop 12 before any key, the audit finding the head; a run's head: stop=12 board-boot-KIND; a late prompt: two s, one boot, PASS"
 }
 
 case_m19_unplanned() {
-	local -x K3_BOARD=k3-pico-itx
+	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30
 	local keys
 
 	pico_board m19-unplanned '{}' '{"faults": {"spurious_boot": [4, 1.0]}}'
@@ -2538,14 +2545,14 @@ case_m19_unplanned() {
 	K3_ENV_CONFIRM=$(bootcmd_sha12) env_step m19-unplanned.install 1 install "$probe_image"
 	{ grep -q '^verdict=STOP stop=12 ' "$K3_RUN_ROOT/env/install.txt" &&
 		grep -q '^unexplained: 2 SPL and 2 U-Boot banners after reset 2 ' "$K3_RUN_ROOT/audit.txt" &&
-		[ "$(grep -c '	k3ctl	' "$K3_RUN_ROOT/resets.tsv")" = 2 ] &&
+		[ "$(grep -c '	human	' "$K3_RUN_ROOT/resets.tsv")" = 2 ] &&
 		[ "$(wc -l <"$FAKE_UBOOT/received.log")" = "$keys" ]; } ||
 		fail "m19-unplanned: not stop 12 at the install's first reset, with no reset or key after the unplanned boot"
 	pass m19-unplanned "a boot between the records and the install: found by the install's first reset's audit, stop 12 before its prompt; no reset and no key after it"
 }
 
 case_m19_halt() {
-	local -x K3_BOARD=k3-pico-itx
+	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30
 
 	pico_board m19-halt
 	prepare m19-halt "$probe_image"
@@ -2554,7 +2561,10 @@ case_m19_halt() {
 		grep -q 'reboot: System halted' "$K3_SERIAL_LOG" &&
 		grep -qx 'fedora_shutdown=clean-halt' "$K3_RUN_ROOT/env/records.txt"; } ||
 		fail "m19-halt: Fedora not brought down by a halt"
-	K3_RESET=human K3_HUMAN_SECONDS=1 expect m19-halt.human 1 "$console" reset
+	K3_RESET=k3ctl expect m19-halt.k3ctl 1 "$console" reset
+	{ grep -q "STOP stop=1 K3_RESET=k3ctl on k3-pico-itx: every reset of this board is the human's" "$out/m19-halt.k3ctl.txt" &&
+		[ ! -e "$FAKE_K3CTL/commands.log" ]; } || fail "m19-halt: K3_RESET=k3ctl not stop 1 before the dongle"
+	expect m19-halt.human 0 "$console" reset
 	grep -q '(its power button if it is off, else its reset button)' "$out/m19-halt.human.txt" ||
 		fail "m19-halt: the human not asked for the power button"
 	pico_board m19-halt-restart '{"restart_after_halt": true}'
@@ -2563,11 +2573,11 @@ case_m19_halt() {
 	{ grep -q '^verdict=STOP stop=12 ' "$K3_RUN_ROOT/env/records.txt" &&
 		[ ! -s "$FAKE_K3CTL/pulses.log" ]; } ||
 		fail "m19-halt-restart: not stop 12, with no reset, at a boot after the halt"
-	pass m19-halt "Fedora down by systemctl halt, record PASS; the human asked for the power button; a boot after the halt: stop 12, no reset"
+	pass m19-halt "Fedora down by systemctl halt, record PASS, each reset the human's; K3_RESET=k3ctl: stop 1, no dongle opened; the human asked for the power button, and the board booted; a boot after the halt: stop 12, no reset"
 }
 
 case_m19_env_k3() {
-	local -x K3_BOARD=k3-pico-itx
+	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30
 
 	pico_board m19-env-k3
 	K3_BOARD='' expect m19-env-k3.release 1 "$tools/k3-preflight.sh" "$K3_RUN_ROOT/preflight-release"
@@ -2591,7 +2601,7 @@ print(json.dumps(dict(json.loads(sys.argv[1]), bootstopkey="x", be_x="1")))' "$h
 }
 
 case_m19_characterize() {
-	local -x K3_BOARD=k3-pico-itx
+	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30
 	local image flat expect
 
 	pico_board m19-characterize '{}' '{"bsp_printenv": true}'
@@ -2626,7 +2636,7 @@ private_preflight() {
 }
 
 case_m19_missed() {
-	local -x K3_BOARD=k3-pico-itx
+	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30
 
 	pico_board m19-missed
 	prepare m19-missed "$probe_image" be-mvp-two-guests-gcc.img
@@ -2636,7 +2646,7 @@ case_m19_missed() {
 	K3_ECHO_SECONDS=5 env_step m19-missed.select 1 select be-mvp-two-guests-gcc.img
 	{ grep -q '^verdict=STOP stop=12 a missed s: ' "$K3_RUN_ROOT/env/select-01.txt" &&
 		grep -q '^unplanned_boot step=select-01 attempt=1 ' "$K3_RUN_ROOT/env/unplanned.txt" &&
-		[ "$(grep -c '	k3ctl	' "$K3_RUN_ROOT/resets.tsv")" = 4 ]; } ||
+		[ "$(grep -c '	human	' "$K3_RUN_ROOT/resets.tsv")" = 4 ]; } ||
 		fail "m19-missed: not stop 12 at the first missed s, with one reset"
 	for _ in $(seq 100); do
 		! "$console" can-reset >/dev/null 2>&1 || break
@@ -2648,7 +2658,7 @@ case_m19_missed() {
 }
 
 case_m19_hang() {
-	local -x K3_BOARD=k3-pico-itx
+	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30
 
 	pico_board m19-hang '{}' '{"captures": {}}'
 	prepare m19-hang "$probe_image"
@@ -2746,7 +2756,7 @@ case_m19_run_list() {
 }
 
 case_m19_campaign() {
-	local -x K3_BOARD=k3-pico-itx K3_BUILD=$out/m19-campaign
+	local -x K3_BOARD=k3-pico-itx K3_BUILD=$out/m19-campaign K3_RESET=human K3_HUMAN_SECONDS=30
 	local -x K3_RUN_LIST=$out/m19-campaign/list.txt
 	local flat=probes/gcc/probe-platform/be-mvp.bin name digest run key value files
 

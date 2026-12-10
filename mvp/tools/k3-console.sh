@@ -130,6 +130,8 @@
 # head is judged (k3-uboot.py check-boot) before its first `s` and before
 # the first key typed into its MVP, and the audit before every reset judges
 # every head of the session; a finding is stop condition 12, nothing typed.
+# Every reset is the human's: another K3_RESET is stop condition 1, before
+# the pin is read or the dongle opened.
 #
 # Settings: K3_RUN_ROOT (the session's directory, absolute), K3_SERIAL_LOG
 # (picocom's log, absolute), K3_TMUX_SESSION (the operator's tmux session,
@@ -448,6 +450,8 @@ pin_value() {
 reset_settings() {
 	local client_form device_form
 
+	[ -z "$board" ] || [ "$reset_method" = human ] ||
+		stop 1 "K3_RESET=$reset_method on $board: every reset of this board is the human's (K3_RESET=human); no dongle was opened"
 	case $reset_method in
 	human) return 0 ;;
 	k3ctl) ;;
