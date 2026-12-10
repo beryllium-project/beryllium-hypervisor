@@ -71,6 +71,13 @@
 #                     2) and named, and no make run; `check JOBS=2` and
 #                     `k3-env install K3_ENV_CONFIRM=...`: make runs with
 #                     the assignment
+#   m19-wrapper       the second board's settings (planning/mvp-m19-plan.md,
+#                     M19-2), on a copy of the wrapper beside a stand-in
+#                     Makefile whose board targets record their goals: each
+#                     board command (k3-preflight to k3-input-characterize,
+#                     k3-env's three steps) refused (exit 2), the variable
+#                     named, and no make run, while K3_BOARD, K3_RUN_LIST,
+#                     or K3_BUILD is set; with none set, make runs
 #   firmware-pin      OPENSBI_FW, the pinned firmware, with one byte
 #                     changed (the release's security review, S-01):
 #                     refused by tests/run-qemu.sh, tests/uboot-rehearsal.sh,
@@ -303,7 +310,8 @@ measured_dtb=$build/guest/mvp-guest-g1-anchor.dtb
 # No board setting of the caller's reaches a case.
 unset K3_RESET K3CTL K3CTL_DEV K3CTL_PIN K3_REPORT K3_MEASURED_DTB K3_PARTITION_UUID \
 	K3_SERIAL_LOG K3_RUN_ROOT K3_ENV_STORE K3_TMUX_SESSION K3_KEYLOG \
-	K3_ENV_CONFIRM K3_ENV_ACCEPT_V K3_LAUNCH K3_BE_IMAGE K3_BOARD TMUX
+	K3_ENV_CONFIRM K3_ENV_ACCEPT_V K3_LAUNCH K3_BE_IMAGE K3_BOARD K3_RUN_LIST \
+	K3_BUILD TMUX
 rm -rf -- "$out"
 mkdir -p -- "$out"
 out=$(cd -- "$out" && pwd)
@@ -1070,6 +1078,35 @@ expect wrapper-install 0 "$wrapper/mvp" k3-env install K3_ENV_CONFIRM=0123456789
 goal=k3-env-install K3_ENV_CONFIRM=0123456789ab' ] ||
 	fail "wrapper-arguments: make's goals and assignments: $(tr '\n' '|' <"$wrapper/ran.log")"
 pass wrapper-arguments "a file name and a misspelled variable after k3-env install: refused, exit 2, named, no make run; check JOBS=2 and k3-env install K3_ENV_CONFIRM=...: make runs with them"
+
+# The second board's settings (planning/mvp-m19-plan.md, M19-2): its tools
+# run directly, and mvp/mvp refuses every board command while one of them is
+# set. Another copy of the wrapper, beside a stand-in Makefile with a target
+# for each board command that records its goal in ran.log.
+board_copy=$out/wrapper-board
+board_commands=(k3-preflight k3-stage "k3-env record" "k3-env install"
+	"k3-env restore" k3-campaign k3-probe k3-characterize k3-input-characterize)
+mkdir -p -- "$board_copy"
+cp -- "$mvp_dir/mvp" "$board_copy/mvp"
+for board_command in "${board_commands[@]}"; do
+	printf '%s:\n\t@echo goal=$@ >>ran.log\n' "${board_command// /-}"
+done >"$board_copy/Makefile"
+for setting in K3_BOARD K3_RUN_LIST K3_BUILD; do
+	for board_command in "${board_commands[@]}"; do
+		read -r -a board_argv <<<"$board_command"
+		expect m19-wrapper 2 env "$setting=1" "$board_copy/mvp" "${board_argv[@]}"
+		grep -qF "BE_MVP: refused ${board_argv[0]}: $setting is set," "$out/m19-wrapper.txt" ||
+			fail "m19-wrapper: $board_command with $setting set: the variable is not named"
+	done
+done
+[ ! -e "$board_copy/ran.log" ] || fail "m19-wrapper: make ran with a second board's setting: $(tr '\n' '|' <"$board_copy/ran.log")"
+for board_command in "${board_commands[@]}"; do
+	read -r -a board_argv <<<"$board_command"
+	expect m19-wrapper 0 "$board_copy/mvp" "${board_argv[@]}"
+done
+[ "$(tr '\n' ' ' <"$board_copy/ran.log")" = "$(printf 'goal=%s ' "${board_commands[@]// /-}")" ] ||
+	fail "m19-wrapper: with none set, make's goals: $(tr '\n' '|' <"$board_copy/ran.log")"
+pass m19-wrapper "${#board_commands[@]} board commands, each refused (exit 2, the variable named, no make run) while K3_BOARD, K3_RUN_LIST, or K3_BUILD is set; with none set, each reaches make"
 
 # ---------------------------------------------------------- the firmware
 # OPENSBI_FW by the tool lock's MVP_PIN_OPENSBI_BIN_SHA256 (the release's

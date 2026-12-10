@@ -107,6 +107,12 @@
 # pinned client, K3CTL the client, K3CTL_DEV its dongle's device;
 # planning/mvp-m5-plan.md, "Resets and the dongle"), and SSH_AUTH_SOCK, the
 # SSH agent.
+#
+# K3_BOARD, K3_RUN_LIST, and K3_BUILD are the second board's
+# (planning/mvp-m19-plan.md, M19-2), whose tools run directly
+# (mvp/tools/k3-*.sh): the wrapper passes none of them, and each board
+# command (k3-*) refuses each of them while it is set (exit 2), so that
+# nothing of the release's path runs in their place.
 set -euo pipefail
 
 here=$(cd -- "$(dirname -- "$0")" && pwd)
@@ -197,6 +203,19 @@ later() {
 	exit 3
 }
 
+# The second board's settings (above): a board command refuses each.
+direct_only() {
+	local name
+
+	for name in K3_BOARD K3_RUN_LIST K3_BUILD; do
+		[ -z "${!name+set}" ] || {
+			printf "BE_MVP: refused %s: %s is set, and the second board's tools run directly, never through ./mvp/mvp; nothing ran\n" \
+				"$command" "$name" >&2
+			exit 2
+		}
+	done
+}
+
 extra=()
 [ "$#" -gt 0 ] || { usage; exit 2; }
 command=$1
@@ -254,10 +273,12 @@ evidence | board-evidence)
 	;;
 k3-preflight | k3-stage | k3-campaign | k3-probe | k3-characterize | \
 	k3-input-characterize)
+	direct_only
 	extra=("${board[@]}")
 	later "$command" M5-2 "$@"
 	;;
 k3-env)
+	direct_only
 	[ "$#" -ge 1 ] || { usage; exit 2; }
 	case $1 in
 	record | install | restore) step=$1 ;;
