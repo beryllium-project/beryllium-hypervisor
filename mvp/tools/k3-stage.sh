@@ -60,16 +60,18 @@
 #                   each run's files checked against the release's record
 #                   before any copy (the plan's stop 3), that check in
 #                   OUT/staging.txt
-#   K3_BOARD        k3-pico-itx: partition_uuid_sha256=private, the digest
-#                   kept private (planning/mvp-m19-plan.md, rule 7)
+#   K3_BOARD        k3-pico-itx: K3_RUN_LIST required and no pair taken,
+#                   partition_uuid_sha256=private, the digest kept private
+#                   (planning/mvp-m19-plan.md, rule 7); another value, exit 2
 #
 # Exit status: 0 staged and verified; 1 a stop (the last line says why);
 # 2 a usage error.
 set -euo pipefail
 
 list=${K3_RUN_LIST:-}
-if [ "$#" -lt 1 ] || { [ -z "$list" ] && [ "$#" -lt 2 ]; } || { [ -n "$list" ] && [ "$#" -gt 1 ]; }; then
-	printf 'usage: %s OUT NAME=IMAGE ..., or with K3_RUN_LIST, OUT alone\n' "$0" >&2
+[[ ${K3_BOARD:-} =~ ^(k3-pico-itx)?$ ]] || { printf '%s: K3_BOARD=%s is not k3-pico-itx\n' "$0" "$K3_BOARD" >&2; exit 2; }
+if [ "$#" -lt 1 ] || { [ -z "$list" ] && { [ "$#" -lt 2 ] || [ -n "${K3_BOARD:-}" ]; }; } || { [ -n "$list" ] && [ "$#" -gt 1 ]; }; then
+	printf 'usage: %s OUT NAME=IMAGE ..., or with K3_RUN_LIST (always with K3_BOARD), OUT alone\n' "$0" >&2
 	exit 2
 fi
 out=$1

@@ -75,10 +75,11 @@
 # once), and a banner before the halt's end is stop condition 12; the
 # preflight's env_k3=AT-UBOOT stands for env_k3.txt's check, and record 1
 # must hold no be_ name and no stop key (tools/k3-uboot.py precondition); a
-# missed `s` is stop condition 12 at once, with no further reset; and the
+# missed `s` is stop condition 12 at once, with no further reset; the
 # restore's first reset also takes a hung MVP (reset --hang), its printenv
-# recorded as found (restore-found) before its setenv lines. With
-# K3_RUN_LIST (tools/k3-runs.py), the install takes the list's first image.
+# recorded as found (restore-found) before its setenv lines; and the install
+# takes K3_RUN_LIST (exit 2 without it). With K3_RUN_LIST (tools/k3-runs.py),
+# the install takes the list's first image.
 # shellcheck disable=SC2016 # U-Boot's ${...} are typed unexpanded
 set -euo pipefail
 
@@ -329,6 +330,8 @@ do_record() {
 do_install() {
 	local file=$1 bootcmd_sha
 
+	[ -z "$board" ] || [ -n "${K3_RUN_LIST:-}" ] ||
+		{ printf '%s: the install on %s takes K3_RUN_LIST (tools/k3-runs.py)\n' "$tag" "$board" >&2; exit 2; }
 	prepare install
 	[ "$(value verdict "$env_dir/records.txt")" = PASS ] ||
 		stop 2 "no passing records (k3-env.sh record)"

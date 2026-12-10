@@ -24,6 +24,7 @@
 # With K3_RUN_LIST, the groups are the list's (tools/k3-runs.py), each
 # run's files checked against the release's record first (the plan's stop
 # 3; exit 1, no run made), and the list is copied to K3_RUN_ROOT/run-list.txt.
+# With K3_BOARD, K3_RUN_LIST is required, and no group is given (exit 2).
 # NAME is the image's staged name (tools/k3-stage.sh), IMAGE, FLAT, and
 # EXPECT tools/k3-run.sh's IMAGE, K3_FLAT, and K3_EXPECT, REPORT its
 # K3_REPORT (empty for a v1 expectation), and VARIANT its K3_VARIANT.
@@ -92,6 +93,8 @@ case $run_root in
 esac
 [ -z "${K3_BOARD:-}" ] || [ "${K3_CAMPAIGN_SKIP:-0}" = 0 ] ||
 	usage "K3_CAMPAIGN_SKIP: no session is resumed on $K3_BOARD"
+[ -z "${K3_BOARD:-}" ] || [ -n "${K3_RUN_LIST:-}" ] ||
+	usage "K3_BOARD=$K3_BOARD: the groups are K3_RUN_LIST's (tools/k3-runs.py), and none is given"
 if [ -n "${K3_RUN_LIST:-}" ]; then
 	[ "$#" = 0 ] || usage "K3_RUN_LIST names the groups: no group is given with it"
 	groups=$("$python" -I -B "$script_dir/k3-runs.py" "$K3_RUN_LIST" groups) || {

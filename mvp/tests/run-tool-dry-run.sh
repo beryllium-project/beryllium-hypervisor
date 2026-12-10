@@ -1447,6 +1447,18 @@ print(json.dumps(dict({"pico": json.loads(sys.argv[1]), "autoboot_seconds": 2},
 		sleep 0.1
 	done) &
 }
+# pico_prepare NAME IMAGE...: the case's list of the runs IMAGE... (m19_list)
+# in OUT/NAME-build, its K3_BUILD and K3_RUN_LIST (each case declares them),
+# its preflight before, and its staging by the list.
+pico_prepare() {
+	local name=$1
+	shift
+
+	K3_BUILD=$out/$name-build K3_RUN_LIST=$out/$name-build/list.txt
+	m19_list "$K3_BUILD" "$@"
+	expect "$name.preflight" 0 "$tools/k3-preflight.sh" "$K3_RUN_ROOT/preflight-before"
+	expect "$name.stage" 0 "$tools/k3-stage.sh" "$K3_RUN_ROOT/stage"
+}
 
 # ------------------------------------------------- runs, judged in uboot
 # capture_form FILE: a run's capture holds its boot from the reset in the
@@ -2495,7 +2507,7 @@ case_m19_check_boot() {
 }
 
 case_m19_boot() {
-	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30
+	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30 K3_BUILD K3_RUN_LIST
 	local late_by_design=yes edit name pico uboot kind
 
 	for edit in 'tlv|{"add": ["reset tlv data"]}|{}|sign reset tlv data' \
@@ -2503,7 +2515,7 @@ case_m19_boot() {
 		'window|{}|{"autoboot_seconds": 0}|sign Autoboot in 0 seconds'; do
 		IFS='|' read -r name pico uboot kind <<<"$edit"
 		pico_board "m19-boot-$name" "$pico" "$uboot"
-		prepare "m19-boot-$name" "$probe_image"
+		pico_prepare "m19-boot-$name" "$probe_image"
 		env_step "m19-boot-$name.record" 1 record
 		{ grep -q '^verdict=STOP stop=12 ' "$K3_RUN_ROOT/env/records.txt" &&
 			grep -q "	stop	stop=12 not the planned boot of k3-pico-itx, before its first s: $kind$" "$K3_RUN_ROOT/keys.log" &&
@@ -2514,14 +2526,14 @@ case_m19_boot() {
 			fail "m19-boot-$name: the audit does not find the head"
 	done
 	pico_board m19-boot-run
-	prepare m19-boot-run "$probe_image"
+	pico_prepare m19-boot-run "$probe_image"
 	env_step m19-boot-run.record 0 record
 	install m19-boot-run
 	printf '{"pico": {"add": ["reset tlv data"]}}\n' >"$FAKE_UBOOT/faults.json"
 	run_group m19-boot-run.run 1 "$probe_image"
 	has "$(find "$K3_RUN_ROOT" -mindepth 2 -maxdepth 2 -name run.txt)" 'stop=12 board-boot-sign-reset-tlv-data'
 	K3_ECHO_SECONDS=5 pico_board m19-boot-late '{}' '{"faults": {"late_prompt": 1.5}}'
-	prepare m19-boot-late "$probe_image"
+	pico_prepare m19-boot-late "$probe_image"
 	K3_ECHO_SECONDS=5 env_step m19-boot-late.record 0 record
 	{ [ "$(autoboot_s counts "$FAKE_UBOOT")" = 'stopped=2 ignored=0 late=0 after-prompt=2' ] &&
 		[ ! -s "$K3_RUN_ROOT/env/unplanned.txt" ] &&
@@ -2531,11 +2543,11 @@ case_m19_boot() {
 }
 
 case_m19_unplanned() {
-	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30
+	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30 K3_BUILD K3_RUN_LIST
 	local keys
 
 	pico_board m19-unplanned '{}' '{"faults": {"spurious_boot": [4, 1.0]}}'
-	prepare m19-unplanned "$probe_image"
+	pico_prepare m19-unplanned "$probe_image"
 	env_step m19-unplanned.record 0 record
 	for _ in $(seq 50); do
 		[ "$(grep -c 'U-Boot SPL' "$K3_SERIAL_LOG")" -lt 3 ] || break
@@ -2552,10 +2564,10 @@ case_m19_unplanned() {
 }
 
 case_m19_halt() {
-	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30
+	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30 K3_BUILD K3_RUN_LIST
 
 	pico_board m19-halt
-	prepare m19-halt "$probe_image"
+	pico_prepare m19-halt "$probe_image"
 	env_step m19-halt.record 0 record
 	{ grep -q "'sudo -n systemctl halt'$" "$FAKE_K3_BOARD/commands.log" &&
 		grep -q 'reboot: System halted' "$K3_SERIAL_LOG" &&
@@ -2568,7 +2580,7 @@ case_m19_halt() {
 	grep -q '(its power button if it is off, else its reset button)' "$out/m19-halt.human.txt" ||
 		fail "m19-halt: the human not asked for the power button"
 	pico_board m19-halt-restart '{"restart_after_halt": true}'
-	prepare m19-halt-restart "$probe_image"
+	pico_prepare m19-halt-restart "$probe_image"
 	env_step m19-halt-restart.record 1 record
 	{ grep -q '^verdict=STOP stop=12 ' "$K3_RUN_ROOT/env/records.txt" &&
 		[ ! -s "$FAKE_K3CTL/pulses.log" ]; } ||
@@ -2577,13 +2589,13 @@ case_m19_halt() {
 }
 
 case_m19_env_k3() {
-	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30
+	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30 K3_BUILD K3_RUN_LIST
 
 	pico_board m19-env-k3
 	K3_BOARD='' expect m19-env-k3.release 1 "$tools/k3-preflight.sh" "$K3_RUN_ROOT/preflight-release"
 	grep -qx 'env_k3_check=STOP' "$K3_RUN_ROOT/preflight-release/preflight.txt" ||
 		fail "m19-env-k3: the release's preflight passed with no bootfs"
-	prepare m19-env-k3 "$probe_image"
+	pico_prepare m19-env-k3 "$probe_image"
 	env_step m19-env-k3.record 0 record
 	{ grep -q ' bash -s -- k3-pico-itx$' "$FAKE_K3_BOARD/commands.log" &&
 		grep -qx 'env_k3_check=AT-UBOOT' "$K3_RUN_ROOT/preflight-before/preflight.txt" &&
@@ -2591,7 +2603,7 @@ case_m19_env_k3() {
 		fail "m19-env-k3: env_k3.txt not left to U-Boot"
 	pico_board m19-env-k3-key '{}' "{\"env\": $("$python" -B -c 'import json, sys
 print(json.dumps(dict(json.loads(sys.argv[1]), bootstopkey="x", be_x="1")))' "$human_env")}"
-	prepare m19-env-k3-key "$probe_image"
+	pico_prepare m19-env-k3-key "$probe_image"
 	env_step m19-env-k3-key.record 1 record
 	{ grep -qx 'finding bootstopkey present' "$K3_RUN_ROOT/env/records.txt" &&
 		grep -qx 'finding be_x present' "$K3_RUN_ROOT/env/records.txt" &&
@@ -2601,11 +2613,11 @@ print(json.dumps(dict(json.loads(sys.argv[1]), bootstopkey="x", be_x="1")))' "$h
 }
 
 case_m19_characterize() {
-	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30
+	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30 K3_BUILD K3_RUN_LIST
 	local image flat expect
 
 	pico_board m19-characterize '{}' '{"bsp_printenv": true}'
-	prepare m19-characterize "$probe_image"
+	pico_prepare m19-characterize "$probe_image"
 	private_preflight "$K3_RUN_ROOT/preflight-before/preflight.txt"
 	IFS=: read -r _ _ _ image flat expect _ <<<"$(group_of "$probe_image")"
 	expect m19-characterize.run "$judged_status" env K3_IMAGE="$image" K3_FLAT="$flat" \
@@ -2636,10 +2648,10 @@ private_preflight() {
 }
 
 case_m19_missed() {
-	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30
+	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30 K3_BUILD K3_RUN_LIST
 
 	pico_board m19-missed
-	prepare m19-missed "$probe_image" be-mvp-two-guests-gcc.img
+	pico_prepare m19-missed "$probe_image" be-mvp-two-guests-gcc.img
 	env_step m19-missed.record 0 record
 	install m19-missed
 	printf '{"miss_s": %s}\n' "$(($(grep -c '"v": "s"' "$FAKE_UBOOT/received.log") + 2))" >"$FAKE_UBOOT/faults.json"
@@ -2658,10 +2670,10 @@ case_m19_missed() {
 }
 
 case_m19_hang() {
-	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30
+	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30 K3_BUILD K3_RUN_LIST
 
 	pico_board m19-hang '{}' '{"captures": {}}'
-	prepare m19-hang "$probe_image"
+	pico_prepare m19-hang "$probe_image"
 	env_step m19-hang.record 0 record
 	install m19-hang
 	expect m19-hang.skip 2 env K3_CAMPAIGN_SKIP=1 "$tools/k3-campaign.sh" \
@@ -2758,7 +2770,7 @@ case_m19_run_list() {
 case_m19_campaign() {
 	local -x K3_BOARD=k3-pico-itx K3_BUILD=$out/m19-campaign K3_RESET=human K3_HUMAN_SECONDS=30
 	local -x K3_RUN_LIST=$out/m19-campaign/list.txt
-	local flat=probes/gcc/probe-platform/be-mvp.bin name digest run key value files
+	local flat=probes/gcc/probe-platform/be-mvp.bin name digest run key value files lines
 
 	m19_list "$K3_BUILD" "$probe_image" be-mvp-two-guests-gcc.img
 	pico_board m19-campaign
@@ -2771,13 +2783,20 @@ case_m19_campaign() {
 		fail "m19-campaign: a flat image that is not the release's, not stop 3 before any copy"
 	ln -sf -- "$build/$flat" "$K3_BUILD/$flat"
 	expect m19-campaign.pairs 2 "$tools/k3-stage.sh" "$K3_RUN_ROOT/stage" "${stage[0]}"
+	lines=$(wc -l <"$FAKE_K3_BOARD/commands.log")
+	K3_RUN_LIST='' expect m19-campaign.unlisted 2 "$tools/k3-stage.sh" "$K3_RUN_ROOT/stage" "${stage[0]}"
+	K3_BOARD=k3-other expect m19-campaign.other 2 "$tools/k3-stage.sh" "$K3_RUN_ROOT/stage"
+	[ "$(wc -l <"$FAKE_K3_BOARD/commands.log")" = "$lines" ] ||
+		fail "m19-campaign: a staging without the list, or of another board, reached the board"
 	expect m19-campaign.stage 0 "$tools/k3-stage.sh" "$K3_RUN_ROOT/stage"
 	has "$K3_RUN_ROOT/stage/staging.txt" images=2 "run_list_sha256=$(sha "$K3_RUN_LIST")"
 	env_step m19-campaign.record 0 record
+	K3_RUN_LIST='' K3_ENV_CONFIRM=$(bootcmd_sha12) env_step m19-campaign.unlisted-install 2 install "$probe_image"
 	K3_ENV_CONFIRM=$(bootcmd_sha12) env_step m19-campaign.second 1 install be-mvp-two-guests-gcc.img
 	grep -q '^verdict=STOP stop=3 be-mvp-two-guests-gcc.img is not the first image of the run list ' "$K3_RUN_ROOT/env/install.txt" ||
 		fail "m19-campaign: the install of the list's second image, not stop 3"
 	install m19-campaign
+	K3_RUN_LIST='' expect m19-campaign.unlisted-groups 2 "$tools/k3-campaign.sh" "$(group_of "$probe_image")"
 	expect m19-campaign.groups 2 "$tools/k3-campaign.sh" "$(group_of "$probe_image")"
 	expect m19-campaign.run "$judged_status" env K3_MEASURED_DTB="$measured_dtb" "$tools/k3-campaign.sh"
 	if judged m19-campaign "the list's stop 3 before any copy, its staging, the install's stop 3, its two runs"; then
@@ -2849,7 +2868,7 @@ case_m19_campaign() {
 		[ "$(wc -l <<<"$name")" = 1 ] && grep -qx 'stop=4 outcome-timeout' "$name" &&
 		[ ! -e "$K3_RUN_ROOT/env/select-01.txt" ]; } ||
 		fail "m19-campaign: a hang not stop=4 at the list's first run, with no further run"
-	pass m19-campaign "the list: a flat image not the release's, stop 3 before any copy; pairs with it refused (2); staged with its digest; the install of its second image, stop 3; of its first, PASS; a group with it refused (2); its two runs and select, the list in the run root; its board record (the second board's words, the images' tag and manifest, both images listed, the map private, each preflight without its private facts, each private copy whole, the raw captures' and the partition's digests in the private store alone, each run's result.json its run root's with the capture's digest private, no raw capture's digest and no private value of the preflights anywhere in the record); a hang: stop=4 outcome-timeout at its first run, no further run"
+	pass m19-campaign "the list: a flat image not the release's, stop 3 before any copy; pairs with it, pairs without it, and another board's staging refused (2), with no board command; staged with its digest; its install without it refused (2); the install of its second image, stop 3; of its first, PASS; a group with it, or without it, refused (2); its two runs and select, the list in the run root; its board record (the second board's words, the images' tag and manifest, both images listed, the map private, each preflight without its private facts, each private copy whole, the raw captures' and the partition's digests in the private store alone, each run's result.json its run root's with the capture's digest private, no raw capture's digest and no private value of the preflights anywhere in the record); a hang: stop=4 outcome-timeout at its first run, no further run"
 }
 
 # The session cases, each on boards of its own, in four lanes at once (each
