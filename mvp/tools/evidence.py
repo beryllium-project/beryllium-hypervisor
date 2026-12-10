@@ -102,7 +102,9 @@ and attribution; a REFUSED run is stop 6; for the second board's
 session, whose preflight names it, the images' tag and the release's image
 manifest apart from the tools' own source, and how many staged images that
 manifest lists by their staged digests: planning/mvp-m19-plan.md,
-section 8), policy/ (the policy check on
+section 8; its raw captures' digests, B0's captures.txt and
+originals.sha256's serial.log lines, go to the session's private store,
+K3_ENV_STORE/SESSION/, by its rule 7), policy/ (the policy check on
 te-poc and on anchor and their reports, records/policy/te-poc.txt and
 .json and anchor.txt and .json, each report byte for byte its
 scenario's), resets/<run>.txt (each run's reset.txt, which B0's
@@ -1302,6 +1304,7 @@ def board_record(campaign, build, out, title, home, state):
                           "authority report; run make -C mvp "
                           "policy-negatives")
     resets = {row["run"]: campaign / row["run"] / "reset.txt" for row in rows}
+    second = provenance(campaign)
 
     out.mkdir(parents=True)
     writer = Writer(out, rewriter(home, code_names=True))
@@ -1354,7 +1357,7 @@ def board_record(campaign, build, out, title, home, state):
         "launcher=uboot-autoboot-nvme",
         f"source_commit={commit}",
         f"source_tree={tree}",
-        *provenance(campaign),
+        *second,
         f"lock_sha256={file_sha(LOCK)}",
         f"lock_check_status={lock_status}",
         f"closure_sha256={file_sha(CLOSURE)}",
@@ -1392,6 +1395,20 @@ def board_record(campaign, build, out, title, home, state):
     if status != 0:
         print(f"BE_MVP_EVIDENCE: FAIL board B0's retention exited {status}")
         return 1
+    if second:
+        store = pathlib.Path(os.environ.get("K3_ENV_STORE") or os.environ.get(
+            "HOME", "/nonexistent") + "/.local/state/beryllium/k3-env")
+        (store / campaign.name).mkdir(mode=0o700, parents=True, exist_ok=True)
+        for name in ("captures.txt", "originals.sha256"):
+            (store / campaign.name / name).touch(mode=0o600)
+            (store / campaign.name / name).write_bytes((out / name).read_bytes())
+        (out / "captures.txt").write_text(
+            "# Raw serial captures' digests: in the session's private store "
+            "(planning/mvp-m19-plan.md, rule 7).\n", encoding="utf-8")
+        (out / "originals.sha256").write_text("".join(
+            f"{line}\n" for line in (out / "originals.sha256").read_text(
+                encoding="utf-8").splitlines()
+            if not line.endswith("/serial.log")), encoding="utf-8")
     # B0 cuts eight lines before `Autoboot in`; the record keeps the
     # excerpt from that line (Q8), which the code names then rewrite.
     for row in rows:

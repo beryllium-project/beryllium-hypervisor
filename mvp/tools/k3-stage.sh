@@ -60,6 +60,8 @@
 #                   each run's files checked against the release's record
 #                   before any copy (the plan's stop 3), that check in
 #                   OUT/staging.txt
+#   K3_BOARD        k3-pico-itx: partition_uuid_sha256=private, the digest
+#                   kept private (planning/mvp-m19-plan.md, rule 7)
 #
 # Exit status: 0 staged and verified; 1 a stop (the last line says why);
 # 2 a usage error.
@@ -166,8 +168,9 @@ if [ -z "$uuid" ]; then
 fi
 [[ $uuid =~ $uuid_form ]] ||
 	stop "the partition UUID is not of the form 8-4-4-4-12 hex digits; nothing was copied"
-printf 'partition_uuid_sha256=%s\n' "$(printf '%s' "$uuid" | sha256sum | cut -d' ' -f1)" \
-	>>"$out/staging.txt"
+digest=$(printf '%s' "$uuid" | sha256sum | cut -d' ' -f1)
+[ -z "${K3_BOARD:-}" ] || digest=private
+printf 'partition_uuid_sha256=%s\n' "$digest" >>"$out/staging.txt"
 
 # The board: one copy, then the script.
 ssh -n "${ssh_options[@]}" -- "$k3_ssh" "rm -rf $remote && mkdir -m 0700 $remote" ||

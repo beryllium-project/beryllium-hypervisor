@@ -282,8 +282,9 @@
 #                     another than its first image, stop 3; its two runs,
 #                     PASS, the list in the run root; its board record,
 #                     with the second board's words and the images' tag
-#                     and manifest, and its preflights' private facts in
-#                     the private store alone; a hang, stop=4 at its first
+#                     and manifest, and its preflights' private facts and
+#                     its raw captures' and partition's digests in the
+#                     private store alone; a hang, stop=4 at its first
 #                     run, and no further run
 #
 # run-from-reset, campaign, and characterize need tests/check-capture.py's
@@ -2796,6 +2797,13 @@ case_m19_campaign() {
 			"$out/m19-campaign-record/mvp/preflight-after.txt"; do
 			private_preflight "$name"
 		done
+		name=$K3_ENV_STORE/${K3_RUN_ROOT##*/}
+		{ grep -qx partition_uuid_sha256=private "$out/m19-campaign-record/mvp/session/stage/staging.txt" &&
+			! grep -q '[0-9a-f]\{64\}' "$out/m19-campaign-record/captures.txt" &&
+			! grep -q 'serial\.log' "$out/m19-campaign-record/originals.sha256" &&
+			[ "$(grep -c '/serial\.log$' "$name/originals.sha256")" = 2 ] &&
+			[ "$(stat -c %a -- "$name/captures.txt")" = 600 ]; } ||
+			fail "m19-campaign: a raw capture's or the partition's digest in the record, or not in the private store"
 	fi
 	pico_board m19-campaign-hang '{}' '{"captures": {}}'
 	expect m19-campaign-hang.preflight 0 "$tools/k3-preflight.sh" "$K3_RUN_ROOT/preflight-before"
@@ -2807,7 +2815,7 @@ case_m19_campaign() {
 		[ "$(wc -l <<<"$name")" = 1 ] && grep -qx 'stop=4 outcome-timeout' "$name" &&
 		[ ! -e "$K3_RUN_ROOT/env/select-01.txt" ]; } ||
 		fail "m19-campaign: a hang not stop=4 at the list's first run, with no further run"
-	pass m19-campaign "the list: a flat image not the release's, stop 3 before any copy; pairs with it refused (2); staged with its digest; the install of its second image, stop 3; of its first, PASS; a group with it refused (2); its two runs and select, the list in the run root; its board record (the second board's words, the images' tag and manifest, both images listed, the map private, each preflight without its private facts, each private copy whole); a hang: stop=4 outcome-timeout at its first run, no further run"
+	pass m19-campaign "the list: a flat image not the release's, stop 3 before any copy; pairs with it refused (2); staged with its digest; the install of its second image, stop 3; of its first, PASS; a group with it refused (2); its two runs and select, the list in the run root; its board record (the second board's words, the images' tag and manifest, both images listed, the map private, each preflight without its private facts, each private copy whole, the raw captures' and the partition's digests in the private store alone); a hang: stop=4 outcome-timeout at its first run, no further run"
 }
 
 # The session cases, each on boards of its own, in four lanes at once (each
