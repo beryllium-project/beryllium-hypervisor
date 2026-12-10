@@ -110,8 +110,9 @@
 #
 # K3_BOARD, K3_RUN_LIST, and K3_BUILD are the second board's
 # (planning/mvp-m19-plan.md, M19-2), whose tools run directly
-# (mvp/tools/k3-*.sh): the wrapper passes none of them, and each board
-# command (k3-*) refuses each of them while it is set (exit 2), so that
+# (mvp/tools/k3-*.sh, and its record mvp/tools/evidence.py --board): the
+# wrapper passes none of them, and each board command (k3-*) and
+# board-evidence refuses each of them while it is set (exit 2), so that
 # nothing of the release's path runs in their place.
 set -euo pipefail
 
@@ -203,7 +204,8 @@ later() {
 	exit 3
 }
 
-# The second board's settings (above): a board command refuses each.
+# The second board's settings (above): a board command, and
+# board-evidence, refuses each.
 direct_only() {
 	local name
 
@@ -269,6 +271,7 @@ sessions | live)
 	later "$command" M7-4 "$@"
 	;;
 evidence | board-evidence)
+	[ "$command" = evidence ] || direct_only
 	later "$command" M0-4 "$@"
 	;;
 k3-preflight | k3-stage | k3-campaign | k3-probe | k3-characterize | \

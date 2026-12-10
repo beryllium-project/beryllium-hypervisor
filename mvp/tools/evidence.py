@@ -98,7 +98,11 @@ verdicts, the unplanned boots, and the runs' verdicts, attributions, and
 resets), the tool record and lock, the scenarios (te-poc's and anchor's
 with their policy.te and authority-report.json), images.sha256, runs.tsv
 (each run's image, expectation, verdict, stop, reset method, be_image,
-and attribution; a REFUSED run is stop 6), policy/ (the policy check on
+and attribution; a REFUSED run is stop 6; for the second board's
+session, whose preflight names it, the images' tag and the release's image
+manifest apart from the tools' own source, and how many staged images that
+manifest lists by their staged digests: planning/mvp-m19-plan.md,
+section 8), policy/ (the policy check on
 te-poc and on anchor and their reports, records/policy/te-poc.txt and
 .json and anchor.txt and .json, each report byte for byte its
 scenario's), resets/<run>.txt (each run's reset.txt, which B0's
@@ -1233,6 +1237,40 @@ def board_logs(campaign, rows, known):
     return logs, sorted(ran)
 
 
+# The second board's record names the images' tag and the release's image
+# manifest (planning/mvp-m19-plan.md, section 8).
+RELEASE_TAG = "mvp-1.0"
+RELEASE_IMAGES = MVP_DIR / "results" / "20261108-release" / "host" / \
+    "images.sha256"
+
+
+def provenance(campaign):
+    """bundle.txt's provenance lines for a session whose preflight names
+    the second board: the tag's commit (or absent), the release's image
+    manifest by its SHA-256, and how many staged images it lists by their
+    staging record's digests and sources; none for another session."""
+    before = campaign / "preflight-before" / "preflight.txt"
+    if "workstation_k3_board=k3-pico-itx" not in before.read_text(
+            encoding="utf-8", errors="replace").splitlines():
+        return []
+    status, tag = run([GIT, "-C", str(REPO), "rev-parse", "--verify", "-q",
+                       f"{RELEASE_TAG}^{{commit}}"],
+                      clean_environment(GIT_OPTIONAL_LOCKS="0"))
+    pins = [line.split("  ", 1) for line in
+            RELEASE_IMAGES.read_text(encoding="ascii").splitlines()]
+    staged = [line.partition(" source=") for line in (
+        campaign / "stage" / "staging.txt").read_text(
+            encoding="utf-8").splitlines() if line.startswith("image name=")]
+    listed = sum(any(f" sha256={pin} " in head and (
+        source == path or source.endswith(f"/{path}")) for pin, path in pins)
+        for head, _, source in staged)
+    return [f"images_tag={RELEASE_TAG} "
+            f"{tag.strip() if status == 0 else 'absent'}",
+            f"images_manifest={RELEASE_IMAGES.relative_to(REPO)} "
+            f"{file_sha(RELEASE_IMAGES)}",
+            f"images_staged={len(staged)} in_manifest={listed}"]
+
+
 def board_record(campaign, build, out, title, home, state):
     generated = scenarios(build)
     images = image_manifest(build)
@@ -1316,6 +1354,7 @@ def board_record(campaign, build, out, title, home, state):
         "launcher=uboot-autoboot-nvme",
         f"source_commit={commit}",
         f"source_tree={tree}",
+        *provenance(campaign),
         f"lock_sha256={file_sha(LOCK)}",
         f"lock_check_status={lock_status}",
         f"closure_sha256={file_sha(CLOSURE)}",

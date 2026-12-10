@@ -1864,15 +1864,24 @@ def anchor_sections(m2):
 
 def render(data):
     pre, sc, te = data["preflight"], data["scenario"], data["te_poc"]
+    # The second board's record (its preflight names it), beside M0's
+    # COM260 record as its comparator (planning/mvp-m19-plan.md, section 8).
+    second = dict(pre["facts"]).get("workstation_k3_board") == "k3-pico-itx"
+    board, earlier = ("K3 Pico-ITX", "COM260") if second else ("K3", "K3")
+    the = "the " if second else ""
     out = [f"# MVP platform record: {data['campaign']}\n",
            f"Written by `mvp/tools/platform-record.py` (`{SCHEMA}`) from "
-           "this board record's files, for the MVP claim "
-           "(planning/mvp-m0-plan.md, \"Platform record: probes and "
-           "negative images\"; planning/mvp-m1-plan.md, \"Platform "
-           "record\"). Nothing in it is a claim; every value is "
+           "this board record's files, " + (
+               "as the second board's platform record "
+               "(planning/mvp-m19-plan.md, section 8)" if second else
+               "for the MVP claim (planning/mvp-m0-plan.md, \"Platform "
+               "record: probes and negative images\"; "
+               "planning/mvp-m1-plan.md, \"Platform record\")") +
+           ". Nothing in it is a claim; every value is "
            "recorded with its source, and Sources lists every file read. "
            "The board's values are diagnostic bring-up facts for one "
-           "COM260, its firmware, and its Fedora kernel, not hardware "
+           f"{'K3 Pico-ITX board' if second else 'COM260'}, its firmware, "
+           "and its Fedora kernel, not hardware "
            "validation or qualification; QEMU's are emulation facts. Ticks "
            "count each platform's own timebase.\n", "## Runs\n",
            table(["Run", "Image", "Toolchain", "Image SHA-256", "Verdict",
@@ -1949,12 +1958,15 @@ def render(data):
         values = [dict(entry or []) for entry in row["values"]]
         out += [f"### `{row['label']}` ({row['probe']})\n\n"
                 f"- Expected on K3 (plan): {row['expected']}\n"
-                f"- On K3 from a cold boot (`{row['run']}`): {row['reading']}\n"
-                f"- On K3 after a kexec, M0's record (`{row['m0'][0]}`): "
+                f"- On {the}{board} from a cold boot "
+                f"(`{row['run']}`): {row['reading']}\n"
+                f"- On {the}{earlier} after a kexec, M0's record "
+                f"(`{row['m0'][0]}`): "
                 f"{row['m0'][1]}\n"
                 f"- QEMU, GCC: `{gcc}`, judged again: `{gcc_result}`\n"
                 f"- QEMU, Clang: `{clang}`: `{clang_result}`\n",
-                table(["Field", "K3, cold boot (GCC)", "K3, M0 after kexec",
+                table(["Field", f"{board}, cold boot (GCC)",
+                       f"{earlier}, M0 after kexec",
                        "QEMU, GCC", "QEMU, Clang"],
                       [[f"`{key}`"] + [entry.get(key) for entry in values]
                        for key in dict.fromkeys(key for entry in values

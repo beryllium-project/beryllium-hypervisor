@@ -75,9 +75,10 @@
 #                     M19-2), on a copy of the wrapper beside a stand-in
 #                     Makefile whose board targets record their goals: each
 #                     board command (k3-preflight to k3-input-characterize,
-#                     k3-env's three steps) refused (exit 2), the variable
-#                     named, and no make run, while K3_BOARD, K3_RUN_LIST,
-#                     or K3_BUILD is set; with none set, make runs
+#                     k3-env's three steps, board-evidence) refused (exit
+#                     2), the variable named, and no make run, while
+#                     K3_BOARD, K3_RUN_LIST, or K3_BUILD is set; with none
+#                     set, make runs
 #   firmware-pin      OPENSBI_FW, the pinned firmware, with one byte
 #                     changed (the release's security review, S-01):
 #                     refused by tests/run-qemu.sh, tests/uboot-rehearsal.sh,
@@ -276,8 +277,10 @@
 #   m19-campaign      by the list (K3_RUN_LIST): a flat image that is not the
 #                     release's, stop 3 before any copy; the install of
 #                     another than its first image, stop 3; its two runs,
-#                     PASS, the list in the run root; a hang, stop=4 at its
-#                     first run, and no further run
+#                     PASS, the list in the run root; its board record,
+#                     with the second board's words and the images' tag
+#                     and manifest; a hang, stop=4 at its first run, and
+#                     no further run
 #
 # run-from-reset, campaign, and characterize need tests/check-capture.py's
 # uboot mode (planning/mvp-m5-plan.md, M5-2) for their verdicts: without it
@@ -1092,12 +1095,14 @@ goal=k3-env-install K3_ENV_CONFIRM=0123456789ab' ] ||
 pass wrapper-arguments "a file name and a misspelled variable after k3-env install: refused, exit 2, named, no make run; check JOBS=2 and k3-env install K3_ENV_CONFIRM=...: make runs with them"
 
 # The second board's settings (planning/mvp-m19-plan.md, M19-2): its tools
-# run directly, and mvp/mvp refuses every board command while one of them is
-# set. Another copy of the wrapper, beside a stand-in Makefile with a target
-# for each board command that records its goal in ran.log.
+# run directly, and mvp/mvp refuses every board command, and board-evidence
+# (whose record would take the wrapper's build, never K3_BUILD), while one of
+# them is set. Another copy of the wrapper, beside a stand-in Makefile with a
+# target for each board command that records its goal in ran.log.
 board_copy=$out/wrapper-board
 board_commands=(k3-preflight k3-stage "k3-env record" "k3-env install"
-	"k3-env restore" k3-campaign k3-probe k3-characterize k3-input-characterize)
+	"k3-env restore" k3-campaign k3-probe k3-characterize k3-input-characterize
+	board-evidence)
 mkdir -p -- "$board_copy"
 cp -- "$mvp_dir/mvp" "$board_copy/mvp"
 for board_command in "${board_commands[@]}"; do
@@ -2728,6 +2733,25 @@ case_m19_campaign() {
 			[ "$(find "$K3_RUN_ROOT" -mindepth 2 -maxdepth 2 -name run.txt | wc -l)" = 2 ] &&
 			grep -qx verdict=PASS "$K3_RUN_ROOT/env/select-01.txt"; } ||
 			fail "m19-campaign: not the list's two runs, its select, and the list in the run root"
+		env_step m19-campaign.restore 0 restore
+		expect m19-campaign.after 0 "$tools/k3-preflight.sh" "$K3_RUN_ROOT/preflight-after"
+		printf 'Dry run: no operator serial log; tests/fake-uboot.py printed it.\n' \
+			>"$K3_RUN_ROOT/serial-log-note.txt"
+		expect m19-campaign.board-record 0 "$python" -B "$tools/evidence.py" --board "$K3_RUN_ROOT" \
+			--build "$build" --out "$out/m19-campaign-record" --title "MVP dry run"
+		expect m19-campaign.verify 0 "$python" -B "$tools/evidence.py" --verify "$out/m19-campaign-record"
+		name=$(git -C "$repo_root" rev-parse --verify -q 'mvp-1.0^{commit}') || name=absent
+		has "$out/m19-campaign-record/mvp/bundle.txt" "images_tag=mvp-1.0 $name" \
+			"images_manifest=mvp/results/20261108-release/host/images.sha256 $(sha "$release_record/images.sha256")" \
+			"images_staged=2 in_manifest=2"
+		name=$out/m19-campaign-record/platform-record.md
+		{ grep -qF "this board record's files, as the second board's platform record (planning/mvp-m19-plan.md, section 8). " "$name" &&
+			grep -qF 'diagnostic bring-up facts for one K3 Pico-ITX board, its firmware' "$name" &&
+			grep -q '^- On the K3 Pico-ITX from a cold boot (`' "$name" &&
+			grep -q "^- On the COM260 after a kexec, M0's record (\`" "$name" &&
+			grep -qF '| Field | K3 Pico-ITX, cold boot (GCC) | COM260, M0 after kexec |' "$name" &&
+			! grep -q 'MVP claim\|one COM260\|On K3 ' "$name"; } ||
+			fail "m19-campaign: the platform record does not name the second board and its comparator"
 	fi
 	pico_board m19-campaign-hang '{}' '{"captures": {}}'
 	expect m19-campaign-hang.preflight 0 "$tools/k3-preflight.sh" "$K3_RUN_ROOT/preflight-before"
@@ -2739,7 +2763,7 @@ case_m19_campaign() {
 		[ "$(wc -l <<<"$name")" = 1 ] && grep -qx 'stop=4 outcome-timeout' "$name" &&
 		[ ! -e "$K3_RUN_ROOT/env/select-01.txt" ]; } ||
 		fail "m19-campaign: a hang not stop=4 at the list's first run, with no further run"
-	pass m19-campaign "the list: a flat image not the release's, stop 3 before any copy; pairs with it refused (2); staged with its digest; the install of its second image, stop 3; of its first, PASS; a group with it refused (2); its two runs and select, the list in the run root; a hang: stop=4 outcome-timeout at its first run, no further run"
+	pass m19-campaign "the list: a flat image not the release's, stop 3 before any copy; pairs with it refused (2); staged with its digest; the install of its second image, stop 3; of its first, PASS; a group with it refused (2); its two runs and select, the list in the run root; its board record (the second board's words, the images' tag and manifest, both images listed); a hang: stop=4 outcome-timeout at its first run, no further run"
 }
 
 # The session cases, each on boards of its own, in four lanes at once (each
