@@ -121,7 +121,9 @@
 #                   tools/k3-console.sh reads them
 #   K3_BOARD        k3-pico-itx (tools/k3-console.sh): the audit also judges
 #                   the run's own head (stop=12 board-boot-KIND); no
-#                   recovery of a hang (stop=4 outcome-timeout)
+#                   recovery of a hang (stop=4 outcome-timeout); a run that
+#                   does not pass marks K3_RUN_ROOT/attempted.txt
+#                   (tools/k3-env.sh's once)
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then
@@ -176,6 +178,13 @@ seal() {
 		>SHA256SUMS 2>/dev/null || true)
 }
 
+# attempted HOW: with K3_BOARD, the run root's mark of a run that does not
+# pass.
+attempted() {
+	[ -z "${K3_BOARD:-}" ] ||
+		printf 'run %s %s utc=%s\n' "$stamp" "$1" "$(utc)" >>"$run_root/attempted.txt"
+}
+
 # die [N] TEXT: a stop of this tool before the check (stop condition N).
 die() {
 	if [[ $1 =~ ^[0-9]+$ ]]; then
@@ -184,6 +193,7 @@ die() {
 	fi
 	printf 'BE_MVP_K3_RUN: STOP %s\n' "$*" | tee -a -- "$meta" >&2
 	seal
+	attempted stop
 	exit 1
 }
 
@@ -417,6 +427,7 @@ if [ "$check_status" = 0 ] && grep -q '^attribution=PASS' "$meta" &&
 	! grep -q '^stop=' "$meta"; then
 	exit 0
 fi
+attempted "check=$check_status"
 case $check_status in
 3 | 4) exit "$check_status" ;;
 *) exit 1 ;;

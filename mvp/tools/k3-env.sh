@@ -81,6 +81,11 @@
 # takes K3_RUN_LIST (exit 2 without it). With K3_RUN_LIST (tools/k3-runs.py),
 # the install takes the list's first image, and the list must be the one
 # staged (its SHA-256 the staging record's run_list_sha256; else stop 3).
+# With K3_BOARD, a stop after a step has shut Fedora down, reset, or typed
+# marks the run root (K3_RUN_ROOT/attempted.txt, as a begun campaign and a
+# run that does not pass do), and no install or select follows a mark (exit
+# 2; but the select of the campaign that wrote it, K3_CAMPAIGN_ATTEMPT):
+# the plan's rule 5, no step tried again; the restore is not refused.
 # shellcheck disable=SC2016 # U-Boot's ${...} are typed unexpanded
 set -euo pipefail
 
@@ -122,12 +127,15 @@ env_dir=$run_root/env
 store=$store_root/$(basename -- "$run_root")
 state=$env_dir/state.txt
 step=
+touched=
 
 # stop N TEXT: the plan's stop condition N; the step's record says so.
 stop() {
 	if [ -n "$step" ] && [ -d "$env_dir" ]; then
 		printf 'verdict=STOP stop=%s %s\n' "$1" "$2" >>"$env_dir/$step.txt"
 	fi
+	[ -z "$board" ] || [ -z "$touched" ] || printf 'stop step=%s stop=%s utc=%s\n' \
+		"$step" "$1" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$run_root/attempted.txt"
 	printf '%s: STOP stop=%s %s\n' "$tag" "$1" "$2" >&2
 	exit 1
 }
@@ -187,6 +195,7 @@ poweroff() {
 	local deadline how=reboot note='the board halts at reboot: Restarting system'
 
 	[ -z "$board" ] || how=halt note="the board stays down until the human's reset"
+	touched=yes
 	printf '%s: shutting Fedora down over ssh (systemctl %s; %s)\n' "$tag" "$how" "$note"
 	ssh_board 30 "$sudo_prefix systemctl $how" >/dev/null 2>&1 || true
 	deadline=$((SECONDS + down_seconds))
@@ -219,6 +228,7 @@ settle() {
 fresh_prompt() {
 	local attempt status
 
+	touched=yes
 	for attempt in 1 2; do
 		console reset "$@" >>"$env_dir/resets.txt"
 		printf '\n' >>"$env_dir/resets.txt"
@@ -271,6 +281,17 @@ prepare() {
 	(umask 077 && mkdir -p -- "$store")
 	chmod 0700 -- "$store"
 	record "attempt_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+}
+
+# once STEP: with K3_BOARD, no STEP after the run root's mark (exit 2), but
+# a select of the campaign that wrote it.
+once() {
+	[ -z "$board" ] || [ ! -e "$run_root/attempted.txt" ] || { [ "$1" = select ] &&
+		[ "$(cat -- "$run_root/attempted.txt")" = "${K3_CAMPAIGN_ATTEMPT:-}" ]; } || {
+		printf '%s: no %s on %s after %s: %s\n' "$tag" "$1" "$board" \
+			"$run_root/attempted.txt" "$(head -n 1 -- "$run_root/attempted.txt")" >&2
+		exit 2
+	}
 }
 
 staged() {
@@ -333,6 +354,7 @@ do_install() {
 
 	[ -z "$board" ] || [ -n "${K3_RUN_LIST:-}" ] ||
 		{ printf '%s: the install on %s takes K3_RUN_LIST (tools/k3-runs.py)\n' "$tag" "$board" >&2; exit 2; }
+	once install
 	prepare install
 	[ "$(value verdict "$env_dir/records.txt")" = PASS ] ||
 		stop 2 "no passing records (k3-env.sh record)"
@@ -372,6 +394,7 @@ do_install() {
 do_select() {
 	local file=$1 count base
 
+	once select
 	[ "$(value installed "$state")" = yes ] &&
 		[ "$(value restored "$state")" = no ] ||
 		stop 2 "select needs an installed, unrestored environment"

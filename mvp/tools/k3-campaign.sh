@@ -26,7 +26,11 @@
 # be the one staged (its SHA-256 the staging record's run_list_sha256): else
 # the plan's stop 3, exit 1, no run made. The list is copied to
 # K3_RUN_ROOT/run-list.txt once, never over another list.
-# With K3_BOARD, K3_RUN_LIST is required, and no group is given (exit 2).
+# With K3_BOARD, K3_RUN_LIST is required, and no group is given (exit 2);
+# the campaign writes its line to K3_RUN_ROOT/attempted.txt before its first
+# select or reset, and exports it (K3_CAMPAIGN_ATTEMPT, so that its selects
+# pass tools/k3-env.sh's once), and refuses (exit 2) when the file is there:
+# a campaign is never tried again on a run root (the plan's rule 5).
 # NAME is the image's staged name (tools/k3-stage.sh), IMAGE, FLAT, and
 # EXPECT tools/k3-run.sh's IMAGE, K3_FLAT, and K3_EXPECT, REPORT its
 # K3_REPORT (empty for a v1 expectation), and VARIANT its K3_VARIANT.
@@ -167,6 +171,12 @@ fi
 
 [ -z "${K3_RUN_LIST:-}" ] || [ -n "$stopped" ] || (set -C && cat -- "$K3_RUN_LIST" >"$run_root/run-list.txt") 2>/dev/null ||
 	cmp -s -- "$K3_RUN_LIST" "$run_root/run-list.txt" || stopped="K3_RUN_ROOT/run-list.txt holds another list than $K3_RUN_LIST"
+if [ -n "${K3_BOARD:-}" ] && [ -z "$stopped" ]; then
+	K3_CAMPAIGN_ATTEMPT="campaign utc=$(date -u +%Y-%m-%dT%H:%M:%SZ) pid=$$"
+	(set -C && printf '%s\n' "$K3_CAMPAIGN_ATTEMPT" >"$run_root/attempted.txt") 2>/dev/null ||
+		usage "K3_BOARD=$K3_BOARD: $run_root/attempted.txt holds an attempt ($(head -n 1 -- "$run_root/attempted.txt")): no campaign after it"
+	export K3_CAMPAIGN_ATTEMPT
+fi
 skip=${K3_CAMPAIGN_SKIP:-0}
 [[ $skip =~ ^[0-9]+$ ]] && [ "$skip" -lt "$#" ] ||
 	usage "K3_CAMPAIGN_SKIP must be a number of groups below $#"

@@ -2582,7 +2582,10 @@ case_m19_unplanned() {
 		[ "$(grep -c '	human	' "$K3_RUN_ROOT/resets.tsv")" = 2 ] &&
 		[ "$(wc -l <"$FAKE_UBOOT/received.log")" = "$keys" ]; } ||
 		fail "m19-unplanned: not stop 12 at the install's first reset, with no reset or key after the unplanned boot"
-	pass m19-unplanned "a boot between the records and the install: found by the install's first reset's audit, stop 12 before its prompt; no reset and no key after it"
+	K3_ENV_CONFIRM=$(bootcmd_sha12) env_step m19-unplanned.again 2 install "$probe_image"
+	{ [ "$(grep -c '	human	' "$K3_RUN_ROOT/resets.tsv")" = 2 ] && [ "$(wc -l <"$FAKE_UBOOT/received.log")" = "$keys" ]; } ||
+		fail "m19-unplanned: an install after its stop, not refused before any reset or key"
+	pass m19-unplanned "a boot between the records and the install: found by the install's first reset's audit, stop 12 before its prompt; no reset and no key after it; the install again, refused (2) by the run root's mark"
 }
 
 case_m19_halt() {
@@ -2682,17 +2685,18 @@ case_m19_missed() {
 	install m19-missed
 	printf '{"miss_s": %s}\n' "$(($(grep -c '"v": "s"' "$FAKE_UBOOT/received.log") + 2))" >"$FAKE_UBOOT/faults.json"
 	K3_ECHO_SECONDS=5 env_step m19-missed.select 1 select be-mvp-two-guests-gcc.img
+	K3_ECHO_SECONDS=5 env_step m19-missed.again 2 select be-mvp-two-guests-gcc.img
 	{ grep -q '^verdict=STOP stop=12 a missed s: ' "$K3_RUN_ROOT/env/select-01.txt" &&
 		grep -q '^unplanned_boot step=select-01 attempt=1 ' "$K3_RUN_ROOT/env/unplanned.txt" &&
 		[ "$(grep -c '	human	' "$K3_RUN_ROOT/resets.tsv")" = 4 ]; } ||
-		fail "m19-missed: not stop 12 at the first missed s, with one reset"
+		fail "m19-missed: not stop 12 at the first missed s, with one reset, and the select again refused before any reset"
 	for _ in $(seq 100); do
 		! "$console" can-reset >/dev/null 2>&1 || break
 		sleep 0.2
 	done
 	env_step m19-missed.restore 0 restore
 	expect m19-missed.audit 0 "$console" audit
-	pass m19-missed "a missed s after the install: stop 12 at once, one reset, the unplanned boot recorded; when the MVP has ended, the restore PASS, the audit PASS"
+	pass m19-missed "a missed s after the install: stop 12 at once, one reset, the unplanned boot recorded; the select again, refused (2) by the run root's mark; when the MVP has ended, the restore PASS, the audit PASS"
 }
 
 case_m19_hang() {
@@ -2856,6 +2860,10 @@ case_m19_campaign() {
 			[ "$(find "$K3_RUN_ROOT" -mindepth 2 -maxdepth 2 -name run.txt | wc -l)" = 2 ] &&
 			grep -qx verdict=PASS "$K3_RUN_ROOT/env/select-01.txt"; } ||
 			fail "m19-campaign: not the list's two runs, its select, and the list in the run root"
+		lines=$(wc -l <"$K3_RUN_ROOT/resets.tsv")
+		expect m19-campaign.again 2 env K3_MEASURED_DTB="$measured_dtb" "$tools/k3-campaign.sh"
+		[ "$(wc -l <"$K3_RUN_ROOT/resets.tsv")" = "$lines" ] ||
+			fail "m19-campaign: a second campaign after its PASS, not refused before any reset"
 		env_step m19-campaign.restore 0 restore
 		expect m19-campaign.after 0 "$tools/k3-preflight.sh" "$K3_RUN_ROOT/preflight-after"
 		printf 'Dry run: no operator serial log; tests/fake-uboot.py printed it.\n' \
@@ -2918,9 +2926,14 @@ case_m19_campaign() {
 	expect m19-campaign-hang.run 1 env K3_WAIT_SECONDS=5 "$tools/k3-campaign.sh"
 	{ name=$(find "$K3_RUN_ROOT" -mindepth 2 -maxdepth 2 -name run.txt) &&
 		[ "$(wc -l <<<"$name")" = 1 ] && grep -qx 'stop=4 outcome-timeout' "$name" &&
-		[ ! -e "$K3_RUN_ROOT/env/select-01.txt" ]; } ||
-		fail "m19-campaign: a hang not stop=4 at the list's first run, with no further run"
-	pass m19-campaign "the list: a flat image not the release's, stop 3 before any copy; pairs with it, pairs without it, and another board's staging refused (2), and copies changed after its check stop 3, each with no board command; staged with its digest; its install without it refused (2); the install of its second image, stop 3; of its first, PASS; a group with it, or without it, refused (2); the list edited after the install, stop 3, no reset, no run-list.txt; another list's run-list.txt in the run root, a stop, no reset; its two runs and select, the list in the run root; its board record (the second board's words, the images' tag and manifest, both images listed, the map private, each preflight without its private facts, each private copy whole, the raw captures' and the partition's digests in the private store alone, each run's result.json its run root's with the capture's digest private, no raw capture's digest and no private value of the preflights anywhere in the record); a hang: stop=4 outcome-timeout at its first run, no further run"
+		[ ! -e "$K3_RUN_ROOT/env/select-01.txt" ] &&
+		grep -q '^run [0-9]*T[0-9]*Z check=[0-9]* utc=' "$K3_RUN_ROOT/attempted.txt"; } ||
+		fail "m19-campaign: a hang not stop=4 at the list's first run, with no further run and the run's line in the run root's mark"
+	lines=$(wc -l <"$K3_RUN_ROOT/resets.tsv")
+	expect m19-campaign-hang.again 2 env K3_WAIT_SECONDS=5 "$tools/k3-campaign.sh"
+	[ "$(wc -l <"$K3_RUN_ROOT/resets.tsv")" = "$lines" ] ||
+		fail "m19-campaign: a second campaign after the hang's stop, not refused before any reset"
+	pass m19-campaign "the list: a flat image not the release's, stop 3 before any copy; pairs with it, pairs without it, and another board's staging refused (2), and copies changed after its check stop 3, each with no board command; staged with its digest; its install without it refused (2); the install of its second image, stop 3; of its first, PASS; a group with it, or without it, refused (2); the list edited after the install, stop 3, no reset, no run-list.txt; another list's run-list.txt in the run root, a stop, no reset; its two runs and select, the list in the run root; a second campaign, refused (2); its board record (the second board's words, the images' tag and manifest, both images listed, the map private, each preflight without its private facts, each private copy whole, the raw captures' and the partition's digests in the private store alone, each run's result.json its run root's with the capture's digest private, no raw capture's digest and no private value of the preflights anywhere in the record); a hang: stop=4 outcome-timeout at its first run, no further run, the run's line in the run root's mark, and a second campaign refused (2)"
 }
 
 # The session cases, each on boards of its own, in four lanes at once (each
