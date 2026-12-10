@@ -1102,6 +1102,76 @@ each negative by failing as declared. The [claim ledger](claim-ledger.md)
 maps them to the claims they support and marks the kexec campaigns' own
 rows historical.
 
+### The second board (M19-2)
+
+The branch `mvp-1.0-k3-pico-itx` runs the release's images, unchanged, on
+a second board, one K3 Pico-ITX, under the M19 plan
+(`planning/mvp-m19-plan.md`, on this repository's `main` branch and not
+in the branch). Its board tools take the setting `K3_BOARD=k3-pico-itx`;
+without it each tool is as the sections above describe. With it:
+
+- each boot's head, from its reset to `Autoboot in`, is judged against
+  this board's profile before the first key is typed (`tools/k3-uboot.py
+  check-boot`): its two banners, its product name, its model, and its
+  `DDR quick boot` line, each once, and none of the lines that show an
+  effect on the board; the audit before each reset judges every head of
+  the session; anything else is stop condition 12, with nothing typed;
+- a stop is never retried, and after it no reset is asked for but the
+  close-out's: `k3-env.sh restore`, whose first reset also takes a hung
+  MVP; no session is resumed (a `K3_CAMPAIGN_SKIP` other than 0 is
+  refused);
+- Fedora goes down by `systemctl halt`, since this board's reboot
+  restarts it at once;
+- `env_k3.txt` is not read from Fedora: the preflight says
+  `env_k3_check=AT-UBOOT`, and record 1 must hold no `be_` name and no
+  stop key;
+- the session's images and runs are one list, `mvp/k3-runs-pico-itx.txt`
+  (`K3_RUN_LIST`, thirteen runs), and each run's images, expectation,
+  report, and reference are checked against the release's record before
+  anything is copied;
+- the preflight's whole report goes to the private store, and the report
+  that the session keeps leaves out the host name, the boot ID, the
+  kernel's command line, the memory map (`memory=private`), and the FDT
+  reservations, and says `partition_uuid_sha256=private`, as the staging
+  record does; the raw captures' digests stay in the private store too
+  (each run's `result.json` in the record says `private` for its
+  capture's);
+- the board record's platform record names the second board, with M0's
+  COM260 record as its comparator, and its `bundle.txt` names the images'
+  tag and the release's image manifest.
+
+The wrapper refuses its board commands and `board-evidence` while
+`K3_BOARD`, `K3_RUN_LIST`, or `K3_BUILD` is set, so a session runs the
+tools directly, from the repository's root, and every reset is the
+human's (`K3_RESET` unset):
+
+```sh
+export K3_BOARD=k3-pico-itx K3_RUN_LIST=$PWD/mvp/k3-runs-pico-itx.txt K3_BUILD=$PWD/build/mvp
+export K3_KERNEL=$K3_BUILD/guest/Image K3_MEASURED_DTB=$K3_BUILD/guest/mvp-guest-g1-anchor.dtb
+export K3_SSH=<the board's ssh destination>
+export K3_SERIAL_LOG=<the log the operator's picocom writes>
+export K3_TMUX_SESSION=<the operator's picocom session>
+export K3_RUN_ROOT=<absolute path of a new session directory>
+mvp/tools/k3-preflight.sh "$K3_RUN_ROOT/preflight-before"
+mvp/tools/k3-stage.sh "$K3_RUN_ROOT/stage"
+mvp/tools/k3-env.sh record
+K3_ENV_CONFIRM=<12 hex digits> mvp/tools/k3-env.sh install be-mvp-probe-platform-gcc.img
+K3_GUEST_TYPING=human-authorized mvp/tools/k3-campaign.sh
+mvp/tools/k3-env.sh restore
+mvp/tools/k3-preflight.sh "$K3_RUN_ROOT/preflight-after"
+$EDITOR "$K3_RUN_ROOT/serial-log-note.txt"   # by hand, from the picocom log
+python3 -B mvp/tools/evidence.py --board "$K3_RUN_ROOT" --build "$K3_BUILD" \
+  --out "mvp/results/$(basename "$K3_RUN_ROOT")" --title "<title> $(basename "$K3_RUN_ROOT")"
+```
+
+After a stop, the close-out is `k3-env.sh restore`, then the preflight
+after and the record, as above. The characterization, a session of its
+own, runs `k3-env.sh characterize be-mvp-probe-platform-gcc.img` after
+the preflight and the staging, with `TOOLCHAIN=gcc` and the probe's
+`K3_IMAGE`, `K3_FLAT`, and `K3_EXPECT` as `tools.mk`'s `k3-characterize`
+sets them. A run on this board is diagnostic bring-up evidence for one
+board, as above.
+
 ## 5. Write a scenario
 
 A scenario is data that the build turns into one monitor and boot image per

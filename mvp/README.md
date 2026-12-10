@@ -430,6 +430,16 @@ release-candidate commit `R2` with its packet (M5-7) follow; this tree
 holds no M5 board record, and nothing is tagged, pushed, published, or
 released (see [M5-1 to M5-4](#m5-1-to-m5-4-2026-10-29-and-30)).
 
+This branch, `mvp-1.0-k3-pico-itx`, is the release `mvp-1.0` with its
+board tools changed for a second board, one K3 Pico-ITX (M19-2 of the
+M19 plan, `planning/mvp-m19-plan.md`, which is on this repository's
+`main` branch and not in this branch). It runs the release's images:
+nothing under `src/`, `shim/`, `guest/`, or `scenarios/` changes, and no
+image is built for it. The setting `K3_BOARD=k3-pico-itx` selects the
+second board in each board tool, and without it each tool is as tagged;
+on the second board the tools run directly
+([The second board's tools](#the-second-boards-tools-m19-2)).
+
 ## Design
 
 M0 keeps B7's shape where B7 still applies and replaces its single-hart
@@ -1799,6 +1809,62 @@ M5-2 the board session's `k3-env` and `k3-preflight` also keep the full
 environment texts and the partition's UUID in the private store
 `K3_ENV_STORE` (by default `~/.local/state/beryllium/k3-env/`, outside the
 repository), and a session's `K3_RUN_ROOT` may lie anywhere absolute.
+
+### The second board's tools (M19-2)
+
+The second board, one K3 Pico-ITX (`planning/mvp-m19-plan.md`, on this
+repository's `main` branch), takes three settings that the wrapper never
+passes: `./mvp/mvp` refuses each board command and `board-evidence` while
+one of them is set (exit 2, the variable named, nothing run), so the
+board tools run directly, from the repository's root:
+
+- `K3_BOARD=k3-pico-itx` selects the second board in each board tool
+  (another value: exit 2; unset: each tool as tagged);
+- `K3_RUN_LIST` names the session's list of runs, `k3-runs-pico-itx.txt`
+  (thirteen runs), which `tools/k3-runs.py` checks against the release's
+  record (`results/20261108-release/host/`) before anything is copied
+  (the plan's stop 3), and from which `tools/k3-stage.sh` takes its
+  images, `tools/k3-env.sh install` its first image, and
+  `tools/k3-campaign.sh` its groups;
+- `K3_BUILD` names the build that holds the release's images, to which
+  the list's image, expectation, and report paths are relative (default
+  `build/mvp`).
+
+```sh
+mvp/tools/k3-preflight.sh "$K3_RUN_ROOT/preflight-before"   # and preflight-after; its private facts kept private
+mvp/tools/k3-stage.sh "$K3_RUN_ROOT/stage"                   # the list's 13 images, checked against the record first
+mvp/tools/k3-env.sh record                                   # Fedora halted; two records at fresh prompts
+mvp/tools/k3-env.sh install be-mvp-probe-platform-gcc.img    # with K3_ENV_CONFIRM: the list's first image
+mvp/tools/k3-campaign.sh                                     # the list's 13 runs, with K3_GUEST_TYPING=human-authorized
+mvp/tools/k3-env.sh restore                                  # the session's end, and the close-out after a stop
+mvp/tools/k3-env.sh characterize be-mvp-probe-platform-gcc.img  # the characterization (the plan's rule 4)
+python3 -B mvp/tools/evidence.py --board "$K3_RUN_ROOT" --build "$K3_BUILD" \
+  --out "mvp/results/$(basename "$K3_RUN_ROOT")" --title "<title> $(basename "$K3_RUN_ROOT")"
+```
+
+`tools/k3-run.sh`, which the campaign calls, also takes `K3_KERNEL` and
+`K3_MEASURED_DTB` (the guest's `Image` and `mvp-guest-g1-anchor.dtb` in
+`$K3_BUILD/guest/`, as the board targets pass them), and the
+characterization takes `TOOLCHAIN=gcc` and the probe's `K3_IMAGE`,
+`K3_FLAT`, and `K3_EXPECT`, as `tools.mk`'s `k3-characterize` sets them.
+Every reset on the second board is the human's: `K3_RESET` stays unset.
+The guide's [section 4](docs/guide.md#the-second-board-m19-2) gives a
+session in its order.
+
+The board tools' dry run holds a case for each of the second board's
+rules (the `m19-*` cases). On a host whose packages do not pass the tool
+lock, which `make -C mvp run-tool-check` requires, the dry run is run
+directly, with `K3_DRY_RUN_WITHOUT_EVALUATOR=1`, which leaves out its four
+runs of `tools/evaluator/evaluate.sh` (each printed SKIPPED, and its last
+line says so), and with the release's build in this tree's `build/mvp`,
+where the capture checker reads the references whatever the build
+argument:
+
+```sh
+TMPDIR=$PWD/build/mvp/tmp PYTHON=/usr/bin/python3 \
+  OPENSBI_FW=$PWD/build/k3-b1/opensbi-build/platform/generic/firmware/fw_dynamic.bin \
+  K3_DRY_RUN_WITHOUT_EVALUATOR=1 mvp/tests/run-tool-dry-run.sh build/mvp build/mvp/run-tool-check
+```
 
 ### Make controls
 
@@ -10434,6 +10500,13 @@ Original 92 lines, copy 224; 19 hunks, 38 removed, 170 added, 54 unchanged. `IMA
 - **`tests/uboot-rehearsal.sh`, `tests/uboot-rehearsal/run-qemu-uboot.py`
   (M5-3):** the U-Boot rehearsal in QEMU (407 lines) and its driver and
   own checks (789 lines, a 49-case self-test).
+- **`tools/k3-runs.py`, `k3-runs-pico-itx.txt` (M19-2):** the second
+  board's list of runs (thirteen, in `tools/k3-campaign.sh`'s group form)
+  and its reader (162 lines), which checks each run's images,
+  expectation, report, and reference against the release's record before
+  anything is copied, and gives `tools/k3-stage.sh` its images,
+  `tools/k3-env.sh install` its first image, and `tools/k3-campaign.sh`
+  its groups.
 
 ## Budgets (measured)
 
