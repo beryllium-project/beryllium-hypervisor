@@ -31,7 +31,7 @@ Purpose: let the dry run drive tools/k3-preflight.sh, k3-stage.sh, and
          run with bash with its /tmp the board's and its blkid, findmnt,
          mount, umount, sudo, and sync these `tool`s, which mount the
          partition as the directory FAKE_K3_BOARD/partition; and `systemctl
-         reboot` or `systemctl poweroff`, which take Fedora down and ask
+         reboot`, `poweroff`, or `halt`, which take Fedora down and ask
          the fake U-Boot (FAKE_K3_BOARD/poweroff, holding the command) to
          print Linux's last lines: after a reboot the board halts at
          `reboot: Restarting system` and a reset boots it, as the COM260
@@ -405,7 +405,8 @@ def ssh(args):
             return unsupported("bash -s without the staging script")
         names = command.split(" bash -s -- /tmp/be-mvp-stage ", 1)[1].split()
         return stage(root, script, names)
-    elif command in ("sudo -n systemctl reboot", "sudo -n systemctl poweroff"):
+    elif command in ("sudo -n systemctl reboot", "sudo -n systemctl poweroff",
+                     "sudo -n systemctl halt"):
         current["fedora"] = "down"
         save_json(root / "state.json", current)
         (root / "poweroff").write_text(command.rsplit(" ", 1)[1] + "\n",

@@ -65,7 +65,9 @@ optional stamp.
                or Linux's `reboot: Power down`, a power-off, after which a
                reset pulse does not boot this board, as the
                characterization of 2026-10-30 showed: the tools never
-               issue one; and after the line no SPL or U-Boot banner, TAIL
+               issue one; with K3_BOARD, also a halt's `systemd-shutdown[1]:
+               Halting system.` or `reboot: System halted`; and after the
+               line no SPL or U-Boot banner, TAIL
                seconds quiet); with --hang, after a
                run's own timeout, hang (`Starting kernel ...` and no later
                U-Boot or Fedora line); 1 and `none` when none holds
@@ -185,9 +187,10 @@ LATE_PROMPT = re.compile(r"\s*=> s")
 CUT_STAMP = re.compile(r"\[ *[\d.]*\]?\Z")
 TERMINAL = re.compile(r"^(?:BE_MVP:14 SHUTDOWN|BE_MVP:FAIL|BE_K3_B3: FAIL)",
                       re.M)
+HALTED = r"|systemd-shutdown\[1\]: Halting system\.|reboot: System halted"
 FEDORA_DOWN = re.compile(r"reboot: Restarting system|"
                          r"systemd-shutdown\[1\]: Powering off\.|"
-                         r"reboot: Power down")
+                         r"reboot: Power down" + (HALTED if BOARD else ""))
 BOOT_BANNER = re.compile(LEAD + r"U-Boot (?:SPL )?\d", re.M)
 STARTING = "Starting kernel ..."
 # After `Starting kernel ...`, a line of U-Boot (a prompt, a banner, its

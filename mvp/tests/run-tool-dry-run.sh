@@ -248,6 +248,8 @@
 #                     board-boot-KIND; a late prompt: PASS
 #   m19-unplanned     a boot between two steps: stop 12 at the next reset's
 #                     audit, before its prompt; no key and no reset after it
+#   m19-halt          Fedora down by `systemctl halt`, PASS; the human asked
+#                     for the power button; a boot after the halt: stop 12
 #
 # run-from-reset, campaign, and characterize need tests/check-capture.py's
 # uboot mode (planning/mvp-m5-plan.md, M5-2) for their verdicts: without it
@@ -2434,6 +2436,28 @@ case_m19_unplanned() {
 	pass m19-unplanned "a boot between the records and the install: found by the install's first reset's audit, stop 12 before its prompt; no reset and no key after it"
 }
 
+case_m19_halt() {
+	local -x K3_BOARD=k3-pico-itx
+
+	pico_board m19-halt
+	prepare m19-halt "$probe_image"
+	env_step m19-halt.record 0 record
+	{ grep -q "'sudo -n systemctl halt'$" "$FAKE_K3_BOARD/commands.log" &&
+		grep -q 'reboot: System halted' "$K3_SERIAL_LOG" &&
+		grep -qx 'fedora_shutdown=clean-halt' "$K3_RUN_ROOT/env/records.txt"; } ||
+		fail "m19-halt: Fedora not brought down by a halt"
+	K3_RESET=human K3_HUMAN_SECONDS=1 expect m19-halt.human 1 "$console" reset
+	grep -q '(its power button if it is off, else its reset button)' "$out/m19-halt.human.txt" ||
+		fail "m19-halt: the human not asked for the power button"
+	pico_board m19-halt-restart '{"restart_after_halt": true}'
+	prepare m19-halt-restart "$probe_image"
+	env_step m19-halt-restart.record 1 record
+	{ grep -q '^verdict=STOP stop=12 ' "$K3_RUN_ROOT/env/records.txt" &&
+		[ ! -s "$FAKE_K3CTL/pulses.log" ]; } ||
+		fail "m19-halt-restart: not stop 12, with no reset, at a boot after the halt"
+	pass m19-halt "Fedora down by systemctl halt, record PASS; the human asked for the power button; a boot after the halt: stop 12, no reset"
+}
+
 # The session cases, each on boards of its own, in four lanes at once (each
 # lane a subshell with its own fake U-Boot); each case's output is printed in
 # the order of `cases` when all have ended, and a lane's failure fails the
@@ -2443,9 +2467,9 @@ cases=(env-session console-window preconditions missed-s late-s late-prompt
 	saveenv-fresh port-open-rule mvp-hang fall-through reset run-from-reset
 	staged-sha256 campaign campaign-session campaign-session-stops
 	characterize diagnostic guest-type input-characterize m19-check-boot
-	m19-boot m19-unplanned)
+	m19-boot m19-unplanned m19-halt)
 lanes=("campaign unexplained-banner bad-environment-crc saveenv-fresh late-s campaign-session m19-unplanned"
-	"echo-mismatch env-session preconditions console-window diagnostic staged-sha256 late-prompt campaign-session-stops"
+	"echo-mismatch env-session preconditions console-window diagnostic staged-sha256 late-prompt campaign-session-stops m19-halt"
 	"missed-s restore-mismatch run-from-reset port-open-rule input-characterize m19-boot"
 	"mvp-hang fall-through reset characterize guest-type m19-check-boot")
 [ "$(printf '%s\n' "${lanes[@]}" | tr ' ' '\n' | sort)" = \

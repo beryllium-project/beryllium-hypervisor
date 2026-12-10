@@ -53,9 +53,9 @@ Scope:   DIR/config.json: session, panes (the session's panes, each
          environment), part (the partition U-Boot loads from), captures,
          autoboot_seconds (the window after `Autoboot in`; by default the
          board's 3), pico (the second board's head and window; "replace",
-         {line: another, or null to leave it out}, and "add", lines
-         before `Autoboot in`; a fault pico, over it), feed_delay, start
-         (fedora or halted),
+         {line: another, or null to leave it out}, "add", lines before
+         `Autoboot in`, and restart_after_halt; a fault pico, over it),
+         feed_delay, start (fedora or halted),
          silent_crc32, and the faults: echo_drop (the Nth typed pieces
          whose echo loses a character), miss_s (that many `s` keystrokes
          ignored, counted over the boots; the console tool sends a second
@@ -387,7 +387,15 @@ class Board:
         # A poweroff: systemd's `Powering off.`, the kernel's last lines,
         # then the console dies mid-stamp with a NUL (Linux's `reboot:
         # Power down` never arrives) and the board is off: a reset pulse
-        # does not boot it.
+        # does not boot it. The second board (pico): a reboot restarts it
+        # at once; a halt's lines, then a pulse (the human's) boots it.
+        if kind == "halt":
+            self.write("[  123.456789] systemd-shutdown[1]: Halting system.\r\n"
+                       "[  123.460123] reboot: System halted\r\n")
+            self.state = "halted"
+            if self.config.get("pico", {}).get("restart_after_halt"):
+                self.boot()
+            return
         if kind == "reboot":
             self.say("[  OK  ] Reached target reboot.target - System "
                      "Reboot.", stamped=False)
@@ -400,6 +408,8 @@ class Board:
                        "virtualization\r\n"
                        "[  123.560123] reboot: Restarting system\r\n")
             self.state = "halted"
+            if "pico" in self.config:
+                self.boot()
             return
         self.say("[  OK  ] Reached target poweroff.target - System Power "
                  "Off.", stamped=False)

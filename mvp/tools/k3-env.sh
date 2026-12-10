@@ -70,6 +70,9 @@
 # 300), K3_WAIT_SECONDS (an unplanned boot's end, 300), K3_POLL_SECONDS (5),
 # and tools/k3-console.sh's. Exit status: 0 done, 1 a stop (its last line
 # names the plan's stop condition), 2 a usage error.
+# With K3_BOARD=k3-pico-itx (tools/k3-console.sh; another value, exit 2):
+# Fedora goes down by `systemctl halt` (this board's reboot restarts it at
+# once), and a banner before the halt's end is stop condition 12.
 # shellcheck disable=SC2016 # U-Boot's ${...} are typed unexpanded
 set -euo pipefail
 
@@ -93,6 +96,8 @@ down_seconds=${K3_DOWN_SECONDS:-120}
 fedora_seconds=${K3_FEDORA_SECONDS:-300}
 wait_seconds=${K3_WAIT_SECONDS:-300}
 poll_seconds=${K3_POLL_SECONDS:-5}
+board=${K3_BOARD:-}
+[[ $board =~ ^(k3-pico-itx)?$ ]] || { printf '%s: K3_BOARD=%s is not k3-pico-itx\n' "$tag" "$board" >&2; exit 2; }
 image_form='^be-mvp-[a-z0-9]+(-[a-z0-9]+)*-(gcc|clang)\.img$'
 be_ld='load nvme 0:${be_part} 0x140000000 /${be_image} && md5sum 0x140000000 ${filesize}'
 be_go='booti 0x140000000 - ${fdtcontroladdr}'
@@ -167,14 +172,16 @@ fedora_up() {
 # board off, and a reset pulse does not boot it again, as the
 # characterization of 2026-10-30 found), then ssh no
 # longer answers and the log ends in `reboot: Restarting system` (the
-# port-open rule's fedora-down).
+# port-open rule's fedora-down). With K3_BOARD, a halt, an audit at each poll.
 poweroff() {
-	local deadline
+	local deadline how=reboot note='the board halts at reboot: Restarting system'
 
-	printf '%s: shutting Fedora down over ssh (systemctl reboot; the board halts at reboot: Restarting system)\n' "$tag"
-	ssh_board 30 "$sudo_prefix systemctl reboot" >/dev/null 2>&1 || true
+	[ -z "$board" ] || how=halt note="the board stays down until the human's reset"
+	printf '%s: shutting Fedora down over ssh (systemctl %s; %s)\n' "$tag" "$how" "$note"
+	ssh_board 30 "$sudo_prefix systemctl $how" >/dev/null 2>&1 || true
 	deadline=$((SECONDS + down_seconds))
 	while fedora_up || ! "${console[@]}" can-reset >/dev/null 2>&1; do
+		[ -z "$board" ] || console audit >/dev/null
 		[ "$SECONDS" -lt "$deadline" ] ||
 			stop 1 "Fedora did not shut down cleanly within ${down_seconds} s"
 		sleep "$poll_seconds"
