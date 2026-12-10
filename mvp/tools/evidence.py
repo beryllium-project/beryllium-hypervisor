@@ -104,7 +104,8 @@ manifest apart from the tools' own source, and how many staged images that
 manifest lists by their staged digests: planning/mvp-m19-plan.md,
 section 8; its raw captures' digests, B0's captures.txt and
 originals.sha256's serial.log lines, go to the session's private store,
-K3_ENV_STORE/SESSION/, by its rule 7), policy/ (the policy check on
+K3_ENV_STORE/SESSION/, by its rule 7, and each run's result.json holds
+`private` in place of its capture's digest), policy/ (the policy check on
 te-poc and on anchor and their reports, records/policy/te-poc.txt and
 .json and anchor.txt and .json, each report byte for byte its
 scenario's), resets/<run>.txt (each run's reset.txt, which B0's
@@ -1409,6 +1410,14 @@ def board_record(campaign, build, out, title, home, state):
             f"{line}\n" for line in (out / "originals.sha256").read_text(
                 encoding="utf-8").splitlines()
             if not line.endswith("/serial.log")), encoding="utf-8")
+        # Each run's result.json names its raw capture's digest: `private` in
+        # the record's copy, the original in the run root.
+        for row in rows:
+            path = out / row["run"] / "result.json"
+            text = path.read_text(encoding="utf-8")
+            digest = (json.loads(text).get("capture") or {}).get("sha256")
+            path.write_text(text.replace(f'"{digest}"', '"private"') if digest
+                            else text, encoding="utf-8")
     # B0 cuts eight lines before `Autoboot in`; the record keeps the
     # excerpt from that line (Q8), which the code names then rewrite.
     for row in rows:

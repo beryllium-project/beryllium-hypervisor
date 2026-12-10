@@ -2746,7 +2746,7 @@ case_m19_run_list() {
 case_m19_campaign() {
 	local -x K3_BOARD=k3-pico-itx K3_BUILD=$out/m19-campaign
 	local -x K3_RUN_LIST=$out/m19-campaign/list.txt
-	local flat=probes/gcc/probe-platform/be-mvp.bin name
+	local flat=probes/gcc/probe-platform/be-mvp.bin name digest run key value files
 
 	m19_list "$K3_BUILD" "$probe_image" be-mvp-two-guests-gcc.img
 	pico_board m19-campaign
@@ -2798,6 +2798,28 @@ case_m19_campaign() {
 			private_preflight "$name"
 		done
 		name=$K3_ENV_STORE/${K3_RUN_ROOT##*/}
+		# Each raw capture's digest, and each private value of the preflights'
+		# private copies, nowhere in the record; each run's result.json, its
+		# run root's with that digest `private`.
+		while read -r digest run; do
+			run=${run#campaign/} && run=${run%/serial.log}
+			{ ! grep -rqF -- "$digest" "$out/m19-campaign-record" &&
+				sed "s/\"$digest\"/\"private\"/" "$K3_RUN_ROOT/$run/result.json" |
+				cmp -s - "$out/m19-campaign-record/$run/result.json"; } ||
+				fail "m19-campaign: $run: its raw capture's digest in the record, or its result.json not the run root's with it private"
+		done < <(grep '/serial\.log$' "$name/originals.sha256")
+		sed -n 's/^private_copy=//p' "$out/m19-campaign-record/preflight.txt" "$out/m19-campaign-record/mvp/preflight-after.txt" |
+			while read -r run; do
+				sed -n 's/^\(hostname\|boot_id\|partition_uuid_sha256\)=/\1 /p; s/^cmdline=.*root=UUID=\([^ ]*\).*/root_uuid \1/p
+					s/^\([0-9a-f]*-[0-9a-f]*\) : System RAM$/system_ram \1/p' "$K3_ENV_STORE/preflight/$run"
+			done >"$out/m19-campaign.private.txt"
+		[ "$(cut -d' ' -f1 "$out/m19-campaign.private.txt" | sort -u | paste -sd ' ')" = \
+			"boot_id hostname partition_uuid_sha256 root_uuid system_ram" ] ||
+			fail "m19-campaign: the private copies' values, not found"
+		while read -r key value; do
+			! files=$(grep -rlF -- "$value" "$out/m19-campaign-record") ||
+				fail "m19-campaign: the preflight's private $key in the record: $files"
+		done <"$out/m19-campaign.private.txt"
 		{ grep -qx partition_uuid_sha256=private "$out/m19-campaign-record/mvp/session/stage/staging.txt" &&
 			! grep -q '[0-9a-f]\{64\}' "$out/m19-campaign-record/captures.txt" &&
 			! grep -q 'serial\.log' "$out/m19-campaign-record/originals.sha256" &&
@@ -2815,7 +2837,7 @@ case_m19_campaign() {
 		[ "$(wc -l <<<"$name")" = 1 ] && grep -qx 'stop=4 outcome-timeout' "$name" &&
 		[ ! -e "$K3_RUN_ROOT/env/select-01.txt" ]; } ||
 		fail "m19-campaign: a hang not stop=4 at the list's first run, with no further run"
-	pass m19-campaign "the list: a flat image not the release's, stop 3 before any copy; pairs with it refused (2); staged with its digest; the install of its second image, stop 3; of its first, PASS; a group with it refused (2); its two runs and select, the list in the run root; its board record (the second board's words, the images' tag and manifest, both images listed, the map private, each preflight without its private facts, each private copy whole, the raw captures' and the partition's digests in the private store alone); a hang: stop=4 outcome-timeout at its first run, no further run"
+	pass m19-campaign "the list: a flat image not the release's, stop 3 before any copy; pairs with it refused (2); staged with its digest; the install of its second image, stop 3; of its first, PASS; a group with it refused (2); its two runs and select, the list in the run root; its board record (the second board's words, the images' tag and manifest, both images listed, the map private, each preflight without its private facts, each private copy whole, the raw captures' and the partition's digests in the private store alone, each run's result.json its run root's with the capture's digest private, no raw capture's digest and no private value of the preflights anywhere in the record); a hang: stop=4 outcome-timeout at its first run, no further run"
 }
 
 # The session cases, each on boards of its own, in four lanes at once (each
