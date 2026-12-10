@@ -250,6 +250,9 @@
 #                     audit, before its prompt; no key and no reset after it
 #   m19-halt          Fedora down by `systemctl halt`, PASS; the human asked
 #                     for the power button; a boot after the halt: stop 12
+#   m19-env-k3        no bootfs: the release's preflight stops, the board's
+#                     passes (AT-UBOOT); a stop key or be_ name in record 1:
+#                     stop 3
 #
 # run-from-reset, campaign, and characterize need tests/check-capture.py's
 # uboot mode (planning/mvp-m5-plan.md, M5-2) for their verdicts: without it
@@ -1325,10 +1328,10 @@ session() {
 install() {
 	K3_ENV_CONFIRM=$(bootcmd_sha12) env_step "$1.install" 0 install "$probe_image"
 }
-# pico_board NAME [PICO] [UBOOT]: board NAME, the second board's (PICO, the
-# fake U-Boot's pico; a 2 s window; UBOOT's keys over those).
+# pico_board NAME [PICO] [UBOOT]: board NAME, the second board's (no bootfs;
+# PICO, the fake U-Boot's pico; a 2 s window; UBOOT's keys over those).
 pico_board() {
-	board "$1" '{}' "$("$python" -B -c 'import json, sys
+	board "$1" '{"env_k3": null}' "$("$python" -B -c 'import json, sys
 print(json.dumps(dict({"pico": json.loads(sys.argv[1]), "autoboot_seconds": 2},
                       **json.loads(sys.argv[2]))))' "${2:-"{}"}" "${3:-"{}"}")"
 }
@@ -2458,6 +2461,30 @@ case_m19_halt() {
 	pass m19-halt "Fedora down by systemctl halt, record PASS; the human asked for the power button; a boot after the halt: stop 12, no reset"
 }
 
+case_m19_env_k3() {
+	local -x K3_BOARD=k3-pico-itx
+
+	pico_board m19-env-k3
+	K3_BOARD='' expect m19-env-k3.release 1 "$tools/k3-preflight.sh" "$K3_RUN_ROOT/preflight-release"
+	grep -qx 'env_k3_check=STOP' "$K3_RUN_ROOT/preflight-release/preflight.txt" ||
+		fail "m19-env-k3: the release's preflight passed with no bootfs"
+	prepare m19-env-k3 "$probe_image"
+	env_step m19-env-k3.record 0 record
+	{ grep -q ' bash -s -- k3-pico-itx$' "$FAKE_K3_BOARD/commands.log" &&
+		grep -qx 'env_k3_check=AT-UBOOT' "$K3_RUN_ROOT/preflight-before/preflight.txt" &&
+		grep -qx 'env_k3=AT-UBOOT' "$K3_RUN_ROOT/env/records.txt"; } ||
+		fail "m19-env-k3: env_k3.txt not left to U-Boot"
+	pico_board m19-env-k3-key '{}' "{\"env\": $("$python" -B -c 'import json, sys
+print(json.dumps(dict(json.loads(sys.argv[1]), bootstopkey="x", be_x="1")))' "$human_env")}"
+	prepare m19-env-k3-key "$probe_image"
+	env_step m19-env-k3-key.record 1 record
+	{ grep -qx 'finding bootstopkey present' "$K3_RUN_ROOT/env/records.txt" &&
+		grep -qx 'finding be_x present' "$K3_RUN_ROOT/env/records.txt" &&
+		grep -q '^verdict=STOP stop=3 a precondition fails' "$K3_RUN_ROOT/env/records.txt"; } ||
+		fail "m19-env-k3-key: a stop key and a be_ name in record 1 not stop 3"
+	pass m19-env-k3 "no bootfs: the release's preflight STOP, the board's AT-UBOOT and record PASS; a stop key and a be_ name in record 1: stop 3"
+}
+
 # The session cases, each on boards of its own, in four lanes at once (each
 # lane a subshell with its own fake U-Boot); each case's output is printed in
 # the order of `cases` when all have ended, and a lane's failure fails the
@@ -2467,11 +2494,11 @@ cases=(env-session console-window preconditions missed-s late-s late-prompt
 	saveenv-fresh port-open-rule mvp-hang fall-through reset run-from-reset
 	staged-sha256 campaign campaign-session campaign-session-stops
 	characterize diagnostic guest-type input-characterize m19-check-boot
-	m19-boot m19-unplanned m19-halt)
+	m19-boot m19-unplanned m19-halt m19-env-k3)
 lanes=("campaign unexplained-banner bad-environment-crc saveenv-fresh late-s campaign-session m19-unplanned"
 	"echo-mismatch env-session preconditions console-window diagnostic staged-sha256 late-prompt campaign-session-stops m19-halt"
 	"missed-s restore-mismatch run-from-reset port-open-rule input-characterize m19-boot"
-	"mvp-hang fall-through reset characterize guest-type m19-check-boot")
+	"mvp-hang fall-through reset characterize guest-type m19-check-boot m19-env-k3")
 [ "$(printf '%s\n' "${lanes[@]}" | tr ' ' '\n' | sort)" = \
 	"$(printf '%s\n' "${cases[@]}" | sort)" ] || fail "the lanes do not hold each case once"
 lane() {

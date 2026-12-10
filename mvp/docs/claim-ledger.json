@@ -318,7 +318,7 @@
         },
         {
           "path": "mvp/tools/k3-env.sh",
-          "sha256": "ca22e713fd893f5bd89f30fb214022a0aa0bc958dc2e442cdc9c6eec0eabd4e9",
+          "sha256": "5dab0eea0a872a0af9882d1f411e5034148509651106ac7a3c1e3228ea2f8029",
           "evidence_source_commit": "aeb9fb46b0ef602d7e1c838d42a84d045e79a7c0",
           "note": "The session's install, select, and restore of U-Boot's saved environment through the console tool's templates, each at a fresh prompt: be_ld (ending in md5sum), be_go, be_boot (nvme scan first), bootcmd, and be_orig_bootcmd; the printenv comparison before every saveenv; the two records and V; the private store. In the clean repository, F4 (the security review's S-05) revised this file: its Python, tools/k3-uboot.py, runs as /usr/bin/python3 -I -B, with every PYTHON* variable cleared. On the branch mvp-1.0-k3-pico-itx (planning/mvp-m19-plan.md, M19-2) it also serves the second board under K3_BOARD=k3-pico-itx, and with K3_BOARD unset behaves as that revision; this SHA-256 is the branch's, which no internal commit holds."
         },

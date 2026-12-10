@@ -58,8 +58,9 @@ Scope:   MVP board-tool dry run. The board is the directory named by
          sstc_hart0, h_hart2, hsm_detected, sbi_implementation (the firmware
          identity in Fedora's log; default B7's record's), partition
          (null for no filesystem labelled beryllium, or the type), env_k3
-         (the variables env_k3.txt sets), corrupt_after_sync (an image the
-         staging's sync flips a byte of), and down_message.
+         (the variables env_k3.txt sets; null, no bootfs),
+         corrupt_after_sync (an image the staging's sync flips a byte of),
+         and down_message.
 """
 
 import errno
@@ -255,7 +256,7 @@ SYNTHETIC_TOPOLOGY = (
      f"package_cpus_list=0-7" for cpu in range(8)])
 
 
-def preflight_answer(settings):
+def preflight_answer(settings, at_uboot=False):
     """The preflight's remote script, answered from B7's COM260 record (its
     lines before the streamed probe's, but its kexec facts): each hart's h
     and Sstc from its recorded extensions and isa line, HSM's detection
@@ -293,7 +294,7 @@ def preflight_answer(settings):
             line = line.replace("root=UUID=<redacted>",
                                 f"root=UUID={ROOT_UUID}", 1)
         out.append(line)
-    out += SYNTHETIC_TOPOLOGY + partition_lines(settings)
+    out += SYNTHETIC_TOPOLOGY + partition_lines(settings, at_uboot)
     out.append("iomem_system_ram_begin")
     out += settings["iomem"]
     out.append("iomem_system_ram_end")
@@ -312,8 +313,9 @@ def preflight_answer(settings):
     return "\n".join(out + log) + "\n"
 
 
-def partition_lines(settings):
-    """The preflight's Beryllium partition and env_k3.txt lines."""
+def partition_lines(settings, at_uboot=False):
+    """The preflight's Beryllium partition and env_k3.txt lines (env_k3
+    None: no bootfs; at_uboot: the script's argument, K3_BOARD's)."""
     lines = ["partition_label=beryllium"]
     if settings["partition"]:
         lines += [f"partition_device={DEVICE}", "partition_number=6",
@@ -322,6 +324,9 @@ def partition_lines(settings):
                   f"partition_uuid={UUID}"]
     else:
         lines.append("partition_device=absent")
+    if at_uboot or settings["env_k3"] is None:
+        return lines + ["env_k3_device=absent", "env_k3_source=" +
+                        ("at-uboot" if at_uboot else "absent")]
     text = "".join(f"{name}=x\n" for name in settings["env_k3"]) + \
         "baudrate=115200\n"
     return lines + [
@@ -386,10 +391,10 @@ def ssh(args):
         print(current["boot_id"])
     elif command == "uname -r":
         print(KERNEL)
-    elif command == "bash -s":
+    elif command in ("bash -s", "bash -s -- k3-pico-itx"):
         if "iomem_system_ram_begin" not in sys.stdin.read():
             return unsupported("bash -s without the MVP preflight script")
-        sys.stdout.write(preflight_answer(settings))
+        sys.stdout.write(preflight_answer(settings, command != "bash -s"))
     elif PROBE.fullmatch(command):
         source = sys.stdin.read()
         probe_as_sent(root, command, source)

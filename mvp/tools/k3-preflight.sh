@@ -50,6 +50,8 @@
 #   K3_ENV_STORE    the private store (default
 #                   ~/.local/state/beryllium/k3-env)
 #   K3_RESET, K3CTL, K3CTL_PIN  as tools/k3-console.sh reads them (recorded)
+#   K3_BOARD        k3-pico-itx (tools/k3-console.sh): no bootfs is read, and
+#                   env_k3_check=AT-UBOOT (tools/k3-env.sh judges the effect)
 #
 # Exit status: 0 when harts 0 to 2 each list h and sstc in both their
 # device-tree riscv,isa-extensions and their /proc/cpuinfo isa lines,
@@ -80,8 +82,10 @@ mkdir -p -- "$output"
 report=$output/preflight.txt
 ssh_command=(ssh -o BatchMode=yes -o ConnectTimeout=10 "${extra_options[@]}"
 	-- "$k3_ssh")
+board=${K3_BOARD:-}
+[[ $board =~ ^(k3-pico-itx)?$ ]] || { printf 'k3-preflight: K3_BOARD=%s is not k3-pico-itx\n' "$board" >&2; exit 2; }
 
-if ! "${ssh_command[@]}" bash -s >"$report" 2>&1 <<'EOF'
+if ! "${ssh_command[@]}" bash -s ${board:+-- "$board"} >"$report" 2>&1 <<'EOF'
 set -u
 cd /
 printf 'captured_utc=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -197,7 +201,11 @@ else
 	echo 'partition_device=absent'
 fi
 # env_k3.txt on the UFS bootfs, read-only: where Fedora mounts it, else
-# with debugfs (ext4), else on a read-only mount made for the read.
+# with debugfs (ext4), else on a read-only mount made for the read. With an
+# argument (K3_BOARD), none is read: the release's lines below, unindented.
+if [ -n "${1:-}" ]; then
+	printf 'env_k3_device=absent\nenv_k3_source=at-uboot\n'
+else
 bootfs=$(sudo -n blkid -t PARTLABEL=bootfs -o device 2>/dev/null | head -n 1)
 [ -n "$bootfs" ] || bootfs=$(sudo -n blkid -L bootfs 2>/dev/null || true)
 env_k3=$(mktemp)
@@ -230,6 +238,7 @@ if [ "$source" != absent ]; then
 	printf 'env_k3_sets=%s\n' "$(sed -nE 's/^[[:space:]]*(bootcmd|be_[A-Za-z0-9_]*)[[:space:]]*=.*/\1/p' "$env_k3" | sort -u | tr '\n' ',' | sed 's/,$//' | grep . || echo none)"
 fi
 rm -f "$env_k3"
+fi
 if sudo -n true 2>/dev/null; then
 	# Every System RAM range of /proc/iomem with all of its children.
 	echo 'iomem_system_ram_begin'
@@ -294,6 +303,7 @@ fi
 	printf 'workstation_k3ctl_pin_sha256=%s\n' "${pin_sha256:-none}"
 	printf 'workstation_k3ctl_client_sha256=%s\n' "$client_sha256"
 	printf 'workstation_k3ctl_client=%s\n' "$client"
+	[ -z "$board" ] || printf 'workstation_k3_board=%s\n' "$board"
 } >>"$report"
 cat -- "$report"
 
@@ -339,6 +349,7 @@ env_k3=STOP
 if [ -n "$(fact env_k3_sha256)" ] && [ "$(fact env_k3_sets)" = none ]; then
 	env_k3=PASS
 fi
+[ -z "$board" ] || [ "$(fact env_k3_source)" != at-uboot ] || env_k3=AT-UBOOT
 printf 'env_k3_check=%s\n' "$env_k3" >>"$report"
 facts="${hart_facts# } dt_sstc_harts=$dt_sstc/$dt_total timebase_frequency=$timebase hsm_detected=${hsm:-absent} region_check=$region firmware=$(printf '%s' "${identities:-absent}" | tr ' \n' ',;') partition=$partition env_k3=$env_k3 k3ctl_client=$client"
 case $hsm in
@@ -354,7 +365,7 @@ fi
 verdict=STOP
 if [ "$harts_ok" = yes ] && [ "$hsm_ok" = yes ] && [ "$region" = PASS ] &&
 	[ "$firmware_ok" = yes ] && [ "$partition_ok" = yes ] &&
-	[ "$env_k3" = PASS ]; then
+	[ "$env_k3" != STOP ]; then
 	verdict=PASS
 fi
 printf 'BE_MVP_PREFLIGHT: %s %s\n' "$verdict" "$facts" | tee -- "$output/verdict.txt"

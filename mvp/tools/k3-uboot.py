@@ -140,7 +140,8 @@ judges each reset's complete head as check-boot does.
 compare KIND, each printing name-level findings only (no value but a be_
 one) and `KIND_check=PASS|FAIL`:
   variance R1 R2                 V: the names whose values differ
-  precondition R1                the plan's preconditions on record 1
+  precondition R1                the plan's preconditions on record 1;
+                                 with K3_BOARD, also no be_ name or stop key
   install R1 CHECK NAME=VALUE... CHECK is R1 plus exactly the declared be_
                                  lines and the new bootcmd; be_orig_bootcmd
                                  is R1's bootcmd byte for byte
@@ -543,6 +544,8 @@ def compare(kind, args):
         command = env.get("bootcmd")
         findings += [f"{name} present" for name in PRECONDITION_NAMES
                      if name in env]
+        findings += [f"{name} present" for name in env if BOARD and
+                     re.match(r"be_|bootstopkey|bootdelaykey", name)]
         if BOOTS.search(env.get("preboot", "")):
             findings.append("preboot boots")
         if not re.fullmatch(r"[1-9]\d*", env.get("bootdelay", "")):

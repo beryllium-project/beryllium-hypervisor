@@ -72,7 +72,9 @@
 # names the plan's stop condition), 2 a usage error.
 # With K3_BOARD=k3-pico-itx (tools/k3-console.sh; another value, exit 2):
 # Fedora goes down by `systemctl halt` (this board's reboot restarts it at
-# once), and a banner before the halt's end is stop condition 12.
+# once), and a banner before the halt's end is stop condition 12; the
+# preflight's env_k3=AT-UBOOT stands for env_k3.txt's check, and record 1
+# must hold no be_ name and no stop key (tools/k3-uboot.py precondition).
 # shellcheck disable=SC2016 # U-Boot's ${...} are typed unexpanded
 set -euo pipefail
 
@@ -98,6 +100,8 @@ wait_seconds=${K3_WAIT_SECONDS:-300}
 poll_seconds=${K3_POLL_SECONDS:-5}
 board=${K3_BOARD:-}
 [[ $board =~ ^(k3-pico-itx)?$ ]] || { printf '%s: K3_BOARD=%s is not k3-pico-itx\n' "$tag" "$board" >&2; exit 2; }
+env_k3=PASS
+[ -z "$board" ] || env_k3=AT-UBOOT
 image_form='^be-mvp-[a-z0-9]+(-[a-z0-9]+)*-(gcc|clang)\.img$'
 be_ld='load nvme 0:${be_part} 0x140000000 /${be_image} && md5sum 0x140000000 ${filesize}'
 be_go='booti 0x140000000 - ${fdtcontroladdr}'
@@ -278,7 +282,7 @@ preflight() {
 	be_part=$(value partition_number "$before/preflight.txt")
 	[[ $be_part =~ ^[1-9][0-9]?$ ]] ||
 		stop 3 "the preflight names no Beryllium partition number"
-	[ "$(value env_k3_check "$before/preflight.txt")" = PASS ] ||
+	[ "$(value env_k3_check "$before/preflight.txt")" = "$env_k3" ] ||
 		stop 3 "env_k3.txt sets bootcmd or a be_ name, or was not read"
 }
 
@@ -291,7 +295,7 @@ do_record() {
 	preflight
 	console check >/dev/null
 	console start >/dev/null
-	record "be_part=$be_part" "env_k3=PASS"
+	record "be_part=$be_part" "env_k3=$env_k3"
 	if fedora_up; then
 		poweroff
 	fi
