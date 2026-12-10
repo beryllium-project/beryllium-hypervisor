@@ -78,7 +78,7 @@
 #                     k3-env's three steps, board-evidence) refused (exit
 #                     2), the variable named, and no make run, while
 #                     K3_BOARD, K3_RUN_LIST, or K3_BUILD is set; with none
-#                     set, make runs
+#                     set, make runs; help prints their paragraph
 #   firmware-pin      OPENSBI_FW, the pinned firmware, with one byte
 #                     changed (the release's security review, S-01):
 #                     refused by tests/run-qemu.sh, tests/uboot-rehearsal.sh,
@@ -1128,7 +1128,9 @@ for board_command in "${board_commands[@]}"; do
 done
 [ "$(tr '\n' ' ' <"$board_copy/ran.log")" = "$(printf 'goal=%s ' "${board_commands[@]// /-}")" ] ||
 	fail "m19-wrapper: with none set, make's goals: $(tr '\n' '|' <"$board_copy/ran.log")"
-pass m19-wrapper "${#board_commands[@]} board commands, each refused (exit 2, the variable named, no make run) while K3_BOARD, K3_RUN_LIST, or K3_BUILD is set; with none set, each reaches make"
+expect m19-wrapper.help 0 "$board_copy/mvp" help
+grep -qxF "nothing of the release's path runs in their place." "$out/m19-wrapper.help.txt" || fail "m19-wrapper: help leaves out the second board's paragraph"
+pass m19-wrapper "${#board_commands[@]} board commands, each refused (exit 2, the variable named, no make run) while K3_BOARD, K3_RUN_LIST, or K3_BUILD is set; with none set, each reaches make; help prints the second board's paragraph"
 
 # ---------------------------------------------------------- the firmware
 # OPENSBI_FW by the tool lock's MVP_PIN_OPENSBI_BIN_SHA256 (the release's

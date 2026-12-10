@@ -137,7 +137,7 @@ evaluator=(MVP_EVALUATOR_BUILD MVP_EVALUATOR_RPMS MVP_LINUX_MIRROR
 	MVP_OPENSBI_FW)
 
 usage() {
-	sed -n '/^#   \.\/mvp help/,/SSH agent\.$/s/^# \{0,1\}//p' -- "$0"
+	sed -n '/^#   \.\/mvp help/,/in their place\.$/s/^# \{0,1\}//p' -- "$0"
 }
 
 # The clean environment, with the caller variables that are set (and, for
