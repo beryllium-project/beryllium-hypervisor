@@ -3148,3 +3148,390 @@ s3_revision_s3e_claim=unchanged
 s3_revision_s3e_review=three-candidates-reviewed-independently-never-signed;this-text-answers-those-reviews
 s3_revision_s3e_authorization_if_accepted=NOR-readings;one-rehearsal-to-the-boot-ROM;write-the-M11-board-addendum;nothing-else
 ```
+
+## Plan revision S3-F: MVP 2.0 at step (5), minor releases after it, and the release process
+
+**Status.** Directed by the responsible human on 2026-12-10, and
+proposed by the commit that adds this section. It is made on the public
+development line, as S3-D and S3-E were. So: if the commit that adds
+this section is on the public `main` with the responsible human's
+`Signed-off-by`, this revision is accepted as written, with Q68 to Q78
+at their defaults. Any other answer needs a revised commit before the
+sign-off. Both commit IDs and the instruction are kept in the project's
+internal records.
+
+The direction, in the responsible human's words of that day: M18, step
+(5)'s milestone, is to complete MVP 2.0 ("let's make that 2.0"); then
+"each step is 2.x", because he wants "finer grained release
+iterations", and "also parallelize where possible"; each step is a
+minor release, and each "progressively enhances in standalone chunks".
+He will end M12 before MVP 2.0 is declared ("I will also finalize M12
+before declaring MVP 2.0"). His aim is a public demonstration at the
+end of January 2027.
+
+The revision re-cuts the MVP ladder's second rung. It fixes what MVP
+2.0 holds and when it is declared; turns the rest of S3-C.2's MVP 2.0
+row into minor releases, developed in parallel and released one at a
+time; and places the release process that S3-C.2 left unplaced, for
+MVP 2.0 and its minor releases. It authorizes the writing of plans and
+of a demonstration plan, and the preparation of release commits; it
+builds nothing. It is appended to this plan and rewrites no line of an
+accepted section: where an accepted line no longer holds, the table
+"Accepted lines this revision supersedes" says so. It changes no claim
+page.
+
+### S3-F.1 Why: what the order assumed, and what the texts now show
+
+S3-C.2 gave MVP 2.0 seven steps, "In this order, each step a
+precondition of the next", with "formalize", Model 0.3, the H57 and H58
+analyses, sealed storage and anti-rollback, new object classes, and the
+K3 Mini-ITX beside them; and it made "a compatibility analysis of MPT's
+and CoVE's identity, ownership, measurement, and ABI boundaries" MVP
+2.0's last step. It treats MVP 2.0 as one rung, and leaves "the release
+process for the rungs after 1.0" unplaced. S3-D put M11 first, with M12
+beside it.
+
+Steps (1) to (4) are complete: M13 (the board's device facts), M14 (the
+device and DMA object model), M15 (the first device path, under
+emulation), and M16 (the mapping and invalidation protocol). Step (5)'s
+milestone, M18 (restart, notifications, and a management vocabulary),
+has an accepted plan, Revision 7 of the security model, and an accepted
+design, and its build is under way. M11, M17 (Model 0.3), and the H57
+and H58 analyses are complete beside them.
+
+The remaining items do not depend on each other as the order said:
+
+- **Step (6)**, the first non-Linux VS domain, comes "after the service
+  ABI is demonstrated". M15's channel is a service protocol between VS
+  domains over two declared pages, shown by guest programs under Linux;
+  the M15 design says that "a VS domain that is not Linux (S3-C.2's
+  step (6)) could serve or use it unchanged". This revision reads the
+  condition as met by that protocol, as M15's result demonstrated it,
+  for step (6)'s first stages. It is a service protocol, not a general
+  or stable ABI: step (6)'s plan shows each candidate's boot, SBI, and
+  channel boundary. A restart of such a VS domain needs M18's result.
+- **Step (7)**, attestation, builds on M9's measurement log, which MVP
+  1.0 holds. What that log holds is the launch: it names the
+  configuration and its declared states, "and never the state in force"
+  (`mvp/docs/claim-mappings.md`), and a restart adds no record to it
+  (Revision 7's I53). An attestation that rests on M9 alone attests to
+  the launch, and needs nothing of step (6).
+- **Formalization** (S3-C.2: stage 2 for the proof-bearing subset's
+  decision functions, and stage 3's cut-point contracts for the trap
+  vector and the resume tail) can be planned now; its evidence is closed
+  against a named, signed commit, and is run again before any landing
+  that changes what it reads (S3-C.4; stop (i)).
+- **The compatibility analysis** builds on M12, and is text. It can
+  start once M12 has ended, against MVP 2.0's released architecture.
+
+One release at the end of all of them would put each accepted result
+behind one tag, weeks or months after it is accepted. A minor release
+for each gives each its own release.
+
+### S3-F.2 MVP 2.0 (D29)
+
+MVP 2.0 is the development line at its release commit: MVP 1.0's line
+with M11's physical boundary under the monitor, enforced by M-mode;
+M14's device and DMA object model, as text, and M15's first device path;
+M16's mapping and invalidation protocol; and, once its result is
+accepted, M18's restart, notifications, and management vocabulary. Its
+code runs under emulation; the boundary has also run on one board. Each
+claim stays a statement about the exact artifacts and records that it
+names, read with its required limit. It holds:
+
+| Item | What it is | State at this revision |
+| --- | --- | --- |
+| M11 | The physical boundary under the monitor | Complete |
+| M12 | The supervisor-domain lane | The steps of its plan and of its revision 1 have ended, and revision 2's wait on answers; it ends before MVP 2.0 is declared |
+| M13, step (1) | The board's device facts | Complete |
+| M14, step (2) | The device and DMA object model (security model v1 Revision 5), text | Complete |
+| M15, step (3) | One static pass-through device path and the I/O service VS domain, under emulation | Complete |
+| M16, step (4) | The serialized mapping and invalidation protocol (Revision 6), under emulation | Complete |
+| M18, step (5) | Restart, notifications, and a management vocabulary, under static management (Revision 7), under emulation | Plan, Revision 7, and design accepted; its build under way |
+| M17 | Model 0.3, the generalized model | Complete |
+| H57, H58 | The scaling and residual-risk analyses | Accepted |
+| S3-E | The board-firmware amendment | Accepted |
+| M19 | The second board's platform record, a record of the MVP 1.0 release's images on a K3 Pico-ITX | In MVP 2.0 if its result is accepted before MVP 2.0's release candidate is cut (Q68); otherwise a record-only minor release |
+
+**Step (5) is M18, for MVP 2.0.** M18's plan bounds it to one use case,
+U6, static management, and its design's 4.16 lists what is left.
+Those items stay open, each for a plan of its own (S3-F.3), and none is
+a precondition of MVP 2.0.
+
+**Its declaration.** MVP 2.0's release candidate is cut when M18's
+result is accepted and M12 has ended. M12 ends by the responsible
+human's word, with its last record, as its revision 2 has it: "Its last
+record says what each part of the plan's goal became", each part not
+reached reported so. MVP 2.0 is declared by his sign-off of its release
+commit and his signed tag `mvp-2.0` on it, pushed to the public
+repository (S3-F.4).
+
+**What it is not.** It is not "final". S3-C.2 kept that word until the
+compatibility analysis, and this revision keeps it so: no public text
+of the project, the demonstration's included, calls MVP 2.0's
+architecture final before that analysis is accepted and the responsible
+human has decided so (stop (r)). Formalization, as S3-C.2 defines it,
+is not in MVP 2.0: it is a minor release of its own (Q74). MVP 2.0 adds
+no attestation, no non-Linux VS domain, and no device path on a board.
+
+### S3-F.3 The minor releases (D30)
+
+Each item of S3-C.2's MVP 2.0 row that MVP 2.0 does not hold becomes a
+minor release of MVP 2.0's line, numbered in the order of release: 2.1,
+2.2, and so on (Q70). Rules:
+
+- **One milestone, one plan, one result, one release.** Each item has
+  its own bounded plan and its own result, as M11 to M19 have; its minor
+  release follows its result. A release that holds two results is the
+  responsible human's decision, at that release (Q78).
+- **Standalone.** Each release builds, runs, and passes its gates of
+  record on its own. Each adds its own claim page or record, and
+  changes no earlier claim page.
+- **Developed in parallel, landed in release order.** Plans,
+  characterizations, designs, and builds run in parallel, each on its
+  own branch. A commit that changes code, a tool, a test, a scenario, or
+  a claim page, whether a build range or a result, lands on `main` only
+  after the release before its own is cut, so that each release holds
+  what it names and nothing of a later one; each waiting branch is then
+  rebased on the cut, with its own checks again. Plans and planning
+  records land when the responsible human signs them. Releasing a later
+  result first is his decision (stop (t)).
+- **The rungs after.** MVP 3.0 and MVP 4.0 keep S3-C.2's rule: each
+  rung's plan revision or plan is written after the rung before it is
+  released. For MVP 3.0, that is when his signed tag `mvp-2.0` is on the
+  public repository. Its minor releases do not hold MVP 3.0's planning
+  back, and MVP 3.0 does not wait for them.
+- **New items.** A minor release needs no plan revision of its own; a
+  new item does. An item's own plan may add a dependency, and says so.
+
+| Item | What it is | Depends on | Its plan |
+| --- | --- | --- | --- |
+| Step (6), working name M20 | The first non-Linux VS domain, chosen by the bake-off that S3-C.2 names, its candidate set kept or explicitly narrowed, LiteBox among them | M15's channel protocol (S3-F.1); M18's result, for a restart stage. Its plan inventories every change to the boot image, the layout, the measurement, and the tool lock, and what M8's records and the litmus record bind, with its re-proof (S3-C.4; stop (i)); this revision lifts no stop (e) | Being written, on the responsible human's `step 6 plan: go` (2026-12-10) |
+| Step (7), working name M21 | Attestation over M9's launch log with a simulated root of trust, after the log's event semantics, the verifier's trust boundary, key custody, freshness, and replay rules are fixed; sealed storage and anti-rollback as features of the simulated root. It attests to the launch: the mappings in force and a VS domain's runs after a restart stay non-claims, unless its plan designs more | M9 (MVP 1.0). Its plan chooses the simulated root: S3-C.5's default (the reset dongle holding the registers, fed by a passive console tap) or another. A route through a device, a board, or a new measurement hook is designed in its plan, with the dependencies that it adds | Authorized by this revision |
+| Formalization | Stage 2 for the proof-bearing subset's decision functions, and stage 3's cut-point contracts for the trap vector and the resume tail, as S3-C.2 defines "formalize", with the proof targets that M16's and M18's designs carry | A signed baseline that its plan names (M18's result, or a later release); run again before any landing that changes what it reads | Authorized by this revision |
+| The compatibility analysis | The identity, ownership, measurement, and ABI boundaries of memory protection tables and of CoVE, against MVP 2.0's architecture | M12's end; MVP 2.0's release commit as its baseline | Authorized by this revision, once M12 has ended |
+| M19, if not in MVP 2.0 | A record-only release: the board page and its result's record on `main`. Its tools stay on their branch from the release's tag (its Q8); it changes no claim, and is no evidence of MVP 2.0's line on that board | Its result | Accepted (2026-12-09) |
+| Not scheduled | For example: what M18 leaves (its design's 4.16 lists it: U3 proper, a restart on a guest's failure, the restart of a unit's owner, a restart in a scenario with M16's changes, a measured restart, among others); a device path on a board (M15's result); new object classes, as additive revisions of the security model | Each its own | None yet (Q75) |
+
+The working names M20 and M21 are proposals; each plan's sign-off
+fixes its own, as M18's did.
+
+### S3-F.4 The release process for MVP 2.0 and its minor releases (D31)
+
+S3-C.2 left "the release process for the rungs after 1.0" unplaced, and
+S3-D.3 kept it so. Since 2026-11-10 the development line is the public
+repository's `main`, and each commit on it carries the responsible
+human's `Signed-off-by`. So the release path's steps 2 and 3, which
+selected MVP 1.0's material and moved it into a new clean repository,
+have no counterpart, nor has step 7, the archive; its step 4, the gates
+in the clean repository, becomes the gates at the release's candidate.
+A release, for MVP 2.0 and for each minor release:
+
+1. **Its results are on `main`**, each signed, and nothing of a later
+   release (S3-F.3).
+2. **The release candidate**, one commit over that point, adds the
+   release's texts and nothing else:
+   - the release's page, `planning/mvp-2.N-release.md` (for MVP 2.0,
+     `planning/mvp-2.0-release.md`): what the release holds, by result
+     and exact commit; the claim pages and records that hold for it,
+     each with its required limit; what it does not do; and the
+     AI-assistance disclosure for its range;
+   - its entries in the planning site's index and navigation;
+   - the root `README.md`'s opening note, which says what the release
+     is and points to that page;
+   - the roadmap's lines.
+3. **The gates of record at the candidate**, from a clean checkout:
+   the MVP's tool lock; `./mvp/mvp check`; `evaluate`; the U-Boot
+   rehearsal; `kernel-repro`; `./be model-check`; the model's
+   evaluator; `verify`, with every suite; the CHERI check; and the
+   board's build gate, which runs nothing on the board (the list of
+   M18's design, 7.3), with any gate that a later result's design adds.
+   Each runs at the candidate itself; none is reused from an earlier
+   run (Q71).
+4. **The release commit**, over the candidate, adds the gates' records
+   under `mvp/results/` and the release page's lines that cite them,
+   and nothing else. A whole `./mvp/mvp check`, `./be model-check`, and
+   the text checks pass at it.
+5. **His sign-off and push** of the two commits, as for every commit on
+   `main`. The tree of the signed release commit must equal the reviewed
+   one's: if `main` has moved before his sign-off, the release is cut
+   again (stop (s)).
+6. **His tag**, `mvp-2.0`, then `mvp-2.1` and onwards, on the signed
+   release commit, signed with his own key and pushed by him. The
+   repository's rulesets already protect every `mvp-*` tag from
+   deletion and change.
+7. **Publication**, on his word: a GitHub release with notes taken from
+   the release's page, and any announcement. Each is his act.
+
+MVP 1.0's release record stays MVP 1.0's: `RELEASE.md`, `RELEASE.txt`,
+the claim ledger's `release` object, `mvp/docs/claim.md`, and every
+surface that names release candidate 4 are not changed by a release of
+MVP 2.0's line (Q72). The automation prepares the candidate and the
+release commit and runs the gates and checks; it signs, tags, pushes,
+publishes, and announces nothing. A tool or gate change that a release
+would need is not authorized here: it is a proposal of its own, under
+stop (e) where that applies.
+
+**The release's texts, pre-authorized.** Under stop 1 and S3-C's stop
+(d), a release may change exactly what steps 2 and 4 name. The page and
+the note describe the release by fact (its results, commits, gates,
+records, dates, and tools, and the disclosure) and by reference to the
+accepted claim pages and their required limits. They state no new or
+wider assurance (stop (r)).
+
+### S3-F.5 Lanes and hosts
+
+- **Lanes.** Each item of S3-F.3 is a lane, on its own branch, from the
+  development line, landing as S3-F.3 orders. **The lanes are parallel,
+  not independent**, as S3-C.7 says of M7, M8, and M9: each landing
+  re-derives what it pins, and a change to what a proof reads is run
+  again before it lands (S3-C.4's re-proof rule; stop (i)).
+- **Hosts.** The gates of record run on the project's workstation, by
+  default for every release, as M11's decision record set it for M11. A
+  second development host, a cloud virtual machine, is to be tried for
+  development checks and isolated trials where they help; it holds the
+  public line's material alone, and no run there is of record. A change
+  of the host of record needs its own decision.
+- **Boards.** The K3 COM260, with its reset dongle, and the K3 Pico-ITX,
+  whose every reset is the responsible human's. Each board session runs
+  under an accepted plan, on his word, under the board policy.
+
+### S3-F.6 The public demonstration (D32)
+
+The responsible human's aim is a public demonstration at the end of
+January 2027. This revision fixes its rules; a plan of its own fixes
+the rest.
+
+- **What it shows.** Accepted results: their images, their runs, and
+  their records, under emulation, and on a board as far as accepted
+  board results go. A scene of work not yet accepted says so, and
+  claims nothing.
+- **What it says.** What the accepted claim pages say, read with their
+  required limits, and facts of the results; never "verified" for a
+  narrower result, never "hardware validation" for board runs, and
+  never that the architecture is final (stop (r)).
+- **Its plan.** A page of its own, proposed for his sign-off: its
+  scenes, its schedule, the date after which the demonstrated build
+  does not change, and any tool that runs the scenes. Such a tool
+  changes no file under `mvp/src`, and no file that an accepted claim's
+  evidence rests on.
+- **What is his.** The talk, its slides, the venue, and anything sent
+  to it.
+
+The order of work that this aims at, which binds nothing and waives no
+check: MVP 2.0 in the second half of December 2026; steps (6) and (7)
+as minor releases in January 2027, before the demonstration where their
+results allow; formalization and the compatibility analysis when their
+plans and baselines let them.
+
+### S3-F.7 Decisions D29 to D32, and the stops this revision adds
+
+| ID | Open item and its source | Decision |
+| --- | --- | --- |
+| D29 | What MVP 2.0 holds, and when it is declared (S3-C.2's MVP 2.0 row; S3-D.3; D23) | S3-F.2: through step (5), as M18, with M11, M13 to M17, H57, H58, Revisions 4 to 7, and S3-E; M12 ended with its last record; M19 if its result comes first; declared by the responsible human's sign-off of its release commit and his signed tag on the public repository |
+| D30 | The rest of MVP 2.0's row, and its order (S3-C.2: "In this order, each step a precondition of the next") | S3-F.3: minor releases, 2.1 onwards, in the order of release, one result each, developed in parallel and landed in release order |
+| D31 | The release process for the rungs after 1.0 (S3-C.2's unplaced list; S3-D.3) | S3-F.4, for MVP 2.0 and its minor releases; MVP 1.0's release record unchanged; MVP 3.0's and 4.0's process stays unplaced |
+| D32 | A public demonstration (the responsible human's aim, 2026-12-10) | S3-F.6: accepted results, the claim pages' words, a plan of its own |
+
+Stop conditions this revision adds (each returns the work to the
+responsible human):
+
+- **(r)** a public text of the project, the demonstration's included,
+  that calls MVP 2.0's architecture final before the compatibility
+  analysis is accepted and the responsible human has decided so; or
+  that states an assurance beyond an accepted claim page and its
+  required limit, or widens one;
+- **(s)** a release whose gates of record have not all passed at its
+  candidate, from a clean checkout; or whose signed release commit's
+  tree differs from the one reviewed;
+- **(t)** a commit that changes code, a tool, a test, a scenario, or a
+  claim page for a later release, ready to land on `main` before the
+  release before its own is cut, without the responsible human's
+  decision.
+
+### Accepted lines this revision supersedes
+
+| Where | Text | Now |
+| --- | --- | --- |
+| S3-C.2, the MVP 2.0 row | "In this order, each step a precondition of the next" | Steps (1) to (5) in that order; the rest are minor releases, developed in parallel and landed in release order (S3-F.3) |
+| S3-C.2, the MVP 2.0 row | Its contents, under the focus "finalize core architecture and formalize" | MVP 2.0 holds S3-F.2's items; the others are minor releases (S3-F.3). The focus stands for MVP 2.0's line as a whole |
+| S3-C.2, the MVP 3.0 row | "a compatibility analysis of MPT's and CoVE's identity, ownership, measurement, and ABI boundaries is 2.0's last step, so that 2.0's architecture is not called final without it" | A minor release, after M12 has ended; no public text calls the architecture final before it is accepted and the responsible human has decided so (stop (r)) |
+| S3-C.2, its first paragraph | "after the rung before it is released (the release path's step 5, publication, is "released")" | For MVP 3.0: when the signed tag `mvp-2.0` is on the public repository (S3-F.3) |
+| S3-C.2, the unplaced list | "and the release process for the rungs after 1.0" | Placed for MVP 2.0 and its minor releases (S3-F.4); unplaced for MVP 3.0 and 4.0 |
+| Texts that place an item "in MVP 2.0" or "in 2.0" that S3-F makes a minor release: S3-C.2 ("2.0's attestation covers it"; the MVP 4.0 row's "if 2.0 chose one"); S3-C.5 ("Toward attestation (MVP 2.0, not planned here)", "The 2.0 default"); S3-C.7 ("the 2.0 bake-off"); D19's contents; D20 ("attestation with a simulated root of trust in MVP 2.0"); Q32 ("in 2.0"); Q39 ("implemented from 2.0") | as quoted | Read "in MVP 2.0's line, in the minor release that holds it". The reading authorizes nothing: Q39's extension, for one, is step (7)'s plan's to decide |
+| S3-C.7, its release-path bullet and its pre-authorization for M10; D21 | "The release path's steps are unchanged"; "RC4's metadata"; "Release candidate 4 is M10's result and MVP 1.0's candidate for the release path's steps 2 to 7" | MVP 1.0's, as history; they authorize nothing for MVP 2.0's line, whose release texts are S3-F.4's |
+| S3-D.3, its opening | "MVP 2.0 keeps the focus that S3-C.2 gave it, "finalize core architecture and formalize", and its seven steps in their order" | The focus as above; steps (1) to (5) in their order, and the rest as S3-F.3 |
+| S3-D.3, the table's last row | "S3-C.2's steps (1) to (7)", "Unchanged, in their order. They do not wait for M12" | Steps (1) to (5) in their order; the rest as S3-F.3. The compatibility analysis waits for M12's end |
+| S3-D.3 | "M12 gates one thing only: S3-C.2's "compatibility analysis of MPT's and CoVE's identity, ownership, measurement, and ABI boundaries", which stays MVP 2.0's last step and builds on M12" | M12's end also comes before MVP 2.0's declaration (S3-F.2); the analysis is a minor release |
+| S3-D.3, its last paragraph | "The release process for the rungs after 1.0 stays unplaced" | S3-F.4 |
+| D23 | "then S3-C.2's seven steps in their order. M12 runs beside M11 (D27) and gates only MVP 2.0's last step" | As the S3-D.3 rows above |
+| S3-D's table of superseded lines | "Steps (1) to (7) keep their order (D23, D27)"; "the compatibility analysis stays 2.0's last step and builds on it" | As the rows above |
+| The M12 plan, section 1 | "It gates one thing only (S3-D.3): MVP 2.0's last step" | As the S3-D.3 rows above. The M12 plan is not edited |
+| Accepted milestone texts that name "MVP 2.0's last step", "2.0's attestation", or step (5) as the place of a later item: the M14 plan's Q13 and M14's result; the M15 plan (its section 2, its Q8); the M16 plan's section 12; Revisions 5 and 6 of the security model | as written | They stand as records of their time, unedited. "MVP 2.0's last step" is read as the compatibility analysis's minor release, "2.0's attestation" as step (7)'s, and step (5)'s items as M18's design's 4.16 leaves them |
+| The roadmap, MVP 2.0's step (5) | "M18 is a bounded piece of step (5), not its completion" | It stands of M18's technical scope. For MVP 2.0, step (5) is M18 (S3-F.2) |
+
+Not superseded: MVP 1.0's release path and release record; S3-C.2's
+rule for MVP 3.0 and 4.0, as above; M11 first, and the M12 lane's order
+and D27's limits; every stop of this plan; the board policy; each
+milestone plan's own claim sentences; and every accepted record. The
+implementation plan's older ladder lines follow at the next status
+refresh.
+
+### Open questions and defaults
+
+The numbering continues S3-E's (Q62 to Q67).
+
+| ID | Question | Default | Alternative |
+| --- | --- | --- | --- |
+| Q68 | Does MVP 2.0 hold M19? | If M19's result is accepted before MVP 2.0's release candidate is cut; otherwise M19 is a record-only minor release | Never in 2.0; or 2.0 waits for M19's result |
+| Q69 | When MVP 2.0 is declared | Once M18's result is accepted and M12 has ended with its last record: by his sign-off of the release commit and his signed tag on the public repository | On a date that he names, with what is accepted by then |
+| Q70 | How minor releases are numbered | In the order of release, each naming the result that it holds | One number for each item, fixed now (2.1 for step (6), 2.2 for step (7)) |
+| Q71 | A release's gates | Every gate of S3-F.4's step 3, at the release's candidate | Runs reused from a result's candidate whose whole tree equals the release candidate's but for named files that no gate reads, each named on the release's page |
+| Q72 | The release's record | A page of its own for each release, `planning/mvp-2.N-release.md`; MVP 1.0's release record, the ledger's `release` object, and `claim.md` unchanged | A machine-readable index of releases with a check of its own, proposed as a tool change of its own |
+| Q73 | The order of the rest | Developed in parallel; landed on `main` in release order (S3-F.3) | A serial order of the items, fixed now |
+| Q74 | Formalization's place | A minor release of its own | In MVP 2.0, which then waits for it |
+| Q75 | What M18 leaves, and a device path on a board | Unscheduled; each needs a plan of its own, and comes as a minor release or later | Planned now, as minor releases |
+| Q76 | The demonstration | Public text names no venue; the demonstration shows accepted results, and labels any other scene; its plan is a page of its own | The venue named; or no plan page, the demonstration being the responsible human's alone |
+| Q77 | The name | S3-F | The human's |
+| Q78 | Results in one release | One result for each minor release | Results accepted close together released as one, by a rule fixed now |
+
+### What acceptance would authorize
+
+Accepting this revision would record D29 to D32, stops (r) to (t), the
+superseded lines and their readings, and Q68 to Q78 at their defaults.
+It would authorize:
+
+- the writing of the plans of S3-F.3's items, each as a proposal at its
+  own exact commit, in any order or in parallel: step (7)'s and
+  formalization's now, and the compatibility analysis's once M12 has
+  ended (step (6)'s is already authorized);
+- the writing of the demonstration's plan, as a proposal at its own
+  exact commit;
+- the preparation of MVP 2.0's release candidate and release commit,
+  with exactly the texts that S3-F.4 names, once M18's result is
+  accepted and M12 has ended, and the gates of record at that
+  candidate, for his sign-off; and then each minor release's, after its
+  result.
+
+It would authorize no tool or gate change; no build of a milestone,
+which waits for its plan's acceptance; no board session beyond what an
+accepted plan names; no claim change beyond S3-F.4's release texts; no
+landing out of S3-F.3's order; and no push, tag, publication, or
+announcement, each of which stays the responsible human's.
+
+### Status record addendum
+
+```text
+s3_revision_s3f=accepted-if-its-proposing-commit-is-on-the-public-main-with-the-responsible-human's-sign-off;otherwise-proposed
+s3_revision_s3f_base=9eb466fe1e1c254ad78a40a8b336cf43075b91aa
+s3_revision_s3f_directed=2026-12-10;M18-completes-2.0's-step-5;each-later-step-a-2.x-minor-release;parallel-where-possible;M12-ended-before-2.0;a-public-demonstration-at-the-end-of-January-2027
+s3_revision_s3f_mvp_2_0=M11;M12-ended-with-its-last-record;M13-M16-steps-1-4;M18-step-5;M17;H57;H58;Revisions-4-7;S3-E;M19-if-its-result-comes-first
+s3_revision_s3f_minor_releases=numbered-in-release-order;one-result-each;developed-in-parallel-landed-in-release-order;step-6-M20;step-7-M21-launch-only;formalization-against-a-signed-baseline;compatibility-analysis-after-M12;M19-record-only-if-not-in-2.0;the-rest-unscheduled
+s3_revision_s3f_release_process=results-on-main;candidate-with-the-release-texts;every-gate-at-the-candidate;release-commit-with-the-records;sign-off;the-human's-signed-tag-mvp-2.N;publication-his;MVP-1.0's-release-record-unchanged
+s3_revision_s3f_decisions=D29-MVP-2.0;D30-minor-releases;D31-release-process;D32-public-demonstration
+s3_revision_s3f_stops=r-s-t-added
+s3_revision_s3f_open_questions=Q68-Q78;defaults
+s3_revision_s3f_claim=unchanged;the-release-texts-pre-authorized
+s3_revision_s3f_review=one-round-on-candidate-1;16-findings-all-taken
+s3_revision_s3f_authorization_if_accepted=write-the-2.x-plans;write-the-demonstration-plan;prepare-release-commits-and-run-their-gates;nothing-else
+```
