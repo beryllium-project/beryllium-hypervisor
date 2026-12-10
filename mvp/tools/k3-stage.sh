@@ -59,7 +59,8 @@
 #   K3_RUN_LIST     a list of runs (tools/k3-runs.py): its NAME=IMAGE pairs,
 #                   each run's files checked against the release's record
 #                   before any copy (the plan's stop 3), that check in
-#                   OUT/staging.txt
+#                   OUT/staging.txt, and each copy's SHA-256 against the
+#                   record's before any ssh or scp (stop 3)
 #   K3_BOARD        k3-pico-itx: K3_RUN_LIST required and no pair taken,
 #                   partition_uuid_sha256=private, the digest kept private
 #                   (planning/mvp-m19-plan.md, rule 7); another value, exit 2
@@ -148,6 +149,10 @@ cp -- "$out/files/SHA256SUMS" "$out/files/MD5SUMS" "$out/files/CRC32SUMS" \
 	done <"$out/files/.facts"
 	[ -z "$list" ] || cat -- "$out/run-list.txt"
 } >>"$out/staging.txt"
+while [ -n "$list" ] && read -r name _ sha _; do
+	grep -qxF -- "image_sha256=$name $sha" "$out/run-list.txt" ||
+		stop "stop=3 the copy of $name is not the release's image (its SHA-256 is not the record's); nothing was copied"
+done <"$out/files/.facts"
 for column in 4:md5:MD5s 5:crc32:CRC-32s; do
 	IFS=: read -r field kind what <<<"$column"
 	duplicates=$(awk -v field="$field" '{print $field}' "$out/files/.facts" |

@@ -16,10 +16,14 @@ IMAGE.json, IMAGE the expectation's, as tests/log_module.py finds it)
 those of the record's copies (MANIFEST.sha256; the build's gen/ is its
 scenario/), but for a reference's elf_sha256 and source.commit, which
 name its build (set_aside=PATH fields=...); each of the record's copies,
-and its images.sha256, must first be its MANIFEST.sha256's. A file that
-the record does not hold is named with its SHA-256 (not_in_record=PATH
-sha256=DIGEST), and must be readable. A build or repository path that
-holds ':' is a usage error. Stdout,
+and its images.sha256, must first be its MANIFEST.sha256's. An EXPECT,
+REPORT, or reference that the record does not hold is a finding (PATH: not
+in the record); SESSION, which it does not hold, must be the tag's own blob
+of its path (mvp-1.0:PATH; else PATH: not mvp-1.0's), and is named with its
+SHA-256 (not_in_record=PATH sha256=DIGEST). Each run's IMAGE is named with
+the record's SHA-256 (image_sha256=NAME DIGEST), against which
+tools/k3-stage.sh checks its copy. A build or repository path that holds
+':' is a usage error. Stdout,
 paths absolute: stage, NAME=IMAGE pairs (tools/k3-stage.sh); first, the
 first NAME (tools/k3-env.sh install); groups, the groups
 (tools/k3-campaign.sh). Stderr: run_list_sha256=, the names, and each
@@ -32,6 +36,7 @@ import json
 import os
 import pathlib
 import re
+import subprocess
 import sys
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
@@ -39,6 +44,7 @@ RECORD = REPO / "mvp" / "results" / "20261108-release" / "host"
 RUN = re.compile(r"(be-mvp-[a-z0-9-]+-(gcc|clang)\.img):1:\2:([^:]+):"
                  r"([^:]+):([^:]+):([^:]*)(?::([a-z0-9-]*)(?::([^:]+))?)?")
 SET_ASIDE = ("elf_sha256", "source.commit")
+GIT = "/usr/bin/git"
 
 
 def digest(path):
@@ -74,12 +80,19 @@ def unbuilt(path, build):
     return ours == theirs
 
 
-def unheld(path, root, notes):
-    """PATH, which the record does not hold, named with its SHA-256; a
-    finding when it cannot be read."""
-    sha = digest(root / path)
-    notes.append(f"not_in_record={path} sha256={sha}")
-    return [] if sha else [f"{path}: not readable"]
+def tagged(path, notes):
+    """PATH, a run's session file, which the record does not hold: the
+    tag's own blob of PATH, named with its SHA-256; else a finding."""
+    blobs = [subprocess.run(
+        [GIT, "-C", str(REPO), *args], capture_output=True, text=True,
+        env={"PATH": "/usr/bin", "LC_ALL": "C", "GIT_OPTIONAL_LOCKS": "0"},
+        check=False).stdout.strip() for args in (
+            ["rev-parse", "--verify", "-q", f"mvp-1.0:{path}"],
+            ["hash-object", "--no-filters", "--", path])]
+    if not blobs[0] or blobs[0] != blobs[1]:
+        return [f"{path}: not mvp-1.0's"]
+    notes.append(f"not_in_record={path} sha256={digest(REPO / path)}")
+    return []
 
 
 def check(run, build, images, held, notes):
@@ -95,7 +108,7 @@ def check(run, build, images, held, notes):
                               f"references/{toolchain}/{stem}.json")):
         copy = re.sub(r"^gen/", "scenario/", path)
         if copy not in held:
-            found += unheld(path, build, notes)
+            found.append(f"{path}: not in the record")
         elif not same(held[copy], RECORD / copy):
             found.append(f"the record's {copy}: not its MANIFEST.sha256's")
         elif not same(held[copy], build / path):
@@ -103,7 +116,7 @@ def check(run, build, images, held, notes):
                 notes.append(f"set_aside={path} fields={','.join(SET_ASIDE)}")
             else:
                 found.append(f"{path}: not the record's copy")
-    return found + (unheld(session, REPO, notes) if session else [])
+    return found + (tagged(session, notes) if session else [])
 
 
 def main(argv):
@@ -143,6 +156,7 @@ def main(argv):
         found += check(run, build, images, held, notes)
         name, toolchain, image, flat, expect, report, variant, session = \
             run.groups()
+        notes.append(f"image_sha256={name} {images.get(image)}")
         out.append({"stage": f"{name}={build / image}", "first": name,
                     "groups": ":".join((
                         name, "1", toolchain, str(build / image),

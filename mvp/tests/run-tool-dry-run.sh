@@ -2764,19 +2764,21 @@ case_m19_run_list() {
 	K3_BUILD=$out/m19:run-list expect m19-run-list.colon 2 "$python" -I -B "$runs" "$list" stage
 	grep -q "m19:run-list: a path with ':'" "$out/m19-run-list.colon.txt" ||
 		fail "m19-run-list: a build path with ':' not refused"
-	sed -n 's#\(gen/expect/probe-platform\.json\):#\1:gen/expect/no-such-report.json#p' "$list" >"$K3_BUILD/report.txt"
+	{ cat -- "$K3_BUILD/gen/expect/probe-platform.json" && printf ' '; } >"$K3_BUILD/gen/expect/changed.json"
+	sed -n 's#gen/expect/probe-platform\.json:#gen/expect/changed.json:gen/expect/no-such-report.json#p' "$list" >"$K3_BUILD/report.txt"
 	expect m19-run-list.report 1 "$python" -I -B "$runs" "$K3_BUILD/report.txt" stage
-	grep -qx 'finding gen/expect/no-such-report.json: not readable' "$out/m19-run-list.report.txt" ||
-		fail "m19-run-list: an unreadable file that the record does not hold, not a finding"
+	has "$out/m19-run-list.report.txt" 'finding gen/expect/changed.json: not in the record' \
+		'finding gen/expect/no-such-report.json: not in the record'
 	sed -i 's/"tree_state": "clean"/"tree_state": "dirty"/' "$K3_BUILD/references/gcc/probe-platform.json"
 	expect m19-run-list.dirty 1 "$python" -I -B "$runs" "$list" stage
 	grep -qx "finding references/gcc/probe-platform.json: not the record's copy" "$out/m19-run-list.dirty.txt" ||
 		fail "m19-run-list: a reference with tree_state dirty, not a finding"
 	sed -i 's/"tree_state": "dirty"/"tree_state": "clean"/' "$K3_BUILD/references/gcc/probe-platform.json"
 	# A copy of the tool, whose record is a copy with the expectation's copy
-	# changed.
+	# changed, and whose session file is the tag's, then a byte longer.
 	for copy in MANIFEST.sha256 images.sha256 scenario/expect/probe-platform.json \
-		references/gcc/probe-platform.json; do
+		references/gcc/probe-platform.json scenario/expect/two-guests-shell.json \
+		references/gcc/two-guests-shell.json; do
 		mkdir -p -- "$(dirname -- "$held/$copy")" "$fake/mvp/tools"
 		cp -- "$release_record/$copy" "$held/$copy"
 	done
@@ -2786,7 +2788,15 @@ case_m19_run_list() {
 	expect m19-run-list.record 1 "$python" -I -B "$fake/mvp/tools/k3-runs.py" "$K3_BUILD/probe.txt" stage
 	grep -qx "finding the record's scenario/expect/probe-platform.json: not its MANIFEST.sha256's" "$out/m19-run-list.record.txt" ||
 		fail "m19-run-list: a record's copy that is not its MANIFEST.sha256's, not a finding"
-	pass m19-run-list "three runs: each reference set aside by elf_sha256 and source.commit alone, the session's file named with its SHA-256, PASS; a build path with ':' refused (2); a finding (1) for an unreadable file that the record does not hold, a reference whose tree_state is dirty, and a record copy that is not its MANIFEST.sha256's"
+	mkdir -p -- "$fake/mvp/scenarios/two-guests/sessions"
+	cp -- "$mvp_dir/scenarios/two-guests/sessions/shell.json" "$fake/mvp/scenarios/two-guests/sessions/"
+	grep "^$shell_name:" "$list" >"$K3_BUILD/shell.txt"
+	expect m19-run-list.session 0 "$python" -I -B "$fake/mvp/tools/k3-runs.py" "$K3_BUILD/shell.txt" stage
+	printf ' ' >>"$fake/mvp/scenarios/two-guests/sessions/shell.json"
+	expect m19-run-list.longer 1 "$python" -I -B "$fake/mvp/tools/k3-runs.py" "$K3_BUILD/shell.txt" stage
+	grep -qx "finding mvp/scenarios/two-guests/sessions/shell.json: not mvp-1.0's" "$out/m19-run-list.longer.txt" ||
+		fail "m19-run-list: a session file that is not the tag's own, not a finding"
+	pass m19-run-list "three runs: each reference set aside by elf_sha256 and source.commit alone, the session's file (the tag's) named with its SHA-256, PASS; a build path with ':' refused (2); a finding (1) for an expectation and a report that the record does not hold, a reference whose tree_state is dirty, a record copy that is not its MANIFEST.sha256's, and a session file a byte longer than the tag's"
 }
 
 case_m19_campaign() {
@@ -2808,8 +2818,13 @@ case_m19_campaign() {
 	lines=$(wc -l <"$FAKE_K3_BOARD/commands.log")
 	K3_RUN_LIST='' expect m19-campaign.unlisted 2 "$tools/k3-stage.sh" "$K3_RUN_ROOT/stage" "${stage[0]}"
 	K3_BOARD=k3-other expect m19-campaign.other 2 "$tools/k3-stage.sh" "$K3_RUN_ROOT/stage"
-	[ "$(wc -l <"$FAKE_K3_BOARD/commands.log")" = "$lines" ] ||
-		fail "m19-campaign: a staging without the list, or of another board, reached the board"
+	mkdir -p -- "$out/m19-campaign-cp"
+	printf '#!/bin/sh\n/usr/bin/cp "$@" || exit\nfor last; do :; done\n[ -d "$last" ] || printf x >>"$last"\n' >"$out/m19-campaign-cp/cp"
+	chmod +x -- "$out/m19-campaign-cp/cp"
+	PATH=$out/m19-campaign-cp:$PATH expect m19-campaign.copied 1 "$tools/k3-stage.sh" "$K3_RUN_ROOT/stage"
+	{ [ "$(wc -l <"$FAKE_K3_BOARD/commands.log")" = "$lines" ] &&
+		grep -q "^verdict=STOP stop=3 the copy of $probe_image is not the release's image " "$K3_RUN_ROOT/stage/staging.txt"; } ||
+		fail "m19-campaign: a staging without the list, of another board, or of copies changed after the list's check, reached the board"
 	expect m19-campaign.stage 0 "$tools/k3-stage.sh" "$K3_RUN_ROOT/stage"
 	has "$K3_RUN_ROOT/stage/staging.txt" images=2 "run_list_sha256=$(sha "$K3_RUN_LIST")"
 	env_step m19-campaign.record 0 record
