@@ -92,6 +92,8 @@
 #                     modules, imports none (where the lock's podman is
 #                     absent, the copy stops at podman and the case says
 #                     so) (the release's security review, S-02)
+#   without-evaluator  K3_DRY_RUN_WITHOUT_EVALUATOR is 1 or unset: another
+#                     value refused (exit 2) before the arguments are used
 #   root-wrapper      ./be on its copy beside a stand-in Makefile: each of
 #                     make's controls a caller sets, MAKEFLAGS=-n among
 #                     them, refused by name (exit 2), no make run, no PASS;
@@ -266,7 +268,12 @@
 #   run-tool-dry-run.sh BUILD_DIR OUT
 #
 # with OPENSBI_FW, the pinned firmware the firmware-pin case changes a copy
-# of, in the environment (make -C mvp run-tool-check passes it).
+# of, in the environment (make -C mvp run-tool-check passes it). Never the
+# default: K3_DRY_RUN_WITHOUT_EVALUATOR=1 leaves out the four runs of
+# tools/evaluator/evaluate.sh or its copy (firmware-pin's one,
+# evaluate-environment's three), whose first act is the tool lock's check,
+# for a host that does not pass that check (planning/mvp-m19-plan.md,
+# M19-2): each is printed SKIPPED, and the last line says so.
 # shellcheck disable=SC2016 # U-Boot's ${...}, as typed
 set -euo pipefail
 
@@ -274,6 +281,8 @@ if [ "$#" -ne 2 ]; then
 	printf 'usage: %s BUILD_DIR OUT\n' "$0" >&2
 	exit 2
 fi
+without_evaluator=${K3_DRY_RUN_WITHOUT_EVALUATOR:-}
+[[ $without_evaluator =~ ^1?$ ]] || { printf 'run-tool-dry-run: K3_DRY_RUN_WITHOUT_EVALUATOR=%s is not 1\n' "$without_evaluator" >&2; exit 2; }
 
 build=$(cd -- "$1" && pwd)
 out=$2
@@ -370,6 +379,12 @@ fail() {
 
 pass() {
 	printf 'BE_MVP_RUN_TOOL[%s]: PASS (%s)\n' "$1" "$2"
+}
+
+# left_out STEP WHAT: a run of evaluate.sh that K3_DRY_RUN_WITHOUT_EVALUATOR=1
+# leaves out, and why.
+left_out() {
+	printf "BE_MVP_RUN_TOOL[%s]: SKIPPED (%s: left out by K3_DRY_RUN_WITHOUT_EVALUATOR=1, since evaluate.sh's first act is the tool lock's check)\n" "$1" "$2"
 }
 
 # needs_uboot CASE: whether the checker's uboot mode is here; otherwise the
@@ -1141,6 +1156,11 @@ grep -qF "BE_MVP_REFERENCE: FAIL guest=0 $fw/pinned.bin does not match the Image
 [ ! -e "$fw/reference.log" ] || fail "firmware-pin: the reference boot started QEMU"
 # The evaluator: MVP_OPENSBI_FW changed, refused before a record or podman.
 evaluator_records=$repo_root/build/mvp-evaluator/record
+by_evaluator=", and by the evaluator before a record"
+if [ -n "$without_evaluator" ]; then
+	left_out firmware-evaluate-changed "tools/evaluator/evaluate.sh with the changed MVP_OPENSBI_FW"
+	by_evaluator=
+else # the release's lines, unindented
 records_before=$(find "$evaluator_records" -mindepth 1 -maxdepth 1 2>/dev/null | LC_ALL=C sort || true)
 expect firmware-evaluate-changed 1 env MVP_OPENSBI_FW="$fw/changed.bin" \
 	"$tools/evaluator/evaluate.sh"
@@ -1148,7 +1168,8 @@ grep -qF "BE_MVP_EVALUATE: FAIL MVP_OPENSBI_FW $fw/changed.bin has SHA-256 $chan
 	"$out/firmware-evaluate-changed.txt" || fail "firmware-pin: the evaluator did not refuse the changed firmware"
 [ "$(find "$evaluator_records" -mindepth 1 -maxdepth 1 2>/dev/null | LC_ALL=C sort || true)" = "$records_before" ] ||
 	fail "firmware-pin: the evaluator made a record for the firmware it refused"
-pass firmware-pin "one changed byte of OPENSBI_FW: refused before QEMU by run-qemu.sh, the U-Boot rehearsal, and the reference boot, and by the evaluator before a record; the pinned bytes passed to each next step; a firmware changed during a suite refused before its next run"
+fi
+pass firmware-pin "one changed byte of OPENSBI_FW: refused before QEMU by run-qemu.sh, the U-Boot rehearsal, and the reference boot$by_evaluator; the pinned bytes passed to each next step; a firmware changed during a suite refused before its next run"
 
 # ------------------------------------------------- the evaluator's environment
 # ./mvp/mvp evaluate and tools/evaluator/evaluate.sh keep the clean
@@ -1191,6 +1212,13 @@ expect evaluate-setting 2 "$wrapper/mvp" evaluate MVP_OPENSBI_FW="$fw/pinned.bin
 grep -qF "BE_MVP: refused MVP_OPENSBI_FW=$fw/pinned.bin: evaluate takes only VAR=VALUE arguments" \
 	"$out/evaluate-setting.txt" || fail "evaluate-environment: the setting given as an argument is not named"
 [ ! -e "$out/evaluate-stand-in.txt" ] || fail "evaluate-environment: evaluate.sh ran for a refused argument"
+evaluate_real="; evaluate.sh with a hostile PATH and PYTHONPATH: the lock first, then a changed firmware and a missing mirror refused before any record, no hostile command or module reached"
+if [ -n "$without_evaluator" ]; then
+	left_out evaluate-hostile "tools/evaluator/evaluate.sh with a hostile PATH and PYTHONPATH and the changed firmware"
+	left_out evaluate-hostile-mirror "the same with the pinned firmware and a missing mirror"
+	left_out evaluate-hostile-python "a copy of evaluate.sh in a tree of its own, past its inputs to its first Python tool"
+	evaluate_real='' evaluate_python=''
+else # the release's lines, unindented
 records_before=$(find "$evaluator_records" -mindepth 1 -maxdepth 1 2>/dev/null | LC_ALL=C sort || true)
 (cd -- "$hostile" && expect evaluate-hostile 1 env PATH="$hostile_bin:/usr/bin" \
 	PYTHONPATH="$hostile" MVP_OPENSBI_FW="$fw/changed.bin" \
@@ -1229,8 +1257,20 @@ else
 		fail "evaluate-environment: without the lock's podman, the copy was not refused at podman"
 	evaluate_python="no $lock_podman here, so the copy stopped at podman before its first Python tool"
 fi
+fi
 hostile_clean evaluate-environment
-pass evaluate-environment "./mvp/mvp evaluate: PYTHONPATH, PYTHONSTARTUP, and an unlisted variable cleared, the evaluator's settings and the admitted arguments passed, a stray word and a setting given as an argument refused before evaluate.sh runs; evaluate.sh with a hostile PATH and PYTHONPATH: the lock first, then a changed firmware and a missing mirror refused before any record, no hostile command or module reached; $evaluate_python"
+pass evaluate-environment "./mvp/mvp evaluate: PYTHONPATH, PYTHONSTARTUP, and an unlisted variable cleared, the evaluator's settings and the admitted arguments passed, a stray word and a setting given as an argument refused before evaluate.sh runs$evaluate_real${evaluate_python:+; $evaluate_python}"
+
+# ------------------------------------------------ the evaluator left out
+# K3_DRY_RUN_WITHOUT_EVALUATOR is 1 or unset: another value is refused
+# (exit 2) before this script uses its arguments (here a BUILD_DIR that
+# does not exist, so that a run past the check stops at once, exit 1).
+expect without-evaluator 2 env K3_DRY_RUN_WITHOUT_EVALUATOR=yes "$here/run-tool-dry-run.sh" "$out/no-build" "$out/without-evaluator"
+grep -qxF 'run-tool-dry-run: K3_DRY_RUN_WITHOUT_EVALUATOR=yes is not 1' "$out/without-evaluator.txt" ||
+	fail "without-evaluator: K3_DRY_RUN_WITHOUT_EVALUATOR=yes not named: $(head -n 1 "$out/without-evaluator.txt")"
+evaluator_runs="every run of evaluate.sh made"
+[ -z "$without_evaluator" ] || evaluator_runs="the four runs of evaluate.sh left out, each SKIPPED"
+pass without-evaluator "K3_DRY_RUN_WITHOUT_EVALUATOR=yes refused (2) before its arguments are used; this run: $evaluator_runs"
 
 # ------------------------------------------------------- the root wrapper
 # ./be and the root Makefile, gates 6 and 7 (the release's security review,
@@ -2676,4 +2716,4 @@ if [ "${#waiting[@]}" != 0 ]; then
 		"${waiting[*]}"
 	exit 1
 fi
-printf 'BE_MVP_RUN_TOOL_DRY_RUN: PASS\n'
+printf 'BE_MVP_RUN_TOOL_DRY_RUN: PASS%s\n' "${without_evaluator:+ (K3_DRY_RUN_WITHOUT_EVALUATOR=1: the four runs of evaluate.sh left out)}"
