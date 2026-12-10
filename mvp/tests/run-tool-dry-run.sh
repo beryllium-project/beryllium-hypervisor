@@ -2648,13 +2648,15 @@ case_m19_characterize() {
 	pico_board m19-characterize '{}' '{"bsp_printenv": true}'
 	pico_prepare m19-characterize "$probe_image"
 	private_preflight "$K3_RUN_ROOT/preflight-before/preflight.txt"
+	[ "$(stat -c %a -- "$K3_RUN_ROOT/preflight-before/preflight.txt")" = 600 ] ||
+		fail "m19-characterize: the run root's preflight.txt, not mode 0600"
 	IFS=: read -r _ _ _ image flat expect _ <<<"$(group_of "$probe_image")"
 	expect m19-characterize.run "$judged_status" env K3_IMAGE="$image" K3_FLAT="$flat" \
 		K3_EXPECT="$expect" TOOLCHAIN=gcc "$tools/k3-env.sh" characterize "$probe_image"
 	has "$K3_RUN_ROOT/env/characterize.txt" fsuuid=equals-blkid
 	if judged m19-characterize "the preflight's private copy, fsuuid against its digest, the characterization"; then
 		has "$K3_RUN_ROOT/env/characterize.txt" verdict=PASS
-		pass m19-characterize "the preflight's private copy, mode 0600, the whole report; preflight.txt without the private facts; fsuuid against the copy's digest; the characterization, PASS"
+		pass m19-characterize "the preflight's private copy, mode 0600, the whole report; preflight.txt without the private facts, mode 0600; fsuuid against the copy's digest; the characterization, PASS"
 	fi
 }
 
@@ -2810,7 +2812,7 @@ case_m19_run_list() {
 case_m19_campaign() {
 	local -x K3_BOARD=k3-pico-itx K3_BUILD=$out/m19-campaign K3_RESET=human K3_HUMAN_SECONDS=30
 	local -x K3_RUN_LIST=$out/m19-campaign/list.txt
-	local flat=probes/gcc/probe-platform/be-mvp.bin name digest run key value files lines
+	local flat=probes/gcc/probe-platform/be-mvp.bin name digest run key value files lines zero edit file expression finding
 
 	m19_list "$K3_BUILD" "$probe_image" be-mvp-two-guests-gcc.img
 	pico_board m19-campaign
@@ -2875,6 +2877,8 @@ case_m19_campaign() {
 		has "$out/m19-campaign-record/mvp/bundle.txt" "images_tag=mvp-1.0 $name" \
 			"images_manifest=mvp/results/20261108-release/host/images.sha256 $(sha "$release_record/images.sha256")" \
 			"images_staged=2 in_manifest=2"
+		cmp -s -- "$K3_RUN_LIST" "$out/m19-campaign-record/mvp/session/run-list.txt" ||
+			fail "m19-campaign: the record without the campaign's run list"
 		name=$out/m19-campaign-record/platform-record.md
 		{ grep -qF "this board record's files, as the second board's platform record (planning/mvp-m19-plan.md, section 8). " "$name" &&
 			grep -qF 'diagnostic bring-up facts for one K3 Pico-ITX board, its firmware' "$name" &&
@@ -2917,6 +2921,34 @@ case_m19_campaign() {
 			[ "$(grep -c '/serial\.log$' "$name/originals.sha256")" = 2 ] &&
 			[ "$(stat -c %a -- "$name/captures.txt")" = 600 ]; } ||
 			fail "m19-campaign: a raw capture's or the partition's digest in the record, or not in the private store"
+		# The record's copy with one fact of each kind made wrong, its manifest
+		# made again: --verify finds each (the record's own last check's rule).
+		zero=$(printf '%064d' 0) run=$(sed -n '2s/\t.*//p' "$out/m19-campaign-record/mvp/runs.tsv")
+		for edit in "mvp/bundle.txt|s/^images_tag=mvp-1.0 .*/images_tag=mvp-1.0 absent/|mvp/bundle.txt: the tag mvp-1.0 absent" \
+			"mvp/bundle.txt|s/^images_staged=2 in_manifest=2\$/images_staged=2 in_manifest=1/|mvp/bundle.txt: a staged image not in the release's manifest" \
+			"mvp/session/run-list.txt|\$a #|mvp/session/run-list.txt: not the staged list" \
+			"preflight.txt|\$a hostname=x|preflight.txt: not in its kept form" \
+			"mvp/preflight-after.txt|s/^memory=private\$/memory=x/|mvp/preflight-after.txt: not in its kept form" \
+			"captures.txt|\$a $zero|captures.txt: a raw capture's digest" \
+			"originals.sha256|\$a $zero  x/serial.log|originals.sha256: a raw capture's digest" \
+			"$run/result.json|s/\"private\"/\"$zero\"/|$run/result.json: its capture's digest, not private"; do
+			IFS='|' read -r file expression finding <<<"$edit"
+			rm -rf -- "$out/m19-campaign-tamper" && cp -R -- "$out/m19-campaign-record" "$out/m19-campaign-tamper"
+			(cd -- "$out/m19-campaign-tamper" && sed -i -e "$expression" -- "$file" &&
+				find . -type f ! -path ./MANIFEST.sha256 -printf '%P\n' | LC_ALL=C sort | xargs -d '\n' sha256sum -- >MANIFEST.sha256)
+			expect m19-campaign.tamper 1 "$python" -I -B "$tools/evidence.py" --verify "$out/m19-campaign-tamper"
+			grep -qF -- "finding $finding" "$out/m19-campaign.tamper.txt" ||
+				fail "m19-campaign: --verify of the record with $file edited ($expression), not the finding $finding"
+		done
+		# The store's session directory not 0700, then a link at its
+		# captures.txt: each record FAIL.
+		chmod 0755 -- "$name"
+		expect m19-campaign.open 1 "$python" -I -B "$tools/evidence.py" --board "$K3_RUN_ROOT" --build "$build" --out "$out/m19-campaign-open" --title "MVP dry run"
+		chmod 0700 -- "$name" && mv -- "$name/captures.txt" "$name/captures.kept" && ln -s captures.kept "$name/captures.txt"
+		expect m19-campaign.link 1 "$python" -I -B "$tools/evidence.py" --board "$K3_RUN_ROOT" --build "$build" --out "$out/m19-campaign-link" --title "MVP dry run"
+		{ grep -q "is not the caller's own directory, mode 0700" "$out/m19-campaign.open.txt" &&
+			grep -q '^BE_MVP_EVIDENCE: FAIL .*Too many levels of symbolic links' "$out/m19-campaign.link.txt"; } ||
+			fail "m19-campaign: a record with the store's session directory mode 0755, or with a link at its captures.txt, not FAIL"
 	fi
 	pico_board m19-campaign-hang '{}' '{"captures": {}}'
 	expect m19-campaign-hang.preflight 0 "$tools/k3-preflight.sh" "$K3_RUN_ROOT/preflight-before"
@@ -2933,7 +2965,7 @@ case_m19_campaign() {
 	expect m19-campaign-hang.again 2 env K3_WAIT_SECONDS=5 "$tools/k3-campaign.sh"
 	[ "$(wc -l <"$K3_RUN_ROOT/resets.tsv")" = "$lines" ] ||
 		fail "m19-campaign: a second campaign after the hang's stop, not refused before any reset"
-	pass m19-campaign "the list: a flat image not the release's, stop 3 before any copy; pairs with it, pairs without it, and another board's staging refused (2), and copies changed after its check stop 3, each with no board command; staged with its digest; its install without it refused (2); the install of its second image, stop 3; of its first, PASS; a group with it, or without it, refused (2); the list edited after the install, stop 3, no reset, no run-list.txt; another list's run-list.txt in the run root, a stop, no reset; its two runs and select, the list in the run root; a second campaign, refused (2); its board record (the second board's words, the images' tag and manifest, both images listed, the map private, each preflight without its private facts, each private copy whole, the raw captures' and the partition's digests in the private store alone, each run's result.json its run root's with the capture's digest private, no raw capture's digest and no private value of the preflights anywhere in the record); a hang: stop=4 outcome-timeout at its first run, no further run, the run's line in the run root's mark, and a second campaign refused (2)"
+	pass m19-campaign "the list: a flat image not the release's, stop 3 before any copy; pairs with it, pairs without it, and another board's staging refused (2), and copies changed after its check stop 3, each with no board command; staged with its digest; its install without it refused (2); the install of its second image, stop 3; of its first, PASS; a group with it, or without it, refused (2); the list edited after the install, stop 3, no reset, no run-list.txt; another list's run-list.txt in the run root, a stop, no reset; its two runs and select, the list in the run root; a second campaign, refused (2); its board record (the second board's words, the images' tag and manifest, both images listed, the map private, each preflight without its private facts, each private copy whole, the raw captures' and the partition's digests in the private store alone, each run's result.json its run root's with the capture's digest private, no raw capture's digest and no private value of the preflights anywhere in the record, the campaign's run list in it; --verify of it with the tag absent, a staged image not in the manifest, the list changed, a preflight not in its kept form, and a raw capture's digest in each of three places, a finding each; a record with the store's session directory 0755, or a link at its captures.txt, FAIL); a hang: stop=4 outcome-timeout at its first run, no further run, the run's line in the run root's mark, and a second campaign refused (2)"
 }
 
 # The session cases, each on boards of its own, in four lanes at once (each

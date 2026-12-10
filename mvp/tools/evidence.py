@@ -104,8 +104,10 @@ manifest apart from the tools' own source, and how many staged images that
 manifest lists by their staged digests: planning/mvp-m19-plan.md,
 section 8; its raw captures' digests, B0's captures.txt and
 originals.sha256's serial.log lines, go to the session's private store,
-K3_ENV_STORE/SESSION/, by its rule 7, and each run's result.json holds
-`private` in place of its capture's digest), policy/ (the policy check on
+K3_ENV_STORE/SESSION/, by its rule 7 (that directory the caller's own,
+mode 0700, each file written mode 0600 through no link), and each run's
+result.json holds `private` in place of its capture's digest), policy/ (the
+policy check on
 te-poc and on anchor and their reports, records/policy/te-poc.txt and
 .json and anchor.txt and .json, each report byte for byte its
 scenario's), resets/<run>.txt (each run's reset.txt, which B0's
@@ -113,7 +115,8 @@ retention, whose file list is fixed, does not keep; rewritten as B0
 rewrites its copies, with each original's SHA-256, as the run's
 SHA256SUMS lists it, in resets/originals.sha256), session/ (the session's
 session.txt, keystroke log, resets.tsv, staging record with its SHA256SUMS,
-MD5SUMS, and CRC32SUMS, and env/: the environment's verdict records, never
+MD5SUMS, and CRC32SUMS, the campaign's run-list.txt where it has one, and
+env/: the environment's verdict records, never
 its texts, which stay in the private store), preflight-after.txt (the
 preflight after the session), serial-log-note.txt (the session's
 <session>/serial-log-note.txt, the platform record's Serial log
@@ -189,7 +192,12 @@ v7.2 are kept. identifying() refuses a board record any file of which
 still holds what that rule finds (an ssh:// URL without a user, a host in
 brackets). --verify reads the manifest alone, so the accepted records,
 made before the code names, still verify; tools/rc-record.py keeps the
-prefixes alone and refuses either.
+prefixes alone and refuses either. For the second board's record, whose
+preflight.txt names it, the record's last check and --verify also find
+second_findings(): the tag absent, a staged image that the release's
+manifest does not list, a run-list.txt that is not the staged list, a
+preflight not in its kept form, and a raw capture's digest
+(planning/mvp-m19-plan.md, section 8 and rules 5 and 7).
 """
 
 import argparse
@@ -428,6 +436,49 @@ def verify(directory):
     for name in sorted(set(listed) & set(actual)):
         if listed[name] != actual[name]:
             findings.append(f"{name} has changed")
+    return findings + second_findings(directory)
+
+
+def second_findings(directory):
+    """The second board's record's findings (the module's text); none for
+    another record."""
+    def text(name):
+        path = directory / name
+        return path.read_text(encoding="utf-8", errors="replace") \
+            if path.is_file() else ""
+    if "workstation_k3_board=k3-pico-itx" not in text(
+            "preflight.txt").splitlines():
+        return []
+    bundle, findings = text("mvp/bundle.txt"), []
+    staged = re.search(r"^images_staged=(\d+) in_manifest=(\d+)$", bundle,
+                       re.M)
+    listed = re.search(r"^run_list_sha256=([0-9a-f]{64})$",
+                       text("mvp/session/stage/staging.txt"), re.M)
+    if not re.search(rf"^images_tag={RELEASE_TAG} [0-9a-f]{{40}}$", bundle,
+                     re.M):
+        findings.append(f"mvp/bundle.txt: the tag {RELEASE_TAG} absent")
+    if not staged or staged[1] != staged[2]:
+        findings.append("mvp/bundle.txt: a staged image not in the release's "
+                        "manifest")
+    if not listed or listed[1] != sha(
+            text("mvp/session/run-list.txt").encode("utf-8")):
+        findings.append("mvp/session/run-list.txt: not the staged list")
+    for name in ("preflight.txt", "mvp/preflight-after.txt"):
+        kept = text(name)
+        if not re.search(r"^memory=private$", kept, re.M) or not re.search(
+                r"^private_copy=", kept, re.M) or re.search(
+                r"^((hostname|boot_id|cmdline|fdt_reserved)=|"
+                r"iomem_system_ram_|[0-9a-f]+-[0-9a-f]+ : )", kept, re.M):
+            findings.append(f"{name}: not in its kept form")
+    for name, form in (("captures.txt", r"[0-9a-f]{64}"),
+                       ("originals.sha256", r"/serial\.log$")):
+        if re.search(form, text(name), re.M):
+            findings.append(f"{name}: a raw capture's digest")
+    for path in sorted(directory.glob("*/result.json")):
+        capture = json.loads(path.read_text(encoding="utf-8")).get("capture")
+        if (capture or {}).get("sha256", "private") != "private":
+            findings.append(f"{path.relative_to(directory)}: its capture's "
+                            "digest, not private")
     return findings
 
 
@@ -1161,7 +1212,8 @@ def typing_options(campaign, row):
 # the environment's verdicts, and the staging record. The environment's
 # full texts are private and never here (planning/mvp-m5-plan.md, Q8).
 SESSION_FILES = ("session.txt", "keys.log", "resets.tsv", "stage/staging.txt",
-                 "stage/SHA256SUMS", "stage/MD5SUMS", "stage/CRC32SUMS")
+                 "stage/SHA256SUMS", "stage/MD5SUMS", "stage/CRC32SUMS",
+                 "run-list.txt")
 SESSION_REQUIRED = ("session.txt", "keys.log", "resets.tsv",
                     "stage/staging.txt", "env/records.txt", "env/install.txt",
                     "preflight-before/preflight.txt",
@@ -1399,10 +1451,17 @@ def board_record(campaign, build, out, title, home, state):
     if second:
         store = pathlib.Path(os.environ.get("K3_ENV_STORE") or os.environ.get(
             "HOME", "/nonexistent") + "/.local/state/beryllium/k3-env")
-        (store / campaign.name).mkdir(mode=0o700, parents=True, exist_ok=True)
+        private = store / campaign.name
+        private.mkdir(mode=0o700, parents=True, exist_ok=True)
+        info = private.lstat()
+        if info.st_uid != os.getuid() or info.st_mode & 0o170777 != 0o40700:
+            raise Refused(f"{private} is not the caller's own directory, "
+                          "mode 0700")
         for name in ("captures.txt", "originals.sha256"):
-            (store / campaign.name / name).touch(mode=0o600)
-            (store / campaign.name / name).write_bytes((out / name).read_bytes())
+            with open(os.open(private / name, os.O_WRONLY | os.O_CREAT |
+                              os.O_TRUNC | os.O_NOFOLLOW, 0o600), "wb") as copy:
+                os.fchmod(copy.fileno(), 0o600)
+                copy.write((out / name).read_bytes())
         (out / "captures.txt").write_text(
             "# Raw serial captures' digests: in the session's private store "
             "(planning/mvp-m19-plan.md, rule 7).\n", encoding="utf-8")

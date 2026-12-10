@@ -57,7 +57,9 @@
 #                   the host name, the boot ID, the kernel's command line, the
 #                   memory map (memory=private), the FDT reservations, and the
 #                   partition UUID's SHA-256 (planning/mvp-m19-plan.md, rule
-#                   7), with the region check's lines but its stop lines
+#                   7), with the region check's lines but its stop lines;
+#                   preflight.txt is made anew, mode 0600, before its first
+#                   byte
 #
 # Exit status: 0 when harts 0 to 2 each list h and sstc in both their
 # device-tree riscv,isa-extensions and their /proc/cpuinfo isa lines,
@@ -112,6 +114,7 @@ keep_private() {
 	cat -- "$report"
 }
 
+[ -z "$board" ] || { rm -f -- "$report" && (umask 077 && : >"$report"); }
 if ! "${ssh_command[@]}" bash -s ${board:+-- "$board"} >"$report" 2>&1 <<'EOF'
 set -u
 cd /
