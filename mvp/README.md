@@ -1935,8 +1935,11 @@ online form:
   kernel's view of the filesystem (`/sys/fs/btrfs/<UUID>/`) the source
   alone, with the expected label, and no exclusive Btrfs operation
   running (a balance, a device add, remove, or replace, a resize); no
-  holders; no swap on the source (`/proc/swaps`); and each of the
-  source's five Btrfs error counters (`btrfs device stats`) 0;
+  holders; no swap on the source (`/proc/swaps`); each of the source's
+  five Btrfs error counters (`btrfs device stats`) 0; each partition's
+  start in the kernel (`/sys/class/block/<name>/start`) the table's, as
+  well as its size; and the backup directory on another partition of
+  this disk (`findmnt -T`);
 - places the new partition so that no free sector is left after the
   shrunk source: where fewer than 1 MiB of free sectors follow the
   source, as on this board, where the root ends 7 sectors before the
@@ -1951,11 +1954,27 @@ online form:
   loses, rounded up to 4 KiB, plus 64 MiB, a margin that
   `systemd-growfs` takes back at the next boot; and checks, before the
   first table write, that the table is the backed-up one, that the
-  source's mounts are the ones found, and that the filesystem has its
-  shrunk size;
-- names the online form and the source's sizes in its `--ack` line, and
-  at a stop says which of `sfdisk`'s two writes returned success and
-  what the next boot does.
+  kernel's starts are its own, that the source's mounts are the ones
+  found, and that the filesystem has its shrunk size;
+- writes the source's shrunk entry, and at once has the kernel take the
+  shrunk partition (`partx -u`), from which moment a grow of the
+  filesystem is bounded by it; then reads the kernel's size and start
+  and the filesystem's size again: a failed read, or another size than
+  the planned one, has the tool write the backed-up table back, and
+  `partx -u` back, before it stops; only then does it append the new
+  partition, check the written table, and have the kernel take it
+  (`partx -a`), its start checked too;
+- names the online form and the source's sizes in its `--ack` line;
+- at a stop after a table write, reads the table back (`sfdisk --dump`
+  and `--verify`) and names it: the backed-up one, the source's entry
+  shrunk alone, or with the new partition appended; any other, or one
+  that does not verify, is unknown, and the human looks at it before
+  any reboot. It says apart whether the filesystem was shrunk to fit
+  them and whether a scrub counted an error, and, for a table that it
+  names, what the next boot does. A scrub's error withholds every word
+  about a boot, and so does a filesystem whose size, read again after
+  the shrunk entry was written, was not the planned one, unless the
+  table read back is the backed-up one.
 
 The backup directory to give it is `/boot/be-backup`, on the ext4
 `/boot` (the second partition): `/root`, which the tool's help suggests
@@ -1967,21 +1986,33 @@ cannot show: a scrub checks every block's checksum, not the trees'
 references, as `btrfs check` does; the running system writes to the
 filesystem throughout, and Btrfs relocates its data while it shrinks, so
 a power loss then leaves the filesystem at one size or the other, with
-the table untouched. The partition tool's self-test holds a case for
-each rule of the online form, on the fake block tools, with a fixture
-of this board's table.
+the table untouched. Between the shrunk entry's write and the kernel's
+shrink a grow of the filesystem is found by the read that follows, and
+undone by writing the backed-up table back; nothing holds the
+filesystem still meanwhile. The partition tool's self-test, on the fake
+block tools with a fixture of this board's table, holds a case for each
+rule of the online form but three: a stop at `sfdisk -N` itself, whose
+report rests on the fit recorded before the write; the kernel's starts
+read again before the first table write; and the source's start read
+after `partx -u`. The fake block tools cannot fail the first, or move a
+start between the preconditions and step 4.
 
 The responsible human first backs up the root off the drive, then runs
 the tool on the board's own console (his picocom) or in `tmux` there,
 never over a bare SSH session. The guide's
 [section 4](docs/guide.md#the-second-boards-partition-m19-2) gives the
 commands in their order: the backup (read-only snapshots of the three
-subvolumes, their `btrfs send` streams copied to the workstation, the
+subvolumes, exactly `root`, `home`, and `var`, their `btrfs send`
+streams written by his own shell, each parsed whole by `btrfs receive
+--dump` on the board and on the workstation, and copied there, the
 recommended way; or to a USB drive; or, a fallback alone, Fedora's image
-written again), the dry run and the apply, the records copied off, the
-checks after the next boot, and the restore. A restore of the streams
-needs a system that does not run from the NVMe's root, which is untried
-on this board; the table alone is restored from the running Fedora.
+written again), the dry run, his own copy of the table off the board,
+the apply, the records copied off, the checks after the next boot, and
+the restore. On a board that still boots the table alone is restored
+from the running Fedora; a board that does not, and a restore of the
+streams, need a system that does not run from the NVMe's root: a USB
+live system, untried on this board, or the drive moved to another
+computer, which restores the table from his copy.
 
 ### Make controls
 
@@ -10592,8 +10623,8 @@ Original 92 lines, copy 224; 19 hunks, 38 removed, 170 added, 54 unchanged. `IMA
   (1,226 lines) and its host self-test (365 lines, 22 cases) on fake block
   tools and a fixture of the board's disk (see
   [M5-1 to M5-4](#m5-1-to-m5-4-2026-10-29-and-30)). M19-2 adds its online
-  form, for the second board's mounted root: the tool is 1,620 lines, and
-  the self-test 663 lines, 61 cases, the online form's on a fixture of
+  form, for the second board's mounted root: the tool is 1,749 lines, and
+  the self-test 696 lines, 69 cases, the online form's on a fixture of
   that board's disk, with `expected-calls-online.txt` the calls of its
   apply (see
   [The second board's partition](#the-second-boards-partition-m19-2)).
@@ -12832,6 +12863,16 @@ M5's reset rule.
     its record filled by hand. Until then the claim's platform clause
     keeps its "not determined" form (the M10 plan's Q5 fills it from
     whatever record exists at `RC4`). Open; the human's.
+130. **The partition tool's offline form compares the kernel's
+    partitions by size alone (M19-2).** Its precondition 4, and its
+    check after `partx`, compare the kernel's partitions with the table
+    by name and size (`lsblk`); a partition that the kernel holds at
+    another start with the same size passes them. The online form
+    (`--online`, the second board's) compares each start too
+    (`/sys/class/block/<name>/start`), at precondition 4, before the
+    first table write, and after `partx`; the offline form keeps the
+    release's behaviour, byte for byte, on the branch
+    `mvp-1.0-k3-pico-itx`. Open.
 
 
 ## Non-claims

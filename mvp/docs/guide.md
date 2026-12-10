@@ -1227,39 +1227,58 @@ lists what it checks and what it cannot show. The human runs it once,
 after a backup of the root off the drive, on the board's own console
 (his picocom) or in `tmux` there, never over a bare SSH session, and
 reads the dry run before the apply. Below, `<board>` is the board's ssh
-destination, and `<DISK>` the disk's name in `/dev/disk/by-id/` (the
-`nvme-` name whose `-part3` link is the source).
+destination, `<directory>` a private directory of his on the
+workstation, made with mode 0700, and `<DISK>` the disk's name in
+`/dev/disk/by-id/` (the `nvme-` name whose `-part3` link is the source).
+The copies that he takes off the board (the streams, his copy of the
+table, the archive of the tool's backups) are written by his own shell,
+after `umask 077` and `set -o noclobber`: never by a program that runs
+as root, and never over a file already there.
 
 **The backup first.** Of three ways, the first is recommended:
 
 - **A. Read-only snapshots of the three subvolumes, their `btrfs send`
   streams copied to the workstation**, which already reaches the board's
-  Fedora by ssh. On the board:
+  Fedora by ssh. On the board, the subvolumes must be exactly `root`,
+  `home`, and `var`: another one is in no snapshot, so with one he stops
+  and backs it up too before the tool. Each `btrfs send` writes to its
+  standard output, into a file that his shell creates, in a directory of
+  his made fresh:
 
   ```sh
-  sudo btrfs subvolume list /       # root, home, var; a nested subvolume is in no snapshot
+  sudo btrfs subvolume list /       # exactly root, home, and var
   sudo btrfs subvolume snapshot -r / /be-snap-root
   sudo btrfs subvolume snapshot -r /home /be-snap-home
   sudo btrfs subvolume snapshot -r /var /be-snap-var
-  sudo install -d -m 700 -o "$USER" /var/tmp/be-send
-  sudo btrfs send -f /var/tmp/be-send/root.send /be-snap-root
-  sudo btrfs send -f /var/tmp/be-send/home.send /be-snap-home
-  sudo btrfs send -f /var/tmp/be-send/var.send /be-snap-var
-  sudo chown "$USER" /var/tmp/be-send/*.send
+  umask 077; set -o noclobber
+  mkdir /var/tmp/be-send
+  sudo btrfs send /be-snap-root > /var/tmp/be-send/root.send && echo root sent
+  sudo btrfs send /be-snap-home > /var/tmp/be-send/home.send && echo home sent
+  sudo btrfs send /be-snap-var > /var/tmp/be-send/var.send && echo var sent
+  btrfs receive --dump -f /var/tmp/be-send/root.send > /dev/null && echo root complete
+  btrfs receive --dump -f /var/tmp/be-send/home.send > /dev/null && echo home complete
+  btrfs receive --dump -f /var/tmp/be-send/var.send > /dev/null && echo var complete
   sha256sum /var/tmp/be-send/*.send
   ```
 
-  On the workstation, into a private directory of his:
+  On the workstation:
 
   ```sh
   scp '<board>:/var/tmp/be-send/*.send' <directory>/
   sha256sum <directory>/*.send      # the board's digests
+  btrfs receive --dump -f <directory>/root.send > /dev/null && echo root complete
+  btrfs receive --dump -f <directory>/home.send > /dev/null && echo home complete
+  btrfs receive --dump -f <directory>/var.send > /dev/null && echo var complete
   ```
 
-  Then on the board, before the tool:
+  Every `sent` line and every `complete` line must be printed: `sent`
+  when `btrfs send` exited 0, `complete` when `btrfs receive --dump`
+  parsed the stream to its end, which it fails on a cut stream. Equal
+  digests show the copy, and the parse the stream whole. Only
+  then, on the board, before the tool:
 
   ```sh
-  sudo rm -r /var/tmp/be-send
+  rm -r /var/tmp/be-send
   sudo btrfs subvolume delete /be-snap-root /be-snap-home /be-snap-var
   sudo btrfs subvolume sync /
   ```
@@ -1271,10 +1290,16 @@ destination, and `<DISK>` the disk's name in `/dev/disk/by-id/` (the
   cannot take them: an ext4 file system made on the workstation (`sudo
   mkfs.ext4 -L be-usb /dev/<the drive's partition>`, which erases it),
   mounted on the board (`sudo mkdir -p /mnt/be-usb && sudo mount
-  LABEL=be-usb /mnt/be-usb`); the three snapshots as in A; `sudo btrfs
-  send -f /mnt/be-usb/root.send /be-snap-root`, and likewise `home.send`
-  and `var.send`; `sudo sha256sum /mnt/be-usb/*.send`; `sudo umount
-  /mnt/be-usb`; and the snapshots deleted as in A.
+  LABEL=be-usb /mnt/be-usb`), with a directory of his made fresh on it
+  (`sudo mkdir -m 700 /mnt/be-usb/be-send && sudo chown "$USER"
+  /mnt/be-usb/be-send`); the three snapshots as in A; in his shell,
+  after `umask 077; set -o noclobber`, `sudo btrfs send /be-snap-root >
+  /mnt/be-usb/be-send/root.send && echo root sent`, and likewise
+  `home.send` and `var.send`; each stream parsed whole as in A (`btrfs
+  receive --dump -f /mnt/be-usb/be-send/root.send > /dev/null && echo
+  root complete`, and likewise the other two); `sha256sum
+  /mnt/be-usb/be-send/*.send`; `sudo umount /mnt/be-usb`; and the
+  snapshots deleted as in A.
 - **C. No stream**: Fedora's image written to the drive again, and the
   board's setup made again. A fallback alone: nothing of the root's
   later changes is kept.
@@ -1304,19 +1329,44 @@ sudo bash k3-make-partition.sh --online \
 ```
 
 The dry run prints what it checked, the geometry, every command that
-`--apply` would run, and the `ack:` line. After reading them, the human
-runs the same command with `--apply --ack '<the dry run's ack line>'`;
-it prints `be_part=4`, the new partition's number, for the sessions.
-The backup directory is on `/boot`, the second partition: `/root` is on
-the source, which the tool refuses as a backup directory, and `/tmp` is
-lost at a reboot. Its records hold the disk's model and serial and the
-partitions' UUIDs, so they go to a private directory of his, never to
-the repository:
+`--apply` would run, and the `ack:` line. Before the apply the human
+keeps his own copy of the partition table off the board, beside the
+tool's backups, which stay on the board: on the board,
 
 ```sh
-sudo tar -C /boot -cf "$HOME/be-backup.tar" be-backup    # on the board
-sudo chown "$USER" "$HOME/be-backup.tar"
-scp <board>:be-backup.tar <directory>/                    # on the workstation
+umask 077; set -o noclobber
+sudo sfdisk --dump -- /dev/disk/by-id/<DISK> > "$HOME/table.before.txt"
+sudo dd if=/dev/disk/by-id/<DISK> bs=512 count=34 > "$HOME/gpt-primary.before.bin"
+sudo dd if=/dev/disk/by-id/<DISK> bs=512 skip=$(( <SIZE> / 512 - 33 )) count=33 > "$HOME/gpt-backup.before.bin"
+sha256sum "$HOME"/table.before.txt "$HOME"/gpt-*.before.bin
+```
+
+and on the workstation:
+
+```sh
+scp '<board>:table.before.txt' '<board>:gpt-*.before.bin' <directory>/
+sha256sum <directory>/table.before.txt <directory>/gpt-*.before.bin    # the board's digests
+```
+
+After reading the dry run, the human runs the same command with
+`--apply --ack '<the dry run's ack line>'`; it prints `be_part=4`, the
+new partition's number, for the sessions. The backup directory is on
+`/boot`, the second partition: `/root` is on the source, which the tool
+refuses as a backup directory, `/tmp` is lost at a reboot, and with
+`--online` the tool refuses a directory that is not on another partition
+of this disk. Its records hold the disk's model and serial and the
+partitions' UUIDs, so they go to a private directory of his, never to
+the repository. His shell writes the archive, which is listed before it
+is copied; the board's copy is kept until the workstation's copy is
+checked:
+
+```sh
+umask 077; set -o noclobber                                    # on the board
+sudo tar -C /boot -cf - be-backup > "$HOME/be-backup.tar"
+tar -tf "$HOME/be-backup.tar"                                  # be-backup/ and its records
+scp <board>:be-backup.tar <directory>/                         # on the workstation
+tar -xf <directory>/be-backup.tar -C <directory>
+(cd <directory>/be-backup && sha256sum -c SHA256SUMS)          # each OK
 ```
 
 **The next boot.** At it, `systemd-repart` finds no free space after the
@@ -1332,17 +1382,29 @@ sudo blockdev --getsize64 /dev/disk/by-id/<DISK>-part3    # the partition's
 sudo mount -o ro LABEL=beryllium /mnt && ls -la /mnt && sudo umount /mnt
 ```
 
-**The restore.** The table alone is restored from the running Fedora,
-with no rescue system, by the command that the tool prints at a stop,
-then a reboot:
+**The restore.** On a board that still boots, the table alone is
+restored from the running Fedora, with no rescue system, by the command
+that the tool prints at a stop, then a reboot:
 
 ```sh
 sudo sh -c 'sfdisk --no-reread --no-tell-kernel -- /dev/disk/by-id/<DISK> < /boot/be-backup/sfdisk-dump.before.txt'
 ```
 
-A restore of the streams of A or B needs a system that does not run
-from the NVMe's root, such as a Fedora live system on a USB drive, which
-is untried on this board, with the streams within reach:
+A board that does not boot needs a system that does not run from this
+NVMe: a Fedora live system on a USB drive, which is untried on this
+board, or the M.2 drive moved to another computer that runs Linux,
+where it keeps its `/dev/disk/by-id/` name. Either restores the table
+from his own copy on the workstation, whose digest he compared with the
+board's when he copied it:
+
+```sh
+sudo sfdisk /dev/disk/by-id/<DISK> < table.before.txt
+```
+
+`gpt-primary.before.bin` and `gpt-backup.before.bin` beside it are the
+table's two copies as they were, its first 34 sectors and the disk's
+last 33. A restore of the streams of A or B needs such a system too,
+with the streams within reach:
 
 ```sh
 sudo mount -o subvolid=5 /dev/disk/by-id/<DISK>-part3 /mnt    # the top level
