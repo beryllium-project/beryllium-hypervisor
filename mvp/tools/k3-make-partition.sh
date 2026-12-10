@@ -12,13 +12,16 @@
 # entry, 6 on the COM260 (on disk between p3 and p4); the tool prints that
 # number, the session's be_part (U-Boot's `load nvme 0:<be_part> ...`). Run
 # it on the serial console or inside tmux, so that a dropped connection
-# cannot stop it between steps.
+# cannot stop it between steps. With --online it does the same where the
+# source is the running system's own btrfs root, which cannot be unmounted
+# (the K3 Pico-ITX's Fedora; "The online form", below).
 #
 #   k3-make-partition.sh --disk /dev/disk/by-id/NAME --source-part N
 #       --source-uuid UUID --source-label LABEL
 #       [--expect-model STR] [--expect-serial STR] [--expect-size-bytes N]
 #       [--new-size GIB] [--label LABEL] [--reference-part N]
 #       [--backup-dir DIR] [--ack STRING] [--apply] [--allow-feature-mismatch]
+#       [--online]
 #
 #   --disk              the disk by its /dev/disk/by-id/ name; its partitions
 #                       are NAME-partN
@@ -41,22 +44,30 @@
 #                       group- or other-writable unless sticky, as /tmp
 #                       is), not on the source partition, for the backups
 #                       and records; `install -d -m 700 /root/be-backup`
-#                       makes one; copy it off the board afterwards. Every
-#                       record is created exclusively (noclobber, dd
-#                       conv=excl), so an entry planted at its path is
-#                       refused, never written through (row C of the RC3
-#                       snapshot reviews, 2026-11-01)
+#                       makes one (with --online /root is on the source:
+#                       /boot/be-backup, on the ext4 /boot, which a reboot
+#                       keeps, as /tmp's tmpfs would not); copy it off the
+#                       board afterwards. Every record is created
+#                       exclusively (noclobber, dd conv=excl), so an entry
+#                       planted at its path is refused, never written
+#                       through (row C of the RC3 snapshot reviews,
+#                       2026-11-01)
 #   --ack               with --apply: exactly the string the dry run prints,
 #                       `I accept shrinking <the source's by-id path> by <N>
-#                       GiB`
+#                       GiB`, or with --online `I accept shrinking the
+#                       mounted root <the source's by-id path> online from
+#                       <its sectors> to <its sectors after> sectors`
 #   --allow-feature-mismatch  accept a new filesystem that differs from the
 #                       reference (exit 0, not 5)
+#   --online            the source is the running system's btrfs root,
+#                       mounted at /: the online form, below
 #
 # Without --apply it is a dry run: it checks every precondition and prints
 # what it verified, the geometry, every command --apply would run, in
 # order, and the exact --ack string; it writes nothing. A dry run runs only
 # read-only commands: readlink, lsblk, blkid, sfdisk --dump, findmnt, cat of
-# /sys files, dumpe2fs -h, btrfs filesystem show, and blockdev --getsize64.
+# /sys files, dumpe2fs -h, btrfs filesystem show, and blockdev --getsize64,
+# and with --online cat of /proc/swaps and btrfs device stats.
 # sfdisk, dumpe2fs, btrfs, and blockdev need root, and blkid probes the
 # devices directly only as root (otherwise it reads its cache), so run the
 # dry run with sudo too: without root it lists what it skipped and exits 4.
@@ -121,9 +132,54 @@
 # `sfdisk --no-reread --no-tell-kernel -- DISK < DIR/sfdisk-dump.before.txt`
 # then a reboot, and the human decides.
 #
+# The online form (--online) is for a source that the running system's
+# root is on: its btrfs mounted at / (on the K3 Pico-ITX also at /home and
+# /var, subvolumes of it), which cannot be unmounted. Without --online a
+# mounted source is refused (precondition 5), and with it an unmounted one
+# (the form above is the one for it). Its preconditions differ in four:
+#   5. the source is mounted at /, and every mount of it is its btrfs,
+#      read-write in both the mount's options and the superblock's; the
+#      kernel's view of the filesystem (/sys/fs/btrfs/<UUID>/) has the
+#      source alone as its device and the expected label, and no
+#      exclusive btrfs operation (a balance, a device add, remove, or
+#      replace, a resize) runs; no holders; no swap partition or swap file
+#      on the source (/proc/swaps: refused when it cannot be read or has
+#      no header line, and for an entry that cannot be placed);
+#   6. the new partition ends where the free sectors after the source end
+#      when there are fewer than 1 MiB of them (the last usable sector, on
+#      the Pico-ITX, where systemd-repart grew the root to within 7
+#      sectors of it), else where the source ends, and starts on the 1 MiB
+#      boundary at or below --new-size GiB from there; the source ends
+#      right before it, so that no free sector is left after the shrunk
+#      source, into which systemd-repart would grow it at the next boot; a
+#      gap of 1 MiB or more but less than the new size is refused;
+#   7. as above, and btrfs device stats reports the source's five error
+#      counters once each, each 0 (as root); the filesystem shrinks by the
+#      sectors that the source loses, rounded up to 4 KiB, plus 64 MiB;
+#  11. --ack names the online form and the source's sizes.
+# Its steps differ in four:
+#   2. a scrub of the filesystem in the foreground, read-only, on its mount
+#      at / (btrfs scrub start -B -R -r), in place of btrfs check, which
+#      cannot run on a mounted filesystem: its status 0 and each of its
+#      error counters printed once and 0, its output and btrfs device stats
+#      recorded (scrub.before.txt, device-stats.before.txt);
+#   3. the filesystem shrunk on /, in use, with no mount of its own;
+#   4. the check before the first table write: the table is still the
+#      backed-up one, the source's mounts are the ones the preconditions
+#      found, and its filesystem has the shrunk size;
+#   6. the scrub again (scrub.after.txt, device-stats.after.txt).
+# A scrub reads every block and checks its checksum; it does not check the
+# trees' references, as btrfs check does. At the next boot systemd-growfs
+# grows the filesystem to its partition's end (the 64 MiB margin), and
+# systemd-repart finds no free space after the source. A stop says, beyond
+# the above, that the filesystem was shrunk to fit the new table before the
+# table was written, which of sfdisk's two writes returned success (with
+# no mkfs.ext4 for a new partition that was not appended), and what the
+# next boot does.
+#
 # Test only, never on the board (tests/test-k3-make-partition.sh): K3MP_ROOT
-# prefixes every /dev, /sys, and /run path (a fixture tree whose device
-# nodes are plain files), and K3MP_FAKE_ROOT_OK=1, valid only with
+# prefixes every /dev, /sys, /proc, and /run path (a fixture tree whose
+# device nodes are plain files), and K3MP_FAKE_ROOT_OK=1, valid only with
 # K3MP_ROOT, treats a non-root run as root. Each is announced when set, and
 # both are refused when the tool runs as root.
 #
@@ -156,7 +212,7 @@ usage_error() {
 declare -A given=()
 disk_id='' source_part='' source_uuid='' source_label='' expect_model=''
 expect_serial='' expect_size='' new_gib=1 new_label=beryllium reference_part=4
-backup_dir='' ack='' apply=0 allow_mismatch=0
+backup_dir='' ack='' apply=0 allow_mismatch=0 online=0
 while [ "$#" -gt 0 ]; do
 	option=$1
 	value=
@@ -165,7 +221,7 @@ while [ "$#" -gt 0 ]; do
 		awk 'NR > 3 && /^#/ { sub(/^# ?/, ""); print; next } NR > 3 { exit }' "$0"
 		exit 0
 		;;
-	--apply | --allow-feature-mismatch) ;;
+	--apply | --allow-feature-mismatch | --online) ;;
 	--disk | --source-part | --source-uuid | --source-label | \
 		--expect-model | --expect-serial | --expect-size-bytes | --new-size | \
 		--label | --reference-part | --backup-dir | --ack)
@@ -194,6 +250,7 @@ while [ "$#" -gt 0 ]; do
 	--ack) ack=$value ;;
 	--apply) apply=1 ;;
 	--allow-feature-mismatch) allow_mismatch=1 ;;
+	--online) online=1 ;;
 	esac
 done
 
@@ -229,8 +286,10 @@ if [ -n "${K3MP_ROOT:-}" ]; then
 	[[ $K3MP_ROOT == /* ]] && [ -d "$K3MP_ROOT" ] ||
 		usage_error "K3MP_ROOT must be an existing absolute directory"
 	root_prefix=$(cd -- "$K3MP_ROOT" && pwd -P)
-	printf '%s: TEST-ONLY K3MP_ROOT=%s prefixes every /dev, /sys, and /run path; never set it on the board\n' \
-		"$tag" "$root_prefix" >&2
+	paths='/dev, /sys, and /run'
+	[ "$online" = 0 ] || paths='/dev, /sys, /proc, and /run'
+	printf '%s: TEST-ONLY K3MP_ROOT=%s prefixes every %s path; never set it on the board\n' \
+		"$tag" "$root_prefix" "$paths" >&2
 fi
 case ${K3MP_FAKE_ROOT_OK:-} in
 '') ;;
@@ -460,6 +519,95 @@ identities() {
 	done
 }
 
+# Precondition 5, online: the source is the running system's btrfs root,
+# mounted at / and read-write, on the source alone in the kernel's view,
+# with no exclusive btrfs operation running and no swap on the source.
+# Sets online_mounts (findmnt's lines, which step 4 compares again),
+# online_ok (1 when it refused nothing), and the facts' words.
+online_source() {
+	local target fstype vfs fs at_root=0 names swaps swap kind node
+	local before=${#failures[@]}
+
+	online_ok=0 online_mount_facts=() online_label='' online_op=''
+	online_targets=
+	online_mounts=$(findmnt -n -r -o TARGET,FSTYPE,VFS-OPTIONS,FS-OPTIONS \
+		-S "$src_dev" 2>/dev/null || true)
+	if [ -z "$online_mounts" ]; then
+		refuse 5 "partition $source_part is not mounted: --online is for the running system's mounted root; an unmounted source takes the form without --online"
+		return
+	fi
+	while read -r target fstype vfs fs; do
+		[ "$target" != / ] || at_root=1
+		if [ "$fstype" != btrfs ]; then
+			refuse 5 "partition $source_part is mounted at $target as $fstype, not btrfs"
+		elif [[ ,$vfs, != ,rw,* || ,$fs, != ,rw,* ]]; then
+			refuse 5 "partition $source_part is mounted read-only at $target ($vfs; $fs)"
+		fi
+		online_mount_facts+=("$target: $fstype, $vfs; $fs")
+		online_targets="$online_targets $target"
+	done <<<"$online_mounts"
+	[ "$at_root" = 1 ] ||
+		refuse 5 "partition $source_part is not mounted at /: --online is for the running root alone"
+	online_kdir=$root_prefix/sys/fs/btrfs/$source_uuid
+	names=$(find "$online_kdir/devices" -mindepth 1 -maxdepth 1 -printf '%f\n' \
+		2>/dev/null | sort | tr '\n' ' ') || true
+	online_names=${names% }
+	[ "$online_names" = "${disk_name}p$source_part" ] ||
+		refuse 5 "the kernel's btrfs filesystem $source_uuid is on ${online_names:-no device}, not on partition $source_part alone ($online_kdir/devices)"
+	online_label=$(cat -- "$online_kdir/label" 2>/dev/null) || online_label=
+	[ "$online_label" = "$source_label" ] ||
+		refuse 5 "the kernel's btrfs filesystem $source_uuid is labelled '$online_label', not '$source_label' ($online_kdir/label)"
+	if ! online_op=$(cat -- "$online_kdir/exclusive_operation" 2>/dev/null); then
+		refuse 5 "$online_kdir/exclusive_operation cannot be read: the tool cannot tell whether a balance, a device add, remove, or replace, or a resize runs"
+	elif [ "$online_op" != none ]; then
+		refuse 5 "an exclusive btrfs operation runs on the source: $online_op"
+	fi
+	if ! swaps=$(cat -- "$root_prefix/proc/swaps" 2>/dev/null) ||
+		[[ $swaps != Filename* ]]; then
+		refuse 5 "$root_prefix/proc/swaps cannot be read, or has no header line: the tool cannot tell whether swap is active on partition $source_part"
+	else
+		while read -r swap kind _; do
+			node=
+			case $kind in
+			partition) node=$(readlink -f -- "$swap" 2>/dev/null) || node= ;;
+			file)
+				node=$(findmnt -n -o SOURCE -T "$swap" 2>/dev/null) || node=
+				node=${node%%\[*}
+				[ -z "$node" ] || node=$(readlink -f -- "$node" 2>/dev/null) || node=
+				;;
+			esac
+			if [ -z "$node" ]; then
+				refuse 5 "swap entry $swap ($kind) in /proc/swaps cannot be placed on a device: the tool cannot tell whether it is on partition $source_part"
+			elif [ "$node" = "$src_dev" ]; then
+				refuse 5 "swap is active on partition $source_part: $swap ($kind)"
+			fi
+		done < <(printf '%s\n' "$swaps" | tail -n +2)
+	fi
+	[ "${#failures[@]}" != "$before" ] || online_ok=1
+}
+
+# Precondition 7, online: btrfs device stats on the source's mount at /
+# prints its five error counters, once each, each for the source; else it
+# returns 1. stats_errors lists the counters that are not 0.
+device_stats() {
+	local out line pattern='^\[(.+)\]\.([a-z_]+)[[:space:]]+([0-9]+)$'
+	local -a names=()
+
+	stats_errors=
+	out=$(btrfs device stats -- / 2>/dev/null) || return 1
+	while IFS= read -r line; do
+		[[ $line =~ $pattern ]] &&
+			[ "$(readlink -f -- "${BASH_REMATCH[1]}" || true)" = "$src_dev" ] ||
+			return 1
+		names+=("${BASH_REMATCH[2]}")
+		[ "${BASH_REMATCH[3]}" = 0 ] ||
+			stats_errors="$stats_errors, ${BASH_REMATCH[2]} ${BASH_REMATCH[3]}"
+	done <<<"$out"
+	stats_errors=${stats_errors#, }
+	[ "$(printf '%s\n' "${names[@]}" | sort | tr '\n' ' ')" = \
+		'corruption_errs flush_io_errs generation_errs read_io_errs write_io_errs ' ]
+}
+
 # Precondition 1.
 if [ "$apply" = 1 ] && [ "$is_root" = 0 ]; then
 	refuse 1 "--apply needs root: run it with sudo"
@@ -627,7 +775,7 @@ elif [ "$disk_ok" = 1 ]; then
 fi
 
 # Precondition 5.
-src_ok=0
+src_ok=0 online_ok=0
 src_id=$disk_id-part$source_part
 src_link='' src_dev=''
 if [ "$disk_ok" = 1 ]; then
@@ -646,18 +794,31 @@ if [ "$disk_ok" = 1 ]; then
 			refuse 5 "partition $source_part's filesystem UUID is ${src_uuid:-none}, not the expected $source_uuid"
 		[ "$src_label" = "$source_label" ] ||
 			refuse 5 "partition $source_part's filesystem label is '$src_label', not the expected '$source_label'"
-		mounted_at=$(findmnt -n -o TARGET -S "$src_dev" 2>/dev/null || true)
-		[ -z "$mounted_at" ] ||
-			refuse 5 "partition $source_part is mounted at $(printf '%s' "$mounted_at" | tr '\n' ' ')"
+		mounted_at=
+		if [ "$online" = 1 ]; then
+			online_source
+		else
+			mounted_at=$(findmnt -n -o TARGET -S "$src_dev" 2>/dev/null || true)
+			[ -z "$mounted_at" ] ||
+				refuse 5 "partition $source_part is mounted at $(printf '%s' "$mounted_at" | tr '\n' ' ')"
+		fi
 		holders=$root_prefix/sys/class/block/${disk_name}p$source_part/holders
 		if [ ! -d "$holders" ]; then
 			refuse 5 "$holders does not exist"
 		elif [ -n "$(find "$holders" -mindepth 1 -maxdepth 1 -printf '%f ')" ]; then
 			refuse 5 "partition $source_part has holders: $(find "$holders" -mindepth 1 -maxdepth 1 -printf '%f ')"
 		fi
-		if [ "$src_type" = btrfs ] && [ "$src_uuid" = "$source_uuid" ] &&
-			[ "$src_label" = "$source_label" ] && [ -z "$mounted_at" ]; then
+		if [ "$src_type" != btrfs ] || [ "$src_uuid" != "$source_uuid" ] ||
+			[ "$src_label" != "$source_label" ]; then
+			:
+		elif [ "$online" = 0 ] && [ -z "$mounted_at" ]; then
 			fact source "partition $source_part, $src_id -> $src_dev: btrfs, UUID $src_uuid, label '$src_label', not mounted, no holders"
+		elif [ "$online" = 1 ] && [ "$online_ok" = 1 ]; then
+			fact source "partition $source_part, $src_id -> $src_dev: btrfs, UUID $src_uuid, label '$src_label', mounted read-write at${online_targets}, no holders, no swap on it, no exclusive btrfs operation"
+			for line in "${online_mount_facts[@]}"; do
+				fact mount "$line"
+			done
+			fact kernel "$online_kdir: label '$online_label', on $online_names alone, exclusive operation $online_op"
 		fi
 	fi
 	if [ "$dump_ok" = 1 ] && [ -z "${p_start[$source_part]:-}" ]; then
@@ -669,6 +830,7 @@ fi
 # Precondition 6.
 geometry_ok=0
 new_sectors=$((new_gib * gib_sectors))
+new_size=$new_sectors
 if [ "$dump_ok" = 1 ] && [ "$src_ok" = 1 ]; then
 	src_start=${p_start[$source_part]}
 	src_size=${p_size[$source_part]}
@@ -693,14 +855,27 @@ if [ "$dump_ok" = 1 ] && [ "$src_ok" = 1 ]; then
 		fi
 	done
 	gap=$((next_start - src_end - 1))
+	# Online, systemd-repart grows the root into free space right after it
+	# at every boot: the new partition ends where that space ends when it
+	# is less than 1 MiB, and starts on the 1 MiB boundary at or below its
+	# end less the new size, so that no free sector follows the source.
+	if [ "$online" = 1 ]; then
+		[ "$gap" -ge 2048 ] || new_end=$((next_start - 1))
+		new_start=$(((new_end + 1 - new_sectors) / 2048 * 2048))
+		new_size=$((new_end - new_start + 1))
+		new_src_size=$((new_start - src_start))
+	fi
 	if [ "$new_src_size" -lt 1 ]; then
-		refuse 6 "partition $source_part ($src_size sectors) is not larger than the new partition ($new_sectors sectors)"
+		refuse 6 "partition $source_part ($src_size sectors) is not larger than the new partition ($new_size sectors)"
 		geometry_ok=0
 	elif [ $((new_start % 2048)) != 0 ]; then
 		refuse 6 "the new partition would start at sector $new_start, not on a 1 MiB boundary"
 		geometry_ok=0
-	elif [ "$gap" -ne 0 ] && [ "$gap" -lt "$new_sectors" ]; then
+	elif [ "$online" = 0 ] && [ "$gap" -ne 0 ] && [ "$gap" -lt "$new_sectors" ]; then
 		refuse 6 "a gap of $gap sectors follows partition $source_part: neither none nor at least the new size"
+		geometry_ok=0
+	elif [ "$online" = 1 ] && [ "$gap" -ge 2048 ] && [ "$gap" -lt "$new_sectors" ]; then
+		refuse 6 "a gap of $gap sectors follows partition $source_part: neither less than 1 MiB, which the new partition takes, nor at least the new size"
 		geometry_ok=0
 	elif [ "$new_start" -lt "$first_lba" ] || [ "$new_end" -gt "$last_lba" ]; then
 		refuse 6 "the new partition would leave the GPT's usable sectors"
@@ -708,11 +883,16 @@ if [ "$dump_ok" = 1 ] && [ "$src_ok" = 1 ]; then
 	fi
 fi
 
-# Precondition 7.
+# Precondition 7. Online, the filesystem shrinks by the partition's shrink
+# rounded up to 4 KiB, btrfs's sector size, and 64 MiB more.
 shrink_bytes=$((new_sectors * 512 + 64 * mib))
+[ "$online" = 0 ] || [ "$geometry_ok" = 0 ] ||
+	shrink_bytes=$((((src_size - new_src_size) * 512 + 4095) / 4096 * 4096 + 64 * mib))
 if [ "$src_ok" = 1 ] && [ "$is_root" = 0 ]; then
 	skip "blkid -p (preconditions 5 and 10: blkid's cache was read instead of the devices)"
 	skip "btrfs filesystem show --raw -- $src_link (precondition 7: the filesystem's devices, size, and use)"
+	[ "$online" = 0 ] ||
+		skip "btrfs device stats -- / (precondition 7: the error counters)"
 elif [ "$src_ok" = 1 ]; then
 	if ! btrfs_facts; then
 		refuse 7 "btrfs filesystem show --raw -- $src_link failed or reports a missing device"
@@ -731,6 +911,15 @@ elif [ "$src_ok" = 1 ]; then
 			refuse 7 "the filesystem's used $b_used bytes plus 1 GiB do not fit in its $fs_new bytes after the shrink"
 		else
 			fact btrfs "1 device, devid $b_devid: size $b_size bytes (the partition's $((src_size * 512))), used $b_used"
+		fi
+	fi
+	if [ "$online" = 1 ] && [ "$online_ok" = 1 ]; then
+		if ! device_stats; then
+			refuse 7 "btrfs device stats -- / failed or does not report partition $source_part's five counters once each"
+		elif [ -n "$stats_errors" ]; then
+			refuse 7 "btrfs device stats reports errors on partition $source_part: $stats_errors"
+		else
+			fact stats "partition $source_part: write_io_errs 0, read_io_errs 0, flush_io_errs 0, corruption_errs 0, generation_errs 0"
 		fi
 	fi
 fi
@@ -800,6 +989,8 @@ fi
 
 # Precondition 11.
 ack_expected="I accept shrinking $src_id by $new_gib GiB"
+[ "$online" = 0 ] ||
+	ack_expected="I accept shrinking the mounted root $src_id online from ${src_size:-?} to ${new_src_size:-?} sectors"
 backup=BACKUP_DIR
 if [ "$apply" = 1 ]; then
 	[ -n "$expect_model" ] || refuse 11 "--apply needs --expect-model"
@@ -869,13 +1060,26 @@ printf '  partition %s now     start %s size %s end %s (%s)\n' "$source_part" \
 printf '  partition %s after   start %s size %s end %s (%s)\n' "$source_part" \
 	"$src_start" "$new_src_size" "$((new_start - 1))" "$(gib_text "$new_src_size")"
 printf '  new partition %s     start %s size %s end %s (%s), 1 MiB aligned\n' \
-	"$new_part" "$new_start" "$new_sectors" "$new_end" "$(gib_text "$new_sectors")"
+	"$new_part" "$new_start" "$new_size" "$new_end" "$(gib_text "$new_size")"
 printf '  partition %s is GPT entry %s, the first free entry; on disk it lies between partition %s and %s\n' \
 	"$new_part" "$new_part" "$source_part" "$next_text"
+if [ "$online" = 1 ]; then
+	online_text="takes the $gap free sectors after partition $source_part (less than 1 MiB)"
+	[ "$gap" -lt 2048 ] ||
+		online_text="the $gap free sectors after partition $source_part now follow partition $new_part"
+	printf '  online: partition %s follows partition %s with no free sector between them, and %s: systemd-repart, which grows the root into free space after it at every boot, finds none\n' \
+		"$new_part" "$source_part" "$online_text"
+fi
 printf '  U-Boot reads it as partition %s of its NVMe device (load nvme 0:%s when the disk is device 0): be_part=%s\n' \
 	"$new_part" "$new_part" "$new_part"
-printf '  the btrfs filesystem shrinks by %s bytes (%s GiB + 64 MiB): %s -> %s bytes, in a partition of %s bytes\n' \
-	"$shrink_bytes" "$new_gib" "$b_size" "$fs_new" "$src_bytes_new"
+if [ "$online" = 0 ]; then
+	printf '  the btrfs filesystem shrinks by %s bytes (%s GiB + 64 MiB): %s -> %s bytes, in a partition of %s bytes\n' \
+		"$shrink_bytes" "$new_gib" "$b_size" "$fs_new" "$src_bytes_new"
+else
+	printf '  the btrfs filesystem shrinks by %s bytes (partition %s'\''s %s sectors, to 4 KiB, + 64 MiB): %s -> %s bytes, in a partition of %s bytes\n' \
+		"$shrink_bytes" "$source_part" "$((src_size - new_src_size))" "$b_size" \
+		"$fs_new" "$src_bytes_new"
+fi
 
 mode=plan
 current_step=0
@@ -883,6 +1087,8 @@ mounted=0
 mnt_made=0
 resized=0
 table_touched=0
+shrunk_entry=0
+appended=0
 kernel_told=0
 mkfs_done=0
 applying=0
@@ -994,6 +1200,21 @@ state_report() {
 	if [ "$table_touched" = 1 ]; then
 		printf 'The partition table of %s was written (or may have been).\n' \
 			"$disk_link"
+		if [ "$online" = 1 ]; then
+			printf 'The btrfs filesystem was shrunk to fit the new table before the table was written, so either table is safe to boot.\n'
+			if [ "$appended" = 1 ]; then
+				printf 'sfdisk shrank partition %s'\''s entry and appended partition %s.\n' \
+					"$source_part" "$new_part"
+			elif [ "$shrunk_entry" = 1 ]; then
+				printf 'sfdisk shrank partition %s'\''s entry but did not append partition %s.\n' \
+					"$source_part" "$new_part"
+			else
+				printf 'sfdisk may have changed the table.\n'
+			fi
+			printf 'At the next boot systemd-repart grows partition %s into any free space right after it, and systemd-growfs grows the filesystem to its partition'\''s end: with partition %s right after partition %s, nothing moves but the filesystem'\''s 64 MiB margin; with partition %s shrunk and no partition %s, partition %s grows back into the free space after it; with the table restored as below, the filesystem grows back to its old size.\n' \
+				"$source_part" "$new_part" "$source_part" "$source_part" \
+				"$new_part" "$source_part"
+		fi
 		printf 'To restore it as it was, run\n  %s\nthen reboot; the GPT copies are %s and %s.\n' \
 			"$(restore_text)" "$backup/gpt-primary.before.bin" \
 			"$backup/gpt-backup.before.bin"
@@ -1002,7 +1223,7 @@ state_report() {
 				"$source_part" "$new_part"
 		if [ "$mkfs_done" = 1 ]; then
 			printf 'An ext4 filesystem was made on %s.\n' "$new_link"
-		else
+		elif [ "$online" = 0 ] || [ "$appended" = 1 ]; then
 			printf 'Partition %s has no filesystem yet: once the kernel shows it (after a reboot, if it does not now), make it with\n  mkfs.ext4 -q -L %s -m 0 -- %s\nor restore the table.\n' \
 				"$new_part" "$new_label" "$new_id"
 		fi
@@ -1012,6 +1233,9 @@ state_report() {
 	if [ "$resized" = 1 ]; then
 		printf 'The btrfs filesystem on %s was shrunk by %s bytes; it fits either table, and grows back with btrfs filesystem resize %s:max on a mount.\n' \
 			"$src_link" "$shrink_bytes" "$b_devid"
+		[ "$online" = 0 ] || [ "$table_touched" = 1 ] ||
+			printf 'It is the mounted root: at the next boot systemd-growfs grows it back to its partition'\''s end, or now: btrfs filesystem resize %s:max /.\n' \
+				"$b_devid"
 	elif [ "$current_step" -ge 3 ]; then
 		printf 'Check the size of the btrfs filesystem on %s with btrfs filesystem show --raw.\n' \
 			"$src_link"
@@ -1076,10 +1300,10 @@ table_problem() {
 		printf '%s\n' "$written" | awk -F "$us" -v n="$new_part" \
 			'$1 == "part" && $2 == n') || true
 	if [ "${kind:-}" != part ] || [ "$start" != "$new_start" ] ||
-		[ "$size" != "$new_sectors" ] || [ "$type" != "$linux_type" ] ||
+		[ "$size" != "$new_size" ] || [ "$type" != "$linux_type" ] ||
 		[ "$name" != "$new_label" ] || [ -n "$attrs" ] || [ -z "$uuid" ]; then
 		printf 'partition %s is not start=%s, size=%s, type=%s, name="%s"' \
-			"${number:-$new_part}" "$new_start" "$new_sectors" "$linux_type" \
+			"${number:-$new_part}" "$new_start" "$new_size" "$linux_type" \
 			"$new_label"
 	fi
 }
@@ -1091,38 +1315,50 @@ gpt_copy() {
 		[ "$(head -c $(($3 + 8)) -- "$1" | tail -c 8)" = "EFI PART" ]
 }
 
-# The apply sequence. In the plan it prints each step, command, and check;
-# with --apply it also runs them.
-sequence() {
-	local current problem number size tries changed
+# scrub_problem STATUS FILE: why the scrub that wrote FILE and returned
+# STATUS failed or counted an error, or nothing. btrfs scrub start -R
+# prints each counter on a line of its own.
+scrub_problem() {
+	local name count
 
-	step 1 "back up the partition table, both GPT copies, and the identities into $backup"
-	run -o "$backup/sfdisk-dump.before.txt" sfdisk --dump -- "$disk_link" ||
-		stop "sfdisk --dump failed"
-	run dd "if=$disk_link" "of=$backup/gpt-primary.before.bin" bs=512 count=34 \
-		conv=excl || stop "dd of the primary GPT failed"
-	run dd "if=$disk_link" "of=$backup/gpt-backup.before.bin" bs=512 \
-		"skip=$((last_lba + 1))" count=33 conv=excl ||
-		stop "dd of the backup GPT failed"
-	run -o "$backup/blkid.before.txt" blkid || stop "blkid failed"
-	run -o "$backup/lsblk.before.txt" lsblk "${lsblk_record[@]}" -- "$disk_link" ||
-		stop "lsblk failed"
-	say write "reference-features.txt (partition $reference_part's features) and identity.before.txt (blkid -p TYPE, UUID, and LABEL of partitions ${parts[*]})"
-	say check "sfdisk-dump.before.txt is the table checked above; the GPT copies are 17408 and 16896 bytes, each with its EFI PART header"
-	if live; then
-		excl "$backup/reference-features.txt" printf '%s\n' "$ref_features" ||
-			stop "reference-features.txt could not be created"
-		excl "$backup/identity.before.txt" identities ||
-			stop "identity.before.txt could not be created"
-		[ "$(normalize_dump "$disk_link-part" <"$backup/sfdisk-dump.before.txt")" = "$dump_norm" ] ||
-			stop "the backed-up table is not the one the preconditions read"
-		gpt_copy "$backup/gpt-primary.before.bin" 17408 512 ||
-			stop "gpt-primary.before.bin is not a 34-sector primary GPT"
-		gpt_copy "$backup/gpt-backup.before.bin" 16896 16384 ||
-			stop "gpt-backup.before.bin is not a 33-sector backup GPT"
+	if [ "$1" != 0 ]; then
+		printf 'btrfs scrub failed (status %s; its output is %s)' "$1" "${2##*/}"
+		return
 	fi
-	run sync || stop "sync failed"
+	for name in read_errors csum_errors verify_errors super_errors \
+		malloc_errors uncorrectable_errors unverified_errors corrected_errors; do
+		count=$(sed -n "s/^[[:space:]]*$name: \([0-9][0-9]*\)\$/\1/p" -- "$2" |
+			tr '\n' ' ')
+		count=${count% }
+		if ! [[ $count =~ ^[0-9]+$ ]]; then
+			printf '%s does not report %s once' "${2##*/}" "$name"
+			return
+		elif [ "$count" != 0 ]; then
+			printf '%s reports %s %s' "${2##*/}" "$name" "$count"
+			return
+		fi
+	done
+}
 
+# scrub_check WHEN SUFFIX: scrub the source's filesystem in the foreground,
+# read-only, on its mount at /, record the scrub and the device stats in
+# the backups, and stop on a failed scrub or any error it counted.
+scrub_check() {
+	local status=0 problem
+
+	run -o "$backup/scrub.$1.txt" btrfs scrub start -B -R -r -- / || status=$?
+	run -o "$backup/device-stats.$1.txt" btrfs device stats -- / ||
+		stop "btrfs device stats failed$2"
+	say check "scrub.$1.txt: exit 0, and read_errors, csum_errors, verify_errors, super_errors, malloc_errors, uncorrectable_errors, unverified_errors, and corrected_errors each printed once, each 0"
+	if live; then
+		problem=$(scrub_problem "$status" "$backup/scrub.$1.txt")
+		[ -z "$problem" ] || stop "$problem$2"
+	fi
+}
+
+# Steps 2 and 3, offline: check the source's filesystem with btrfs check,
+# then shrink it on a temporary mount.
+shrink_offline() {
 	step 2 "check the source's btrfs filesystem, read-only"
 	run btrfs check --readonly -- "$src_link" ||
 		stop "btrfs check --readonly failed; nothing was shrunk"
@@ -1158,24 +1394,96 @@ sequence() {
 		[ "$b_size" = "$fs_new" ] ||
 			stop "the filesystem's size is ${b_size:-unknown} bytes, not $fs_new; the partition table was not touched"
 	fi
+}
+
+# Steps 2 and 3, online: scrub the source's filesystem on its mount at /,
+# then shrink it there, in use; step 4 reads its size back.
+shrink_online() {
+	step 2 "scrub the source's btrfs filesystem in the foreground, read-only, on its mount at /"
+	scrub_check before "; nothing was shrunk"
+	step 3 "shrink the btrfs filesystem by $shrink_bytes bytes on its mount at /, in use"
+	run btrfs filesystem resize "$b_devid:-$shrink_bytes" / ||
+		stop "btrfs filesystem resize failed; the partition table was not touched"
+	if live; then
+		resized=1
+	fi
+	run sync || stop "sync failed"
+}
+
+# The apply sequence. In the plan it prints each step, command, and check;
+# with --apply it also runs them.
+sequence() {
+	local current problem number size tries changed
+
+	step 1 "back up the partition table, both GPT copies, and the identities into $backup"
+	run -o "$backup/sfdisk-dump.before.txt" sfdisk --dump -- "$disk_link" ||
+		stop "sfdisk --dump failed"
+	run dd "if=$disk_link" "of=$backup/gpt-primary.before.bin" bs=512 count=34 \
+		conv=excl || stop "dd of the primary GPT failed"
+	run dd "if=$disk_link" "of=$backup/gpt-backup.before.bin" bs=512 \
+		"skip=$((last_lba + 1))" count=33 conv=excl ||
+		stop "dd of the backup GPT failed"
+	run -o "$backup/blkid.before.txt" blkid || stop "blkid failed"
+	run -o "$backup/lsblk.before.txt" lsblk "${lsblk_record[@]}" -- "$disk_link" ||
+		stop "lsblk failed"
+	say write "reference-features.txt (partition $reference_part's features) and identity.before.txt (blkid -p TYPE, UUID, and LABEL of partitions ${parts[*]})"
+	say check "sfdisk-dump.before.txt is the table checked above; the GPT copies are 17408 and 16896 bytes, each with its EFI PART header"
+	if live; then
+		excl "$backup/reference-features.txt" printf '%s\n' "$ref_features" ||
+			stop "reference-features.txt could not be created"
+		excl "$backup/identity.before.txt" identities ||
+			stop "identity.before.txt could not be created"
+		[ "$(normalize_dump "$disk_link-part" <"$backup/sfdisk-dump.before.txt")" = "$dump_norm" ] ||
+			stop "the backed-up table is not the one the preconditions read"
+		gpt_copy "$backup/gpt-primary.before.bin" 17408 512 ||
+			stop "gpt-primary.before.bin is not a 34-sector primary GPT"
+		gpt_copy "$backup/gpt-backup.before.bin" 16896 16384 ||
+			stop "gpt-backup.before.bin is not a 33-sector backup GPT"
+	fi
+	run sync || stop "sync failed"
+
+	if [ "$online" = 1 ]; then
+		shrink_online
+	else
+		shrink_offline
+	fi
 
 	step 4 "shrink partition $source_part to $new_src_size sectors and append partition $new_part"
-	say check "the table is still the backed-up one, and partition $source_part is not mounted"
+	if [ "$online" = 1 ]; then
+		say check "the table is still the backed-up one; partition $source_part is mounted at${online_targets} alone, as above; btrfs filesystem show --raw: devid $b_devid's size is now $fs_new bytes"
+	else
+		say check "the table is still the backed-up one, and partition $source_part is not mounted"
+	fi
 	if live; then
 		current=$(sfdisk --dump -- "$disk_link" | normalize_dump "$disk_link-part") ||
 			stop "sfdisk --dump failed"
 		[ "$current" = "$dump_norm" ] ||
 			stop "the partition table changed since the backup; it was not written"
-		[ -z "$(findmnt -n -o TARGET -S "$src_dev" 2>/dev/null || true)" ] ||
-			stop "partition $source_part is mounted; the partition table was not written"
+		if [ "$online" = 1 ]; then
+			[ "$(findmnt -n -r -o TARGET,FSTYPE,VFS-OPTIONS,FS-OPTIONS -S "$src_dev" 2>/dev/null || true)" = "$online_mounts" ] ||
+				stop "partition $source_part's mounts changed since the preconditions; the partition table was not written"
+			btrfs_facts ||
+				stop "btrfs filesystem show --raw failed; the partition table was not written"
+			[ "$b_size" = "$fs_new" ] ||
+				stop "the filesystem's size is ${b_size:-unknown} bytes, not $fs_new; the partition table was not written"
+		else
+			[ -z "$(findmnt -n -o TARGET -S "$src_dev" 2>/dev/null || true)" ] ||
+				stop "partition $source_part is mounted; the partition table was not written"
+		fi
 		table_touched=1
 	fi
 	run -i ",$new_src_size" sfdisk --no-reread --no-tell-kernel \
 		-N "$source_part" -- "$disk_link" ||
 		stop "sfdisk -N $source_part failed"
-	run -i "start=$new_start, size=$new_sectors, type=$linux_type, name=$new_label" \
+	if live; then
+		shrunk_entry=1
+	fi
+	run -i "start=$new_start, size=$new_size, type=$linux_type, name=$new_label" \
 		sfdisk --no-reread --no-tell-kernel --append -- "$disk_link" ||
 		stop "sfdisk --append failed"
+	if live; then
+		appended=1
+	fi
 	say check "the written table is the plan: header and entries ${parts[*]} unchanged but partition $source_part's size, and partition $new_part as above"
 	if live; then
 		current=$(sfdisk --dump -- "$disk_link") || stop "sfdisk --dump failed"
@@ -1189,11 +1497,11 @@ sequence() {
 	fi
 	run partx -a --nr "$new_part" -- "$disk_link" ||
 		stop "partx -a --nr $new_part failed; reboot before making the filesystem"
-	say check "lsblk: partition $source_part is $src_bytes_new bytes and partition $new_part $((new_sectors * 512)) bytes; $new_id resolves to $new_dev"
+	say check "lsblk: partition $source_part is $src_bytes_new bytes and partition $new_part $((new_size * 512)) bytes; $new_id resolves to $new_dev"
 	if live; then
 		for number in "$source_part" "$new_part"; do
 			size=$src_bytes_new
-			[ "$number" = "$source_part" ] || size=$((new_sectors * 512))
+			[ "$number" = "$source_part" ] || size=$((new_size * 512))
 			[ "$(kernel_size "${disk_name}p$number")" = "$size" ] ||
 				stop "the kernel does not show partition $number at $size bytes; reboot before making the filesystem, which was not made"
 		done
@@ -1237,9 +1545,14 @@ sequence() {
 				"$tag" "$reference_part" "$mismatch" >&2
 	fi
 
-	step 6 "check and record the result"
-	run btrfs check --readonly -- "$src_link" ||
-		stop "btrfs check --readonly of the shrunken filesystem failed"
+	if [ "$online" = 1 ]; then
+		step 6 "scrub again and record the result"
+		scrub_check after ""
+	else
+		step 6 "check and record the result"
+		run btrfs check --readonly -- "$src_link" ||
+			stop "btrfs check --readonly of the shrunken filesystem failed"
+	fi
 	run -o "$backup/sfdisk-dump.after.txt" sfdisk --dump -- "$disk_link" ||
 		stop "sfdisk --dump failed"
 	run -o "$backup/blkid.after.txt" blkid || stop "blkid failed"
@@ -1284,9 +1597,15 @@ sequence
 applying=0
 printf '%s: DONE partition %s, %s -> %s: ext4, label %s, UUID %s, start %s, %s sectors (%s); be_part=%s\n' \
 	"$tag" "$new_part" "$new_id" "$new_dev" "$new_label" "$new_uuid" \
-	"$new_start" "$new_sectors" "$(gib_text "$new_sectors")" "$new_part"
-printf '  partition %s: %s -> %s sectors; its btrfs filesystem %s -> %s bytes, checked read-only before and after\n' \
-	"$source_part" "$src_size" "$new_src_size" "$((fs_new + shrink_bytes))" "$fs_new"
+	"$new_start" "$new_size" "$(gib_text "$new_size")" "$new_part"
+checked=checked
+[ "$online" = 0 ] || checked=scrubbed
+printf '  partition %s: %s -> %s sectors; its btrfs filesystem %s -> %s bytes, %s read-only before and after\n' \
+	"$source_part" "$src_size" "$new_src_size" "$((fs_new + shrink_bytes))" "$fs_new" \
+	"$checked"
+[ "$online" = 0 ] ||
+	printf '  at the next boot systemd-growfs grows it to its partition'\''s end (%s bytes); systemd-repart finds no free space after partition %s\n' \
+		"$src_bytes_new" "$source_part"
 printf '  U-Boot: load nvme 0:%s ... when the disk is NVMe device 0\n' "$new_part"
 printf '  backups and records in %s (copy them off the board):\n' "$backup"
 find "$backup" -mindepth 1 -maxdepth 1 -printf '    %f\n' | sort

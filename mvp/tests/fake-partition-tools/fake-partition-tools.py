@@ -23,12 +23,16 @@ Purpose: let tests/test-k3-make-partition.sh run the partition tool without
          mkfs.ext4 the new filesystem, with the fixture's features; and dd
          the file it is given. setup makes the tree under K3MP_ROOT: the
          device nodes (empty files), their by-id links, the controller's
-         model and serial, each partition's holders directory, and /run.
-         patch applies a JSON merge patch (RFC 7386) to state.json.
+         model and serial, each partition's holders directory, /run,
+         /proc/swaps, and for each btrfs filesystem the kernel's view of it
+         under /sys/fs/btrfs/<UUID>/ (devices/, label, and
+         exclusive_operation). patch applies a JSON merge patch (RFC 7386)
+         to state.json.
 Trust:   test-only. It opens no device: a device argument must resolve to a
          node under K3MP_ROOT/dev, and dd writes only outside it. Every
          command but the read-only queries (sfdisk --dump, btrfs filesystem
-         show, blkid, lsblk, findmnt, dumpe2fs, blockdev) appends its
+         show, btrfs device stats, blkid, lsblk, findmnt, dumpe2fs,
+         blockdev) appends its
          argument vector, with K3MP_ROOT shown as @ROOT@, and for sfdisk its
          standard input, to STATE/calls.log, which the test compares with
          its golden files. Any argument vector the tool should not produce
@@ -37,13 +41,25 @@ Scope:   the forms tools/k3-make-partition.sh runs. state.json: disk (the
          namespace, its controller, by-id names, model, serial, size, and
          GPT header), table (the GPT entries), kernel (the kernel's
          partitions and their sizes in sectors), filesystems, mounts,
-         holders, backup_on (the partition findmnt -T reports), plant (a
-         link made after a dd, see plant), append_uuid
+         holders, backup_on (the partition findmnt -T reports for a
+         directory), plant (a link made after a dd, see plant), append_uuid
          (the new entry's), mkfs (the new filesystem's UUID, features,
          extra_features, sizes, and relabel: labels it also writes on other
          partitions, as a write to the wrong device would), kernel_stale
          (partx -u leaves the kernel's size), and fail (resize or check:
-         that btrfs command fails).
+         that btrfs command fails; append: sfdisk --append fails). For the
+         online form: mount_info (a mount's fstype, vfs, or fs options in
+         place of the defaults), swaps (/proc/swaps's entries, [path,
+         type], @ROOT@ for K3MP_ROOT; a string: the whole file; false: no
+         file), swap_on (the
+         partition findmnt -T reports for a swap file), kernel_fs (a
+         filesystem's devices, label, or exclusive_operation in the
+         kernel's view; false: no file), stats (a device stats counter's
+         value, or "omit"), stats_device (the partition whose path device
+         stats prints), scrub (one entry for each scrub, in order: its
+         status, or a counter's value, or "omit"), resize_extra (bytes the
+         resize takes beyond the request), and resize_mount (a mount the
+         resize adds).
 """
 
 import json
@@ -128,6 +144,15 @@ class Fake:
     def mounted(self, number):
         return self.state["mounts"].get(number, [])
 
+    def mount_btrfs(self, target):
+        """The btrfs filesystem mounted at TARGET: its number and state."""
+        number = next((n for n, targets in self.state["mounts"].items()
+                       if target in targets), None)
+        system = self.state["filesystems"].get(number or "")
+        if system is None or system["type"] != "btrfs":
+            return None, None
+        return number, system
+
 
 def partname(given, number):
     """sfdisk's name for a partition of the device it was given."""
@@ -175,6 +200,8 @@ def sfdisk(fake):
         return fake.unsupported()
     if fake.device(device) != "disk":
         return fake.fail(f"cannot open {device}")
+    if mode == "append" and "append" in fake.state["fail"]:
+        return fake.fail("failed to add #4 partition: Invalid argument")
     if mode == "resize":
         match = re.fullmatch(r",([1-9][0-9]*)\n?", stdin)
         if number not in table or not match:
@@ -234,12 +261,58 @@ def btrfs_show(fake, args):
     return 0
 
 
+STATS = ("write_io_errs", "read_io_errs", "flush_io_errs", "corruption_errs",
+         "generation_errs")
+SCRUB = {"data_extents_scrubbed": 192737, "tree_extents_scrubbed": 21813,
+         "data_bytes_scrubbed": 7882072064, "tree_bytes_scrubbed": 357384192,
+         "read_errors": 0, "csum_errors": 0, "verify_errors": 0,
+         "no_csum": 8513, "csum_discards": 0, "super_errors": 0,
+         "malloc_errors": 0, "uncorrectable_errors": 0,
+         "unverified_errors": 0, "corrected_errors": 0,
+         "last_physical": 13983350784}
+
+
+def btrfs_stats(fake, args):
+    number, _ = fake.mount_btrfs(args[3])
+    if number is None:
+        return fake.fail(f"ERROR: not a btrfs filesystem: {args[3]}")
+    node = fake.node(fake.state.get("stats_device", number))
+    for name in STATS:
+        value = fake.state.get("stats", {}).get(name, 0)
+        if value != "omit":
+            print(f"[{node}].{name:<16} {value}")
+    return 0
+
+
+def btrfs_scrub(fake, args):
+    _, system = fake.mount_btrfs(args[6])
+    if system is None:
+        return fake.fail(f"ERROR: not a btrfs filesystem: {args[6]}")
+    runs = fake.state.get("scrub", [])
+    run = runs.pop(0) if runs else {}
+    fake.save()
+    print(f"Starting scrub on devid {system['devid']}\n"
+          f"scrub done for {system['uuid']}\n"
+          "Scrub started:    Thu Dec 10 12:00:00 2026\n"
+          "Status:           finished\nDuration:         0:00:41")
+    for name, default in SCRUB.items():
+        value = run.get(name, default)
+        if value != "omit":
+            print(f"\t{name}: {value}")
+    return run.get("status", 0)
+
+
 def btrfs(fake):
     args = fake.args
     if len(args) == 5 and args[:3] == ["filesystem", "show", "--raw"] \
             and args[3] == "--":
         return btrfs_show(fake, args)
+    if len(args) == 4 and args[:3] == ["device", "stats", "--"]:
+        return btrfs_stats(fake, args)
     fake.log()
+    if len(args) == 7 and args[:6] == ["scrub", "start", "-B", "-R", "-r",
+                                       "--"]:
+        return btrfs_scrub(fake, args)
     if len(args) == 4 and args[:3] == ["check", "--readonly", "--"]:
         number, system = fake.filesystem(args[3], "btrfs")
         if system is None:
@@ -254,17 +327,18 @@ def btrfs(fake):
         return 0
     if len(args) == 4 and args[:2] == ["filesystem", "resize"]:
         match = re.fullmatch(r"([1-9][0-9]*):-([1-9][0-9]*)", args[2])
-        number = next((n for n, targets in fake.state["mounts"].items()
-                       if args[3] in targets), None)
-        system = fake.state["filesystems"].get(number or "")
-        if not match or system is None or system["type"] != "btrfs" \
+        number, system = fake.mount_btrfs(args[3])
+        if not match or system is None \
                 or int(match.group(1)) != system["devid"]:
             return fake.unsupported()
         if "resize" in fake.state["fail"]:
             return fake.fail(f"ERROR: unable to resize '{args[3]}': No space "
                              "left on device")
         old = system["size"]
-        system["size"] = old - int(match.group(2))
+        system["size"] = old - int(match.group(2)) \
+            - fake.state.get("resize_extra", 0)
+        if fake.state.get("resize_mount"):
+            fake.state["mounts"][number].append(fake.state["resize_mount"])
         fake.save()
         print(f"Resize device id {system['devid']} ({fake.node(number)}) "
               f"from {old} to {system['size']}")
@@ -459,11 +533,38 @@ def findmnt(fake):
         for target in targets:
             print(target)
         return 0 if targets else 1
+    if len(args) == 6 and args[:4] == ["-n", "-r", "-o", "TARGET,FSTYPE,"
+                                       "VFS-OPTIONS,FS-OPTIONS"] \
+            and args[4] == "-S":
+        return findmnt_options(fake, fake.device(args[5]))
     if len(args) == 5 and args[:3] == ["-n", "-o", "SOURCE"] \
             and args[3] == "-T" and os.path.isdir(args[4]):
         print(f"{fake.node(fake.state['backup_on'])}[/var]")
         return 0
+    if len(args) == 5 and args[:3] == ["-n", "-o", "SOURCE"] \
+            and args[3] == "-T":
+        swap_on = {path.replace(ROOT_TOKEN, fake.root): number for path, number
+                   in fake.state.get("swap_on", {}).items()}
+        if args[4] not in swap_on:
+            return 1
+        print(f"{fake.node(swap_on[args[4]])}[/var]")
+        return 0
     return fake.unsupported()
+
+
+def findmnt_options(fake, number):
+    """A partition's mounts with their options, as Fedora's btrfs root has
+    them, unless the state's mount_info says otherwise."""
+    targets = fake.mounted(number) if number not in (None, "disk") else []
+    system = fake.state["filesystems"].get(number or "", {})
+    for index, target in enumerate(targets):
+        subvol = os.path.basename(target) or "root"
+        info = {"fstype": system.get("type", ""), "vfs": "rw,relatime",
+                "fs": "rw,seclabel,compress=zstd:1,ssd,discard=async,"
+                      f"space_cache=v2,subvolid={256 + index},subvol=/{subvol}"}
+        info.update(fake.state.get("mount_info", {}).get(target, {}))
+        print(f"{target} {info['fstype']} {info['vfs']} {info['fs']}")
+    return 0 if targets else 1
 
 
 def blockdev(fake):
@@ -560,7 +661,40 @@ def setup(directory):
     (controller / "model").write_text(disk["model"] + "\n", encoding="utf-8")
     (controller / "serial").write_text(disk["serial"] + "\n", encoding="utf-8")
     pathlib.Path(root, "run").mkdir()
+    pathlib.Path(root, "proc").mkdir()
+    swaps = state.get("swaps", [["/dev/zram0", "partition"]])
+    if isinstance(swaps, str):
+        lines = [swaps.replace(ROOT_TOKEN, root)]
+    elif swaps is not False:
+        lines = ["Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority"]
+        for path, kind in swaps:
+            path = path.replace(ROOT_TOKEN, root)
+            kind = "partition" if kind == "partition" else "file\t"
+            lines.append(f"{path}{' ' * max(40 - len(path), 1)}{kind}"
+                         "\t8388604\t\t0\t\t100")
+    if swaps is not False:
+        pathlib.Path(root, "proc", "swaps").write_text(
+            "\n".join(lines) + "\n", encoding="utf-8")
+    for number, system in state["filesystems"].items():
+        if system["type"] == "btrfs":
+            kernel_view(root, state, number, system)
     return 0
+
+
+def kernel_view(root, state, number, system):
+    """/sys/fs/btrfs/<UUID>/: the kernel's view of a btrfs filesystem, its
+    devices, label, and exclusive operation, unless the state's kernel_fs
+    says otherwise."""
+    view = {"devices": [f"{state['disk']['name']}p{number}"],
+            "label": system["label"], "exclusive_operation": "none"}
+    view.update(state.get("kernel_fs", {}).get(number, {}))
+    directory = pathlib.Path(root, "sys", "fs", "btrfs", system["uuid"])
+    (directory / "devices").mkdir(parents=True)
+    for device in view["devices"]:
+        (directory / "devices" / device).touch()
+    for name in ("label", "exclusive_operation"):
+        if view[name] is not False:
+            (directory / name).write_text(view[name] + "\n", encoding="utf-8")
 
 
 def merge(target, patch):

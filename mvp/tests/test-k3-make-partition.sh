@@ -70,6 +70,50 @@
 #   usage                an unknown option, an option twice, a missing
 #                        required option, and K3MP_FAKE_ROOT_OK without
 #                        K3MP_ROOT: each exit 2, no call
+#
+# The online form's cases run on the second board's layout (the fixture
+# patched: partitions 4 and 5 gone, partition 3 to 7 sectors before the
+# last usable sector, mounted at /, /home, and /var; the reference
+# partition 2, the backups on it), with --online and --reference-part 2:
+#
+#   dry-run-online       exit 0: the mounts, the kernel's view, and the
+#                        error counters among the facts; partition 3 shrunk
+#                        to 969553920 sectors, partition 4 at 974675968 for
+#                        2097167 (the 7 free sectors taken: none left for
+#                        systemd-repart), the resize by 1140854784 bytes on
+#                        /, the scrub, the online --ack, no call
+#   dry-run-online-wide-gap  a gap of 2 GiB after partition 3: partition 4
+#                        ends where partition 3 ends, the gap after it; the
+#                        filesystem shrinks by partition 3's 2097159
+#                        sectors rounded up to 4 KiB, plus 64 MiB
+#   dry-run-online-non-root  no K3MP_FAKE_ROOT_OK: exit 4, btrfs device
+#                        stats listed among the skipped reads
+#   apply-online         exit 0, calls.log is expected-calls-online.txt
+#                        (the scrub twice, the resize on /, no mount), the
+#                        scrub's and device stats' records and a SHA256SUMS
+#                        that verifies, partition 4 in sfdisk-dump.after.txt,
+#                        the summary's scrub and next boot
+#   online-*             exit 3, the reason listed, no call: partition 3 not
+#                        mounted; mounted, without --online; not mounted at
+#                        /; a mount not btrfs; a mount read-only in its
+#                        options, or in its superblock's; a holder; the
+#                        kernel's view with a second device, another label,
+#                        a balance running, or no exclusive_operation file;
+#                        a swap file on partition 3, partition 3 as swap, a
+#                        swap file findmnt cannot place, no /proc/swaps,
+#                        a /proc/swaps without its header line;
+#                        device stats with an error, a counter missing, or
+#                        another device's path; a gap of 4096 sectors after
+#                        partition 3; --apply with the offline --ack
+#   online-scrub-*, online-mounts-changed, online-size, online-append-fails
+#                        exit 6: the scrub exits 3, counts an uncorrectable
+#                        error, or prints no verify_errors (each at step 2,
+#                        nothing resized, the table unwritten); the second
+#                        scrub counts a checksum error (step 6); the resize
+#                        adds a mount, or takes 4 KiB more (step 4, the
+#                        table unwritten); sfdisk --append fails (step 4,
+#                        no mkfs.ext4 offered for partition 4): each with
+#                        the state's words
 #   lint                 `shellcheck -s bash` of the tool, this test, and the
 #                        wrappers (skipped, and said, when it is absent)
 #
@@ -118,18 +162,21 @@ backup=
 status=
 problems=()
 
-# begin NAME [PATCH]: a case on a fresh copy of the fixture, PATCH (a JSON
-# merge patch) applied, with an empty backup directory.
+# begin NAME [PATCH...]: a case on a fresh copy of the fixture, each PATCH
+# (a JSON merge patch) applied in order, with an empty backup directory.
 begin() {
+	local patch
+
 	name=$1
+	shift
 	problems=()
 	case_dir=$out/k3mp-$name
 	rm -rf -- "$case_dir"
 	mkdir -p -- "$case_dir/state" "$case_dir/root"
 	cp -- "$fakes/k3-nvme.json" "$case_dir/state/state.json"
-	if [ -n "${2:-}" ]; then
-		"$python" -B "$fake" patch "$case_dir/state" "$2"
-	fi
+	for patch in "$@"; do
+		"$python" -B "$fake" patch "$case_dir/state" "$patch"
+	done
 	K3MP_ROOT=$case_dir/root "$python" -B "$fake" setup "$case_dir/state"
 	backup=$case_dir/root/var/k3mp-backup
 	mkdir -p -- "$backup"
@@ -439,6 +486,163 @@ expect_status 2
 expect_output 'USAGE K3MP_FAKE_ROOT_OK=1 needs K3MP_ROOT'
 expect_no_calls
 end
+
+# The online form, on the second board's layout.
+pico='{"table": {"3": {"size": 971651080}, "4": null, "5": null},
+	"kernel": {"3": 971651080, "4": null, "5": null},
+	"filesystems": {"3": {"size": 497485352960}, "4": null, "5": null},
+	"mounts": {"2": ["/boot"], "3": ["/", "/home", "/var"], "4": null, "5": null},
+	"backup_on": "2"}'
+online=("${base[@]}" "${identity[@]}" --online --reference-part 2)
+online_ack="I accept shrinking the mounted root $disk-part3 online from 971651080 to 969553920 sectors"
+online_apply=("${online[@]}" --ack "$online_ack" --apply)
+
+begin dry-run-online "$pico"
+run_tool K3MP_FAKE_ROOT_OK=1 -- "${online[@]}" --backup-dir "$backup"
+expect_status 0
+expect_output 'prefixes every /dev, /sys, /proc, and /run path'
+expect_output "partition 3, $disk-part3 -> $case_dir/root/dev/nvme0n1p3: btrfs, UUID $uuid, label 'fedora', mounted read-write at / /home /var, no holders, no swap on it, no exclusive btrfs operation"
+expect_output 'mount        /home: btrfs, rw,relatime; rw,seclabel,compress=zstd:1,ssd,discard=async,space_cache=v2,subvolid=257,subvol=/home'
+expect_output "kernel       $case_dir/root/sys/fs/btrfs/$uuid: label 'fedora', on nvme0n1p3 alone, exclusive operation none"
+expect_output 'stats        partition 3: write_io_errs 0, read_io_errs 0, flush_io_errs 0, corruption_errs 0, generation_errs 0'
+expect_output 'partition 3 after   start 5122048 size 969553920 end 974675967 (462.32 GiB)'
+expect_output 'new partition 4     start 974675968 size 2097167 end 976773134 (1.00 GiB), 1 MiB aligned'
+expect_output 'online: partition 4 follows partition 3 with no free sector between them, and takes the 7 free sectors after partition 3 (less than 1 MiB)'
+expect_output "the btrfs filesystem shrinks by 1140854784 bytes (partition 3's 2097160 sectors, to 4 KiB, + 64 MiB): 497485352960 -> 496344498176 bytes, in a partition of 496411607040 bytes"
+expect_output "btrfs scrub start -B -R -r -- / > $backup/scrub.before.txt"
+expect_output 'btrfs filesystem resize 1:-1140854784 /'
+expect_output "ack: $online_ack"
+expect_output 'BE_MVP_K3_PARTITION: DRY RUN: nothing was written'
+expect_no_calls
+end
+
+begin dry-run-online-wide-gap "$pico" '{"table": {"3": {"size": 967456775}},
+	"kernel": {"3": 967456775}, "filesystems": {"3": {"size": 495337865216}}}'
+run_tool K3MP_FAKE_ROOT_OK=1 -- "${online[@]}"
+expect_status 0
+expect_output 'new partition 4     start 970481664 size 2097159 end 972578822 (1.00 GiB), 1 MiB aligned'
+expect_output 'and the 4194312 free sectors after partition 3 now follow partition 4'
+expect_output "the btrfs filesystem shrinks by 1140854784 bytes (partition 3's 2097159 sectors, to 4 KiB, + 64 MiB): 495337865216 -> 494197010432 bytes"
+expect_no_calls
+end
+
+begin dry-run-online-non-root "$pico"
+run_tool -- "${online[@]}"
+expect_status 4
+expect_output 'btrfs device stats -- / (precondition 7: the error counters)'
+expect_output 'INCOMPLETE dry run incomplete without root'
+expect_no_calls
+end
+
+begin apply-online "$pico"
+run_tool K3MP_FAKE_ROOT_OK=1 -- "${online_apply[@]}" --backup-dir "$backup"
+expect_status 0
+expect_calls expected-calls-online.txt
+expect_output "BE_MVP_K3_PARTITION: DONE partition 4, $disk-part4 -> $case_dir/root/dev/nvme0n1p4: ext4, label beryllium, UUID 66666666-7777-4888-8999-000000000006, start 974675968, 2097167 sectors (1.00 GiB); be_part=4"
+expect_output 'partition 3: 971651080 -> 969553920 sectors; its btrfs filesystem 497485352960 -> 496344498176 bytes, scrubbed read-only before and after'
+expect_output "at the next boot systemd-growfs grows it to its partition's end (496411607040 bytes); systemd-repart finds no free space after partition 3"
+for file in scrub.before.txt device-stats.before.txt scrub.after.txt \
+	device-stats.after.txt sfdisk-dump.after.txt identity.after.txt SHA256SUMS; do
+	[ -s "$backup/$file" ] || problem "the backup directory has no $file"
+done
+(cd -- "$backup" && sha256sum --quiet -c SHA256SUMS) >/dev/null 2>&1 ||
+	problem "SHA256SUMS does not verify"
+grep -q -x -F "$case_dir/root$disk-part4 : start=   974675968, size=     2097167, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, uuid=11111111-2222-4333-8444-000000000006, name=\"beryllium\"" \
+	-- "$backup/sfdisk-dump.after.txt" || problem "sfdisk-dump.after.txt has no partition 4"
+end
+
+# Each refusal: NAME|FORM|PATCH|REASON, FORM the dry run with --online, the
+# dry run without it, or --apply with the offline --ack; @ROOT@ is the
+# case's K3MP_ROOT and @UUID@ partition 3's filesystem UUID.
+while IFS='|' read -r -u 3 which form patch reason; do
+	begin "online-$which" "$pico" "$patch"
+	case $form in
+	online) args=("${online[@]}") ;;
+	offline) args=("${base[@]}" "${identity[@]}" --reference-part 2) ;;
+	ack) args=("${online[@]}" --ack "$ack" --apply) ;;
+	esac
+	run_tool K3MP_FAKE_ROOT_OK=1 -- "${args[@]}" --backup-dir "$backup"
+	reason=${reason//@ROOT@/$case_dir/root}
+	refused "${reason//@UUID@/$uuid}"
+	end
+done 3<<'REFUSALS'
+unmounted|online|{"mounts": {"3": null}}|(5) partition 3 is not mounted: --online is for the running system's mounted root; an unmounted source takes the form without --online
+no-option|offline|{}|(5) partition 3 is mounted at / /home /var
+not-root|online|{"mounts": {"3": ["/home", "/var"]}}|(5) partition 3 is not mounted at /: --online is for the running root alone
+fstype|online|{"mount_info": {"/var": {"fstype": "ext4"}}}|(5) partition 3 is mounted at /var as ext4, not btrfs
+vfs-ro|online|{"mount_info": {"/home": {"vfs": "ro,relatime"}}}|(5) partition 3 is mounted read-only at /home (ro,relatime; rw,seclabel,
+fs-ro|online|{"mount_info": {"/home": {"fs": "ro,seclabel,subvol=/home"}}}|(5) partition 3 is mounted read-only at /home (rw,relatime; ro,seclabel,subvol=/home)
+holder|online|{"holders": {"3": ["dm-0"]}}|(5) partition 3 has holders: dm-0
+kernel-devices|online|{"kernel_fs": {"3": {"devices": ["nvme0n1p3", "nvme1n1p1"]}}}|(5) the kernel's btrfs filesystem @UUID@ is on nvme0n1p3 nvme1n1p1, not on partition 3 alone (@ROOT@/sys/fs/btrfs/@UUID@/devices)
+kernel-label|online|{"kernel_fs": {"3": {"label": "fedora-old"}}}|(5) the kernel's btrfs filesystem @UUID@ is labelled 'fedora-old', not 'fedora' (@ROOT@/sys/fs/btrfs/@UUID@/label)
+exclusive|online|{"kernel_fs": {"3": {"exclusive_operation": "balance"}}}|(5) an exclusive btrfs operation runs on the source: balance
+exclusive-unknown|online|{"kernel_fs": {"3": {"exclusive_operation": false}}}|(5) @ROOT@/sys/fs/btrfs/@UUID@/exclusive_operation cannot be read: the tool cannot tell whether a balance, a device add, remove, or replace, or a resize runs
+swap-file|online|{"swaps": [["/dev/zram0", "partition"], ["@ROOT@/var/swap/swapfile", "file"]], "swap_on": {"@ROOT@/var/swap/swapfile": "3"}}|(5) swap is active on partition 3: @ROOT@/var/swap/swapfile (file)
+swap-partition|online|{"swaps": [["@ROOT@/dev/nvme0n1p3", "partition"]]}|(5) swap is active on partition 3: @ROOT@/dev/nvme0n1p3 (partition)
+swap-unplaced|online|{"swaps": [["@ROOT@/var/swap/swapfile", "file"]]}|(5) swap entry @ROOT@/var/swap/swapfile (file) in /proc/swaps cannot be placed on a device: the tool cannot tell whether it is on partition 3
+swaps-unreadable|online|{"swaps": false}|(5) @ROOT@/proc/swaps cannot be read, or has no header line: the tool cannot tell whether swap is active on partition 3
+swaps-headerless|online|{"swaps": "@ROOT@/dev/nvme0n1p3 partition 8388604 0 100"}|(5) @ROOT@/proc/swaps cannot be read, or has no header line: the tool cannot tell whether swap is active on partition 3
+stats|online|{"stats": {"corruption_errs": 2}}|(7) btrfs device stats reports errors on partition 3: corruption_errs 2
+stats-absent|online|{"stats": {"flush_io_errs": "omit"}}|(7) btrfs device stats -- / failed or does not report partition 3's five counters once each
+stats-device|online|{"stats_device": "2"}|(7) btrfs device stats -- / failed or does not report partition 3's five counters once each
+gap|online|{"table": {"3": {"size": 971646991}}, "kernel": {"3": 971646991}}|(6) a gap of 4096 sectors follows partition 3: neither less than 1 MiB, which the new partition takes, nor at least the new size
+ack|ack|{}|(11) --ack is not exactly 'I accept shrinking the mounted root /dev/disk/by-id/nvme-WD_Red_SN700_500GB_FAKE0000SERIAL-part3 online from 971651080 to 969553920 sectors'
+REFUSALS
+
+# online_stop NAME PATCH STEP MESSAGE [LINE...]: --apply --online with PATCH
+# stops at step STEP with MESSAGE, every LINE in its output (a LINE !TEXT:
+# no line holds TEXT); a stop at step 2 resized nothing, and a stop that
+# wrote no table says so and wrote none.
+online_stop() {
+	local line
+
+	begin "online-$1" "$pico" "$2"
+	run_tool K3MP_FAKE_ROOT_OK=1 -- "${online_apply[@]}" --backup-dir "$backup"
+	expect_status 6
+	expect_output "STOP step $3: $4"
+	if [ "$3" = 2 ] && grep -q '^btrfs filesystem resize' -- "$case_dir/state/calls.log"; then
+		problem "the filesystem was resized after the scrub failed"
+	fi
+	case $4 in
+	*'was not written' | *'nothing was shrunk')
+		! grep -q '^sfdisk' -- "$case_dir/state/calls.log" ||
+			problem "the partition table was written"
+		;;
+	esac
+	shift 4
+	for line in "$@"; do
+		case $line in
+		'!'*)
+			! grep -q -F -- "${line#!}" "$case_dir/output.txt" ||
+				problem "an output line holds: ${line#!}"
+			;;
+		*) expect_output "$line" ;;
+		esac
+	done
+	end
+}
+
+online_stop scrub-status '{"scrub": [{"status": 3}]}' 2 \
+	'btrfs scrub failed (status 3; its output is scrub.before.txt); nothing was shrunk' \
+	'The partition table is unchanged.'
+online_stop scrub-counter '{"scrub": [{"uncorrectable_errors": 1}]}' 2 \
+	'scrub.before.txt reports uncorrectable_errors 1; nothing was shrunk'
+online_stop scrub-absent '{"scrub": [{"verify_errors": "omit"}]}' 2 \
+	'scrub.before.txt does not report verify_errors once; nothing was shrunk'
+online_stop scrub-after '{"scrub": [{}, {"csum_errors": 1}]}' 6 \
+	'scrub.after.txt reports csum_errors 1' \
+	'The btrfs filesystem was shrunk to fit the new table before the table was written, so either table is safe to boot.' \
+	"sfdisk shrank partition 3's entry and appended partition 4." \
+	"with partition 4 right after partition 3, nothing moves but the filesystem's 64 MiB margin"
+online_stop mounts-changed '{"resize_mount": "/srv"}' 4 \
+	"partition 3's mounts changed since the preconditions; the partition table was not written" \
+	"It is the mounted root: at the next boot systemd-growfs grows it back to its partition's end, or now: btrfs filesystem resize 1:max /."
+online_stop size '{"resize_extra": 4096}' 4 \
+	"the filesystem's size is 496344494080 bytes, not 496344498176; the partition table was not written"
+online_stop append-fails '{"fail": ["append"]}' 4 'sfdisk --append failed' \
+	"sfdisk shrank partition 3's entry but did not append partition 4." \
+	'At the next boot systemd-repart grows partition 3 into any free space right after it' \
+	'!Partition 4 has no filesystem yet'
 
 if command -v shellcheck >/dev/null; then
 	name=lint
