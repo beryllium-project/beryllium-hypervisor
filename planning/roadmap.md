@@ -37,19 +37,34 @@ records are authoritative, with the signed commits of this repository's
 >   physical boundary under the monitor, with M12, the supervisor-domain
 >   lane, beside it; then the seven steps that Plan revision S3-C named
 >   for MVP 2.0.
-> - **A re-cut of MVP 2.0 is proposed** (Plan revision S3-F of the
+> - **MVP 2.0 is re-cut** (Plan revision S3-F of the
 >   [MVP plan](mvp-plan.md#plan-revision-s3-f-mvp-2-0-at-step-5-minor-releases-after-it-and-the-release-process),
->   2026-12-10), on the responsible human's direction of that day. MVP
->   2.0 would end at step (5), M18, once M12 has ended with its last
->   record; it would be declared by his sign-off of a release commit and
->   his signed tag `mvp-2.0`. Each later item, steps (6) and (7),
->   formalization, and the compatibility analysis, would be a minor
->   release of its own (2.1, 2.2, and so on, in the order of release),
->   developed in parallel and landed on `main` one release at a time.
->   It places the release process for MVP 2.0 and its minor releases,
->   with MVP 1.0's release record unchanged, and sets the rules of a
->   public demonstration at the end of January 2027. It builds nothing.
->   Until it is signed, the order below stands.
+>   accepted on 2026-12-10, `fee63d03`), on the responsible human's
+>   direction of that day. MVP 2.0 ends at step (5), M18, once M12 has
+>   ended with its last record; it is declared by his sign-off of a
+>   release commit and his signed tag `mvp-2.0`. Each later item, steps
+>   (6) and (7), formalization, and the compatibility analysis, is a
+>   minor release of its own (2.1, 2.2, and so on, in the order of
+>   release), developed in parallel and landed on `main` one release at
+>   a time. It places the release process for MVP 2.0 and its minor
+>   releases, with MVP 1.0's release record unchanged, and sets the
+>   rules of a public demonstration at the end of January 2027. It
+>   builds nothing.
+> - **The plan of step (6), the first non-Linux VS domain, is proposed**
+>   (M20, 2026-12-10). It rests on Plan revision S3-F. Its
+>   [plan](mvp-m20-plan.md) has the runtime chosen by a bake-off in
+>   scratch, under one common adapter of the MVP's monitor and under
+>   emulation: Hermit and seL4 with Microkit tried, a purpose-built Rust
+>   runtime as the calibration control, minimal Linux as the control,
+>   and the sidebar's other candidates not tried, each for its reason,
+>   LiteBox among them (a port of it is not in M20, by the responsible
+>   human's answer of 2026-12-10). A design then chooses one by a rule
+>   fixed in advance, or the work stops. By the plan's defaults, the
+>   runtime takes `anchor`'s protected VS domain's part in a scenario of
+>   its own, beside Linux in the other VS domain, with `anchor`'s policy
+>   and sealed configuration and the layout's header unchanged, no FP,
+>   the SBI calls of today, and its denied accesses made from VU mode.
+>   It plans nothing on the board.
 > - **M11 is complete.** Each hart that the monitor uses is confined by
 >   a physical access profile that M-mode programs, under a firmware
 >   build of the project's own. Under emulation the M11 candidate passed
@@ -121,8 +136,8 @@ records are authoritative, with the signed commits of this repository's
 >   (`8d823a23`). The [evidence record](mvp-m15-evidence.md) has what
 >   was run.
 > - **Next:** M18's build, M18-3, under emulation; M19-2, the tools'
->   changes for the second board; the responsible human's decision on
->   Plan revision S3-F; and the plan of step (6), being written.
+>   changes for the second board; and the responsible human's decision
+>   on the plan of step (6), M20.
 > - **Step (4), the serialized mapping and invalidation protocol, is
 >   complete** (M16). Every scenario but `remap` keeps its boot
 >   mappings; `remap`'s own runs and its test rows, under emulation, are
@@ -251,7 +266,7 @@ The CHERI platform, into main ....................... merged 2026-11-10 (a0d0b78
 MVP plan revision S3-D: MVP 2.0's order ............. accepted 2026-11-10 (b332f658)
 Security model v1, Part 1 Revision 4 ................ accepted 2026-11-11 (0b14b3b6)
 MVP plan revision S3-E: the board's firmware ........ accepted 2026-11-16 (8f07d612)
-MVP plan revision S3-F: MVP 2.0 re-cut .............. proposed 2026-12-10
+MVP plan revision S3-F: MVP 2.0 re-cut .............. accepted 2026-12-10 (fee63d03)
 M11: the physical boundary under the monitor ........ complete: emulation 2026-11-18 (cf79de89); one board 2026-11-23 (489efd38)
 M12: the supervisor-domain lane ..................... its steps ended; revision 2 (2026-11-21) waits on answers
 M13: the board's device facts ....................... complete: plan 2026-11-23 (ac3bd40f); result 2026-11-25 (d6d5492c)
@@ -260,9 +275,10 @@ M15: the first device path, under emulation ......... complete: plan 2026-11-27;
 M16: the mapping and invalidation protocol .......... complete: plan 2026-12-01 (dd7eb991); Revision 6 2026-12-04 (f4b93ba0); design 2026-12-04 (d7531c0b); build 2026-12-06 (43a41906, 5416822e); result 2026-12-07 (767251e3)
 M17: Model 0.3, the generalized model ............... complete: plan 2026-12-01 (9048d061); the model's page 2026-12-03 (829f5204); build 2026-12-04 (24afdea4); result 2026-12-05 (61102bdb)
 M18: restart, notifications, and a vocabulary ....... plan 2026-12-06 (bbafea38); Revision 7 and the design 2026-12-07 (0c445a97); build under way  <- YOU ARE HERE
-M19: the second board's platform record ............ plan 2026-12-09 (9eb466fe); the tools' changes under way
+M19: the second board's platform record ............. plan 2026-12-09 (9eb466fe); the tools' changes under way
+M20: the first non-Linux VS domain .................. plan proposed 2026-12-10
 The H57 and H58 analyses ............................ accepted 2026-12-01 (a7025418)
-MVP 2.0 steps (6) and (7), then its last step ....... planned; each needs its own plan (S3-F, proposed, would make each a minor release)
+MVP 2.0 step (7), then its last step ................ planned; each needs its own plan, and is a minor release (S3-F)
 MVP 3.0 and MVP 4.0 ................................. named in the MVP plan; not planned
 ```
 
@@ -353,7 +369,8 @@ repository's `main`.
 | MVP 2.0 | M17: Model 0.3, the generalized model | Plan accepted 2026-12-01 (`9048d061`); the model's page accepted 2026-12-03 (`829f5204`); the build accepted 2026-12-04 (`24afdea4`); its result accepted 2026-12-05 (`61102bdb`) | [Plan](mvp-m17-plan.md), [page](architecture-model-0.3.md), [evidence](architecture-model-0.3-evidence.md) |
 | MVP 2.0 | M18: restart, notifications, and a management vocabulary | Plan accepted 2026-12-06 (`bbafea38`); Revision 7 of the security model and the design accepted 2026-12-07 (`688121de`, `0c445a97`); build under way | [Plan](mvp-m18-plan.md), [design](mvp-m18-design.md) |
 | MVP 2.0 | M19: the second board's platform record | Plan accepted 2026-12-09 (`9eb466fe`); M19-2, the tools' changes, under way | [Plan](mvp-m19-plan.md) |
-| MVP 2.0 | Plan revision S3-F: MVP 2.0 at step (5), minor releases after it, and the release process | Proposed 2026-12-10 | [MVP plan](mvp-plan.md) |
+| MVP 2.0 | Plan revision S3-F: MVP 2.0 at step (5), minor releases after it, and the release process | Accepted 2026-12-10, `fee63d03` | [MVP plan](mvp-plan.md) |
+| MVP 2.0 | M20: the first non-Linux VS domain | Plan proposed 2026-12-10 | [Plan](mvp-m20-plan.md) |
 | MVP 2.0 | The scaling and residual-risk analyses (H57, H58) | Accepted 2026-12-01 (`a7025418`), as analyses and as of the tree that they read | [Scaling](h57-scaling-analysis.md), [residual risk](h58-residual-risk-analysis.md) |
 
 ## Planned sequence
@@ -373,7 +390,7 @@ at its own commit, and none is authorized until then.
 | (3) | M15: one static pass-through device path and the I/O service VS domain | The implementation plan's milestone 5, under emulation first, and without the restart, which is step (5)'s. One assignment unit is to be given to one VS domain for a whole boot, with an IOMMU model in the path of its bus masters' requests; each invariant of Revision 5 is to be shown, or what cannot be shown named in the limit. A device path on the board needs a plan of its own afterwards | [Plan](mvp-m15-plan.md) accepted 2026-11-27 (`4e0daa11`); [design](mvp-m15-design.md) accepted 2026-11-27 (`5c4d9243`); the build's first range accepted 2026-11-30 (`c1107fed`), and its negative cases, M15-3f, 2026-12-01 (`11c681b2`); its [result](mvp-m15-result.md) accepted 2026-12-04 (`8d823a23`) |
 | (4) | M16: the serialized mapping and invalidation protocol | The implementation plan's milestone 4, which the device path and dynamic management both need, with its proof targets. One control operation at a time is to take the G-stage mappings in force for a VS domain from one declared state to another, under emulation, with the device side specified and not built | Its [plan](mvp-m16-plan.md) was accepted on 2026-12-01 (`dd7eb991`), and Revision 6 of the security model and its [design](mvp-m16-design.md) on 2026-12-04 (`f4b93ba0`, `d7531c0b`); its build, M16-3, under emulation, was accepted in two ranges on 2026-12-06 (`43a41906`, `5416822e`); its result was accepted on 2026-12-07 (`767251e3`), in its [evidence record](mvp-m16-evidence.md) |
 | (5) | M18: dynamic management | Restart, notifications, and a management vocabulary, after the runtime-check (H08) and capability (H09) triggers are evaluated for it. For one named use case, U6, static management, whose rights, notification bindings, and restart attributes are all sealed before boot: in one device-free scenario under emulation, a VS domain restarted on its own hart, with its kernel Image and device tree as measured at launch placed again from a pristine copy, resumed after a pause, and notified by another. M18 is a bounded piece of step (5), not its completion | Its [plan](mvp-m18-plan.md) was accepted on 2026-12-06 (`bbafea38`); Revision 7 of the security model and its [design](mvp-m18-design.md) were accepted on 2026-12-07 (`688121de`, `0c445a97`); its build, M18-3, under emulation, is under way |
-| (6) | The first non-Linux VS domain | Chosen by a bake-off of runtimes, LiteBox among them, after the service ABI is demonstrated | Planned |
+| (6) | M20: the first non-Linux VS domain | Chosen by a bake-off of runtimes, after the service ABI is demonstrated: four tried, Hermit and seL4 with Microkit among them, and LiteBox not tried; by its plan's defaults, a runtime taking `anchor`'s protected VS domain's part in a scenario of its own, beside Linux, under emulation | Its [plan](mvp-m20-plan.md) proposed on 2026-12-10 |
 | (7) | Attestation over MVP 1.0's measurement log | A simulated root of trust, after the log's event semantics, the verifier's trust boundary, key custody, freshness, and replay rules are fixed | Planned |
 | Last | The compatibility analysis | The identity, ownership, measurement, and ABI boundaries of memory protection tables and of CoVE, against MVP 2.0's architecture; it builds on M12 | Planned |
 
@@ -394,15 +411,14 @@ the [project snapshot](project-snapshot-mvp-1.0-rc2.md)'s verification
 stages for the proof-bearing subset's decision functions, and stage 3's
 cut-point contracts for the trap vector and the resume tail.
 
-Plan revision S3-F, proposed on 2026-12-10, would change this sequence.
-Until its proposing commit is signed, the order above stands. Once it
-is: steps (1) to (5) keep their order, and MVP 2.0 ends at step (5),
-M18, once M12 has ended; steps (6) and (7), formalization, and the
+Plan revision S3-F, accepted on 2026-12-10 (`fee63d03`), changes this
+sequence: steps (1) to (5) keep their order, and MVP 2.0 ends at step
+(5), M18, once M12 has ended; steps (6) and (7), formalization, and the
 compatibility analysis each become a minor release of MVP 2.0's line
 (2.1, 2.2, and so on, in the order of release), developed in parallel,
 each after its own dependencies, and landed on `main` one release at a
-time. The plan of step (6) is being written on the responsible human's
-word of 2026-12-10.
+time. The plan of step (6), M20, was proposed on 2026-12-10, on the
+responsible human's word of that day.
 
 ## Dropped workstreams
 
@@ -505,13 +521,12 @@ MVP ladder (Plan revision S3-C, re-cut by S3-D) places them. MVP 1.0
 took the static part of milestone 4 and measurement. MVP 2.0 takes the
 device path (milestone 5), the serialized protocol (milestone 4),
 dynamic management (milestone 3's dynamic part), and attestation; Plan
-revision S3-F, proposed, would release attestation, like the rest of
-MVP 2.0's row after step (5), as a minor release after MVP 2.0. MVP
-3.0 is a set of research tracks, each with its own trigger and hardware
-precondition: memory protection tables and CoVE on hardware, CHERI, and
-policy composition. MVP 4.0 is general guests, defined by a guest
-profile that its plan fixes. Each rung, and each step in it, needs its
-own plan.
+revision S3-F releases attestation, like the rest of MVP 2.0's row
+after step (5), as a minor release after MVP 2.0. MVP 3.0 is a set of
+research tracks, each with its own trigger and hardware precondition:
+memory protection tables and CoVE on hardware, CHERI, and policy
+composition. MVP 4.0 is general guests, defined by a guest profile that
+its plan fixes. Each rung, and each step in it, needs its own plan.
 
 | Phase | Goal | Key non-goal | Rung |
 | --- | --- | --- | --- |
@@ -549,11 +564,11 @@ roadmap_earlier_version=git-show-mvp-1.0:planning/roadmap.md
 mvp_1_0=published-2026-11-08;tag-mvp-1.0;release-commit-0b2a4367;milestones-M0-M10-accepted
 development_line=main;each-commit-signed-off-and-pushed-by-the-responsible-human
 cheri_platform=merged-into-main-2026-11-10-a0d0b78b;emulation-only;outside-the-claim
-mvp_2_0_order=M11-first;M12-beside;then-S3-C-steps-1-to-7;then-the-compatibility-analysis;S3-F-proposed-2026-12-10-would-end-2.0-at-step-5-and-make-the-rest-minor-releases
+mvp_2_0_order=M11-first;M12-beside;then-S3-C-steps-1-to-5;2.0-ends-at-step-5-by-S3-F;then-steps-6-and-7-formalization-and-the-compatibility-analysis-as-minor-releases
 s3d=accepted-2026-11-10-b332f658
 security_model_v1_revision_4=accepted-2026-11-11-0b14b3b6
 s3e=accepted-2026-11-16-8f07d612
-s3f=proposed-2026-12-10;MVP-2.0-at-step-5-M18-with-M12-ended;the-rest-minor-releases-2.x-in-parallel;the-release-process-for-2.0-and-2.x;a-public-demonstration-at-the-end-of-January-2027
+s3f=accepted-2026-12-10-fee63d03;MVP-2.0-at-step-5-M18-with-M12-ended;the-rest-minor-releases-2.x-in-parallel;the-release-process-for-2.0-and-2.x;a-public-demonstration-at-the-end-of-January-2027
 security_model_v1_revision_5=accepted-2026-11-26-5206c07a
 security_model_v1_revision_6=accepted-2026-12-04-f4b93ba0
 m11=complete;plan-77eabce5;emulation-result-cf79de89-2026-11-18;board-result-489efd38-2026-11-23
@@ -565,8 +580,9 @@ m16=complete;MVP-2.0-step-4;the-serialized-mapping-and-invalidation-protocol;und
 m17=complete;MVP-2.0;Model-0.3-the-generalized-model;apart-from-the-seven-steps;an-abstract-model;no-claim-about-the-C;plan-9048d061-2026-12-01;page-829f5204-2026-12-03;build-24afdea4-2026-12-04;result-61102bdb-2026-12-05
 m18=MVP-2.0-step-5;restart-notifications-and-a-management-vocabulary;under-emulation;plan-bbafea38-2026-12-06;revision-7-688121de-and-design-0c445a97-2026-12-07;build-M18-3-under-way
 m19=MVP-2.0;the-second-board's-platform-record;apart-from-the-seven-steps;one-K3-Pico-ITX;the-MVP-1.0-release's-images;plan-9eb466fe-2026-12-09;M19-2-the-tools-under-way
+m20=MVP-2.0-step-6;the-first-non-Linux-VS-domain;under-emulation;a-bake-off-then-a-design;plan-proposed-2026-12-10;rests-on-S3-F;LiteBox's-port-not-in-M20
 h57_h58_analyses=MVP-2.0;apart-from-the-seven-steps;accepted-2026-12-01-a7025418;no-finding-decided
-next=M18-3-the-build;M19-2-the-tools;the-decision-on-S3-F;the-step-6-plan
+next=M18-3-the-build;M19-2-the-tools;the-decision-on-the-M20-plan
 board_results=diagnostic-evidence-from-one-board;not-hardware-validation
 kvm0=dropped-2026-10-08-records-retained
 r8_h1_h4=dropped-2026-10-08-never-authorized
@@ -580,8 +596,7 @@ r8_h1_h4=dropped-2026-10-08-never-authorized
   as they stood at the release's source commit
 - Maintained definitions and disambiguations: [glossary](glossary.md)
 - The MVP ladder, its milestones, and the board policy: the
-  [MVP plan](mvp-plan.md), with its Plan revisions S3-A to S3-E, and
-  S3-F, proposed
+  [MVP plan](mvp-plan.md), with its Plan revisions S3-A to S3-F
 - MVP 2.0's plans and records: the [M11 plan](mvp-m11-plan.md), its
   [board addendum](mvp-m11-board-addendum.md), and its
   [evidence record](mvp-m11-evidence.md); the [M12 plan](mvp-m12-plan.md),
@@ -598,8 +613,9 @@ r8_h1_h4=dropped-2026-10-08-never-authorized
   [M17 plan](mvp-m17-plan.md), the page of
   [Model 0.3](architecture-model-0.3.md), and its
   [evidence record](architecture-model-0.3-evidence.md); and the
-  [M18 plan](mvp-m18-plan.md) and [design](mvp-m18-design.md); and the
-  [M19 plan](mvp-m19-plan.md)
+  [M18 plan](mvp-m18-plan.md) and [design](mvp-m18-design.md); the
+  [M19 plan](mvp-m19-plan.md); and the [M20 plan](mvp-m20-plan.md),
+  proposed
 - MVP 1.0's plans, records, and evidence: the MVP 1.0 rows of
   [milestone status](#milestone-status); its release record,
   `RELEASE.md`

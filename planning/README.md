@@ -2109,7 +2109,33 @@ public push now.
   to Q15. Its acceptance would authorize no write on the board beyond
   S3-A.1's, no firmware, no NOR write but U-Boot's saved environment,
   nothing over USB, no kexec, and no change to the release, its tag, an
-  image, or the claim. Proposed 2026-12-09.
+  image, or the claim. Proposed 2026-12-09, and accepted on 2026-12-09
+  at `9eb466fe`.
+- `mvp-m20-plan.md`: the bounded plan of milestone M20, MVP 2.0's step
+  (6) in the MVP plan (S3-C.2): the first VS domain that does not run
+  Linux, chosen by a bake-off of four of the runtime sidebar's
+  candidates, the rest not tried. It rests on Plan revision S3-F,
+  accepted on 2026-12-10 at `fee63d03`, which makes the step a minor
+  release. What the monitor offers a VS domain today, and what of the
+  tools assumes Linux; the candidates as they stand upstream (Hermit
+  and seL4 with Microkit tried, a purpose-built Rust `no_std` runtime
+  as the calibration control, written as a small reusable runtime,
+  minimal Linux as the control, the rest not tried, each with its
+  reason, LiteBox among them); the inventory of changes and of what
+  M8's records bind, as far as it is known; ten requirements; the
+  bake-off's eight steps, in scratch, under one common adapter of the
+  monitor and under emulation, with a contract sheet for each
+  candidate, and its decision rule, fixed in advance; fifteen rules;
+  fourteen decisions for the design; M20-1 to M20-4 (the plan; the
+  bake-off and the design; the build; the words and the gates); soft
+  limits; fifteen stops; one decision by name, for the bake-off's
+  scratch alone; and Q1 to Q12. By the responsible human's answer to
+  Q12 (2026-12-10), a port of LiteBox to RISC-V is not in M20. By its
+  defaults the runtime takes `anchor`'s protected VS domain's part in a
+  scenario of its own, beside Linux, with `anchor`'s policy and sealed
+  configuration and the layout's header unchanged. Its acceptance would
+  authorize the bake-off and the writing of the design, and no
+  committed code. Proposed 2026-12-10.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its
