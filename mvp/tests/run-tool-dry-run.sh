@@ -2623,6 +2623,10 @@ case_m19_env_k3() {
 		grep -qx 'env_k3_check=AT-UBOOT' "$K3_RUN_ROOT/preflight-before/preflight.txt" &&
 		grep -qx 'env_k3=AT-UBOOT' "$K3_RUN_ROOT/env/records.txt"; } ||
 		fail "m19-env-k3: env_k3.txt not left to U-Boot"
+	printf '# edited\n' >>"$K3_RUN_LIST"
+	K3_ENV_CONFIRM=$(bootcmd_sha12) env_step m19-env-k3.listed 1 install "$probe_image"
+	grep -q '^verdict=STOP stop=3 the run list .* is not the one staged ' "$K3_RUN_ROOT/env/install.txt" ||
+		fail "m19-env-k3: an install with the list changed after its staging, not stop 3"
 	pico_board m19-env-k3-key '{}' "{\"env\": $("$python" -B -c 'import json, sys
 print(json.dumps(dict(json.loads(sys.argv[1]), bootstopkey="x", be_x="1")))' "$human_env")}"
 	pico_prepare m19-env-k3-key "$probe_image"
@@ -2631,7 +2635,7 @@ print(json.dumps(dict(json.loads(sys.argv[1]), bootstopkey="x", be_x="1")))' "$h
 		grep -qx 'finding be_x present' "$K3_RUN_ROOT/env/records.txt" &&
 		grep -q '^verdict=STOP stop=3 a precondition fails' "$K3_RUN_ROOT/env/records.txt"; } ||
 		fail "m19-env-k3-key: a stop key and a be_ name in record 1 not stop 3"
-	pass m19-env-k3 "no bootfs: the release's preflight STOP, the board's AT-UBOOT and record PASS; a stop key and a be_ name in record 1: stop 3"
+	pass m19-env-k3 "no bootfs: the release's preflight STOP, the board's AT-UBOOT and record PASS; an install with the list changed after its staging: stop 3; a stop key and a be_ name in record 1: stop 3"
 }
 
 case_m19_characterize() {
@@ -2835,6 +2839,17 @@ case_m19_campaign() {
 	install m19-campaign
 	K3_RUN_LIST='' expect m19-campaign.unlisted-groups 2 "$tools/k3-campaign.sh" "$(group_of "$probe_image")"
 	expect m19-campaign.groups 2 "$tools/k3-campaign.sh" "$(group_of "$probe_image")"
+	cp -- "$K3_RUN_LIST" "$out/m19-campaign.list" && printf '# edited\n' >>"$K3_RUN_LIST"
+	lines=$(wc -l <"$K3_RUN_ROOT/resets.tsv")
+	expect m19-campaign.edited 1 "$tools/k3-campaign.sh"
+	{ grep -q '^BE_MVP_K3_CAMPAIGN: STOP the run list .* is not the one staged ' "$out/m19-campaign.edited.txt" &&
+		[ "$(wc -l <"$K3_RUN_ROOT/resets.tsv")" = "$lines" ] && [ ! -e "$K3_RUN_ROOT/run-list.txt" ]; } ||
+		fail "m19-campaign: the list edited after the install, not stop 3 before any reset"
+	cp -- "$out/m19-campaign.list" "$K3_RUN_LIST" && printf '# another\n' >"$K3_RUN_ROOT/run-list.txt"
+	expect m19-campaign.another 1 "$tools/k3-campaign.sh"
+	{ grep -q '^BE_MVP_K3_CAMPAIGN: STOP K3_RUN_ROOT/run-list.txt holds another list ' "$out/m19-campaign.another.txt" &&
+		[ "$(wc -l <"$K3_RUN_ROOT/resets.tsv")" = "$lines" ] && rm -- "$K3_RUN_ROOT/run-list.txt"; } ||
+		fail "m19-campaign: a run-list.txt of another list in the run root, not a stop before any reset"
 	expect m19-campaign.run "$judged_status" env K3_MEASURED_DTB="$measured_dtb" "$tools/k3-campaign.sh"
 	if judged m19-campaign "the list's stop 3 before any copy, its staging, the install's stop 3, its two runs"; then
 		{ cmp -s -- "$K3_RUN_LIST" "$K3_RUN_ROOT/run-list.txt" &&
@@ -2905,7 +2920,7 @@ case_m19_campaign() {
 		[ "$(wc -l <<<"$name")" = 1 ] && grep -qx 'stop=4 outcome-timeout' "$name" &&
 		[ ! -e "$K3_RUN_ROOT/env/select-01.txt" ]; } ||
 		fail "m19-campaign: a hang not stop=4 at the list's first run, with no further run"
-	pass m19-campaign "the list: a flat image not the release's, stop 3 before any copy; pairs with it, pairs without it, and another board's staging refused (2), with no board command; staged with its digest; its install without it refused (2); the install of its second image, stop 3; of its first, PASS; a group with it, or without it, refused (2); its two runs and select, the list in the run root; its board record (the second board's words, the images' tag and manifest, both images listed, the map private, each preflight without its private facts, each private copy whole, the raw captures' and the partition's digests in the private store alone, each run's result.json its run root's with the capture's digest private, no raw capture's digest and no private value of the preflights anywhere in the record); a hang: stop=4 outcome-timeout at its first run, no further run"
+	pass m19-campaign "the list: a flat image not the release's, stop 3 before any copy; pairs with it, pairs without it, and another board's staging refused (2), and copies changed after its check stop 3, each with no board command; staged with its digest; its install without it refused (2); the install of its second image, stop 3; of its first, PASS; a group with it, or without it, refused (2); the list edited after the install, stop 3, no reset, no run-list.txt; another list's run-list.txt in the run root, a stop, no reset; its two runs and select, the list in the run root; its board record (the second board's words, the images' tag and manifest, both images listed, the map private, each preflight without its private facts, each private copy whole, the raw captures' and the partition's digests in the private store alone, each run's result.json its run root's with the capture's digest private, no raw capture's digest and no private value of the preflights anywhere in the record); a hang: stop=4 outcome-timeout at its first run, no further run"
 }
 
 # The session cases, each on boards of its own, in four lanes at once (each

@@ -22,8 +22,10 @@
 #   K3_RUN_LIST=LIST k3-campaign.sh
 #
 # With K3_RUN_LIST, the groups are the list's (tools/k3-runs.py), each
-# run's files checked against the release's record first (the plan's stop
-# 3; exit 1, no run made), and the list is copied to K3_RUN_ROOT/run-list.txt.
+# run's files checked against the release's record first, and the list must
+# be the one staged (its SHA-256 the staging record's run_list_sha256): else
+# the plan's stop 3, exit 1, no run made. The list is copied to
+# K3_RUN_ROOT/run-list.txt once, never over another list.
 # With K3_BOARD, K3_RUN_LIST is required, and no group is given (exit 2).
 # NAME is the image's staged name (tools/k3-stage.sh), IMAGE, FLAT, and
 # EXPECT tools/k3-run.sh's IMAGE, K3_FLAT, and K3_EXPECT, REPORT its
@@ -101,6 +103,10 @@ if [ -n "${K3_RUN_LIST:-}" ]; then
 		printf "BE_MVP_K3_CAMPAIGN: STOP the run list %s: its files are not the release's record's (the plan's stop 3); no run was made\n" "$K3_RUN_LIST" >&2
 		exit 1
 	}
+	[ "$(sha256sum <"$K3_RUN_LIST" | cut -d' ' -f1)" = "$(sed -n 's/^run_list_sha256=//p' -- "$run_root/stage/staging.txt" 2>/dev/null)" ] || {
+		printf "BE_MVP_K3_CAMPAIGN: STOP the run list %s is not the one staged (its SHA-256 is not the staging record's run_list_sha256; the plan's stop 3); no run was made\n" "$K3_RUN_LIST" >&2
+		exit 1
+	}
 	mapfile -t groups <<<"$groups"
 	set -- "${groups[@]}"
 fi
@@ -159,7 +165,8 @@ if [ "$(value verdict "$run_root/env/install.txt")" != PASS ] ||
 fi
 "$script_dir/k3-console.sh" check >/dev/null || stopped=${stopped:-"the console or the reset settings (tools/k3-console.sh check)"}
 
-[ -z "${K3_RUN_LIST:-}" ] || [ -n "$stopped" ] || cp -- "$K3_RUN_LIST" "$run_root/run-list.txt"
+[ -z "${K3_RUN_LIST:-}" ] || [ -n "$stopped" ] || (set -C && cat -- "$K3_RUN_LIST" >"$run_root/run-list.txt") 2>/dev/null ||
+	cmp -s -- "$K3_RUN_LIST" "$run_root/run-list.txt" || stopped="K3_RUN_ROOT/run-list.txt holds another list than $K3_RUN_LIST"
 skip=${K3_CAMPAIGN_SKIP:-0}
 [[ $skip =~ ^[0-9]+$ ]] && [ "$skip" -lt "$#" ] ||
 	usage "K3_CAMPAIGN_SKIP must be a number of groups below $#"
