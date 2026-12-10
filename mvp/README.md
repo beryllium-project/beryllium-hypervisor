@@ -438,7 +438,10 @@ nothing under `src/`, `shim/`, `guest/`, or `scenarios/` changes, and no
 image is built for it. The setting `K3_BOARD=k3-pico-itx` selects the
 second board in each board tool, and without it each tool is as tagged;
 on the second board the tools run directly
-([The second board's tools](#the-second-boards-tools-m19-2)).
+([The second board's tools](#the-second-boards-tools-m19-2)). The
+partition tool gains an online form, `--online`, for that board's
+mounted root; without it, the tool checks and does what it did at the
+tag ([The second board's partition](#the-second-boards-partition-m19-2)).
 
 ## Design
 
@@ -1911,6 +1914,74 @@ TMPDIR=$PWD/build/mvp/tmp PYTHON=/usr/bin/python3 \
   OPENSBI_FW=$PWD/build/k3-b1/opensbi-build/platform/generic/firmware/fw_dynamic.bin \
   K3_DRY_RUN_WITHOUT_EVALUATOR=1 mvp/tests/run-tool-dry-run.sh build/mvp build/mvp/run-tool-check
 ```
+
+### The second board's partition (M19-2)
+
+On the second board the responsible human makes the Beryllium partition
+once (the M19 plan's Q10), with the partition tool's online form,
+`tools/k3-make-partition.sh --online`, from the running Fedora. Its
+source is that Fedora's Btrfs root, the NVMe's third partition, mounted
+at `/`, `/home`, and `/var` (its subvolumes `root`, `home`, and `var`),
+which cannot be unmounted while that Fedora runs; and at every boot
+`systemd-repart` grows the root partition into any free space after it,
+and `systemd-growfs` grows the Btrfs to its partition's end. Without
+`--online` the tool refuses a mounted source, as tagged, and with it an
+unmounted one: the COM260's form checks, does, and prints what it did at
+the tag, but for `--help`, which also describes the online form. The
+online form:
+
+- requires the source mounted at `/`, every mount of it its Btrfs and
+  read-write in both the mount's options and the superblock's; the
+  kernel's view of the filesystem (`/sys/fs/btrfs/<UUID>/`) the source
+  alone, with the expected label, and no exclusive Btrfs operation
+  running (a balance, a device add, remove, or replace, a resize); no
+  holders; no swap on the source (`/proc/swaps`); and each of the
+  source's five Btrfs error counters (`btrfs device stats`) 0;
+- places the new partition so that no free sector is left after the
+  shrunk source: where fewer than 1 MiB of free sectors follow the
+  source, as on this board, where the root ends 7 sectors before the
+  last usable one, the new partition ends at the last usable sector,
+  starts on a 1 MiB boundary, and the source ends right before it; so
+  `systemd-repart` finds no free space after the root at the next boot;
+- checks the filesystem by a read-only scrub in the foreground, before
+  the shrink and after the new filesystem, in place of `btrfs check`,
+  which cannot run on a mounted filesystem, and records each scrub and
+  the error counters in the backup directory;
+- shrinks the filesystem on `/`, in use, by the sectors that the source
+  loses, rounded up to 4 KiB, plus 64 MiB, a margin that
+  `systemd-growfs` takes back at the next boot; and checks, before the
+  first table write, that the table is the backed-up one, that the
+  source's mounts are the ones found, and that the filesystem has its
+  shrunk size;
+- names the online form and the source's sizes in its `--ack` line, and
+  at a stop says which of `sfdisk`'s two writes returned success and
+  what the next boot does.
+
+The backup directory to give it is `/boot/be-backup`, on the ext4
+`/boot` (the second partition): `/root`, which the tool's help suggests
+for the COM260, is on the source, which the tool refuses as a backup
+directory, and `/tmp` is a tmpfs, lost at a reboot. The tool prints the
+new partition's number, `be_part=4` on this table, which the session
+reads back from its output and does not assume. What the online form
+cannot show: a scrub checks every block's checksum, not the trees'
+references, as `btrfs check` does; the running system writes to the
+filesystem throughout, and Btrfs relocates its data while it shrinks, so
+a power loss then leaves the filesystem at one size or the other, with
+the table untouched. The partition tool's self-test holds a case for
+each rule of the online form, on the fake block tools, with a fixture
+of this board's table.
+
+The responsible human first backs up the root off the drive, then runs
+the tool on the board's own console (his picocom) or in `tmux` there,
+never over a bare SSH session. The guide's
+[section 4](docs/guide.md#the-second-boards-partition-m19-2) gives the
+commands in their order: the backup (read-only snapshots of the three
+subvolumes, their `btrfs send` streams copied to the workstation, the
+recommended way; or to a USB drive; or, a fallback alone, Fedora's image
+written again), the dry run and the apply, the records copied off, the
+checks after the next boot, and the restore. A restore of the streams
+needs a system that does not run from the NVMe's root, which is untried
+on this board; the table alone is restored from the running Fedora.
 
 ### Make controls
 
@@ -10520,7 +10591,12 @@ Original 92 lines, copy 224; 19 hunks, 38 removed, 170 added, 54 unchanged. `IMA
   `tests/fake-partition-tools/` (M5-1):** the human-run partition tool
   (1,226 lines) and its host self-test (365 lines, 22 cases) on fake block
   tools and a fixture of the board's disk (see
-  [M5-1 to M5-4](#m5-1-to-m5-4-2026-10-29-and-30)).
+  [M5-1 to M5-4](#m5-1-to-m5-4-2026-10-29-and-30)). M19-2 adds its online
+  form, for the second board's mounted root: the tool is 1,620 lines, and
+  the self-test 663 lines, 61 cases, the online form's on a fixture of
+  that board's disk, with `expected-calls-online.txt` the calls of its
+  apply (see
+  [The second board's partition](#the-second-boards-partition-m19-2)).
 - **`tools/k3-console.sh`, `tools/k3-uboot.py` (M5-2):** the console tool,
   the only path from automation to the U-Boot prompt and the only tool
   that resets the board (551 lines), and its reader of the serial log

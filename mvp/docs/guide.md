@@ -843,6 +843,9 @@ plan (`planning/mvp-m5-plan.md`) carries it out:
   the session's `be_part`. It rolls nothing back: a failure prints the
   state, the backups, and the restore command. No automation runs it; its
   self-test, on fake block tools, is part of `./mvp/mvp check`.
+- **On the second board, creates it with the tool's online form**, from
+  the running Fedora, after a backup of the root off the drive
+  ([The second board's partition](#the-second-boards-partition-m19-2)).
 - **Confirms the board free** before any board command, and keeps other
   uses off it from the install to the restore.
 - **Confirms the recorded `bootcmd`** at the install (`K3_ENV_CONFIRM`), and
@@ -1163,8 +1166,11 @@ without it each tool is as the sections above describe. With it:
 The wrapper refuses its board commands and `board-evidence` while
 `K3_BOARD`, `K3_RUN_LIST`, or `K3_BUILD` is set, so a session runs the
 tools directly, from the repository's root, and every reset is the
-human's (`K3_RESET` unset). The characterization (the plan's rule 4)
-comes first, a session of its own in a run root of its own:
+human's (`K3_RESET` unset). Before either session the human makes the
+Beryllium partition, once
+([The second board's partition](#the-second-boards-partition-m19-2)).
+The characterization (the plan's rule 4) comes first, a session of its
+own in a run root of its own:
 
 ```sh
 export K3_BOARD=k3-pico-itx K3_RUN_LIST=$PWD/mvp/k3-runs-pico-itx.txt K3_BUILD=$PWD/build/mvp
@@ -1203,6 +1209,153 @@ python3 -I -B mvp/tools/evidence.py --board "$K3_RUN_ROOT" --build "$K3_BUILD" \
 After a stop, the close-out is `k3-env.sh restore`, then the preflight
 after and the record, as above. A run on this board is diagnostic
 bring-up evidence for one board, as above.
+
+### The second board's partition (M19-2)
+
+On the second board the Beryllium partition is made with the partition
+tool's online form, `--online`, from the running Fedora. Its source is
+that Fedora's Btrfs root, the NVMe's third partition, mounted at `/`,
+`/home`, and `/var`, which cannot be unmounted while that Fedora runs;
+and at every boot `systemd-repart` grows the root partition into any
+free space after it, and `systemd-growfs` grows the Btrfs to its
+partition's end. The tool shrinks the mounted root and places the new
+partition so that no free sector is left after it; it checks the
+filesystem by a read-only scrub before and after, since `btrfs check`
+cannot run on a mounted filesystem. The README's
+[The second board's partition](../README.md#the-second-boards-partition-m19-2)
+lists what it checks and what it cannot show. The human runs it once,
+after a backup of the root off the drive, on the board's own console
+(his picocom) or in `tmux` there, never over a bare SSH session, and
+reads the dry run before the apply. Below, `<board>` is the board's ssh
+destination, and `<DISK>` the disk's name in `/dev/disk/by-id/` (the
+`nvme-` name whose `-part3` link is the source).
+
+**The backup first.** Of three ways, the first is recommended:
+
+- **A. Read-only snapshots of the three subvolumes, their `btrfs send`
+  streams copied to the workstation**, which already reaches the board's
+  Fedora by ssh. On the board:
+
+  ```sh
+  sudo btrfs subvolume list /       # root, home, var; a nested subvolume is in no snapshot
+  sudo btrfs subvolume snapshot -r / /be-snap-root
+  sudo btrfs subvolume snapshot -r /home /be-snap-home
+  sudo btrfs subvolume snapshot -r /var /be-snap-var
+  sudo install -d -m 700 -o "$USER" /var/tmp/be-send
+  sudo btrfs send -f /var/tmp/be-send/root.send /be-snap-root
+  sudo btrfs send -f /var/tmp/be-send/home.send /be-snap-home
+  sudo btrfs send -f /var/tmp/be-send/var.send /be-snap-var
+  sudo chown "$USER" /var/tmp/be-send/*.send
+  sha256sum /var/tmp/be-send/*.send
+  ```
+
+  On the workstation, into a private directory of his:
+
+  ```sh
+  scp '<board>:/var/tmp/be-send/*.send' <directory>/
+  sha256sum <directory>/*.send      # the board's digests
+  ```
+
+  Then on the board, before the tool:
+
+  ```sh
+  sudo rm -r /var/tmp/be-send
+  sudo btrfs subvolume delete /be-snap-root /be-snap-home /be-snap-var
+  sudo btrfs subvolume sync /
+  ```
+
+  The streams are about the size of the data in use. Each snapshot is
+  one moment's copy of its subvolume, and the three are taken moments
+  apart.
+- **B. The same streams to a USB drive**, for when the workstation
+  cannot take them: an ext4 file system made on the workstation (`sudo
+  mkfs.ext4 -L be-usb /dev/<the drive's partition>`, which erases it),
+  mounted on the board (`sudo mkdir -p /mnt/be-usb && sudo mount
+  LABEL=be-usb /mnt/be-usb`); the three snapshots as in A; `sudo btrfs
+  send -f /mnt/be-usb/root.send /be-snap-root`, and likewise `home.send`
+  and `var.send`; `sudo sha256sum /mnt/be-usb/*.send`; `sudo umount
+  /mnt/be-usb`; and the snapshots deleted as in A.
+- **C. No stream**: Fedora's image written to the drive again, and the
+  board's setup made again. A fallback alone: nothing of the root's
+  later changes is kept.
+
+**The partition.** On the workstation, in a clone at the branch's
+signed commit:
+
+```sh
+sha256sum mvp/tools/k3-make-partition.sh
+scp mvp/tools/k3-make-partition.sh <board>:
+```
+
+On the board's console, or in `tmux` on the board:
+
+```sh
+sha256sum k3-make-partition.sh               # the workstation's digest
+ls -l /dev/disk/by-id/ | grep nvme-          # <DISK>, and its -part3 link to nvme0n1p3
+cat /sys/class/nvme/nvme0/model /sys/class/nvme/nvme0/serial    # <MODEL>, <SERIAL>, blanks dropped
+sudo blockdev --getsize64 /dev/disk/by-id/<DISK>                # <SIZE>
+sudo blkid -p -s UUID -s LABEL /dev/disk/by-id/<DISK>-part3     # <UUID>, <LABEL>
+sudo install -d -m 700 /boot/be-backup
+sudo bash k3-make-partition.sh --online \
+    --disk /dev/disk/by-id/<DISK> --source-part 3 \
+    --source-uuid <UUID> --source-label <LABEL> --reference-part 2 \
+    --expect-model '<MODEL>' --expect-serial '<SERIAL>' \
+    --expect-size-bytes <SIZE> --backup-dir /boot/be-backup
+```
+
+The dry run prints what it checked, the geometry, every command that
+`--apply` would run, and the `ack:` line. After reading them, the human
+runs the same command with `--apply --ack '<the dry run's ack line>'`;
+it prints `be_part=4`, the new partition's number, for the sessions.
+The backup directory is on `/boot`, the second partition: `/root` is on
+the source, which the tool refuses as a backup directory, and `/tmp` is
+lost at a reboot. Its records hold the disk's model and serial and the
+partitions' UUIDs, so they go to a private directory of his, never to
+the repository:
+
+```sh
+sudo tar -C /boot -cf "$HOME/be-backup.tar" be-backup    # on the board
+sudo chown "$USER" "$HOME/be-backup.tar"
+scp <board>:be-backup.tar <directory>/                    # on the workstation
+```
+
+**The next boot.** At it, `systemd-repart` finds no free space after the
+root and leaves the table as the tool wrote it, and `systemd-growfs`
+grows the Btrfs to its partition's end, taking back the tool's 64 MiB
+margin. On the board's console after it:
+
+```sh
+sudo sh -c 'sfdisk --dump -- /dev/disk/by-id/<DISK> | diff - /boot/be-backup/sfdisk-dump.after.txt'    # no output
+sudo journalctl -b -u systemd-repart -u 'systemd-growfs*'
+sudo btrfs filesystem show --raw /                        # devid 1's size,
+sudo blockdev --getsize64 /dev/disk/by-id/<DISK>-part3    # the partition's
+sudo mount -o ro LABEL=beryllium /mnt && ls -la /mnt && sudo umount /mnt
+```
+
+**The restore.** The table alone is restored from the running Fedora,
+with no rescue system, by the command that the tool prints at a stop,
+then a reboot:
+
+```sh
+sudo sh -c 'sfdisk --no-reread --no-tell-kernel -- /dev/disk/by-id/<DISK> < /boot/be-backup/sfdisk-dump.before.txt'
+```
+
+A restore of the streams of A or B needs a system that does not run
+from the NVMe's root, such as a Fedora live system on a USB drive, which
+is untried on this board, with the streams within reach:
+
+```sh
+sudo mount -o subvolid=5 /dev/disk/by-id/<DISK>-part3 /mnt    # the top level
+sudo mv /mnt/root /mnt/root.old                               # likewise home and var
+sudo btrfs receive -f root.send /mnt                          # /mnt/be-snap-root, read-only
+sudo btrfs subvolume snapshot /mnt/be-snap-root /mnt/root
+# likewise home and var; then
+sudo umount /mnt
+```
+
+If the filesystem itself is lost, `sudo mkfs.btrfs -L <LABEL> -U <UUID>
+/dev/disk/by-id/<DISK>-part3` comes first, with the UUID and label that
+`/etc/fstab` and the kernel's command line name.
 
 ## 5. Write a scenario
 
