@@ -74,7 +74,10 @@
 # Fedora goes down by `systemctl halt` (this board's reboot restarts it at
 # once), and a banner before the halt's end is stop condition 12; the
 # preflight's env_k3=AT-UBOOT stands for env_k3.txt's check, and record 1
-# must hold no be_ name and no stop key (tools/k3-uboot.py precondition).
+# must hold no be_ name and no stop key (tools/k3-uboot.py precondition); a
+# missed `s` is stop condition 12 at once, with no further reset; and the
+# restore's first reset also takes a hung MVP (reset --hang), its printenv
+# recorded as found (restore-found) before its setenv lines.
 # shellcheck disable=SC2016 # U-Boot's ${...} are typed unexpanded
 set -euo pipefail
 
@@ -208,13 +211,13 @@ settle() {
 	done
 }
 
-# fresh_prompt: a reset, then `s` at `Autoboot in`; a missed `s` is an
-# unplanned boot, recorded and not counted, then one more try.
+# fresh_prompt [--hang]: a reset, then `s` at `Autoboot in`; a missed `s` is
+# an unplanned boot, recorded and not counted, then one more try.
 fresh_prompt() {
 	local attempt status
 
 	for attempt in 1 2; do
-		console reset >>"$env_dir/resets.txt"
+		console reset "$@" >>"$env_dir/resets.txt"
 		printf '\n' >>"$env_dir/resets.txt"
 		status=0
 		console stop-autoboot || status=$?
@@ -222,6 +225,7 @@ fresh_prompt() {
 		printf 'unplanned_boot step=%s attempt=%s utc=%s\n' "$step" \
 			"$attempt" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$env_dir/unplanned.txt"
 		[ "$attempt" = 1 ] || stop 12 "a second missed s"
+		[ -z "$board" ] || stop 12 "a missed s: the board is left as it stands; its recovery is the human's"
 		settle
 	done
 }
@@ -392,7 +396,8 @@ do_restore() {
 	prepare restore
 	accepted=$(value variance_accepted "$env_dir/records.txt")
 	[ "$accepted" != none ] || accepted=
-	fresh_prompt
+	fresh_prompt ${board:+--hang}
+	[ -z "$board" ] || printenv_record restore-found
 	typed 'setenv bootcmd "${be_orig_bootcmd}"'
 	for name in be_boot be_ld be_go be_part be_image be_orig_bootcmd; do
 		typed "setenv $name"

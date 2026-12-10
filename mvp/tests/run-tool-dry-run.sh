@@ -253,6 +253,10 @@
 #   m19-env-k3        no bootfs: the release's preflight stops, the board's
 #                     passes (AT-UBOOT); a stop key or be_ name in record 1:
 #                     stop 3
+#   m19-missed        a missed s after the install: stop 12 at once, one
+#                     reset; once the MVP has ended, the restore, PASS
+#   m19-hang          a hang: stop=4 outcome-timeout, no reset; a resume
+#                     refused (2); the restore takes the hang, PASS
 #
 # run-from-reset, campaign, and characterize need tests/check-capture.py's
 # uboot mode (planning/mvp-m5-plan.md, M5-2) for their verdicts: without it
@@ -2485,6 +2489,50 @@ print(json.dumps(dict(json.loads(sys.argv[1]), bootstopkey="x", be_x="1")))' "$h
 	pass m19-env-k3 "no bootfs: the release's preflight STOP, the board's AT-UBOOT and record PASS; a stop key and a be_ name in record 1: stop 3"
 }
 
+case_m19_missed() {
+	local -x K3_BOARD=k3-pico-itx
+
+	pico_board m19-missed
+	prepare m19-missed "$probe_image" be-mvp-two-guests-gcc.img
+	env_step m19-missed.record 0 record
+	install m19-missed
+	printf '{"miss_s": %s}\n' "$(($(grep -c '"v": "s"' "$FAKE_UBOOT/received.log") + 2))" >"$FAKE_UBOOT/faults.json"
+	K3_ECHO_SECONDS=5 env_step m19-missed.select 1 select be-mvp-two-guests-gcc.img
+	{ grep -q '^verdict=STOP stop=12 a missed s: ' "$K3_RUN_ROOT/env/select-01.txt" &&
+		grep -q '^unplanned_boot step=select-01 attempt=1 ' "$K3_RUN_ROOT/env/unplanned.txt" &&
+		[ "$(grep -c '	k3ctl	' "$K3_RUN_ROOT/resets.tsv")" = 4 ]; } ||
+		fail "m19-missed: not stop 12 at the first missed s, with one reset"
+	for _ in $(seq 100); do
+		! "$console" can-reset >/dev/null 2>&1 || break
+		sleep 0.2
+	done
+	env_step m19-missed.restore 0 restore
+	expect m19-missed.audit 0 "$console" audit
+	pass m19-missed "a missed s after the install: stop 12 at once, one reset, the unplanned boot recorded; when the MVP has ended, the restore PASS, the audit PASS"
+}
+
+case_m19_hang() {
+	local -x K3_BOARD=k3-pico-itx
+
+	pico_board m19-hang '{}' '{"captures": {}}'
+	prepare m19-hang "$probe_image"
+	env_step m19-hang.record 0 record
+	install m19-hang
+	expect m19-hang.skip 2 env K3_CAMPAIGN_SKIP=1 "$tools/k3-campaign.sh" \
+		"$(group_of "$probe_image")" "$(group_of "$probe_image")"
+	grep -q 'no session is resumed on k3-pico-itx' "$out/m19-hang.skip.txt" ||
+		fail "m19-hang: a resumed campaign not refused"
+	run_group m19-hang.run 1 "$probe_image" K3_WAIT_SECONDS=5
+	run=$(find "$K3_RUN_ROOT" -mindepth 2 -maxdepth 2 -name run.txt -printf '%h\n')
+	has "$run/run.txt" outcome=timeout 'stop=4 outcome-timeout'
+	[ ! -e "$run/recovery.txt" ] || fail "m19-hang: a reset to recover the hang"
+	env_step m19-hang.restore 0 restore
+	{ grep -q '^restore-found_sha256=' "$K3_RUN_ROOT/env/restore.txt" &&
+		grep -qx 'reason=hang' "$K3_RUN_ROOT/env/resets.txt"; } ||
+		fail "m19-hang: the restore did not take the hang, or recorded no environment as found"
+	pass m19-hang "a hang: stop=4 outcome-timeout, no reset, no recovery; a resumed campaign refused; the restore takes the hang, records the environment found, PASS"
+}
+
 # The session cases, each on boards of its own, in four lanes at once (each
 # lane a subshell with its own fake U-Boot); each case's output is printed in
 # the order of `cases` when all have ended, and a lane's failure fails the
@@ -2494,10 +2542,10 @@ cases=(env-session console-window preconditions missed-s late-s late-prompt
 	saveenv-fresh port-open-rule mvp-hang fall-through reset run-from-reset
 	staged-sha256 campaign campaign-session campaign-session-stops
 	characterize diagnostic guest-type input-characterize m19-check-boot
-	m19-boot m19-unplanned m19-halt m19-env-k3)
-lanes=("campaign unexplained-banner bad-environment-crc saveenv-fresh late-s campaign-session m19-unplanned"
+	m19-boot m19-unplanned m19-halt m19-env-k3 m19-missed m19-hang)
+lanes=("campaign unexplained-banner bad-environment-crc saveenv-fresh late-s campaign-session m19-unplanned m19-hang"
 	"echo-mismatch env-session preconditions console-window diagnostic staged-sha256 late-prompt campaign-session-stops m19-halt"
-	"missed-s restore-mismatch run-from-reset port-open-rule input-characterize m19-boot"
+	"missed-s restore-mismatch run-from-reset port-open-rule input-characterize m19-boot m19-missed"
 	"mvp-hang fall-through reset characterize guest-type m19-check-boot m19-env-k3")
 [ "$(printf '%s\n' "${lanes[@]}" | tr ' ' '\n' | sort)" = \
 	"$(printf '%s\n' "${cases[@]}" | sort)" ] || fail "the lanes do not hold each case once"

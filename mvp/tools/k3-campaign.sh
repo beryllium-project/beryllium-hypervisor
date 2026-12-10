@@ -41,7 +41,8 @@
 # group: the first N groups are skipped, their runs counted as made (the
 # campaign of 2026-10-30 stopped at its fifth group's select after six
 # passing runs); the record's runs are the directories under K3_RUN_ROOT,
-# so a resumed session holds exactly the plan's runs. B0's
+# so a resumed session holds exactly the plan's runs (with K3_BOARD, none
+# is resumed: only 0). B0's
 # bringup/k3-b0/tests/summarize-runs.py, unchanged, writes
 # the summary of every run under K3_RUN_ROOT whenever the campaign ends
 # after a run.
@@ -85,6 +86,8 @@ case $run_root in
 /*) ;;
 *) usage "K3_RUN_ROOT must name the session's directory, absolutely" ;;
 esac
+[ -z "${K3_BOARD:-}" ] || [ "${K3_CAMPAIGN_SKIP:-0}" = 0 ] ||
+	usage "K3_CAMPAIGN_SKIP: no session is resumed on $K3_BOARD"
 total=0
 sessions=0
 for group in "$@"; do

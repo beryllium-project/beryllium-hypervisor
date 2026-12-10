@@ -120,7 +120,8 @@
 #   K3_RESET, K3CTL, K3CTL_DEV, K3CTL_PIN, and the console's settings: as
 #                   tools/k3-console.sh reads them
 #   K3_BOARD        k3-pico-itx (tools/k3-console.sh): the audit also judges
-#                   the run's own head (stop=12 board-boot-KIND)
+#                   the run's own head (stop=12 board-boot-KIND); no
+#                   recovery of a hang (stop=4 outcome-timeout)
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then
@@ -399,7 +400,7 @@ elif [ "$audit" != 0 ]; then
 	record "stop=12 ${kind:+board-boot-}${kind:-unexplained-banner}"
 elif grep -aq 'bad CRC' "$run_dir/serial.log"; then
 	record "stop=2 bad-environment-crc"
-elif [ "$outcome" = timeout ] && "${console[@]}" reset --hang \
+elif [ "$outcome" = timeout ] && [ -z "${K3_BOARD:-}" ] && "${console[@]}" reset --hang \
 	>"$run_dir/recovery.txt" && "${console[@]}" stop-autoboot; then
 	record "stop=4 mvp-hang-recovered-at-a-fresh-prompt"
 elif [ "$outcome" != terminal-marker ] &&
