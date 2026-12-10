@@ -266,6 +266,18 @@
 #                     reset; once the MVP has ended, the restore, PASS
 #   m19-hang          a hang: stop=4 outcome-timeout, no reset; a resume
 #                     refused (2); the restore takes the hang, PASS
+#   m19-run-list      tools/k3-runs.py on a build of three of the list's
+#                     runs: each reference set aside by its build's two
+#                     fields alone, the session's file named with its
+#                     SHA-256, PASS; a build path with ':' refused (2); a
+#                     finding (1) for an unreadable file that the record
+#                     does not hold, a reference with tree_state dirty, and
+#                     a record copy that is not its MANIFEST.sha256's
+#   m19-campaign      by the list (K3_RUN_LIST): a flat image that is not the
+#                     release's, stop 3 before any copy; the install of
+#                     another than its first image, stop 3; its two runs,
+#                     PASS, the list in the run root; a hang, stop=4 at its
+#                     first run, and no further run
 #
 # run-from-reset, campaign, and characterize need tests/check-capture.py's
 # uboot mode (planning/mvp-m5-plan.md, M5-2) for their verdicts: without it
@@ -2610,6 +2622,126 @@ case_m19_hang() {
 	pass m19-hang "a hang: stop=4 outcome-timeout, no reset, no recovery; a resumed campaign refused; the restore takes the hang, records the environment found, PASS"
 }
 
+# m19_list DIR NAME...: in DIR, a build of the second board's runs NAME...,
+# with their lines of mvp/k3-runs-pico-itx.txt in DIR/list.txt: each image a
+# link to the dry run's build's, each expectation the release record's copy,
+# and each reference the record's with the two fields that name its build
+# changed (set aside by tools/k3-runs.py).
+release_record=$repo_root/mvp/results/20261108-release/host
+m19_list() {
+	local dir=$1 name
+	shift
+
+	rm -rf -- "$dir"
+	mkdir -p -- "$dir"
+	for name in "$@"; do
+		grep "^$name:" "$mvp_dir/k3-runs-pico-itx.txt" || fail "m19: no run $name in the list"
+	done >"$dir/list.txt"
+	"$python" -I -B - "$build" "$release_record" "$dir" <<'EOF'
+import json, os, pathlib, sys
+build, record, out = map(pathlib.Path, sys.argv[1:])
+for line in (out / "list.txt").read_text(encoding="utf-8").splitlines():
+    _, _, toolchain, image, flat, expect = line.split(":")[:6]
+    data = (record / expect.replace("gen/", "scenario/", 1)).read_bytes()
+    stem = json.loads(data)["image"]
+    reference = json.loads((record / f"references/{toolchain}/{stem}.json").read_bytes())
+    reference["elf_sha256"], reference["source"]["commit"] = "0" * 64, "0" * 40
+    for path, value in ((image, None), (flat, None), (expect, data),
+                        (f"references/{toolchain}/{stem}.json",
+                         json.dumps(reference).encode())):
+        (out / path).parent.mkdir(parents=True, exist_ok=True)
+        if value is None:
+            os.symlink(build / path, out / path)
+        else:
+            (out / path).write_bytes(value)
+EOF
+}
+
+case_m19_run_list() {
+	local -x K3_BOARD=k3-pico-itx K3_BUILD=$out/m19-run-list
+	local runs=$tools/k3-runs.py list=$out/m19-run-list/list.txt copy
+	local fake=$out/m19-record held=$out/m19-record/mvp/results/20261108-release/host
+
+	m19_list "$K3_BUILD" "$probe_image" be-mvp-two-guests-gcc.img "$shell_name"
+	expect m19-run-list.stage 0 "$python" -I -B "$runs" "$list" stage
+	{ grep -qx "run_list_sha256=$(sha "$list")" "$out/m19-run-list.stage.txt" &&
+		[ "$(grep -c '^set_aside=references/gcc/[a-z-]*\.json fields=elf_sha256,source\.commit$' "$out/m19-run-list.stage.txt")" = 3 ] &&
+		grep -qx "not_in_record=mvp/scenarios/two-guests/sessions/shell.json sha256=$(sha "$mvp_dir/scenarios/two-guests/sessions/shell.json")" "$out/m19-run-list.stage.txt" &&
+		grep -qx "$probe_image=$K3_BUILD/probes/gcc/probe-platform/be-mvp-boot.img" "$out/m19-run-list.stage.txt"; } ||
+		fail "m19-run-list: the list's pairs, its digest, the set-asides, and the session's file"
+	ln -s m19-run-list "$out/m19:run-list"
+	K3_BUILD=$out/m19:run-list expect m19-run-list.colon 2 "$python" -I -B "$runs" "$list" stage
+	grep -q "m19:run-list: a path with ':'" "$out/m19-run-list.colon.txt" ||
+		fail "m19-run-list: a build path with ':' not refused"
+	sed -n 's#\(gen/expect/probe-platform\.json\):#\1:gen/expect/no-such-report.json#p' "$list" >"$K3_BUILD/report.txt"
+	expect m19-run-list.report 1 "$python" -I -B "$runs" "$K3_BUILD/report.txt" stage
+	grep -qx 'finding gen/expect/no-such-report.json: not readable' "$out/m19-run-list.report.txt" ||
+		fail "m19-run-list: an unreadable file that the record does not hold, not a finding"
+	sed -i 's/"tree_state": "clean"/"tree_state": "dirty"/' "$K3_BUILD/references/gcc/probe-platform.json"
+	expect m19-run-list.dirty 1 "$python" -I -B "$runs" "$list" stage
+	grep -qx "finding references/gcc/probe-platform.json: not the record's copy" "$out/m19-run-list.dirty.txt" ||
+		fail "m19-run-list: a reference with tree_state dirty, not a finding"
+	sed -i 's/"tree_state": "dirty"/"tree_state": "clean"/' "$K3_BUILD/references/gcc/probe-platform.json"
+	# A copy of the tool, whose record is a copy with the expectation's copy
+	# changed.
+	for copy in MANIFEST.sha256 images.sha256 scenario/expect/probe-platform.json \
+		references/gcc/probe-platform.json; do
+		mkdir -p -- "$(dirname -- "$held/$copy")" "$fake/mvp/tools"
+		cp -- "$release_record/$copy" "$held/$copy"
+	done
+	cp -- "$runs" "$fake/mvp/tools/"
+	printf ' ' >>"$held/scenario/expect/probe-platform.json"
+	head -n 1 -- "$list" >"$K3_BUILD/probe.txt"
+	expect m19-run-list.record 1 "$python" -I -B "$fake/mvp/tools/k3-runs.py" "$K3_BUILD/probe.txt" stage
+	grep -qx "finding the record's scenario/expect/probe-platform.json: not its MANIFEST.sha256's" "$out/m19-run-list.record.txt" ||
+		fail "m19-run-list: a record's copy that is not its MANIFEST.sha256's, not a finding"
+	pass m19-run-list "three runs: each reference set aside by elf_sha256 and source.commit alone, the session's file named with its SHA-256, PASS; a build path with ':' refused (2); a finding (1) for an unreadable file that the record does not hold, a reference whose tree_state is dirty, and a record copy that is not its MANIFEST.sha256's"
+}
+
+case_m19_campaign() {
+	local -x K3_BOARD=k3-pico-itx K3_BUILD=$out/m19-campaign
+	local -x K3_RUN_LIST=$out/m19-campaign/list.txt
+	local flat=probes/gcc/probe-platform/be-mvp.bin name
+
+	m19_list "$K3_BUILD" "$probe_image" be-mvp-two-guests-gcc.img
+	pico_board m19-campaign
+	expect m19-campaign.preflight 0 "$tools/k3-preflight.sh" "$K3_RUN_ROOT/preflight-before"
+	cp --remove-destination -- "$build/$flat" "$K3_BUILD/$flat"
+	flip_byte "$K3_BUILD/$flat"
+	expect m19-campaign.flipped 1 "$tools/k3-stage.sh" "$K3_RUN_ROOT/stage"
+	{ grep -q "^verdict=STOP stop=3 .*$flat: not the release's image.*; nothing was copied$" "$K3_RUN_ROOT/stage/staging.txt" &&
+		! grep -q '^scp ' "$FAKE_K3_BOARD/commands.log"; } ||
+		fail "m19-campaign: a flat image that is not the release's, not stop 3 before any copy"
+	ln -sf -- "$build/$flat" "$K3_BUILD/$flat"
+	expect m19-campaign.pairs 2 "$tools/k3-stage.sh" "$K3_RUN_ROOT/stage" "${stage[0]}"
+	expect m19-campaign.stage 0 "$tools/k3-stage.sh" "$K3_RUN_ROOT/stage"
+	has "$K3_RUN_ROOT/stage/staging.txt" images=2 "run_list_sha256=$(sha "$K3_RUN_LIST")"
+	env_step m19-campaign.record 0 record
+	K3_ENV_CONFIRM=$(bootcmd_sha12) env_step m19-campaign.second 1 install be-mvp-two-guests-gcc.img
+	grep -q '^verdict=STOP stop=3 be-mvp-two-guests-gcc.img is not the first image of the run list ' "$K3_RUN_ROOT/env/install.txt" ||
+		fail "m19-campaign: the install of the list's second image, not stop 3"
+	install m19-campaign
+	expect m19-campaign.groups 2 "$tools/k3-campaign.sh" "$(group_of "$probe_image")"
+	expect m19-campaign.run "$judged_status" env K3_MEASURED_DTB="$measured_dtb" "$tools/k3-campaign.sh"
+	if judged m19-campaign "the list's stop 3 before any copy, its staging, the install's stop 3, its two runs"; then
+		{ cmp -s -- "$K3_RUN_LIST" "$K3_RUN_ROOT/run-list.txt" &&
+			[ "$(find "$K3_RUN_ROOT" -mindepth 2 -maxdepth 2 -name run.txt | wc -l)" = 2 ] &&
+			grep -qx verdict=PASS "$K3_RUN_ROOT/env/select-01.txt"; } ||
+			fail "m19-campaign: not the list's two runs, its select, and the list in the run root"
+	fi
+	pico_board m19-campaign-hang '{}' '{"captures": {}}'
+	expect m19-campaign-hang.preflight 0 "$tools/k3-preflight.sh" "$K3_RUN_ROOT/preflight-before"
+	expect m19-campaign-hang.stage 0 "$tools/k3-stage.sh" "$K3_RUN_ROOT/stage"
+	env_step m19-campaign-hang.record 0 record
+	install m19-campaign-hang
+	expect m19-campaign-hang.run 1 env K3_WAIT_SECONDS=5 "$tools/k3-campaign.sh"
+	{ name=$(find "$K3_RUN_ROOT" -mindepth 2 -maxdepth 2 -name run.txt) &&
+		[ "$(wc -l <<<"$name")" = 1 ] && grep -qx 'stop=4 outcome-timeout' "$name" &&
+		[ ! -e "$K3_RUN_ROOT/env/select-01.txt" ]; } ||
+		fail "m19-campaign: a hang not stop=4 at the list's first run, with no further run"
+	pass m19-campaign "the list: a flat image not the release's, stop 3 before any copy; pairs with it refused (2); staged with its digest; the install of its second image, stop 3; of its first, PASS; a group with it refused (2); its two runs and select, the list in the run root; a hang: stop=4 outcome-timeout at its first run, no further run"
+}
+
 # The session cases, each on boards of its own, in four lanes at once (each
 # lane a subshell with its own fake U-Boot); each case's output is printed in
 # the order of `cases` when all have ended, and a lane's failure fails the
@@ -2619,11 +2751,12 @@ cases=(env-session console-window preconditions missed-s late-s late-prompt
 	saveenv-fresh port-open-rule mvp-hang fall-through reset run-from-reset
 	staged-sha256 campaign campaign-session campaign-session-stops
 	characterize diagnostic guest-type input-characterize m19-check-boot
-	m19-boot m19-unplanned m19-halt m19-env-k3 m19-missed m19-hang)
+	m19-boot m19-unplanned m19-halt m19-env-k3 m19-missed m19-hang
+	m19-run-list m19-campaign)
 lanes=("campaign unexplained-banner bad-environment-crc saveenv-fresh late-s campaign-session m19-unplanned m19-hang"
-	"echo-mismatch env-session preconditions console-window diagnostic staged-sha256 late-prompt campaign-session-stops m19-halt"
+	"echo-mismatch env-session preconditions console-window diagnostic staged-sha256 late-prompt campaign-session-stops m19-halt m19-run-list"
 	"missed-s restore-mismatch run-from-reset port-open-rule input-characterize m19-boot m19-missed"
-	"mvp-hang fall-through reset characterize guest-type m19-check-boot m19-env-k3")
+	"mvp-hang fall-through reset characterize guest-type m19-check-boot m19-env-k3 m19-campaign")
 [ "$(printf '%s\n' "${lanes[@]}" | tr ' ' '\n' | sort)" = \
 	"$(printf '%s\n' "${cases[@]}" | sort)" ] || fail "the lanes do not hold each case once"
 lane() {

@@ -77,7 +77,8 @@
 # must hold no be_ name and no stop key (tools/k3-uboot.py precondition); a
 # missed `s` is stop condition 12 at once, with no further reset; and the
 # restore's first reset also takes a hung MVP (reset --hang), its printenv
-# recorded as found (restore-found) before its setenv lines.
+# recorded as found (restore-found) before its setenv lines. With
+# K3_RUN_LIST (tools/k3-runs.py), the install takes the list's first image.
 # shellcheck disable=SC2016 # U-Boot's ${...} are typed unexpanded
 set -euo pipefail
 
@@ -333,6 +334,8 @@ do_install() {
 		stop 2 "no passing records (k3-env.sh record)"
 	[ "$(value installed "$state")" = no ] || stop 2 "already installed"
 	staged "$file"
+	[ -z "${K3_RUN_LIST:-}" ] || [ "$("$python" -I -B "$script_dir/k3-runs.py" "$K3_RUN_LIST" first 2>/dev/null)" = "$file" ] ||
+		stop 3 "$file is not the first image of the run list $K3_RUN_LIST, or its files are not the release's record's"
 	be_part=$(value be_part "$env_dir/records.txt")
 	bootcmd_sha=$(sed -n 's/^bootcmd_sha256=\([0-9a-f]*\) .*/\1/p' \
 		"$env_dir/records.txt")

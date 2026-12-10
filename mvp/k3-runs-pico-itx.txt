@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 James Morris <jmorris@namei.org>
+# The second board's campaign (planning/mvp-m19-plan.md, rule 5 and Q4):
+# its thirteen runs, in order, in tools/k3-campaign.sh's group form; SESSION
+# relative to the repository, the other paths to the build's mvp/.
+# tools/k3-runs.py checks each against the release's record.
+be-mvp-probe-platform-gcc.img:1:gcc:probes/gcc/probe-platform/be-mvp-boot.img:probes/gcc/probe-platform/be-mvp.bin:gen/expect/probe-platform.json::
+be-mvp-probe-vmid-distinct-gcc.img:1:gcc:probes/gcc/probe-vmid-distinct/be-mvp-boot.img:probes/gcc/probe-vmid-distinct/be-mvp.bin:gen/expect/probe-vmid-distinct.json::
+be-mvp-probe-vmid-shared-gcc.img:1:gcc:probes/gcc/probe-vmid-shared/be-mvp-boot.img:probes/gcc/probe-vmid-shared/be-mvp.bin:gen/expect/probe-vmid-shared.json::
+be-mvp-probe-console-input-gcc.img:1:gcc:probes/gcc/probe-console-input/be-mvp-boot.img:probes/gcc/probe-console-input/be-mvp.bin:gen/expect/probe-console-input.json::
+be-mvp-two-guests-gcc.img:1:gcc:gcc/be-mvp-boot.img:gcc/be-mvp.bin:gen/expect/two-guests.json::
+be-mvp-two-guests-clang.img:1:clang:clang/be-mvp-boot.img:clang/be-mvp.bin:gen/expect/two-guests.json::
+be-mvp-te-poc-gcc.img:1:gcc:gcc/te-poc/be-mvp-boot.img:gcc/te-poc/be-mvp.bin:gen/te-poc/expect/te-poc.json:gen/te-poc/authority-report.json:
+be-mvp-te-poc-clang.img:1:clang:clang/te-poc/be-mvp-boot.img:clang/te-poc/be-mvp.bin:gen/te-poc/expect/te-poc.json:gen/te-poc/authority-report.json:
+be-mvp-anchor-gcc.img:1:gcc:gcc/anchor/be-mvp-boot.img:gcc/anchor/be-mvp.bin:gen/anchor/expect/anchor.json:gen/anchor/authority-report.json:
+be-mvp-anchor-clang.img:1:clang:clang/anchor/be-mvp-boot.img:clang/anchor/be-mvp.bin:gen/anchor/expect/anchor.json:gen/anchor/authority-report.json:
+be-mvp-te-poc-reader-write-gcc.img:1:gcc:variants/gcc/reader-write/be-mvp-boot.img:variants/gcc/reader-write/be-mvp.bin:gen/te-poc/expect/reader-write.json:gen/te-poc/authority-report.json:reader-write
+be-mvp-te-poc-no-inject-gcc.img:1:gcc:variants/gcc/no-inject/be-mvp-boot.img:variants/gcc/no-inject/be-mvp.bin:gen/te-poc/expect/no-inject.json:gen/te-poc/authority-report.json:no-inject
+be-mvp-two-guests-shell-gcc.img:1:gcc:variants/gcc/two-guests-shell/be-mvp-boot.img:variants/gcc/two-guests-shell/be-mvp.bin:gen/expect/two-guests-shell.json::two-guests-shell:mvp/scenarios/two-guests/sessions/shell.json

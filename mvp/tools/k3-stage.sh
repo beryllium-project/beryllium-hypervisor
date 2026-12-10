@@ -8,6 +8,7 @@
 # ssh to the board's Fedora, before the session's clean shutdown.
 #
 #   k3-stage.sh OUT NAME=IMAGE ...
+#   K3_RUN_LIST=LIST k3-stage.sh OUT
 #
 # NAME is the file name on the partition and U-Boot's be_image:
 # be-mvp-<scenario>[-<variant>]-<toolchain>.img, at most 44 characters (so
@@ -55,13 +56,18 @@
 #                   preflight stored under K3_ENV_STORE/preflight/
 #   K3_ENV_STORE    the private store (default
 #                   ~/.local/state/beryllium/k3-env)
+#   K3_RUN_LIST     a list of runs (tools/k3-runs.py): its NAME=IMAGE pairs,
+#                   each run's files checked against the release's record
+#                   before any copy (the plan's stop 3), that check in
+#                   OUT/staging.txt
 #
 # Exit status: 0 staged and verified; 1 a stop (the last line says why);
 # 2 a usage error.
 set -euo pipefail
 
-if [ "$#" -lt 2 ]; then
-	printf 'usage: %s OUT NAME=IMAGE ...\n' "$0" >&2
+list=${K3_RUN_LIST:-}
+if [ "$#" -lt 1 ] || { [ -z "$list" ] && [ "$#" -lt 2 ]; } || { [ -n "$list" ] && [ "$#" -gt 1 ]; }; then
+	printf 'usage: %s OUT NAME=IMAGE ..., or with K3_RUN_LIST, OUT alone\n' "$0" >&2
 	exit 2
 fi
 out=$1
@@ -95,6 +101,12 @@ mkdir -p -- "$out"
 rm -rf -- "$out/files"
 mkdir -- "$out/files"
 : >"$out/staging.txt"
+if [ -n "$list" ]; then
+	pairs=$("$python" -I -B "$script_dir/k3-runs.py" "$list" stage 2>"$out/run-list.txt") ||
+		stop "stop=3 the run list's files are not the release's record's: $(sed -n 's/^finding //p' "$out/run-list.txt" | paste -sd ';' -); nothing was copied"
+	mapfile -t pairs <<<"$pairs"
+	set -- "${pairs[@]}"
+fi
 names=()
 for pair in "$@"; do
 	name=${pair%%=*}
@@ -130,6 +142,7 @@ cp -- "$out/files/SHA256SUMS" "$out/files/MD5SUMS" "$out/files/CRC32SUMS" \
 			"$name" "$bytes" "$sha" "$md5" "$crc" \
 			"$(sed -n "s/^$name=//p" "$out/files/.sources")"
 	done <"$out/files/.facts"
+	[ -z "$list" ] || cat -- "$out/run-list.txt"
 } >>"$out/staging.txt"
 for column in 4:md5:MD5s 5:crc32:CRC-32s; do
 	IFS=: read -r field kind what <<<"$column"

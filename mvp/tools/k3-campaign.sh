@@ -19,7 +19,11 @@
 # and never restores.
 #
 #   k3-campaign.sh NAME:RUNS:TOOLCHAIN:IMAGE:FLAT:EXPECT:REPORT[:VARIANT[:SESSION]] ...
+#   K3_RUN_LIST=LIST k3-campaign.sh
 #
+# With K3_RUN_LIST, the groups are the list's (tools/k3-runs.py), each
+# run's files checked against the release's record first (the plan's stop
+# 3; exit 1, no run made), and the list is copied to K3_RUN_ROOT/run-list.txt.
 # NAME is the image's staged name (tools/k3-stage.sh), IMAGE, FLAT, and
 # EXPECT tools/k3-run.sh's IMAGE, K3_FLAT, and K3_EXPECT, REPORT its
 # K3_REPORT (empty for a v1 expectation), and VARIANT its K3_VARIANT.
@@ -59,7 +63,7 @@
 #       (board policy item 8): refused before any board command
 set -euo pipefail
 
-if [ "$#" -lt 1 ]; then
+if [ "$#" -lt 1 ] && [ -z "${K3_RUN_LIST:-}" ]; then
 	printf 'usage: %s NAME:RUNS:TOOLCHAIN:IMAGE:FLAT:EXPECT:REPORT[:VARIANT[:SESSION]] ...\n' \
 		"$0" >&2
 	exit 2
@@ -88,6 +92,15 @@ case $run_root in
 esac
 [ -z "${K3_BOARD:-}" ] || [ "${K3_CAMPAIGN_SKIP:-0}" = 0 ] ||
 	usage "K3_CAMPAIGN_SKIP: no session is resumed on $K3_BOARD"
+if [ -n "${K3_RUN_LIST:-}" ]; then
+	[ "$#" = 0 ] || usage "K3_RUN_LIST names the groups: no group is given with it"
+	groups=$("$python" -I -B "$script_dir/k3-runs.py" "$K3_RUN_LIST" groups) || {
+		printf "BE_MVP_K3_CAMPAIGN: STOP the run list %s: its files are not the release's record's (the plan's stop 3); no run was made\n" "$K3_RUN_LIST" >&2
+		exit 1
+	}
+	mapfile -t groups <<<"$groups"
+	set -- "${groups[@]}"
+fi
 total=0
 sessions=0
 for group in "$@"; do
@@ -143,6 +156,7 @@ if [ "$(value verdict "$run_root/env/install.txt")" != PASS ] ||
 fi
 "$script_dir/k3-console.sh" check >/dev/null || stopped=${stopped:-"the console or the reset settings (tools/k3-console.sh check)"}
 
+[ -z "${K3_RUN_LIST:-}" ] || [ -n "$stopped" ] || cp -- "$K3_RUN_LIST" "$run_root/run-list.txt"
 skip=${K3_CAMPAIGN_SKIP:-0}
 [[ $skip =~ ^[0-9]+$ ]] && [ "$skip" -lt "$#" ] ||
 	usage "K3_CAMPAIGN_SKIP must be a number of groups below $#"
