@@ -2870,9 +2870,9 @@ case_m19_campaign() {
 		expect m19-campaign.after 0 "$tools/k3-preflight.sh" "$K3_RUN_ROOT/preflight-after"
 		printf 'Dry run: no operator serial log; tests/fake-uboot.py printed it.\n' \
 			>"$K3_RUN_ROOT/serial-log-note.txt"
-		expect m19-campaign.board-record 0 "$python" -B "$tools/evidence.py" --board "$K3_RUN_ROOT" \
+		expect m19-campaign.board-record 0 "$python" -I -B "$tools/evidence.py" --board "$K3_RUN_ROOT" \
 			--build "$build" --out "$out/m19-campaign-record" --title "MVP dry run"
-		expect m19-campaign.verify 0 "$python" -B "$tools/evidence.py" --verify "$out/m19-campaign-record"
+		expect m19-campaign.verify 0 "$python" -I -B "$tools/evidence.py" --verify "$out/m19-campaign-record"
 		name=$(git -C "$repo_root" rev-parse --verify -q 'mvp-1.0^{commit}') || name=absent
 		has "$out/m19-campaign-record/mvp/bundle.txt" "images_tag=mvp-1.0 $name" \
 			"images_manifest=mvp/results/20261108-release/host/images.sha256 $(sha "$release_record/images.sha256")" \

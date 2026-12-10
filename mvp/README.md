@@ -1830,26 +1830,72 @@ board tools run directly, from the repository's root:
   the list's image, expectation, and report paths are relative (default
   `build/mvp`).
 
+The characterization (the plan's rule 4) comes first, in a run root of
+its own; the campaign, after the plan's review point, in another:
+
 ```sh
-mvp/tools/k3-preflight.sh "$K3_RUN_ROOT/preflight-before"   # and preflight-after; its private facts kept private
+# The characterization: K3_RUN_ROOT a new directory.
+mvp/tools/k3-preflight.sh "$K3_RUN_ROOT/preflight-before"   # its private facts kept private
 mvp/tools/k3-stage.sh "$K3_RUN_ROOT/stage"                   # the list's 13 images, checked against the record first
+TOOLCHAIN=gcc K3_IMAGE=$K3_BUILD/probes/gcc/probe-platform/be-mvp-boot.img \
+  K3_FLAT=$K3_BUILD/probes/gcc/probe-platform/be-mvp.bin \
+  K3_EXPECT=$K3_BUILD/gen/expect/probe-platform.json \
+  mvp/tools/k3-env.sh characterize be-mvp-probe-platform-gcc.img  # nothing saved; one typed test boot
+mvp/tools/k3-preflight.sh "$K3_RUN_ROOT/preflight-after"    # after his reset: his own boot command, Fedora up
+```
+
+```sh
+# The campaign: K3_RUN_ROOT another new directory.
+mvp/tools/k3-preflight.sh "$K3_RUN_ROOT/preflight-before"
+mvp/tools/k3-stage.sh "$K3_RUN_ROOT/stage"
 mvp/tools/k3-env.sh record                                   # Fedora halted; two records at fresh prompts
 mvp/tools/k3-env.sh install be-mvp-probe-platform-gcc.img    # with K3_ENV_CONFIRM: the list's first image
 mvp/tools/k3-campaign.sh                                     # the list's 13 runs, with K3_GUEST_TYPING=human-authorized
 mvp/tools/k3-env.sh restore                                  # the session's end, and the close-out after a stop
-mvp/tools/k3-env.sh characterize be-mvp-probe-platform-gcc.img  # the characterization (the plan's rule 4)
-python3 -B mvp/tools/evidence.py --board "$K3_RUN_ROOT" --build "$K3_BUILD" \
+mvp/tools/k3-preflight.sh "$K3_RUN_ROOT/preflight-after"
+python3 -I -B mvp/tools/evidence.py --board "$K3_RUN_ROOT" --build "$K3_BUILD" \
   --out "mvp/results/$(basename "$K3_RUN_ROOT")" --title "<title> $(basename "$K3_RUN_ROOT")"
 ```
 
 `tools/k3-run.sh`, which the campaign calls, also takes `K3_KERNEL` and
 `K3_MEASURED_DTB` (the guest's `Image` and `mvp-guest-g1-anchor.dtb` in
-`$K3_BUILD/guest/`, as the board targets pass them), and the
-characterization takes `TOOLCHAIN=gcc` and the probe's `K3_IMAGE`,
-`K3_FLAT`, and `K3_EXPECT`, as `tools.mk`'s `k3-characterize` sets them.
-Every reset on the second board is the human's: `K3_RESET` stays unset.
-The guide's [section 4](docs/guide.md#the-second-board-m19-2) gives a
-session in its order.
+`$K3_BUILD/guest/`, as the board targets pass them); the
+characterization's settings are `tools.mk`'s `k3-characterize`'s. Every
+reset on the second board is the human's: `K3_RESET` stays unset, and a
+value other than `human` is stop condition 1, before the dongle is
+opened. With `K3_BOARD`:
+
+- the staging, the install, and the campaign each require `K3_RUN_LIST`
+  (exit 2; the staging takes no `NAME=IMAGE` pair, the campaign no
+  group); each run's expectation, report, and reference must be the
+  release's record's, and a run's session file the tag's own, before
+  anything is copied; each copy is checked against the record's SHA-256
+  before the board is contacted; and the install and the campaign take
+  the list that was staged (its SHA-256 in the staging record): else
+  the plan's stop 3;
+- each boot is judged before its first key: one SPL and one U-Boot
+  banner since its reset, its head against the board's profile (its
+  whole model line included), and no sign of an effect on the board in
+  its boot text; the audit before each reset judges every boot of the
+  session in the same way, each to its first prompt after `Autoboot in`,
+  and a boot that stopped before `Autoboot in` is a finding, but the
+  hung boot that the close-out's reset ends: else stop condition 12,
+  with nothing typed;
+- the run root keeps a mark of each attempt, `attempted.txt` (a stop
+  after Fedora was shut down, a reset, or a key; the campaign's start; a
+  run that did not pass), after which no install, select, or campaign
+  runs in it (exit 2), while the close-out (`k3-env.sh restore`), the
+  preflights, and the record still do;
+- the preflight's report is made mode 0600 before its first byte; the
+  record holds the campaign's `run-list.txt`, and its last check and
+  `--verify` find the tag absent, a staged image not in the release's
+  manifest, a list not the staged one, a preflight not in its kept form,
+  or a raw capture's digest; the private store's session directory must
+  be the caller's own, mode 0700, and its files are written mode 0600
+  through no link (else the record FAILs).
+
+The guide's [section 4](docs/guide.md#the-second-board-m19-2) gives the
+two sessions in their order.
 
 The board tools' dry run holds a case for each of the second board's
 rules (the `m19-*` cases). On a host whose packages do not pass the tool

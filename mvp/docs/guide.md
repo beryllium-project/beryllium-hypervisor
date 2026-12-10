@@ -1110,40 +1110,61 @@ a second board, one K3 Pico-ITX, under the M19 plan
 in the branch). Its board tools take the setting `K3_BOARD=k3-pico-itx`;
 without it each tool is as the sections above describe. With it:
 
-- each boot's head, from its reset to `Autoboot in`, is judged against
-  this board's profile before the first key is typed (`tools/k3-uboot.py
-  check-boot`): its two banners, its product name, its model, and its
-  `DDR quick boot` line, each once, and none of the lines that show an
-  effect on the board; the audit before each reset judges every head of
-  the session; anything else is stop condition 12, with nothing typed;
+- every reset is the human's: a `K3_RESET` other than `human` is stop
+  condition 1, before the dongle is opened;
+- each boot is judged before its first key is typed (`tools/k3-uboot.py
+  check-boot`): one SPL and one U-Boot banner since its reset, its head
+  (its two banners, its product name, its whole model line, and its `DDR
+  quick boot` line, each once), and none of the lines that show an
+  effect on the board, in its head or in its boot text after it; the
+  audit before each reset judges every boot of the session in the same
+  way, each to its first prompt after `Autoboot in`, and a boot that
+  stopped before `Autoboot in` is a finding, but the hung boot that the
+  close-out's reset ends; anything else is stop condition 12, with
+  nothing typed;
 - a stop is never retried, and after it no reset is asked for but the
   close-out's: `k3-env.sh restore`, whose first reset also takes a hung
   MVP; no session is resumed (a `K3_CAMPAIGN_SKIP` other than 0 is
-  refused);
+  refused), and the run root keeps a mark of each attempt,
+  `attempted.txt` (a stop after Fedora was shut down, a reset, or a key;
+  the campaign's start; a run that did not pass), after which no
+  install, select, or campaign runs in it (exit 2), while the restore,
+  the preflights, and the record still do;
 - Fedora goes down by `systemctl halt`, since this board's reboot
   restarts it at once;
 - `env_k3.txt` is not read from Fedora: the preflight says
   `env_k3_check=AT-UBOOT`, and record 1 must hold no `be_` name and no
   stop key;
 - the session's images and runs are one list, `mvp/k3-runs-pico-itx.txt`
-  (`K3_RUN_LIST`, thirteen runs), and each run's images, expectation,
-  report, and reference are checked against the release's record before
-  anything is copied;
+  (`K3_RUN_LIST`, thirteen runs), which the staging, the install, and
+  the campaign each require (exit 2; the staging takes no pair, the
+  campaign no group); each run's images, expectation, report, and
+  reference are checked against the release's record, and a run's
+  session file against the tag, before anything is copied; each copy is
+  checked against the record's SHA-256 before the board is contacted;
+  and the install and the campaign take the list that was staged (its
+  SHA-256 in the staging record), else stop condition 3;
 - the preflight's whole report goes to the private store, and the report
-  that the session keeps leaves out the host name, the boot ID, the
-  kernel's command line, the memory map (`memory=private`), and the FDT
-  reservations, and says `partition_uuid_sha256=private`, as the staging
-  record does; the raw captures' digests stay in the private store too
-  (each run's `result.json` in the record says `private` for its
-  capture's);
+  that the session keeps, made mode 0600 before its first byte, leaves
+  out the host name, the boot ID, the kernel's command line, the memory
+  map (`memory=private`), and the FDT reservations, and says
+  `partition_uuid_sha256=private`, as the staging record does; the raw
+  captures' digests stay in the private store too (each run's
+  `result.json` in the record says `private` for its capture's), whose
+  session directory must be the caller's own, mode 0700, and whose files
+  are written mode 0600 through no link, else the record FAILs;
 - the board record's platform record names the second board, with M0's
-  COM260 record as its comparator, and its `bundle.txt` names the images'
-  tag and the release's image manifest.
+  COM260 record as its comparator; its `bundle.txt` names the images'
+  tag and the release's image manifest; it holds the campaign's
+  `run-list.txt`; and its last check and `--verify` find the tag absent,
+  a staged image not in the release's manifest, a list not the staged
+  one, a preflight not in its kept form, or a raw capture's digest.
 
 The wrapper refuses its board commands and `board-evidence` while
 `K3_BOARD`, `K3_RUN_LIST`, or `K3_BUILD` is set, so a session runs the
 tools directly, from the repository's root, and every reset is the
-human's (`K3_RESET` unset):
+human's (`K3_RESET` unset). The characterization (the plan's rule 4)
+comes first, a session of its own in a run root of its own:
 
 ```sh
 export K3_BOARD=k3-pico-itx K3_RUN_LIST=$PWD/mvp/k3-runs-pico-itx.txt K3_BUILD=$PWD/build/mvp
@@ -1154,23 +1175,34 @@ export K3_TMUX_SESSION=<the operator's picocom session>
 export K3_RUN_ROOT=<absolute path of a new session directory>
 mvp/tools/k3-preflight.sh "$K3_RUN_ROOT/preflight-before"
 mvp/tools/k3-stage.sh "$K3_RUN_ROOT/stage"
+TOOLCHAIN=gcc K3_IMAGE=$K3_BUILD/probes/gcc/probe-platform/be-mvp-boot.img \
+  K3_FLAT=$K3_BUILD/probes/gcc/probe-platform/be-mvp.bin \
+  K3_EXPECT=$K3_BUILD/gen/expect/probe-platform.json \
+  mvp/tools/k3-env.sh characterize be-mvp-probe-platform-gcc.img
+# his reset: his own boot command brings Fedora up
+mvp/tools/k3-preflight.sh "$K3_RUN_ROOT/preflight-after"
+```
+
+The campaign, after the plan's review point, is a session of its own in
+another new run root, with the same settings:
+
+```sh
+export K3_RUN_ROOT=<absolute path of another new session directory>
+mvp/tools/k3-preflight.sh "$K3_RUN_ROOT/preflight-before"
+mvp/tools/k3-stage.sh "$K3_RUN_ROOT/stage"
 mvp/tools/k3-env.sh record
 K3_ENV_CONFIRM=<12 hex digits> mvp/tools/k3-env.sh install be-mvp-probe-platform-gcc.img
 K3_GUEST_TYPING=human-authorized mvp/tools/k3-campaign.sh
 mvp/tools/k3-env.sh restore
 mvp/tools/k3-preflight.sh "$K3_RUN_ROOT/preflight-after"
 $EDITOR "$K3_RUN_ROOT/serial-log-note.txt"   # by hand, from the picocom log
-python3 -B mvp/tools/evidence.py --board "$K3_RUN_ROOT" --build "$K3_BUILD" \
+python3 -I -B mvp/tools/evidence.py --board "$K3_RUN_ROOT" --build "$K3_BUILD" \
   --out "mvp/results/$(basename "$K3_RUN_ROOT")" --title "<title> $(basename "$K3_RUN_ROOT")"
 ```
 
 After a stop, the close-out is `k3-env.sh restore`, then the preflight
-after and the record, as above. The characterization, a session of its
-own, runs `k3-env.sh characterize be-mvp-probe-platform-gcc.img` after
-the preflight and the staging, with `TOOLCHAIN=gcc` and the probe's
-`K3_IMAGE`, `K3_FLAT`, and `K3_EXPECT` as `tools.mk`'s `k3-characterize`
-sets them. A run on this board is diagnostic bring-up evidence for one
-board, as above.
+after and the record, as above. A run on this board is diagnostic
+bring-up evidence for one board, as above.
 
 ## 5. Write a scenario
 
