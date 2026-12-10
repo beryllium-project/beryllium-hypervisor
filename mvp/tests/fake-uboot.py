@@ -54,7 +54,9 @@ Scope:   DIR/config.json: session, panes (the session's panes, each
          autoboot_seconds (the window after `Autoboot in`; by default the
          board's 3), pico (the second board's head and window; "replace",
          {line: another, or null to leave it out}, "add", lines before
-         `Autoboot in`, and restart_after_halt; a fault pico, over it),
+         `Autoboot in`, twice (the head twice, in one write), hang (no
+         `Autoboot in`: the boot stops there), and restart_after_halt; a
+         fault pico, over it),
          feed_delay, start (fedora or halted),
          silent_crc32, and the faults: echo_drop (the Nth typed pieces
          whose echo loses a character), miss_s (that many `s` keystrokes
@@ -105,6 +107,7 @@ Scope:   DIR/config.json: session, panes (the session's panes, each
 
 import hashlib
 import importlib.util
+import io
 import itertools
 import json
 import os
@@ -139,7 +142,7 @@ PICO_SPL = ["sys: 0x10000200", "bm:4", "j...", "",
             "DDR quick boot consume 9ms", ""]
 PICO_BANNER = ("U-Boot 2022.10 (Jul 15 2026 - 08:17:41 +0000), Build: "
                "jenkins-BSP-build-bsp-deb-463")
-PICO_LINES = ["Model: fake k3 pico itx board", "DRAM:  32 GiB",
+PICO_LINES = ["Model: spacemit k3 pico itx board", "DRAM:  32 GiB",
               "Loading Environment from mtdENV... OK",
               "TLV item: product_name = k3-pico-itx"] + UBOOT_LINES[4:7]
 # The templates k3-console.sh may type, written again here so that the dry
@@ -340,11 +343,18 @@ class Board:
             spl, banner = [edit.get(line, line) for line in PICO_SPL], \
                 PICO_BANNER
             lines = [edit.get(line, line) for line in PICO_LINES] + \
-                pico.get("add", []) + [f"Autoboot in {seconds} seconds"]
+                pico.get("add", []) + ([] if pico.get("hang") else
+                                       [f"Autoboot in {seconds} seconds"])
+        log, self.log = self.log, io.BytesIO()
         self.say(*filter(lambda line: line is not None, spl), stamped=False)
         self.say(banner, "", stamped=False)
         self.say(*filter(lambda line: line is not None, lines))
+        twice = (pico or {}).get("twice")
+        log.write(self.log.getvalue() * (2 if twice else 1))
+        self.log = log
         self.state, self.deadline = "autoboot", time.time() + seconds
+        if (pico or {}).get("hang"):
+            self.state = "hung"
         self.window = {"boot": self.counts["boots"], "seconds": seconds,
                        "opened": self.deadline - seconds, "ended": None,
                        "closed": None, "after": 0}

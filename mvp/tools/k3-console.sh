@@ -126,10 +126,12 @@
 # reset.txt) on stdout.
 #
 # The second board (K3_BOARD=k3-pico-itx; planning/mvp-m19-plan.md, rule
-# 3; unset, the COM260, as released; another value, exit 2): each boot's
-# head is judged (k3-uboot.py check-boot) before its first `s` and before
-# the first key typed into its MVP, and the audit before every reset judges
-# every head of the session; a finding is stop condition 12, nothing typed.
+# 3; unset, the COM260, as released; another value, exit 2): each boot is
+# judged (k3-uboot.py check-boot: one SPL and one U-Boot banner since the
+# reset, its head, no sign) before its first `s` and before the first key
+# typed into its MVP, and the audit before every reset judges every boot of
+# the session (no `Autoboot in` is a finding, but in the boot that reset
+# --hang ends); a finding is stop condition 12, nothing typed.
 # Every reset is the human's: another K3_RESET is stop condition 1, before
 # the pin is read or the dongle opened.
 #
@@ -367,7 +369,7 @@ prior_reason() {
 
 audit() {
 	"${uboot[@]}" audit "$serial_log" \
-		"$(sed -n 's/^serial_log_start=//p' -- "$session")" "$resets" \
+		"$(sed -n 's/^serial_log_start=//p' -- "$session")" "$resets" "$@" \
 		>"$run_root/audit.txt" || {
 		keys audit "$(tail -n 1 "$run_root/audit.txt")"
 		stop 12 "an unexplained banner: $(grep -m 1 '^unexplained: ' "$run_root/audit.txt")"
@@ -514,7 +516,7 @@ reset() {
 		stop 13 "a guest-typing session is typing: no reset during it (board policy item 8)"
 	fi
 	reset_settings
-	audit
+	audit "$@"
 	reason=$("${uboot[@]}" can-reset "$serial_log" "$(segment_start)" \
 		"$tail_seconds" "$@") || reason=$(prior_reason) ||
 		stop 1 "the port-open rule holds no reason to reset now (no idle prompt, no terminal marker or Fedora halted with ${tail_seconds} s quiet${1:+, no MVP hang}, and no prior halt or terminal marker before a session's first reset); no reset was made"

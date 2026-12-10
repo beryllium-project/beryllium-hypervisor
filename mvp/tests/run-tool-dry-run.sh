@@ -2478,12 +2478,15 @@ case_m19_check_boot() {
 		'U-Boot SPL 2022.10 (Jul 15 2026 - 08:17:41 +0000)' \
 		'DDR quick boot consume 9ms' '' \
 		'U-Boot 2022.10 (Jul 15 2026 - 08:17:41 +0000), Build: jenkins-BSP-build-bsp-deb-463' \
-		'[   1.020] Model: fake k3 pico itx board' \
+		'[   1.020] Model: spacemit k3 pico itx board' \
 		'[   2.810] TLV item: product_name = k3-pico-itx' \
 		'[   5.270] Autoboot in 2 seconds' >"$dir/head.log"
 	expect m19-check-boot.pass 0 "$python" -I -B "$tools/k3-uboot.py" check-boot "$dir/head.log" 0
 	edits=('banner:s/-463/-464/' 'banner:2p' 'product name:/TLV item/d'
 		'product name:s/= k3-pico-itx/= k3-other/' 'model:s/pico itx/deb1/'
+		'model:s/Model: spacemit/Model: other/'
+		"2 SPL and 2 U-Boot banners since the reset:\$r $dir/head.log"
+		'sign reset tlv data:$a [   6.000] reset tlv data'
 		'memory training:s/quick boot/training/'
 		'sign Autoboot in 0 seconds:s/in 2 seconds/in 0 seconds/')
 	for sign in 'DDR training consume' 'save DDR training info' 'to spinor @offset' \
@@ -2496,8 +2499,8 @@ case_m19_check_boot() {
 		sed -e "${edit#*:}" "$dir/head.log" >"$dir/edited.log"
 		expect m19-check-boot.edited 1 "$python" -I -B "$tools/k3-uboot.py" check-boot "$dir/edited.log" 0
 		{ grep -qx "finding $kind" "$out/m19-check-boot.edited.txt" &&
-			! grep -qv -e '^finding [a-zA-Z0-9 @]*$' -e '^boot_check=FAIL$' "$out/m19-check-boot.edited.txt" &&
-			! grep -q -e '-464' -e k3-other -e deb1 "$out/m19-check-boot.edited.txt"; } ||
+			! grep -qv -e '^finding [a-zA-Z0-9 @-]*$' -e '^boot_check=FAIL$' "$out/m19-check-boot.edited.txt" &&
+			! grep -q -e '-464' -e k3-other -e deb1 -e other "$out/m19-check-boot.edited.txt"; } ||
 			fail "m19-check-boot: $edit: not the finding $kind alone by its kind"
 	done
 	K3_BOARD='' expect m19-check-boot.unset 2 "$python" -I -B "$tools/k3-uboot.py" check-boot "$dir/head.log" 0
@@ -2508,12 +2511,13 @@ case_m19_check_boot() {
 
 case_m19_boot() {
 	local -x K3_BOARD=k3-pico-itx K3_RESET=human K3_HUMAN_SECONDS=30 K3_BUILD K3_RUN_LIST
-	local late_by_design=yes edit name pico uboot kind
+	local late_by_design=yes edit name pico uboot kind found
 
-	for edit in 'tlv|{"add": ["reset tlv data"]}|{}|sign reset tlv data' \
-		'model|{"replace": {"Model: fake k3 pico itx board": "Model: fake k3 deb1 board"}}|{}|model' \
-		'window|{}|{"autoboot_seconds": 0}|sign Autoboot in 0 seconds'; do
-		IFS='|' read -r name pico uboot kind <<<"$edit"
+	for edit in 'tlv|{"add": ["reset tlv data"]}|{}|sign reset tlv data|reset 1: board: sign reset tlv data' \
+		'model|{"replace": {"Model: spacemit k3 pico itx board": "Model: spacemit k3 deb1 board"}}|{}|model|reset 1: board: model' \
+		'window|{}|{"autoboot_seconds": 0}|sign Autoboot in 0 seconds|reset 1: board: sign Autoboot in 0 seconds' \
+		'twice|{"twice": true}|{}|2 SPL and 2 U-Boot banners since the reset|2 SPL and 2 U-Boot banners after reset 1 at [0-9]*'; do
+		IFS='|' read -r name pico uboot kind found <<<"$edit"
 		pico_board "m19-boot-$name" "$pico" "$uboot"
 		pico_prepare "m19-boot-$name" "$probe_image"
 		env_step "m19-boot-$name.record" 1 record
@@ -2522,9 +2526,27 @@ case_m19_boot() {
 			[ ! -e "$FAKE_UBOOT/received.log" ]; } ||
 			fail "m19-boot-$name: not stop 12 by $kind with no key"
 		expect "m19-boot-$name.audit" 1 "$console" audit
-		grep -qx "unexplained: reset 1: board: $kind" "$K3_RUN_ROOT/audit.txt" ||
+		grep -qx "unexplained: $found" "$K3_RUN_ROOT/audit.txt" ||
 			fail "m19-boot-$name: the audit does not find the head"
 	done
+	# A boot that stops before `Autoboot in`: with a sign, found by the
+	# audit; alone, reset --hang stops 1 (no reason), the audit finding it.
+	pico_board m19-boot-hang '{"hang": true, "add": ["reset tlv data"]}'
+	pico_prepare m19-boot-hang "$probe_image"
+	env_step m19-boot-hang.record 1 record
+	expect m19-boot-hang.audit 1 "$console" audit
+	has "$K3_RUN_ROOT/audit.txt" 'unexplained: reset 1: board: sign reset tlv data' \
+		'unexplained: reset 1: board: no Autoboot in'
+	pico_board m19-boot-hung '{"hang": true}'
+	pico_prepare m19-boot-hung "$probe_image"
+	env_step m19-boot-hung.record 1 record
+	expect m19-boot-hung.reset 1 "$console" reset --hang
+	expect m19-boot-hung.audit 1 "$console" audit
+	{ grep -q 'STOP stop=1 the port-open rule holds no reason' "$out/m19-boot-hung.reset.txt" &&
+		[ "$(grep -c '^unexplained: ' "$K3_RUN_ROOT/audit.txt")" = 1 ] &&
+		grep -qx 'unexplained: reset 1: board: no Autoboot in' "$K3_RUN_ROOT/audit.txt" &&
+		[ ! -e "$FAKE_UBOOT/received.log" ]; } ||
+		fail "m19-boot-hung: reset --hang at a boot with no Autoboot in, not stop 1, or the audit without its finding"
 	pico_board m19-boot-run
 	pico_prepare m19-boot-run "$probe_image"
 	env_step m19-boot-run.record 0 record
@@ -2539,7 +2561,7 @@ case_m19_boot() {
 		[ ! -s "$K3_RUN_ROOT/env/unplanned.txt" ] &&
 		[ "$(grep -c '	human	' "$K3_RUN_ROOT/resets.tsv")" = 2 ]; } ||
 		fail "m19-boot-late: not two late prompts in two boots, $(autoboot_s counts "$FAKE_UBOOT")"
-	pass m19-boot "reset tlv data, the fallback model, and a window of 0: stop 12 before any key, the audit finding the head; a run's head: stop=12 board-boot-KIND; a late prompt: two s, one boot, PASS"
+	pass m19-boot "reset tlv data, the fallback model, a window of 0, and two heads after one reset: stop 12 before any key, the audit finding each; a boot that stops before Autoboot in: no key, the audit finding it and its sign, and reset --hang stop 1 (no reason); a run's head: stop=12 board-boot-KIND; a late prompt: two s, one boot, PASS"
 }
 
 case_m19_unplanned() {

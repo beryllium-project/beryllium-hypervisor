@@ -14,7 +14,7 @@ k3-run.sh read in the operator's serial log, a picocom log that only grows.
   k3-uboot.py idle LOG
   k3-uboot.py can-reset LOG FROM TAIL [--hang]
   k3-uboot.py fresh LOG FROM
-  k3-uboot.py audit LOG START RESETS
+  k3-uboot.py audit LOG START RESETS [--hang]
   k3-uboot.py follow LOG OFFSET SECONDS TAIL [TYPED]
   k3-uboot.py attribution CAPTURE BYTES DIGEST
   k3-uboot.py normalize RAW OUT
@@ -129,13 +129,19 @@ optional stamp.
                k3-console.sh probe-type's records) judged: the firmware
                console's class, its facts; 0 when the 10 ms pacing supplies
                (tools/k3-input-characterize.sh)
-  check-boot   the boot from OFFSET to its first `Autoboot in` (its head)
-               against K3_BOARD's profile (BOARDS): each finding's kind,
-               never a line's text (a head holds identifiers); 1 on one
+  check-boot   the boot from OFFSET: one SPL and one U-Boot banner since
+               OFFSET (the line `version` prints is not a banner), its head
+               (to its first `Autoboot in`) against K3_BOARD's profile
+               (BOARDS), and no sign of BOARDS in its text to the first
+               prompt after its head: each finding's kind, never a line's
+               text (a head holds identifiers); 1 on one
 
 K3_BOARD=k3-pico-itx, the second board (planning/mvp-m19-plan.md, rule 3;
 unset, the COM260, as released; another value, 2): check-boot, and audit
-judges each reset's complete head as check-boot does.
+judges each reset's boot as check-boot does (its banners by audit's own
+rule): a boot with no `Autoboot in` is a finding, its signs searched in
+all its text, but with --hang in the last reset's, the close-out of a hung
+boot (the reset that ends it, as can-reset --hang allows).
 
 compare KIND, each printing name-level findings only (no value but a be_
 one) and `KIND_check=PASS|FAIL`:
@@ -169,7 +175,7 @@ BOARDS = {"k3-pico-itx": (
      "U-Boot 2022.10 (Jul 15 2026 - 08:17:41 +0000), Build: "
      "jenkins-BSP-build-bsp-deb-463"),
     {"product name": r"TLV item: product_name = k3-pico-itx",
-     "model": r"Model: \S+ k3 pico itx board",
+     "model": r"Model: spacemit k3 pico itx board",
      "memory training": r"DDR quick boot consume \d+ms"},
     ("DDR training consume", "save DDR training info", "to spinor @offset",
      "reset tlv data", "random ethaddr", "Update env eth", "reboot fastboot",
@@ -180,6 +186,7 @@ UBOOT = re.compile(LEAD + r"U-Boot \d{4}\.\d{2}", re.M)
 # The echo of `version`, whose output's first line is U-Boot's banner.
 VERSION = re.compile(r"^=> (?:\[ *\d+\.\d+\] )?version\n", re.M)
 AUTOBOOT = re.compile(LEAD + r"Autoboot in .*\n", re.M)
+PROMPT = re.compile(r"^=> ", re.M)
 PROMPT_END = re.compile(r"\n=> \Z")
 # After a second `s`: the prompt with that `s` echoed at it, a stopped
 # board whose prompt reached the log late (item 121); and a stamp cut at
@@ -397,30 +404,43 @@ def fresh(path, start):
     return 0
 
 
-def board_findings(head):
-    """The kinds by which HEAD, a boot's cleaned text from its reset to its
-    first `Autoboot in` line, is not K3_BOARD's planned boot."""
+def board_findings(text, hang=False):
+    """The kinds by which TEXT, a boot's cleaned text from its reset, is not
+    K3_BOARD's planned boot: its head, to its first `Autoboot in` line, holds
+    the banners, whole, and each line of `once` once; and no sign is in its
+    boot text, the head and what follows it to the first prompt (after which
+    come only the lines the tools typed, and their answers). With no
+    `Autoboot in`, the signs are searched in all of TEXT, and the boot is
+    `no Autoboot in` but with HANG (the reset that ends a hung boot)."""
     banners, once, signs = BOARDS[BOARD]
+    head = AUTOBOOT.search(text)
+    if not head:
+        return [f"sign {sign}" for sign in signs if sign in text] + \
+            ([] if hang else ["no Autoboot in"])
+    prompt = PROMPT.search(text, head.end())
+    boot, head = text[:prompt.start() if prompt else None], text[:head.end()]
     lines = [line.rstrip() for line in head.split("\n")]
     found = [] if tuple(line for line in lines if SPL.match(line) or
                         UBOOT.match(line)) == banners else ["banner"]
     found += [kind for kind, form in once.items()
               if sum(bool(re.fullmatch(form, line)) for line in lines) != 1]
-    return found + [f"sign {sign}" for sign in signs if sign in head]
+    return found + [f"sign {sign}" for sign in signs if sign in boot]
 
 
 def check_boot(path, offset):
     text = clean(read(path, offset))
-    head = AUTOBOOT.search(text)
-    findings = board_findings(text[:head.end()]) if head else \
-        ["no Autoboot in"]
+    version = {match.end() for match in VERSION.finditer(text)}
+    spl, uboot = len(SPL.findall(text)), sum(
+        match.start() not in version for match in UBOOT.finditer(text))
+    findings = board_findings(text) + ([] if (spl, uboot) == (1, 1) else [
+        f"{spl} SPL and {uboot} U-Boot banners since the reset"])
     for finding in findings:
         print(f"finding {finding}")
     print(f"boot_check={'FAIL' if findings else 'PASS'}")
     return 1 if findings else 0
 
 
-def audit(path, start, resets):
+def audit(path, start, resets, hang=False):
     rows = [line.split("\t") for line in
             pathlib.Path(resets).read_text(encoding="utf-8").splitlines()[1:]
             if line.strip()] if pathlib.Path(resets).is_file() else []
@@ -440,9 +460,9 @@ def audit(path, start, resets):
                 (uboot and (not spl or uboot[0] < spl[0])):
             findings.append(f"{len(spl)} SPL and {len(uboot)} U-Boot "
                             f"banners after {label} at {low}")
-        head = AUTOBOOT.search(clean(part)) if BOARD and index else None
         findings += [f"{label}: board: {kind}" for kind in board_findings(
-            clean(part)[:head.end()])] if head else []
+            clean(part), hang and index == len(cuts) - 1)] \
+            if BOARD and index and (spl or uboot) else []
     for finding in findings:
         print(f"unexplained: {finding}")
     print(f"banners={len(SPL.findall(text[start:].replace(chr(13), '')))} "
@@ -889,8 +909,9 @@ def main(argv):
                                     float(args[3]))
         if command == "fresh" and len(args) == 2:
             return fresh(args[0], int(args[1]))
-        if command == "audit" and len(args) == 3:
-            return audit(args[0], int(args[1]), args[2])
+        if command == "audit" and len(args) in (3, 4) and \
+                args[3:] in ([], ["--hang"]):
+            return audit(args[0], int(args[1]), args[2], len(args) == 4)
         if command == "follow" and len(args) in (4, 5):
             return follow(args[0], int(args[1]), float(args[2]),
                           float(args[3]), *map(int, args[4:]))
