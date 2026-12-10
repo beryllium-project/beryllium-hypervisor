@@ -119,6 +119,8 @@
 #   K3_TAIL_SECONDS late-output wait after the terminal marker (default 5)
 #   K3_RESET, K3CTL, K3CTL_DEV, K3CTL_PIN, and the console's settings: as
 #                   tools/k3-console.sh reads them
+#   K3_BOARD        k3-pico-itx (tools/k3-console.sh): the audit also judges
+#                   the run's own head (stop=12 board-boot-KIND)
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then
@@ -393,7 +395,8 @@ if [ "$check_status" = 3 ] || grep -q '(stop condition 6)' "$run_dir/check.txt";
 elif [ "$typist_status" != 0 ]; then
 	record "stop=$typist_stop typist-$guest_run-stopped"
 elif [ "$audit" != 0 ]; then
-	record "stop=12 unexplained-banner"
+	kind=$(grep -m 1 '^unexplained: reset [0-9]*: board: ' "$run_root/audit.txt" | sed 's/.*: board: //; s/ /-/g' || true)
+	record "stop=12 ${kind:+board-boot-}${kind:-unexplained-banner}"
 elif grep -aq 'bad CRC' "$run_dir/serial.log"; then
 	record "stop=2 bad-environment-crc"
 elif [ "$outcome" = timeout ] && "${console[@]}" reset --hang \

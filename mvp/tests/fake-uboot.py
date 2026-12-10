@@ -52,7 +52,10 @@ Scope:   DIR/config.json: session, panes (the session's panes, each
          board (FAKE_K3_BOARD), k3ctl (FAKE_K3CTL), env (the human's saved
          environment), part (the partition U-Boot loads from), captures,
          autoboot_seconds (the window after `Autoboot in`; by default the
-         board's 3), feed_delay, start (fedora or halted),
+         board's 3), pico (the second board's head and window; "replace",
+         {line: another, or null to leave it out}, and "add", lines
+         before `Autoboot in`; a fault pico, over it), feed_delay, start
+         (fedora or halted),
          silent_crc32, and the faults: echo_drop (the Nth typed pieces
          whose echo loses a character), miss_s (that many `s` keystrokes
          ignored, counted over the boots; the console tool sends a second
@@ -130,6 +133,15 @@ UBOOT_LINES = ["Model: COM260 (fake)", "DRAM:  16 GiB",
                "## Info: input data size = 228 = 0xE4",
                "load env_k3.txt from bootfs successful",
                "Autoboot in 3 seconds"]
+# The second board's head (pico), with no identifier.
+PICO_SPL = ["sys: 0x10000200", "bm:4", "j...", "",
+            "U-Boot SPL 2022.10 (Jul 15 2026 - 08:17:41 +0000)",
+            "DDR quick boot consume 9ms", ""]
+PICO_BANNER = ("U-Boot 2022.10 (Jul 15 2026 - 08:17:41 +0000), Build: "
+               "jenkins-BSP-build-bsp-deb-463")
+PICO_LINES = ["Model: fake k3 pico itx board", "DRAM:  32 GiB",
+              "Loading Environment from mtdENV... OK",
+              "TLV item: product_name = k3-pico-itx"] + UBOOT_LINES[4:7]
 # The templates k3-console.sh may type, written again here so that the dry
 # run checks the console tool against a list of its own.
 TEMPLATES = [re.compile(pattern) for pattern in (
@@ -320,10 +332,18 @@ class Board:
         self.env.update(fdtcontroladdr="2fbe8aa50")
         self.scanned, self.memory = False, b""
         self.fedora(False)
-        self.say(*SPL_LINES, stamped=False)
-        self.say(UBOOT_BANNER, "", stamped=False)
-        self.say(*lines)
         seconds = self.config.get("autoboot_seconds", 3)
+        spl, banner, pico = SPL_LINES, UBOOT_BANNER, self.config.get("pico")
+        if pico is not None:
+            pico = dict(pico, **self.faults.get("pico", {}))
+            edit = pico.get("replace", {})
+            spl, banner = [edit.get(line, line) for line in PICO_SPL], \
+                PICO_BANNER
+            lines = [edit.get(line, line) for line in PICO_LINES] + \
+                pico.get("add", []) + [f"Autoboot in {seconds} seconds"]
+        self.say(*filter(lambda line: line is not None, spl), stamped=False)
+        self.say(banner, "", stamped=False)
+        self.say(*filter(lambda line: line is not None, lines))
         self.state, self.deadline = "autoboot", time.time() + seconds
         self.window = {"boot": self.counts["boots"], "seconds": seconds,
                        "opened": self.deadline - seconds, "ended": None,

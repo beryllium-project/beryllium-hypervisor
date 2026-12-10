@@ -125,6 +125,12 @@
 # condition 12. `reset` prints its record (key=value lines, k3-run.sh's
 # reset.txt) on stdout.
 #
+# The second board (K3_BOARD=k3-pico-itx; planning/mvp-m19-plan.md, rule
+# 3; unset, the COM260, as released; another value, exit 2): each boot's
+# head is judged (k3-uboot.py check-boot) before its first `s` and before
+# the first key typed into its MVP, and the audit before every reset judges
+# every head of the session; a finding is stop condition 12, nothing typed.
+#
 # Settings: K3_RUN_ROOT (the session's directory, absolute), K3_SERIAL_LOG
 # (picocom's log, absolute), K3_TMUX_SESSION (the operator's tmux session,
 # whose panes are searched for picocom's; default k3-console-1),
@@ -202,6 +208,11 @@ tail_seconds=${K3_TAIL_SECONDS:-5}
 human_seconds=${K3_HUMAN_SECONDS:-600}
 export K3_IDLE_SECONDS=${K3_IDLE_SECONDS:-1}
 reset_method=${K3_RESET:-human}
+board=${K3_BOARD:-}
+case $board in
+'' | k3-pico-itx) ;;
+*) printf '%s: K3_BOARD=%s is not k3-pico-itx\n' "$tag" "$board" >&2; exit 2 ;;
+esac
 k3ctl=${K3CTL:-}
 k3ctl_dev=${K3CTL_DEV:-}
 k3ctl_pin=${K3CTL_PIN:-$script_dir/k3ctl.sha256}
@@ -361,6 +372,16 @@ audit() {
 	}
 }
 
+# check_boot WHAT: with K3_BOARD, the head of the boot since the last
+# reset, before WHAT (the header's "The second board"); stop 12 otherwise.
+check_boot() {
+	local found
+
+	[ -n "$board" ] || return 0
+	found=$("${uboot[@]}" check-boot "$serial_log" "$(state_value reset_offset)") ||
+		stop 12 "not the planned boot of $board, before $1: $(sed -n 's/^finding //p' <<<"$found" | paste -sd ';' -)"
+}
+
 # --------------------------------------------------------- picocom's pane
 # pane_writer PID LOG: PID, or a child of it, that holds LOG open; or
 # failure.
@@ -514,7 +535,8 @@ reset() {
 		wait_for=$boot_seconds
 	else
 		when=$(utc)
-		printf '\n=== Reset the board now (the reset button). ===\n' >&2
+		printf '\n=== Reset the board now (%s). ===\n' \
+			"$([ -n "$board" ] && echo 'its power button if it is off, else its reset button' || echo 'the reset button')" >&2
 		printf 'reset_utc=%s\nreset_reply=asked-the-human\n' "$when"
 		wait_for=$human_seconds
 	fi
@@ -551,6 +573,7 @@ stop_autoboot() {
 		"$autoboot_seconds") ||
 		stop 1 "no Autoboot in within ${autoboot_seconds} s of the U-Boot banner"
 	read -r after environment <<<"$after"
+	check_boot "its first s"
 	pane_ready
 	tmux send-keys -t "$pane_id" -l -- s
 	keys key "s offset=$after"
@@ -907,6 +930,7 @@ guest_ready() {
 		stop 13 "no reset of this session has reached U-Boot; nothing was typed"
 	guest_cursor=$guest_boot
 	guest_wait boot - - "$guest_ready_seconds" ready-boot 13
+	check_boot "the first key typed into the MVP"
 	guest_boot=$guest_cursor
 }
 

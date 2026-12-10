@@ -237,6 +237,18 @@
 #                     dry run as late under load, and a case's failure on a
 #                     board where one came names that lateness first
 #
+# The second board's cases (K3_BOARD=k3-pico-itx, planning/mvp-m19-plan.md,
+# rule 3), on a fake U-Boot with that board's head and a 2 s window:
+#
+#   m19-check-boot    k3-uboot.py check-boot: the board's head passes; 15
+#                     others each fail by their kind alone; refused (2)
+#                     without the setting or with another board
+#   m19-boot          a head that is not the planned boot: stop 12 before
+#                     any key, the audit finding it; in a run, stop=12
+#                     board-boot-KIND; a late prompt: PASS
+#   m19-unplanned     a boot between two steps: stop 12 at the next reset's
+#                     audit, before its prompt; no key and no reset after it
+#
 # run-from-reset, campaign, and characterize need tests/check-capture.py's
 # uboot mode (planning/mvp-m5-plan.md, M5-2) for their verdicts: without it
 # each runs up to them, checks what comes before, and is reported WAITING,
@@ -273,7 +285,7 @@ measured_dtb=$build/guest/mvp-guest-g1-anchor.dtb
 # No board setting of the caller's reaches a case.
 unset K3_RESET K3CTL K3CTL_DEV K3CTL_PIN K3_REPORT K3_MEASURED_DTB K3_PARTITION_UUID \
 	K3_SERIAL_LOG K3_RUN_ROOT K3_ENV_STORE K3_TMUX_SESSION K3_KEYLOG \
-	K3_ENV_CONFIRM K3_ENV_ACCEPT_V K3_LAUNCH K3_BE_IMAGE TMUX
+	K3_ENV_CONFIRM K3_ENV_ACCEPT_V K3_LAUNCH K3_BE_IMAGE K3_BOARD TMUX
 rm -rf -- "$out"
 mkdir -p -- "$out"
 out=$(cd -- "$out" && pwd)
@@ -1311,6 +1323,13 @@ session() {
 install() {
 	K3_ENV_CONFIRM=$(bootcmd_sha12) env_step "$1.install" 0 install "$probe_image"
 }
+# pico_board NAME [PICO] [UBOOT]: board NAME, the second board's (PICO, the
+# fake U-Boot's pico; a 2 s window; UBOOT's keys over those).
+pico_board() {
+	board "$1" '{}' "$("$python" -B -c 'import json, sys
+print(json.dumps(dict({"pico": json.loads(sys.argv[1]), "autoboot_seconds": 2},
+                      **json.loads(sys.argv[2]))))' "${2:-"{}"}" "${3:-"{}"}")"
+}
 
 # ------------------------------------------------- runs, judged in uboot
 # capture_form FILE: a run's capture holds its boot from the reset in the
@@ -2319,6 +2338,102 @@ case_input_characterize() {
 	pass input-characterize "refused without the authorization, no run; supplies, PASS; the 1 ms repetition's 2 bytes lost, PASS with fast_pacing=lost 2; a 10 ms byte lost, stop 10 (loses); nothing received, stop 10 (absent); each run attributed and PASS in uboot mode, its 256 keys logged; then the shell session with a fresh nonce, PASS with its keys, nonce, and session; the board record keeps the typing records and judges all six runs again"
 }
 
+# -------------------------------------------------- the second board
+# Its cases (the header's list), with K3_BOARD in their tools' environment.
+case_m19_check_boot() {
+	local -x K3_BOARD=k3-pico-itx
+	local dir=$out/m19-check-boot edits edit kind sign
+
+	mkdir -p -- "$dir"
+	printf '%s\r\n' 'sys: 0x10000200' \
+		'U-Boot SPL 2022.10 (Jul 15 2026 - 08:17:41 +0000)' \
+		'DDR quick boot consume 9ms' '' \
+		'U-Boot 2022.10 (Jul 15 2026 - 08:17:41 +0000), Build: jenkins-BSP-build-bsp-deb-463' \
+		'[   1.020] Model: fake k3 pico itx board' \
+		'[   2.810] TLV item: product_name = k3-pico-itx' \
+		'[   5.270] Autoboot in 2 seconds' >"$dir/head.log"
+	expect m19-check-boot.pass 0 "$python" -I -B "$tools/k3-uboot.py" check-boot "$dir/head.log" 0
+	edits=('banner:s/-463/-464/' 'banner:2p' 'product name:/TLV item/d'
+		'product name:s/= k3-pico-itx/= k3-other/' 'model:s/pico itx/deb1/'
+		'memory training:s/quick boot/training/'
+		'sign Autoboot in 0 seconds:s/in 2 seconds/in 0 seconds/')
+	for sign in 'DDR training consume' 'save DDR training info' 'to spinor @offset' \
+		'reset tlv data' 'random ethaddr' 'Update env eth' 'reboot fastboot' \
+		'Saving Environment'; do
+		edits+=("sign $sign:/Autoboot/i [   3.000] $sign")
+	done
+	for edit in "${edits[@]}"; do
+		kind=${edit%%:*}
+		sed -e "${edit#*:}" "$dir/head.log" >"$dir/edited.log"
+		expect m19-check-boot.edited 1 "$python" -I -B "$tools/k3-uboot.py" check-boot "$dir/edited.log" 0
+		{ grep -qx "finding $kind" "$out/m19-check-boot.edited.txt" &&
+			! grep -qv -e '^finding [a-zA-Z0-9 @]*$' -e '^boot_check=FAIL$' "$out/m19-check-boot.edited.txt" &&
+			! grep -q -e '-464' -e k3-other -e deb1 "$out/m19-check-boot.edited.txt"; } ||
+			fail "m19-check-boot: $edit: not the finding $kind alone by its kind"
+	done
+	K3_BOARD='' expect m19-check-boot.unset 2 "$python" -I -B "$tools/k3-uboot.py" check-boot "$dir/head.log" 0
+	K3_BOARD=k3-other expect m19-check-boot.other 2 "$python" -I -B "$tools/k3-uboot.py" check-boot "$dir/head.log" 0
+	K3_BOARD=k3-other expect m19-check-boot.console 2 "$console" audit
+	pass m19-check-boot "the board's head passes; ${#edits[@]} heads each fail by their kind, no line's text; without the setting, or another board, refused"
+}
+
+case_m19_boot() {
+	local -x K3_BOARD=k3-pico-itx
+	local late_by_design=yes edit name pico uboot kind
+
+	for edit in 'tlv|{"add": ["reset tlv data"]}|{}|sign reset tlv data' \
+		'model|{"replace": {"Model: fake k3 pico itx board": "Model: fake k3 deb1 board"}}|{}|model' \
+		'window|{}|{"autoboot_seconds": 0}|sign Autoboot in 0 seconds'; do
+		IFS='|' read -r name pico uboot kind <<<"$edit"
+		pico_board "m19-boot-$name" "$pico" "$uboot"
+		prepare "m19-boot-$name" "$probe_image"
+		env_step "m19-boot-$name.record" 1 record
+		{ grep -q '^verdict=STOP stop=12 ' "$K3_RUN_ROOT/env/records.txt" &&
+			grep -q "	stop	stop=12 not the planned boot of k3-pico-itx, before its first s: $kind$" "$K3_RUN_ROOT/keys.log" &&
+			[ ! -e "$FAKE_UBOOT/received.log" ]; } ||
+			fail "m19-boot-$name: not stop 12 by $kind with no key"
+		expect "m19-boot-$name.audit" 1 "$console" audit
+		grep -qx "unexplained: reset 1: board: $kind" "$K3_RUN_ROOT/audit.txt" ||
+			fail "m19-boot-$name: the audit does not find the head"
+	done
+	pico_board m19-boot-run
+	prepare m19-boot-run "$probe_image"
+	env_step m19-boot-run.record 0 record
+	install m19-boot-run
+	printf '{"pico": {"add": ["reset tlv data"]}}\n' >"$FAKE_UBOOT/faults.json"
+	run_group m19-boot-run.run 1 "$probe_image"
+	has "$(find "$K3_RUN_ROOT" -mindepth 2 -maxdepth 2 -name run.txt)" 'stop=12 board-boot-sign-reset-tlv-data'
+	K3_ECHO_SECONDS=5 pico_board m19-boot-late '{}' '{"faults": {"late_prompt": 1.5}}'
+	prepare m19-boot-late "$probe_image"
+	K3_ECHO_SECONDS=5 env_step m19-boot-late.record 0 record
+	{ [ "$(autoboot_s counts "$FAKE_UBOOT")" = 'stopped=2 ignored=0 late=0 after-prompt=2' ] &&
+		[ ! -s "$K3_RUN_ROOT/env/unplanned.txt" ] &&
+		[ "$(grep -c '	k3ctl	' "$K3_RUN_ROOT/resets.tsv")" = 2 ]; } ||
+		fail "m19-boot-late: not two late prompts in two boots, $(autoboot_s counts "$FAKE_UBOOT")"
+	pass m19-boot "reset tlv data, the fallback model, and a window of 0: stop 12 before any key, the audit finding the head; a run's head: stop=12 board-boot-KIND; a late prompt: two s, one boot, PASS"
+}
+
+case_m19_unplanned() {
+	local -x K3_BOARD=k3-pico-itx
+	local keys
+
+	pico_board m19-unplanned '{}' '{"faults": {"spurious_boot": [4, 1.0]}}'
+	prepare m19-unplanned "$probe_image"
+	env_step m19-unplanned.record 0 record
+	for _ in $(seq 50); do
+		[ "$(grep -c 'U-Boot SPL' "$K3_SERIAL_LOG")" -lt 3 ] || break
+		sleep 0.1
+	done
+	keys=$(wc -l <"$FAKE_UBOOT/received.log")
+	K3_ENV_CONFIRM=$(bootcmd_sha12) env_step m19-unplanned.install 1 install "$probe_image"
+	{ grep -q '^verdict=STOP stop=12 ' "$K3_RUN_ROOT/env/install.txt" &&
+		grep -q '^unexplained: 2 SPL and 2 U-Boot banners after reset 2 ' "$K3_RUN_ROOT/audit.txt" &&
+		[ "$(grep -c '	k3ctl	' "$K3_RUN_ROOT/resets.tsv")" = 2 ] &&
+		[ "$(wc -l <"$FAKE_UBOOT/received.log")" = "$keys" ]; } ||
+		fail "m19-unplanned: not stop 12 at the install's first reset, with no reset or key after the unplanned boot"
+	pass m19-unplanned "a boot between the records and the install: found by the install's first reset's audit, stop 12 before its prompt; no reset and no key after it"
+}
+
 # The session cases, each on boards of its own, in four lanes at once (each
 # lane a subshell with its own fake U-Boot); each case's output is printed in
 # the order of `cases` when all have ended, and a lane's failure fails the
@@ -2327,11 +2442,12 @@ cases=(env-session console-window preconditions missed-s late-s late-prompt
 	echo-mismatch restore-mismatch unexplained-banner bad-environment-crc
 	saveenv-fresh port-open-rule mvp-hang fall-through reset run-from-reset
 	staged-sha256 campaign campaign-session campaign-session-stops
-	characterize diagnostic guest-type input-characterize)
-lanes=("campaign unexplained-banner bad-environment-crc saveenv-fresh late-s campaign-session"
+	characterize diagnostic guest-type input-characterize m19-check-boot
+	m19-boot m19-unplanned)
+lanes=("campaign unexplained-banner bad-environment-crc saveenv-fresh late-s campaign-session m19-unplanned"
 	"echo-mismatch env-session preconditions console-window diagnostic staged-sha256 late-prompt campaign-session-stops"
-	"missed-s restore-mismatch run-from-reset port-open-rule input-characterize"
-	"mvp-hang fall-through reset characterize guest-type")
+	"missed-s restore-mismatch run-from-reset port-open-rule input-characterize m19-boot"
+	"mvp-hang fall-through reset characterize guest-type m19-check-boot")
 [ "$(printf '%s\n' "${lanes[@]}" | tr ' ' '\n' | sort)" = \
 	"$(printf '%s\n' "${cases[@]}" | sort)" ] || fail "the lanes do not hold each case once"
 lane() {
@@ -2444,12 +2560,12 @@ pass fakes "$logs dongles received only ping, status, and reset; $lines lines ty
 # fake board's autoboot window, autoboot_seconds after `Autoboot in` as on
 # the board; the latest is this run's margin under the host's load. An `s`
 # after its window is the loaded host's, reported as late, never as a
-# tool's stop. late-s's and late-prompt's boards, late by construction, are
-# not counted.
+# tool's stop. late-s's, late-prompt's, and m19-boot-late's boards, late by
+# construction, are not counted.
 boards=()
 for dir in "$out"/board-*/uboot; do
 	case $dir in
-	"$out/board-late-s/uboot" | "$out/board-late-prompt/uboot") ;;
+	"$out/board-late-s/uboot" | "$out/board-late-prompt/uboot" | "$out/board-m19-boot-late/uboot") ;;
 	*) boards+=("$dir") ;;
 	esac
 done

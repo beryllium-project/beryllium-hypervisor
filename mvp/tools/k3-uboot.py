@@ -24,6 +24,7 @@ k3-run.sh read in the operator's serial log, a picocom log that only grows.
   k3-uboot.py gate LOG BOOT
   k3-uboot.py guest-wait LOG START BOOT HOW TEXT DOMAIN SECONDS
   k3-uboot.py input-judge RUN
+  k3-uboot.py check-boot LOG OFFSET       (with K3_BOARD)
 
 Offsets are byte offsets into LOG; every wait polls it every 50 ms until its
 SECONDS run out. The BSP's U-Boot stamps its lines `[ nnn.nnn] `, also
@@ -126,6 +127,13 @@ optional stamp.
                k3-console.sh probe-type's records) judged: the firmware
                console's class, its facts; 0 when the 10 ms pacing supplies
                (tools/k3-input-characterize.sh)
+  check-boot   the boot from OFFSET to its first `Autoboot in` (its head)
+               against K3_BOARD's profile (BOARDS): each finding's kind,
+               never a line's text (a head holds identifiers); 1 on one
+
+K3_BOARD=k3-pico-itx, the second board (planning/mvp-m19-plan.md, rule 3;
+unset, the COM260, as released; another value, 2): check-boot, and audit
+judges each reset's complete head as check-boot does.
 
 compare KIND, each printing name-level findings only (no value but a be_
 one) and `KIND_check=PASS|FAIL`:
@@ -149,6 +157,20 @@ import sys
 import time
 
 STAMP = re.compile(r"\[ *\d+\.\d+\] ")
+# The second board's profile (K3_BOARD): its banners, whole; the lines each
+# boot's head holds once, by the kind a finding names; and the signs of an
+# effect on the board, or of a window no key can meet, that it never holds.
+BOARD = os.environ.get("K3_BOARD", "")
+BOARDS = {"k3-pico-itx": (
+    ("U-Boot SPL 2022.10 (Jul 15 2026 - 08:17:41 +0000)",
+     "U-Boot 2022.10 (Jul 15 2026 - 08:17:41 +0000), Build: "
+     "jenkins-BSP-build-bsp-deb-463"),
+    {"product name": r"TLV item: product_name = k3-pico-itx",
+     "model": r"Model: \S+ k3 pico itx board",
+     "memory training": r"DDR quick boot consume \d+ms"},
+    ("DDR training consume", "save DDR training info", "to spinor @offset",
+     "reset tlv data", "random ethaddr", "Update env eth", "reboot fastboot",
+     "Saving Environment", "Autoboot in 0 seconds"))}
 LEAD = r"^(?:\[ *\d+\.\d+\] )?"
 SPL = re.compile(LEAD + r"U-Boot SPL \d", re.M)
 UBOOT = re.compile(LEAD + r"U-Boot \d{4}\.\d{2}", re.M)
@@ -371,6 +393,29 @@ def fresh(path, start):
     return 0
 
 
+def board_findings(head):
+    """The kinds by which HEAD, a boot's cleaned text from its reset to its
+    first `Autoboot in` line, is not K3_BOARD's planned boot."""
+    banners, once, signs = BOARDS[BOARD]
+    lines = [line.rstrip() for line in head.split("\n")]
+    found = [] if tuple(line for line in lines if SPL.match(line) or
+                        UBOOT.match(line)) == banners else ["banner"]
+    found += [kind for kind, form in once.items()
+              if sum(bool(re.fullmatch(form, line)) for line in lines) != 1]
+    return found + [f"sign {sign}" for sign in signs if sign in head]
+
+
+def check_boot(path, offset):
+    text = clean(read(path, offset))
+    head = AUTOBOOT.search(text)
+    findings = board_findings(text[:head.end()]) if head else \
+        ["no Autoboot in"]
+    for finding in findings:
+        print(f"finding {finding}")
+    print(f"boot_check={'FAIL' if findings else 'PASS'}")
+    return 1 if findings else 0
+
+
 def audit(path, start, resets):
     rows = [line.split("\t") for line in
             pathlib.Path(resets).read_text(encoding="utf-8").splitlines()[1:]
@@ -391,6 +436,9 @@ def audit(path, start, resets):
                 (uboot and (not spl or uboot[0] < spl[0])):
             findings.append(f"{len(spl)} SPL and {len(uboot)} U-Boot "
                             f"banners after {label} at {low}")
+        head = AUTOBOOT.search(clean(part)) if BOARD and index else None
+        findings += [f"{label}: board: {kind}" for kind in board_findings(
+            clean(part)[:head.end()])] if head else []
     for finding in findings:
         print(f"unexplained: {finding}")
     print(f"banners={len(SPL.findall(text[start:].replace(chr(13), '')))} "
@@ -807,7 +855,12 @@ def input_judge(run):
 
 def main(argv):
     command, args = (argv[1], argv[2:]) if len(argv) > 1 else ("", [])
+    if BOARD not in ("", *BOARDS):
+        print(f"k3-uboot: K3_BOARD={BOARD} is not {', '.join(BOARDS)}")
+        return 2
     try:
+        if command == "check-boot" and len(args) == 2 and BOARD:
+            return check_boot(args[0], int(args[1]))
         if command == "wait-echo" and len(args) == 4:
             return wait_echo(args[0], int(args[1]), args[2], float(args[3]))
         if command == "after-stop" and len(args) == 4 and \
