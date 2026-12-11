@@ -4,14 +4,16 @@
  *
  * Purpose: the plain guests' init since M15 (planning/mvp-m15-design.md,
  *          4.11 and 5). It holds the plain guest's main(), the two I/O
- *          roles, and remap's two roles (planning/mvp-m16-design.md,
- *          4.10), with guest/mvp-init.c, included unchanged with its main()
+ *          roles, remap's two roles (planning/mvp-m16-design.md, 4.10),
+ *          and restart's two roles (planning/mvp-m18-design.md, 4.13 and
+ *          5.2), with guest/mvp-init.c, included unchanged with its main()
  *          renamed. With "be.role=served" or "be.role=service" after "--"
  *          (guest/mvp-io-args.h), /init runs the VS domain that the I/O
  *          service VS domain serves, or that service; with
  *          "be.role=remap-writer" or "be.role=remap-reader", remap's
- *          program; any other argv runs guest/mvp-init.c's init exactly as
- *          before. The CHERI guest's init is guest/mvp-init.c alone.
+ *          program; with "be.role=restart-host" or "be.role=restart-prot",
+ *          restart's; any other argv runs guest/mvp-init.c's init exactly
+ *          as before. The CHERI guest's init is guest/mvp-init.c alone.
  *
  *          The protocol (4.11): one ring in each declared page, each page
  *          with one writer: the served VS domain writes the request page,
@@ -218,6 +220,71 @@
  *            MVPINIT 21 REMAP end how=<changes|limit> r=<r> changes=<n> seen=<k> stored=<v|none> t_ms=<t>
  *            MVPINIT 21 REMAP fault r=<r> kind=<load|store> signo=<s> code=<c> addr=<a> pc=<a>
  *            MVPINIT 21 REMAP error step=<args|map|handler|fork|wait|child> error=<e>
+ *
+ *          restart's roles (planning/mvp-m18-design.md, 4.13 and 5.2;
+ *          be.pages, be.deny, and be.steps by guest/mvp-io-args.h's rule):
+ *          VS domain 0 (restart-host) writes the stage word, and VS domain
+ *          1 (restart-prot), in each of its runs, reads it and runs that
+ *          stage's list. Each protocol word is one aligned 64-bit store, an
+ *          ASCII tag in its high 32 bits: STAGE(s), BEST, in request word
+ *          0; ACK(s), BEAK, in response word 0, which VS domain 1 writes at
+ *          its run's start and after each sync; INTENT(k, s), BEIN with
+ *          k << 8 | s, in response word 1; and the canaries, each its tag
+ *          and its index: BERQ and BERS in the other words of each
+ *          VS domain's own page (K), BECN in the memory that M's child
+ *          maps. A writer stores its data, executes fence w, w, and stores
+ *          the word; a reader polls the word 1 ms apart, for at most 10 s
+ *          of CLOCK_MONOTONIC (then line stall). Lines 01 and 02, as the
+ *          init's; lines args and script; the management module, its
+ *          device, and both pages through /dev/mem, read-write; VS domain
+ *          1's stage read; be.deny's accesses in a child, as M2's roles
+ *          make them (lines 08); VS domain 1's acknowledgement; then its
+ *          list's steps, n each step's place from 1: S, A, and I write a
+ *          stage, wait for its acknowledgement, or wait for an intent of
+ *          it; N writes an intent, then waits until the stage word changes
+ *          (a sync goes on in the new stage); W waits; B beats; T is the
+ *          module's test reset; C one call of the management extension; D
+ *          waits until the run's bits hold every bit of its number, then
+ *          clears those bits alone; K and M write the canaries; E prints
+ *          RESULT and powers off; R and X print RESULT, then reboot, or end
+ *          pid 1 so that the kernel panics; H holds. A failed set-up, a stall,
+ *          an unmet expectation, or a refused ioctl prints RESULT fail and
+ *          holds, with no line more: the peer's action or the boot's budget
+ *          ends the run. The takes are the run's C5s and the doorbell
+ *          handler's, whose log the program drains after each step, at each
+ *          poll of a wait, each millisecond of W and B, and while H holds:
+ *          line 24 for each, the run's first 64, then line takes once; each
+ *          take that succeeded adds its bits to the run's. count is the run's
+ *          beats so far and time the time CSR (line 24's the handler's);
+ *          words, pages, bits, values, sip, and a reset's type and reason are
+ *          0x-hex, every other number decimal; e is an SBI error, s a stage, k
+ *          an intent's kind.
+ *            MVPINIT 22 RESTART args role=<host|prot> request=<a> response=<a> denials=<n>
+ *            MVPINIT 22 RESTART script lists=<n> steps=<n> sha256=<16 hex digits>
+ *            MVPINIT 22 RESTART stage read=<s> word=<a> count=0 time=<t>
+ *            MVPINIT 22 RESTART ack write=<s> count=0 time=<t>
+ *            MVPINIT 22 RESTART ack write=<s> n=<n> count=<c> time=<t>
+ *            MVPINIT 22 RESTART stage write=<s> n=<n> count=<c> time=<t>
+ *            MVPINIT 22 RESTART ack seen=<s> n=<n> count=<c> time=<t>
+ *            MVPINIT 22 RESTART intent seen=<s> kind=<k> n=<n> count=<c> time=<t>
+ *            MVPINIT 22 RESTART intent write=<s> kind=<k> n=<n> count=<c> time=<t>
+ *            MVPINIT 22 RESTART go stage=<s> word=<a> n=<n> count=<c> time=<t>
+ *            MVPINIT 22 RESTART beat n=<n> count=<c> time=<t>
+ *            MVPINIT 22 RESTART fill page=<a> words=<n> first=<a> n=<n> count=<c> time=<t>
+ *            MVPINIT 22 RESTART fill memory words=<n> first=<a> n=<n> count=<c> time=<t>
+ *            MVPINIT 22 RESTART bits want=<a> have=<a> n=<n> count=<c> time=<t>
+ *            MVPINIT 22 RESTART hold n=<n> count=<c> time=<t>
+ *            MVPINIT 22 RESTART stall n=<n> want=<stage|ack|intent|go|bits> value=<a> count=<c> time=<t>
+ *            MVPINIT 22 RESTART takes printed=64
+ *            MVPINIT 22 RESTART error step=<args|module|device|pages|denials|stage|fill|reboot> error=<errno>
+ *            MVPINIT 23 CALL n=<n> fid=<fid> target=<target> bits=<a> count=<c> time=<t>
+ *            MVPINIT 23 DONE n=<n> fid=<fid> error=<e> value=<a> expect=<e|any> ok=<0|1> count=<c> time=<t>
+ *            MVPINIT 23 DONE n=<n> fid=<fid> ioctl=<errno> count=<c> time=<t>
+ *            MVPINIT 24 TAKE seq=<n> time=<t> sip=<a> error=<e> bits=<a>
+ *            MVPINIT 25 RESET how=<reboot|panic> n=<n> count=<c> time=<t>
+ *            MVPINIT 25 RESET how=call type=<a> reason=<a> n=<n> count=<c> time=<t>
+ *            MVPINIT 25 RESET returned error=<e> expect=<e|any> ok=<0|1> n=<n> count=<c> time=<t>
+ *            MVPINIT 25 RESET returned ioctl=<errno> n=<n> count=<c> time=<t>
  * Trust:   untrusted guest user space: neither VS domain trusts the other's
  *          page.
  * Scope:   the MVP line. Built by GCC alone against the pinned tree's
@@ -246,6 +313,7 @@
 #include <asm/ucontext.h>
 #include <linux/ioctl.h>
 #include <linux/reboot.h>
+#include <linux/sysinfo.h>
 #include <linux/types.h>
 
 #include "mvp-guest-id.h"
@@ -1985,6 +2053,560 @@ static void remap_main(int argc, char **argv)
 	finish();
 }
 
+/*
+ * restart's roles (planning/mvp-m18-design.md, 4.13 and 5.2; the top of
+ * this file): the words' tags (ASCII BEST, BEAK, BEIN, BERQ, BERS, BECN),
+ * a word of tag TAG and number N, the waits' bound, the memory that M's
+ * child leaves free, and its unit, and the takes that a run prints.
+ */
+#define RS_STAGE	0x42455354UL
+#define RS_ACK		0x4245414bUL
+#define RS_INTENT	0x4245494eUL
+#define RS_REQUEST	0x42455251UL
+#define RS_RESPONSE	0x42455253UL
+#define RS_MEMORY	0x4245434eUL
+#define RS_WORD(tag, n)	((tag) << 32 | (unsigned long)(n))
+#define RS_WAIT_MS	10000UL
+#define RS_MARGIN	0x800000UL
+#define RS_GRAIN	0x200000UL
+#define RS_TAKES	64UL
+
+/*
+ * The test reset (guest/mgmt/be-mgmt.c), in the plain guest alone: one SBI
+ * system reset with this type and reason, and its error if it returns.
+ */
+struct be_mgmt_reset {
+	__u64 type;
+	__u64 reason;
+	__s64 error;
+};
+
+#define BE_MGMT_IOC_RESET	_IOWR('B', 0x45, struct be_mgmt_reset)
+
+_Static_assert(BE_MGMT_IOC_RESET == 0xc0184245UL,
+	       "the test reset is be-mgmt.ko's");
+
+/*
+ * The management call (guest/mgmt/be-mgmt.c), in the plain guest alone:
+ * one call of the extension's function with this target and these bits,
+ * and its SBI error and value.
+ */
+struct be_mgmt_function {
+	__u64 function;
+	__u64 target;
+	__u64 bits;
+	__s64 error;
+	__u64 value;
+};
+
+#define BE_MGMT_IOC_FUNCTION	_IOWR('B', 0x44, struct be_mgmt_function)
+
+_Static_assert(BE_MGMT_IOC_FUNCTION == 0xc0284244UL,
+	       "the management call is be-mgmt.ko's");
+
+/*
+ * The doorbell's log (guest/mgmt/be-mgmt.c), in the plain guest alone: its
+ * oldest record not yet read, or EAGAIN: the take's number in the run, the
+ * time CSR and sip at the handler's entry, and its call's error and value.
+ */
+struct be_mgmt_taken {
+	__u64 seq;
+	__u64 time;
+	__u64 sip;
+	__s64 error;
+	__u64 value;
+};
+
+#define BE_MGMT_IOC_TAKEN	_IOR('B', 0x46, struct be_mgmt_taken)
+
+_Static_assert(BE_MGMT_IOC_TAKEN == 0x80284246UL,
+	       "the doorbell's log is be-mgmt.ko's");
+
+/*
+ * The arguments; the stage that VS domain 1's run is in (its stage read,
+ * then each sync's); the run's beats; the run's bits, to which each take
+ * that succeeded adds its bits, and from which each D that was met
+ * cleared its own; the log's records that it has read.
+ */
+static const char *const rs_kinds[MVP_RESTART_KINDS + 1UL] = {
+	"other", "reboot", "panic", "reset", "end", "sync"
+};
+static struct mvp_restart rs;
+static unsigned long rs_stage, rs_count, rs_have, rs_takes;
+
+/* The time CSR, which Linux lets user space read. */
+static unsigned long rs_time(void)
+{
+	unsigned long now;
+
+	__asm__ __volatile__("rdtime %0" : "=r"(now));
+	return now;
+}
+
+/* Line 22 or 25: FORMAT's text, then " count=<c> time=<t>". */
+static void rs_say(const char *format, ...)
+	__attribute__((format(printf, 1, 2)));
+static void rs_say(const char *format, ...)
+{
+	char head[LINE_CAPACITY];
+	va_list args;
+
+	va_start(args, format);
+	(void)vsnprintf(head, sizeof(head), format, args);
+	va_end(args);
+	say("%s count=%lu time=%lu", head, rs_count, rs_time());
+}
+
+/*
+ * The doorbell's log, drained: each record as line 24, the run's first
+ * RS_TAKES of them, then line takes once; the bits of each take that
+ * succeeded added to the run's.
+ */
+static void rs_drain(void)
+{
+	struct be_mgmt_taken taken;
+
+	while (_syscall(__NR_ioctl, mgmt_fd, BE_MGMT_IOC_TAKEN, &taken) == 0) {
+		if (rs_takes < RS_TAKES)
+			say("MVPINIT 24 TAKE seq=%llu time=%llu sip=0x%llx "
+			    "error=%lld bits=0x%llx", taken.seq, taken.time,
+			    taken.sip, taken.error, taken.value);
+		else if (rs_takes == RS_TAKES)
+			say("MVPINIT 22 RESTART takes printed=%lu", RS_TAKES);
+		++rs_takes;
+		if (taken.error == 0)
+			rs_have |= taken.value;
+	}
+}
+
+/* For ever, draining: the run's peer, or the boot's budget, ends it. */
+static void rs_idle(void) __attribute__((noreturn));
+static void rs_idle(void)
+{
+	for (;;) {
+		rs_drain();
+		sleep_ms(10UL);
+	}
+}
+
+/* For ever, with no line and no take: a failed run's, and M's child's. */
+static void rs_quiet(void) __attribute__((noreturn));
+static void rs_quiet(void)
+{
+	for (;;)
+		sleep_ms(10UL);
+}
+
+/* MS milliseconds of CLOCK_MONOTONIC, draining the log 1 ms apart. */
+static void rs_sleep(unsigned long ms)
+{
+	unsigned long start = monotonic_ns(), now;
+
+	for (;;) {
+		rs_drain();
+		now = monotonic_ns();
+		if (now < start || now - start >= ms * NS_PER_MS)
+			return;
+		sleep_ms(1UL);
+	}
+}
+
+/* The run fails: line 05, then rs_quiet(). */
+static void rs_fail(void) __attribute__((noreturn));
+static void rs_fail(void)
+{
+	failed = 1;
+	say("MVPINIT 05 RESULT fail");
+	rs_quiet();
+}
+
+/* A step of the run's set-up failed with ERROR, an errno: line error. */
+static void rs_error(const char *step, long error) __attribute__((noreturn));
+static void rs_error(const char *step, long error)
+{
+	say("MVPINIT 22 RESTART error step=%s error=%ld", step, error);
+	rs_fail();
+}
+
+/*
+ * Step N's wait, WHAT: WORD polled 1 ms apart, the log drained before each
+ * read, until (*WORD & MASK) is WANT, or, with DIFFER, is not; the word
+ * read. After RS_WAIT_MS of CLOCK_MONOTONIC, line stall, and the run
+ * fails.
+ */
+static unsigned long rs_wait(volatile unsigned long *word, unsigned long mask,
+			     unsigned long want, int differ, unsigned long n,
+			     const char *what)
+{
+	unsigned long start = monotonic_ns(), value, now;
+
+	for (;;) {
+		rs_drain();
+		value = *word;
+		if (((value & mask) == want) != differ)
+			return value;
+		now = monotonic_ns();
+		if (now < start || now - start >= RS_WAIT_MS * NS_PER_MS) {
+			rs_say("MVPINIT 22 RESTART stall n=%lu want=%s value=0x%lx",
+			       n, what, value);
+			rs_fail();
+		}
+		sleep_ms(1UL);
+	}
+}
+
+/* fence w, w, then WORD := VALUE: a protocol word after its data. */
+static void rs_publish(volatile unsigned long *word, unsigned long value)
+{
+	__asm__ __volatile__("fence w, w" ::: "memory");
+	*word = value;
+}
+
+/* WORD's stage, 1 to MVP_RESTART_LISTS, or 0 when it is no stage word. */
+static unsigned long rs_stage_of(unsigned long word)
+{
+	unsigned long stage = word & 0xffffffffUL;
+
+	return word >> 32 == RS_STAGE && stage <= MVP_RESTART_LISTS ?
+	       stage : 0UL;
+}
+
+/*
+ * VS domain 1's acknowledgement of its stage: at its run's start (N 0), or
+ * after a sync's go at step N.
+ */
+static void rs_ack(unsigned long n)
+{
+	rs_publish(&anchor_page[1][0], RS_WORD(RS_ACK, rs_stage));
+	if (n == 0)
+		rs_say("MVPINIT 22 RESTART ack write=%lu", rs_stage);
+	else
+		rs_say("MVPINIT 22 RESTART ack write=%lu n=%lu", rs_stage, n);
+}
+
+/*
+ * The management module, its device, and both pages, read-write, as
+ * open_anchor() maps M2's: the request page in anchor_page[0], the
+ * response page in anchor_page[1], where make_denials() finds them.
+ */
+static void rs_open(void)
+{
+	unsigned long index;
+	long loaded;
+	int fd = open(MGMT_MODULE, O_RDONLY);
+
+	if (fd < 0) {
+		loaded = -(long)errno;
+	} else {
+		loaded = _syscall(__NR_finit_module, fd, "", 0);
+		(void)close(fd);
+	}
+	if (loaded != 0)
+		rs_error("module", -loaded);
+	mgmt_fd = open(MGMT_DEVICE, O_RDWR);
+	if (mgmt_fd < 0)
+		rs_error("device", errno);
+	for (index = 0; index < MVP_PAGES_WRITABLE; ++index) {
+		anchor_page[index] = map_page(rs.pages.page[index],
+					      PROT_READ | PROT_WRITE);
+		if (anchor_page[index] == NULL)
+			rs_error("pages", errno);
+	}
+}
+
+/*
+ * Step N, N<KIND>: the intent in response word 1, then the wait until
+ * request word 0 is no longer the run's stage, and line go. For a sync,
+ * the run goes on in the new stage, which it acknowledges.
+ */
+static void rs_intent(unsigned long kind, unsigned long n)
+{
+	unsigned long word;
+
+	rs_publish(&anchor_page[1][1], RS_WORD(RS_INTENT, kind << 8 | rs_stage));
+	rs_say("MVPINIT 22 RESTART intent write=%lu kind=%s n=%lu", rs_stage,
+	       rs_kinds[kind], n);
+	word = rs_wait(anchor_page[0], ~0UL, RS_WORD(RS_STAGE, rs_stage), 1, n,
+		       "go");
+	rs_stage = rs_stage_of(word);
+	rs_say("MVPINIT 22 RESTART go stage=%lu word=0x%lx n=%lu", rs_stage,
+	       word, n);
+	if (rs_stage == 0)
+		rs_error("stage", EINVAL);
+	if (kind == MVP_RESTART_SYNC)
+		rs_ack(n);
+}
+
+/*
+ * Step N, T: the test reset, with line 25 before it and, if it returns,
+ * after it; an error other than the one expected fails the run.
+ */
+static void rs_reset(const struct mvp_restart_step *step, unsigned long n)
+{
+	struct be_mgmt_reset call = { step->a, step->b, 0 };
+	char expect[8] = "any";
+	long ret;
+
+	rs_say("MVPINIT 25 RESET how=call type=0x%x reason=0x%lx n=%lu",
+	       step->a, step->b, n);
+	ret = _syscall(__NR_ioctl, mgmt_fd, BE_MGMT_IOC_RESET, &call);
+	if (ret != 0) {
+		rs_say("MVPINIT 25 RESET returned ioctl=%ld n=%lu", -ret, n);
+		rs_fail();
+	}
+	if (step->expect)
+		(void)snprintf(expect, sizeof(expect), "%d", step->error);
+	rs_say("MVPINIT 25 RESET returned error=%lld expect=%s ok=%d n=%lu",
+	       (long long)call.error, expect,
+	       !step->expect || call.error == step->error, n);
+	if (step->expect && call.error != step->error)
+		rs_fail();
+}
+
+/*
+ * Step N, C: one call of the management extension, with line 23 before it
+ * and after it; a refused ioctl, or an error other than the one expected,
+ * fails the run.
+ */
+static void rs_call(const struct mvp_restart_step *step, unsigned long n)
+{
+	struct be_mgmt_function call = { step->a, step->b, step->c, 0, 0 };
+	char expect[8] = "any";
+	long ret;
+
+	rs_say("MVPINIT 23 CALL n=%lu fid=%u target=%lu bits=0x%lx", n,
+	       step->a, step->b, step->c);
+	ret = _syscall(__NR_ioctl, mgmt_fd, BE_MGMT_IOC_FUNCTION, &call);
+	if (ret != 0) {
+		rs_say("MVPINIT 23 DONE n=%lu fid=%u ioctl=%ld", n, step->a,
+		       -ret);
+		rs_fail();
+	}
+	if (step->expect)
+		(void)snprintf(expect, sizeof(expect), "%d", step->error);
+	rs_say("MVPINIT 23 DONE n=%lu fid=%u error=%lld value=0x%llx expect=%s "
+	       "ok=%d", n, step->a, (long long)call.error,
+	       (unsigned long long)call.value, expect,
+	       !step->expect || call.error == step->error);
+	if (step->a == MVP_RESTART_TAKE && call.error == 0)
+		rs_have |= call.value;
+	if (step->expect && call.error != step->error)
+		rs_fail();
+}
+
+/* Step N, K: the free words of its own page, each its tag and index. */
+static void rs_fill_page(unsigned long n)
+{
+	int host = rs.role == MVP_RESTART_HOST;
+	volatile unsigned long *page = anchor_page[host ? 0 : 1];
+	unsigned long tag = host ? RS_REQUEST : RS_RESPONSE;
+	unsigned long first = host ? 1UL : 2UL, index;
+
+	for (index = first; index < CHANNEL_WORDS; ++index)
+		page[index] = RS_WORD(tag, index);
+	__asm__ __volatile__("fence w, w" ::: "memory");
+	rs_say("MVPINIT 22 RESTART fill page=0x%lx words=%lu first=0x%lx n=%lu",
+	       rs.pages.page[host ? 0 : 1], CHANNEL_WORDS - first,
+	       RS_WORD(tag, first), n);
+}
+
+/*
+ * M's child: the memory that the kernel reports free, less RS_MARGIN, in
+ * RS_GRAIN units, mapped and written, each word its tag and its index from
+ * 1; the count of words to FD; then it keeps the memory to the run's end,
+ * and never reads the doorbell's log, which is pid 1's. A failure exits
+ * with its errno.
+ */
+static void rs_fill_child(int fd) __attribute__((noreturn));
+static void rs_fill_child(int fd)
+{
+	struct sysinfo info;
+	unsigned long bytes, index, *words;
+	long ret = _syscall(__NR_sysinfo, &info);
+
+	if (ret != 0)
+		_exit((int)-ret);
+	bytes = info.freeram * info.mem_unit;
+	if (bytes < RS_MARGIN + RS_GRAIN)
+		_exit(ENOMEM);
+	bytes = (bytes - RS_MARGIN) & ~(RS_GRAIN - 1UL);
+	words = mmap(NULL, bytes, PROT_READ | PROT_WRITE,
+		     MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	if (words == MAP_FAILED)
+		_exit(errno);
+	for (index = 0; index < bytes / sizeof(*words); ++index)
+		words[index] = RS_WORD(RS_MEMORY, index + 1UL);
+	if (write(fd, &index, sizeof(index)) != (ssize_t)sizeof(index))
+		_exit(EIO);
+	rs_quiet();
+}
+
+/* Step N, M: rs_fill_child() in a child, which keeps pid 1 out of reach. */
+static void rs_fill_memory(unsigned long n)
+{
+	unsigned long words = 0;
+	int pipefd[2], status = 0;
+	pid_t child;
+
+	if (pipe(pipefd) != 0)
+		rs_error("fill", errno);
+	child = fork();
+	if (child == 0)
+		rs_fill_child(pipefd[1]);
+	if (child < 0)
+		rs_error("fill", errno);
+	(void)close(pipefd[1]);
+	if (read(pipefd[0], &words, sizeof(words)) != (ssize_t)sizeof(words)) {
+		(void)waitpid(child, &status, 0);
+		rs_error("fill", WIFEXITED(status) ? WEXITSTATUS(status) :
+			 128 + WTERMSIG(status));
+	}
+	(void)close(pipefd[0]);
+	rs_say("MVPINIT 22 RESTART fill memory words=%lu first=0x%lx n=%lu",
+	       words, RS_WORD(RS_MEMORY, 1UL), n);
+}
+
+/*
+ * Step N, R, or X when BY_EXIT: line 05 and line 25; then Linux's reboot,
+ * or pid 1's exit, which panics the kernel.
+ */
+static void rs_end(int by_exit, unsigned long n) __attribute__((noreturn));
+static void rs_end(int by_exit, unsigned long n)
+{
+	say("MVPINIT 05 RESULT %s", failed ? "fail" : "pass");
+	rs_say("MVPINIT 25 RESET how=%s n=%lu", by_exit ? "panic" : "reboot",
+	       n);
+	if (by_exit)
+		exit(0);
+	(void)reboot(LINUX_REBOOT_CMD_RESTART);
+	rs_error("reboot", errno);
+}
+
+/* Step N of the run's list (guest/mvp-io-args.h's letters). */
+static void rs_step(const struct mvp_restart_step *step, unsigned long n)
+{
+	volatile unsigned long *request = anchor_page[0];
+	volatile unsigned long *response = anchor_page[1];
+	unsigned long index, word;
+
+	switch (step->op) {
+	case 'S':
+		rs_publish(request, RS_WORD(RS_STAGE, step->a));
+		rs_say("MVPINIT 22 RESTART stage write=%u n=%lu", step->a, n);
+		break;
+	case 'A':
+		(void)rs_wait(response, ~0UL, RS_WORD(RS_ACK, step->a), 0, n,
+			      "ack");
+		rs_say("MVPINIT 22 RESTART ack seen=%u n=%lu", step->a, n);
+		break;
+	case 'I':
+		word = rs_wait(&response[1], 0xffffffff000000ffUL,
+			       RS_WORD(RS_INTENT, step->a), 0, n, "intent");
+		index = word >> 8 & 0xffUL;
+		rs_say("MVPINIT 22 RESTART intent seen=%u kind=%s n=%lu",
+		       step->a, rs_kinds[index <= MVP_RESTART_KINDS ? index : 0],
+		       n);
+		break;
+	case 'N':
+		rs_intent(step->a, n);
+		break;
+	case 'W':
+		rs_sleep(step->a);
+		break;
+	case 'B':
+		for (index = 0; index < step->a; ++index) {
+			rs_sleep(step->b);
+			++rs_count;
+			rs_say("MVPINIT 22 RESTART beat n=%lu", n);
+		}
+		break;
+	case 'T':
+		rs_reset(step, n);
+		break;
+	case 'C':
+		rs_call(step, n);
+		break;
+	case 'D':
+		/* Its own bits alone: one take may bring a later D's too. */
+		word = rs_wait(&rs_have, step->b, step->b, 0, n, "bits");
+		rs_say("MVPINIT 22 RESTART bits want=0x%lx have=0x%lx n=%lu",
+		       step->b, word, n);
+		rs_have &= ~step->b;
+		break;
+	case 'K':
+		rs_fill_page(n);
+		break;
+	case 'M':
+		rs_fill_memory(n);
+		break;
+	case 'E':
+		finish();
+	case 'R':
+	case 'X':
+		rs_end(step->op == 'X', n);
+	default:
+		rs_say("MVPINIT 22 RESTART hold n=%lu", n);
+		rs_idle();
+	}
+}
+
+/*
+ * restart's roles: lines 01, 02, args, and script; the module and the
+ * pages; VS domain 1's stage read; the denials, in a child, as M2's roles
+ * make them; VS domain 1's acknowledgement; then the steps of the run's
+ * list, whose last one ends the run. A set-up that fails, or a denial that
+ * is not seen, holds the run.
+ */
+static void restart_main(int argc, char **argv) __attribute__((noreturn));
+static void restart_main(int argc, char **argv)
+{
+	unsigned char digest[BE_MVP_SHA256_BYTES];
+	char hex[2UL * BE_MVP_SHA256_BYTES + 1UL];
+	unsigned long word, index, missed, list = 0;
+	int status = 0;
+	pid_t child;
+
+	io_start(argc, argv);
+	if (mvp_restart_args(argc, argv, &rs) != MVP_RESTART_VALID)
+		rs_error("args", EINVAL);
+	say("MVPINIT 22 RESTART args role=%s request=0x%lx response=0x%lx "
+	    "denials=%lu", rs.role == MVP_RESTART_HOST ? "host" : "prot",
+	    rs.pages.page[0], rs.pages.page[1], rs.pages.denials);
+	be_mvp_sha256((const be_u8 *)rs.text, rs.bytes, digest);
+	hex_of(digest, hex);
+	say("MVPINIT 22 RESTART script lists=%lu steps=%lu sha256=%.16s",
+	    rs.lists, rs.steps, hex);
+	rs_open();
+	if (rs.role == MVP_RESTART_PROT) {
+		word = rs_wait(anchor_page[0], ~0UL, 0UL, 1, 0UL, "stage");
+		rs_stage = rs_stage_of(word);
+		rs_say("MVPINIT 22 RESTART stage read=%lu word=0x%lx", rs_stage,
+		       word);
+		if (rs_stage == 0 || rs_stage > rs.lists ||
+		    rs.first[rs_stage - 1UL] == rs.first[rs_stage])
+			rs_error("stage", EINVAL);
+		list = rs_stage - 1UL;
+	}
+	if (rs.pages.denials != 0) {
+		missed = rs.pages.denials;
+		child = fork();
+		if (child == 0)
+			_exit((int)make_denials(&rs.pages));
+		if (child > 0 && waitpid(child, &status, 0) == child &&
+		    WIFEXITED(status))
+			missed = (unsigned long)WEXITSTATUS(status);
+		if (missed != 0)
+			rs_error("denials", (long)missed);
+	}
+	if (rs.role == MVP_RESTART_PROT)
+		rs_ack(0UL);
+	for (index = rs.first[list]; index < rs.first[list + 1UL]; ++index) {
+		rs_step(&rs.step[index], index - rs.first[list] + 1UL);
+		rs_drain();
+	}
+	rs_idle();
+}
+
 int main(int argc, char **argv)
 {
 	if (argc > 0 && argv[0] != NULL && strcmp(argv[0], "/init") == 0 &&
@@ -1993,5 +2615,8 @@ int main(int argc, char **argv)
 	if (argc > 0 && argv[0] != NULL && strcmp(argv[0], "/init") == 0 &&
 	    mvp_remap_role(argc, argv) != MVP_REMAP_NONE)
 		remap_main(argc, argv);
+	if (argc > 0 && argv[0] != NULL && strcmp(argv[0], "/init") == 0 &&
+	    mvp_restart_role(argc, argv) != MVP_RESTART_NONE)
+		restart_main(argc, argv);
 	return mvp_init_main(argc, argv);
 }

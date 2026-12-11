@@ -61,6 +61,44 @@
  *          guest/mvp-guest-id.h's rule; any other argument is malformed
  *          (mvp_remap_args()). mvp_remap_role() names the role, or none,
  *          and the I/O rule's mvp_io_role() names neither remap role.
+ *          And restart's roles (planning/mvp-m18-design.md, 4.13 and 5.2;
+ *          guest/mvp-io.c): "be.role=restart-host", VS domain 0, which
+ *          writes the stage word, and "be.role=restart-prot", VS domain 1,
+ *          which runs the list of the stage that each of its runs reads.
+ *          Both take "be.pages=<request>,<response>", two distinct nonzero
+ *          4 KiB page GPAs in this order, in the GPA form; "be.deny=",
+ *          optional, as guest/mvp-guest-id.h has it for M2's roles (at
+ *          most four accesses, each 8-byte aligned, a store only into one
+ *          of the two pages); and "be.steps=", the script, at most 1,536
+ *          bytes: VS domain 0's one list, or VS domain 1's lists, 1 to
+ *          16, separated by "/", list s for stage s. A list is empty (a
+ *          stage at which no run of VS domain 1 starts; never the last) or
+ *          holds steps separated by ",", the last of them, and only it, one
+ *          of E, H, R, and X. A script holds at most 128 steps in all, and
+ *          a list's beats sum to at most 256. The steps, n decimal ("0",
+ *          or 1 to 10 digits with no leading zero), x decimal or in the
+ *          GPA form, e an expected SBI error, "0" or "-1" to "-15":
+ *            S<n> A<n> I<n>    VS domain 0's: n a stage, 1 to 16
+ *            N<n>              VS domain 1's: n an intent's kind, 1 to 5
+ *            W<n>              n milliseconds, 1 to 60000
+ *            B<n>:<n>          beats: a count, 1 to 256, then
+ *                              milliseconds, 10 to 10000
+ *            T<x>:<x>[=<e>]    a system reset's type and reason, each at
+ *                              most 0xffffffff
+ *            C<n>[:<x>[:<x>]][=<e>]
+ *                              a call of the management extension: its
+ *                              function, 0 to 5, then its target and its
+ *                              bits, each 0 when absent
+ *            D<x>              a wait until the run's bits hold every bit
+ *                              of x, not 0; a C5 earlier in its list
+ *            K M E H R X       no number
+ *          Every key at most once; be.role, be.pages, and be.steps are
+ *          required; every other argument is ignored, "be.guest=<g>"
+ *          (guest/mvp-guest-id.h's rule) among them, so that a tree may
+ *          carry keys of its own, such as a judge's "be.test=<row>"
+ *          (mvp_restart_args(); a malformed result is zeroed).
+ *          mvp_restart_role() names the role, or none; neither the I/O nor
+ *          remap's rule names a restart role.
  * Trust:   untrusted guest user space. Pure C with no library call, so the
  *          nolibc init (guest/mvp-io.c) and its host test
  *          (guest/mvp-io-args-test.c) share it.
@@ -653,6 +691,309 @@ static inline int mvp_remap_args(int argc, char *const *argv,
 		return MVP_REMAP_MALFORMED;
 	*remap = got;
 	return MVP_REMAP_VALID;
+}
+
+/*
+ * mvp_restart_role()'s results, mvp_restart_args()'s, an intent's kinds
+ * (1 reboot, 2 panic, 3 reset, 4 end, 5 sync), the management functions
+ * that a script calls (0 pause, 1 terminate, 2 resume, 3 restart, 4
+ * notify, 5 take), and a script's bounds (the rule above). Its bytes leave
+ * room in Linux's command line for the tree's other arguments
+ * (tools/gen-dts.py's COMMAND_LINE_BYTES).
+ */
+#define MVP_RESTART_NONE	0
+#define MVP_RESTART_HOST	1
+#define MVP_RESTART_PROT	2
+#define MVP_RESTART_VALID	1
+#define MVP_RESTART_MALFORMED	(-1)
+#define MVP_RESTART_KEYS	4
+#define MVP_RESTART_KINDS	5UL
+#define MVP_RESTART_SYNC	5U
+#define MVP_RESTART_FIDS	5UL
+#define MVP_RESTART_TAKE	5U
+#define MVP_RESTART_LISTS	16UL
+#define MVP_RESTART_STEPS	128UL
+#define MVP_RESTART_BEATS	256UL
+#define MVP_RESTART_BYTES	1536UL
+
+/*
+ * One step: its letter, its numbers (a; b after ':'; c after a second
+ * ':'; D's bits in b), and, when expect is 1, the SBI error that it
+ * expects.
+ */
+struct mvp_restart_step {
+	char op;
+	char expect;
+	short error;
+	unsigned int a;
+	unsigned long b, c;
+};
+
+/*
+ * A role's arguments: be.pages's two pages and be.deny's accesses, in
+ * guest/mvp-guest-id.h's struct (both pages read-write, as M2's request
+ * and response pages); be.steps's text and its length; its lists (list
+ * l's steps are step[first[l]] up to step[first[l + 1]]); and its steps.
+ */
+struct mvp_restart {
+	int role;
+	struct mvp_role pages;
+	const char *text;
+	unsigned long bytes, lists, steps;
+	unsigned long first[MVP_RESTART_LISTS + 1UL];
+	struct mvp_restart_step step[MVP_RESTART_STEPS];
+};
+
+/*
+ * The restart role that argv[1..argc-1] names: MVP_RESTART_HOST or
+ * MVP_RESTART_PROT when an argument is exactly "be.role=restart-host" or
+ * "be.role=restart-prot" (the first such), else MVP_RESTART_NONE. argv[0]
+ * is never read.
+ */
+static inline int mvp_restart_role(int argc, char *const *argv)
+{
+	int arg_index;
+
+	for (arg_index = 1; argv != 0 && arg_index < argc; ++arg_index) {
+		if (argv[arg_index] == 0)
+			return MVP_RESTART_NONE;
+		if (mvp_is(argv[arg_index], "be.role=restart-host"))
+			return MVP_RESTART_HOST;
+		if (mvp_is(argv[arg_index], "be.role=restart-prot"))
+			return MVP_RESTART_PROT;
+	}
+	return MVP_RESTART_NONE;
+}
+
+/*
+ * A number at TEXT, decimal, or in the GPA form too when HEX, from MIN to
+ * MAX, into *VALUE; the text after it, or 0.
+ */
+static inline const char *mvp_restart_number(const char *text, int hex,
+					     unsigned long min,
+					     unsigned long max,
+					     unsigned long *value)
+{
+	const char *start = text;
+
+	*value = 0;
+	if (hex && text[0] == '0' && text[1] == 'x')
+		text = mvp_gpa(text, value);
+	else
+		while (*text >= '0' && *text <= '9' &&
+		       (text == start || *value != 0)) {
+			if (text - start == 10)
+				return 0;
+			*value = *value * 10UL + (unsigned long)(*text++ - '0');
+		}
+	if (text == 0 || text == start || *value < min || *value > max)
+		return 0;
+	return text;
+}
+
+/* Whether a step of letter OP ends its list. */
+static inline int mvp_restart_terminal(char op)
+{
+	return op == 'E' || op == 'H' || op == 'R' || op == 'X';
+}
+
+/*
+ * One step at TEXT, for ROLE, into STEP (the rule above): the text after
+ * it, or 0.
+ */
+static inline const char *mvp_restart_step(const char *text, int role,
+					   struct mvp_restart_step *step)
+{
+	int host = role == MVP_RESTART_HOST, beat = *text == 'B';
+	unsigned long a = 0, b = 0, c = 0, error = 0;
+
+	step->op = *text++;
+	step->expect = 0;
+	step->error = 0;
+	if (((step->op == 'S' || step->op == 'A' || step->op == 'I') &&
+	     host) || (step->op == 'N' && !host)) {
+		text = mvp_restart_number(text, 0, 1UL, host ?
+					  MVP_RESTART_LISTS :
+					  MVP_RESTART_KINDS, &a);
+	} else if (step->op == 'W') {
+		text = mvp_restart_number(text, 0, 1UL, 60000UL, &a);
+	} else if (step->op == 'B' || step->op == 'T') {
+		text = mvp_restart_number(text, !beat, beat ? 1UL : 0UL, beat ?
+					  MVP_RESTART_BEATS : 0xffffffffUL,
+					  &a);
+		if (text == 0 || *text++ != ':')
+			return 0;
+		text = mvp_restart_number(text, !beat, beat ? 10UL : 0UL,
+					  beat ? 10000UL : 0xffffffffUL, &b);
+	} else if (step->op == 'C') {
+		text = mvp_restart_number(text, 0, 0UL, MVP_RESTART_FIDS, &a);
+		if (text != 0 && *text == ':')
+			text = mvp_restart_number(text + 1, 1, 0UL, ~0UL, &b);
+		if (text != 0 && *text == ':')
+			text = mvp_restart_number(text + 1, 1, 0UL, ~0UL, &c);
+	} else if (step->op == 'D') {
+		text = mvp_restart_number(text, 1, 1UL, ~0UL, &b);
+	} else if (step->op != 'K' && step->op != 'M' &&
+		   !mvp_restart_terminal(step->op)) {
+		return 0;
+	}
+	if (text != 0 && (step->op == 'T' || step->op == 'C') &&
+	    *text == '=') {
+		step->expect = 1;
+		if (text[1] == '0')
+			text += 2;
+		else if (text[1] != '-' ||
+			 (text = mvp_restart_number(text + 2, 0, 1UL, 15UL,
+						    &error)) == 0)
+			return 0;
+		step->error = (short)-(long)error;
+	}
+	step->a = (unsigned int)a;
+	step->b = b;
+	step->c = c;
+	return text;
+}
+
+/*
+ * be.steps's value at TEXT, for RS's role, into RS (the rule above): 1, or
+ * 0.
+ */
+static inline int mvp_restart_steps(const char *text, struct mvp_restart *rs)
+{
+	unsigned long beats;
+	int ended, took;
+
+	rs->text = text;
+	rs->lists = rs->steps = 0;
+	for (rs->bytes = 0; text[rs->bytes] != '\0'; ++rs->bytes)
+		if (rs->bytes == MVP_RESTART_BYTES)
+			return 0;
+	for (;;) {
+		if (rs->lists == MVP_RESTART_LISTS)
+			return 0;
+		rs->first[rs->lists++] = rs->steps;
+		for (beats = 0, ended = 0, took = 0;
+		     *text != '/' && *text != '\0';) {
+			struct mvp_restart_step *step = &rs->step[rs->steps];
+
+			if (ended || rs->steps == MVP_RESTART_STEPS ||
+			    (rs->steps != rs->first[rs->lists - 1UL] &&
+			     *text++ != ','))
+				return 0;
+			text = mvp_restart_step(text, rs->role, step);
+			if (text == 0 || (step->op == 'D' && !took))
+				return 0;
+			took |= step->op == 'C' && step->a == MVP_RESTART_TAKE;
+			++rs->steps;
+			beats += step->op == 'B' ? step->a : 0UL;
+			ended = mvp_restart_terminal(step->op);
+			if (beats > MVP_RESTART_BEATS)
+				return 0;
+		}
+		if (rs->steps != rs->first[rs->lists - 1UL] && !ended)
+			return 0;
+		if (*text++ == '\0')
+			break;
+	}
+	rs->first[rs->lists] = rs->steps;
+	return rs->steps != rs->first[rs->lists - 1UL] &&
+	       (rs->role == MVP_RESTART_PROT || rs->lists == 1UL);
+}
+
+/*
+ * be.deny's value at TEXT into ROLE, whose two pages are set, as
+ * guest/mvp-guest-id.h's mvp_role_args() reads it for M2's roles: 1, or 0.
+ */
+static inline int mvp_restart_deny(const char *text, struct mvp_role *role)
+{
+	while (text != 0) {
+		struct mvp_denial *entry;
+		const char *gpa;
+
+		if (role->denials == MVP_DENY_MAX)
+			return 0;
+		entry = &role->deny[role->denials++];
+		if ((gpa = mvp_after(text, "load@")) != 0)
+			entry->access = MVP_ACCESS_LOAD;
+		else if ((gpa = mvp_after(text, "store@")) != 0)
+			entry->access = MVP_ACCESS_STORE;
+		else
+			return 0;
+		text = mvp_gpa(gpa, &entry->gpa);
+		if (text == 0 || entry->gpa % 8UL != 0 ||
+		    (entry->access == MVP_ACCESS_STORE &&
+		     !mvp_writable(role, entry->gpa)))
+			return 0;
+		if (*text == '\0')
+			text = 0;
+		else if (*text++ != ',')
+			return 0;
+	}
+	return 1;
+}
+
+/*
+ * RS zeroed, every byte of it: no role, page, denial, text, list, or step;
+ * MVP_RESTART_MALFORMED.
+ */
+static inline int mvp_restart_clear(struct mvp_restart *rs)
+{
+	unsigned char *byte = (unsigned char *)rs;
+	unsigned long index;
+
+	for (index = 0; index < sizeof(*rs); ++index)
+		byte[index] = 0;
+	return MVP_RESTART_MALFORMED;
+}
+
+/*
+ * restart's arguments, argv[1..argc-1], into RS: MVP_RESTART_VALID, or
+ * MVP_RESTART_MALFORMED (the rule above) with RS zeroed.
+ */
+static inline int mvp_restart_args(int argc, char *const *argv,
+				   struct mvp_restart *rs)
+{
+	static const char *const keys[MVP_RESTART_KEYS] = {
+		"be.role=", "be.pages=", "be.steps=", "be.deny="
+	};
+	const char *value[MVP_RESTART_KEYS] = { 0, 0, 0, 0 }, *rest = 0;
+	unsigned long *page = rs->pages.page;
+	int arg_index, key;
+
+	(void)mvp_restart_clear(rs);
+	for (arg_index = 1; argv != 0 && arg_index < argc; ++arg_index) {
+		const char *arg = argv[arg_index];
+
+		if (arg == 0)
+			return MVP_RESTART_MALFORMED;
+		for (key = 0; key < MVP_RESTART_KEYS; ++key)
+			if ((rest = mvp_after(arg, keys[key])) != 0)
+				break;
+		if (key == MVP_RESTART_KEYS)
+			continue;
+		if (value[key] != 0)
+			return MVP_RESTART_MALFORMED;
+		value[key] = rest;
+	}
+	if (value[0] == 0 || value[1] == 0 || value[2] == 0)
+		return MVP_RESTART_MALFORMED;
+	if (mvp_is(value[0], "restart-host"))
+		rs->role = MVP_RESTART_HOST;
+	else if (mvp_is(value[0], "restart-prot"))
+		rs->role = MVP_RESTART_PROT;
+	rest = mvp_gpa(value[1], &page[0]);
+	if (rest != 0 && *rest == ',')
+		rest = mvp_gpa(rest + 1, &page[1]);
+	else
+		rest = 0;
+	rs->pages.pages = MVP_PAGES_WRITABLE;
+	if (rs->role == MVP_RESTART_NONE || rest == 0 || *rest != '\0' ||
+	    page[0] == 0 || page[1] == 0 || page[0] == page[1] ||
+	    page[0] % MVP_PAGE_BYTES != 0 || page[1] % MVP_PAGE_BYTES != 0 ||
+	    (value[3] != 0 && !mvp_restart_deny(value[3], &rs->pages)) ||
+	    !mvp_restart_steps(value[2], rs))
+		return mvp_restart_clear(rs);
+	return MVP_RESTART_VALID;
 }
 
 #endif /* MVP_IO_ARGS_H */

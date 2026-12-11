@@ -16,7 +16,14 @@
  *          with each value of a valid one, or MVP_REMAP_NONE and four
  *          zeros for a malformed one, from a result that held other
  *          values; each argument missing, repeated, or malformed, each
- *          bound at its edge and past it.
+ *          bound at its edge and past it. And restart's roles' rule (the
+ *          same header; planning/mvp-m18-design.md, 4.13): for each argv,
+ *          the role that mvp_restart_role() names and mvp_restart_args()'s
+ *          result, rendered, or every byte zero for a malformed one, from
+ *          a result whose every byte was set; the keys, the pages, and the
+ *          denials, other keys ignored; each step's letter, role, numbers,
+ *          forms, separators, and end, with the lists; and generated
+ *          scripts at the bounds of steps, lists, and bytes.
  *          Prints one line per failing case and a summary; exits 0 only if
  *          every case passes.
  * Trust:   test code; it runs on the build host, never in a guest.
@@ -24,7 +31,9 @@
  *          Clang (guest-self-test) and requires identical output.
  */
 
+#include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "mvp-io-args.h"
 
@@ -35,6 +44,10 @@
 #define SERVED "be.role=served"
 #define SERVICE "be.role=service"
 #define PAGES "be.pages=0x84000000,0x84001000"
+#define RSH "be.role=restart-host"
+#define RSP "be.role=restart-prot"
+#define RS0 "be.steps=S1,A1,E"
+#define RS1 "be.steps=B3:100,R"
 #define VALID MVP_IO_VALID
 #define MALFORMED MVP_IO_MALFORMED
 #define REQ_RESP { 0x84000000UL, 0x84001000UL }
@@ -72,6 +85,10 @@ static const struct role_case role_cases[] = {
 	{ "argc 0", 0, { "/init", SERVED }, MVP_IO_NONE },
 	{ "null argument", 3, { "/init", 0, SERVED }, MVP_IO_NONE },
 	{ "a remap role", 3, { "/init", G0, "be.role=remap-writer" },
+	  MVP_IO_NONE },
+	{ "a restart role, VS domain 0", 5, { "/init", G0, RSH, PAGES, RS0 },
+	  MVP_IO_NONE },
+	{ "a restart role, VS domain 1", 5, { "/init", G1, RSP, PAGES, RS1 },
 	  MVP_IO_NONE },
 };
 
@@ -620,7 +637,391 @@ static const struct remap_case remap_cases[] = {
 	  { "/init", 0, RW, RP, RA, RC, RL } },
 	{ "null argument after the role", WRITER, BAD, { 0 }, 7,
 	  { "/init", RW, 0, RP, RA, RC, RL } },
+	{ "a restart role", NO_ROLE, BAD, { 0 }, 5,
+	  { "/init", G0, RSH, PAGES, RS0 } },
 };
+
+/*
+ * restart's arguments: mvp_restart_role()'s and mvp_restart_args()'s
+ * results. A valid result is rendered: the role, the pages, the denials
+ * (l@ a load, s@ a store), then the lists, each step as its letter, its
+ * numbers, and its expectation, lists separated by " /". A malformed one
+ * must be zero in every byte, from a result whose every byte was set.
+ */
+#define HR MVP_RESTART_HOST
+#define PR MVP_RESTART_PROT
+#define NR MVP_RESTART_NONE
+#define RV MVP_RESTART_VALID
+#define RM MVP_RESTART_MALFORMED
+#define WANT_H "host 0x84000000 0x84001000 | S1 A1 E"
+#define WANT_P "prot 0x84000000 0x84001000 | B3:100 R"
+#define PROT_DENY(deny) { "/init", G1, RSP, PAGES, RS1, "be.deny=" deny }
+#define FOUR "load@0x80000000,load@0x80000008,load@0x80000010,load@0x80000018"
+#define E4 "E/E/E/E"
+#define E16 E4 "/" E4 "/" E4 "/" E4
+#define S4 "E / E / E / E"
+
+static const struct mvp_restart restart_none;
+
+/* An argv, and the role, the result, and the rendering that it gives. */
+struct restart_case {
+	const char *name;
+	int role;
+	int expected;
+	const char *want;
+	int argc;
+	char *argv[MAX_ARGS];
+};
+
+static const struct restart_case restart_cases[] = {
+	{ "host", HR, RV, WANT_H, 5, { "/init", G0, RSH, PAGES, RS0 } },
+	{ "prot", PR, RV, WANT_P, 5, { "/init", G1, RSP, PAGES, RS1 } },
+	{ "any order, no guest", PR, RV, WANT_P, 4, { "/init", RS1, PAGES, RSP } },
+	{ "be.guest, not this rule's", PR, RV, WANT_P, 5,
+	  { "/init", "be.guest=9", RSP, PAGES, RS1 } },
+	{ "a denial of each kind", PR, RV, "prot 0x84000000 0x84001000 "
+	  "l@0x80000000 s@0x84001ff8 | B3:100 R", 6,
+	  PROT_DENY("load@0x80000000,store@0x84001ff8") },
+	{ "four denials", PR, RV, "prot 0x84000000 0x84001000 l@0x80000000 "
+	  "l@0x80000008 l@0x80000010 l@0x80000018 | B3:100 R", 6,
+	  PROT_DENY(FOUR) },
+	{ "five denials", PR, RM, 0, 6, PROT_DENY(FOUR ",load@0x80000020") },
+	{ "a store outside the pages", PR, RM, 0, 6,
+	  PROT_DENY("store@0x84002000") },
+	{ "a store just before the pages", PR, RM, 0, 6,
+	  PROT_DENY("store@0x83fffff8") },
+	{ "a store into the request page", PR, RV, "prot 0x84000000 "
+	  "0x84001000 s@0x84000000 | B3:100 R", 6,
+	  PROT_DENY("store@0x84000000") },
+	{ "a denial not at 8 bytes", PR, RM, 0, 6,
+	  PROT_DENY("load@0x84000004") },
+	{ "an empty be.deny", PR, RM, 0, 6, PROT_DENY("") },
+	{ "a trailing comma in be.deny", PR, RM, 0, 6,
+	  PROT_DENY("load@0x80000000,") },
+	{ "an unknown access", PR, RM, 0, 6, PROT_DENY("fetch@0x84000000") },
+	{ "another separator in be.deny", PR, RM, 0, 6,
+	  PROT_DENY("load@0x80000000;load@0x80000008") },
+	{ "no role", NR, RM, 0, 3, { "/init", PAGES, RS1 } },
+	{ "no pages", PR, RM, 0, 3, { "/init", RSP, RS1 } },
+	{ "no script", PR, RM, 0, 3, { "/init", RSP, PAGES } },
+	{ "two roles", HR, RM, 0, 5, { "/init", RSH, RSP, PAGES, RS0 } },
+	{ "two pages", PR, RM, 0, 5, { "/init", RSP, PAGES, PAGES, RS1 } },
+	{ "two scripts", PR, RM, 0, 5, { "/init", RSP, PAGES, RS1, RS1 } },
+	{ "two be.deny", PR, RM, 0, 6, { "/init", RSP, PAGES, RS1,
+	  "be.deny=load@0x80000000", "be.deny=load@0x80000000" } },
+	{ "a restart role after another", HR, RM, 0, 5,
+	  { "/init", "be.role=host", RSH, PAGES, RS0 } },
+	{ "M2's role", NR, RM, 0, 4, { "/init", "be.role=host", PAGES, RS0 } },
+	{ "a remap role", NR, RM, 0, 4,
+	  { "/init", "be.role=remap-writer", PAGES, RS0 } },
+	{ "an I/O role", NR, RM, 0, 4, { "/init", SERVED, PAGES, RS0 } },
+	{ "the stem alone", NR, RM, 0, 4,
+	  { "/init", "be.role=restart", PAGES, RS0 } },
+	{ "a longer word", NR, RM, 0, 4,
+	  { "/init", "be.role=restart-hosts", PAGES, RS0 } },
+	{ "a shorter word", NR, RM, 0, 4,
+	  { "/init", "be.role=restart-pro", PAGES, RS1 } },
+	{ "case", NR, RM, 0, 4, { "/init", "be.role=Restart-host", PAGES, RS0 } },
+	{ "one page", PR, RM, 0, 4, { "/init", RSP, "be.pages=0x84000000", RS1 } },
+	{ "three pages", PR, RM, 0, 4,
+	  { "/init", RSP, PAGES ",0x84002000", RS1 } },
+	{ "the same page twice", PR, RM, 0, 4,
+	  { "/init", RSP, "be.pages=0x84000000,0x84000000", RS1 } },
+	{ "a first page 0", PR, RM, 0, 4,
+	  { "/init", RSP, "be.pages=0x0,0x84001000", RS1 } },
+	{ "a second page 0", PR, RM, 0, 4,
+	  { "/init", RSP, "be.pages=0x84000000,0x0", RS1 } },
+	{ "a first page not at 4 KiB", PR, RM, 0, 4,
+	  { "/init", RSP, "be.pages=0x84000008,0x84001000", RS1 } },
+	{ "a page not at 4 KiB", PR, RM, 0, 4,
+	  { "/init", RSP, "be.pages=0x84000000,0x84001008", RS1 } },
+	{ "a page with a leading zero", PR, RM, 0, 4,
+	  { "/init", RSP, "be.pages=0x084000000,0x84001000", RS1 } },
+	{ "a page without 0x", PR, RM, 0, 4,
+	  { "/init", RSP, "be.pages=84000000,0x84001000", RS1 } },
+	{ "another separator", PR, RM, 0, 4,
+	  { "/init", RSP, "be.pages=0x84000000:0x84001000", RS1 } },
+	{ "pages and more", PR, RM, 0, 4, { "/init", RSP, PAGES ",", RS1 } },
+	{ "an unknown argument", PR, RV, WANT_P, 5,
+	  { "/init", RSP, PAGES, RS1, "be.channel=0x84000000" } },
+	{ "an I/O argument", PR, RV, WANT_P, 5,
+	  { "/init", RSP, PAGES, RS1, "be.end=1" } },
+	{ "a remap argument", PR, RV, WANT_P, 5,
+	  { "/init", RSP, PAGES, RS1, "be.page=0x84000000" } },
+	{ "a judge's row", PR, RV, WANT_P, 5,
+	  { "/init", RSP, PAGES, RS1, "be.test=r15-4" } },
+	{ "VS domain 1's step for VS domain 0", HR, RM, 0, 4,
+	  { "/init", RSH, PAGES, "be.steps=N1,E" } },
+	{ "VS domain 0's step for VS domain 1", PR, RM, 0, 4,
+	  { "/init", RSP, PAGES, "be.steps=S1,E" } },
+	{ "two lists for VS domain 0", HR, RM, 0, 4,
+	  { "/init", RSH, PAGES, "be.steps=E/E" } },
+	{ "argv[0] is never read", NR, RM, 0, 1, { RSH } },
+	{ "argv[0], a key, is never read", PR, RV, WANT_P, 4,
+	  { RS1, RSP, PAGES, RS1 } },
+	{ "argc 0", NR, RM, 0, 0, { "/init", RSH, PAGES, RS0 } },
+	{ "null argument", NR, RM, 0, 5, { "/init", 0, RSP, PAGES, RS1 } },
+	{ "null argument after the role", PR, RM, 0, 5,
+	  { "/init", RSP, 0, PAGES, RS1 } },
+};
+
+/* One be.steps value for a role: its lists rendered, or 0, malformed. */
+struct steps_case {
+	const char *name;
+	int role;
+	const char *text;
+	const char *want;
+};
+
+static const struct steps_case steps_cases[] = {
+	{ "each of VS domain 0's steps", HR, "S1,A1,I1,W1,B1:10,T0:0,K,M,E",
+	  "S1 A1 I1 W1 B1:10 T0:0 K M E" },
+	{ "each of VS domain 1's steps", PR, "N1,W1,B1:10,T0:0,K,M,E",
+	  "N1 W1 B1:10 T0:0 K M E" },
+	{ "each end", PR, "E/H/R/X", "E / H / R / X" },
+	{ "the stages' bounds", HR, "S1,S16,A16,I16,E", "S1 S16 A16 I16 E" },
+	{ "the kinds' bounds", PR, "N1,N2,N3,N4,N5,E", "N1 N2 N3 N4 N5 E" },
+	{ "W's bounds", PR, "W1,W60000,E", "W1 W60000 E" },
+	{ "B's bounds, 256 beats", PR, "B1:10,B255:10000,E",
+	  "B1:10 B255:10000 E" },
+	{ "beats count by list", PR, "B256:10,E/B256:10,E",
+	  "B256:10 E / B256:10 E" },
+	{ "T in both forms", PR, "T4294967295:0xffffffff,T0x0:0,E",
+	  "T4294967295:4294967295 T0:0 E" },
+	{ "T's expectations", PR, "T1:0=0,T1:0=-1,T1:0=-15,E",
+	  "T1:0=0 T1:0=-1 T1:0=-15 E" },
+	{ "C for VS domain 0", HR, "C0,E", "C0:0:0x0 E" },
+	{ "C's functions, VS domain 1", PR, "C0,C1,C2,C3,C4,C5,E",
+	  "C0:0:0x0 C1:0:0x0 C2:0:0x0 C3:0:0x0 C4:0:0x0 C5:0:0x0 E" },
+	{ "C's words in both forms", PR, "C1:1:0x0,C1:0x1:0,E",
+	  "C1:1:0x0 C1:1:0x0 E" },
+	{ "C's widest words", HR, "C3:0xffffffffffffffff:0xffffffffffffffff,E",
+	  "C3:18446744073709551615:0xffffffffffffffff E" },
+	{ "C's ten digits", PR, "C0:9999999999:4294967296,E",
+	  "C0:9999999999:0x100000000 E" },
+	{ "C's expectations", PR, "C0=0,C1:1=-2,C2:1:0x1=-15,E",
+	  "C0:0:0x0=0 C1:1:0x0=-2 C2:1:0x1=-15 E" },
+	{ "a notification's bits", HR, "C4:1:0x8000000000000000=0,E",
+	  "C4:1:0x8000000000000000=0 E" },
+	{ "D after C5", PR, "C5,D1,E", "C5:0:0x0 D0x1 E" },
+	{ "D for VS domain 0, in hex", HR, "C5=0,D0x8000000000000000,E",
+	  "C5:0:0x0=0 D0x8000000000000000 E" },
+	{ "D's widest bits", PR, "C5,D0xffffffffffffffff,E",
+	  "C5:0:0x0 D0xffffffffffffffff E" },
+	{ "D's ten digits", PR, "C5,D9999999999,E", "C5:0:0x0 D0x2540be3ff E" },
+	{ "Ds after one C5", PR, "C5,W1,D1,D2,E", "C5:0:0x0 W1 D0x1 D0x2 E" },
+	{ "D after a C5 with an expectation", PR, "C5=-2,D1,E",
+	  "C5:0:0x0=-2 D0x1 E" },
+	{ "a C5 in each list", PR, "C5,D1,R/C5,D2,E",
+	  "C5:0:0x0 D0x1 R / C5:0:0x0 D0x2 E" },
+	{ "an empty first list", PR, "/E", "/ E" },
+	{ "an empty list between", PR, "E//E", "E / / E" },
+	{ "sixteen lists", PR, E16, S4 " / " S4 " / " S4 " / " S4 },
+	{ "an empty script", HR, "", 0 },
+	{ "an empty last list", PR, "E/", 0 },
+	{ "only a separator", PR, "/", 0 },
+	{ "seventeen lists", PR, E16 "/E", 0 },
+	{ "two lists for VS domain 0", HR, "E/E", 0 },
+	{ "no end", PR, "W1", 0 },
+	{ "a list without an end, then one", PR, "W1/E", 0 },
+	{ "an end before the last step", PR, "E,W1", 0 },
+	{ "two ends", PR, "E,E", 0 },
+	{ "a leading comma", PR, ",E", 0 },
+	{ "a trailing comma", PR, "E,", 0 },
+	{ "two commas", PR, "W1,,E", 0 },
+	{ "another separator", PR, "W1;E", 0 },
+	{ "a space", PR, "W1, E", 0 },
+	{ "an unknown letter", PR, "Q,E", 0 },
+	{ "a lower-case letter", PR, "e", 0 },
+	{ "a number after K", PR, "K1,E", 0 },
+	{ "a number after E", PR, "E1", 0 },
+	{ "N for VS domain 0", HR, "N1,E", 0 },
+	{ "S for VS domain 1", PR, "S1,E", 0 },
+	{ "A for VS domain 1", PR, "A1,E", 0 },
+	{ "I for VS domain 1", PR, "I1,E", 0 },
+	{ "stage 0", HR, "S0,E", 0 },
+	{ "stage 17", HR, "S17,E", 0 },
+	{ "A's stage 17", HR, "A17,E", 0 },
+	{ "I's stage 0", HR, "I0,E", 0 },
+	{ "kind 0", PR, "N0,E", 0 },
+	{ "kind 6", PR, "N6,E", 0 },
+	{ "W 0", PR, "W0,E", 0 },
+	{ "W 60001", PR, "W60001,E", 0 },
+	{ "B count 0", PR, "B0:10,E", 0 },
+	{ "B count 257", PR, "B257:10,E", 0 },
+	{ "B milliseconds 9", PR, "B1:9,E", 0 },
+	{ "B milliseconds 10001", PR, "B1:10001,E", 0 },
+	{ "257 beats in a list", PR, "B200:10,B57:10,E", 0 },
+	{ "B without milliseconds", PR, "B1,E", 0 },
+	{ "B with empty milliseconds", PR, "B1:,E", 0 },
+	{ "B in the GPA form", PR, "B0x1:10,E", 0 },
+	{ "B with another separator", PR, "B1;10,E", 0 },
+	{ "a type past 0xffffffff", PR, "T4294967296:0,E", 0 },
+	{ "a type past it in hex", PR, "T0x100000000:0,E", 0 },
+	{ "a reason past it", PR, "T0:4294967296,E", 0 },
+	{ "T without a reason", PR, "T1,E", 0 },
+	{ "T without a type", PR, "T:1,E", 0 },
+	{ "T in upper-case hex", PR, "T0xA:0,E", 0 },
+	{ "T with 0X", PR, "T0X1:0,E", 0 },
+	{ "T with a leading zero in hex", PR, "T0x01:0,E", 0 },
+	{ "an empty expectation", PR, "T1:0=,E", 0 },
+	{ "a positive expectation", PR, "T1:0=1,E", 0 },
+	{ "expectation -0", PR, "T1:0=-0,E", 0 },
+	{ "expectation -16", PR, "T1:0=-16,E", 0 },
+	{ "expectation 00", PR, "T1:0=00,E", 0 },
+	{ "expectation -01", PR, "T1:0=-01,E", 0 },
+	{ "function 6", PR, "C6,E", 0 },
+	{ "C without a function", PR, "C,E", 0 },
+	{ "C's function in the GPA form", PR, "C0x1,E", 0 },
+	{ "C's function with a leading zero", PR, "C01,E", 0 },
+	{ "C with an empty target", PR, "C0:,E", 0 },
+	{ "C with empty bits", PR, "C0:1:,E", 0 },
+	{ "C's bits without a target", PR, "C0::1,E", 0 },
+	{ "a fourth word", PR, "C0:1:2:3,E", 0 },
+	{ "C with another separator", PR, "C0;1,E", 0 },
+	{ "C's target, eleven digits", PR, "C0:10000000000,E", 0 },
+	{ "C's target past 2^64", PR, "C0:0x10000000000000000,E", 0 },
+	{ "C's bits past 2^64", PR, "C0:0:0x10000000000000000,E", 0 },
+	{ "C's target in upper-case hex", PR, "C0:0xA,E", 0 },
+	{ "C's target with a leading zero in hex", PR, "C0:0x01,E", 0 },
+	{ "C's target with a sign", PR, "C0:-1,E", 0 },
+	{ "an expectation before C's bits", PR, "C0:1=-2:0x1,E", 0 },
+	{ "C's expectation -16", PR, "C0=-16,E", 0 },
+	{ "C's empty expectation", PR, "C0=,E", 0 },
+	{ "C's positive expectation", PR, "C0=1,E", 0 },
+	{ "C as the last step", PR, "C0", 0 },
+	{ "D with no C5", PR, "D1,E", 0 },
+	{ "D before C5", PR, "D1,C5,E", 0 },
+	{ "D after a C4", PR, "C4,D1,E", 0 },
+	{ "D after a W5", PR, "W5,D1,E", 0 },
+	{ "D after a C5 of an earlier list", PR, "C5,R/D1,E", 0 },
+	{ "D 0", PR, "C5,D0,E", 0 },
+	{ "D without bits", PR, "C5,D,E", 0 },
+	{ "D with a second word", PR, "C5,D1:2,E", 0 },
+	{ "an expectation on D", PR, "C5,D1=0,E", 0 },
+	{ "D's bits, eleven digits", PR, "C5,D10000000000,E", 0 },
+	{ "D's bits past 2^64", PR, "C5,D0x10000000000000000,E", 0 },
+	{ "D's bits in upper-case hex", PR, "C5,D0xA,E", 0 },
+	{ "D's bits with a leading zero", PR, "C5,D01,E", 0 },
+	{ "D's bits with a leading zero in hex", PR, "C5,D0x01,E", 0 },
+	{ "D's bits with a sign", PR, "C5,D-1,E", 0 },
+	{ "D as the last step", PR, "C5,D1", 0 },
+	{ "an expectation on W", PR, "W1=0,E", 0 },
+	{ "a leading zero", PR, "W01,E", 0 },
+	{ "no digit", PR, "W,E", 0 },
+	{ "a trailing letter", PR, "W1x,E", 0 },
+	{ "a sign", PR, "W-1,E", 0 },
+	{ "twenty digits, 2^64 + 1", PR, "W18446744073709551617,E", 0 },
+	{ "W in the GPA form", PR, "W0x1,E", 0 },
+	{ "ten digits past the bound", PR, "W9999999999,E", 0 },
+};
+
+/*
+ * A generated script: LISTS lists joined by "/", each UNITS copies of UNIT
+ * and then TAIL, the first with EXTRA copies more; and the counts that it
+ * gives, or 0, malformed.
+ */
+struct generated_case {
+	const char *name;
+	int role;
+	unsigned long lists, units, extra;
+	const char *unit, *tail, *want;
+};
+
+static const struct generated_case generated_cases[] = {
+	{ "128 steps", HR, 1, 127, 0, "W1,", "E", "lists=1 steps=128 bytes=382" },
+	{ "129 steps", HR, 1, 127, 1, "W1,", "E", 0 },
+	{ "128 steps over 16 lists", PR, 16, 7, 0, "W1,", "E",
+	  "lists=16 steps=128 bytes=367" },
+	{ "129 steps over 16 lists", PR, 16, 7, 1, "W1,", "E", 0 },
+	{ "1,536 bytes", HR, 1, 66, 0, "T4294967295:4294967295,",
+	  "W60000,T0:0,T0:0,E", "lists=1 steps=70 bytes=1536" },
+	{ "1,537 bytes", HR, 1, 66, 0, "T4294967295:4294967295,",
+	  "W60000,T0:10,T0:0,E", 0 },
+};
+
+/* A rendering's or a generated script's text. */
+struct text {
+	char buffer[4096];
+	size_t at;
+};
+
+static void add(struct text *text, const char *format, ...)
+	__attribute__((format(printf, 2, 3)));
+static void add(struct text *text, const char *format, ...)
+{
+	va_list args;
+	int wrote;
+
+	if (text->at >= sizeof(text->buffer))
+		return;
+	va_start(args, format);
+	wrote = vsnprintf(text->buffer + text->at,
+			  sizeof(text->buffer) - text->at, format, args);
+	va_end(args);
+	if (wrote > 0)
+		text->at += (size_t)wrote;
+}
+
+/* RS rendered into TEXT, its role, pages, and denials too when WHOLE. */
+static const char *render(const struct mvp_restart *rs, int whole,
+			  struct text *text)
+{
+	unsigned long list, index;
+
+	text->at = 0;
+	text->buffer[0] = '\0';
+	if (whole) {
+		add(text, "%s 0x%lx 0x%lx", rs->role == HR ? "host" :
+		    rs->role == PR ? "prot" : "none", rs->pages.page[0],
+		    rs->pages.page[1]);
+		for (index = 0; index < rs->pages.denials &&
+		     index < MVP_DENY_MAX; ++index)
+			add(text, " %c@0x%lx", rs->pages.deny[index].access ==
+			    MVP_ACCESS_STORE ? 's' : 'l',
+			    rs->pages.deny[index].gpa);
+		add(text, " |");
+	}
+	for (list = 0; list < rs->lists && list < MVP_RESTART_LISTS; ++list) {
+		if (list != 0)
+			add(text, " /");
+		for (index = rs->first[list]; index < rs->first[list + 1UL] &&
+		     index < MVP_RESTART_STEPS; ++index) {
+			const struct mvp_restart_step *step = &rs->step[index];
+
+			add(text, " %c", step->op);
+			if (step->op != 0 && strchr("SAINWBTC", step->op) != 0)
+				add(text, "%u", step->a);
+			if (step->op == 'B' || step->op == 'T' || step->op == 'C')
+				add(text, ":%lu", step->b);
+			if (step->op == 'C')
+				add(text, ":0x%lx", step->c);
+			if (step->op == 'D')
+				add(text, "0x%lx", step->b);
+			if (step->expect)
+				add(text, "=%d", step->error);
+		}
+	}
+	return text->buffer + (text->buffer[0] == ' ');
+}
+
+/* TEST's script, generated into TEXT. */
+static const char *generate(const struct generated_case *test,
+			    struct text *text)
+{
+	unsigned long list, unit;
+
+	text->at = 0;
+	text->buffer[0] = '\0';
+	for (list = 0; list < test->lists; ++list) {
+		add(text, "%s", list != 0 ? "/" : "");
+		for (unit = 0; unit < test->units + (list == 0 ? test->extra : 0UL);
+		     ++unit)
+			add(text, "%s", test->unit);
+		add(text, "%s", test->tail);
+	}
+	return text->buffer;
+}
 
 /*
  * Whether IO is the expected result: the role, pages, script, and attack,
@@ -685,6 +1086,36 @@ static int same_remap(const struct mvp_remap *got,
 	       got->limit == want->limit;
 }
 
+/*
+ * Whether RS is the result that WANT names: zero in every byte when WANT is
+ * 0, else rendered (whole when WHOLE) into OUT as WANT, with its text's
+ * length.
+ */
+static int same_restart(const struct mvp_restart *rs, int whole,
+			const char *want, struct text *out)
+{
+	if (want == 0)
+		return memcmp(rs, &restart_none, sizeof(*rs)) == 0;
+	return strcmp(render(rs, whole, out), want) == 0 && rs->text != 0 &&
+	       rs->bytes == strlen(rs->text);
+}
+
+/*
+ * mvp_restart_args() into RS, every byte of it set first, for ROLE's argv
+ * whose be.steps is STEPS, built in ARG.
+ */
+static int restart_steps(int role, const char *steps, struct text *arg,
+			 struct mvp_restart *rs)
+{
+	char *argv[4] = { "/init", role == HR ? RSH : RSP, PAGES, arg->buffer };
+
+	arg->at = 0;
+	arg->buffer[0] = '\0';
+	add(arg, "be.steps=%s", steps);
+	memset(rs, 0xa5, sizeof(*rs));
+	return mvp_restart_args(4, argv, rs);
+}
+
 int main(void)
 {
 	unsigned long index, failures = 0;
@@ -696,8 +1127,15 @@ int main(void)
 	unsigned long raws = sizeof(raw_cases) / sizeof(raw_cases[0]);
 	unsigned long ends = sizeof(end_cases) / sizeof(end_cases[0]);
 	unsigned long remaps = sizeof(remap_cases) / sizeof(remap_cases[0]);
+	unsigned long restarts = sizeof(restart_cases) /
+				 sizeof(restart_cases[0]);
+	unsigned long scripts = sizeof(steps_cases) / sizeof(steps_cases[0]);
+	unsigned long generated = sizeof(generated_cases) /
+				  sizeof(generated_cases[0]);
 	static struct mvp_io io;
 	static struct mvp_remap remap;
+	static struct mvp_restart rs;
+	static struct text out, arg, script;
 
 	for (index = 0; index < roles; ++index) {
 		const struct role_case *test = &role_cases[index];
@@ -819,8 +1257,60 @@ int main(void)
 		printf("BE_MVP_IO_ARGS_TEST: FAIL remap null argv\n");
 		++failures;
 	}
+	for (index = 0; index < restarts; ++index) {
+		const struct restart_case *test = &restart_cases[index];
+		int role = mvp_restart_role(test->argc, test->argv);
+		int got;
+
+		memset(&rs, 0xa5, sizeof(rs));
+		got = mvp_restart_args(test->argc, test->argv, &rs);
+		if (role != test->role || got != test->expected ||
+		    !same_restart(&rs, 1, test->want, &out)) {
+			printf("BE_MVP_IO_ARGS_TEST: FAIL restart %s: role %d, "
+			       "got %d, expected %d and %d: %s\n", test->name,
+			       role, got, test->role, test->expected,
+			       render(&rs, 1, &out));
+			++failures;
+		}
+	}
+	for (index = 0; index < scripts; ++index) {
+		const struct steps_case *test = &steps_cases[index];
+		int got = restart_steps(test->role, test->text, &arg, &rs);
+
+		if (got != (test->want != 0 ? RV : RM) ||
+		    !same_restart(&rs, 0, test->want, &out) ||
+		    (got == RV && (rs.role != test->role ||
+				   strcmp(rs.text, test->text) != 0))) {
+			printf("BE_MVP_IO_ARGS_TEST: FAIL be.steps %s: got %d: "
+			       "%s\n", test->name, got, render(&rs, 0, &out));
+			++failures;
+		}
+	}
+	for (index = 0; index < generated; ++index) {
+		const struct generated_case *test = &generated_cases[index];
+		int got = restart_steps(test->role, generate(test, &script),
+					&arg, &rs);
+
+		out.at = 0;
+		out.buffer[0] = '\0';
+		add(&out, "lists=%lu steps=%lu bytes=%lu", rs.lists, rs.steps,
+		    rs.bytes);
+		if (got != (test->want != 0 ? RV : RM) ||
+		    (test->want != 0 ? strcmp(out.buffer, test->want) != 0 :
+		     memcmp(&rs, &restart_none, sizeof(rs)) != 0)) {
+			printf("BE_MVP_IO_ARGS_TEST: FAIL be.steps %s: got %d: "
+			       "%s\n", test->name, got, out.buffer);
+			++failures;
+		}
+	}
+	memset(&rs, 0xa5, sizeof(rs));
+	if (mvp_restart_role(2, 0) != NR || mvp_restart_args(2, 0, &rs) != RM ||
+	    memcmp(&rs, &restart_none, sizeof(rs)) != 0) {
+		printf("BE_MVP_IO_ARGS_TEST: FAIL restart null argv\n");
+		++failures;
+	}
 	printf("BE_MVP_IO_ARGS_TEST: %s cases=%lu\n", failures ? "FAIL" : "PASS",
 	       roles + count + ends + counts + lists + nvmes + raws + remaps +
-	       4UL);
+	       restarts + scripts + generated + 5UL);
 	return failures ? 1 : 0;
 }
