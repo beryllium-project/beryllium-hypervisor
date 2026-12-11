@@ -83,6 +83,14 @@ _Static_assert(sizeof(struct be_mvp_hart_page) <= BE_MVP_UNIT_STATE_OFFSET &&
 _Static_assert(sizeof(struct be_mvp_hart_page) <= BE_MVP_REMAP_PRIVATE_OFFSET,
 	       "the hart's own page ends before its private words");
 #endif
+#if defined(BE_MVP_RESTART)
+#include "mvp-restart.h"
+
+/* restart (M18): the hart's private words after the hart's own page. */
+_Static_assert(sizeof(struct be_mvp_hart_page) <=
+	       BE_MVP_RESTART_PRIVATE_OFFSET,
+	       "the hart's own page ends before its private words");
+#endif
 
 #if !defined(BE_MVP_BOUNDARY)
 /* A domain hart's own console lines when hart 0 cannot print its FAIL. */
@@ -298,7 +306,13 @@ static void exit_fail(struct be_mvp_hart_page *page,
 		page->page.state.counts.exits,
 	};
 
+#if defined(BE_MVP_RESTART)
+	/* restart's (planning/mvp-m18-design.md, 4.4): a FAIL's detail one
+	 * word shorter, without the exit count, which the totals give. */
+	hart_fail(page, failure, detail, BE_MVP_FAIL_DETAIL_WORDS);
+#else
 	hart_fail(page, failure, detail, BE_MVP_DETAIL_EXIT_WORDS);
+#endif
 }
 
 #if defined(BE_MVP_IO_SERVICE)
@@ -1466,8 +1480,14 @@ static void controls_fail(struct be_mvp_hart_page *page)
 		controls->sie, controls->henvcfg, controls->vstimecmp,
 	};
 
+#if defined(BE_MVP_RESTART)
+	/* restart's (4.4): without vstimecmp, which READY gives. */
+	hart_fail(page, BE_MVP_CLASS_CONTROLS, detail,
+		  BE_MVP_FAIL_DETAIL_WORDS);
+#else
 	hart_fail(page, BE_MVP_CLASS_CONTROLS, detail,
 		  BE_MVP_DETAIL_EXIT_WORDS);
+#endif
 }
 
 static const struct be_mvp_published_page *published_page(be_u64 block)
@@ -1489,6 +1509,40 @@ static void copy_state_config(struct be_mvp_state *state,
 	state->accept_mgmt = config->accept_mgmt;
 	state->accept_input = config->accept_input;
 }
+
+#if defined(BE_MVP_RESTART)
+/* The hart's private words (mvp-restart.h). */
+static struct be_mvp_restart_private *
+restart_private(struct be_mvp_hart_page *page)
+{
+	return (struct be_mvp_restart_private *)(void *)((be_u64)(void *)page +
+		BE_MVP_RESTART_PRIVATE_OFFSET);
+}
+
+/* The words that hart 0 published for the hart's restart (4.3). */
+static const struct be_mvp_restart_published *
+restart_words(const struct be_mvp_hart_page *page)
+{
+	return (const struct be_mvp_restart_published *)(const void *)
+		((be_u64)(const void *)page->published +
+		 BE_MVP_RESTART_PUBLISHED_OFFSET);
+}
+
+/*
+ * The doorbell's route (planning/mvp-m18-design.md, 4.7), after the
+ * validator, at the first entry and at each restart: hideleg read back
+ * exactly 0x44, else the hart fails, class controls.
+ */
+static void doorbell_route(struct be_mvp_hart_page *page)
+{
+	be_u64 value = be_mvp_arch_doorbell_route();
+
+	if (value != BE_MVP_RESTART_HIDELEG)
+		register_fail(page, BE_MVP_CLASS_CONTROLS,
+			      BE_MVP_REGISTER_RESTART + BE_MVP_RESTART_ROUTE,
+			      BE_MVP_RESTART_HIDELEG, value);
+}
+#endif
 
 void be_mvp_hart_main(be_u64 hart_id, be_u64 block)
 {
@@ -1553,6 +1607,19 @@ void be_mvp_hart_main(be_u64 hart_id, be_u64 block)
 		register_fail(page, BE_MVP_CLASS_CONTROLS,
 			      BE_MVP_REGISTER_VCSR + index, vcsr[index],
 			      readback[index]);
+#if defined(BE_MVP_RESTART)
+	/*
+	 * restart (planning/mvp-m18-design.md, 4.2, 4.7, and 4.8): the
+	 * hart's VS domain, whether it is restartable, and its run, 1; the
+	 * reset's readback, which each restart's step 9 compares with its
+	 * own; then the doorbell's route, before READY.
+	 */
+	state->state.domain = published->desc.domain;
+	state->state.restartable = restart_words(page)->restartable;
+	state->state.run = 1U;
+	restart_private(page)->reset = hs;
+	doorbell_route(page);
+#endif
 #if defined(BE_MVP_IO_SERVICE)
 	/* io-service (planning/mvp-m15-design.md, 4.6, 4.8): on the owner's
 	 * hart, bus mastering's read-back that the handoff found failed, and

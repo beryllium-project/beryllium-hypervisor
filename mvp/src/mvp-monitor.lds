@@ -367,11 +367,15 @@ SECTIONS
 			.text.write_text .text.write_text.*)
 		*mvp-hart.o(
 			.text.add_saturating .text.add_saturating.*
+			.text.admit .text.admit.*
 			.text.apply .text.apply.*
 			.text.be_mvp_control_deadline
 			.text.be_mvp_control_deadline.*
+			.text.be_mvp_control_marks .text.be_mvp_control_marks.*
 			.text.be_mvp_control_overlap .text.be_mvp_control_overlap.*
 			.text.be_mvp_control_record .text.be_mvp_control_record.*
+			.text.be_mvp_control_restart_due
+			.text.be_mvp_control_restart_due.*
 			.text.be_mvp_control_running .text.be_mvp_control_running.*
 			.text.be_mvp_control_waited .text.be_mvp_control_waited.*
 			.text.be_mvp_control_wake .text.be_mvp_control_wake.*
@@ -384,6 +388,7 @@ SECTIONS
 			.text.domain_denial .text.domain_denial.*
 			.text.domain_fail .text.domain_fail.*
 			.text.domain_request .text.domain_request.*
+			.text.domain_restarted .text.domain_restarted.*
 			.text.domain_shutdown .text.domain_shutdown.*
 			.text.domain_transition .text.domain_transition.*
 			.text.injected_cause .text.injected_cause.*
@@ -519,6 +524,7 @@ SECTIONS
 			.text.be_mvp_post_mgmt_request
 			.text.be_mvp_post_mgmt_request.*
 			.text.be_mvp_post_ready .text.be_mvp_post_ready.*
+			.text.be_mvp_post_restarted .text.be_mvp_post_restarted.*
 			.text.be_mvp_post_shutdown .text.be_mvp_post_shutdown.*
 			.text.be_mvp_record_spp .text.be_mvp_record_spp.*
 			.text.be_mvp_stce_class .text.be_mvp_stce_class.*
@@ -532,6 +538,7 @@ SECTIONS
 			.text.inside .text.inside.*
 			.text.leaf_at .text.leaf_at.*
 			.text.post_line .text.post_line.*
+			.text.post_run .text.post_run.*
 			.text.probe_available .text.probe_available.*
 			.text.refuse .text.refuse.*
 			.text.sbi_base .text.sbi_base.*
@@ -541,6 +548,7 @@ SECTIONS
 			.text.sbi_srst .text.sbi_srst.*
 			.text.serve .text.serve.*
 			.text.serve_record .text.serve_record.*
+			.text.totals .text.totals.*
 			.text.terminal .text.terminal.*)
 		*mvp-gstage.o(.text.be_mvp_gstage_translate
 			.text.be_mvp_gstage_translate.*)

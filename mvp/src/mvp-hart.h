@@ -254,6 +254,19 @@ struct be_mvp_domain_track {
 	be_u64 ring_peak;
 	be_u64 denials;
 	be_u64 requests;
+#if defined(BE_MVP_RESTART)
+	/*
+	 * restart's images (planning/mvp-m18-design.md, 4.8): its run, 1 at
+	 * its start and advanced at each decision to restart it; nonzero
+	 * from that decision until its RESTARTED, and once RESTART went to
+	 * it; at that decision, the head of each other VS domain's outbound
+	 * ring, as a position of that ring's free-running count (its mark).
+	 */
+	be_u64 run;
+	be_u32 restarting;
+	be_u32 restart_posted;
+	be_u64 marks[BE_MVP_DOMAINS];
+#endif
 };
 
 /**
@@ -275,6 +288,12 @@ struct be_mvp_mgmt_domain {
 	be_u64 fid;
 	be_u64 seq;
 	be_u64 time;
+#if defined(BE_MVP_RESTART)
+	/* The pending request's runs: its requester's, and its target's as
+	 * bound at the decision (planning/mvp-m18-design.md, 4.8). */
+	be_u64 run;
+	be_u64 target_run;
+#endif
 };
 
 /**
@@ -295,6 +314,10 @@ struct be_mvp_mgmt_state {
 	be_u64 count;
 	be_u32 checked;
 	struct be_mvp_mgmt_domain domain[BE_MVP_DOMAINS];
+#if defined(BE_MVP_RESTART)
+	/* Bit d for each restartable VS domain d (be_mvp_control_restart). */
+	be_u64 restartable;
+#endif
 };
 
 /**
@@ -340,6 +363,17 @@ struct be_mvp_control {
 	struct be_mvp_gstage_page pages[BE_MVP_PAGES_MAX];
 	be_u64 page_count;
 	struct be_mvp_mgmt_state *mgmt;
+#if defined(BE_MVP_RESTART)
+	/*
+	 * restart's images (planning/mvp-m18-design.md, 4.8): the reader
+	 * view's cursor before the record that hart 0 is taking, which the
+	 * runtime sets before each take (the record's place); and the
+	 * record that be_mvp_control_record() judged: a record of
+	 * BE_MVP_RECORDS_RUN without its run word, any other whole.
+	 */
+	be_u64 place;
+	struct be_mvp_record body;
+#endif
 };
 
 /**
@@ -383,6 +417,17 @@ enum be_mvp_step {
 	BE_MVP_STEP_DELIVER,
 	BE_MVP_STEP_PAUSED,
 	BE_MVP_STEP_TERMINATED,
+#if defined(BE_MVP_RESTART)
+	/*
+	 * RESTART: a restart decided: give the loop the marks
+	 * (be_mvp_control_marks()), then post RESTART when
+	 * be_mvp_control_restart_due() says so. RESTARTED: print the
+	 * request's BE_MVP:MGMT line, posting its answer when the result's
+	 * @answer is set, then BE_MVP:12 DOMAIN_RESTARTED.
+	 */
+	BE_MVP_STEP_RESTART,
+	BE_MVP_STEP_RESTARTED,
+#endif
 };
 
 /**
@@ -420,6 +465,12 @@ struct be_mvp_step_result {
 	long result;
 	enum be_mvp_target_state shown;
 	be_u64 requested;
+#if defined(BE_MVP_RESTART)
+	/* The request's runs, as its answer and its audit line name them;
+	 * for a record refused as of another run, @run is the record's. */
+	be_u64 run;
+	be_u64 target_run;
+#endif
 };
 
 /* be_mvp_drain_next()'s answer once a drain is over: no domain's index. */
@@ -596,6 +647,53 @@ int be_mvp_control_mgmt(struct be_mvp_control *ctl,
 			struct be_mvp_mgmt_state *mgmt,
 			const struct be_mvp_mgmt_grant *grants, be_u64 count,
 			int checked);
+
+#if defined(BE_MVP_RESTART)
+/**
+ * be_mvp_control_restart - give the loop the restartable VS domains
+ * @ctl: the control loop, after be_mvp_control_mgmt()
+ * @restartable: bit d for each restartable VS domain d, from the sealed
+ *               configuration
+ *
+ * Return: 1; or 0 for a failed loop, no management state, or a bit
+ *         outside the VS domains, which fails it as exception.
+ */
+int be_mvp_control_restart(struct be_mvp_control *ctl, be_u64 restartable);
+
+/**
+ * be_mvp_control_marks - keep the marks of a restart decided
+ * @ctl: the control loop
+ * @target: the VS domain that a RESTART step names, restarting
+ * @heads: each VS domain's outbound ring head, acquired after the
+ *         decision; @target's own is not read
+ *
+ * planning/mvp-m18-design.md, 4.8: a request that names @target and that
+ * hart 0 takes from another VS domain's ring at a place below its mark was
+ * published before the decision, and is stale.
+ *
+ * Return: 1; or 0 for a failed loop or invalid input, which fails it as
+ *         exception.
+ */
+int be_mvp_control_marks(struct be_mvp_control *ctl, be_u64 target,
+			 const be_u64 *heads);
+
+/**
+ * be_mvp_control_restart_due - whether RESTART goes to its target now
+ * @ctl: the control loop
+ * @target: a VS domain
+ * @places: each VS domain's reader cursor, as it stands
+ * @words: RESTART's %BE_MVP_RESTART_WORDS words, set when due
+ *
+ * Due once @target is restarting, its RESTART not yet posted, and hart 0
+ * has taken each other VS domain's ring up to @target's mark for it, so
+ * that every stale request is refused first (4.8). The restart is then
+ * held as posted: the caller posts RESTART, or the run fails.
+ *
+ * Return: 1 when due, else 0.
+ */
+int be_mvp_control_restart_due(struct be_mvp_control *ctl, be_u64 target,
+			       const be_u64 *places, be_u64 *words);
+#endif
 
 /**
  * be_mvp_control_record - apply one record drained from a domain's ring

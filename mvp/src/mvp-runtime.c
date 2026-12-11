@@ -187,6 +187,17 @@
 /* A remap test image is remap's image: the mask below is its alone. */
 #error "a remap test image is built with BE_MVP_REMAP"
 #endif
+#if defined(BE_MVP_RESTART)
+/*
+ * restart's image (M18; planning/mvp-m18-design.md, 4.2 to 4.8): a VS
+ * domain's own restart from its pristine copy. A scenario with pages and
+ * no secret page, which declares its restartable VS domains.
+ */
+#if !defined(BE_MVP_SCENARIO_PAGES) || !defined(BE_MVP_SCENARIO_RESTART)
+#error "restart's image is a scenario with pages that declares its restart"
+#endif
+#include "mvp-restart.h"
+#endif
 
 /*
  * The scenario's header (planning/mvp-m2-plan.md, Q12): a v3 header
@@ -390,7 +401,8 @@ static const be_u64 be_mvp_hgatps[BE_MVP_DOMAINS] = {
 _Static_assert(BE_MVP_SCENARIO_PAGES >= 1 &&
 	       BE_MVP_SCENARIO_PAGES <= BE_MVP_PAGES_MAX,
 	       "the scenario declares one to three pages");
-#if !defined(BE_MVP_IO_SERVICE) && !defined(BE_MVP_REMAP)
+#if !defined(BE_MVP_IO_SERVICE) && !defined(BE_MVP_REMAP) && \
+	!defined(BE_MVP_RESTART)
 /*
  * The secret page ends the measured domain's launch records, stream 3
  * (mvp/docs/log-profile.md, 2.7 and 3.1): the measured domain is domain 1.
@@ -410,11 +422,12 @@ _Static_assert(BE_MVP_SCENARIO_SECRET_PAGE < BE_MVP_SCENARIO_PAGES &&
 static const struct be_mvp_gstage_page be_mvp_pages[BE_MVP_SCENARIO_PAGES] =
 	BE_MVP_SCENARIO_PAGE_INITIALIZER;
 #if defined(BE_MVP_BREACH) && !defined(BE_MVP_IO_SERVICE) && \
-	!defined(BE_MVP_REMAP)
+	!defined(BE_MVP_REMAP) && !defined(BE_MVP_RESTART)
 /* A breach image's hook names the secret's source (M11-7, finding F-4;
  * mvp-breach.h declares it); io-service has none (M15-3f), nor remap. */
 const be_u8 be_mvp_secret[BE_MVP_SECRET_BYTES] = BE_MVP_SCENARIO_SECRET;
-#elif !defined(BE_MVP_IO_SERVICE) && !defined(BE_MVP_REMAP)
+#elif !defined(BE_MVP_IO_SERVICE) && !defined(BE_MVP_REMAP) && \
+	!defined(BE_MVP_RESTART)
 static const be_u8 be_mvp_secret[BE_MVP_SECRET_BYTES] =
 	BE_MVP_SCENARIO_SECRET;
 #endif
@@ -447,7 +460,8 @@ static const struct be_mvp_log_constants be_mvp_log_constants = {
 #if defined(BE_MVP_PROBE_IMAGE)
 #define BE_MVP_RUN_LOG_SEQUENCE		4U
 #define BE_MVP_RUN_LOG_POLICY		0
-#elif defined(BE_MVP_IO_SERVICE) || defined(BE_MVP_REMAP)
+#elif defined(BE_MVP_IO_SERVICE) || defined(BE_MVP_REMAP) || \
+	defined(BE_MVP_RESTART)
 /* io-service's pages hold no secret, so each domain's launch records are
  * its kernel and its device tree: the channel scenario's sequence (M15);
  * remap's likewise (M16). */
@@ -716,6 +730,15 @@ _Static_assert(BE_MVP_G1_HART_MAILBOX_HPA - BE_MVP_G0_HART_MAILBOX_HPA ==
 		       section(".text.control_loop." #name)))
 #endif
 #endif
+#if defined(BE_MVP_RESTART)
+/*
+ * restart's run-time functions of hart 0 (planning/mvp-m18-design.md, 4.8),
+ * each in a section that the control text's pattern .text.control_loop.*
+ * places, whether a compiler inlines it or not, as remap's are.
+ */
+#define RESTART_CONTROL(name) \
+	__attribute__((section(".text.control_loop." #name)))
+#endif
 
 /* The MVP's boot (planning/mvp-m6-plan.md, D-3, Q2): the accepted boot
  * check, then the sealed configuration, its identity's first eight bytes
@@ -789,7 +812,8 @@ static const char marker_page_secret[] = "BE_MVP:03 PAGE_CHECKED page=%d "
 #endif
 static const char marker_page_cleared[] =
 	"BE_MVP:05 PAGE_CLEARED page=%d hpa=%x bytes=%x ticks=%x";
-#if !defined(BE_MVP_IO_SERVICE) && !defined(BE_MVP_REMAP)
+#if !defined(BE_MVP_IO_SERVICE) && !defined(BE_MVP_REMAP) && \
+	!defined(BE_MVP_RESTART)
 static const char marker_secret_placed[] =
 	"BE_MVP:05 SECRET_PLACED page=%d hpa=%x bytes=%x ticks=%x";
 #endif
@@ -854,6 +878,12 @@ static const char marker_payload[] =
 	"BE_MVP:04 PAYLOAD_CHECKED kernel_bytes=%x image_size=%x";
 static const char marker_placed[] = "BE_MVP:06 PAYLOAD_PLACED domain=%d "
 	"kernel=%x kernel_bytes=%x image_size=%x dtb=%x dtb_bytes=%x ticks=%x";
+#if defined(BE_MVP_RESTART)
+/* A restartable VS domain's copy, filled and compared (planning/
+ * mvp-m18-design.md, 4.3). */
+static const char marker_copy_filled[] = "BE_MVP:06 COPY_FILLED domain=%d "
+	"copy=%x image_bytes=%x dtb_bytes=%x ticks=%x";
+#endif
 #endif
 static const char marker_published[] = "BE_MVP:07 BLOCKS_PUBLISHED "
 	"region=%x bytes=%x generation=%d budget_ticks=%x";
@@ -873,10 +903,12 @@ static const char marker_entered[] = "BE_MVP:10 DOMAIN_ENTERED hart=%d "
 #if !defined(BE_MVP_PROBE_IMAGE)
 static const char marker_tick[] = "BE_MVP:11 TICK_PROBE hart=%d domain=%d "
 	"sent=%x received=%x answered=%x spv=%d";
+#if !defined(BE_MVP_RESTART)
 static const char marker_domain_shutdown[] = "BE_MVP:12 DOMAIN_SHUTDOWN "
 	"hart=%d domain=%d exits=%d sbi=%d ipi=%d tick=%d base=%d time=%d "
 	"dbcn_write=%d dbcn_read=%d dbcn_byte=%d srst=%d refused=%d lines=%d "
 	"ring_peak=%x entered=%x ticks=%x";
+#endif
 static const char marker_complete[] = "BE_MVP:13 RUN_COMPLETE domains=%d "
 	"records=%d wakes=%d idle_ticks=%x overlap_ticks=%x ticks=%x";
 /*
@@ -920,12 +952,54 @@ static const char marker_kind_read_only[] = "read-only";
  * request's; and each transition of a domain, the terminated one's with
  * its launch register (planning/mvp-m9-plan.md, D-9).
  */
+#if defined(BE_MVP_RESTART)
+/*
+ * restart's audit lines (planning/mvp-m18-design.md, 4.4 and 4.8), each
+ * string in the control role's constants: the MGMT line with the
+ * requester's run and the target's as the decision bound it (none for a
+ * target that is no VS domain), a reboot's type; DOMAIN_SHUTDOWN with
+ * take=; DOMAIN_RESTARTED, after its request's MGMT line: the new run, the
+ * requester, the earlier run's totals as DOMAIN_SHUTDOWN gives them, then
+ * the new run's entry, the dropped bits, the notices, the steps' stamps,
+ * and the launch register; and BE_MVP:RUN, a record of another run than
+ * the one held, with the record's type, before a failure of class run.
+ */
+static const char marker_mgmt_run[] MVP_CONTROL_RODATA =
+	"BE_MVP:MGMT hart=%d domain=%d run=%d seq=%d fid=";
+static const char marker_mgmt_target[] MVP_CONTROL_RODATA =
+	" target=%d target_run=";
+static const char marker_mgmt_result[] MVP_CONTROL_RODATA =
+	" result=%i target_state=";
+static const char marker_fid_name[6][10] MVP_CONTROL_RODATA = {
+	"pause", "terminate", "resume", "restart", "notify", "reboot",
+};
+static const char marker_reboot_type[3][11] MVP_CONTROL_RODATA = {
+	"", " type=cold", " type=warm",
+};
+static const char marker_shutdown_head[] MVP_CONTROL_RODATA =
+	"BE_MVP:12 DOMAIN_SHUTDOWN hart=%d domain=%d";
+static const char marker_totals[] MVP_CONTROL_RODATA = " exits=%d sbi=%d "
+	"ipi=%d tick=%d base=%d time=%d dbcn_write=%d dbcn_read=%d "
+	"dbcn_byte=%d srst=%d refused=%d lines=%d take=%d ring_peak=%x";
+static const char marker_shutdown_tail[] MVP_CONTROL_RODATA =
+	" entered=%x ticks=%x";
+static const char marker_restarted[] MVP_CONTROL_RODATA =
+	"BE_MVP:12 DOMAIN_RESTARTED hart=%d domain=%d run=%d by=%d";
+static const char marker_restarted_tail[] MVP_CONTROL_RODATA =
+	" entered=%x dropped=%x notices=none taken=%x cleared=%x placed=%x "
+	"hashed=%x sha256=";
+static const char marker_run[] MVP_CONTROL_RODATA =
+	"BE_MVP:RUN hart=%d domain=%d record=%d run=%d held=%d";
+#else
 static const char marker_mgmt[] =
 	"BE_MVP:MGMT hart=%d domain=%d seq=%d fid=";
 static const char marker_mgmt_values[] = " target=%d result=%i target_state=";
+#endif
 static const char marker_mgmt_ticks[] = " ticks=%x service=%x";
+#if !defined(BE_MVP_RESTART)
 static const char marker_fid_pause[] = "pause";
 static const char marker_fid_terminate[] = "terminate";
+#endif
 /*
  * The names as arrays, not pointers to literals: the strings stay in this
  * table's own section, which the linker script places with the control
@@ -938,6 +1012,11 @@ static const char marker_target_state[BE_MVP_TARGET_COUNT + 1U]
 	[BE_MVP_TARGET_TERMINATED] = "terminated",
 	[BE_MVP_TARGET_SHUTDOWN] = "shutdown",
 	[BE_MVP_TARGET_PENDING] = "pending",
+#if defined(BE_MVP_RESTART)
+	[BE_MVP_TARGET_RESTARTING] = "restarting",
+	[BE_MVP_TARGET_RESTARTED] = "restarted",
+	[BE_MVP_TARGET_STALE] = "stale",
+#endif
 	[BE_MVP_TARGET_COUNT] = "-",
 };
 static const char marker_domain_paused[] = "BE_MVP:12 DOMAIN_PAUSED "
@@ -986,11 +1065,42 @@ static const char marker_detail_record[] =
 	"BE_MVP:DETAIL domain=%d hart=%d record=%d";
 static const char marker_detail_ticks[] = "BE_MVP:DETAIL ticks=%x";
 /* A domain's DETAIL forms, by the length of its FAIL detail. */
+#if defined(BE_MVP_RESTART)
+/* restart's (planning/mvp-m18-design.md, 4.4): a FAIL's detail one word
+ * shorter, an exit's without its exit count, the controls' without
+ * vstimecmp, which the READY line gives. */
+static const char marker_detail_exit[] = " cause=%x pc=%x tval=%x htval=%x "
+	"htinst=%x spvp=%d vsatp=%x";
+static const char marker_detail_controls[] = " hgatp=%x "
+	"hstatus_controls=%x hedeleg=%x hideleg=%x hcounteren=%x sie=%x "
+	"henvcfg=%x";
+/* restart's register names (mvp-restart.h), in their order, as
+ * io-service's are: step 9's by struct be_r3_hs_state's words. */
+static const char marker_register_restart[BE_MVP_RESTART_REGISTERS][18]
+	MVP_SHARED_RODATA = {
+	"copy-image", "copy-dtb", "window", "page", "destination-image",
+	"destination-dtb", "placed-image", "placed-dtb", "digest-image",
+	"digest-dtb", "hvip", "hvien", "sstateen0", "files", "sc",
+	"reset-satp", "reset-sstatus", "reset-stvec", "reset-sscratch",
+	"reset-sepc", "reset-scause", "reset-stval", "reset-sie", "reset-sip",
+	"reset-senvcfg", "reset-scounteren", "reset-hstatus", "reset-hedeleg",
+	"reset-hideleg", "reset-hie", "reset-hip", "reset-hvip",
+	"reset-hcounteren", "reset-htimedelta", "reset-henvcfg", "reset-hgeie",
+	"reset-hgeip", "reset-htval", "reset-hgatp", "reset-vsstatus",
+	"reset-vsie", "reset-vstvec", "reset-vsscratch", "reset-vsepc",
+	"reset-vscause", "reset-vstval", "reset-vsip", "reset-vsatp",
+	"route", "point-sscratch", "point-satp", "point-stvec", "point-sie",
+	"point-hstatus", "point-hedeleg", "point-hideleg", "point-hie",
+	"point-hvip", "point-hcounteren", "point-htimedelta", "point-henvcfg",
+	"point-hgeie", "point-hgatp", "point-sstatus", "stop", "input",
+};
+#else
 static const char marker_detail_exit[] = " cause=%x pc=%x tval=%x htval=%x "
 	"htinst=%x spvp=%d vsatp=%x exits=%d";
 static const char marker_detail_controls[] = " hgatp=%x "
 	"hstatus_controls=%x hedeleg=%x hideleg=%x hcounteren=%x sie=%x "
 	"henvcfg=%x vstimecmp=%x";
+#endif
 static const char marker_detail_register[] = " register=";
 static const char marker_detail_values[] = " wanted=%x readback=%x";
 static const char marker_register_henvcfg[] = "henvcfg";
@@ -1034,6 +1144,20 @@ static const be_u8 values_pong[] = {
 	BE_MVP_PONG_SENT | VALUE_SINCE, BE_MVP_PONG_RECEIVED | VALUE_SINCE,
 	VALUE_TIME | VALUE_SINCE, BE_MVP_PONG_SPV, VALUE_END,
 };
+#if defined(BE_MVP_RESTART)
+/*
+ * restart's totals (planning/mvp-m18-design.md, 4.4): DOMAIN_SHUTDOWN's,
+ * which a RESTARTED record carries from its word 9, with take after lines;
+ * the sbi word stands in for the sum, as VALUE_SBI does in a program.
+ */
+static const be_u8 totals_words[14] MVP_CONTROL_RODATA = {
+	BE_MVP_SHUTDOWN_EXITS, 0U, BE_MVP_SHUTDOWN_IPI, BE_MVP_SHUTDOWN_TICK,
+	BE_MVP_SHUTDOWN_BASE, BE_MVP_SHUTDOWN_TIME, BE_MVP_SHUTDOWN_DBCN_WRITE,
+	BE_MVP_SHUTDOWN_DBCN_READ, BE_MVP_SHUTDOWN_DBCN_BYTE,
+	BE_MVP_SHUTDOWN_SRST, BE_MVP_SHUTDOWN_REFUSED, BE_MVP_SHUTDOWN_LINES,
+	BE_MVP_SHUTDOWN_TAKE, BE_MVP_SHUTDOWN_RING_PEAK,
+};
+#else
 static const be_u8 values_shutdown[] = {
 	BE_MVP_SHUTDOWN_EXITS, VALUE_SBI, BE_MVP_SHUTDOWN_IPI,
 	BE_MVP_SHUTDOWN_TICK,
@@ -1043,6 +1167,7 @@ static const be_u8 values_shutdown[] = {
 	BE_MVP_SHUTDOWN_RING_PEAK, BE_MVP_SHUTDOWN_ENTERED | VALUE_SINCE,
 	VALUE_TIME | VALUE_SINCE, VALUE_END,
 };
+#endif
 #if BE_MVP_RUN_ACCEPT_MGMT
 static const be_u8 values_paused[] = {
 	BE_MVP_PAUSED_BY, BE_MVP_PAUSED_EXITS, VALUE_TIME | VALUE_SINCE,
@@ -1138,11 +1263,22 @@ void be_mvp_detail_line(struct be_mvp_line *line, enum be_mvp_class failure,
 			be_mvp_line_text(line, marker_register_unit[
 				detail[0] - BE_MVP_REGISTER_UNIT]);
 #endif
+#if defined(BE_MVP_RESTART)
+		else if (detail[0] >= BE_MVP_REGISTER_RESTART &&
+			 detail[0] - BE_MVP_REGISTER_RESTART <
+			 BE_MVP_RESTART_REGISTERS)
+			be_mvp_line_text(line, marker_register_restart[
+				detail[0] - BE_MVP_REGISTER_RESTART]);
+#endif
 		else
 			be_mvp_line_text(line, be_mvp_vcsr_name(
 				(be_u32)(detail[0] - BE_MVP_REGISTER_VCSR)));
 		be_mvp_line_format(line, marker_detail_values, &detail[1]);
+#if defined(BE_MVP_RESTART)
+	} else if (words == BE_MVP_FAIL_DETAIL_WORDS) {
+#else
 	} else if (words == BE_MVP_DETAIL_EXIT_WORDS) {
+#endif
 		be_mvp_line_format(line, failure == BE_MVP_CLASS_CONTROLS ?
 				   marker_detail_controls :
 				   marker_detail_exit, detail);
@@ -2529,7 +2665,8 @@ static void clear_channel(void)
 }
 #endif
 
-#if BE_MVP_RUN_PAGES && (defined(BE_MVP_IO_SERVICE) || defined(BE_MVP_REMAP))
+#if BE_MVP_RUN_PAGES && (defined(BE_MVP_IO_SERVICE) || \
+	defined(BE_MVP_REMAP) || defined(BE_MVP_RESTART))
 /*
  * io-service's pages (M15), and remap's (M16), after both windows
  * (BE_MVP:05): each a channel page, zeroed through its HS backing and read
@@ -2658,6 +2795,110 @@ static void place_payload(be_u32 domain)
 	values[6] = be_mvp_exec_read_time() - start;
 	emit(marker_placed, values);
 }
+
+#if defined(BE_MVP_RESTART)
+/*
+ * restart's boot data (planning/mvp-m18-design.md, 4.3): each VS domain's
+ * pristine copy, { 0, 0 } for one that is not restartable; and the words
+ * that a restartable VS domain's restart reads, which publish_blocks()
+ * publishes after its own checks.
+ */
+static const struct be_mvp_restart_pristine
+	be_mvp_pristine[BE_MVP_DOMAINS] = BE_MVP_SCENARIO_PRISTINE_INITIALIZER;
+static struct be_mvp_restart_published
+	be_mvp_restart_words[BE_MVP_DOMAINS] MVP_BOOT_BSS;
+
+/* A failed check of restart's before the barrier: its DETAIL, class boot,
+ * the register restart's (mvp-restart.h). */
+static void restart_boot_fail(be_u32 domain, be_u64 reg, be_u64 wanted,
+			      be_u64 readback) __attribute__((noreturn));
+static void restart_boot_fail(be_u32 domain, be_u64 reg, be_u64 wanted,
+			      be_u64 readback)
+{
+	be_u64 detail[BE_MVP_DETAIL_REGISTER_WORDS] = {
+		BE_MVP_REGISTER_RESTART + reg, wanted, readback,
+	};
+
+	be_mvp_detail_line(&be_mvp_detail, BE_MVP_CLASS_BOOT, domain,
+			   be_mvp_bindings[domain].hart, detail,
+			   BE_MVP_DETAIL_REGISTER_WORDS);
+	boot_fail();
+}
+
+/* The first offset below @bytes at which two ranges differ, else @bytes. */
+static be_u64 first_difference(be_u64 a, be_u64 b, be_u64 bytes)
+{
+	const volatile be_u8 *x = (const volatile be_u8 *)(const void *)a;
+	const volatile be_u8 *y = (const volatile be_u8 *)(const void *)b;
+	be_u64 index;
+
+	for (index = 0U; index < bytes && x[index] == y[index]; ++index)
+		;
+	return index;
+}
+
+/*
+ * The copies (4.3), after the placement and before the log: for each
+ * restartable VS domain, its copy checked (4 MiB, naturally aligned,
+ * meeting neither the staging nor any window; the Image and the tree
+ * within their room, else DETAIL copy-image with the copy and its length);
+ * the Image from the staging to the copy's start and the tree to its last
+ * page, as place() copies them; then each compared with the window's bytes
+ * as placed, the first differing offset and the copy's byte in the DETAIL
+ * (copy-image or copy-dtb). Then BE_MVP:06 COPY_FILLED, the words kept.
+ */
+static void fill_copies(void)
+{
+	be_u32 domain;
+	be_u32 other;
+
+	for (domain = 0U; domain < BE_MVP_DOMAINS; ++domain) {
+		const struct be_mvp_restart_pristine *copy =
+			&be_mvp_pristine[domain];
+		const struct be_mvp_payload_plan *plan = &be_mvp_plans[domain];
+		be_u64 dtb = copy->hpa + BE_MVP_RESTART_PRISTINE_DTB_OFFSET;
+		be_u64 values[5] = { domain, copy->hpa, plan->kernel_bytes,
+				     plan->dtb_bytes, be_mvp_exec_read_time() };
+		int apart = copy->hpa >= BE_MVP_STAGING_HPA +
+				BE_MVP_STAGING_BYTES ||
+			    copy->hpa + copy->bytes <= BE_MVP_STAGING_HPA;
+		be_u64 at;
+
+		if (((BE_MVP_SCENARIO_RESTARTABLE >> domain) & 1U) == 0U)
+			continue;
+		for (other = 0U; other < BE_MVP_DOMAINS; ++other)
+			apart &= copy->hpa >= be_mvp_maps[other].hpa_base +
+					be_mvp_maps[other].size ||
+				 copy->hpa + copy->bytes <=
+					be_mvp_maps[other].hpa_base;
+		if (copy->bytes != BE_MVP_RESTART_PRISTINE_BYTES ||
+		    (copy->hpa & (copy->bytes - 1U)) != 0U || apart == 0 ||
+		    plan->kernel_bytes > BE_MVP_RESTART_PRISTINE_IMAGE_MAX ||
+		    plan->dtb_bytes > BE_MVP_RESTART_PRISTINE_DTB_MAX)
+			restart_boot_fail(domain, BE_MVP_RESTART_COPY_IMAGE,
+					  copy->hpa, copy->bytes);
+		(void)place(copy->hpa, plan->kernel_source, plan->kernel_bytes);
+		(void)place(dtb, plan->dtb_source, plan->dtb_bytes);
+		at = first_difference(copy->hpa, plan->kernel_target,
+				      plan->kernel_bytes);
+		if (at != plan->kernel_bytes)
+			restart_boot_fail(domain, BE_MVP_RESTART_COPY_IMAGE, at,
+					  ((const volatile be_u8 *)
+					   (const void *)copy->hpa)[at]);
+		at = first_difference(dtb, plan->dtb_target, plan->dtb_bytes);
+		if (at != plan->dtb_bytes)
+			restart_boot_fail(domain, BE_MVP_RESTART_COPY_DTB, at,
+					  ((const volatile be_u8 *)
+					   (const void *)dtb)[at]);
+		be_mvp_restart_words[domain] = (struct be_mvp_restart_published){
+			1U, copy->hpa, plan->kernel_target, plan->kernel_bytes,
+			plan->dtb_target, plan->dtb_bytes, { 0U }, { 0U },
+		};
+		values[4] = be_mvp_exec_read_time() - values[4];
+		emit(marker_copy_filled, values);
+	}
+}
+#endif
 #endif
 
 /*
@@ -2847,11 +3088,21 @@ static void log_launch(be_u32 domain)
 	enum be_mvp_log_gate_result gate;
 
 	values[2] = log_record(&record);
+#if defined(BE_MVP_RESTART)
+	/* restart's (4.3): each range's digest, kept for the publication. */
+	(void)memcpy(be_mvp_restart_words[domain].image_digest,
+		     record.digest, sizeof(record.digest));
+#endif
 	record.object = BE_MVP_LOG_DEVICE_TREE;
 	record.base = plan->dtb_target;
 	record.length = plan->dtb_bytes;
 	values[2] += log_record(&record);
-#if BE_MVP_RUN_PAGES && !defined(BE_MVP_IO_SERVICE) && !defined(BE_MVP_REMAP)
+#if defined(BE_MVP_RESTART)
+	(void)memcpy(be_mvp_restart_words[domain].dtb_digest,
+		     record.digest, sizeof(record.digest));
+#endif
+#if BE_MVP_RUN_PAGES && !defined(BE_MVP_IO_SERVICE) && \
+	!defined(BE_MVP_REMAP) && !defined(BE_MVP_RESTART)
 	if (domain == BE_MVP_SCENARIO_MEASURED_DOMAIN) {
 		const struct be_mvp_gstage_page *secret =
 			&be_mvp_sealed_pages[BE_MVP_SCENARIO_SECRET_PAGE];
@@ -3064,6 +3315,13 @@ static void publish_blocks(void)
 	be_u64 grants = input_grants();
 	be_u32 domain;
 
+#if defined(BE_MVP_RESTART)
+	/* D7 (planning/mvp-m18-design.md, 4.4): no VS domain of restart's
+	 * images is granted console input; the first one granted named. */
+	if (grants != 0U)
+		restart_boot_fail((grants & 1U) != 0U ? 0U : 1U,
+				  BE_MVP_RESTART_INPUT, 0U, grants);
+#endif
 	for (domain = 0U; domain < BE_MVP_DOMAINS; ++domain) {
 		struct be_mvp_hart_page *page = hart_page(domain);
 		struct be_mvp_published_page *published =
@@ -3111,6 +3369,38 @@ static void publish_blocks(void)
 			BE_MVP_RUN_ACCEPT_MGMT,
 			(grants >> domain) & 1U,
 		};
+#if defined(BE_MVP_RESTART)
+		/*
+		 * A restartable VS domain's words (4.3), after the window's
+		 * gstage map and its first entry's frame, each destination
+		 * pair checked against them as its restart will check it
+		 * (DETAIL destination-image or -dtb: the target, the GPA).
+		 */
+		if (be_mvp_restart_words[domain].restartable != 0U) {
+			const struct be_mvp_restart_published *words =
+				&be_mvp_restart_words[domain];
+			const struct be_mvp_gstage_map *map = &published->map;
+			be_u64 a1 = published->entry.frame.gpr[BE_R4_GPR_A1];
+
+			if (!be_mvp_restart_pair_valid(map->hpa_base, map->size,
+					map->gpa_base, words->image_target,
+					words->image_bytes,
+					published->entry.frame.sepc))
+				restart_boot_fail(domain,
+					BE_MVP_RESTART_DESTINATION_IMAGE,
+					words->image_target,
+					published->entry.frame.sepc);
+			if (!be_mvp_restart_pair_valid(map->hpa_base, map->size,
+					map->gpa_base, words->dtb_target,
+					words->dtb_bytes, a1))
+				restart_boot_fail(domain,
+					BE_MVP_RESTART_DESTINATION_DTB,
+					words->dtb_target, a1);
+			(void)memcpy((be_u8 *)published +
+				     BE_MVP_RESTART_PUBLISHED_OFFSET, words,
+				     sizeof(*words));
+		}
+#endif
 		if (!ring_views(&be_mvp_inbound[domain], &page->inbound,
 				published->desc.inbound,
 				BE_MVP_INBOUND_RING_BYTES,
@@ -3572,6 +3862,39 @@ static void answer(const struct be_mvp_step_result *result)
 	be_u32 requester = (be_u32)result->requester;
 	be_u64 now = be_mvp_exec_read_time();
 	be_u64 words[BE_MVP_MGMT_RESULT_WORDS];
+#if defined(BE_MVP_RESTART)
+	/*
+	 * restart's (planning/mvp-m18-design.md, 4.4 and 4.8): the answer
+	 * names the requester's run and the target's, and is posted only to
+	 * a requester that waits for it, not to a VS domain at its own
+	 * restart; the line names the runs, a reboot by its type.
+	 */
+	be_u64 head[4] = { be_mvp_bindings[requester].hart, requester,
+			   result->run, result->seq };
+	be_u64 fid = result->fid;
+	be_u64 values[2] = { result->target, (be_u64)result->result };
+	be_u64 ticks[2] = { since(result->requested),
+			    now - result->requested };
+
+	words[BE_MVP_MGMT_RESULT_CODE] = (be_u64)result->result;
+	words[BE_MVP_MGMT_RESULT_SEQ] = result->seq;
+	words[BE_MVP_MGMT_RESULT_RUN] = result->run;
+	words[BE_MVP_MGMT_RESULT_TARGET_RUN] = result->target_run;
+	if (result->answer != 0U)
+		post_inbound(requester, BE_MVP_RECORD_MGMT_RESULT, now, words,
+			     BE_MVP_MGMT_RESULT_WORDS);
+	line_start(marker_mgmt_run, head);
+	be_mvp_line_text(&be_mvp_line, marker_fid_name[fid <= 4U ? fid : 5U]);
+	be_mvp_line_text(&be_mvp_line, marker_reboot_type[
+		fid == (BE_MVP_MGMT_REBOOT | BE_MVP_SRST_TYPE_WARM_REBOOT) ?
+		2U : fid > 4U ? 1U : 0U]);
+	be_mvp_line_format(&be_mvp_line, marker_mgmt_target, &values[0]);
+	if (result->target_run != 0U)
+		be_mvp_line_decimal(&be_mvp_line, result->target_run);
+	else
+		be_mvp_line_text(&be_mvp_line, marker_input_none);
+	be_mvp_line_format(&be_mvp_line, marker_mgmt_result, &values[1]);
+#else
 	be_u64 head[3] = { be_mvp_bindings[requester].hart, requester,
 			   result->seq };
 	be_u64 values[2] = { result->target, (be_u64)result->result };
@@ -3587,6 +3910,7 @@ static void answer(const struct be_mvp_step_result *result)
 			 result->fid == BE_MVP_SBI_MGMT_PAUSE ?
 			 marker_fid_pause : marker_fid_terminate);
 	be_mvp_line_format(&be_mvp_line, marker_mgmt_values, values);
+#endif
 	be_mvp_line_text(&be_mvp_line,
 			 marker_target_state[(unsigned int)result->shown <=
 					     BE_MVP_TARGET_COUNT ?
@@ -3604,11 +3928,19 @@ static void answer(const struct be_mvp_step_result *result)
 static void deliver(const struct be_mvp_step_result *result)
 {
 	be_u64 by = result->requester;
+#if defined(BE_MVP_RESTART)
+	/* restart's (4.8): with the target's run that the decision bound. */
+	be_u64 words[BE_MVP_PAUSE_WORDS] = { by, result->target_run };
+#endif
 
 	post_inbound((be_u32)result->target,
 		     result->fid == BE_MVP_SBI_MGMT_PAUSE ?
 		     BE_MVP_RECORD_PAUSE : BE_MVP_RECORD_TERMINATE,
+#if defined(BE_MVP_RESTART)
+		     be_mvp_exec_read_time(), words, BE_MVP_PAUSE_WORDS);
+#else
 		     be_mvp_exec_read_time(), &by, BE_MVP_PAUSE_WORDS);
+#endif
 }
 
 /*
@@ -3632,6 +3964,127 @@ static void emit_terminated(be_u32 domain, const struct be_mvp_record *record)
 	be_mvp_line_format(&be_mvp_line, marker_terminated_ticks, &ticks);
 	emit_line();
 }
+
+#if defined(BE_MVP_RESTART)
+/*
+ * A SHUTDOWN's totals from word @base of @record (planning/
+ * mvp-m18-design.md, 4.4), after the line's head: a RESTARTED record
+ * carries the earlier run's from its word 9. sbi= counts the management
+ * calls and the served console reads, as VALUE_SBI does.
+ */
+RESTART_CONTROL(line_totals)
+static void line_totals(const struct be_mvp_record *record, be_u64 base)
+{
+	be_u64 values[14];
+	be_u64 index;
+
+	for (index = 0U; index < 14U; ++index)
+		values[index] = be_mvp_record_word(record,
+						   base + totals_words[index]);
+	values[1] = be_mvp_record_word(record, base + BE_MVP_SHUTDOWN_MGMT) +
+		be_mvp_record_word(record, base + BE_MVP_SHUTDOWN_DBCN_INPUT);
+	for (index = BE_MVP_SHUTDOWN_BASE; index <= BE_MVP_SHUTDOWN_REFUSED;
+	     ++index)
+		values[1] += be_mvp_record_word(record, base + index);
+	be_mvp_line_format(&be_mvp_line, marker_totals, values);
+}
+
+/* BE_MVP:12 DOMAIN_SHUTDOWN in restart's images, with take=. */
+RESTART_CONTROL(emit_shutdown)
+static void emit_shutdown(be_u32 domain, const struct be_mvp_record *record)
+{
+	be_u64 head[2] = { be_mvp_bindings[domain].hart, domain };
+	be_u64 tail[2] = {
+		since(be_mvp_record_word(record, BE_MVP_SHUTDOWN_ENTERED)),
+		since(record->time),
+	};
+
+	line_start(marker_shutdown_head, head);
+	line_totals(record, 0U);
+	be_mvp_line_format(&be_mvp_line, marker_shutdown_tail, tail);
+	emit_line();
+}
+
+/*
+ * BE_MVP:12 DOMAIN_RESTARTED (4.8), after its request's MGMT line, in two
+ * writes, since it is longer than one line's buffer: the new run, its
+ * requester, and the earlier run's totals; then the new run's entry, the
+ * dropped bits, the steps' stamps, each since the barrier, the launch
+ * register, which no restart moves, and the record's ticks.
+ */
+RESTART_CONTROL(emit_restarted)
+static void emit_restarted(be_u32 domain, const struct be_mvp_record *record)
+{
+	be_u64 head[4] = {
+		be_mvp_bindings[domain].hart, domain,
+		be_mvp_record_word(record, BE_MVP_RESTARTED_RUN),
+		be_mvp_record_word(record, BE_MVP_RESTARTED_BY),
+	};
+	be_u64 tail[2 + BE_MVP_RESTART_STAMPS] = {
+		since(be_mvp_record_word(record, BE_MVP_RESTARTED_ENTERED)),
+		be_mvp_record_word(record, BE_MVP_RESTARTED_DROPPED),
+	};
+	be_u64 ticks = since(record->time);
+	be_u64 index;
+
+	for (index = 0U; index < BE_MVP_RESTART_STAMPS; ++index)
+		tail[2U + index] = since(be_mvp_record_word(record,
+			BE_MVP_RESTARTED_TAKEN + index));
+	line_start(marker_restarted, head);
+	line_totals(record, BE_MVP_RESTARTED_TOTALS);
+	if (write_line(&be_mvp_line) != BE_R3_ERROR_NONE)
+		be_mvp_runtime_terminal(BE_MVP_CLASS_CONSOLE);
+	line_start(marker_restarted_tail, tail);
+	line_hex(&be_mvp_line, launch_register(domain),
+		 BE_MVP_LOG_DIGEST_BYTES);
+	be_mvp_line_format(&be_mvp_line, marker_terminated_ticks, &ticks);
+	emit_line();
+}
+
+/*
+ * A VS domain's own restart decided (4.8): each other VS domain's outbound
+ * head, acquired after the decision, is its mark; a request that names the
+ * VS domain and that hart 0 takes below its mark is stale.
+ */
+RESTART_CONTROL(restart_marks)
+static void restart_marks(be_u32 target)
+{
+	be_u64 heads[BE_MVP_DOMAINS] = { 0U };
+	be_u32 domain;
+
+	/* Reader: the decision's loads before the heads that it marks. */
+	be_mvp_exec_fence_r_r();
+	for (domain = 0U; domain < BE_MVP_DOMAINS; ++domain) {
+		if (domain == target)
+			continue;
+		if (be_mvp_ring_acquire(&be_mvp_outbound[domain]) == 0U &&
+		    be_mvp_outbound[domain].failed != 0U)
+			fail_domain(BE_MVP_CLASS_RING, domain, 0U);
+		heads[domain] = be_mvp_outbound[domain].limit;
+	}
+	if (!be_mvp_control_marks(&be_mvp_ctl, target, heads))
+		be_mvp_runtime_terminal(BE_MVP_CLASS_EXCEPTION);
+}
+
+/* Each RESTART due (4.8), posted once each other VS domain's ring is taken
+ * to its mark: every stale request refused first. */
+RESTART_CONTROL(restart_due)
+static void restart_due(void)
+{
+	be_u64 places[BE_MVP_DOMAINS];
+	be_u64 words[BE_MVP_RESTART_WORDS];
+	be_u32 domain;
+
+	for (domain = 0U; domain < BE_MVP_DOMAINS; ++domain)
+		places[domain] = be_mvp_outbound[domain].cursor;
+	for (domain = 0U; domain < BE_MVP_DOMAINS; ++domain)
+		if (be_mvp_control_restart_due(&be_mvp_ctl, domain, places,
+					       words))
+			post_inbound(domain, BE_MVP_RECORD_RESTART,
+				     be_mvp_exec_read_time(), words,
+				     BE_MVP_RESTART_WORDS);
+}
+#endif
 #endif
 
 /* Both domains shut down: the summary, then the monitor's own shutdown. */
@@ -3783,8 +4236,28 @@ static void step(be_u32 domain, const struct be_mvp_record *record)
 {
 	struct be_mvp_step_result result;
 	be_u64 bytes;
+#if defined(BE_MVP_RESTART)
+	enum be_mvp_step judged = be_mvp_control_record(&be_mvp_ctl, domain,
+							record, &result);
 
+	/*
+	 * restart's (planning/mvp-m18-design.md, 4.8): every line from the
+	 * record that the loop judged, a run record without its run word;
+	 * a record of another run than the one held named first.
+	 */
+	if (judged != BE_MVP_STEP_INVALID) {
+		record = &be_mvp_ctl.body;
+	} else if (result.failure == BE_MVP_CLASS_RUN) {
+		be_u64 values[5] = { be_mvp_bindings[domain].hart, domain,
+				     record->type, result.run,
+				     be_mvp_ctl.domain[domain].run };
+
+		emit(marker_run, values);
+	}
+	switch (judged) {
+#else
 	switch (be_mvp_control_record(&be_mvp_ctl, domain, record, &result)) {
+#endif
 	case BE_MVP_STEP_READY:
 		emit_record(marker_ready, values_ready, domain, record);
 		return;
@@ -3833,10 +4306,23 @@ static void step(be_u32 domain, const struct be_mvp_record *record)
 		if (result.done != 0U)
 			run_complete();
 		return;
+#if defined(BE_MVP_RESTART)
+	case BE_MVP_STEP_RESTART:
+		restart_marks(domain);
+		return;
+	case BE_MVP_STEP_RESTARTED:
+		answer(&result);
+		emit_restarted(domain, record);
+		return;
+#endif
 #endif
 	case BE_MVP_STEP_SHUTDOWN:
+#if defined(BE_MVP_RESTART)
+		emit_shutdown(domain, record);
+#else
 		emit_record(marker_domain_shutdown, values_shutdown, domain,
 			    record);
+#endif
 #if BE_MVP_RUN_ACCEPT_MGMT
 		/* A request delivered to the domain before it shut down. */
 		if (result.answer != 0U)
@@ -4164,6 +4650,11 @@ static int visit(be_u32 domain)
 	if (drain_held(domain))
 		return 0;
 #endif
+#if defined(BE_MVP_RESTART)
+	/* restart's (4.8): a RESTART due, once each other VS domain's ring is
+	 * taken to its mark, posted first. */
+	restart_due();
+#endif
 	if (be_mvp_ring_acquire(ring) == 0U) {
 		if (ring->failed != 0U)
 			fail_domain(BE_MVP_CLASS_RING, domain, 0U);
@@ -4176,6 +4667,10 @@ static int visit(be_u32 domain)
 	 * change of this VS domain's rights, before its ring's record. */
 	remap_look();
 	remap_rights(domain);
+#endif
+#if defined(BE_MVP_RESTART)
+	/* The record's place, as its request's staleness reads it (4.8). */
+	be_mvp_ctl.place = ring->cursor;
 #endif
 	status = be_mvp_ring_take(ring, &be_mvp_record);
 	if (status != BE_MVP_RING_RECORD && status != BE_MVP_RING_EMPTY)
@@ -4473,6 +4968,11 @@ static void start_run(void)
 				 BE_MVP_RUN_GRANT_CHECK))
 		be_mvp_runtime_terminal(BE_MVP_CLASS_EXCEPTION);
 #endif
+#if defined(BE_MVP_RESTART)
+	/* The restartable VS domains (planning/mvp-m18-design.md, 4.8). */
+	if (!be_mvp_control_restart(&be_mvp_ctl, BE_MVP_SCENARIO_RESTARTABLE))
+		be_mvp_runtime_terminal(BE_MVP_CLASS_EXCEPTION);
+#endif
 	start_harts();
 #if !defined(BE_MVP_BOUNDARY)
 #if defined(BE_MVP_BREACH_CONTROL)
@@ -4553,6 +5053,9 @@ void be_mvp_runtime_main(be_u64 hart_id, be_u64 firmware_pointer)
 #endif
 	for (domain = 0U; domain < BE_MVP_DOMAINS; ++domain)
 		place_payload(domain);
+#endif
+#if defined(BE_MVP_RESTART)
+	fill_copies();
 #endif
 	measure_log();
 	be_mvp_exec_fence_rw_rw();

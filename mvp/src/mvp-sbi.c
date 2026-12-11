@@ -34,8 +34,13 @@
 _Static_assert(sizeof(BE_MVP_G0_PREFIX) - 1U == BE_MVP_DOMAIN_PREFIX_LENGTH &&
 	       sizeof(BE_MVP_G1_PREFIX) - 1U == BE_MVP_DOMAIN_PREFIX_LENGTH,
 	       "domain prefix length differs");
+#if defined(BE_MVP_RESTART)
+_Static_assert(BE_MVP_PRINT_LINE_BYTES == 260U,
+	       "a printed line is the prefix, 248 bytes, and LF");
+#else
 _Static_assert(BE_MVP_PRINT_LINE_BYTES == 268U,
 	       "a printed line is the prefix, 256 bytes, and LF");
+#endif
 _Static_assert(BE_MVP_HSTATUS_GUEST_CONTROLS == BE_U64_C(0x180),
 	       "hstatus guest controls are SPV and SPVP, B6's value");
 _Static_assert(BE_MVP_HSTATUS_RESUME_MASK == BE_U64_C(0x73f280) &&
@@ -54,11 +59,19 @@ _Static_assert(sizeof(struct be_mvp_exit) == 360U &&
 _Static_assert(__builtin_offsetof(struct be_mvp_exit, vsstatus) == 352U,
 	       "the vector stores vsstatus at offset 352");
 _Static_assert(BE_MVP_VCSR_COUNT == 11U, "the per-domain CSR set has 11 words");
+#if defined(BE_MVP_RESTART)
+_Static_assert(BE_MVP_SBI_IMPL_VERSION == 5U &&
+	       BE_MVP_SBI_IMPL_VERSION_MGMT == 7U,
+	       "restart's images are SBI implementation 7, one more than an "
+	       "image with the management extension "
+	       "(planning/mvp-m18-design.md, 4.4)");
+#else
 _Static_assert(BE_MVP_SBI_IMPL_VERSION == 5U &&
 	       BE_MVP_SBI_IMPL_VERSION_MGMT == 6U,
 	       "the MVP is SBI implementation 5, and 6 in an image with the "
 	       "management extension, since M7 serves DBCN read "
 	       "(planning/mvp-m7-plan.md, D-10)");
+#endif
 _Static_assert(BE_MVP_SHUTDOWN_WORDS * 8U <= BE_MVP_RECORD_PAYLOAD_MAX &&
 	       BE_MVP_READY_WORDS * 8U <= BE_MVP_RECORD_PAYLOAD_MAX &&
 	       BE_MVP_FAIL_MAX_WORDS * 8U <= BE_MVP_RECORD_PAYLOAD_MAX &&
@@ -86,8 +99,35 @@ _Static_assert(BE_MVP_HSTATUS_GVA == BE_U64_C(0x40) &&
 _Static_assert(BE_MVP_HTVAL_LIMIT << BE_MVP_HTVAL_SHIFT ==
 	       BE_MVP_GSTAGE_GPA_LIMIT,
 	       "an htval below 2^39 is a GPA below Sv39x4's 2^41");
+#if defined(BE_MVP_RESTART)
+_Static_assert(BE_MVP_RUN_WORD_BYTES + BE_MVP_CONSOLE_LINE_BYTES ==
+	       BE_MVP_RECORD_PAYLOAD_MAX &&
+	       1U + BE_MVP_FAIL_MAX_WORDS == 9U,
+	       "a full line buffer and its run word are one LINE record, and "
+	       "a FAIL and its run word keep nine words");
+_Static_assert(BE_MVP_RUN_WORD_BYTES + BE_MVP_SHUTDOWN_WORDS * 8U <=
+	       BE_MVP_RECORD_PAYLOAD_MAX &&
+	       BE_MVP_RUN_WORD_BYTES + BE_MVP_DENIAL_WORDS * 8U <=
+	       BE_MVP_RECORD_PAYLOAD_MAX &&
+	       BE_MVP_RESTARTED_WORDS == 26U &&
+	       BE_MVP_RESTARTED_WORDS * 8U <= BE_MVP_RECORD_PAYLOAD_MAX,
+	       "every word record fits one payload with its run word");
+_Static_assert(BE_MVP_RESTART_BY == BE_MVP_PAUSE_BY &&
+	       BE_MVP_RESTART_RUN == BE_MVP_PAUSE_RUN &&
+	       BE_MVP_RESTART_WORDS == BE_MVP_PAUSE_WORDS &&
+	       BE_MVP_PAUSE_RUN == BE_MVP_TERMINATE_RUN &&
+	       BE_MVP_PAUSED_RUN == BE_MVP_TERMINATED_RUN,
+	       "RESTART, PAUSE, and TERMINATE share their words, and PAUSED "
+	       "and TERMINATED name the run at one place");
+_Static_assert(BE_MVP_RECORD_RESTART == 17 && BE_MVP_RECORD_RESTARTED == 18 &&
+	       (BE_MVP_MGMT_REBOOT & (BE_MVP_SRST_TYPE_COLD_REBOOT |
+				      BE_MVP_SRST_TYPE_WARM_REBOOT)) == 0U,
+	       "the records' numbers are fixed, and the reboot's function "
+	       "holds its type");
+#else
 _Static_assert(BE_MVP_CONSOLE_LINE_BYTES == BE_MVP_RECORD_PAYLOAD_MAX,
 	       "a full line buffer is one LINE record");
+#endif
 
 static const char *const be_mvp_class_names[BE_MVP_CLASS_COUNT] = {
 	[BE_MVP_CLASS_NONE] = "none",
@@ -119,6 +159,10 @@ static const char *const be_mvp_class_names[BE_MVP_CLASS_COUNT] = {
 	[BE_MVP_CLASS_LOG] = "log",
 	[BE_MVP_CLASS_TICK] = "tick",
 	[BE_MVP_CLASS_BOUNDARY] = "boundary",
+#if defined(BE_MVP_RESTART)
+	[BE_MVP_CLASS_RUN] = "run",
+	[BE_MVP_CLASS_RESTART] = "restart",
+#endif
 };
 
 static const char *const be_mvp_vcsr_names[BE_MVP_VCSR_COUNT] = {
@@ -341,10 +385,19 @@ enum be_mvp_class be_mvp_fail(struct be_mvp_state *state,
 	return failure;
 }
 
+#if defined(BE_MVP_RESTART)
+_Static_assert(BE_MVP_FAILURE_ROOM_BYTES ==
+	       BE_MVP_RECORD_HEADER_BYTES + BE_MVP_RECORD_PAYLOAD_MAX +
+	       BE_MVP_RECORD_HEADER_BYTES + BE_MVP_RUN_WORD_BYTES +
+	       BE_MVP_FAIL_MAX_WORDS * 8U,
+	       "the failure room holds one full LINE and the largest FAIL, "
+	       "each with its run word");
+#else
 _Static_assert(BE_MVP_FAILURE_ROOM_BYTES ==
 	       BE_MVP_RECORD_HEADER_BYTES + BE_MVP_RECORD_PAYLOAD_MAX +
 	       BE_MVP_RECORD_HEADER_BYTES + BE_MVP_FAIL_MAX_WORDS * 8U,
 	       "the failure room holds one full LINE and the largest FAIL");
+#endif
 
 /*
  * Keep one full LINE and the largest FAIL behind every non-failure post.
@@ -378,6 +431,60 @@ static int failure_room(struct be_mvp_state *state,
 	}
 	return 1;
 }
+
+#if defined(BE_MVP_RESTART)
+/*
+ * restart's images (planning/mvp-m18-design.md, 4.4): a record of
+ * BE_MVP_RECORDS_RUN carries the posting hart's run first, then its body:
+ * @count words, or, with no @words, the console's first @count bytes.
+ */
+static int post_run(struct be_mvp_state *state, struct be_mvp_ring *outbound,
+		    enum be_mvp_record_type type, be_u64 now,
+		    const be_u64 *words, be_u64 count)
+{
+	be_u8 payload[BE_MVP_RECORD_PAYLOAD_MAX];
+	be_u64 length;
+	be_u64 index;
+
+	length = BE_MVP_RUN_WORD_BYTES +
+		 (words != (const be_u64 *)0 ? count * 8U : count);
+	if (length > BE_MVP_RECORD_PAYLOAD_MAX)
+		return 0;
+	for (index = 0U; index < BE_MVP_RUN_WORD_BYTES; ++index)
+		payload[index] = (be_u8)(state->run >> (8U * index));
+	for (index = 0U; index < length - BE_MVP_RUN_WORD_BYTES; ++index)
+		payload[BE_MVP_RUN_WORD_BYTES + index] =
+			words != (const be_u64 *)0 ?
+			(be_u8)(words[index / 8U] >> (8U * (index % 8U))) :
+			(be_u8)state->console.text[index];
+	return failure_room(state, outbound, length) &&
+	       be_mvp_ring_post(outbound, type, now, payload, length);
+}
+
+/* A run's totals in SHUTDOWN's word order: SHUTDOWN's own, and RESTARTED's
+ * from its TOTALS word (planning/mvp-m18-design.md, 4.8). */
+static void totals(const struct be_mvp_counts *counts, be_u64 peak,
+		   be_u64 entered, be_u64 *words)
+{
+	words[BE_MVP_SHUTDOWN_EXITS] = counts->exits;
+	words[BE_MVP_SHUTDOWN_BASE] = counts->base;
+	words[BE_MVP_SHUTDOWN_TIME] = counts->time;
+	words[BE_MVP_SHUTDOWN_DBCN_WRITE] = counts->dbcn_write;
+	words[BE_MVP_SHUTDOWN_DBCN_READ] = counts->dbcn_read;
+	words[BE_MVP_SHUTDOWN_DBCN_BYTE] = counts->dbcn_byte;
+	words[BE_MVP_SHUTDOWN_SRST] = counts->srst;
+	words[BE_MVP_SHUTDOWN_REFUSED] = counts->refused;
+	words[BE_MVP_SHUTDOWN_IPI] = counts->ipi;
+	words[BE_MVP_SHUTDOWN_LINES] = counts->lines;
+	words[BE_MVP_SHUTDOWN_RING_PEAK] = peak;
+	words[BE_MVP_SHUTDOWN_ENTERED] = entered;
+	words[BE_MVP_SHUTDOWN_DENIALS] = counts->denials;
+	words[BE_MVP_SHUTDOWN_MGMT] = counts->mgmt;
+	words[BE_MVP_SHUTDOWN_DBCN_INPUT] = counts->dbcn_input;
+	words[BE_MVP_SHUTDOWN_TICK] = counts->tick;
+	words[BE_MVP_SHUTDOWN_TAKE] = counts->take;
+}
+#endif
 
 static enum be_mvp_action terminal(struct be_mvp_state *state,
 				   struct be_mvp_result *result,
@@ -513,6 +620,23 @@ static void sbi_srst(struct be_mvp_state *state, be_u64 fid,
 	be_u64 type = frame->gpr[BE_R4_GPR_A0];
 	be_u64 reason = frame->gpr[BE_R4_GPR_A1];
 
+#if defined(BE_MVP_RESTART)
+	/*
+	 * A restartable VS domain's reboot with reason none is its own
+	 * restart's request, which hart 0 decides (rows 3 and 4 of the
+	 * self-reboot's table, planning/mvp-m18-design.md, 4.4).
+	 */
+	if (fid == BE_MVP_SBI_SRST_SYSTEM_RESET &&
+	    (type == BE_MVP_SRST_TYPE_COLD_REBOOT ||
+	     type == BE_MVP_SRST_TYPE_WARM_REBOOT) &&
+	    reason == BE_MVP_SRST_REASON_NONE && state->restartable == 1U &&
+	    accepts_mgmt(state)) {
+		result->fid = BE_MVP_MGMT_REBOOT | type;
+		result->target = state->domain;
+		sbi_return(result, BE_MVP_ACTION_MGMT, BE_MVP_SBI_SUCCESS, 0U);
+		return;
+	}
+#endif
 	if (fid != BE_MVP_SBI_SRST_SYSTEM_RESET)
 		sbi_return(result, BE_MVP_ACTION_RETURN,
 			   BE_MVP_SBI_ERR_NOT_SUPPORTED, 0U);
@@ -721,6 +845,12 @@ static be_u64 serve_record(struct be_mvp_state *state,
 		    !answerable(be_mvp_record_word(record,
 						   BE_MVP_MGMT_RESULT_CODE)))
 			return refuse(state, BE_MVP_CLASS_TICK);
+#if defined(BE_MVP_RESTART)
+		/* The answer names the run that made the request (4.8). */
+		if (be_mvp_record_word(record, BE_MVP_MGMT_RESULT_RUN) !=
+		    state->run)
+			return refuse(state, BE_MVP_CLASS_RUN);
+#endif
 		state->answer = be_mvp_record_word(record,
 						   BE_MVP_MGMT_RESULT_CODE);
 		state->awaiting = 0U;
@@ -736,12 +866,50 @@ static be_u64 serve_record(struct be_mvp_state *state,
 			return refuse(state, BE_MVP_CLASS_TICK);
 		state->phase = BE_MVP_PHASE_TERMINATED;
 		type = BE_MVP_RECORD_TERMINATED;
+#if defined(BE_MVP_RESTART)
+	} else if (record->type == BE_MVP_RECORD_RESTART) {
+		be_u64 flushed;
+
+		/*
+		 * Step 1 of the restart (planning/mvp-m18-design.md, 4.2):
+		 * paused, terminated, or waiting for the answer to its own
+		 * reboot's request; the new run one more than its own; its
+		 * VS domain restartable. The earlier run's partial line goes
+		 * first; then the hart serves nothing more.
+		 */
+		if (!ordered ||
+		    !(state->phase == BE_MVP_PHASE_PAUSED ||
+		      state->phase == BE_MVP_PHASE_TERMINATED ||
+		      (running && state->awaiting != 0U &&
+		       BE_MVP_MGMT_IS_REBOOT(state->awaiting_fid))))
+			return refuse(state, BE_MVP_CLASS_TICK);
+		if (be_mvp_record_word(record, BE_MVP_RESTART_RUN) !=
+		    state->run + 1U)
+			return refuse(state, BE_MVP_CLASS_RUN);
+		if (state->restartable != 1U)
+			return refuse(state, BE_MVP_CLASS_RESTART);
+		flushed = be_mvp_console_flush(state, outbound, now);
+		if (flushed == BE_MVP_CONSOLE_INVALID ||
+		    flushed == BE_MVP_CONSOLE_FULL)
+			return refuse(state, BE_MVP_CLASS_RING);
+		state->run = be_mvp_record_word(record, BE_MVP_RESTART_RUN);
+		state->restart_by = be_mvp_record_word(record,
+						       BE_MVP_RESTART_BY);
+		state->phase = BE_MVP_PHASE_RESTARTING;
+		return flushed;
+#endif
 	} else {
 		return refuse(state, BE_MVP_CLASS_TICK);
 	}
 	if (type != BE_MVP_RECORD_PONG) {
 		be_u64 flushed;
 
+#if defined(BE_MVP_RESTART)
+		/* The order names the run that it was decided against. */
+		if (be_mvp_record_word(record, BE_MVP_PAUSE_RUN) != state->run)
+			return refuse(state, BE_MVP_CLASS_RUN);
+		answer[BE_MVP_PAUSED_RUN] = state->run;
+#endif
 		/* The domain's unterminated line, with its prefix, before
 		 * the transition (planning/mvp-m7-plan.md, Q9). */
 		flushed = be_mvp_console_flush(state, outbound, now);
@@ -753,6 +921,14 @@ static be_u64 serve_record(struct be_mvp_state *state,
 		answer[BE_MVP_PAUSED_BY] = state->by;
 		words = BE_MVP_PAUSED_WORDS;
 	}
+#if defined(BE_MVP_RESTART)
+	/* A PONG is a record of the run: its run word first (4.4). */
+	if (type == BE_MVP_RECORD_PONG) {
+		if (!post_run(state, outbound, type, now, answer, words))
+			return refuse(state, BE_MVP_CLASS_RING);
+		return 1U;
+	}
+#endif
 	if (!failure_room(state, outbound, words * sizeof(be_u64)) ||
 	    !be_mvp_ring_post_words(outbound, type, now, answer, words))
 		return refuse(state, BE_MVP_CLASS_RING);
@@ -864,9 +1040,15 @@ be_u64 be_mvp_counts_sbi(const struct be_mvp_counts *counts)
 	       counts->refused + counts->mgmt + counts->dbcn_input;
 }
 
+#if defined(BE_MVP_RESTART)
+long be_mvp_mgmt_decide(const struct be_mvp_mgmt_grant *grants, be_u64 count,
+			be_u64 requester, be_u64 fid, be_u64 target,
+			enum be_mvp_target_state state, be_u64 restartable)
+#else
 long be_mvp_mgmt_decide(const struct be_mvp_mgmt_grant *grants, be_u64 count,
 			be_u64 requester, be_u64 fid, be_u64 target,
 			enum be_mvp_target_state state)
+#endif
 {
 	be_u64 permission;
 	be_u64 index;
@@ -876,6 +1058,10 @@ long be_mvp_mgmt_decide(const struct be_mvp_mgmt_grant *grants, be_u64 count,
 		permission = BE_MVP_MGMT_PAUSE;
 	else if (fid == BE_MVP_SBI_MGMT_TERMINATE)
 		permission = BE_MVP_MGMT_TERMINATE;
+#if defined(BE_MVP_RESTART)
+	else if (BE_MVP_MGMT_IS_REBOOT(fid))
+		permission = 0U;
+#endif
 	else
 		return BE_MVP_SBI_ERR_NOT_SUPPORTED;
 	if (target >= BE_MVP_DOMAINS)
@@ -888,6 +1074,12 @@ long be_mvp_mgmt_decide(const struct be_mvp_mgmt_grant *grants, be_u64 count,
 			    grants[index].to == target &&
 			    (grants[index].permissions & permission) != 0U)
 				granted = 1;
+#if defined(BE_MVP_RESTART)
+	/* A VS domain's own reboot: its restart attribute, no grant. */
+	if (permission == 0U && target == requester &&
+	    ((restartable >> target) & 1U) != 0U)
+		granted = 1;
+#endif
 	if (!granted)
 		return BE_MVP_SBI_ERR_DENIED;
 	if (state != BE_MVP_TARGET_RUNNING &&
@@ -1020,6 +1212,13 @@ const char *be_mvp_domain_prefix(be_u32 domain)
 static int post_line(struct be_mvp_state *state, struct be_mvp_ring *outbound,
 		     be_u64 now)
 {
+#if defined(BE_MVP_RESTART)
+	if (!post_run(state, outbound, BE_MVP_RECORD_LINE, now,
+		      (const be_u64 *)0, state->console.length)) {
+		(void)be_mvp_fail(state, BE_MVP_CLASS_RING);
+		return 0;
+	}
+#else
 	if (!failure_room(state, outbound, state->console.length) ||
 	    !be_mvp_ring_post(outbound, BE_MVP_RECORD_LINE, now,
 			      (const be_u8 *)state->console.text,
@@ -1027,6 +1226,7 @@ static int post_line(struct be_mvp_state *state, struct be_mvp_ring *outbound,
 		(void)be_mvp_fail(state, BE_MVP_CLASS_RING);
 		return 0;
 	}
+#endif
 	state->console.length = 0U;
 	++state->counts.lines;
 	return 1;
@@ -1137,6 +1337,12 @@ int be_mvp_post_shutdown(struct be_mvp_state *state,
 	    outbound == (struct be_mvp_ring *)0 ||
 	    state->phase != BE_MVP_PHASE_STOPPED)
 		return 0;
+#if defined(BE_MVP_RESTART)
+	/* The high-water mark of every record before this one. */
+	totals(&state->counts, be_mvp_ring_peak(outbound), entered, words);
+	return post_run(state, outbound, BE_MVP_RECORD_SHUTDOWN, now, words,
+			BE_MVP_SHUTDOWN_WORDS);
+#else
 	words[BE_MVP_SHUTDOWN_EXITS] = state->counts.exits;
 	words[BE_MVP_SHUTDOWN_BASE] = state->counts.base;
 	words[BE_MVP_SHUTDOWN_TIME] = state->counts.time;
@@ -1158,6 +1364,7 @@ int be_mvp_post_shutdown(struct be_mvp_state *state,
 			    BE_MVP_SHUTDOWN_WORDS * sizeof(be_u64)) &&
 	       be_mvp_ring_post_words(outbound, BE_MVP_RECORD_SHUTDOWN, now,
 				      words, BE_MVP_SHUTDOWN_WORDS);
+#endif
 }
 
 int be_mvp_post_denial(struct be_mvp_state *state,
@@ -1183,10 +1390,15 @@ int be_mvp_post_denial(struct be_mvp_state *state,
 	words[BE_MVP_DENIAL_VSTVEC] = denial->vstvec;
 	words[BE_MVP_DENIAL_INJECTED] = denial->inject_vscause;
 	words[BE_MVP_DENIAL_EXIT] = denial->time;
+#if defined(BE_MVP_RESTART)
+	return post_run(state, outbound, BE_MVP_RECORD_DENIAL, now, words,
+			BE_MVP_DENIAL_WORDS);
+#else
 	return failure_room(state, outbound,
 			    BE_MVP_DENIAL_WORDS * sizeof(be_u64)) &&
 	       be_mvp_ring_post_words(outbound, BE_MVP_RECORD_DENIAL, now,
 				      words, BE_MVP_DENIAL_WORDS);
+#endif
 }
 
 int be_mvp_post_mgmt_request(struct be_mvp_state *state,
@@ -1195,6 +1407,21 @@ int be_mvp_post_mgmt_request(struct be_mvp_state *state,
 {
 	be_u64 words[BE_MVP_MGMT_REQUEST_WORDS];
 
+#if defined(BE_MVP_RESTART)
+	if (state == (struct be_mvp_state *)0 ||
+	    result == (const struct be_mvp_result *)0 ||
+	    state->phase != BE_MVP_PHASE_RUNNING || !accepts_mgmt(state) ||
+	    state->awaiting != 0U || state->counts.mgmt == 0U ||
+	    result->action != BE_MVP_ACTION_MGMT ||
+	    (result->fid != BE_MVP_SBI_MGMT_PAUSE &&
+	     result->fid != BE_MVP_SBI_MGMT_TERMINATE &&
+	     !BE_MVP_MGMT_IS_REBOOT(result->fid)))
+		return 0;
+	/* The requester's run; a notification's bits come with FID 4. */
+	words[BE_MVP_MGMT_REQUEST_RUN] = state->run;
+	words[BE_MVP_MGMT_REQUEST_BITS] = 0U;
+	state->awaiting_fid = result->fid;
+#else
 	if (state == (struct be_mvp_state *)0 ||
 	    result == (const struct be_mvp_result *)0 ||
 	    state->phase != BE_MVP_PHASE_RUNNING || !accepts_mgmt(state) ||
@@ -1203,6 +1430,7 @@ int be_mvp_post_mgmt_request(struct be_mvp_state *state,
 	    (result->fid != BE_MVP_SBI_MGMT_PAUSE &&
 	     result->fid != BE_MVP_SBI_MGMT_TERMINATE))
 		return 0;
+#endif
 	words[BE_MVP_MGMT_REQUEST_FID] = result->fid;
 	words[BE_MVP_MGMT_REQUEST_TARGET] = result->target;
 	words[BE_MVP_MGMT_REQUEST_SEQ] = state->counts.mgmt;
@@ -1231,10 +1459,48 @@ int be_mvp_post_fail(struct be_mvp_state *state,
 	payload[BE_MVP_FAIL_CLASS] = (be_u64)state->failure;
 	for (index = 0U; index < words; ++index)
 		payload[BE_MVP_FAIL_CLASS + 1U + index] = detail[index];
+#if defined(BE_MVP_RESTART)
+	return post_run(state, outbound, BE_MVP_RECORD_FAIL, now, payload,
+			1U + words);
+#else
 	return failure_room(state, outbound, (1U + words) * sizeof(be_u64)) &&
 	       be_mvp_ring_post_words(outbound, BE_MVP_RECORD_FAIL, now,
 				      payload, 1U + words);
+#endif
 }
+
+#if defined(BE_MVP_RESTART)
+int be_mvp_post_restarted(struct be_mvp_state *state,
+			  struct be_mvp_ring *outbound,
+			  const struct be_mvp_counts *earlier,
+			  be_u64 earlier_entered, const be_u64 *stamps,
+			  be_u64 entered, be_u64 now)
+{
+	be_u64 words[BE_MVP_RESTARTED_WORDS];
+	be_u64 index;
+
+	if (state == (struct be_mvp_state *)0 ||
+	    outbound == (struct be_mvp_ring *)0 ||
+	    earlier == (const struct be_mvp_counts *)0 ||
+	    stamps == (const be_u64 *)0 ||
+	    state->phase != BE_MVP_PHASE_RESTARTING)
+		return 0;
+	words[BE_MVP_RESTARTED_RUN] = state->run;
+	words[BE_MVP_RESTARTED_BY] = state->restart_by;
+	words[BE_MVP_RESTARTED_ENTERED] = entered;
+	words[BE_MVP_RESTARTED_DROPPED] = state->dropped;
+	/* No restart image grants console input. */
+	words[BE_MVP_RESTARTED_INPUT_DROPPED] = 0U;
+	for (index = 0U; index < BE_MVP_RESTART_STAMPS; ++index)
+		words[BE_MVP_RESTARTED_TAKEN + index] = stamps[index];
+	/* The earlier run's, the ring's high-water mark the boot's. */
+	totals(earlier, be_mvp_ring_peak(outbound), earlier_entered,
+	       &words[BE_MVP_RESTARTED_TOTALS]);
+	return failure_room(state, outbound, sizeof(words)) &&
+	       be_mvp_ring_post_words(outbound, BE_MVP_RECORD_RESTARTED, now,
+				      words, BE_MVP_RESTARTED_WORDS);
+}
+#endif
 
 void be_mvp_ack_wait_start(struct be_mvp_ack_wait *wait, be_u64 now,
 			   be_u64 taken)

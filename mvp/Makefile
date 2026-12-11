@@ -434,6 +434,26 @@ HOST_ASSERTIONS_remap := 1871
 HOST_INPUTS_remap := $(addprefix $(MVP_DIR)/src/,mvp-remap.h mvp-breach.h)
 $(foreach t,$(TOOLCHAINS),$(BUILD)/host/$(t)/remap-test): \
 	HOST_FLAGS += -DBE_MVP_REMAP
+# restart's test (M18; planning/mvp-m18-design.md, 4.2, 4.4, and 4.8),
+# built with its define against restart's generated header, for the plain
+# monitor alone, once the scenario is built (MVP_SCENARIOS): a VS domain's
+# own restart at its hart (the reboot's request, RESTART, the run words,
+# RESTARTED) and at hart 0 (the run gate, the decision, the marks,
+# RESTARTED's checks, the stale requests).
+ifneq ($(MVP_MONITOR),cheri)
+ifneq ($(filter restart,$(MVP_SCENARIOS)),)
+HOST_TESTS += restart
+endif
+endif
+HOST_PREFIX_restart := BE_MVP_RESTART_CHECK
+HOST_SCENARIOS_restart := 121
+HOST_ASSERTIONS_restart := 3961
+HOST_SOURCES_restart := src/mvp-sbi.c src/mvp-ring.c src/mvp-hart.c \
+	src/mvp-gstage.c
+HOST_INPUTS_restart := $(MVP_DIR)/src/mvp-restart.h \
+	$(GEN)/restart/mvp-scenario.h
+$(foreach t,$(TOOLCHAINS),$(BUILD)/host/$(t)/restart-test): \
+	HOST_FLAGS += -DBE_MVP_RESTART
 # The config test (M6): the MVP port's widened R1 validator and state
 # machine on each scenario's generated configuration (mvp-config.c, which
 # it includes), and mvp-core.c's identity and G-stage inputs.

@@ -559,12 +559,36 @@ def layout_constants(path=LAYOUT_H):
 LAYOUT = layout_constants()
 
 
+def without_restart(text):
+    """M18: TEXT as an image without restart's define reads it, each
+    #if defined(BE_MVP_RESTART) block's first branch dropped (an #else
+    kept), so that restart's own definitions are not a second one."""
+    out, stack = [], []
+    for line in text.splitlines(keepends=True):
+        word = line.strip()
+        if word.startswith("#if"):
+            stack.append([False] if word == "#if defined(BE_MVP_RESTART)"
+                         else None)
+            if stack[-1] is not None:
+                continue
+        elif word.startswith("#else") and stack and stack[-1] is not None:
+            stack[-1][0] = True
+            continue
+        elif word.startswith("#endif") and stack.pop() is not None:
+            continue
+        if all(entry is None or entry[0] for entry in stack):
+            out.append(line)
+    return "".join(out)
+
+
 def header_constant(name, path=MVP_H):
     """beryllium-cheri: BE_MVP_<name>, an unsigned literal #define of
-    src/mvp.h; its absence, or a second definition, is an error."""
+    src/mvp.h; its absence, or a second definition, is an error. M18:
+    read as an image without restart's define reads it."""
     found = re.findall(
         rf"^#define\s+BE_MVP_{name}\s+(0x[0-9a-fA-F]+|\d+)U?\s*$",
-        pathlib.Path(path).read_text(encoding="utf-8"), re.M)
+        without_restart(pathlib.Path(path).read_text(encoding="utf-8")),
+        re.M)
     if len(found) != 1:
         raise SystemExit(f"{path}: BE_MVP_{name} is not one literal #define")
     return int(found[0], 0)
@@ -1051,6 +1075,22 @@ DETAIL_FORMS.update({
         rf"number=({DEC}) waited=({DEC})")})
 REMAP_DETAIL = {"gstage": ("states", "take", "domain"), "ring": ("take",),
                 "tick": ("request", "bound")}
+# M18's restart (planning/mvp-m18-design.md, 4.4): a FAIL's detail one
+# word shorter, the exit's form without exits= and the controls' without
+# vstimecmp=; restart's registers by src/mvp-runtime.c's names (a step's,
+# or hart 0's before the barrier, class boot). In restart's images these
+# forms stand for the exit and domain forms.
+DETAIL_FORMS["restart-exit"] = re.compile(
+    rf"BE_MVP:DETAIL domain=({DEC}) hart=({DEC})" +
+    EXIT_FORM[:EXIT_FORM.index(" exits=")])
+DETAIL_FORMS["restart-domain"] = re.compile(
+    rf"BE_MVP:DETAIL domain=({DEC}) hart=({DEC})(?: hgatp=({HEX}) "
+    rf"hstatus_controls=({HEX}) hedeleg=({HEX}) hideleg=({HEX}) "
+    rf"hcounteren=({HEX}) sie=({HEX}) henvcfg=({HEX})| register=([a-z]+|"
+    rf"(?:copy|destination|placed|digest)-(?:image|dtb)|sstateen0|"
+    rf"(?:reset|point)-[a-z]+) wanted=({HEX}) readback=({HEX}))?")
+RESTART_FORMS = {"exit": "restart-exit", "domain": "restart-domain"}
+RESTART_DETAIL = {"boot": ("domain",)}
 # Its guests' round lines (the guest's program's grammar), which pair one
 # to one with a role's round templates (round_findings()).
 REMAP_FREE = tuple(f"MVPINIT 21 REMAP {kind} "
@@ -3870,7 +3910,10 @@ def detail_findings(klass, outcome, detail, expect, state, findings):
             return
     allowed = (OPTIONAL_DETAIL + (("unit",) if "units" in expect else ())
                if forms is None else forms) + \
-        (REMAP_DETAIL.get(klass, ()) if "protocol" in expect else ())
+        (REMAP_DETAIL.get(klass, ()) if "protocol" in expect else ()) + \
+        (RESTART_DETAIL.get(klass, ()) if "restart" in expect else ())
+    if "restart" in expect:
+        allowed = tuple(RESTART_FORMS.get(form, form) for form in allowed)
     if not allowed:
         findings.append(f"line {detail.number}: class {klass} takes no "
                         f"BE_MVP:DETAIL line")
@@ -3883,6 +3926,8 @@ def detail_findings(klass, outcome, detail, expect, state, findings):
                         f"{'/'.join(allowed)} DETAIL for class {klass}")
         return
     form, match = named[0]
+    form = {value: key for key, value in RESTART_FORMS.items()}.get(form,
+                                                                    form)
     if form in ("henvcfg", "ticks", "boundary", "states"):
         if outcome.get("detail") == "domain":
             findings.append(f"line {detail.number}: the DETAIL names no "
@@ -7540,6 +7585,43 @@ def self_test(expects, pins, reports, measured, current, prior, latest,
             failed += len(found) != wanted
             print(f"{'ok  ' if len(found) == wanted else 'FAIL'} the unit's "
                   f"DETAIL in {image}'s run: {found[:1]}")
+    # M18: restart's DETAIL forms (4.4), where the expectation holds its
+    # restart section, and in no other run.
+    if "two-guests" in latest:
+        plain = latest["two-guests"]
+        restart = dict(plain, restart={})
+        entered = argparse.Namespace(matched={("BE_MVP:10", 1)})
+        exit_ = ("BE_MVP:DETAIL domain=1 hart=2 cause=0x15 pc=0x80200000 "
+                 "tval=0x84000000 htval=0x21000000 htinst=0x0 spvp=0 "
+                 "vsatp=0x0")
+        controls = ("BE_MVP:DETAIL domain=1 hart=2 hgatp=0x0 "
+                    "hstatus_controls=0x0 hedeleg=0x0 hideleg=0x0 "
+                    "hcounteren=0x0 sie=0x0 henvcfg=0x0")
+        copy = ("BE_MVP:DETAIL domain=1 hart=2 register=copy-image "
+                "wanted=0x1000 readback=0xa5")
+        point = ("BE_MVP:DETAIL domain=1 hart=2 register=point-hgatp "
+                 "wanted=0x0 readback=0x1")
+        for name, klass, text, expect, wanted in (
+                ("an exit, shorter", "guest-page-fault", exit_, restart, 0),
+                ("an exit with its count", "guest-page-fault",
+                 exit_ + " exits=3", restart, 1),
+                ("the shorter exit elsewhere", "guest-page-fault", exit_,
+                 plain, 1),
+                ("the controls, shorter", "controls", controls, restart, 0),
+                ("the controls with vstimecmp", "controls",
+                 controls + " vstimecmp=0x0", restart, 1),
+                ("hart 0's copy, class boot", "boot", copy, restart, 0),
+                ("hart 0's copy elsewhere", "boot", copy, plain, 1),
+                ("a step's control", "restart", point, restart, 0),
+                ("an unnamed register", "restart",
+                 point.replace("point-hgatp", "point-"), restart, 1)):
+            found = []
+            detail_findings(klass, {"fail": klass}, Line(1, text), expect,
+                            entered, found)
+            checks += 1
+            failed += len(found) != wanted
+            print(f"{'ok  ' if len(found) == wanted else 'FAIL'} restart's "
+                  f"DETAIL: {name}: {found[:1]}")
     # M16: remap's rules on two synthetic protocols (remap_cases()), and
     # its test rows' and unmet guests' (remap_test_cases()).
     for name, ok, detail in remap_cases(pins) + (remap_test_cases(

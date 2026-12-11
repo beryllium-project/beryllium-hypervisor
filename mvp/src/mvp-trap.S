@@ -84,6 +84,16 @@
 	.equ MVP_CSR_VSIREG, 0x251
 	.equ MVP_CSR_HSTATEEN0, 0x60c
 #endif
+#if defined(BE_MVP_RESTART)
+	/*
+	 * restart (M18; planning/mvp-m18-design.md, 4.7): the doorbell, the VS
+	 * software interrupt, its bit of hideleg, which its route sets on each
+	 * VS-domain hart, of hie, and of hvip, which a resume admits.
+	 */
+	.equ MVP_HIDELEG_VSSI, 0x4
+	.equ MVP_HIE_VSSIE, 0x4
+	.equ MVP_HVIP_VSSIP, 0x4
+#endif
 	/* BE_R3_SSTATUS_CONTROL_MASK plus VS; non-control WARL fields may read
 	 * nonzero. */
 	.equ MVP_SSTATUS_CONTROL_MASK, 0x00000000000de722
@@ -948,18 +958,32 @@ be_mvp_arch_resume:
 	csrr	t0, hedeleg
 	bne	t0, t4, .Lmvp_resume_bad
 	csrr	t0, hideleg
+#if defined(BE_MVP_RESTART)
+	/* restart (4.7): the doorbell's route beside VSTI; hie may hold its
+	 * enable, vsie.SSIE; and hvip its bit, which the hart raises. */
+	li	t1, MVP_HIDELEG_VSTI | MVP_HIDELEG_VSSI
+#else
 	li	t1, MVP_HIDELEG_VSTI
+#endif
 	bne	t0, t1, .Lmvp_resume_bad
 	/* hie may hold only VSTIE, the guest's own vsie.STIE. */
 	csrr	t0, hie
+#if defined(BE_MVP_RESTART)
+	andi	t0, t0, ~(MVP_HIE_VSTIE | MVP_HIE_VSSIE)
+#else
 	andi	t0, t0, ~MVP_HIE_VSTIE
+#endif
 	bnez	t0, .Lmvp_resume_bad
 #if defined(BE_MVP_IO_SERVICE)
 .Lmvp_resume_common:
 #endif
 	/* hvip: no VS interrupt is injected; only those bits are tested. */
 	csrr	t0, hvip
+#if defined(BE_MVP_RESTART)
+	andi	t0, t0, MVP_HVIP_VS_BITS & ~MVP_HVIP_VSSIP
+#else
 	andi	t0, t0, MVP_HVIP_VS_BITS
+#endif
 	bnez	t0, .Lmvp_resume_bad
 	csrr	t0, hcounteren
 	li	t1, MVP_HCOUNTEREN_TM
@@ -1330,4 +1354,25 @@ be_mvp_arch_remap_install_form:
 	ret
 	.size be_mvp_arch_remap_install_form, . - be_mvp_arch_remap_install_form
 #endif
+#endif
+#if defined(BE_MVP_RESTART)
+	/*
+	 * restart's doorbell route (planning/mvp-m18-design.md, 4.7), each
+	 * VS-domain hart's after its validator, at its first entry and at
+	 * each restart: hideleg's VS software interrupt set, then hideleg read
+	 * back into a0.
+	 */
+	.section .text.mvp.domain, "ax"
+	.align 2
+	.globl be_mvp_arch_doorbell_route
+	.type be_mvp_arch_doorbell_route, @function
+be_mvp_arch_doorbell_route:
+	.option push
+	.option arch, +h
+	li	t0, MVP_HIDELEG_VSSI
+	csrs	hideleg, t0
+	csrr	a0, hideleg
+	.option pop
+	ret
+	.size be_mvp_arch_doorbell_route, . - be_mvp_arch_doorbell_route
 #endif

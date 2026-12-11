@@ -273,6 +273,9 @@ int be_mvp_control_started(struct be_mvp_control *ctl, be_u64 domain,
 	}
 	ctl->domain[domain].phase = BE_MVP_DOMAIN_STARTED;
 	ctl->domain[domain].hart = hart;
+#if defined(BE_MVP_RESTART)
+	ctl->domain[domain].run = 1U;
+#endif
 	return 1;
 }
 
@@ -374,6 +377,63 @@ int be_mvp_control_mgmt(struct be_mvp_control *ctl,
 	return 1;
 }
 
+#if defined(BE_MVP_RESTART)
+int be_mvp_control_restart(struct be_mvp_control *ctl, be_u64 restartable)
+{
+	if (ctl == (struct be_mvp_control *)0 || ctl->failed != 0U)
+		return 0;
+	if (ctl->mgmt == (struct be_mvp_mgmt_state *)0 ||
+	    (restartable >> BE_MVP_DOMAINS) != 0U) {
+		(void)control_fail(ctl, BE_MVP_CLASS_EXCEPTION);
+		return 0;
+	}
+	ctl->mgmt->restartable = restartable;
+	return 1;
+}
+
+int be_mvp_control_marks(struct be_mvp_control *ctl, be_u64 target,
+			 const be_u64 *heads)
+{
+	be_u64 domain;
+
+	if (ctl == (struct be_mvp_control *)0 || ctl->failed != 0U)
+		return 0;
+	if (heads == (const be_u64 *)0 || target >= BE_MVP_DOMAINS ||
+	    ctl->domain[target].restarting == 0U ||
+	    ctl->domain[target].restart_posted != 0U) {
+		(void)control_fail(ctl, BE_MVP_CLASS_EXCEPTION);
+		return 0;
+	}
+	for (domain = 0U; domain < BE_MVP_DOMAINS; ++domain)
+		if (domain != target)
+			ctl->domain[target].marks[domain] = heads[domain];
+	return 1;
+}
+
+int be_mvp_control_restart_due(struct be_mvp_control *ctl, be_u64 target,
+			       const be_u64 *places, be_u64 *words)
+{
+	struct be_mvp_domain_track *track;
+	be_u64 domain;
+
+	if (ctl == (struct be_mvp_control *)0 || ctl->failed != 0U ||
+	    ctl->mgmt == (struct be_mvp_mgmt_state *)0 ||
+	    places == (const be_u64 *)0 || words == (be_u64 *)0 ||
+	    target >= BE_MVP_DOMAINS)
+		return 0;
+	track = &ctl->domain[target];
+	if (track->restarting == 0U || track->restart_posted != 0U)
+		return 0;
+	for (domain = 0U; domain < BE_MVP_DOMAINS; ++domain)
+		if (domain != target && places[domain] < track->marks[domain])
+			return 0;
+	track->restart_posted = 1U;
+	words[BE_MVP_RESTART_BY] = ctl->mgmt->domain[target].by;
+	words[BE_MVP_RESTART_RUN] = track->run;
+	return 1;
+}
+#endif
+
 static enum be_mvp_step invalid(struct be_mvp_control *ctl,
 				struct be_mvp_step_result *result,
 				enum be_mvp_class failure)
@@ -412,6 +472,12 @@ static void complete(struct be_mvp_control *ctl,
 		if (ctl->domain[domain].phase != BE_MVP_DOMAIN_SHUTDOWN &&
 		    ctl->domain[domain].phase != BE_MVP_DOMAIN_TERMINATED)
 			return;
+#if defined(BE_MVP_RESTART)
+	/* A restart decided holds back the end (4.4). */
+	for (domain = 0U; domain < BE_MVP_DOMAINS; ++domain)
+		if (ctl->domain[domain].restarting != 0U)
+			return;
+#endif
 	ctl->done = 1U;
 	result->done = 1U;
 }
@@ -435,6 +501,10 @@ static void settle(struct be_mvp_mgmt_state *mgmt, be_u64 target,
 	result->result = code;
 	result->shown = shown;
 	result->requested = pending->time;
+#if defined(BE_MVP_RESTART)
+	result->run = pending->run;
+	result->target_run = pending->target_run;
+#endif
 	mgmt->domain[pending->by].awaiting = 0U;
 	pending->pending = 0U;
 	pending->by = 0U;
@@ -606,6 +676,11 @@ static enum be_mvp_target_state target_state(const struct be_mvp_control *ctl,
 	const struct be_mvp_mgmt_domain *requests = &ctl->mgmt->domain[target];
 	enum be_mvp_domain_phase phase = ctl->domain[target].phase;
 
+#if defined(BE_MVP_RESTART)
+	/* From the decision to restart it until its RESTARTED (4.8). */
+	if (ctl->domain[target].restarting != 0U)
+		return BE_MVP_TARGET_RESTARTING;
+#endif
 	if (phase == BE_MVP_DOMAIN_SHUTDOWN)
 		return BE_MVP_TARGET_SHUTDOWN;
 	if (phase == BE_MVP_DOMAIN_TERMINATED)
@@ -644,6 +719,53 @@ static enum be_mvp_step domain_request(struct be_mvp_control *ctl,
 	struct be_mvp_mgmt_domain *pending;
 	long decision;
 
+#if defined(BE_MVP_RESTART)
+	be_u64 index;
+
+	/*
+	 * restart's images (planning/mvp-m18-design.md, 4.4 and 4.8): also a
+	 * VS domain's own reboot, which names itself; the requester's run,
+	 * which its hart writes; its own reboot decided against itself as it
+	 * stood before this request; and a request that names a target and
+	 * that this ring published before that target's restart was decided
+	 * (below its mark) is stale, refused SBI_ERR_INVALID_STATE before
+	 * the grants are read (4.4: check 2, then the staleness of check 4,
+	 * then the decision).
+	 */
+	if (mgmt == (struct be_mvp_mgmt_state *)0 ||
+	    track->phase != BE_MVP_DOMAIN_ENTERED ||
+	    !words_are(record, BE_MVP_MGMT_REQUEST_WORDS) ||
+	    (fid != BE_MVP_SBI_MGMT_PAUSE &&
+	     fid != BE_MVP_SBI_MGMT_TERMINATE &&
+	     !BE_MVP_MGMT_IS_REBOOT(fid)) ||
+	    (BE_MVP_MGMT_IS_REBOOT(fid) && target != domain) ||
+	    track->requests == ~BE_U64_C(0) || seq != track->requests + 1U ||
+	    mgmt->domain[domain].awaiting != 0U)
+		return invalid(ctl, result, BE_MVP_CLASS_RING);
+	result->run = be_mvp_record_word(record, BE_MVP_MGMT_REQUEST_RUN);
+	if (result->run != track->run)
+		return invalid(ctl, result, BE_MVP_CLASS_RUN);
+	if (BE_MVP_MGMT_IS_REBOOT(fid))
+		state = target_state(ctl, target);
+	track->requests = seq;
+	mgmt->domain[domain].awaiting = 1U;
+	if (target < BE_MVP_DOMAINS && !BE_MVP_MGMT_IS_REBOOT(fid))
+		state = target_state(ctl, target);
+	if (target < BE_MVP_DOMAINS && target != domain &&
+	    ctl->place < ctl->domain[target].marks[domain])
+		state = BE_MVP_TARGET_STALE;
+	if (state == BE_MVP_TARGET_STALE)
+		decision = BE_MVP_SBI_ERR_INVALID_STATE;
+	else if (mgmt->checked != 0U)
+		decision = be_mvp_mgmt_decide(mgmt->grants, mgmt->count, domain,
+					      fid, target, state,
+					      mgmt->restartable);
+	else
+		decision = be_mvp_mgmt_decide(&all, 1U, domain, fid, target,
+					      state, mgmt->restartable);
+	result->target_run = target < BE_MVP_DOMAINS ?
+			     ctl->domain[target].run : 0U;
+#else
 	if (mgmt == (struct be_mvp_mgmt_state *)0 ||
 	    track->phase != BE_MVP_DOMAIN_ENTERED ||
 	    !words_are(record, BE_MVP_MGMT_REQUEST_WORDS) ||
@@ -662,6 +784,7 @@ static enum be_mvp_step domain_request(struct be_mvp_control *ctl,
 	else
 		decision = be_mvp_mgmt_decide(&all, 1U, domain, fid, target,
 					      state);
+#endif
 	result->requester = domain;
 	result->seq = seq;
 	result->fid = fid;
@@ -672,6 +795,10 @@ static enum be_mvp_step domain_request(struct be_mvp_control *ctl,
 		result->answer = 1U;
 		result->result = decision;
 		result->shown = BE_MVP_TARGET_COUNT;
+#if defined(BE_MVP_RESTART)
+		if (state == BE_MVP_TARGET_STALE)
+			result->shown = state;
+#endif
 		result->step = BE_MVP_STEP_MGMT;
 		return result->step;
 	}
@@ -681,6 +808,28 @@ static enum be_mvp_step domain_request(struct be_mvp_control *ctl,
 	pending->fid = fid;
 	pending->seq = seq;
 	pending->time = record->time;
+#if defined(BE_MVP_RESTART)
+	pending->run = result->run;
+	pending->target_run = result->target_run;
+	if (BE_MVP_MGMT_IS_REBOOT(fid)) {
+		/*
+		 * Its own restart decided: no run past BE_MVP_RUN_MAX; the
+		 * request bound to the new run, which its audit line names;
+		 * every request below a mark stale until the runtime gives
+		 * the marks, and no RESTART before it does.
+		 */
+		if (track->run >= BE_MVP_RUN_MAX)
+			return invalid(ctl, result, BE_MVP_CLASS_RUN);
+		track->run += 1U;
+		track->restarting = 1U;
+		for (index = 0U; index < BE_MVP_DOMAINS; ++index)
+			track->marks[index] = ~BE_U64_C(0);
+		pending->target_run = track->run;
+		result->target_run = track->run;
+		result->step = BE_MVP_STEP_RESTART;
+		return result->step;
+	}
+#endif
 	result->step = BE_MVP_STEP_DELIVER;
 	return result->step;
 }
@@ -713,6 +862,14 @@ static enum be_mvp_step domain_transition(struct be_mvp_control *ctl,
 	    !(track->phase == BE_MVP_DOMAIN_ENTERED ||
 	      (!paused && track->phase == BE_MVP_DOMAIN_PAUSED)))
 		return invalid(ctl, result, BE_MVP_CLASS_RING);
+#if defined(BE_MVP_RESTART)
+	/* The report names the target's run that the request bound (4.8). */
+	if (be_mvp_record_word(record, BE_MVP_PAUSED_RUN) !=
+	    pending->target_run) {
+		result->run = be_mvp_record_word(record, BE_MVP_PAUSED_RUN);
+		return invalid(ctl, result, BE_MVP_CLASS_RUN);
+	}
+#endif
 	if (paused) {
 		track->phase = BE_MVP_DOMAIN_PAUSED;
 		settle(mgmt, domain, BE_MVP_SBI_SUCCESS, BE_MVP_TARGET_PAUSED,
@@ -728,6 +885,126 @@ static enum be_mvp_step domain_transition(struct be_mvp_control *ctl,
 	result->step = BE_MVP_STEP_TERMINATED;
 	return result->step;
 }
+
+#if defined(BE_MVP_RESTART)
+/*
+ * RESTARTED (planning/mvp-m18-design.md, 4.2, step 18, and 4.8): once
+ * RESTART went to the VS domain, which holds that its restart was decided
+ * and is the request pending on it; its run the one decided, its requester
+ * that request's; its stamps in their steps' order, after the last record
+ * that hart 0 took from it and no later than the record; the earlier
+ * run's totals as SHUTDOWN's are reconciled. The request completes, its
+ * MGMT line at the new run, answered only to a requester other than the
+ * VS domain itself; the run starts again, entered, from the new entry's
+ * stamp.
+ */
+static enum be_mvp_step domain_restarted(struct be_mvp_control *ctl,
+					 be_u64 domain,
+					 const struct be_mvp_record *record,
+					 struct be_mvp_step_result *result)
+{
+	struct be_mvp_domain_track *track = &ctl->domain[domain];
+	struct be_mvp_mgmt_state *mgmt = ctl->mgmt;
+	be_u64 run = be_mvp_record_word(record, BE_MVP_RESTARTED_RUN);
+	be_u64 entered = be_mvp_record_word(record, BE_MVP_RESTARTED_ENTERED);
+	be_u64 stamp = track->last;
+	be_u64 index;
+
+	if (track->restart_posted == 0U ||
+	    !words_are(record, BE_MVP_RESTARTED_WORDS) ||
+	    be_mvp_record_word(record, BE_MVP_RESTARTED_BY) !=
+		    mgmt->domain[domain].by)
+		return invalid(ctl, result, BE_MVP_CLASS_RING);
+	if (run != track->run) {
+		result->run = run;
+		return invalid(ctl, result, BE_MVP_CLASS_RUN);
+	}
+	for (index = 0U; index < BE_MVP_RESTART_STAMPS; ++index) {
+		if (be_mvp_record_word(record, BE_MVP_RESTARTED_TAKEN + index) <
+		    stamp)
+			return invalid(ctl, result, BE_MVP_CLASS_RING);
+		stamp = be_mvp_record_word(record,
+					   BE_MVP_RESTARTED_TAKEN + index);
+	}
+	if (entered < stamp || entered > record->time ||
+	    be_mvp_record_word(record, BE_MVP_RESTARTED_TOTALS +
+				       BE_MVP_SHUTDOWN_ENTERED) !=
+		    track->entered ||
+	    be_mvp_record_word(record, BE_MVP_RESTARTED_TOTALS +
+				       BE_MVP_SHUTDOWN_LINES) != track->lines ||
+	    be_mvp_record_word(record, BE_MVP_RESTARTED_TOTALS +
+				       BE_MVP_SHUTDOWN_DENIALS) !=
+		    track->denials ||
+	    be_mvp_record_word(record, BE_MVP_RESTARTED_TOTALS +
+				       BE_MVP_SHUTDOWN_MGMT) != track->requests)
+		return invalid(ctl, result, BE_MVP_CLASS_RING);
+	settle(mgmt, domain, BE_MVP_SBI_SUCCESS, BE_MVP_TARGET_RESTARTED,
+	       result);
+	if (result->requester == domain)
+		result->answer = 0U;
+	track->phase = BE_MVP_DOMAIN_ENTERED;
+	track->entered = entered;
+	track->lines = 0U;
+	track->denials = 0U;
+	track->requests = 0U;
+	track->pinged = 0U;
+	track->ponged = 0U;
+	track->restarting = 0U;
+	track->restart_posted = 0U;
+	result->step = BE_MVP_STEP_RESTARTED;
+	return result->step;
+}
+
+/*
+ * restart's images (planning/mvp-m18-design.md, 4.4 and 4.8): a record of
+ * BE_MVP_RECORDS_RUN carries its hart's run first: the domain's run; or,
+ * while the domain restarts, a LINE, a PONG, or a FAIL of the earlier run,
+ * or a FAIL of the new run (its restart's steps). Every record taken goes
+ * to the loop's body, a run record without its run word, for today's
+ * checks and for the runtime's lines. Return: 1, or 0 for a record
+ * refused, the run failed.
+ */
+static int admit(struct be_mvp_control *ctl, be_u64 domain,
+		 const struct be_mvp_record *record,
+		 struct be_mvp_step_result *result)
+{
+	const struct be_mvp_domain_track *track = &ctl->domain[domain];
+	be_u32 type = record->type;
+	be_u64 length = record->length;
+	be_u64 strip = 0U;
+	be_u64 run;
+	be_u64 index;
+
+	if (type < (be_u32)BE_MVP_RECORD_COUNT &&
+	    (BE_MVP_RECORDS_RUN & BE_MVP_RECORD_BIT(type)) != 0U) {
+		if (length < BE_MVP_RUN_WORD_BYTES) {
+			(void)invalid(ctl, result, BE_MVP_CLASS_RING);
+			return 0;
+		}
+		run = be_mvp_record_word(record, 0U);
+		if (!(run == track->run &&
+		      (track->restarting == 0U ||
+		       type == (be_u32)BE_MVP_RECORD_FAIL)) &&
+		    !(track->restarting != 0U && run + 1U == track->run &&
+		      (type == (be_u32)BE_MVP_RECORD_LINE ||
+		       type == (be_u32)BE_MVP_RECORD_PONG ||
+		       type == (be_u32)BE_MVP_RECORD_FAIL))) {
+			result->run = run;
+			(void)invalid(ctl, result, BE_MVP_CLASS_RUN);
+			return 0;
+		}
+		strip = BE_MVP_RUN_WORD_BYTES;
+	}
+	ctl->body.type = type;
+	ctl->body.domain = record->domain;
+	ctl->body.time = record->time;
+	for (index = 0U; index < BE_MVP_RECORD_PAYLOAD_MAX; ++index)
+		ctl->body.payload[index] = index + strip < length ?
+					   record->payload[index + strip] : 0U;
+	ctl->body.length = length - strip;
+	return 1;
+}
+#endif
 
 static enum be_mvp_step apply(struct be_mvp_control *ctl, be_u64 domain,
 			      const struct be_mvp_record *record,
@@ -788,6 +1065,10 @@ static enum be_mvp_step apply(struct be_mvp_control *ctl, be_u64 domain,
 	case BE_MVP_RECORD_PAUSED:
 	case BE_MVP_RECORD_TERMINATED:
 		return domain_transition(ctl, domain, record, result);
+#if defined(BE_MVP_RESTART)
+	case BE_MVP_RECORD_RESTARTED:
+		return domain_restarted(ctl, domain, record, result);
+#endif
 	default:
 		return invalid(ctl, result, BE_MVP_CLASS_RING);
 	}
@@ -821,6 +1102,11 @@ enum be_mvp_step be_mvp_control_record(struct be_mvp_control *ctl,
 	    record->length > BE_MVP_RECORD_PAYLOAD_MAX ||
 	    track->phase == BE_MVP_DOMAIN_NONE || record->time < track->last)
 		return invalid(ctl, result, BE_MVP_CLASS_RING);
+#if defined(BE_MVP_RESTART)
+	if (!admit(ctl, domain, record, result))
+		return result->step;
+	record = &ctl->body;
+#endif
 	step = apply(ctl, domain, record, result);
 	if (step == BE_MVP_STEP_INVALID)
 		return step;

@@ -72,6 +72,20 @@
 #define BE_MVP_SBI_EID_MGMT		BE_U64_C(0x08004245)
 #define BE_MVP_SBI_MGMT_PAUSE		BE_U64_C(0)
 #define BE_MVP_SBI_MGMT_TERMINATE	BE_U64_C(1)
+#if defined(BE_MVP_RESTART)
+/*
+ * A VS domain's own reboot (planning/mvp-m18-design.md, 4.4): the function
+ * that its request's FID word carries, plus the SRST type (0x101 cold,
+ * 0x102 warm), so that the audit line names the type. No guest passes it
+ * to the extension. A VS domain's run number (4.8) is 1 at boot, and a
+ * decision that would carry it past BE_MVP_RUN_MAX fails the boot.
+ */
+#define BE_MVP_MGMT_REBOOT		BE_U64_C(0x100)
+#define BE_MVP_MGMT_IS_REBOOT(fid) \
+	((fid) == (BE_MVP_MGMT_REBOOT | BE_MVP_SRST_TYPE_COLD_REBOOT) || \
+	 (fid) == (BE_MVP_MGMT_REBOOT | BE_MVP_SRST_TYPE_WARM_REBOOT))
+#define BE_MVP_RUN_MAX			BE_U64_C(0xffffffff)
+#endif
 
 /*
  * Base values: SBI 2.0 and the provisional, unregistered MVP identity
@@ -83,7 +97,12 @@
  * MVP plan D8).
  */
 #define BE_MVP_SBI_SPEC_VERSION		BE_U64_C(0x2000000)
+#if defined(BE_MVP_RESTART)
+/* restart's images: one more (planning/mvp-m18-design.md, 4.4). */
+#define BE_MVP_SBI_IMPL_VERSION_MGMT	BE_U64_C(7)
+#else
 #define BE_MVP_SBI_IMPL_VERSION_MGMT	BE_U64_C(6)
+#endif
 
 /* Standard SBI errors the subset returns. */
 #define BE_MVP_SBI_SUCCESS		0L
@@ -106,6 +125,15 @@
  */
 #define BE_MVP_MGMT_PAUSE		BE_U64_C(1)
 #define BE_MVP_MGMT_TERMINATE		BE_U64_C(2)
+#if defined(BE_MVP_RESTART)
+/*
+ * restart's images: the policy's words enter and restart, which a grant
+ * holds for the functions resume and restart (planning/mvp-m18-design.md,
+ * 4.4 and 4.5).
+ */
+#define BE_MVP_MGMT_ENTER		BE_U64_C(4)
+#define BE_MVP_MGMT_RESTART		BE_U64_C(8)
+#endif
 /* The most grants a table holds: one per ordered pair of domains. */
 #define BE_MVP_MGMT_GRANTS_MAX		(BE_MVP_DOMAINS * BE_MVP_DOMAINS)
 /*
@@ -163,7 +191,15 @@
  * as one LINE record; hart 0 prints it with the domain's prefix and LF.
  */
 #define BE_MVP_DBCN_MAX_BYTES		256U
+#if defined(BE_MVP_RESTART)
+/*
+ * A LINE's run word and its bytes fill the payload
+ * (planning/mvp-m18-design.md, 4.4).
+ */
+#define BE_MVP_CONSOLE_LINE_BYTES	248U
+#else
 #define BE_MVP_CONSOLE_LINE_BYTES	256U
+#endif
 #define BE_MVP_G0_PREFIX		"BE_MVP_G0: "
 #define BE_MVP_G1_PREFIX		"BE_MVP_G1: "
 #define BE_MVP_DOMAIN_PREFIX_LENGTH	11U
@@ -469,6 +505,15 @@ enum be_mvp_class {
 	BE_MVP_CLASS_LOG,
 	BE_MVP_CLASS_TICK,
 	BE_MVP_CLASS_BOUNDARY,
+#if defined(BE_MVP_RESTART)
+	/*
+	 * restart's images (planning/mvp-m18-design.md, 4.2 and 4.8): RUN, a
+	 * record of another run of its VS domain, at either end; RESTART, a
+	 * check of the restart's own steps or of hart 0's fill.
+	 */
+	BE_MVP_CLASS_RUN,
+	BE_MVP_CLASS_RESTART,
+#endif
 	BE_MVP_CLASS_COUNT,
 };
 
@@ -490,6 +535,13 @@ enum be_mvp_phase {
 	BE_MVP_PHASE_FAILED,
 	BE_MVP_PHASE_PAUSED,
 	BE_MVP_PHASE_TERMINATED,
+#if defined(BE_MVP_RESTART)
+	/*
+	 * The hart took its RESTART and serves no more records: the
+	 * restart (planning/mvp-m18-design.md, 4.2) runs next.
+	 */
+	BE_MVP_PHASE_RESTARTING,
+#endif
 };
 
 /**
@@ -593,6 +645,15 @@ enum be_mvp_record_type {
 	BE_MVP_RECORD_PAUSE,
 	BE_MVP_RECORD_TERMINATE,
 	BE_MVP_RECORD_INPUT,
+#if defined(BE_MVP_RESTART)
+	/*
+	 * restart's images (planning/mvp-m18-design.md, 4.4): RESTART,
+	 * inbound, hart 0's order to restart; RESTARTED, outbound, the
+	 * hart's report that its restart reached its completion point.
+	 */
+	BE_MVP_RECORD_RESTART,
+	BE_MVP_RECORD_RESTARTED,
+#endif
 	BE_MVP_RECORD_COUNT,
 };
 
@@ -602,6 +663,33 @@ enum be_mvp_record_type {
  * alone and no control record (planning/mvp-m7-plan.md, D-1).
  */
 #define BE_MVP_RECORD_BIT(type)		(BE_U64_C(1) << (type))
+#if defined(BE_MVP_RESTART)
+/*
+ * restart's rings add RESTARTED and RESTART; BE_MVP_RECORDS_RUN are the
+ * records that carry the posting hart's run first (4.4 of
+ * planning/mvp-m18-design.md). INPUT would be one; no restart image
+ * grants console input, and hart 0 refuses one that does.
+ */
+#define BE_MVP_RECORD_TYPE_BIT(type)	BE_MVP_RECORD_BIT(BE_MVP_RECORD_##type)
+#define BE_MVP_RECORDS_OUTBOUND \
+	(BE_MVP_RECORD_TYPE_BIT(READY) | BE_MVP_RECORD_TYPE_BIT(ENTERED) | \
+	 BE_MVP_RECORD_TYPE_BIT(LINE) | BE_MVP_RECORD_TYPE_BIT(PONG) | \
+	 BE_MVP_RECORD_TYPE_BIT(SHUTDOWN) | BE_MVP_RECORD_TYPE_BIT(FAIL) | \
+	 BE_MVP_RECORD_TYPE_BIT(DENIAL) | \
+	 BE_MVP_RECORD_TYPE_BIT(MGMT_REQUEST) | \
+	 BE_MVP_RECORD_TYPE_BIT(PAUSED) | \
+	 BE_MVP_RECORD_TYPE_BIT(TERMINATED) | \
+	 BE_MVP_RECORD_TYPE_BIT(RESTARTED))
+#define BE_MVP_RECORDS_INBOUND \
+	(BE_MVP_RECORD_TYPE_BIT(PING) | BE_MVP_RECORD_TYPE_BIT(ACK) | \
+	 BE_MVP_RECORD_TYPE_BIT(MGMT_RESULT) | \
+	 BE_MVP_RECORD_TYPE_BIT(PAUSE) | BE_MVP_RECORD_TYPE_BIT(TERMINATE) | \
+	 BE_MVP_RECORD_TYPE_BIT(RESTART))
+#define BE_MVP_RECORDS_RUN \
+	(BE_MVP_RECORD_TYPE_BIT(LINE) | BE_MVP_RECORD_TYPE_BIT(PONG) | \
+	 BE_MVP_RECORD_TYPE_BIT(SHUTDOWN) | BE_MVP_RECORD_TYPE_BIT(FAIL) | \
+	 BE_MVP_RECORD_TYPE_BIT(DENIAL))
+#else
 #define BE_MVP_RECORDS_OUTBOUND \
 	(BE_MVP_RECORD_BIT(BE_MVP_RECORD_READY) | \
 	 BE_MVP_RECORD_BIT(BE_MVP_RECORD_ENTERED) | \
@@ -619,6 +707,7 @@ enum be_mvp_record_type {
 	 BE_MVP_RECORD_BIT(BE_MVP_RECORD_MGMT_RESULT) | \
 	 BE_MVP_RECORD_BIT(BE_MVP_RECORD_PAUSE) | \
 	 BE_MVP_RECORD_BIT(BE_MVP_RECORD_TERMINATE))
+#endif
 #define BE_MVP_RECORDS_INPUT		BE_MVP_RECORD_BIT(BE_MVP_RECORD_INPUT)
 
 /* READY: the armed readbacks hart 0 prints in BE_MVP:09. */
@@ -665,11 +754,23 @@ enum be_mvp_record_type {
 #define BE_MVP_SHUTDOWN_MGMT		13U
 #define BE_MVP_SHUTDOWN_DBCN_INPUT	14U
 #define BE_MVP_SHUTDOWN_TICK		15U
+#if defined(BE_MVP_RESTART)
+/* The run's FID 5 calls (planning/mvp-m18-design.md, 4.8). */
+#define BE_MVP_SHUTDOWN_TAKE		16U
+#define BE_MVP_SHUTDOWN_WORDS		17U
+#else
 #define BE_MVP_SHUTDOWN_WORDS		16U
+#endif
 /* FAIL: the class, then up to BE_MVP_FAIL_DETAIL_WORDS words of detail
  * that the hart's FAIL kind defines (M0-3's DETAIL formats). */
 #define BE_MVP_FAIL_CLASS		0U
+#if defined(BE_MVP_RESTART)
+/* One word fewer: the run word comes first
+ * (planning/mvp-m18-design.md, 4.4). */
+#define BE_MVP_FAIL_DETAIL_WORDS	7U
+#else
 #define BE_MVP_FAIL_DETAIL_WORDS	8U
+#endif
 #define BE_MVP_FAIL_MAX_WORDS		(1U + BE_MVP_FAIL_DETAIL_WORDS)
 /* One full LINE record and the largest FAIL record. */
 #define BE_MVP_FAILURE_ROOM_BYTES	360U
@@ -697,26 +798,86 @@ enum be_mvp_record_type {
 #define BE_MVP_MGMT_REQUEST_FID		0U
 #define BE_MVP_MGMT_REQUEST_TARGET	1U
 #define BE_MVP_MGMT_REQUEST_SEQ		2U
+#if defined(BE_MVP_RESTART)
+/* The requester's run, and a notification's bits (else 0); the answer
+ * names both runs, the target's as bound, 0 for none
+ * (planning/mvp-m18-design.md, 4.4 and 4.8). */
+#define BE_MVP_MGMT_REQUEST_RUN		3U
+#define BE_MVP_MGMT_REQUEST_BITS	4U
+#define BE_MVP_MGMT_REQUEST_WORDS	5U
+#else
 #define BE_MVP_MGMT_REQUEST_WORDS	3U
+#endif
 /* MGMT_RESULT: the request's result, an SBI error as a two's-complement
  * word, and its sequence number; the header time is hart 0's answer. */
 #define BE_MVP_MGMT_RESULT_CODE		0U
 #define BE_MVP_MGMT_RESULT_SEQ		1U
+#if defined(BE_MVP_RESTART)
+#define BE_MVP_MGMT_RESULT_RUN		2U
+#define BE_MVP_MGMT_RESULT_TARGET_RUN	3U
+#define BE_MVP_MGMT_RESULT_WORDS	4U
+#else
 #define BE_MVP_MGMT_RESULT_WORDS	2U
+#endif
 /* PAUSE and TERMINATE: the requester domain. */
 #define BE_MVP_PAUSE_BY			0U
+#if defined(BE_MVP_RESTART)
+/* And the target's run as bound. */
+#define BE_MVP_PAUSE_RUN		1U
+#define BE_MVP_PAUSE_WORDS		2U
+#define BE_MVP_TERMINATE_BY		0U
+#define BE_MVP_TERMINATE_RUN		1U
+#define BE_MVP_TERMINATE_WORDS		2U
+#else
 #define BE_MVP_PAUSE_WORDS		1U
 #define BE_MVP_TERMINATE_BY		0U
 #define BE_MVP_TERMINATE_WORDS		1U
+#endif
 /* PAUSED and TERMINATED: the domain's exits when it took the order, and
  * the requester the order named; the header time is the transition's
  * (BE_MVP:12 DOMAIN_PAUSED and DOMAIN_TERMINATED). */
 #define BE_MVP_PAUSED_EXITS		0U
 #define BE_MVP_PAUSED_BY		1U
+#if defined(BE_MVP_RESTART)
+/* And the run that took the order. */
+#define BE_MVP_PAUSED_RUN		2U
+#define BE_MVP_PAUSED_WORDS		3U
+#define BE_MVP_TERMINATED_EXITS		0U
+#define BE_MVP_TERMINATED_BY		1U
+#define BE_MVP_TERMINATED_RUN		2U
+#define BE_MVP_TERMINATED_WORDS		3U
+/*
+ * RESTART (planning/mvp-m18-design.md, 4.2, step 1): the requester (the
+ * target itself for its own reboot) and the new run's number.
+ * RESTARTED (step 18): the new run, the requester, the new run's entry
+ * stamp, the earlier run's dropped bits and dropped input bytes, the
+ * stamps after steps 1, 4, 5, and 6 (its section 4.10), then the
+ * earlier run's totals in SHUTDOWN's word order.
+ */
+#define BE_MVP_RESTART_BY		0U
+#define BE_MVP_RESTART_RUN		1U
+#define BE_MVP_RESTART_WORDS		2U
+#define BE_MVP_RESTARTED_RUN		0U
+#define BE_MVP_RESTARTED_BY		1U
+#define BE_MVP_RESTARTED_ENTERED	2U
+#define BE_MVP_RESTARTED_DROPPED	3U
+#define BE_MVP_RESTARTED_INPUT_DROPPED	4U
+#define BE_MVP_RESTARTED_TAKEN		5U
+#define BE_MVP_RESTARTED_CLEARED	6U
+#define BE_MVP_RESTARTED_PLACED		7U
+#define BE_MVP_RESTARTED_HASHED		8U
+#define BE_MVP_RESTARTED_TOTALS		9U
+#define BE_MVP_RESTART_STAMPS		4U
+#define BE_MVP_RESTARTED_WORDS \
+	(BE_MVP_RESTARTED_TOTALS + BE_MVP_SHUTDOWN_WORDS)
+/* The run word: word 0 of a record of BE_MVP_RECORDS_RUN (4.4). */
+#define BE_MVP_RUN_WORD_BYTES		8U
+#else
 #define BE_MVP_PAUSED_WORDS		2U
 #define BE_MVP_TERMINATED_EXITS		0U
 #define BE_MVP_TERMINATED_BY		1U
 #define BE_MVP_TERMINATED_WORDS		2U
+#endif
 
 /**
  * struct be_mvp_counts - one domain's exits, by kind and SBI call class
@@ -759,6 +920,10 @@ struct be_mvp_counts {
 	be_u64 mgmt;
 	be_u64 dbcn_input;
 	be_u64 tick;
+#if defined(BE_MVP_RESTART)
+	/* FID 5's calls (planning/mvp-m18-design.md, 4.4): no request. */
+	be_u64 take;
+#endif
 };
 
 /**
@@ -810,6 +975,24 @@ struct be_mvp_state {
 	be_u64 by;
 	be_u64 awaiting;
 	be_u64 answer;
+#if defined(BE_MVP_RESTART)
+	/*
+	 * restart's images (planning/mvp-m18-design.md, 4.2, 4.4, and
+	 * 4.8), each written by the hart alone: its VS domain and whether
+	 * it is restartable, copied at the first entry from the published
+	 * words; its run, 1 at the first entry, then the number that its
+	 * RESTART names; that RESTART's requester; its word of pending
+	 * notification bits, and the bits that its last restart dropped;
+	 * and the function of the request that @awaiting names.
+	 */
+	be_u64 domain;
+	be_u64 restartable;
+	be_u64 run;
+	be_u64 restart_by;
+	be_u64 bits;
+	be_u64 dropped;
+	be_u64 awaiting_fid;
+#endif
 };
 
 #define BE_MVP_STATE_INITIALIZER(ceiling) { \
@@ -854,6 +1037,19 @@ enum be_mvp_target_state {
 	BE_MVP_TARGET_TERMINATED,
 	BE_MVP_TARGET_SHUTDOWN,
 	BE_MVP_TARGET_PENDING,
+#if defined(BE_MVP_RESTART)
+	/*
+	 * RESTARTING: from hart 0's decision to restart it until its
+	 * RESTARTED (planning/mvp-m18-design.md, 4.8), which the decision
+	 * refuses by its check 4; STALE: the request was published before
+	 * that decision, so names an earlier run, and is refused before the
+	 * decision (4.4). RESTARTED appears in audit lines alone: a request
+	 * that its restart completed.
+	 */
+	BE_MVP_TARGET_RESTARTING,
+	BE_MVP_TARGET_RESTARTED,
+	BE_MVP_TARGET_STALE,
+#endif
 	BE_MVP_TARGET_COUNT,
 };
 
@@ -1174,9 +1370,22 @@ be_u64 be_mvp_counts_sbi(const struct be_mvp_counts *counts);
  *
  * Return: %BE_MVP_MGMT_DELIVER, or the request's result, an SBI error.
  */
+#if defined(BE_MVP_RESTART)
+/*
+ * restart's images (planning/mvp-m18-design.md, 4.4 and 4.8): @fid may be
+ * a VS domain's own reboot, %BE_MVP_MGMT_REBOOT and its type, whose target
+ * must be @requester and which @restartable, the mask of restartable VS
+ * domains, allows in place of a grant; a target RESTARTING, or a request
+ * STALE, is %BE_MVP_SBI_ERR_INVALID_STATE, whatever the function.
+ */
+long be_mvp_mgmt_decide(const struct be_mvp_mgmt_grant *grants, be_u64 count,
+			be_u64 requester, be_u64 fid, be_u64 target,
+			enum be_mvp_target_state state, be_u64 restartable);
+#else
 long be_mvp_mgmt_decide(const struct be_mvp_mgmt_grant *grants, be_u64 count,
 			be_u64 requester, be_u64 fid, be_u64 target,
 			enum be_mvp_target_state state);
+#endif
 
 /**
  * be_mvp_inject_words - the four values the injection helper writes
@@ -1415,6 +1624,33 @@ int be_mvp_post_mgmt_request(struct be_mvp_state *state,
 int be_mvp_post_fail(struct be_mvp_state *state,
 		     struct be_mvp_ring *outbound, const be_u64 *detail,
 		     be_u64 words, be_u64 now);
+
+#if defined(BE_MVP_RESTART)
+/**
+ * be_mvp_post_restarted - post RESTARTED, the restart's report
+ * @state: the hart's state, RESTARTING, with its new run and requester
+ * @outbound: the hart's writer view of its outbound ring
+ * @earlier: the earlier run's counts, as they stood before the restart
+ *           zeroed them
+ * @earlier_entered: the earlier run's entry stamp
+ * @stamps: %BE_MVP_RESTART_STAMPS times, of the steps that RESTARTED
+ *          names in their order
+ * @entered: the new run's entry stamp
+ * @now: the time CSR
+ *
+ * planning/mvp-m18-design.md, 4.2, step 18, and 4.8: the earlier run's
+ * totals are in SHUTDOWN's word order, its ring's high-water mark the
+ * boot's.
+ *
+ * Return: 1, or 0 for absent input, a hart not RESTARTING, or when the
+ *         ring refused it.
+ */
+int be_mvp_post_restarted(struct be_mvp_state *state,
+			  struct be_mvp_ring *outbound,
+			  const struct be_mvp_counts *earlier,
+			  be_u64 earlier_entered, const be_u64 *stamps,
+			  be_u64 entered, be_u64 now);
+#endif
 
 /**
  * struct be_mvp_ack_wait - a domain hart's wait for hart 0: a failed
