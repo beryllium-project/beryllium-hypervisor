@@ -100,11 +100,11 @@ OFF_MACHINES = (["k3-like"], ["k3-like", "rva23", "plic"])
 # Each class of end that a row may declare, and the end's further keys:
 # a register (restart's and the route's DETAIL), a VS domain (an exit
 # class's), and the run of VS domain 1 in which the boot ends (1 if none);
-# R3C-3: run-timeout only as a row's second end (two_ends()), the VS
-# domain that it names silent in its run (silent_findings()). M18-3f (row
-# 16): ring and tick, a record that hart 0 or a VS-domain hart refused,
-# by the VS domain whose record or hart it was; a run that hart 0 refused,
-# its BE_MVP:RUN line's record and run word (R1P-3).
+# run-timeout only as a row's second end (two_ends()), the VS domain that
+# it names silent in its run (silent_findings()). M18-3f (5.3, row 16):
+# ring and tick, a record that hart 0 or a VS-domain hart refused, by the
+# VS domain whose record or hart it was; a run that hart 0 refused, its
+# BE_MVP:RUN line's record and run word.
 FAILS = {"restart": {"register"}, "gstage": {"register"},
          "controls": {"register"}, "guest-page-fault": {"domain", "run"},
          "guest-failure": {"domain"}, "guest-reboot": {"domain"},
@@ -146,7 +146,7 @@ ORACLE = {"window": ("placed", "canary", "placed-or-zero", "image-byte"),
                    "seeded-sstateen0"),
           "vsatp": ("zero",)}
 CAPTURE = ("launch-register", "hook-exits", "hook-mgmt", "hook-notice")
-# M18-3f (R16-2; R1P-2): the hart that a row 16 switch hooks, and for each
+# M18-3f (5.3, row 16): the hart that a row 16 switch hooks, and for each
 # hook-* capture finding the hooked harts on whose own lines alone a row
 # admits it: hook-exits a VS-domain hart's, its BE_MVP:12 short of its
 # hook's requests, which no exit made; hook-mgmt and hook-notice hart 0's
@@ -156,16 +156,17 @@ HOOKED = {"HOOK_FAKE": 2, "HOOK_RUN": 1, "HOOK_BITS": 1, "HOOK_BOUND": 0,
           "HOOK_UNBOUND": 0, "HOOK_RESTART_BIT": 0, "HOOK_RESUME": 0,
           "HOOK_RESTART": 0, "HOOK_RESTART_RUN": 0,
           # Rows 8's, 9's, and 10's: hart 0's test code at its honest
-          # sites, which row 16 cites (R16-1; R16-4): records of an
+          # sites, which 5.3's row 16 cites: records of an
           # earlier run, and a restart out of order with respect to the
           # marks and to the involvement check.
           "STALE_RESUME": 0, "STALE_RESULT": 0, "STALE_NOTIFY": 0,
           "EARLY_RESTART": 0, "SKIP_INVOLVED": 0}
 ADMITS = {"hook-exits": (1, 2), "hook-mgmt": (0,), "hook-notice": (0,)}
-# M18-3f (C1; R16-2): a VS-domain hart's own state words, which the
-# oracle reads at a run's end (src/mvp-restart.h's offsets): its phase and
-# its failure's class (mvp.h's enums, as restart's images compile them),
-# its run, and its pending bits.
+# M18-3f (5.3, row 16, a witness outside the monitor): a VS-domain hart's
+# own state words, which the oracle reads at a run's end
+# (src/mvp-restart.h's offsets): its phase and its failure's class
+# (mvp.h's enums, as restart's images compile them), its run, and its
+# pending bits.
 MVP_H = HERE.parent / "src" / "mvp.h"
 PHASES = ("running", "stopped", "failed", "paused", "terminated",
           "restarting")
@@ -220,7 +221,7 @@ XL64 = 2 << 32
 # moves both after the dump (hart_fail's wait for its acknowledgement and
 # its park rearm the tick), so the oracle's reads leave them out too.
 APART = ("stimecmp", "sip")
-# R3C-4: hvip's own bits, VSSIP, VSTIP, and VSEIP, and with AIA bits 13
+# hvip's own bits, VSSIP, VSTIP, and VSEIP, and with AIA bits 13
 # to 63, are what the judge compares of hvip, in the dump's word and in
 # the oracle's read alike. QEMU 10.2.2's rmw_hvip64() (target/riscv/
 # csr.c) reads hvip through the alias mask hideleg | ~hvien |
@@ -234,7 +235,7 @@ HVIP_AIA = ((1 << 64) - 1) ^ ((1 << 13) - 1)
 
 def own_bits(facts, name, value):
     """VALUE, a word of the dump's CSR NAME, as the judge compares it:
-    hvip's own bits alone (HVIP_OWN; R3C-4), every other CSR whole."""
+    hvip's own bits alone (HVIP_OWN), every other CSR whole."""
     if name != "hvip":
         return value
     return value & (HVIP_OWN | (0 if facts.off else HVIP_AIA))
@@ -357,7 +358,7 @@ def end_form(end):
 
 def two_ends(ends):
     """Whether a row's ENDS are one end, pass or a failure but run-timeout,
-    or two (R3C-3): a failure that names a VS domain and its run, then
+    or two: a failure that names a VS domain and its run, then
     run-timeout with that VS domain silent in that run."""
     if len(ends) == 1:
         return ends[0] == "pass" or ends[0]["fail"] != "run-timeout"
@@ -375,8 +376,8 @@ def mgmt_form(entry):
     with its bits, "0x..."), or a DOMAIN_RESTARTED line's, {restarted,
     by}, with its notices (the VS domains that it names, in order) and
     its dropped bits ("0x..."), each where the row declares them. M18-3f
-    (R1P-3): a request's line may be a hook's (hook, true), a request that
-    no step of the script makes."""
+    (5.3, row 16): a request's line may be a hook's (hook, true), a
+    request that no step of the script makes."""
     if not isinstance(entry, dict):
         return False
     if "restarted" in entry:
@@ -429,7 +430,7 @@ def hooked_hart(row):
 
 
 def state_form(value):
-    """Whether VALUE is a row's oracle state words (M18-3f, C1), by VS
+    """Whether VALUE is a row's oracle state words (M18-3f), by VS
     domain: its hart's phase and run, its failure's class where it failed
     (else none, which the judge holds), and its pending bits where they
     decide."""
@@ -475,8 +476,8 @@ def row_form(row, bits):
          and all(state_form(value) if key == "state" else
                  ORACLE.get(key, ()).count(value) == 1
                  for key, value in row.get("oracle", {}).items())),
-        # M18-3f (R1P-2): a hook-* finding, a row's whose switch hooks a
-        # hart on whose lines it is admitted.
+        # M18-3f (5.3, row 16): a hook-* finding, a row's whose switch
+        # hooks a hart on whose lines it is admitted.
         ("its admitted capture findings", lambda: type(row.get(
             "capture", [])) is list and set(row.get("capture", [])) <=
          set(CAPTURE) and all(name not in ADMITS or hooked_hart(row) in
@@ -499,7 +500,7 @@ def row_form(row, bits):
                 "ends"]) and all(mgmt_form(entry) for entry in row["mgmt"])),
         ("its management lines' results, as 4.4's checks give them",
          lambda: all(mgmt_table(entry) for entry in row.get("mgmt", []))),
-        # M18-3f (R1P-3): a hook's request, its hooked VS-domain hart's.
+        # M18-3f (5.3, row 16): a hook's request, its hooked VS-domain hart's.
         ("its hook's requests, its hooked VS domain's", lambda: all(
             not entry.get("hook") or hooked_hart(row) in (1, 2) and
             entry["domain"] == hooked_hart(row) - 1
@@ -667,7 +668,7 @@ def log_line(text):
     """Whether TEXT is one of the log's lines, which hart 0 prints among
     its own (tests/log_module.py's is_log_line(), loaded once, by
     importlib): a refused record's RUN line is the line before its FAIL
-    line but for them (M18-3f, R1P-3; R2P-4)."""
+    line but for them (M18-3f)."""
     if not LOG_TOOLS:
         spec = importlib.util.spec_from_file_location("mvp_log_module",
                                                       HERE / "log_module.py")
@@ -785,10 +786,10 @@ def declared(row):
     that its step expects, in their order (but under EARLY_ANSWER, whose
     answer comes before its line), all of them but in a run that another
     VS domain's terminate or restart ends or in a row that ends in a
-    failure, where they may stop short (M18-3f, R1P-3: a hook's requests,
-    its run 1's first lines, before any of its script's, each seq after
-    the one before, and its script's after them); each line is its
-    requester's run
+    failure, where they may stop short (M18-3f, 5.3's row 16: a hook's
+    requests, its run 1's first lines, before any of its script's, each
+    seq after the one before, and its script's after them); each line is
+    its requester's run
     then, its target_run its target's run (a success's: a restart's, the
     next), or for a refusal that run or the next (a decided restart's,
     4.8); each restart that succeeds is followed by its DOMAIN_RESTARTED,
@@ -994,8 +995,8 @@ def mgmt_rows(base, row, completed):
 def outcome_of(end):
     """(END's outcome, its log's run class and terminal): pass, or a
     failure after the launch, both VS domains' lines a prefix of theirs;
-    run-timeout at the test budget, which its DETAIL's ticks reach (R3C-3;
-    check-capture.py, required_findings())."""
+    run-timeout at the test budget, which its DETAIL's ticks reach
+    (check-capture.py, required_findings())."""
     if end == "pass":
         return {"pass": True}, {"run": "complete",
                                 "terminal": "before-shutdown"}
@@ -1011,7 +1012,7 @@ def outcome_of(end):
 
 
 def run_line(expect, end):
-    """The BE_MVP:RUN line of END's refusal by hart 0 (M18-3f, R1P-3): the
+    """The BE_MVP:RUN line of END's refusal by hart 0 (M18-3f): the
     record's VS domain's hart, its record, its run word, and the run that
     hart 0 held."""
     return (f"BE_MVP:RUN hart={expect['domains'][end['domain']]['hart']} "
@@ -1080,9 +1081,9 @@ def expect_document(base, row, pairs):
     expect["outcome"] = outcome
     expect["log"].update(log)
     if end != "pass" and "record" in end:
-        # M18-3f (R1P-3): hart 0's refusal of a record of another run, its
-        # BE_MVP:RUN line, which the capture checker holds right before
-        # the FAIL line.
+        # M18-3f (5.3, row 16): hart 0's refusal of a record of another
+        # run, its BE_MVP:RUN line, which the capture checker holds right
+        # before the FAIL line.
         expect["outcome"]["run_line"] = run_line(expect, end)
     completed = len(reboots(row)) if end == "pass" else end.get("run", 1) - 1
     if "mgmt" in row:
@@ -1129,11 +1130,11 @@ def expect_document(base, row, pairs):
                                   **({"capture": row["capture"]}
                                      if row.get("capture") else {}))
     if any(name in ADMITS for name in row.get("capture", [])):
-        # M18-3f (R1P-2): the hart on whose own lines alone the capture
-        # checker admits the row's hook-* findings.
+        # M18-3f (5.3, row 16): the hart on whose own lines alone the
+        # capture checker admits the row's hook-* findings.
         expect["restart_test"]["hooked"] = hooked_hart(row)
     if len(row["ends"]) == 2:
-        # R3C-3: a row of two ends, each with its outcome and its log's run
+        # A row of two ends, each with its outcome and its log's run
         # class and terminal, the capture judged under the one that its
         # console shows (check-capture.py, restart_outcomes()).
         expect["restart_test"]["outcomes"] = [
@@ -1199,8 +1200,8 @@ class Facts:
         self.expect, self.row = expect, row
         self.layout, self.restart = layout, restart
         self.kernel, self.tree = kernel, tree
-        # M18-3f: mvp.h's phases and classes, for a row's state words
-        # (C1), and the run's notes: each finding that the row admits.
+        # M18-3f: mvp.h's phases and classes, for a row's state words,
+        # and the run's notes: each finding that the row admits.
         self.enums, self.notes = enums if enums is not None or not (
             row and "state" in row.get("oracle", {})) else mvp_enums(), []
         require(expect.get("schema") == EXPECT_SCHEMA and "restart" in
@@ -1258,7 +1259,7 @@ class Facts:
 
     def state_words(self):
         """(name, address) of each state word that the row's oracle reads
-        (M18-3f, C1), by VS domain: its hart's phase and failure's class
+        (M18-3f), by VS domain: its hart's phase and failure's class
         (one word, the class its upper half), its run, and its pending
         bits where the row gives them."""
         oracle = self.row.get("oracle", {}) if self.row else {}
@@ -1314,7 +1315,7 @@ def mvp_enums(path=MVP_H):
 
 def state_findings(facts, record):
     """The oracle's read of each VS-domain hart's own state words that the
-    row names (M18-3f, C1; R16-2), outside hart 0's console: its phase,
+    row names (M18-3f; 5.3, row 16), outside hart 0's console: its phase,
     its failure's class (none, where the row gives none), its run, and
     its pending bits where the row gives them, each the row's."""
     words = {item["name"]: int(item["value"], 16)
@@ -1348,8 +1349,8 @@ def state_findings(facts, record):
 
 
 def witness_lines(row):
-    """Which witness decides ROW's end, and which hold it (M18-3f, R16-2;
-    C1), for a row with state words or a hook: where hart 0 is hooked,
+    """Which witness decides ROW's end, and which hold it (M18-3f; 5.3,
+    row 16), for a row with state words or a hook: where hart 0 is hooked,
     none of its lines; the oracle's saves decide where the row has them,
     else the oracle's state words for a failure, else (a pass) the guests'
     accounts. Where hart 0 is honest, its lines decide; the others named
@@ -1590,7 +1591,7 @@ def read_findings(facts, record, data):
     the monitor. APART aside, which the failure path moves; hvip, which
     the halt path writes (F14), is held, since a restart's failure waits
     for its acknowledgement and parks, and writes it not: its own bits
-    alone, on both sides (own_bits(); R3C-4)."""
+    alone, on both sides (own_bits())."""
     words = words_of(data)
     if words[0] != facts.restart["RESTART_DUMP_MAGIC"]:
         return []
@@ -2025,7 +2026,7 @@ def run_budget(expect):
 
 
 def notice_paths(events, budget):
-    """M18-3d (4.10; R-3D-1): each notice's post-to-receipt, its NOTICE
+    """M18-3d (4.10): each notice's post-to-receipt, its NOTICE
     line's service= (hart 0's take of the receiver's NOTIFIED less its
     post of the notice), held to the run budget alone (BUDGET's ticks)
     and never to the window's margin, since a notice has no window: a
@@ -2124,12 +2125,12 @@ def chain_witnesses(events):
 
 
 def chain_takes(row, events):
-    """restart's own runs, stage 7 (M18-3d; the monitor lane's
-    DESIGN-3D.md, 7.1), where VS domain 1's script has a list 7 with steps:
-    its run that reads stage 7 takes once, one TAKE of 0x3, the two
-    notifies of its pause in one take. Stages 7 to 11's other witnesses
-    are the expectation's management lines, notice_findings(),
-    bits_findings(), and chain_bits()."""
+    """restart's own runs, stage 7 (M18-3d; 5.2, runs 5 and 6), where VS
+    domain 1's script has a list 7 with steps: its run that reads stage 7
+    takes once, one TAKE of 0x3, the two notifies of its pause in one
+    take. Stages 7 to 11's other witnesses are the expectation's
+    management lines, notice_findings(), bits_findings(), and
+    chain_bits()."""
     parts = lists(row["steps"]["1"])
     if len(parts) < 7 or not parts[6]:
         return []
@@ -2150,7 +2151,7 @@ def chain_takes(row, events):
 
 
 def shown_end(row, console):
-    """The end of ROW's that CONSOLE shows (R3C-3): the one whose class is
+    """The end of ROW's that CONSOLE shows: the one whose class is
     its first BE_MVP:FAIL line's, else the row's first."""
     fail = next((line[len("BE_MVP:FAIL "):] for line in console.splitlines()
                  if line.startswith("BE_MVP:FAIL ")), None)
@@ -2162,14 +2163,14 @@ BIT63 = 1 << 63
 
 
 def chain_bits(row, events):
-    """restart's own runs, stages 7 to 11 (R-3D-3; the monitor lane's
-    DESIGN-3D.md, 7.1), where VS domain 0's script takes (a C5): its first
-    take (a DONE of fid 5) returns bit 63, and its next line is its D's
-    bits line of bit 63, which that take's own value meets; then each later
-    bits line of bit 63 of VS domain 0 (stages 9 and 11) comes after a take
-    of bit 63 (a TAKE, or a DONE of fid 5, with error 0) that follows the
-    DOMAIN_RESTARTED of VS domain 1's next run from 5 on, the restart that
-    it waits for: a D met before that restart's notice is a finding."""
+    """restart's own runs, stages 7 to 11 (M18-3d; 5.2, runs 5 and 6),
+    where VS domain 0's script takes (a C5): its first take (a DONE of fid
+    5) returns bit 63, and its next line is its D's bits line of bit 63,
+    which that take's own value meets; then each later bits line of bit 63
+    of VS domain 0 (stages 9 and 11) comes after a take of bit 63 (a TAKE,
+    or a DONE of fid 5, with error 0) that follows the DOMAIN_RESTARTED of
+    VS domain 1's next run from 5 on, the restart that it waits for: a D
+    met before that restart's notice is a finding."""
     if not any(step.startswith("C5") for step in row["steps"]["0"].split(
             ",")):
         return []
@@ -2209,7 +2210,7 @@ def chain_bits(row, events):
 
 
 def notice_findings(row, expect, events, lines=None):
-    """M18-3d (4.7; DESIGN-3D's decision 1): each DOMAIN_RESTARTED's
+    """M18-3d (4.7): each DOMAIN_RESTARTED's
     notices, the row's declaration's where its restarted entry names them
     (LINES, declared()), else by 4.7's rule as the run shows it: each
     receiver of a binding from the restarted VS domain with a restart bit
@@ -2270,7 +2271,7 @@ def target_of(match):
 
 
 def bits_findings(row, events):
-    """M18-3d (DESIGN-3D 3.11, the accounting of bits), for each VS domain
+    """M18-3d (4.7, the accounting of bits), for each VS domain
     and run, in the console's order, in which a delivery's line, hart
     0's, comes before the line of any take of its bits: a delivery, a
     notify's MGMT line answered with success, a NOTICE line received
@@ -2291,8 +2292,7 @@ def bits_findings(row, events):
     its bits to that run: with a second delivery of a bit between a take
     and the take's line, and then the run's restart, the judge can both
     fail a right dropped= and pass a wrong one (no row delivers one bit
-    twice to one run of a VS domain before its restart: M18-3d's record,
-    R3-3)."""
+    twice to one run of a VS domain before its restart)."""
     count, last, took, armed = {}, {}, {}, {}
     runs, paused, waiting, after, resume = {0: 1, 1: 1}, set(), {}, {}, {}
     out = []
@@ -2378,7 +2378,7 @@ def bits_findings(row, events):
 def end_findings(row, console, expect=None):
     """A row that ends in a failure in a run of VS domain d's, r: its
     BE_MVP:FAIL line after r - 1 DOMAIN_RESTARTED lines of d, no more.
-    M18-3f (R1P-3): a record that hart 0 refused, its BE_MVP:RUN line
+    M18-3f (5.3, row 16): a record that hart 0 refused, its BE_MVP:RUN line
     (run_line()) the monitor's line right before that FAIL line, the
     log's lines aside (log_line(): hart 0 prints its registers
     between)."""
@@ -2407,7 +2407,7 @@ def end_findings(row, console, expect=None):
     return out + ["end: no BE_MVP:FAIL line"]
 
 
-# R3C-3: the other VS domain's lines after the silent one's restart, its
+# The other VS domain's lines after the silent one's restart, its
 # wait for that VS domain's ack ended, then its result.
 SILENT_OTHER = (re.compile(r"MVPINIT 22 RESTART stall n=[0-9]+ want=ack "
                            rf"value={HEX} count=[0-9]+ time=[0-9]+"),
@@ -2415,12 +2415,12 @@ SILENT_OTHER = (re.compile(r"MVPINIT 22 RESTART stall n=[0-9]+ want=ack "
 
 
 def silent_findings(row, expect, console):
-    """A row's run-timeout end (R3C-3): after the DOMAIN_RESTARTED that
+    """A row's run-timeout end: after the DOMAIN_RESTARTED that
     begins VS domain d's run r, no line of d's guest and no DENY or MGMT
     line of its hart; the console's one BE_MVP:FAIL line, run-timeout's;
     the other VS domain's lines after it a prefix of its stall waiting for
     the ack and its RESULT fail (none, the stall, or both, in that order:
-    their timing is that guest's own, R1-1), no more."""
+    their timing is that guest's own), no more."""
     end = shown_end(row, console)
     if end == "pass" or end["fail"] != "run-timeout":
         return []
@@ -2456,9 +2456,9 @@ def order_findings(items, events, notes=None):
     line as ITEMS (items_of()) have it, a pause, a resume, or a terminate
     that succeeds right after its target's transition line by its
     requester, and each DOMAIN_RESTARTED of its target by its requester;
-    no such line more or fewer. M18-3f (R1P-2): with NOTES (a row that
-    names hook-mgmt, hart 0 hooked), a request's line whose bits are the
-    hook's (bits_lie()) is admitted, and noted in NOTES."""
+    no such line more or fewer. M18-3f (5.3, row 16): with NOTES (a row
+    that names hook-mgmt, hart 0 hooked), a request's line whose bits are
+    the hook's (bits_lie()) is admitted, and noted in NOTES."""
     want = []
     for kind, who, item in items:
         if kind == "restarted":
@@ -2499,8 +2499,8 @@ def judge(facts, record, saves, console):
     events = events_of(facts.expect, console)
     row = facts.row or own_row(facts.expect)
     lines = declared(row) if "mgmt" in row else None
-    # M18-3f (R1P-2): a row that names hook-mgmt, hart 0 hooked, admits
-    # its request's line with the hook's bits, and has one.
+    # M18-3f (5.3, row 16): a row that names hook-mgmt, hart 0 hooked,
+    # admits its request's line with the hook's bits, and has one.
     admit = "hook-mgmt" in row.get("capture", []) and hooked_hart(row) == 0
     out += order_findings(items_of(facts.expect, lines), events,
                           facts.notes if admit else None)
@@ -2621,7 +2621,7 @@ def run_judge(args):
 # restart-MACHINE) and its rows' (restart-test/gcc/NAME, and NAME-smepmp,
 # NAME-rva23, NAME-plic on a row's further machines), each run's attempt
 # that passed. COUNTS_RULE is the record's reading of 5.5's "with honest
-# HS code" (the owner's C3); each run that it leaves out is an apart line.
+# HS code"; each run that it leaves out is an apart line.
 COUNTS_SCHEMA = "be-mvp-restart-counts-v1"
 COUNTS_RULE = (
     "rule 5.5's \"with honest HS code\", read: no row of case 16 (the "
@@ -2662,8 +2662,8 @@ def counted_units(console, prefixes, stopped):
     the same FID and answer. j: a notification made pending, the audit
     line of a notify that succeeded or a notice's receipt; taken where its
     receiver's run's FID 5 (a TAKE, or a DONE of FID 5) returned each of
-    its bits after its line, in console order (bits_findings()' note,
-    R3-3, holds here too). Where STOPPED (a row whose one switch is STOP):
+    its bits after its line, in console order (bits_findings()' note
+    holds here too). Where STOPPED (a row whose one switch is STOP):
     n, the stop at its restart's completion point (its DETAIL line), and
     m, the words of the restarting VS domain's fill lines in its earlier
     run; and no p or none, since 5.5 counts no restart of a stopped
@@ -3174,7 +3174,7 @@ def counts_cases(check, work):
         made(runs, "gcc", name, "c-x-off", "off")
     made(own, "gcc", "restart-k3-like", "restart")
     made(own, "gcc", "restart-rva23", "restart-off", "off")
-    # R3P-2: another scenario's passing run in the own suite, with its
+    # Another scenario's passing run in the own suite, with its
     # attempts.tsv row and no judge's record of restart's.
     made(own, "gcc", "anchor-k3-like", "anchor")
     (own / "gcc-anchor-k3-like.1.restart.txt").unlink()
@@ -3489,7 +3489,7 @@ def self_test(scratch):
         ("a run out of range", lambda t: t["rows"][0].update(ends=[
             {"fail": "guest-page-fault", "domain": 1, "run": 9}]),
          "its ends"),
-        # R3C-3: run-timeout only as the second of two ends, of the first's
+        # run-timeout only as the second of two ends, of the first's
         # VS domain and run.
         ("run-timeout alone", lambda t: t["rows"][0].update(ends=[
             {"fail": "run-timeout", "domain": 1, "run": 2}]), "its ends"),
@@ -3551,8 +3551,8 @@ def self_test(scratch):
     def state(name, domain, **change):
         return lambda t: named(t["rows"], name)["oracle"]["state"][
             domain].update(change)
-    # M18-3f: the state words (C1), the hook-* findings (R1P-2), the
-    # hook's requests and the RUN line's end (R1P-3), each by its words.
+    # M18-3f (5.3, row 16): the state words, the hook-* findings, the
+    # hook's requests, and the RUN line's end, each by its words.
     form += (
         ("a state word's phase of no name", state(
             "h-c-unbound", "1", phase="asleep"), "its witnesses"),
@@ -3853,7 +3853,7 @@ def self_test(scratch):
     check("a failure in run 2", [m["run"] for m in later["mgmt"]["1"]] ==
           [1] and later["sbi_derived"]["mgmt"]["1"] == {"exact": 0})
     failed = {"run": "post-launch-failure", "terminal": "before-fail"}
-    check("two ends' outcomes, the first the top level's (R3C-3)", later[
+    check("two ends' outcomes, the first the top level's", later[
         "restart_test"]["outcomes"] == [
             {"outcome": later["outcome"], "log": failed},
             {"outcome": {"fail": "run-timeout", "after": "BE_MVP:10",
@@ -4214,14 +4214,14 @@ def self_test(scratch):
     for name in DUMP_CSRS:
         if name in apart:
             continue
-        # hvip by a bit of its own (R3C-4): bit 0 is none of them.
+        # hvip by a bit of its own: bit 0 is none of them.
         value = dumped[name] ^ (VSSIP if name == "hvip" else 1)
         found = read_findings(canary, record_of(data, **{name: value}),
                               data)
         check(f"an oracle read not the dump's, {name}", found == [
             f"oracle: {name} 0x{value:016x}, the dump's "
             f"0x{dumped[name]:x}"], found)
-    # R3C-4: hvip by its own bits alone, on both sides. An M-level IPI
+    # hvip by its own bits alone, on both sides. An M-level IPI
     # pending at a read (MEIP 0x800 under AIA, MSIP 0x8 under the PLIC),
     # which QEMU's read of hvip carries, is no finding; a bit of its own,
     # and with AIA one of 13 to 63, is. The off copy's machines have no
@@ -4403,7 +4403,7 @@ def self_test(scratch):
                 ls, "BE_MVP_G1: MVPINIT 22 RESTART ack") + 1,
                 "BE_MVP_G1: MVPINIT 22 RESTART hold n=2 count=2 time=850"),
              "chain: stage 2, VS domain 1's line before"),
-            # N-2: the window's far end, a line just before the resume.
+            # The window's far end: a line just before the resume.
             ("a line just before the second resume", lambda ls: ls.insert(
                 at(ls, "BE_MVP:12 DOMAIN_RESUMED", 1),
                 "BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=3 time=1150"),
@@ -4418,8 +4418,8 @@ def self_test(scratch):
                                   2)].replace("time=1300", "time=1050")),
              "chain: stage 2, VS domain 1's first")):
         mutated(name, change, want)
-    # R-3D-3: stages 7 to 11, VS domain 0's D of bit 63, each met by a
-    # take after the restart that it waits for.
+    # Stages 7 to 11 (5.2, runs 5 and 6), VS domain 0's D of bit 63, each
+    # met by a take after the restart that it waits for.
     host = "BE_MVP_G0: MVPINIT "
     restarted = ("BE_MVP:12 DOMAIN_RESTARTED hart=2 domain=1 run={} by=1 "
                  "exits=30 dropped={} notices={} taken=0x1")
@@ -4506,7 +4506,7 @@ def self_test(scratch):
         found = notice_findings(own_row(own), other, events_of(
             other, joined(texts)), lines)
         check(f"the notices, {name}", found == want, found)
-    # R-3D-1: a notice's post-to-receipt, held to the run budget alone.
+    # A notice's post-to-receipt, held to the run budget alone (4.10).
     received = events_of(bound, joined([restarted.format(2, "0x0", "g0"),
                                         notice.format("pending")]))
     check("a notice's path", notice_paths(received, 0x100) == (
@@ -4525,7 +4525,7 @@ def self_test(scratch):
         {"control_lines": [{"template": "BE_MVP:07 BLOCKS_PUBLISHED "
                             "region=0x1 bytes=0x2 generation=1 "
                             "budget_ticks=0x100"}]}) == 0x100)
-    # DESIGN-3D 3.11: the accounting of bits; each case a finding that a
+    # The accounting of bits (4.7); each case a finding that a
     # judge without the accounting does not give.
     guest = ("BE_MVP_G0: MVPINIT ", "BE_MVP_G1: MVPINIT ")
     armed = [f"{guest[1]}23 CALL n=1 fid=5 target=0 bits=0x0 count=0 "
@@ -4565,7 +4565,7 @@ def self_test(scratch):
                                                   "seq=1: not after its "
                                                   "run's first CALL of "
                                                   "FID 5"]),
-            # R3-2: the arming is its own run's: run 1 armed, a TAKE in
+            # The arming is its own run's: run 1 armed, a TAKE in
             # run 2, which made no CALL of FID 5.
             ("a take in a run without its own FID 5", bare, armed + [
                 into.format("0x0"), notified.format(2, "0x1", 0),
@@ -4650,7 +4650,7 @@ def self_test(scratch):
                                        "deliveries"])):
         found = bits_findings(row_, events_of(own, joined(lines_)))
         check(f"the bits, {name}", found == want, found)
-    # DESIGN-3D 7.1: the chain's stage 7, one TAKE of 0x3.
+    # The chain's stage 7 (5.2, runs 5 and 6): one TAKE of 0x3.
     seventh = {"steps": {"0": "S1,E", "1": "N1,R/E/E/E/E/E/C5=0,N5,D3,R/E"}}
     stage7 = [f"{guest[1]}22 RESTART stage read=7 word=0x4245535400000007 "
               f"count=0 time=1", armed[1], take.format(310, "0x22", "0x3")]
@@ -4754,7 +4754,7 @@ def self_test(scratch):
 
     def state_record(made, changes=None, record=None):
         """RECORD (PASSED) with the oracle's reads of MADE's row's state
-        words (M18-3f, C1), each as the row declares it but for CHANGES,
+        words (M18-3f), each as the row declares it but for CHANGES,
         {name: value}."""
         table, words = made.enums, []
         for name, address in made.state_words():
@@ -4825,7 +4825,7 @@ def self_test(scratch):
             "BE_MVP:12 DOMAIN_RESTARTED hart=2 domain=1 run=3 by=1 exits=2",
             "BE_MVP:FAIL run"])) == [
                 "end: the failure in VS domain 1's run 3, not its run 2"])
-    # R3C-3: c-canary's second end, VS domain 1 silent in its run 2 until
+    # c-canary's second end, VS domain 1 silent in its run 2 until
     # the run's budget. The kept attempt's last lines (cut as the other
     # fixtures are) pass; each part of the rule broken in turn fails.
     quiet = facts("c-canary")
@@ -4847,7 +4847,7 @@ def self_test(scratch):
     check("c-canary's run-timeout, the kept attempt's lines", shown_end(
         quiet.row, joined(tail)) == quiet.row["ends"][1] and not silence(
             tail), silence(tail))
-    # R1-1: VS domain 0's lines after the restart a prefix of its stall
+    # VS domain 0's lines after the restart a prefix of its stall
     # and its RESULT fail; the budget may come before either.
     for name, cut in (("VS domain 0 silent too", (3, 4)),
                       ("VS domain 0's stall alone", (4,))):
@@ -5040,7 +5040,7 @@ def self_test(scratch):
             ("a path beside a request's other finding", [
                 over, "G1 run 1 request 1 (reboot): no line of hart 0's"],
              "FAIL"),
-            ("a notice's path, held to the run budget (R-3D-1)", [
+            ("a notice's path, held to the run budget", [
                 "path: the notice to VS domain 1's run 2 from VS domain "
                 "0's run 1, 5 ticks, above the run budget (4 ticks)"],
              "FAIL"),
@@ -5049,10 +5049,10 @@ def self_test(scratch):
             ("an error", ["KeyError: 'x'"], "FAIL")):
         check(f"the verdict: {name}, {word}", verdict_of(findings) == word,
               verdict_of(findings))
-    # M18-3f: mvp.h's enums as the judge reads them; a hook's requests
-    # and a refused record's RUN line (R1P-3); the state words (C1) and
-    # the witnesses (R16-2); the hook-mgmt finding (R1P-2); and a guest's
-    # missing script line where the failure came first.
+    # M18-3f (5.3, row 16): mvp.h's enums as the judge reads them; a
+    # hook's requests and a refused record's RUN line; the state words and
+    # the witnesses; the hook-mgmt finding; and a guest's missing script
+    # line where the failure came first.
     table = mvp_enums()
     check("mvp.h's phases and classes", table["phase"]["running"] == 0 and
           table["phase"]["failed"] == 2 and table["phase"][

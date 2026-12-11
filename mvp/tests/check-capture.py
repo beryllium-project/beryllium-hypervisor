@@ -1222,7 +1222,7 @@ RESTART_TAKES = (re.compile(r"MVPINIT 24 TAKE "),
 # A run's announced panic (guest/mvp-io.c): the kernel's line after the
 # program's own line, as the run's last.
 RESTART_PANIC = re.compile(rf"MVPINIT 25 RESET how=panic n={R_D}{R_AT}")
-# R3C-3: a run ended at its budget, VS domain 0's wait for its peer's ack
+# A run ended at its budget, VS domain 0's wait for its peer's ack
 # ended: its RESULT fail after it, as its last line (check-restart.py,
 # silent_findings(), holds the rest).
 RESTART_STALL_ACK = re.compile(
@@ -3230,7 +3230,7 @@ def judged_under(expect, entry):
 
 def restart_outcomes(expect):
     """(a restart test row's two ends, as test_entry() takes a mark's, or
-    None; what refuses the expectation, or None), R3C-3: two entries, each
+    None; what refuses the expectation, or None): two entries, each
     an outcome and its log's run class and terminal, the first a failure
     and the expectation's own, the second run-timeout's."""
     outcomes = expect.get("restart_test", {}).get("outcomes")
@@ -4903,7 +4903,7 @@ def restart_guest_findings(domain, runs, expect, pins, sbi_time,
     in the kernel's panic that its program announced, as the run's last
     line. PREFIX: a failure ended the VS domain, so its last run's lines need
     only be a prefix of its required ones (domain_findings()). A run that
-    ends at its budget (R3C-3): VS domain 0's RESULT fail as its last line,
+    ends at its budget: VS domain 0's RESULT fail as its last line,
     after its stall for its peer's ack."""
     findings = []
     own = dict(expect, rejected=[])
@@ -5087,8 +5087,8 @@ class RestartView:
         self.sequence = [(("BE_MVP:12", domain), end)] if end else []
 
 
-# M18-3f (R1P-2): a restart test row's capture findings that it admits by
-# name, each on the own lines of the hart that its hook hooks
+# M18-3f (5.3, row 16): a restart test row's capture findings that it
+# admits by name, each on the own lines of the hart that its hook hooks
 # (restart_test.hooked) alone: hook-exits, a VS-domain hart's BE_MVP:12
 # whose exits miss exactly its hook's requests, which no exit made;
 # hook-mgmt and hook-notice, hart 0's audit lines (a request's line whose
@@ -5121,10 +5121,10 @@ def hook_findings(expect, facts):
 
 def exits_findings(expect, domain, hart, exits, total, names, facts):
     """VS domain DOMAIN's BE_MVP:12 EXITS as the sum of NAMES, TOTAL, or a
-    finding; M18-3f (R1P-2): a restart test row's hook-exits admits it on
-    its hooked VS-domain hart's own line alone (HART), short of exactly
-    that VS domain's hook requests (its expectation's management rows that
-    its hook made), which no exit made."""
+    finding; M18-3f (5.3, row 16): a restart test row's hook-exits admits
+    it on its hooked VS-domain hart's own line alone (HART), short of
+    exactly that VS domain's hook requests (its expectation's management
+    rows that its hook made), which no exit made."""
     finding = (f"G{domain}'s BE_MVP:12: exits={exits} is not "
                f"{' + '.join(names)} = {total}")
     hooked = sum(1 for row in expect.get("mgmt", {}).get(str(domain), [])
@@ -5336,9 +5336,9 @@ def restart_findings(capture, state, expect, mgmts, restarts, runs, facts):
                 findings.append(f"line {shut.number}: G{domain}'s "
                                 f"DOMAIN_SHUTDOWN take={take} is below the "
                                 f"{takes} takes that its last run printed")
-    # M18-3f (R1P-3): a run that hart 0 failed for a record of another
-    # run, its outcome's BE_MVP:RUN line, the line right before its FAIL,
-    # the log's lines aside (hart 0 prints its registers between).
+    # M18-3f (5.3, row 16): a run that hart 0 failed for a record of
+    # another run, its outcome's BE_MVP:RUN line, the line right before its
+    # FAIL, the log's lines aside (hart 0 prints its registers between).
     held = expect["outcome"].get("run_line")
     own = [line for line in capture.monitor
            if not LOG.is_log_line(line.text)]
@@ -5499,8 +5499,8 @@ def restart_notices(state, expect, restarts, runs, failed=None,
                         RESTART_SHUTDOWN.fullmatch(shut.text)):
                     findings.append(f"{at}: not-delivered, but not after "
                                     f"its receiver's DOMAIN_SHUTDOWN")
-    # M18-3f (R1P-2): one that no DOMAIN_RESTARTED named, in a row that
-    # names hook-notice, hart 0 hooked (hook_admits()).
+    # M18-3f (5.3, row 16): one that no DOMAIN_RESTARTED named, in a row
+    # that names hook-notice, hart 0 hooked (hook_admits()).
     findings += [finding for finding in (
         f"line {line.number}: a NOTICE that no DOMAIN_RESTARTED named"
         for line, _ in notices if line.number not in paired)
@@ -5524,7 +5524,7 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
     # M16's test rows: the mark's form, or the one finding that refuses the
     # expectation; the run judged under the admitted end that it shows.
     mark, wrong = test_mark(expect)
-    # R3C-3: a restart test row of two ends, judged as a test row's mark
+    # A restart test row of two ends, judged as a test row's mark
     # is, under the end that its console shows.
     twofold, wrong = (None, wrong) if wrong else restart_outcomes(expect)
     if wrong:
@@ -8005,12 +8005,12 @@ def restart_cases():
         found, _, _ = restart_judge(other, texts)
         cases.append((name, not found if wanted is None else any(
             wanted in finding for finding in found), found[:3]))
-    # M18-3f (R1P-2): a hook-* finding, admitted by name on its hooked
-    # hart's own line alone (hook_admits()): hook-mgmt's request line with
-    # the hook's bits, and hook-notice's NOTICE that no DOMAIN_RESTARTED
-    # named, each hart 0's; each refused in a row that names it not, that
-    # hooks no hart, or whose hooked hart is another (hart 0 honest); and
-    # a named one that no line needs (hook_findings()).
+    # M18-3f (5.3, row 16): a hook-* finding, admitted by name on its
+    # hooked hart's own line alone (hook_admits()): hook-mgmt's request
+    # line with the hook's bits, and hook-notice's NOTICE that no
+    # DOMAIN_RESTARTED named, each hart 0's; each refused in a row that
+    # names it not, that hooks no hart, or whose hooked hart is another
+    # (hart 0 honest); and a named one that no line needs (hook_findings()).
     first = base[nth(base, mg)]
     due = first.replace(" result=", " bits=0x1 result=")
     lied = dict(expect, mgmt=dict(expect["mgmt"], **{"1": [dict(
@@ -8067,7 +8067,7 @@ def restart_cases():
                       (found[:3], facts.get("admitted"))))
     # hook-exits: VS domain 0's hart (1) hooked, its two hook requests.
     hooks = dict(expect["mgmt"], **{"0": [{"hook": True}] * 2})
-    # R2P-2: its two hook rows and a row of its script (no hook key).
+    # Its two hook rows and a row of its script (no hook key).
     mixed = dict(expect["mgmt"], **{"0": [{"hook": True}] * 2 + [{}]})
     for name, other, domain, hart, exits, admitted in (
             ("hook-exits, two hook rows and a script row, short of 2",
@@ -8102,8 +8102,9 @@ def restart_cases():
     cases.append(("a named hook-* finding admitted", not hook_findings(
         marked(expect, ["hook-exits"], 1), {"admitted": "hook-exits: x"}),
                   "hook_findings()"))
-    # M18-3f (R1P-3): a run that hart 0 failed for a record of another
-    # run: its outcome's BE_MVP:RUN line, right before its FAIL line.
+    # M18-3f (5.3, row 16): a run that hart 0 failed for a record of
+    # another run: its outcome's BE_MVP:RUN line, right before its FAIL
+    # line.
     run = "BE_MVP:RUN hart=2 domain=1 record=1 run=1 held=0"
     held = dict(expect, outcome=dict(expect["outcome"], run_line=run))
     for name, other, texts, wanted, unwanted in (
@@ -8265,7 +8266,7 @@ def restart_cases():
             ("a notice without its NOTICE line, a failure before its "
              "restart", failing, ["BE_MVP:FAIL guest-page-fault"] + cut,
              "names g0, and no NOTICE of its run 2"),
-            # R3-1: the receiver's shutdown between them: its
+            # The receiver's shutdown between them: its
             # not-delivered line is due.
             ("a notice without its NOTICE line, its receiver's shutdown "
              "before the failure", failing, cut + [
@@ -8330,8 +8331,8 @@ def restart_cases():
     cases.append(("the records of notifies and notices", (restart_records(
         asked, []), restart_records(asked, [Line(2, notice(2)), Line(
             3, notice(3, "not-delivered"))])) == (1, 0), asked[0].text))
-    # R-3D-4: a run's takes in its sbi=, which then holds exits = sbi +
-    # denials (restart's sbi_terms with take, the tools lane's R3D-T1).
+    # A run's takes in its sbi=, which then holds exits = sbi + denials
+    # (restart's sbi_terms with take, as tools/gen-scenario.py gives them).
     taking = dict(expect, sbi_terms=["base", "srst", "take"],
                   counters={"exits": {"min": 1, "max": 99}})
     for name, sbi, wanted in (("its takes in sbi=", 4, False),
@@ -8440,7 +8441,7 @@ def restart_cases():
         cases.append((f"a run's guest lines: {name}", not found if wanted is
                       None else any(wanted in finding for finding in found),
                       found[:3]))
-    # R3C-3: a run ended at its budget, VS domain 0's wait for its peer's ack
+    # A run ended at its budget, VS domain 0's wait for its peer's ack
     # ended: its RESULT fail admitted as its last run's last line, after
     # that stall, under run-timeout's outcome alone.
     host = args.replace("role=prot", "role=host")
@@ -11225,7 +11226,7 @@ def cheri_mutation_test(data, expect, args, options, verdict, record):
 def report(verdict, record, name):
     """The checker's printed lines."""
     out = [f"finding: {finding}" for finding in record["findings"]]
-    # M18-3f (R1P-2): each finding that a restart test row admits.
+    # M18-3f (5.3, row 16): each finding that a restart test row admits.
     out += [f"admitted: {text}" for text in record["fields"].get(
         "admitted", "").split(" | ") if text]
     card = record.get("card")

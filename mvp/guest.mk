@@ -51,6 +51,8 @@
 # (planning/mvp-m15-design.md, 4.3), the plain guest's alone, and
 # MVP_GUEST_DTB_G0_REMAP and MVP_GUEST_DTB_G1_REMAP remap's
 # (planning/mvp-m16-design.md, 4.10), the plain guest's alone too.
+# MVP_GUEST_DTB_G0_RESTART and MVP_GUEST_DTB_G1_RESTART are restart's
+# (planning/mvp-m18-design.md, 4.13), the plain guest's alone too.
 # MVP_GUEST_PINS is guest/pins.txt.
 #
 # beryllium-cheri: MVP_GUEST_FLAVOUR selects the guests
