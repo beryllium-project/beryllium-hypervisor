@@ -955,6 +955,26 @@ REMAP_FORM_CHANGES = {"INSTALL_NOFENCE": (0, 0x68059073),
 #   9. The test switches: restart's own functions exactly in its images,
 #      and each switch's helpers where src/mvp-restart.h's mask has its
 #      bit (4.14).
+#  10. The orders of 4.2's table "The orders, their sites, and what shows
+#      them" that a static rule shows (rows 1 to 3 name the image
+#      checker's; row 4, "a static rule"), on the restart's paths to the
+#      completion point's call (step 17). Its first row: the call of
+#      fence.i's executor entry (step 14), whose helper it alone calls or
+#      tails, once, on every such path, and after each call of steps 5's
+#      and 6's functions (the ranges placed, and their digests; the
+#      restart's alone, two calls each, where the image's row keeps the
+#      steps). Its second: the call of the hfence.vvma's executor entry
+#      (step 12), the restart's alone, whose helper it alone calls or
+#      tails, once, that helper's one hfence.vvma (rule 2's) being
+#      hfence.vvma zero, zero (every address and address space, for the
+#      VMID in hgatp), on every such path, and after the install's call
+#      (step 11). Its third, the install's callers, is rule 1's. Its
+#      fourth: where the image's row keeps step 8, the call of the
+#      store-conditional's executor entry, the restart's alone, once, on
+#      every such path, and, where the row leaves the step out, that
+#      entry, if linked, named by nothing; and the entry's helper, which
+#      holds rule 2's one sc.d, called or tailed by the entry alone, once,
+#      or, where the entry is not linked, named by nothing.
 # Its grants hold the vocabulary's permission bits (4.4; src/mvp.h).
 RESTART = "be_mvp_restart"
 RESTART_POST = "be_mvp_post_restarted"
@@ -975,6 +995,17 @@ RESTART_SSTATEEN0 = "be_mvp_arch_restart_sstateen0"
 RESTART_FILES = "be_mvp_arch_restart_files"
 RESTART_SC = "be_mvp_arch_restart_sc"
 RESTART_FENCE = "be_mvp_arch_restart_fence_vvma"
+# Rule 10: the executor entries of steps 14, 12, and 8
+# (src/mvp-executor.c), step 12's one word, and steps 5's and 6's
+# functions, local to src/mvp-hartmain.c: a measured range placed, and its
+# digest compared, each called once for the Image and once for the device
+# tree.
+FENCE_I_ENTRY = "be_mvp_exec_fence_i"
+RESTART_FENCE_ENTRY = "be_mvp_exec_restart_fence_vvma"
+RESTART_SC_ENTRY = "be_mvp_exec_restart_sc"
+HFENCE_VVMA_ALL = 0x22000073
+RESTART_PLACE = "place_checked"
+RESTART_DIGEST = "hash_checked"
 RESTART_DUMP = ("be_mvp_exec_restart_dump", "be_mvp_arch_restart_dump")
 RESTART_SEED = ("be_mvp_exec_restart_seed", "be_mvp_arch_restart_seed")
 RESTART_EXTENSION = "restart_extension"
@@ -2618,7 +2649,7 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
     the install's second caller, or, in a test image whose row has a form
     of the install, the form's (check_remap_form()); and the protocol's
     placement (check_remap_placement()). In a restart image (RESTART; M18,
-    the rules 1 to 9 numbered above RESTART), its tables
+    the rules 1 to 10 numbered above RESTART), its tables
     (restart_tables()), its steps' callers and its atomic words
     (check_restart_steps()), and its code's own rules
     (check_restart_code(), COPIES its pristine copies, LINK_MAP its
@@ -3539,14 +3570,14 @@ def returning_functions(functions, decoded_all, found):
         returning |= more
 
 
-def reach_within(decoded, stops, removed=()):
-    """The pcs of one function (DECODED) that its entry reaches: each word
-    falls through, a branch also to its target, a jump to its own target
-    alone, inside the function; a return, an indirect jump, or a call at a
-    pc of STOPS (to a function that never returns) ends a path; and no
-    path passes a pc of REMOVED."""
+def reach_within(decoded, stops, removed=(), start=None):
+    """The pcs of one function (DECODED) that its entry, or START, reaches:
+    each word falls through, a branch also to its target, a jump to its
+    own target alone, inside the function; a return, an indirect jump, or
+    a call at a pc of STOPS (to a function that never returns) ends a
+    path; and no path passes a pc of REMOVED."""
     words = {pc: (width, word) for pc, width, word in decoded}
-    seen, work = set(), [decoded[0][0]]
+    seen, work = set(), [decoded[0][0] if start is None else start]
     while work:
         pc = work.pop()
         if pc in seen or pc in removed or pc not in words:
@@ -3561,6 +3592,19 @@ def reach_within(decoded, stops, removed=()):
         elif not insn.get("stop") and pc not in stops:
             work.append(pc + width)
     return seen
+
+
+def restart_calls(functions, decoded_all, found):
+    """be_mvp_restart's calls, {each one's pc: the address called}, and
+    the pcs of those to functions that never return, which end its
+    paths (reach_within())."""
+    starts = {value: owner for (value, _, _), (owner, _) in
+              zip(functions, decoded_all)}
+    returning = returning_functions(functions, decoded_all, found)
+    calls = {pc: at for pc, at, link in found[RESTART] if link == 1}
+    stops = {pc for pc, at in calls.items()
+             if starts.get(at) not in returning}
+    return calls, stops
 
 
 def check_restart_point(functions, decoded_all, found, symbols):
@@ -3581,12 +3625,7 @@ def check_restart_point(functions, decoded_all, found, symbols):
                 for _, _, word in by_name[entry]),
             f"{EXEC_RESUME} names {found[entry]}: not one call of, or jump "
             f"to, {MVP_RESUME}, and no return")
-    starts = {value: owner for (value, _, _), (owner, _) in
-              zip(functions, decoded_all)}
-    returning = returning_functions(functions, decoded_all, found)
-    calls = {pc: at for pc, at, link in found[RESTART] if link == 1}
-    stops = {pc for pc, at in calls.items()
-             if starts.get(at) not in returning}
+    calls, stops = restart_calls(functions, decoded_all, found)
     sites = {}
     for name in (RESTART_POINT, RESTART_POST, EXEC_RESUME):
         sites[name] = [pc for pc, at in calls.items()
@@ -3604,6 +3643,115 @@ def check_restart_point(functions, decoded_all, found, symbols):
         require(after not in reach_within(decoded, stops, {before}),
                 f"a path of {RESTART} reaches its call at 0x{after:x} "
                 f"without its call at 0x{before:x}: not {label}")
+
+
+def check_restart_orders(functions, decoded_all, found, symbols):
+    """M18-3 (rule 10; planning/mvp-m18-design.md, 4.2, the table "The
+    orders, their sites, and what shows them"), on be_mvp_restart's paths
+    (reach_within(), which its calls to functions that never return
+    end). Its first row: steps 5's and 6's functions (RESTART_PLACE,
+    RESTART_DIGEST) linked where the image's row keeps those steps, each
+    called by the restart alone, twice; fence.i's helper called or
+    tailed by its executor entry alone, once; and every path from the
+    restart's entry, and from each of those calls, to the completion
+    point's call (step 17) passing its call of that entry (step 14). Its
+    second: the hfence.vvma's executor entry called by the restart alone,
+    once, and its helper called or tailed by that entry alone, once, its
+    one hfence.vvma (rule 2's) being hfence.vvma zero, zero (every address
+    and address space, for the VMID in hgatp); and every path from the
+    restart's entry, and from its call of the install (step 11), to the
+    point passing its call of that entry (step 12). Its third, the
+    install's callers, is rule 1's (check_references()). Its fourth:
+    where the image's row keeps step 8 (not SKIP_CLEAR), the
+    store-conditional's executor entry called by the restart alone, once,
+    and every path from the restart's entry to the point passing that
+    call; where the row leaves the step out, the entry, if linked, named
+    by nothing; and its helper, rule 2's one sc.d, called or tailed by
+    that entry alone, once, or, where the entry is not linked, named by
+    nothing."""
+    by_name = dict(decoded_all)
+    decoded = by_name[RESTART]
+    calls, stops = restart_calls(functions, decoded_all, found)
+
+    def named(name):
+        return sorted(((owner, link) for owner, references_ in found.items()
+                       for _, at, link in references_ if at == symbols[name]),
+                      key=repr)
+
+    def entry_alone(entry, helper):
+        """HELPER called or tailed by the executor entry ENTRY alone,
+        once."""
+        owner = next(owner for owner in found if entry in owner.split("/"))
+        require([(by, link in (0, 1)) for by, link in named(helper)] ==
+                [(owner, True)], f"{helper} is named by {named(helper)}, "
+                f"not called or tailed by {entry} alone, once")
+
+    sites = {}
+    for name in (RESTART_POINT, FENCE_I_ENTRY, EXEC_INSTALL,
+                 RESTART_FENCE_ENTRY):
+        sites[name] = [pc for pc, at in calls.items() if at == symbols[name]]
+        require(len(sites[name]) == 1, f"{RESTART} calls {name} at "
+                f"{[hex(pc) for pc in sites[name]]}, not once")
+    point, fence_i, install, vvma = (sites[name][0] for name in (
+        RESTART_POINT, FENCE_I_ENTRY, EXEC_INSTALL, RESTART_FENCE_ENTRY))
+    written = []
+    for name, kept in ((RESTART_PLACE, not restart_switched("SKIP_CLEAR")),
+                       (RESTART_DIGEST, restart_vs_copy())):
+        require((name in symbols) == kept, f"{name} is "
+                f"{'' if name in symbols else 'not '}linked, where the "
+                f"image's row {'keeps' if kept else 'leaves out'} its step")
+        if kept:
+            require(named(name) == [(RESTART, 1)] * 2, f"{name} is named by "
+                    f"{named(name)}, not called by {RESTART} alone, twice")
+            written += [pc for pc, at in calls.items() if at == symbols[name]]
+    entry_alone(FENCE_I_ENTRY, MVP_FENCE_I)
+    require(point not in reach_within(decoded, stops, {fence_i}),
+            f"a path of {RESTART} reaches its call at 0x{point:x} without "
+            f"its call at 0x{fence_i:x}: not fence.i before the completion "
+            f"point")
+    for at in written:
+        require(point not in reach_within(decoded, stops, {fence_i}, at),
+                f"from its call at 0x{at:x}, a path of {RESTART} reaches its "
+                f"call at 0x{point:x} without its call at 0x{fence_i:x}: not "
+                f"fence.i after the Image is written")
+    require(named(RESTART_FENCE_ENTRY) == [(RESTART, 1)],
+            f"{RESTART_FENCE_ENTRY} is named by {named(RESTART_FENCE_ENTRY)}, "
+            f"not called by {RESTART} alone, once")
+    entry_alone(RESTART_FENCE_ENTRY, RESTART_FENCE)
+    helper = next(owner for owner in found
+                  if RESTART_FENCE in owner.split("/"))
+    words = [word for _, width, word in by_name[helper]
+             if width == 4 and system_kind(word) == "hfence.vvma"]
+    require(words == [HFENCE_VVMA_ALL], f"{RESTART_FENCE}'s hfence.vvma "
+            f"words are {[hex(word) for word in words]}, not hfence.vvma "
+            f"zero, zero alone: not every address for the VMID")
+    require(point not in reach_within(decoded, stops, {vvma}),
+            f"a path of {RESTART} reaches its call at 0x{point:x} without "
+            f"its call at 0x{vvma:x}: not hfence.vvma before the completion "
+            f"point")
+    require(point not in reach_within(decoded, stops, {vvma}, install),
+            f"from its call at 0x{install:x}, a path of {RESTART} reaches "
+            f"its call at 0x{point:x} without its call at 0x{vvma:x}: not "
+            f"hfence.vvma after the install")
+    sc_kept = not restart_switched("SKIP_CLEAR")
+    sc_linked = RESTART_SC_ENTRY in symbols
+    sc_named = named(RESTART_SC_ENTRY) if sc_linked else []
+    require(sc_named == ([(RESTART, 1)] if sc_kept else []),
+            f"{RESTART_SC_ENTRY} is named by {sc_named}, not " +
+            (f"called by {RESTART} alone, once" if sc_kept else
+             "by nothing, where the image's row leaves out its step"))
+    if sc_linked:
+        entry_alone(RESTART_SC_ENTRY, RESTART_SC)
+    else:
+        require(named(RESTART_SC) == [], f"{RESTART_SC} is named by "
+                f"{named(RESTART_SC)}, not by nothing, where "
+                f"{RESTART_SC_ENTRY} is not linked")
+    for sc in [pc for pc, at in calls.items()
+               if sc_linked and at == symbols[RESTART_SC_ENTRY]]:
+        require(point not in reach_within(decoded, stops, {sc}),
+                f"a path of {RESTART} reaches its call at 0x{point:x} "
+                f"without its call at 0x{sc:x}: not the store-conditional "
+                f"before the completion point")
 
 
 def check_restart_reach(functions, found, symbols):
@@ -3852,15 +4000,16 @@ def check_restart_files(decoded):
 def check_restart_code(elf, flat, functions, decoded_all, found, kinds,
                        symbols, map_text, boundary, copies, breach):
     """M18-3b's code rules for a restart image, after the role and
-    placement rules (rules 1, 2's atomic words, 5 to 8, and 3's files'
-    helper): check_restart_steps(), check_doorbell_entries(),
-    check_restart_point(), check_restart_reach(), check_restart_formed(),
-    check_restart_copy() where the image links the copy, and
-    check_restart_files() where the boundary is on."""
+    placement rules (rules 1, 2's atomic words, 5 to 8, 10, and 3's
+    files' helper): check_restart_steps(), check_doorbell_entries(),
+    check_restart_point(), check_restart_orders(), check_restart_reach(),
+    check_restart_formed(), check_restart_copy() where the image links the
+    copy, and check_restart_files() where the boundary is on."""
     require(map_text is not None, "a restart image needs its link map")
     check_restart_steps(found, symbols, kinds, breach)
     check_doorbell_entries(found, symbols)
     check_restart_point(functions, decoded_all, found, symbols)
+    check_restart_orders(functions, decoded_all, found, symbols)
     check_restart_reach(functions, found, symbols)
     check_restart_formed(functions, decoded_all, copies)
     if restart_vs_copy():
@@ -7394,10 +7543,12 @@ def run_mutations(toolchain, elf_data, flat, boot_img, pins, kernel, layout,
                   scenario=TWO_GUESTS):
     """Apply each mutation alone; each must be rejected for its reason.
 
-    A mutation patches the monitor's loaded bytes (monitor), the boot image
-    (boot), the ELF file alone (elf: a header or symbol), the layout's
-    constants (layout), the link map's text (map), or the flat image and
-    its copy in the boot image at an offset, or its length (flat).
+    A mutation patches the monitor's loaded bytes (monitor: at its
+    address, or, with no address, at each address of the (address, bytes)
+    pairs that it holds), the boot image (boot), the ELF file alone (elf:
+    a header or symbol), the layout's constants (layout), the link map's
+    text (map), or the flat image and its copy in the boot image at an
+    offset, or its length (flat).
     """
     results = []
     for name, kind, address, value, expected in mutations:
@@ -7406,8 +7557,10 @@ def run_mutations(toolchain, elf_data, flat, boot_img, pins, kernel, layout,
         mutated_map = map_text
         constants = LAYOUT
         if kind == "monitor":
-            patch(mutated_elf, mutated_flat, mutated_boot, address, value,
-                  BASE)
+            for at, data in (value if address is None else
+                             ((address, value),)):
+                patch(mutated_elf, mutated_flat, mutated_boot, at, data,
+                      BASE)
         elif kind == "boot":
             mutated_boot[address:address + len(value)] = value
         elif kind == "elf":
@@ -9950,7 +10103,19 @@ def restart_mutations(elf, flat, symbols, map_text, scenario, boundary,
     a clear, its readback gone, and its entry tailing the route's helper
     (3); the completion's executor not calling the tail (5) and the tail's
     route bits (4); a pristine copy's address formed in the dispatch and
-    in the control loop (7);
+    in the control loop (7); the fence.i's call on one path only, its
+    entry tailing the store-conditional's helper, the hfence.vvma's call
+    before the install, on one path only, and gone, its entry called from
+    the dispatch and tailing the store-conditional's helper, the tick's
+    entry tailing its helper, the hfence.vvma for one address, and the
+    tick's entry tailing the store-conditional's helper (10); where the
+    image's row keeps steps 5 to 8, the fence.i's call moved before the
+    placement, the device tree's placement gone, a placement called from
+    the dispatch, the device tree's placement moved to the dispatch (two
+    places in one mutation), the store-conditional's call on one path
+    only, gone, and moved to the dispatch (two places in one mutation),
+    its entry called from the dispatch, and its entry tailing step 7's
+    hvip helper (10);
     but in an EXTEND_LOG image, the control loop reaching the log's
     extension (9's admission); where the image links it
     (restart_vs_copy()), the VS-domain copy of SHA-256 reached from the
@@ -10045,6 +10210,109 @@ def restart_mutations(elf, flat, symbols, map_text, scenario, boundary,
         ("a pristine copy's address formed in the control loop",
          control_slot, formed, f"forms 0x{copy:x}, inside a pristine copy"),
     ]
+    # Rule 10's defects: the restart's call pairs, each named by its
+    # auipc; two of them swapped in one patch; and a bne from the last
+    # plain word before one of them to the word after it, a path that
+    # skips the call.
+    fence_i = call_site_in(elf, flat, RESTART, FENCE_I_ENTRY)
+    install = call_site_in(elf, flat, RESTART, EXEC_INSTALL)
+    vvma = call_site_in(elf, flat, RESTART, RESTART_FENCE_ENTRY)
+
+    def swapped(low, low_callee, high, high_callee):
+        require(low + 8 <= high, f"no call pairs at 0x{low:x} and "
+                f"0x{high:x} to swap")
+        patch = bytearray(flat[low - BASE:high + 8 - BASE])
+        patch[:8] = call_pair(low, symbols[high_callee])
+        patch[high - low:] = call_pair(high, symbols[low_callee])
+        return bytes(patch)
+
+    def bypassed(auipc):
+        source = max(pc for pc, width, insn in decoded
+                     if pc < auipc and width == 4 and
+                     insn & 0x7F not in (0x17, 0x63, 0x67, 0x6F, 0x73))
+        return source, struct.pack("<I", bne_word(source, auipc + 8))
+    fence_entry = word_slots(elf, flat, FENCE_I_ENTRY, BASE, 2)
+    vvma_entry = word_slots(elf, flat, RESTART_FENCE_ENTRY, BASE, 2)
+    tick_entry = word_slots(elf, flat, "be_mvp_exec_rearm_tick", BASE, 2)
+    monitor += [
+        ("the fence.i's call on one path only", *bypassed(fence_i),
+         "not fence.i before the completion point"),
+        ("the fence.i's entry tailing the store-conditional's helper",
+         fence_entry, tail_pair(fence_entry, symbols[RESTART_SC]),
+         f"{MVP_FENCE_I} is named by"),
+        ("the hfence.vvma's call before the install", install,
+         swapped(install, EXEC_INSTALL, vvma, RESTART_FENCE_ENTRY),
+         "not hfence.vvma after the install"),
+        ("the hfence.vvma's call on one path only", *bypassed(vvma),
+         "not hfence.vvma before the completion point"),
+        ("the hfence.vvma's call gone", vvma, struct.pack("<II", NOP, NOP),
+         f"{RESTART} calls {RESTART_FENCE_ENTRY} at []"),
+        ("the hfence.vvma's entry called from the dispatch", dispatch_slot,
+         call_pair(dispatch_slot, symbols[RESTART_FENCE_ENTRY]),
+         f"{RESTART_FENCE_ENTRY} is named by"),
+        ("the hfence.vvma's entry tailing the store-conditional's helper",
+         vvma_entry, tail_pair(vvma_entry, symbols[RESTART_SC]),
+         f"{RESTART_FENCE} is named by"),
+        ("the tick's entry tailing the hfence.vvma's helper",
+         tick_entry, tail_pair(tick_entry, symbols[RESTART_FENCE]),
+         f"{RESTART_FENCE} is named by"),
+        ("the restart's hfence.vvma for one address", matching_word(
+            elf, flat, RESTART_FENCE, BASE,
+            lambda insn: insn == HFENCE_VVMA_ALL)[0],
+         struct.pack("<I", HFENCE_VVMA_ALL | 10 << 15),
+         "not hfence.vvma zero, zero alone"),
+        ("the tick's entry tailing the store-conditional's helper",
+         tick_entry, tail_pair(tick_entry, symbols[RESTART_SC]),
+         f"{RESTART_SC} is named by"),
+    ]
+    if not restart_switched("SKIP_CLEAR"):
+        # Steps 5 to 8 are kept: step 5's two call pairs, the Image's,
+        # then the device tree's; and step 8's call pair and its entry.
+        place = sorted(
+            pc - 4 for pc, target, link in references(decoded, RESTART)
+            if target == symbols[RESTART_PLACE] and link == 1 and
+            struct.unpack_from("<I", flat, pc - 4 - BASE)[0] & 0x7F == 0x17)
+        require(len(place) == 2, f"{RESTART}'s call pairs to "
+                f"{RESTART_PLACE} are {[hex(pc) for pc in place]}, not two")
+        sc = call_site_in(elf, flat, RESTART, RESTART_SC_ENTRY)
+        sc_entry = word_slots(elf, flat, RESTART_SC_ENTRY, BASE, 2)
+        monitor += [
+            ("the fence.i's call moved before the placement", place[0],
+             swapped(place[0], RESTART_PLACE, fence_i, FENCE_I_ENTRY),
+             "not fence.i after the Image is written"),
+            ("the device tree's placement gone", place[1],
+             struct.pack("<II", NOP, NOP), f"{RESTART_PLACE} is named by"),
+            ("a placement called from the dispatch", dispatch_slot,
+             call_pair(dispatch_slot, symbols[RESTART_PLACE]),
+             f"{RESTART_PLACE} is named by"),
+            # Two places in one mutation (run_mutations()): the device
+            # tree's placement moved into the dispatch, two references
+            # kept.
+            ("the device tree's placement moved to the dispatch", None,
+             ((place[1], struct.pack("<II", NOP, NOP)),
+              (dispatch_slot, call_pair(dispatch_slot,
+                                        symbols[RESTART_PLACE]))),
+             f"{RESTART_PLACE} is named by"),
+            ("the store-conditional's call on one path only", *bypassed(sc),
+             "not the store-conditional before the completion point"),
+            ("the store-conditional's call gone", sc,
+             struct.pack("<II", NOP, NOP), f"{RESTART_SC_ENTRY} is named by"),
+            # Two places in one mutation, as the placement's above: the
+            # store-conditional's call moved into the dispatch, its one
+            # reference kept.
+            ("the store-conditional's call moved to the dispatch", None,
+             ((sc, struct.pack("<II", NOP, NOP)),
+              (dispatch_slot, call_pair(dispatch_slot,
+                                        symbols[RESTART_SC_ENTRY]))),
+             f"{RESTART_SC_ENTRY} is named by"),
+            ("the store-conditional's entry called from the dispatch",
+             dispatch_slot, call_pair(dispatch_slot,
+                                      symbols[RESTART_SC_ENTRY]),
+             f"{RESTART_SC_ENTRY} is named by"),
+            ("the store-conditional's entry tailing step 7's hvip helper",
+             sc_entry, tail_pair(sc_entry, symbols[RESTART_HVIP]),
+             f"{RESTART_SC} is named by"),
+        ]
     if not restart_switched("EXTEND_LOG"):
         # The control role's reach admits the log's extension in an
         # EXTEND_LOG image alone (restart_admitted()).
