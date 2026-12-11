@@ -2170,3 +2170,115 @@ project's repositories. None had the board, and nothing ran on one.
 
 No AI system accepted a result, re-set a limit, added a
 `Signed-off-by`, or pushed.
+
+## 34. After the release: M18-3, the build
+
+This section covers M18's build (M18-3, from 2026-12-07), on the
+workstation: the scenario `restart` and its tools, a VS domain's own
+restart, the management vocabulary, the notifications, the lifecycle's
+model, and the hostile-monitor images with every row in `./mvp/mvp
+check`. Two owner sessions made it, one after the other, both on
+`claude-opus-5.5`: the session that section 33 names, until 2026-12-10
+at 17:12Z, when the model service refused its next request and it
+stopped; then a new session, which took the work up from the files on
+2026-12-10 at about 20:51Z, after the workstation had lost power at
+about 18:31Z. Every sub-agent that wrote code, a test, a tool, a proof,
+or a draft ran on `claude-opus-5.5`, in a clone of its own whose
+pushes were disabled, under a brief that named what it might read; the
+range's reviewer ran on an unlisted model, read-only. None had the
+board, and nothing ran on one.
+
+- **The build.** Four lanes of coding sub-agents worked beside each
+  other, each design first and then in parts: the scenario and its
+  tools (M18-3a), which then wrote the restart runs' chains for
+  M18-3c and M18-3d; the guests' part of M18-3b to M18-3d (the role
+  programs and the management module's calls and doorbell); the
+  monitor, its checkers, the restart judge, and the rows (M18-3b,
+  M18-3c, M18-3d, and M18-3f); and the lifecycle's model (M18-3e).
+  The lanes' interfaces (the header's names, the scenario's records,
+  the expectation's form, the runs' chains) were fixed by the owner
+  session in one page, which each lane was held to. The build was
+  written afresh from the design: the characterization's records and
+  prototypes (section 33) were closed to every lane. The owner session
+  wrote each brief; read every line of each part; made its own runs of
+  each part's checks; made its own changes of the code and of the
+  tools, to see that each check fails when it should; and decided each
+  question that a lane raised. The counted lines of the monitor, the
+  generators, the guest, the model, and the test tools came to their
+  soft limits; each sub-agent stopped before its limit, as its brief
+  required, and the owner session put each limit to the responsible
+  human, who re-set them.
+- **The slow restarts.** In development runs a restart's path took
+  more than half its window several times. The owner session placed
+  the slow phases by its own runs on the processor's clock, and put
+  the margin to the responsible human, who chose to keep it, and later
+  to have a run whose only finding is a slow restart made again, every
+  attempt kept and reported.
+- **The range's review.** One further sub-agent, on an unlisted model,
+  which had written none of it, read the range read-only against the
+  design and the accepted tree, in one round: three major findings, none
+  a blocker. The owner session checked each against the code and took
+  all three. The monitor's sub-agent fixed two of them; the owner
+  session read each line of the fixes, ran their checks itself, and
+  changed copies of the code to see that the checks fail when they
+  should; it then asked for one more part of the image checker's rule
+  and, reading that, for one more failing case and for comments of the
+  judge and of the guests' build rules that said less than the code;
+  the same sub-agent wrote each, and the owner session read and ran
+  each again. The third finding was answered by a comment
+  that states, in the model's text, a narrowing that the owner session
+  had decided at the model's design review. The range did not go back to
+  the reviewer.
+- **The interruption.** When the first owner session stopped, the
+  owner's run of the verifier at M18-3f's end was under way, and the
+  monitor's sub-agent was idle; the workstation's power loss then
+  ended the run, in its last suite. The new owner session read the
+  state from the files and the build's records, ran the verifier again
+  from the start, and started a fresh sub-agent for the monitor's
+  lane, which read its lane's files and went on.
+- **The landing.** The owner session put the work on the public line's
+  working branch as 19 commits, built by its own tool from the lanes'
+  commits in the packages' order (the tools' first, the guest's after
+  the monitor's first part, the model's last), with the claim ledger's
+  pins set at each commit and a note sentence for each pin that moved;
+  the words' commit and the evidence record's follow them. The monitor's
+  sub-agent proposed the series, drafted the commit messages and the
+  ledger's sentences, fixed the working names left in the restart
+  checkers' comments and case names, and drafted its part of the
+  README's and the guide's words; the other lanes' sub-agents drafted
+  theirs; a further sub-agent, which had drafted none of them, applied
+  the words to the two pages as one scratch commit and checked each
+  statement against the tree, marking those that the tree does not show,
+  and the owner session showed each of those from its records of the
+  runs, or rewrote it; another sub-agent drafted the evidence record
+  from the tree and from the owner session's records of what it had run,
+  with the source of each statement. The owner session read each against
+  the code, corrected them, wrote this section, and completed the
+  evidence record from the checks' own outputs.
+- **The checks.** The owner session ran them: the verifier with every
+  suite on the content of M18-3f's end; from clean clones, a whole check
+  and the model's check at each of the range's code commits but the
+  seven that change the model's files alone, and the model's checks at
+  those seven, two of the whole checks twice (the evidence record says
+  why); and the gates at the words' commit. Whole checks of some commits
+  also ran on a second host, as development checks before those; no
+  record rests on them.
+- **The held results.** Nothing of them is in this range, and no
+  sub-agent had them.
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| The scenario, the generators', the policy checker's, and the partition tools' changes, and the runs' chains | A coding sub-agent, in parts; read and checked by the owner session | M18-3a, M18-3c, M18-3d |
+| The guests' role programs and the management module's calls and doorbell | A coding sub-agent, in parts; read and checked by the owner session | M18-3b to M18-3d |
+| The monitor's restart, vocabulary, notifications, and test switches; the checkers' rules; the restart judge; the rows; the hostile-monitor images | A coding sub-agent, in parts, and after the interruption a second, from the first's files; read and checked by the owner session | M18-3b to M18-3d, M18-3f |
+| The lifecycle's model and its gate | A coding sub-agent, in parts; read and checked by the owner session | M18-3e |
+| The range's review round | A further sub-agent, read-only, one round | The project's rule of one review round |
+| The review's fixes | The monitor's sub-agent; read and checked by the owner session | M18-3 |
+| The landing's proposal, the commit messages, the ledger's notes, and the README's and the guide's words | Drafted by the lanes' sub-agents; the words applied to the pages and checked against the tree by a further sub-agent; read against the code and corrected by the owner session | M18-3 |
+| The landing's series | The owner session's own tool | M18-3 |
+| The evidence record | Drafted by a sub-agent from the tree and the owner session's records; read, corrected, and completed by the owner session | M18-3 |
+| This section | The owner session | M18-3 |
+| Every sign-off, every re-set limit, and every push to the public repository | The responsible human alone | Each his own act |
+
+No AI system accepted a result, re-set a limit, added a
+`Signed-off-by`, or pushed.

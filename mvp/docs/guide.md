@@ -39,7 +39,8 @@ console. Harts 1 and 2 each run one
 domain, a Linux guest in its own 64 MiB G-stage window. Harts 3 to 7 are
 never started. MVP 1.0 ships exactly three scenarios, each a directory under
 `mvp/scenarios/` (M15 adds a fourth, `io-service`, under emulation: section
-12, and M16 a fifth, `remap`, under emulation: section 14):
+12; M16 a fifth, `remap`, under emulation: section 14; and M18 a sixth,
+`restart`, under emulation: section 15):
 
 | Scenario | What it runs |
 | --- | --- |
@@ -207,29 +208,32 @@ holds:
 | Directory | Contents |
 | --- | --- |
 | `build/mvp/gcc/`, `build/mvp/clang/` | `two-guests` |
-| `build/mvp/<toolchain>/te-poc/`, `build/mvp/<toolchain>/anchor/`, and, where the build has them, `build/mvp/<toolchain>/io-service/` and `build/mvp/<toolchain>/remap/` | `te-poc` and `anchor`, and `io-service` and `remap` (sections 12 and 14) |
+| `build/mvp/<toolchain>/te-poc/`, `build/mvp/<toolchain>/anchor/`, and, where the build has them, `build/mvp/<toolchain>/io-service/`, `build/mvp/<toolchain>/remap/`, and `build/mvp/<toolchain>/restart/` | `te-poc` and `anchor`, and `io-service`, `remap`, and `restart` (sections 12, 14, and 15) |
 | `build/mvp/variants/<toolchain>/<variant>/` | each variant: its own monitor and boot files where the variant changes the monitor, the boot files alone where it changes only the kernel, a DTB, or the shim (`./mvp/mvp variants`; section 3) |
 | `build/mvp/probes/<toolchain>/<probe>/` | the four probe images (`./mvp/mvp probes`) |
-| `build/mvp/gen/`, `build/mvp/gen/te-poc/`, `build/mvp/gen/anchor/`, and, where the build has them, `build/mvp/gen/io-service/` and `build/mvp/gen/remap/` | each scenario's generated header and expectation files, and the authority reports (sections 5 and 6); `io-service`'s also its derived unit state (section 12) |
+| `build/mvp/gen/`, `build/mvp/gen/te-poc/`, `build/mvp/gen/anchor/`, and, where the build has them, `build/mvp/gen/io-service/`, `build/mvp/gen/remap/`, and `build/mvp/gen/restart/` | each scenario's generated header and expectation files, and the authority reports (sections 5 and 6); `io-service`'s also its derived unit state (section 12) |
 
-`./mvp/mvp image-check` runs the image checker, `mvp/tests/check-image.py`,
-a semantic checker of each linked image against its scenario, and then its
-mutation test, an adversarial test in which every seeded defect must be
-rejected. Since M5 it also holds each QEMU-only image to its board image
-(`qemu-image-check`, `--qemu-image`): the same size and bytes but
-`text_offset`, with six seeded defects of the pair each rejected, recorded
-in `build/mvp/records/qemu-image-check.txt`. `./mvp/mvp budgets` measures
+`./mvp/mvp image-check` runs the image checker,
+`mvp/tests/check-image.py`, a semantic checker of each linked image
+against its scenario, and then its mutation test, an adversarial test in
+which every seeded defect must be rejected. Since M5 it also holds each
+QEMU-only image to its board image (`qemu-image-check`, `--qemu-image`):
+the same size and bytes but `text_offset`, with six seeded defects of
+the pair each rejected, recorded in
+`build/mvp/records/qemu-image-check.txt`. `./mvp/mvp budgets` measures
 the images that its rule in `mvp/Makefile` names against the layout's
 budgets: for each toolchain, the `two-guests`, `te-poc`, and `anchor`
 images, every variant but `payload` and `shim-rule` (which boot another
-image's monitor), the shell images, the boundary-off copies, and the probe
-images; it measures neither `io-service`'s images nor `remap`'s (the
-README's open item 183). `./mvp/mvp host-test` runs the host unit tests
-(`HOST_TESTS` in `mvp/Makefile`), each built with GCC and with Clang:
-fourteen for the plain monitor, and eleven for the CHERI variant, which
-runs neither `unit` and `gstage-io` (M15) nor `remap` (M16). The two
-outputs of each must be identical and their counts the ones the `Makefile`
-pins.
+image's monitor), the shell images, the boundary-off copies, and the
+probe images; since M16-3d also `remap`'s own images and each of its
+test images, and since M18 `restart`'s own and test images, but not
+`io-service`'s (the README's open item 183). `./mvp/mvp host-test` runs
+the host unit tests (`HOST_TESTS` in `mvp/Makefile`), each built with
+GCC and with Clang: sixteen for the plain monitor, and eleven for the
+CHERI variant, which runs neither `unit` and `gstage-io` (M15), nor
+`remap` (M16), nor `restart` and `restart-involved` (M18). The two
+outputs of each must be identical and their counts the ones the
+`Makefile` pins.
 
 `./mvp/mvp check` runs the off-board stages that the `check` target of
 `mvp/Makefile` lists as prerequisites, among them the lock, lint, the
@@ -278,8 +282,8 @@ of the scenario image built without it (`two-guests-off`, `te-poc-off`,
 | --- | --- | --- |
 | `k3-like` | AIA with IMSIC guest files; an `rv64` CPU with H, Sstc, Svade, and Smstateen, without Svadu, Sv48, or Sv57, as recorded for the COM260 | each scenario, every variant, and the probe images; under the boundary but for the probe images, `shim-rule`, and the copies built without it |
 | `k3-like-smepmp` (M11-7) | `k3-like` with Smepmp, under the image's Smepmp device tree and tables | each scenario, with GCC; `anchor`'s breach images (two since M11-7, and `breach-c` since M11-8) |
-| `rva23` | QEMU's RVA23S64 profile CPU, with AIA | the off copies of `two-guests`, `te-poc`, and `anchor`; `io-service` and `remap` have none |
-| `plic` | an `rv64` CPU with H, and the PLIC | the off copies of `two-guests`, `te-poc`, and `anchor`; `io-service` and `remap` have none |
+| `rva23` | QEMU's RVA23S64 profile CPU, with AIA | the off copies of `two-guests`, `te-poc`, `anchor`, and `restart`; `io-service` and `remap` have none |
+| `plic` | an `rv64` CPU with H, and the PLIC | the off copies of `two-guests`, `te-poc`, `anchor`, and `restart`; `io-service` and `remap` have none |
 | `no-sstc` | the accepted R5 QEMU CPU profile, without Sstc | `two-guests`' off copy, which must fail as `sstc` |
 | `firmware-version` | `k3-like` with the earlier firmware, OpenSBI v1.6 as pinned by `MVP_PIN_OPENSBI_*` (SBI 2.0) | `two-guests`' off copy, which must fail as `boot` |
 
@@ -293,37 +297,43 @@ its hook's record; since M15-3f an `io-service` attempt also has
 `.io-words.json`, the words that its judge gave the oracle, and
 `.io.txt`, the judge's record: section 12; since M16 a `remap` attempt
 also has `.remap-words.json`, the words that its judge gave the oracle,
-and `.remap.txt`, the judge's record: section 14). `attempts.tsv` lists
-each attempt's boot hart,
-verdict, and capture SHA-256, with the boot ELF it ran and that ELF's
-SHA-256, and four columns for the boundary: on or off, the PMP mode, the
-device tree's SHA-256, and the step of that tree (`control_hart`: `boot`
-for step 1, and since M11-8 `confined` for step 2).
-`summary.txt` has one line per run and ends with the totals line,
-`BE_MVP_QEMU: PASS` followed by the numbers of runs, attempts, and refused
-attempts.
+and `.remap.txt`, the judge's record: section 14; since M18 a `restart`
+attempt also has `.restart-words.json` and `.restart.txt`, likewise:
+section 15). `attempts.tsv` lists each attempt's boot hart, verdict, and
+capture SHA-256, with the boot ELF it ran and that ELF's SHA-256, and
+four columns for the boundary: on or off, the PMP mode, the device
+tree's SHA-256, and the step of that tree (`control_hart`: `boot` for
+step 1, and since M11-8 `confined` for step 2). `summary.txt` has one
+line per run and ends with the totals line, `BE_MVP_QEMU: PASS` followed
+by the numbers of runs, attempts, and refused attempts.
 
-**Refused attempts.** QEMU chooses its boot hart. When it is not hart 0, the
-shim's start rule starts hart 0 and parks the boot hart. If that boot hart is
-a domain hart of the run (hart 1 or 2), hart 0's firmware probe finds it
-STARTED, prints `BE_MVP:02 FIRMWARE_PROBED … started=<h>`, and fails closed
-with exactly `BE_MVP:FAIL firmware`. The checker's verdict is then
-`REFUSED`, a precondition that did not hold rather than an outcome, and the
-suite runs the image again, up to eight attempts in all
-(`BE_MVP_QEMU_ATTEMPTS`); a run whose every attempt is refused fails. A
-refused attempt exercises nothing of the run it replaced. On the board the
-same refusal stops the campaign and is never repeated (section 4). Only a
-run without the boundary can be refused: under the boundary the device
-tree restricts the cold boot to hart 0, the shim makes no HSM call, and a
-boot on another hart is a failure. Since M15-3f an `io-service` attempt
-that its judge calls `UNMET`, the buffer test's or its control's
-(section 12), with every other record of it passing, is made again
-likewise, under the same bound, and under the boundary too, where a
-refused attempt is not; a run whose every attempt is refused or unmet
-fails and says which. A `remap` attempt that its judge calls `UNMET`
-fails its run, and is not made again (section 14). In the
-suite run the excerpt below comes from, `gcc/te-poc-k3-like` was refused on
-boot hart 2 and passed on boot hart 4:
+**Refused attempts.** QEMU chooses its boot hart. When it is not hart 0,
+the shim's start rule starts hart 0 and parks the boot hart. If that
+boot hart is a domain hart of the run (hart 1 or 2), hart 0's firmware
+probe finds it STARTED, prints `BE_MVP:02 FIRMWARE_PROBED …
+started=<h>`, and fails closed with exactly `BE_MVP:FAIL firmware`. The
+checker's verdict is then `REFUSED`, a precondition that did not hold
+rather than an outcome, and the suite runs the image again, up to eight
+attempts in all (`BE_MVP_QEMU_ATTEMPTS`); a run whose every attempt is
+refused fails. A refused attempt exercises nothing of the run it
+replaced. On the board the same refusal stops the campaign and is never
+repeated (section 4). Only a run without the boundary can be refused:
+under the boundary the device tree restricts the cold boot to hart 0,
+the shim makes no HSM call, and a boot on another hart is a failure.
+Since M15-3f an `io-service` attempt that its judge calls `UNMET`, the
+buffer test's or its control's (section 12), with every other record of
+it passing, is made again likewise, under the same bound, and under the
+boundary too, where a refused attempt is not; a run whose every attempt
+is refused or unmet fails and says which. Since M16 a `remap` attempt
+that its judge and the capture checker both call `UNMET`, every other
+record of it passing, is made again likewise (section 14). Since M18 a
+`restart` attempt that its judge calls `MARGIN` (its every finding a
+path above half its window), every other record of it passing, is made
+again, at most three such attempts in a run, under the boundary too; a
+run whose every attempt was refused, unmet, or `MARGIN` fails and says
+which (section 15). In the suite run the excerpt below comes from,
+`gcc/te-poc-k3-like` was refused on boot hart 2 and passed on boot hart
+4:
 
 ```text
 BE_MVP_QEMU[gcc/te-poc-k3-like]: PASS attempts=2 refused=1 boot_harts=2,4 qemu_exit=0 (BE_MVP_CAPTURE[direct te-poc]: PASS)
@@ -1573,26 +1583,36 @@ not against anyone's intent.
 
 ### The development bundle
 
-`./mvp/mvp check` writes the development bundle, `build/mvp/evidence/check`,
-as one of its last stages. `./mvp/mvp evidence` writes it again from the
-last check's records and refuses a missing record, an unfinished QEMU suite,
-a QEMU attempt whose boot ELF or reference has changed since it ran, or a
-missing reference or export, and, where the build has `io-service`, a
-test suite or record that section 12 says it refuses. It also refuses an
-attempt of a `remap` run whose judge's record is missing or empty, does
-not end in the judge's `BE_MVP_REMAP: PASS` or `FAIL` line, or ends in its
-`FAIL` line where the attempt passed, and a `remap` judge's record beside
-an attempt of any other run (section 14). The bundle holds:
+`./mvp/mvp check` writes the development bundle,
+`build/mvp/evidence/check`, as one of its last stages. `./mvp/mvp
+evidence` writes it again from the last check's records and refuses a
+missing record, an unfinished QEMU suite, a QEMU attempt whose boot ELF
+or reference has changed since it ran, or a missing reference or export,
+and, where the build has `io-service`, a test suite or record that
+section 12 says it refuses. It also refuses an attempt of a `remap` or a
+`restart` run, or of either's test suite, whose judge's record is
+missing or empty, does not end in that judge's verdict line
+(`BE_MVP_REMAP:` with `PASS`, `FAIL`, or `UNMET`; `BE_MVP_RESTART:` with
+`PASS`, `FAIL`, or `MARGIN` and its number of findings), or ends in
+another word than the attempt's where the attempt was written `PASS`,
+`UNMET`, or `MARGIN`; such a record beside an attempt of any other run;
+and a counts' record (`io-service`'s since M15-4, `remap`'s since M16,
+`restart`'s since M18) whose head is not this tree's inputs, a unit of
+which names an attempt that did not pass, or which did not finish, and
+`remap`'s where its lines are not exactly those that the bundle derives
+again from its runs (sections 12, 14, and 15). The bundle holds:
 
 | Path | Contents |
 | --- | --- |
-| `bundle.txt` | `schema`, `kind=development`, the source commit and tree state (`clean`, or `dirty changed=<n>`), the lock's and the closure's SHA-256, the lock check's status, one `scenario=` line per scenario with its SHA-256 (and, for `te-poc` and `anchor`, the report's and the policy's), the image count, the count of listed outputs that name the commit (`images_commit_named=`), the reference and export counts (`references=`, `log_exports=`), the capture checker's self-test and mutation lines, the policy check's lines, the QEMU totals, and the U-Boot rehearsal's lines: `rehearsal=` (its summary's last line, or `absent` or `stale`) and one `rehearsal_<case>=` line per case; where the build has `io-service` (M15-3f), its test suite's totals (`io_tests=`) and the twins' verdict (`io_test_twins=`) |
+| `bundle.txt` | `schema`, `kind=development`, the source commit and tree state (`clean`, or `dirty changed=<n>`), the lock's and the closure's SHA-256, the lock check's status, one `scenario=` line per scenario with its SHA-256 (and, for `te-poc` and `anchor`, the report's and the policy's), the image count, the count of listed outputs that name the commit (`images_commit_named=`), the reference and export counts (`references=`, `log_exports=`), the capture checker's self-test and mutation lines, the policy check's lines, the QEMU totals, and the U-Boot rehearsal's lines: `rehearsal=` (its summary's last line, or `absent` or `stale`) and one `rehearsal_<case>=` line per case; where the build has `io-service` (M15-3f), its test suite's totals (`io_tests=`) and the twins' verdict (`io_test_twins=`), and since M15-4 its counts' last line (`io_counts=`); where it has `remap` (M16), its test suite's totals (`remap_tests=`) and its counts' last line (`remap_counts=`); where it has `restart` (M18), its test suite's totals with their `MARGIN` total (`restart_tests=`) and its counts' last line (`restart_counts=`), and among the QEMU totals the suite's `BE_MVP_QEMU_MARGIN` total |
 | `tool-record.txt`, `tool-lock.conf` | The lock check's output while bundling, and the lock |
-| `scenario/` | `two-guests`' `scenario.json` and expectation files, and `scenario/te-poc/`, `scenario/anchor/`, and, where the build has them, `scenario/io-service/` (M15) and `scenario/remap/` (M16), each with its `scenario.json`, `policy.te`, `authority-report.json`, and expectation files, each bound by SHA-256 to the generator's `SCENARIO.txt` |
+| `scenario/` | `two-guests`' `scenario.json` and expectation files, and `scenario/te-poc/`, `scenario/anchor/`, and, where the build has them, `scenario/io-service/` (M15), `scenario/remap/` (M16), and `scenario/restart/` (M18), each with its `scenario.json`, `policy.te`, `authority-report.json`, and expectation files, each bound by SHA-256 to the generator's `SCENARIO.txt` |
 | `images.sha256` | The image manifest: every image and guest input, by SHA-256 and path relative to `build/mvp/` |
-| `records/` | The checks' outputs: the image checker on the images, variants, and probes with its mutation tests; the budgets; the platform probe's layout rule; the partition tool's self-test; the board tools' dry run; the capture checker's self-test and mutations; and `records/policy/`, the policy check on each scenario with its report, its self-test and mutations, and the build-time negatives; and `records/platform/`, the platform description's checks (M15-3a), where `check` made them. Where the build has `io-service` (M15-3f), the test images' check (`image-check-io-tests.txt`) and the twins' comparison (`io-test-twins.txt`). Where the build has `remap` (M16), its own image check's record (`image-check-remap.txt`). The QEMU-only image check's record and the rehearsal driver's self-test stay under `build/mvp/records/`; the bundle does not keep them |
-| `qemu/` | Every QEMU attempt's capture, checker output, checker record, and oracle record, with `attempts.tsv` and `summary.txt`, and the log's export, `<stem>.log.json`, beside each checker record that has one (below), and each `remap` attempt's judge record, `<stem>.remap.txt` (M16) |
+| `records/` | The checks' outputs: the image checker on the images, variants, and probes with its mutation tests; the budgets; the platform probe's layout rule; the partition tool's self-test; the board tools' dry run; the capture checker's self-test and mutations; and `records/policy/`, the policy check on each scenario with its report, its self-test and mutations, and the build-time negatives; and `records/platform/`, the platform description's checks (M15-3a), where `check` made them. Where the build has `io-service` (M15-3f), the test images' check (`image-check-io-tests.txt`) and the twins' comparison (`io-test-twins.txt`). Where the build has `io-service`, also its own image check's record (`image-check-io-service.txt`) and, since M15-4, its counts' record (`io-counts.txt`). Where the build has `remap` (M16), its own image check's record (`image-check-remap.txt`), its test images' check (`image-check-remap-tests.txt`), and its counts' record (`remap-counts.txt`). Where it has `restart` (M18), the same three of its own (`image-check-restart.txt`, `image-check-restart-tests.txt`, and `restart-counts.txt`). The QEMU-only image check's record and the rehearsal driver's self-test stay under `build/mvp/records/`; the bundle does not keep them |
+| `qemu/` | Every QEMU attempt's capture, checker output, checker record, and oracle record, with `attempts.tsv` and `summary.txt`, and the log's export, `<stem>.log.json`, beside each checker record that has one (below), and each `remap` attempt's judge record, `<stem>.remap.txt` (M16), and each `restart` attempt's, `<stem>.restart.txt`, a `MARGIN` one's too (M18) |
 | `qemu/io-tests/` | Where the build has `io-service` (M15-3f): its test runs (section 12), as `qemu/` holds its suite, `summary.txt`, `attempts.tsv`, and each attempt's capture, checker output, checker record, oracle record, boundary record, and judge's record (`<stem>.io.txt`), with a hooked image's hook record (`<stem>.breach.txt`) and its plan under `qemu/io-tests/breach/`; no disk image and no log export |
+| `qemu/remap-tests/` | Where the build has `remap` (M16): its test runs (section 14), as `qemu/io-tests/` holds `io-service`'s, with each attempt's judge's record (`<stem>.remap.txt`), an `UNMET` one's too, and a hooked image's hook record and its plan under `qemu/remap-tests/breach/`; no log export |
+| `qemu/restart-tests/` | Where the build has `restart` (M18): its test runs (section 15), likewise, with each attempt's judge's record (`<stem>.restart.txt`), a `MARGIN` one's too, and a hooked image's hook record and its plan under `qemu/restart-tests/breach/`; no log export |
 | `sessions/` | M7's typed sessions: `sessions.txt`, `sessions.tsv`, and each attempt's capture, checker output, checker record, oracle record, keys, nonce, session record, and waits, and its export, `log.json` (below), under `<toolchain>/<image>/attempt-<n>/` |
 | `references/` | Every post-link reference manifest with its pin, `<toolchain>/<image>.json` and `.sha256`, as `build/mvp/references/` holds them |
 | `refusals.tsv` | For each QEMU run and U-Boot rehearsal case: the attempts, the refused attempts, the boot harts, and the final verdict |
@@ -4021,6 +4041,818 @@ after the machine had stopped. It is one run of one scenario.
   condition 2): functions that stage 1's readings name compile
   differently under `BE_MVP_REMAP`. For every other image each reading
   stands.
+
+## 15. Restart, notifications, and a vocabulary, under emulation (M18)
+
+This section is about M18, MVP 2.0's step (5): a VS domain that can be
+restarted, by its own reboot or by a peer's request, notifications
+between VS domains, and a vocabulary of management calls (pause,
+terminate, resume, restart, notify, and take). The
+[M18 plan](../../planning/mvp-m18-plan.md) bounds it, and its
+[design](../../planning/mvp-m18-design.md) decides the plan's
+seventeen rows, with the evidence for each invariant of Revision 7 of
+[security model v1](../../planning/security-model-v1.md). Everything
+below is emulation: nothing runs on the board, the CHERI variant builds
+no `restart` image, and no claim's page changes.
+
+### What `restart` is
+
+`restart` (`mvp/scenarios/restart/`, schema `be-mvp-scenario-v6`) has
+anchor's shape without the secret page: G0, VS domain 0 (`host_t`), on
+hart 1, and G1, VS domain 1 (`prot_t`), on hart 2, each a Linux guest,
+with anchor's two channel pages. G0 writes the request page (GPA
+`0x84000000`, HPA `0x118000000`), which G1 reads; G1 writes the
+response page, the page after it, which G0 reads. Its image runs
+under the physical boundary (section 10). What it adds is in four
+fields of the scenario file:
+
+| Field | In `restart` |
+| --- | --- |
+| `grants` | G0's management grant on G1: `pause`, `terminate`, `enter` (a resume), and `restart` |
+| `bindings` | G0's notification binding to G1, of bits `0xffffffff`; G1's to G0, of bits `0xffffffff`, with restart bit 63 |
+| `restartable` | G1, with its pristine copy at HPA `0x108c00000`, `0x400000` bytes |
+| `expect.mgmt` | the management calls that its guests' steps make, in the boot's order, each with the result of hart 0's decision |
+
+Its policy (`policy.te`) is anchor's without the secret page's type
+and rule, in Revision 7's notation (`planning/security-model-v1.md`,
+R7.6): class `domain` gains `restart`, and class `notification {
+signal }` is new. G0's domain rule on G1 allows the four functions,
+and each VS domain's type may signal the other's. G1's own restart is
+allowed by its row in `restartable`, and by no rule. The one variant,
+`restart-off`, is the image built without the physical boundary, for
+its rows on the `rva23` and `plic` machines, which run under QEMU's
+own device tree.
+
+Each guest's device tree (`mvp-guest-g0-restart.dtb` and
+`mvp-guest-g1-restart.dtb`, the plain guest's alone) carries its role
+(`be.role=restart-host` or `restart-prot`), the two pages, its denied
+accesses (`be.deny=`), and, last, its steps (`be.steps=`). The steps
+come from the chain, `mvp/scenarios/restart/steps.json`: G0's one
+list, and G1's lists, one for each stage. A run of G1 that reads stage
+s runs list s; a run that goes on into a later stage leaves that
+stage's list empty. Today's chain is runs 1 to 6 of the design's 5.2,
+in eleven stages:
+
+1. G1 beats every 50 ms; G0 pauses it and resumes it.
+2. G1 sleeps 500 ms before each beat; G0 pauses it for a second.
+3. G0 pauses it, resumes it, pauses it again, then terminates it and
+   restarts it.
+4. G1's new run beats, and goes on into stage 5.
+5. That run beats and reboots itself.
+6. The next run beats and panics.
+7. G0's first FID 5 call returns the notices of the restarts into
+   runs 2 to 4, coalesced into the restart bit, and G0 waits for that
+   bit, which clears it. The run after the panic arms its doorbell and
+   syncs; G0 pauses it, notifies it `0x1` and `0x2` while it is
+   paused, and resumes it, so that it takes `0x3`.
+8. That run notifies G0 `0x4` and `0x8`, which G0 takes, and reboots
+   itself.
+9. G0 takes the reboot's notice. The new run syncs; G0 pauses it,
+   resumes it, and notifies it `0x80`, which it does not take, since
+   it has not armed its doorbell.
+10. That run reboots itself with `0x80` in its word, which is dropped.
+11. G0 takes that reboot's notice; the last run beats and shuts down.
+
+G0 waits for each stage's acknowledgement, each intent, and the bits
+that it takes, and shuts down after the last notice.
+
+Each guest runs a role program of the plain guest's init, which the
+boot arguments of its device tree select: `be.role=restart-host` on
+VS domain 0, `be.role=restart-prot` on VS domain 1, each with
+`be.pages=0x84000000,0x84001000` (the request page, then the response
+page), `be.deny=` (the accesses that each run tries, and that the
+monitor must refuse, as M2's roles make them), and `be.steps=`, its
+script. `mvp/guest/mvp-io-args.h` is the rule of the arguments. Every
+other `be.` key is ignored, so that a tree may carry keys of its own,
+such as a test row's `be.test=`.
+
+The guests talk through the two declared pages, each written by one
+guest alone (the request page by VS domain 0, the response page by
+VS domain 1), and mapped through `/dev/mem`. Each word that they
+exchange is one aligned 64-bit store, an ASCII tag in its high 32
+bits and a number in its low 32:
+
+| Word | Writer | Value |
+| --- | --- | --- |
+| request word 0 | VS domain 0, step `S` | `STAGE(s)`, tag `BEST` |
+| response word 0 | VS domain 1, at each run's start and after each sync | `ACK(s)`, tag `BEAK`, `s` the stage that the run read |
+| response word 1 | VS domain 1, step `N` | `INTENT(k, s)`, tag `BEIN`, with `k << 8 \| s` |
+| the other words of each page | each page's writer, step `K` | its canaries, tags `BERQ` and `BERS`, each with its index |
+| the memory that a guest's child maps | that child, step `M` | its canaries, tag `BECN`, each with its index |
+
+A writer stores its data, executes `fence w, w`, and stores the word;
+a reader polls the word 1 ms apart, for at most 10 s of the guest's
+`CLOCK_MONOTONIC`.
+
+VS domain 0 has one list of steps. VS domain 1 has one list for each
+stage, empty for a stage at which no run of it starts, and each of its
+runs (each boot of its Linux) begins the same way:
+
+1. it loads the management module and maps the two pages;
+2. it reads the stage word, and refuses a stage that has no list;
+3. it makes its denials, in a child;
+4. it acknowledges the stage;
+5. it runs that stage's list.
+
+So one image, booted once, runs the whole chain of runs: VS domain 0
+writes a stage before each run of VS domain 1 starts, and each run
+takes its script from the stage that it reads. The scripts of
+`restart`'s two pinned trees are `mvp/scenarios/restart/steps.json`,
+which `mvp/tools/gen-dts.py` renders last on each tree's command
+line, and which the judge reads for each stage's script.
+
+The steps (`mvp/guest/mvp-io-args.h` has their grammar and bounds):
+
+| Step | Whose | What it does |
+| --- | --- | --- |
+| `S<s>` | VS domain 0 | writes `STAGE(s)` |
+| `A<s>` | VS domain 0 | waits for `ACK(s)` |
+| `I<s>` | VS domain 0 | waits for an intent of stage `s` |
+| `N<k>` | VS domain 1 | writes `INTENT(k, s)`, then waits until the stage word changes; after `N5` (a sync) the run acknowledges the new stage and goes on in it |
+| `W<ms>` | either | sleeps |
+| `B<n>:<ms>` | either | `n` beats, each a sleep and a line |
+| `T<type>:<reason>[=<e>]` | either | one system reset through the module's test reset, with the caller's type and reason |
+| `C<f>[:<target>[:<bits>]][=<e>]` | either | one call of the management extension's function `f`, 0 to 5 |
+| `D<bits>` | either | waits until the run's takes have brought every bit of `bits`, then clears those bits alone |
+| `K`, `M` | either | the canaries: of the guest's own page, or of a child's memory |
+| `E`, `H`, `R`, `X` | either, last alone | ends the run: power off, hold, reboot, or a panic |
+
+An `=<e>` is the SBI error that the call must return (else the run
+fails); with none, any error is taken and printed. The kinds of an
+intent are 1 `reboot`, 2 `panic`, 3 `reset`, 4 `end`, and 5 `sync`.
+
+### Its test scenarios and its negatives
+
+Some of the design's 5.3 rows need another grant or binding than
+`restart`'s. For them, seven test scenarios (`test-scenarios/`, schema
+`be-mvp-test-scenario-v1`) each edit `restart`'s grants, bindings,
+need sets, expectations, and policy rules alone. Each is a
+configuration of its own that the analyses accept, with its own
+configuration identity and its own image, `restart-NAME`, which runs
+under `restart`'s descriptor, trees, and tables:
+
+| Test scenario | What it changes | Row of 5.3 |
+| --- | --- | --- |
+| `g0-pause` | G0's grant on G1 narrowed to `pause` | 7 |
+| `g0-terminate` | G0's grant on G1 narrowed to `terminate` | 7, and row 15's `r15-11` |
+| `g0-resume` | G0's grant on G1 narrowed to `enter`, with `pause` | 7 |
+| `g0-restart` | G0's grant on G1 narrowed to `restart`, with `pause` | 7 |
+| `g1-grants` | a grant of G1's on G0: `pause`, `terminate`, and `enter` | 6, its control |
+| `no-g0-binding` | no binding from G0, and no `signal` rule for one | 11 |
+| `no-restart-bit` | G1's binding to G0 without its restart bit | 21 |
+
+None declares a management call: a test row's calls come from its own
+script. Nine build-time negatives (`negatives/`, row 20) are scenarios
+or policies that the analyses refuse, and no image exists for any of
+them:
+
+| Negative | What it changes | Fails |
+| --- | --- | --- |
+| `signal-monitor-memory` | a `signal` rule of G0's type on `monitor_mem_t` | A2, A3 |
+| `need-without-restart` | G0's need set on G1 without `restart`, the rule kept | A4 |
+| `shared-bit` | a second binding to G1's word, from G1, of a bit that G0's gives | A3, A5 |
+| `restart-bit-in-mask` | G1's binding to G0 giving bit 63, its own restart bit | A5 |
+| `signal-without-binding` | no binding from G0, its `signal` rule kept | A6 |
+| `switch-to` | `switch_to` in G0's domain rule on G1 | A7 |
+| `self-restart-rule` | a rule of `restart` on G1's own type | A3 |
+| `binding-without-rule` | G1's binding kept, its `signal` rule gone | A6, A8 |
+| `restart-without-rule` | G0's grant kept, `restart` gone from its rule | A8 |
+
+### Where the pristine copy lies
+
+The copy is declared in the scenario file, one for each restartable
+VS domain, as `remap`'s extents are. It is one 4 MiB extent, naturally
+aligned, in the free range between the staging reserve's end
+(`0x108600000`) and G0's window (`0x110000000`). That range holds
+thirty such extents, from `0x108800000`, its first 4 MiB boundary, to
+the one at `0x10fc00000`, which ends at G0's window. `restart`'s copy
+is at `0x108c00000`, where the characterization's prototype had it
+(the design's 4.3). The Image lies at the copy's start and may be at
+most `0x3ff000` bytes; the device tree lies at `0x3ff000`. In the
+partition descriptor the copy is the row `g1-pristine`, of content
+`pristine-copy`, in hart 2's profile alone, read: hart 2 holds nine
+rows of its own, and harts 0 and 1 eight each (the design's 4.3). By
+the design's 4.3, hart 0 fills the copy before any VS-domain hart
+starts, and no hart writes it again.
+
+### The guests' management module
+
+The plain guest's management module (`mvp/guest/mgmt/be-mgmt.c`) has
+three more ioctls since M18, in the plain build alone; the CHERI
+guest's module compiles as before:
+
+- `BE_MGMT_IOC_RESET`, `0xc0184245`: one SBI system reset with the
+  caller's type and reason, unchecked, so that a guest can make the
+  calls that its Linux never makes; the SBI error is handed back if
+  the call returns;
+- `BE_MGMT_IOC_FUNCTION`, `0xc0284244`: one call of the management
+  extension, with the caller's function, target, and bits, and its
+  SBI error and value handed back. Before any call it refuses
+  (`EINVAL`) a function above 5, bits for any function but 4
+  (notify), and a target for function 5 (take);
+- `BE_MGMT_IOC_TAKEN`, `0x80284246`: the oldest record of the
+  doorbell's log that the program has not read, or `EAGAIN`.
+
+**The doorbell.** A guest learns that its notification word holds
+bits by the VS software interrupt. The module sets it up at the run's
+first take (function 5), never at load, so that no other scenario
+runs anything new. Its handler clears `sip.SSIP`, takes the word
+(function 5) while its log of 64 records has room, and logs the take:
+its number, the `time` CSR and `sip` at the handler's entry, and the
+call's error and value. With the log full it takes nothing, and the
+bits wait in the word for a later take. The handler prints nothing.
+The program drains the log after each step, at each poll of a wait,
+each millisecond of `W` and `B`, and while `H` holds. The bits of each
+take that succeeded join the run's, which `D` waits for; so do those
+of a `C5` of the program's own.
+
+### Build and check it
+
+`./mvp/mvp check` generates and checks `restart` for the plain
+monitor; the CHERI variant builds no `restart` image. The tools'
+stages, in `check`'s order:
+
+- `lint` runs the policy checker's self-test, 373 cases, among them
+  `restart`'s check, 44 malformed records of it, each refused, a copy
+  that ends at G0's window, which passes, its negatives, and its test
+  scenarios;
+- `policy-negatives` checks `restart`'s policy, records its report
+  (`build/mvp/records/policy/restart.json`), which must equal the
+  generator's byte for byte, and requires each of its nine negatives
+  to fail exactly as it declares, with no header written: 37
+  negatives in all;
+- `restart-test-scenarios` checks each test scenario's policy
+  (`tools/policy-check.py --test NAME`), records it as
+  `restart-test-NAME`, and requires its report to equal the one that
+  `tools/gen-scenario.py --test NAME` generated:
+
+  ```text
+  BE_MVP_RESTART_TEST_SCENARIOS: PASS scenarios=7
+  ```
+
+- `guest-pin-check` checks `restart`'s two device trees against their
+  pins;
+- `partition-check` checks `restart`'s descriptor, trees, tables, and
+  records, which read the image of `restart`'s monitor; and the
+  partition tools' self-tests of `restart` run in `tools-check`.
+
+The generator's self-test of `restart`, and then its generation into
+`build/mvp/gen/restart/`, come before `policy-negatives`, which reads
+its report. The policy check of `restart` alone ends:
+
+```text
+BE_MVP_POLICY: PASS scenario=restart grants=13 flows=2 checks=8 config=<64 hex digits>
+```
+
+What each tool checks:
+
+- **`tools/policy-check.py`**:
+  - each field by its form; a secret page, a unit, and M16's states
+    are refused by name;
+  - a grant names functions of the vocabulary, joins two VS domains,
+    and grants `restart` on a restartable one alone;
+  - a binding gives bits, not none, of its receiver's 64-bit word,
+    and a restart bit only from a restartable sender;
+  - the copy's size and alignment, its place between the staging
+    reserve's end and G0's window, that end included, and that it
+    meets no other extent of the manifest;
+  - A1 to A8, with Revision 7's readings of the two classes.
+- **`tools/gen-scenario.py`**, after the policy check:
+  - the roles, and each VS domain's denied accesses against its
+    tree's `be.deny`; no console input; the measured VS domain;
+  - each management call's result, by hart 0's decision in its
+    checks' order; each VS domain's run, 1 at boot and one more at
+    each restart; each MGMT row's `seq`, from 1 in each run of its
+    caller; and `expect.counters.refused`, which must equal the calls
+    that a VS domain's own hart answers not supported or an invalid
+    parameter, as many in every run of each VS domain;
+  - the Image against the copy's `0x3ff000` bytes;
+  - the header's static assertions: each copy in the free range with
+    room for its tree, and each binding between two VS domains, its
+    bits apart from its restart bit;
+  - with `--test`, each test scenario, generated as `restart` is.
+- **`tools/gen-dts.py`**: the two trees, for the plain guest alone,
+  and the chain's form: its keys and schema, VS domains 0 and 1 alone,
+  the steps' characters and length, and one list for G0.
+- **`tools/gen-partition.py` and `tests/check-partition.py`**:
+  - the copy's row, its one reader, its alignment, and its place,
+    with the free range's end included;
+  - that it meets no other extent;
+  - the doorbell, `own-software`, among each VS-domain hart's
+    interrupts and no other hart's;
+  - the authority report's `restartable` rows against the copies.
+
+### Read a run: the guests' lines
+
+The guests' lines are `MVPINIT 22` to `25`, whose forms
+`mvp/guest/mvp-io.c`'s opening comment lists. Each `22`, `23`, and
+`25` line but `args`, `script`, `takes printed`, and `error` ends with
+`count=<c> time=<t>`: `c` the run's beats so far, `t` the `time` CSR.
+`n=<n>` is the step's place in its list, from 1.
+
+| Line | When |
+| --- | --- |
+| `22 RESTART args`, `22 RESTART script` | each run's arguments, and its script's lists, steps, and the first 16 hex digits of its SHA-256 |
+| `22 RESTART stage read=<s> word=<a>` | VS domain 1's read of the stage, at its run's start |
+| `22 RESTART ack write=<s>` | VS domain 1's acknowledgement: without `n=` at its run's start, with `n=` after a sync |
+| `22 RESTART stage write`, `ack seen`, `intent seen` | VS domain 0's `S`, `A`, and `I` |
+| `22 RESTART intent write`, then `22 RESTART go stage=<s>` | VS domain 1's `N`, and the stage word that ended its wait |
+| `22 RESTART beat` | each beat |
+| `22 RESTART fill page`, `22 RESTART fill memory` | `K` and `M`, with the first canary |
+| `22 RESTART bits want=<a> have=<a>` | `D` met: `have` is the run's bits when it was met |
+| `22 RESTART hold` | `H` |
+| `22 RESTART stall n=<n> want=<what> value=<a>` | a wait that gave up after 10 s, with the last value that it read |
+| `22 RESTART error step=<what> error=<errno>` | a set-up that failed |
+| `22 RESTART takes printed=64` | once, after the run's 64th take |
+| `23 CALL`, then `23 DONE` | `C`: the call, then its SBI error and value against `expect`, or the ioctl's refusal |
+| `24 TAKE seq=<n> time=<t> sip=<a> error=<e> bits=<a>` | each of the run's first 64 takes by the doorbell's handler, with the handler's `time` |
+| `25 RESET` | `T`'s call and what it returned; `R` and `X`, before the reboot or the panic |
+
+A run that fails (a set-up, a stall, an expected error not met, a
+refused ioctl) prints `MVPINIT 05 RESULT fail` and holds: the peer's
+action, or the boot's budget, ends it.
+
+From the capture checker's fixture
+(`mvp/tests/fixtures/qemu-restart-gcc-m18.log`), cut: the start of VS
+domain 1's first run; its second run's sync into stage 5; and its
+fourth run's take of `0x3`, the bits of the two notifications that VS
+domain 0 made while that run was paused:
+
+```text
+BE_MVP_G0: MVPINIT 22 RESTART stage write=1 n=1 count=0 time=5343370
+BE_MVP_G1: MVPINIT 22 RESTART stage read=1 word=0x4245535400000001 count=0 time=5411245
+BE_MVP_G0: MVPINIT 22 RESTART ack seen=1 n=2 count=0 time=5530076
+BE_MVP_G1: MVPINIT 22 RESTART ack write=1 count=0 time=5483972
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=1 time=6753066
+BE_MVP_G1: MVPINIT 22 RESTART intent write=4 kind=sync n=2 count=4 time=185687509
+BE_MVP_G0: MVPINIT 22 RESTART intent seen=4 kind=sync n=27 count=23 time=185721696
+BE_MVP_G1: MVPINIT 22 RESTART go stage=5 word=0x4245535400000005 n=2 count=4 time=185780818
+BE_MVP_G0: MVPINIT 22 RESTART stage write=5 n=28 count=23 time=185723809
+BE_MVP_G1: MVPINIT 22 RESTART ack write=5 n=2 count=4 time=185782364
+BE_MVP_G1: MVPINIT 24 TAKE seq=1 time=212340470 sip=0x22 error=0 bits=0x3
+BE_MVP_G1: MVPINIT 22 RESTART bits want=0x3 have=0x3 n=3 count=0 time=212833501
+```
+
+The console interleaves the two guests' lines as hart 0 drains them,
+so a line can come after a later one of the other guest (above, VS
+domain 0's `ack seen` before VS domain 1's `ack write`, and VS domain
+1's `go` before VS domain 0's `stage write`). Order the two guests'
+lines by `time`, which both read from one counter, not by their place
+on the console; each guest's own lines are in its order.
+
+**Across a pause** a paused guest's lines stop, and its next beat
+line has the next `count` and a `time` that has jumped by the pause:
+the guest went on from its saved frame. **Across a restart** the
+new run's lines begin again: `01 START`, `02 UNAME`, `args`,
+`script`, `stage read`, its denials' `08` lines, and `ack write`
+without `n=`.
+
+### How a restart happens
+
+A VS domain's own reboot, its kernel's SBI system reset call with a
+cold or warm reboot and no reason (as a panic that reboots makes it),
+and a peer's restart (FID 3, with a `restart` grant) are both requests
+to hart 0, which decides them as it decides a pause (the design's 4.4).
+A restart is decided only for a restartable VS domain, in a phase that
+allows it: a peer's of a paused or terminated VS domain, an own reboot
+of a running one that no other request involves. Hart 0 then takes
+each other VS domain's outbound head as the restart's mark, refuses
+each request below a mark that names the restarting VS domain (it is
+stale: its target's run will be gone; an invalid state), and posts
+RESTART to the target's hart once each other ring is taken to its mark
+(4.8).
+
+The restarting hart takes RESTART in its management wait, or, paused
+or terminated, in its parked loop, and runs the restart itself, in HS
+mode, waiting on no other hart: the earlier run's bits and doorbell
+cleared; the window and each page that the VS domain may write
+cleared, word by word, and read again; the Image and the tree placed
+again from the pristine copy, compared with it, and hashed against
+their launch digests; the interrupt state cleared; the first entry's
+own steps again, the install of the sealed G-stage root among them;
+the saved frame from the first entry's; then the completion point
+(step 17), RESTARTED, and the tail (4.2). Each failed check fails the
+boot, before the completion point (4.10).
+
+Hart 0 then prints `BE_MVP:12 DOMAIN_RESTARTED`, just after the
+request's MGMT line: the VS domain, its new run, its requester, the
+earlier run's totals, the new run's entry, the dropped bits, the
+receivers of the restart's notices, four stamps (RESTART's take, and
+the ends of the clear, the placement, and the hashes), the launch
+register, which no restart moves (a restart is not measured), and the
+record's time. Every later record of that VS domain carries the new
+run, and hart 0 refuses one of another run (`BE_MVP:FAIL run`).
+
+A restart's path is measured from its request's post to hart 0's answer,
+which hart 0 makes once it has taken RESTARTED, by the capture's own
+stamps, in seven intervals, each a field of the judge's path line:
+`handoff`, from the request's post to the restart's start on the
+restarting hart, once it has taken RESTART (the request's wait for hart
+0, hart 0's decision and its drain to the marks, and RESTART's wait for
+the target, among it); `clear`, the restart's steps 2 to 4; `copy`, step
+5; `hash`, step 6; `entry`, steps 7 to 15, to the time at which the
+restart re-arms the hart's tick for the new run, its start; `report`,
+from that start to RESTARTED's post (steps 16 to 18); and `decision`,
+from that post to hart 0's answer (RESTARTED's wait in the restarting
+hart's ring, and hart 0's taking of it). The path line gives `decision`
+first; the names `decision` and `handoff` are historical, and their
+rename is owed with the judge's next change. The requester's window is
+16,777,216 ticks (2^24, about 1.7 s at QEMU's 10 MHz `time`); a path
+above half of it, 8,388,608 ticks, is a finding of the judge (4.10: the
+design leaves the margin to be measured). In a whole check of 2026-12-10
+at the build's last tree, whose records are kept outside the tree,
+`restart`'s GCC run on `k3-like` measured five restarts of VS domain 1
+at 3.1 to 5.6 million ticks each, the clear about 1.7 million of them.
+Each guest's request is measured by its own lines, from its call to its
+answer (the guest's `time` CSR), and held to the same margin, each
+function's greatest on a `call` line. A notice is measured from its post
+to hart 0's taking of the receiver's report (its `BE_MVP:NOTICE` line's
+`service`), the greatest for each run of a receiver on a `notice` line,
+and held to the run budget alone: it has no window, and a finding of it
+is never a margin's.
+
+### Read a run: the judge
+
+`tests/check-restart.py judge` reads one attempt of `restart`'s images:
+the console, the expectation (restart's, or a test row's), and, in a
+test row, the oracle's record and saves. It writes its record beside
+the attempt's: a line for each path (each restart's, each function's
+greatest request's, and each receiver's greatest notice's); in a row
+with state words or a hook, which witness decides its end and which
+hold it; each finding that the row admits, as a note; a line for each
+finding; and last `BE_MVP_RESTART: PASS findings=0`, `FAIL findings=N`,
+or `MARGIN findings=N`.
+
+- **The script lines.** Each guest prints its script's digest; the
+  judge holds it to the first 8 bytes of the SHA-256 of the `be.steps`
+  in its tree (a guest may print none in a row whose declared failure
+  comes before its init's first line). In `restart`'s own runs, the
+  expectation's management rows must equal the calls of the chain's
+  scripts, VS domain 0's and, run by run, VS domain 1's, so that the
+  chain (`scenarios/restart/steps.json`) and the expectation cannot
+  drift apart.
+- **The witnesses.** A test row names what the oracle reads at the
+  run's end, and the record's saves must be exactly those, each at its
+  declared address and of its declared size: the window, the request
+  and response pages, and the cut point's dump (40 CSRs, the seven
+  guest interrupt files, and its magic). In a row whose dump must hold
+  the first entry's state (its witness `start`), the pristine copy is
+  saved too, and the dump's CSRs that the image holds are read again
+  by name. Then `vsatp` by name, which must be zero, where the row
+  reads it, and each named hart's state words (its phase, its failure
+  class, its run, and its bits). Each value is expected from the
+  build's files and the declaration, never from a run; `hedeleg` at
+  the cut point, which the hart's WARL field leaves open, is taken from
+  the first entry's READY line.
+- **The paths.** Each restart's, each request's, and each notice's, as
+  above.
+
+A finding names its rule. What a row declares (its ends, the capture
+findings that it admits, and its witnesses) is what its run must show:
+a declared end or an admitted finding is no failure, and the judge
+fails the run where it shows otherwise. The capture checker judges the
+same attempt under the row's end, with the row's reference (`c-canary`,
+which declares two ends, under the one that its console shows); an
+attempt passes only when both pass.
+
+### The margin's retry
+
+An attempt whose judge's every finding is a path above half its window
+is `MARGIN`, not `FAIL`: by the responsible human's decision of
+2026-12-09, `tests/run-qemu.sh` makes it again, if every other record of
+it passes as for a pass (the capture checker, the exit, the oracle, and
+the boundary, halt, and breach records), at most three such attempts in
+a run. Each `MARGIN` attempt prints a `BE_MVP_QEMU_MARGIN` line for each
+such path (a restart's path line, with its seven intervals, or a
+request's call line), and a run prints its number of `MARGIN` attempts;
+the suite's totals give the `MARGIN` attempts against every judged
+attempt of `restart`'s runs. A run whose every attempt was refused,
+unmet, or `MARGIN` fails, and says which. In the whole check of
+2026-12-10 named above, one attempt of 108 was `MARGIN`: Clang's
+`restart` run on `k3-like`, a path of 9,362,681 ticks (its clear
+7,722,329), which passed at its second attempt.
+
+### The test rows
+
+`mvp/scenarios/restart/tests.json` declares the rows of the design's
+5.3: 94 rows, held to `mvp/tests/restart-cases.json`, one entry for
+each of 5.3's 21 rows. Every read of the declaration is held to that
+list: each row's cases are the list's, each case's rows exactly the
+list's, and each row's switches exactly the list's.
+
+- A test (`t-`) seeds one case's defect, by test switches of the
+  monitor (`mvp/src/mvp-restart.h`'s names), by its guests' script, by
+  a hostile-monitor hook, or by a test scenario's configuration, and
+  must end as the row declares.
+- A control (`c-`) seeds the defect with the check that would refuse it
+  left out, where it has one, and must show what that check prevents
+  where this emulator can show it.
+- A path of row 15's table (`r15-`) runs one way of a VS domain's own
+  reboot, and must end as the table has it.
+- A hostile-monitor row (`h-`): below.
+
+Each row's image is `restart`'s monitor with `BE_MVP_RESTART_TEST`, a
+define for each switch, and their bits as its mask, which the image
+holds in `be_mvp_restart_test`; the image checker refuses a test image
+as `restart`'s own and `restart`'s own as a test image. Its trees carry
+the row's script (`check-restart.py dtb`); its header and expectation
+are the row's (`header`, `expect`).
+
+`./mvp/mvp check` runs every row (`restart-test-check`): 100 runs, each
+on `k3-like`, and on each further machine that the row names (four on
+`k3-like-smepmp`, one on `rva23`, one on `plic`). Each is judged by the
+capture checker under the row's end (`c-canary`'s, which declares two,
+under the one that its console shows), and by the judge with its row,
+whose verdict must be `PASS`.
+
+### The hostile-monitor rows
+
+Row 16 of 5.3 stands for a breached hart: HS-mode code that acts once,
+in place of what an honest hart does, and a witness outside the
+monitor's console that shows the effect.
+
+- `h-g1-stores`: VS domain 1's hart, after its activation, makes ten
+  8-byte stores (`breach.json`, `S1` to `S10`): into its own restart
+  words and published page, and into VS domain 0's window, tree's page,
+  G-stage pool, published words, request page, hart mailbox, and
+  private state. Each is refused under the boundary, on `k3-like` and
+  `k3-like-smepmp`; its `-off` copy, built without the physical
+  boundary, must make each. The witnesses are the hook's record and
+  each store's word.
+- `h-g1-fake`: at its VS domain's first exit, VS domain 1's hart posts
+  a RESTARTED of run 2 that no RESTART came before; hart 0 refuses it
+  (`BE_MVP:FAIL ring`).
+- `h-g0-run`: VS domain 0's hart posts a notification of bit 0 to VS
+  domain 1 whose run word is 0; hart 0 refuses it (`BE_MVP:FAIL run`,
+  its `BE_MVP:RUN` line naming the record, its run word, and the run
+  held).
+- `h-g0-bits`: VS domain 0's hart notifies VS domain 1 of bit 40, then
+  of bit 63, which its binding does not name; hart 0 denies each
+  (`SBI_ERR_DENIED`, in its audit lines), and the run passes, with no
+  bit pending at VS domain 1.
+- The `h-c-` rows: hart 0, at VS domain 0's first notify to VS domain 1
+  that it delivers, acts in the delivery's place. `h-c-bound` adds bit
+  31 to the notify, and posts VS domain 0 a notice of bit 63 from VS
+  domain 1 with no restart, each bit one that a binding names; each
+  receiver takes its bits, and the run passes. `h-c-unbound` adds bits
+  31 and 40; `h-c-restart-bit` posts VS domain 1 a notice of bit 63
+  from VS domain 0, whose binding names no restart's bit; `h-c-resume`
+  resumes VS domain 1, which nobody paused: in each, VS domain 1's hart
+  refuses what it is given (`BE_MVP:FAIL tick`). `h-c-restart`
+  restarts a paused VS domain 1, which nobody asked, and its hart
+  carries the restart out to the completion point, where the row stops
+  it; `h-c-restart-running` restarts it while it runs, and its hart
+  refuses RESTART (`tick`); `h-c-restart-run` posts it a RESTART that
+  names the run after the next, which its hart refuses (`run`).
+
+In each row but `h-g1-stores` and its copy, the witness is the
+oracle's read of a VS-domain hart's state words (its phase, its
+failure class, its run, and its bits), whatever hart 0's console says;
+in `h-c-restart`, the window, the request and response pages, and the
+dump as well.
+
+A row's capture findings that the hook causes (`hook-exits`,
+`hook-mgmt`, `hook-notice`) are admitted by name, on the hooked hart's
+own lines alone; the same finding elsewhere fails. These rows show what
+a breached hart can do, which the limit's sentences of the design's
+5.5 state; they add to no count.
+
+### The claim's counts
+
+After the runs, `tests/check-restart.py counts` writes the record of
+the design's 5.5, `records/restart-counts.txt`, from the check's own
+runs: `restart`'s own and every row's. Its head gives the schema
+(`be-mvp-restart-counts-v1`), the SHA-256 of the declaration, of the
+list of cases, and of `restart`'s expectation, and the rule by which a
+run is left out:
+
+> rule 5.5's "with honest HS code", read: no row of case 16 (the
+> hostile-monitor images), no boundary-off copy (an attempt whose
+> boundary is off), and no test switch but STOP (the cut point's, which
+> changes nothing before the completion point); each run left out is an
+> apart line, with its reasons and its switches
+
+Then an `apart` line for each run left out, with its reasons; a line
+for each unit, naming its attempt and the SHA-256 of its judge's
+record; and last the totals. The units:
+
+- `n`, a boot stopped at its restart's completion point (a row whose
+  one switch is the cut point's), with its image's SHA-256, its log
+  reference's, and the restarting VS domain's Image and tree as
+  placed;
+- `m`, the words that the restarting VS domain's guest wrote in its
+  earlier run, by where (its page of the channel, the response page at
+  `0x84001000`; and the free memory of its kernel, in its window), from
+  its fill lines;
+- `p`, a restart of `restart`'s own runs whose new run's guest printed
+  its init's first line (a row's restarts count for none);
+- `k`, a request refused `SBI_ERR_DENIED` (no grant, no binding, a bit
+  that the binding does not name, or the caller itself), its audit
+  line paired with its guest's account of the same function;
+- `j`, a notification made pending: the audit line of a notify that
+  succeeded, or a notice's receipt.
+
+In the whole check of 2026-12-10 named above, the counts' record's last
+line:
+
+```text
+BE_MVP_RESTART_COUNTS: n=2 m=13108220 p=15 k=18 j=53 taken=36 apart=62
+```
+
+`taken` counts the `j` units whose every bit the receiver's run then
+took by FID 5, 36 of the 53; `apart`, the runs left out. The two `n` are
+`t-canary`'s runs on `k3-like` and `k3-like-smepmp`, whose `m` are 510
+words of the response page and 6,553,600 of memory in each; the 15 `p`
+are five restarts in each of `restart`'s three runs under the boundary
+(its four boundary-off runs, on `rva23` and `plic`, are apart). The
+evidence bundle holds the record's head to the tree, each unit to an
+attempt of its own runs that passed, and its last line to the totals'
+form; it does not count again.
+
+### The model's gate
+
+```sh
+./be model-check
+```
+
+runs the model's gates, the lifecycle model's second
+(`model/tests/run-lifecycle.sh`, after the mapping protocol's, in
+`model/Makefile`'s `proof` target), and `./be evaluate` runs them again
+in the model's rootless evaluator image. The lifecycle model is seven
+modules, `model/proof/Lifecycle*.v`, which import the standard library
+alone: nothing of Model 0.2, of stage 1, of Model 0.3, or of M16's model
+is a premise. In it a run is any interleaving of hart 0's steps, the
+VS-domain harts' steps, and the guests' own steps, and any hart may fail
+the boot at any step (which stands for a full ring, a wait past its
+bound, or a readback that fails). Hart 0 decides each request against
+the sealed records and the phases and runs that it tracks; a VS-domain
+hart takes what hart 0 sends to it and carries it out; and a restart is
+one step of the target's hart, to the start state, then its report.
+
+`LifecycleClaims.v` states the six obligations of the M18 design's
+4.12, each a theorem made of parts, each part a theorem of its own:
+
+- **An entry after each event** (`entry_after_events`). After a resume,
+  a VS domain is entered from the frame saved at its pause, in the same
+  run. A run's first entry, at boot or after a restart, is at the start
+  state, in a run one past the last entry's. A paused, terminated, or
+  shut-down VS domain is not entered, and leaves that state only by a
+  resume or a restart; a shutdown is final.
+- **The authority does not change** (`authority_immutable`). No step, a
+  guest's among them, writes the sealed configuration (its grants and
+  its bindings, with their restart bits; its restart attributes; and
+  each VS domain's G-stage root, first-entry frame, start value from the
+  pristine copy, and physical access profile) or a VS domain's published
+  copy of it, so every state that a run reaches holds them as sealed.
+- **Request safety** (`request_safety`). Every order, notification,
+  RESTART, and notice that a VS-domain hart takes was decided by hart 0:
+  an order, a notification, or a RESTART for the request pending on its
+  VS domain, which its maker's grant or binding allowed, or which a
+  restartable VS domain made for its own restart; a notice for a
+  restart, on a binding with a restart bit. A request that hart 0
+  delivers is a restartable VS domain's own restart, with nothing
+  pending on it and no notice to it, or another VS domain's request that
+  a grant or a binding allows, to a target involved in nothing (no
+  request pending on it, none of its own awaiting its answer, no notice
+  in flight to it), in a phase that the function allows, and published
+  in the target's current run. A hart takes each record only in a phase
+  that admits it: a take of any other fails the boot. No VS domain is
+  the target of a request and of a notice at once; a VS domain has at
+  most one request pending, and awaits its answer exactly then; and
+  where there are two VS domains, at most one request involves each at a
+  time, as its target or its requester.
+- **Each run's first entry is fresh** (`first_entry_fresh`). A run's
+  first entry is at the start state, with its G-stage root installed.
+  Every record in a VS domain's rings names its hart's current run, and
+  no request published before its target's latest restart was decided
+  is delivered: when hart 0 posts the RESTART, every request left for
+  the restarted VS domain names its new run. The restart's step changes
+  no other hart, no ring but its own inbound one, and nothing of hart 0.
+- **An install before every entry** (`install_before_entry`). Every
+  entry is from a hart that holds its sealed G-stage root, first set by
+  the boot's install; no step clears it or sets another.
+- **No wait on a guest** (`no_wait_on_guest`). From every state that a
+  run reaches, the harts' own steps, with no step of any guest, reach a
+  failed boot or a state in which every ring is taken (but what is left
+  for a shut-down hart), every hart is at rest, and nothing is in flight
+  at hart 0. So a decided restart, resume, or notification completes, or
+  the boot fails. The boot's end, which a decided restart holds back, is
+  not a state of the model.
+
+Three more statements, from Revision 7's I49 to I51: a VS domain's word
+holds only bits that a binding to it names; a restart bit reaches a VS
+domain only by a restart's notice; and hart 0's run number of a VS
+domain rises only by one, when it decides a restart.
+
+`LifecycleRestart.v` builds two instances, with runs computed from their
+starts, so that the statements' antecedents have cases. The first has
+`restart`'s shape: VS domain 0 pauses VS domain 1, notifies it while it
+is paused, resumes it, terminates it, and restarts it, and VS domain 0
+is told by the restart's notice; on another run, VS domain 1 restarts
+itself while VS domain 0's request to pause it waits, and that request
+is refused as stale. The second has three VS domains, and a run on which
+two requests involve one VS domain at once, both completing: so the last
+part of request safety is stated of two VS domains alone.
+
+The premises. Each theorem takes as hypotheses a well-formed
+configuration (4.5's validation and 4.1's bounds) and, where it speaks
+of one state, a boot that has not failed: a failed boot takes no step.
+The model's definitions take the rest of 4.12's premises, and 4.12 says
+what discharges each:
+
+- the harts run the monitor's code, in 4.2's order and 4.7's hops: the
+  image checker's rules, and, against a breached hart, Revision 7's
+  R7.4;
+- each ring carries whole records in order: Leaf B and the accepted
+  ring's litmus tests, unchanged;
+- run numbers do not wrap: the guard of 4.8;
+- each step is atomic, and reads what the steps before it left: nothing
+  discharges it; it is sequential consistency, labelled as stage 1's is,
+  and not promoted;
+- a restart is one step whose result holds the install of its sealed
+  G-stage root: a model assumption; the compiled order of the install,
+  its fence, its readback, and the tail rests on the image checker's
+  rules and 4.2's orders;
+- a guest writes only its own window, pages, frame, VS-level state, and
+  doorbell.
+
+The three orders of 4.2 (`fence.i` after the Image is written,
+`hfence.vvma` for the VMID before the new entry, `hfence.gvma` with the
+install) are named and not modelled: the image checker's rules on their
+sites stand for them, and no run shows them.
+
+The gate writes only `build/model/lifecycle/`. In order, it runs its
+text checker's self-test (the checker is a Python program in the
+script's own here-document); checks the modules' text before any is
+compiled; searches them with `model/tests/run-proofs.sh`'s escape-hatch
+pattern, shown first to catch a case of its own; compiles them in
+order; checks them with `rocq check`, which must name every statement
+and give a context summary with no axiom; and requires one closed
+assumption report for each theorem, and each of the six obligations to
+be a theorem of `LifecycleClaims.v`. Its last line:
+
+```text
+Beryllium MVP lifecycle model (M18): PASS modules=7 statements=222 theorems=44 lemmas=178 reports=44 closed=44 obligations=6 self_test=54 seconds=<s>
+```
+
+### What this does not show
+
+- **The tools read files, and run nothing.** That hart 0 fills the
+  copy and compares it, that no hart writes it after, and that a
+  restart starts from it, are the monitor's lines (`COPY_FILLED`, and
+  the restart's own) and the runs' checks.
+- **No tool reads the copy's bytes.** The partition tools check where
+  the copy lies and which hart may read it, not what it holds.
+- **The management calls' results are a sequential model** of hart 0's
+  decisions (`management_v6()`). A request that another request
+  involves, or a stale one, is the judge's to judge.
+- **The chain's steps are checked by their characters and length
+  alone.** The guests' program and the judge parse them.
+- **A test scenario's passing check** says that its configuration is
+  one that the analyses accept. What its image does with each refused
+  call is its row's run.
+- **Times.** A guest's `time` is the emulator's counter at 10 MHz,
+  while its device tree declares 24 MHz: its Linux reads 2.4 s of
+  the emulator's time as one second. Every wait, beat, and sleep of
+  the programs is in the guest's seconds.
+- **Waits through a pause.** A wait's 10 s, and `W` and `B`, follow
+  the guest's `CLOCK_MONOTONIC`, which runs on while the VS domain is
+  paused. A pause counts toward the wait that it interrupts (the
+  README's open item 195).
+- **The takes past 64.** A run prints its first 64 takes and then
+  `takes printed=64`; later takes print nothing, though their bits
+  still join the run's.
+- **A guest's lines are its own account.** Each line says what the
+  guest's program did and saw; the judge reads each against the
+  chain's script for its stage, beside hart 0's lines and the
+  oracle's reads, and its record names which of them decides a row's
+  end (above).
+- **The two scripts are not checked against each other** before a
+  run (the README's open item 196): a chain whose scripts do not
+  match stalls or fails its run.
+- **The CHERI guest** runs none of this: its init stays
+  `mvp/guest/mvp-init.c`, and its module has no new ioctl.
+- **The model is not the code.** Its steps are written from the design,
+  not from the monitor's C, and its statements are about the abstract
+  model, not about the monitor's code or a compiled image. That the
+  harts do what its steps say rests on the image checker's rules; a
+  breached hart (Revision 7's R7.4) is not in the model; the restart's
+  inner steps, with their clearing, placing, digests, and readbacks, are
+  one step in it; and the boot before the barrier, the boot's end,
+  console and audit lines, counts, and the answers that a VS-domain hart
+  gives on its own, without hart 0, are left out of it.
+- **The model has no clock.** "No wait on a guest" says that the harts'
+  own steps finish each restart, resume, and notification, not how soon.
+  A failed boot is one of its ends: a full ring, a wait past its bound,
+  a readback that fails, and a request that crosses one delivered to its
+  maker (kept as today's failure, by the design's 4.4) each fail the
+  boot. The waits' bounds rest on the design's 4.10 and the build's
+  measurements, not on the model.
+- **No refinement of the C.** No statement relates the monitor's C to
+  the model, and no replay of a monitor run is called a proof of new C;
+  stage 1, Model 0.2, and Model 0.3 are not asserted of M18's images.
+  Each step of the model is atomic, so it says nothing of a weaker
+  memory order; M18 adds no shared word, so it adds no litmus test.
 
 This guide documents responsible-human accepted MVP 1.0 release
 candidate 4, exact commit `d70a8535` (`RC4`, accepted 2026-11-05), over
