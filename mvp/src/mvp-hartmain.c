@@ -727,6 +727,30 @@ static void console_read(struct be_mvp_hart_page *page,
 	result->value = copied;
 }
 
+#if defined(BE_MVP_RESTART)
+/*
+ * restart (planning/mvp-m18-design.md, 4.7): the raise that a NOTIFY or a
+ * RESUME owes, made on the way back to the guest, once the hart runs and
+ * waits for no answer (so that it never waits in HS with its doorbell
+ * pending): hvip's VSSIP set, which its readback must hold.
+ */
+static void doorbell_raise(struct be_mvp_hart_page *page)
+{
+	struct be_mvp_state *state = &page->page.state;
+	be_u64 value;
+
+	if (state->raise == 0U || state->phase != BE_MVP_PHASE_RUNNING ||
+	    state->awaiting != 0U)
+		return;
+	state->raise = 0U;
+	value = be_mvp_exec_doorbell_raise();
+	if ((value & BE_MVP_RESTART_VSSI) == 0U)
+		register_fail(page, BE_MVP_CLASS_CONTROLS,
+			      BE_MVP_REGISTER_RESTART + BE_MVP_RESTART_RAISE,
+			      BE_MVP_RESTART_VSSI, value);
+}
+#endif
+
 #if BE_MVP_RUN_ACCEPT_MGMT
 /*
  * The inbound ring read in HS, outside an exit (be_mvp_wait_serve()), with
@@ -765,6 +789,7 @@ static void wait_serve(struct be_mvp_hart_page *page,
 	 * and from the parked loop alike. */
 	if (page->page.state.phase == BE_MVP_PHASE_RESTARTING)
 		be_mvp_restart(page);
+	doorbell_raise(page);
 #endif
 }
 
@@ -1062,6 +1087,10 @@ static void tick(struct be_mvp_hart_page *page,
 	if (!be_mvp_ring_release(&page->inbound) ||
 	    (posted != 0U && !publish(page)))
 		exit_fail(page, record, BE_MVP_CLASS_RING);
+#if defined(BE_MVP_RESTART)
+	/* restart (4.7): a raise owed, before the guest runs again. */
+	doorbell_raise(page);
+#endif
 #if defined(BE_MVP_REMAP)
 	/* remap (M16; planning/mvp-m16-design.md, 4.5): the hart's step. */
 	be_mvp_remap_serve(page);
@@ -1728,6 +1757,28 @@ static void restart_stop(struct be_mvp_hart_page *page)
 }
 #endif
 
+#if defined(BE_MVP_RESTART_TEST_RAISE_AT_POINT)
+/*
+ * Test code (planning/mvp-m18-design.md, 5.3, row 18's control): at the
+ * cut point, after step 17's check, bit 0 in the new run's word and the
+ * doorbell raised, as a NOTIFY raises it for an armed run (doorbell_raise()
+ * on the way back to the guest), its readback checked as there. The new
+ * run's start writes the raise away (the design's fact C-21); the word
+ * keeps the bit, which the run's first take returns.
+ */
+static void restart_raise(struct be_mvp_hart_page *page)
+{
+	be_u64 value;
+
+	page->page.state.bits |= 1U;
+	value = be_mvp_exec_doorbell_raise();
+	if ((value & BE_MVP_RESTART_VSSI) == 0U)
+		register_fail(page, BE_MVP_CLASS_CONTROLS,
+			      BE_MVP_REGISTER_RESTART + BE_MVP_RESTART_RAISE,
+			      BE_MVP_RESTART_VSSI, value);
+}
+#endif
+
 /*
  * A VS domain's own restart (planning/mvp-m18-design.md, 4.2, steps 2 to
  * 19; mvp-restart.h), on its hart's own stack, nested in the wait that
@@ -1762,16 +1813,9 @@ void be_mvp_restart(struct be_mvp_hart_page *page)
 
 	stamps[0] = be_mvp_exec_read_time();
 	/* 2: the earlier run's notifications, its counts for RESTARTED, its
-	 * management words, and its line, which step 1 flushed. */
-	state->state.dropped = state->state.bits;
-	state->state.bits = 0U;
-	state->state.by = 0U;
-	state->state.awaiting = 0U;
-	state->state.awaiting_fid = 0U;
-	state->state.answer = 0U;
-	earlier = state->state.counts;
-	state->state.counts = (struct be_mvp_counts){ .exits = 0U };
-	state->state.console.length = 0U;
+	 * management words, and its line, which step 1 flushed; the doorbell
+	 * disarmed (4.7). */
+	be_mvp_restart_reset(&state->state, &earlier);
 #if !defined(BE_MVP_RESTART_TEST_SKIP_CLEAR)
 	/* 3 and 4: the window; each declared page that the VS domain may
 	 * write, by its published leaf (4.9). */
@@ -1779,6 +1823,7 @@ void be_mvp_restart(struct be_mvp_hart_page *page)
 	if (value != BE_MVP_RESTART_FLIP_WINDOW)
 		restart_fail(page, BE_MVP_RESTART_WINDOW,
 			     BE_MVP_RESTART_FLIP_WINDOW, value);
+#if !defined(BE_MVP_RESTART_TEST_SKIP_PAGES)
 	for (index = 0U; index < BE_MVP_PAGES_MAX; ++index) {
 		const struct be_mvp_gstage_leaf *leaf =
 			&published->leaves.page[index];
@@ -1790,6 +1835,10 @@ void be_mvp_restart(struct be_mvp_hart_page *page)
 			restart_fail(page, BE_MVP_RESTART_PAGE,
 				     BE_MVP_RESTART_FLIP_PAGE, value);
 	}
+#else
+	/* Test code (5.3, row 17's control): step 4 left out, the window's
+	 * clearing kept. */
+#endif
 #else
 	/* Test code (5.3, row 1's controls): steps 3 to 8 left out. */
 	(void)words;
@@ -1909,6 +1958,9 @@ void be_mvp_restart(struct be_mvp_hart_page *page)
 	if (index != BE_MVP_RESTART_POINTS)
 		restart_fail(page, BE_MVP_RESTART_POINT + index, wanted,
 			     point[index]);
+#if defined(BE_MVP_RESTART_TEST_RAISE_AT_POINT)
+	restart_raise(page);
+#endif
 #if defined(BE_MVP_RESTART_TEST_STOP)
 	restart_stop(page);
 #endif
@@ -1992,13 +2044,22 @@ void be_mvp_hart_main(be_u64 hart_id, be_u64 block)
 #if defined(BE_MVP_RESTART)
 	/*
 	 * restart (planning/mvp-m18-design.md, 4.2, 4.7, and 4.8): the
-	 * hart's VS domain, whether it is restartable, and its run, 1; the
-	 * reset's readback, which each restart's step 9 compares with its
-	 * own; then the doorbell's route, before READY.
+	 * hart's VS domain, whether it is restartable, its copy of the
+	 * bindings to it, by sender, its run, 1, and its doorbell disarmed;
+	 * the reset's readback, which each restart's step 9 compares with
+	 * its own; then the doorbell's route, before READY.
 	 */
 	state->state.domain = published->desc.domain;
 	state->state.restartable = restart_words(page)->restartable;
+	for (index = 0U; index < BE_MVP_DOMAINS; ++index) {
+		state->state.bound_bits[index] =
+			restart_words(page)->bound_bits[index];
+		state->state.bound_restart[index] =
+			restart_words(page)->bound_restart[index];
+	}
 	state->state.run = 1U;
+	state->state.armed = 0U;
+	state->state.raise = 0U;
 	restart_private(page)->reset = hs;
 	doorbell_route(page);
 #endif

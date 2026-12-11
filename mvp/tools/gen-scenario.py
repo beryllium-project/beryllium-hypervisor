@@ -4399,10 +4399,12 @@ def expectations_v6(scenario, binding, layout, digest, sealed, report_sha):
     the requests, each VS domain's lines given once (the capture checker
     applies a restartable VS domain's to each of its runs, which the
     judge declares); hart 0's COPY_FILLED for each pristine copy, each
-    DOMAIN_SHUTDOWN with its take count, and the MGMT rows in their v6
-    form (mgmt_lines()); the measured VS domain, whose launch inputs are
-    the log's (apply_log()); and the restart section: each restartable VS
-    domain's copy and offsets, and each binding's bits and restart bit."""
+    DOMAIN_SHUTDOWN with its take count (the run's FID 5 calls, which
+    sbi= counts, so that take is one of sbi's terms, a printed one), and
+    the MGMT rows in their v6 form (mgmt_lines()); the measured VS domain,
+    whose launch inputs are the log's (apply_log()); and the restart
+    section: each restartable VS domain's copy and offsets, and each
+    binding's bits and restart bit."""
     name, expect, report = scenario["name"], scenario["expect"], sealed[
         "report"]
     extra = page_lines(sealed, binding)
@@ -4436,7 +4438,7 @@ def expectations_v6(scenario, binding, layout, digest, sealed, report_sha):
         "exit_classes": expect["exit_classes"],
         "exit_sum": ["sbi", "denials"],
         "sbi_terms": [term for term in expect["exit_classes"]
-                      if term not in ("ipi", "tick")] + ["mgmt"],
+                      if term not in ("ipi", "tick")] + ["mgmt", "take"],
         "sbi_derived": {"mgmt": {domain: {"exact": len(entries)}
                                  for domain, entries in mgmt.items()}},
         "accepted_exits": sealed["accepted_exits"],
@@ -7564,9 +7566,14 @@ def self_test_v6(scenario_path, scenario, layout, dts, policy, files,
     # The header's part (restart_header()), by the names that the monitor
     # reads, and its whole text, pinned by its SHA-256; the expectation's
     # copy line, its shutdown lines' take, its restart section, and its
-    # MGMT rows: the chain's, VS domain 0's nine calls in its run 1, the
-    # restart moving VS domain 1 to its run 2, then VS domain 1's two own
-    # reboots, each the first request of its run.
+    # MGMT rows: the chain's, each run's requests counted from 1. VS
+    # domain 0's sixteen in its run 1: nine to the restart that moves VS
+    # domain 1 to its run 2, then the pause, the two notifications, and
+    # the resume of its run 4, and the pause, the resume, and the
+    # notification of its run 5, the receiver's state after each; VS
+    # domain 1's own reboots from its runs 2 to 5, and its run 4's two
+    # notifications of VS domain 0 before its reboot. A notification's
+    # line, paused and running.
     part = "\n".join(sum(restart_header(sealed), []))
     images = expectations_v6(scenario, binding, layout, "0" * 64, sealed,
                              "0" * 64)
@@ -7601,17 +7608,39 @@ def self_test_v6(scenario_path, scenario, layout, dts, policy, files,
                           "restart": "0x0"},
                          {"from": 1, "to": 0, "bits": "0xffffffff",
                           "restart": "0x8000000000000000"}]}),
-        ("the chain's calls", [
-            (r["run"], r["seq"], r["fid_name"], r["target_run"],
-             r["target_state"]) for r in mine["mgmt"]["0"]] == [
-            (1, seq, name, run, state) for seq, (name, run, state) in
-            enumerate((("pause", 1, "paused"), ("resume", 1, "running")) * 3
-                      + (("pause", 1, "paused"),
-                         ("terminate", 1, "terminated"),
-                         ("restart", 2, "restarted")), 1)] and [
-            (r["run"], r["seq"], r["target_run"], r["type"])
-            for r in mine["mgmt"]["1"]] == [(2, 1, 3, "cold"),
-                                            (3, 1, 4, "cold")]),
+        ("the chain's calls", [[
+            (r["run"], r["seq"], r["fid_name"], r["target"], r["target_run"],
+             r["target_state"], r.get("bits", r.get("type")))
+            for r in mine["mgmt"][domain]] for domain in "01"] == [[
+                (1, seq, name, 1, run, state, bits) for seq, (
+                    name, run, state, bits) in enumerate((
+                        ("pause", 1, "paused", None),
+                        ("resume", 1, "running", None)) * 3 + (
+                        ("pause", 1, "paused", None),
+                        ("terminate", 1, "terminated", None),
+                        ("restart", 2, "restarted", None),
+                        ("pause", 4, "paused", None),
+                        ("notify", 4, "paused", "0x1"),
+                        ("notify", 4, "paused", "0x2"),
+                        ("resume", 4, "running", None),
+                        ("pause", 5, "paused", None),
+                        ("resume", 5, "running", None),
+                        ("notify", 5, "running", "0x80")), 1)], [
+                (2, 1, "reboot", 1, 3, "restarted", "cold"),
+                (3, 1, "reboot", 1, 4, "restarted", "cold"),
+                (4, 1, "notify", 0, 1, "running", "0x4"),
+                (4, 2, "notify", 0, 1, "running", "0x8"),
+                (4, 3, "reboot", 1, 5, "restarted", "cold"),
+                (5, 1, "reboot", 1, 6, "restarted", "cold")]]),
+        ("the chain's notification lines", [next((
+            row["line"]["template"] for row in mine["mgmt"][domain]
+            if row.get("bits") == bits), None) for domain, bits in (
+                ("0", "0x1"), ("1", "0x4"))] == [
+            "BE_MVP:MGMT hart=1 domain=0 run=1 seq=11 fid=notify target=1 "
+            "target_run=4 bits=0x1 result=0 target_state=paused ticks=<T> "
+            "service=<T>", "BE_MVP:MGMT hart=2 domain=1 run=4 seq=1 "
+            "fid=notify target=0 target_run=1 bits=0x4 result=0 "
+            "target_state=running ticks=<T> service=<T>"]),
     ]
     # A test scenario (--test; 5.3): a configuration of its own under the
     # scenario's trees, its expectation naming the scenario's file and its
@@ -7682,6 +7711,14 @@ def self_test_v6(scenario_path, scenario, layout, dts, policy, files,
          "--test names a generation, not the self-test" in said.getvalue()),
         ("--test of a v5 scenario, with --negative, or outside the "
          "directory", refused == [True] * 3),
+        ("take a term of sbi", {(
+            tuple(image.get("exit_sum", ())),
+            tuple(image.get("sbi_terms", ())),
+            tuple(image.get("sbi_derived", {}))) for image in (
+                *images.values(), *ones.values(), made_one)} == {(
+            ("sbi", "denials"), ("base", "time", "dbcn_write", "dbcn_read",
+                                 "dbcn_byte", "srst", "refused", "mgmt",
+                                 "take"), ("mgmt",))}),
     ]
     failed += [f"{name}: wrong" for name, ok in checks if not ok]
     images.update(off_copy_images(scenario, images))

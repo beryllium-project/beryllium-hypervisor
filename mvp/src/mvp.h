@@ -81,6 +81,12 @@
 #define BE_MVP_SBI_MGMT_RESUME		BE_U64_C(2)
 #define BE_MVP_SBI_MGMT_RESTART		BE_U64_C(3)
 /*
+ * And FID 4 notify(receiver, bits), a request that a binding authorizes,
+ * and FID 5 take(), the caller's own word (4.4 and 4.7).
+ */
+#define BE_MVP_SBI_MGMT_NOTIFY		BE_U64_C(4)
+#define BE_MVP_SBI_MGMT_TAKE		BE_U64_C(5)
+/*
  * A VS domain's own reboot (planning/mvp-m18-design.md, 4.4): the function
  * that its request's FID word carries, plus the SRST type (0x101 cold,
  * 0x102 warm), so that the audit line names the type. No guest passes it
@@ -664,6 +670,13 @@ enum be_mvp_record_type {
 	BE_MVP_RECORD_RESTARTED,
 	BE_MVP_RECORD_RESUME,
 	BE_MVP_RECORD_RESUMED,
+	/*
+	 * NOTIFY, inbound, hart 0's delivery of a notification's bits, a
+	 * sender's or its own notice of a restart; NOTIFIED, outbound, the
+	 * hart's report that it took them into its word (4.7).
+	 */
+	BE_MVP_RECORD_NOTIFY,
+	BE_MVP_RECORD_NOTIFIED,
 #endif
 	BE_MVP_RECORD_COUNT,
 };
@@ -676,10 +689,11 @@ enum be_mvp_record_type {
 #define BE_MVP_RECORD_BIT(type)		(BE_U64_C(1) << (type))
 #if defined(BE_MVP_RESTART)
 /*
- * restart's rings add RESTARTED, RESUMED, RESTART, and RESUME;
- * BE_MVP_RECORDS_RUN are the records that carry the posting hart's run
- * first (4.4 of planning/mvp-m18-design.md). INPUT would be one; no
- * restart image grants console input, and hart 0 refuses one that does.
+ * restart's rings add RESTARTED, RESUMED, RESTART, and RESUME, and NOTIFY
+ * and NOTIFIED; BE_MVP_RECORDS_RUN are the records that carry the posting
+ * hart's run first (4.4 of planning/mvp-m18-design.md). INPUT would be
+ * one; no restart image grants console input, and hart 0 refuses one that
+ * does. The management records carry their runs as words of their own.
  */
 #define BE_MVP_RECORD_TYPE_BIT(type)	BE_MVP_RECORD_BIT(BE_MVP_RECORD_##type)
 #define BE_MVP_RECORDS_OUTBOUND \
@@ -691,12 +705,14 @@ enum be_mvp_record_type {
 	 BE_MVP_RECORD_TYPE_BIT(PAUSED) | \
 	 BE_MVP_RECORD_TYPE_BIT(TERMINATED) | \
 	 BE_MVP_RECORD_TYPE_BIT(RESTARTED) | \
-	 BE_MVP_RECORD_TYPE_BIT(RESUMED))
+	 BE_MVP_RECORD_TYPE_BIT(RESUMED) | \
+	 BE_MVP_RECORD_TYPE_BIT(NOTIFIED))
 #define BE_MVP_RECORDS_INBOUND \
 	(BE_MVP_RECORD_TYPE_BIT(PING) | BE_MVP_RECORD_TYPE_BIT(ACK) | \
 	 BE_MVP_RECORD_TYPE_BIT(MGMT_RESULT) | \
 	 BE_MVP_RECORD_TYPE_BIT(PAUSE) | BE_MVP_RECORD_TYPE_BIT(TERMINATE) | \
-	 BE_MVP_RECORD_TYPE_BIT(RESTART) | BE_MVP_RECORD_TYPE_BIT(RESUME))
+	 BE_MVP_RECORD_TYPE_BIT(RESTART) | BE_MVP_RECORD_TYPE_BIT(RESUME) | \
+	 BE_MVP_RECORD_TYPE_BIT(NOTIFY))
 #define BE_MVP_RECORDS_RUN \
 	(BE_MVP_RECORD_TYPE_BIT(LINE) | BE_MVP_RECORD_TYPE_BIT(PONG) | \
 	 BE_MVP_RECORD_TYPE_BIT(SHUTDOWN) | BE_MVP_RECORD_TYPE_BIT(FAIL) | \
@@ -893,6 +909,26 @@ enum be_mvp_record_type {
 #define BE_MVP_RESUMED_BY		1U
 #define BE_MVP_RESUMED_RUN		2U
 #define BE_MVP_RESUMED_WORDS		3U
+/*
+ * NOTIFY (4.7): the sender, its run, the bits, the receiver's run as
+ * hart 0 holds it, and the tag: a sender's notify, or hart 0's notice of
+ * the sender's restart. NOTIFIED: the receiver's run, then NOTIFY's
+ * sender, its run, the bits, and the tag.
+ */
+#define BE_MVP_NOTIFY_SENDER		0U
+#define BE_MVP_NOTIFY_SENDER_RUN	1U
+#define BE_MVP_NOTIFY_BITS		2U
+#define BE_MVP_NOTIFY_RUN		3U
+#define BE_MVP_NOTIFY_TAG		4U
+#define BE_MVP_NOTIFY_WORDS		5U
+#define BE_MVP_NOTIFIED_RUN		0U
+#define BE_MVP_NOTIFIED_SENDER		1U
+#define BE_MVP_NOTIFIED_SENDER_RUN	2U
+#define BE_MVP_NOTIFIED_BITS		3U
+#define BE_MVP_NOTIFIED_TAG		4U
+#define BE_MVP_NOTIFIED_WORDS		5U
+#define BE_MVP_NOTIFY_TAG_SENDER	BE_U64_C(0)
+#define BE_MVP_NOTIFY_TAG_NOTICE	BE_U64_C(1)
 /* The run word: word 0 of a record of BE_MVP_RECORDS_RUN (4.4). */
 #define BE_MVP_RUN_WORD_BYTES		8U
 #else
@@ -1006,7 +1042,11 @@ struct be_mvp_state {
 	 * words; its run, 1 at the first entry, then the number that its
 	 * RESTART names; that RESTART's requester; its word of pending
 	 * notification bits, and the bits that its last restart dropped;
-	 * and the function of the request that @awaiting names.
+	 * and the function of the request that @awaiting names. Then the
+	 * doorbell's words (4.7): armed by the run's first FID 5; a raise
+	 * owed before the guest runs again; and, by sender, the bits and
+	 * the restart bit of the binding from that sender to this VS
+	 * domain, copied at the first entry from the published words.
 	 */
 	be_u64 domain;
 	be_u64 restartable;
@@ -1015,6 +1055,10 @@ struct be_mvp_state {
 	be_u64 bits;
 	be_u64 dropped;
 	be_u64 awaiting_fid;
+	be_u64 armed;
+	be_u64 raise;
+	be_u64 bound_bits[BE_MVP_DOMAINS];
+	be_u64 bound_restart[BE_MVP_DOMAINS];
 #endif
 };
 
@@ -1042,6 +1086,26 @@ struct be_mvp_mgmt_grant {
 	be_u64 to;
 	be_u64 permissions;
 };
+
+#if defined(BE_MVP_RESTART)
+/**
+ * struct be_mvp_notify_binding - one sealed notification binding (4.7)
+ * @from: the VS domain that may notify
+ * @to: the VS domain notified
+ * @bits: the bits that @from may set in @to's word
+ * @restart: the bit of hart 0's notice to @to of @from's restart, or 0
+ *
+ * The generated scenario header's BE_MVP_SCENARIO_NOTIFY_INITIALIZER
+ * lists them in this order; hart 0 reads them, and publishes to each
+ * receiver the bindings to it.
+ */
+struct be_mvp_notify_binding {
+	be_u64 from;
+	be_u64 to;
+	be_u64 bits;
+	be_u64 restart;
+};
+#endif
 
 /**
  * enum be_mvp_target_state - a request's target as hart 0 sees it
@@ -1161,6 +1225,10 @@ struct be_mvp_result {
 	struct be_mvp_denial denial;
 	be_u64 fid;
 	be_u64 target;
+#if defined(BE_MVP_RESTART)
+	/* For a notify, the bits that its guest named in a1 (4.4). */
+	be_u64 bits;
+#endif
 };
 
 /**
@@ -1403,11 +1471,30 @@ be_u64 be_mvp_counts_sbi(const struct be_mvp_counts *counts);
  * also be %BE_MVP_SBI_MGMT_RESUME, with the permission %BE_MVP_MGMT_ENTER,
  * delivered to a paused target alone, or %BE_MVP_SBI_MGMT_RESTART, with
  * %BE_MVP_MGMT_RESTART on a target in @restartable, delivered to a paused
- * or terminated target alone.
+ * or terminated target alone. And %BE_MVP_SBI_MGMT_NOTIFY (4.4 and 4.7),
+ * with no grant: one of @bindings (@binding_count of them, more than
+ * %BE_MVP_MGMT_GRANTS_MAX binding nothing) from @requester to @target that
+ * names each of @bits, @target not @requester (else
+ * %BE_MVP_SBI_ERR_DENIED), delivered to a running or paused target alone;
+ * zero @bits are %BE_MVP_SBI_ERR_INVALID_PARAM.
  */
 long be_mvp_mgmt_decide(const struct be_mvp_mgmt_grant *grants, be_u64 count,
 			be_u64 requester, be_u64 fid, be_u64 target,
-			enum be_mvp_target_state state, be_u64 restartable);
+			enum be_mvp_target_state state, be_u64 restartable,
+			const struct be_mvp_notify_binding *bindings,
+			be_u64 binding_count, be_u64 bits);
+
+/**
+ * be_mvp_restart_reset - step 2 of a VS domain's restart (4.2)
+ * @state: the restarting hart's state
+ * @earlier: the earlier run's counts, for its RESTARTED
+ *
+ * The earlier run's word becomes its dropped bits, and the word zero; its
+ * management words, its counts (copied to @earlier first), and its line
+ * buffer zero; and the doorbell disarmed, no raise owed (4.7).
+ */
+void be_mvp_restart_reset(struct be_mvp_state *state,
+			  struct be_mvp_counts *earlier);
 #else
 long be_mvp_mgmt_decide(const struct be_mvp_mgmt_grant *grants, be_u64 count,
 			be_u64 requester, be_u64 fid, be_u64 target,

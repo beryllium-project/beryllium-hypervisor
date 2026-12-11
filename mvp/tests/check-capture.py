@@ -1152,6 +1152,16 @@ RESTARTED_FIELDS = ("hart", "domain", "run", "by") + RESTARTED_COUNTS + \
 RUN_PREFIX = "BE_MVP:RUN "
 RUN_RECORD = re.compile(rf"BE_MVP:RUN hart=({DEC}) domain=({DEC}) "
                         rf"record=({DEC}) run=({DEC}) held=({DEC})")
+# M18-3d (4.7; appendix B): a notice's receipt, or its drop after its
+# receiver's DOMAIN_SHUTDOWN: the receiver's hart, the receiver and its
+# run, the restarted sender and its new run, the binding's restart bit.
+# It leaves the walk (restart_lines()) and is paired with the
+# DOMAIN_RESTARTED that named its receiver (restart_notices()).
+NOTICE_PREFIX = "BE_MVP:NOTICE "
+NOTICE = re.compile(
+    rf"BE_MVP:NOTICE hart=({DEC}) domain=({DEC}) run=({DEC}) "
+    rf"from=({DEC}) from_run=({DEC}) bits=({HEX}) "
+    rf"result=(pending|not-delivered) ticks=({HEX}) service=({HEX})")
 LAUNCH_LINE = re.compile(rf"BE_MVP:06 LAUNCH domain=({DEC}) hart=({DEC}) "
                          rf"register=([0-9a-f]{{64}}) expected=match "
                          rf"ticks=({HEX})")
@@ -1204,6 +1214,11 @@ RESTART_GUEST_FORMS = tuple(re.compile(form) for form in (
     rf"MVPINIT 25 RESET returned error={R_E} expect=(?:{R_E}|any) ok=[01] "
     rf"n={R_D}{R_AT}",
     rf"MVPINIT 25 RESET returned ioctl={R_D} n={R_D}{R_AT}"))
+# M18-3d: a run's printed calls of FID 5 (4.7's take): each TAKE line of
+# its handler's log, and each DONE of the program's own fid 5 that made
+# its call (its error form; the ioctl form made none).
+RESTART_TAKES = (re.compile(r"MVPINIT 24 TAKE "),
+                 re.compile(rf"MVPINIT 23 DONE n={R_D} fid=5 error="))
 # A run's announced panic (guest/mvp-io.c): the kernel's line after the
 # program's own line, as the run's last.
 RESTART_PANIC = re.compile(rf"MVPINIT 25 RESET how=panic n={R_D}{R_AT}")
@@ -4816,7 +4831,7 @@ def restart_lines(stream):
     and DOMAIN_RESUMED, and each DOMAIN_TERMINATED that a DOMAIN_RESTARTED
     of its VS domain follows (restart_transitions() judges them); a VS
     domain's last DOMAIN_TERMINATED, its last run's end, stays in the walk
-    as its expectation's."""
+    as its expectation's. M18-3d: each BE_MVP:NOTICE (restart_notices())."""
     out, probed, restarted, stream = [], set(), {}, list(stream)
     for line in stream:
         domain = re.search(rf" domain=({DEC}) ", line.text)
@@ -4827,7 +4842,7 @@ def restart_lines(stream):
         ended = line.text.startswith(TERMINATED_PREFIX) and domain and \
             restarted.get(domain.group(1), 0) > line.number
         if line.text.startswith((RESTARTED_PREFIX, RUN_PREFIX, PAUSED_PREFIX,
-                                 RESUMED_PREFIX)) or ended:
+                                 RESUMED_PREFIX, NOTICE_PREFIX)) or ended:
             out.append(line)
         elif line.text.startswith("BE_MVP:11 "):
             domain = re.search(rf" domain=({DEC}) ", line.text)
@@ -5193,9 +5208,17 @@ def restart_findings(capture, state, expect, mgmts, restarts, runs, facts):
             elif values["sha256"] != launch.get(domain):
                 findings.append(f"{where}: sha256={values['sha256'][:16]}... "
                                 f"is not its launch register")
-            if values["notices"] != "none" or int(values["dropped"], 16):
-                findings.append(f"{where}: notices={values['notices']} "
-                                f"dropped={values['dropped']}")
+            # M18-3d: notices= and dropped= are restart_notices()'s; the
+            # run's take= at least the calls of FID 5 that it printed
+            # (a take that the handler logs just before the run's end may
+            # never be printed).
+            takes = sum(1 for line in lines
+                        if any(form.match(line.text)
+                               for form in RESTART_TAKES))
+            if counts["take"] < takes:
+                findings.append(f"{where}: take={counts['take']} is below "
+                                f"the {takes} takes that run {number - 1} "
+                                f"printed")
             if counts["lines"] != len(lines):
                 findings.append(f"{where}: lines={counts['lines']} is not "
                                 f"the {len(lines)} lines of run "
@@ -5237,6 +5260,19 @@ def restart_findings(capture, state, expect, mgmts, restarts, runs, facts):
                 findings.append(f"{where}: ring_peak={values['ring_peak']} "
                                 f"is above half the ring")
             before = stamps[0]
+        # M18-3d: the last run's shutdown, its take= as each restart's.
+        shut = state.matched.get(("BE_MVP:12", domain))
+        totals = RESTART_SHUTDOWN.fullmatch(shut.text) if shut else None
+        if totals:
+            take = int(dict(zip(("hart", "domain") + COUNTERS + ("take",),
+                                totals.groups()))["take"])
+            takes = sum(1 for line in domain_runs[-1][1]
+                        if any(form.match(line.text)
+                               for form in RESTART_TAKES))
+            if take < takes:
+                findings.append(f"line {shut.number}: G{domain}'s "
+                                f"DOMAIN_SHUTDOWN take={take} is below the "
+                                f"{takes} takes that its last run printed")
     findings += [f"line {line.number}: a BE_MVP:RUN line in a run that "
                  f"passes" for line in restarts
                  if line.text.startswith(RUN_PREFIX)]
@@ -5249,8 +5285,144 @@ def restart_findings(capture, state, expect, mgmts, restarts, runs, facts):
         findings.append("the row's capture finding launch-register is not "
                         "in the capture")
     findings += restart_transitions(capture, expect, runs)
+    failed = next((line.number for line in capture.monitor
+                   if line.text.startswith(FAIL_PREFIX)), None)
+    noticed, paired = restart_notices(state, expect, restarts, runs, failed)
+    findings += noticed
     facts["restarts"] = str(len(restarted))
+    facts["notices"] = str(paired)
     return findings
+
+
+def restart_records(mgmts, restarts):
+    """M18-3d: hart 0's records for MGMTS and RESTARTS beyond one for each
+    line: one more for each notify answered with success (its request's
+    record, and its receiver's NOTIFIED, which the answer's MGMT line
+    prints), and one fewer for each notice dropped at its receiver's
+    shutdown (its NOTICE line is the shutdown's record's)."""
+    answered = sum(1 for match in (RESTART_MGMT.fullmatch(line.text)
+                                   for line in mgmts)
+                   if match and match.group(5) == "notify" and
+                   match.group(10) == "0")
+    dropped = sum(1 for match in (NOTICE.fullmatch(line.text)
+                                  for line in restarts)
+                  if match and match.group(7) == "not-delivered")
+    return answered - dropped
+
+
+def restart_bindings(expect):
+    """M18-3d: the expectation's notification bindings (restart.bindings,
+    appendix B), [(from, to, bits, restart)]."""
+    return [(int(row["from"]), int(row["to"]), int(row["bits"], 16),
+             int(row["restart"], 16))
+            for row in expect["restart"].get("bindings", [])]
+
+
+def restart_notices(state, expect, restarts, runs, failed=None):
+    """M18-3d (planning/mvp-m18-design.md, 4.7; appendix B): each
+    DOMAIN_RESTARTED's notices= and dropped=, and each BE_MVP:NOTICE line.
+    A restart names, each once and in order, only receivers of a binding
+    from its VS domain with a restart bit; each named receiver is paired
+    with one later NOTICE of that sender and that new run, its bits the
+    binding's restart bit, its hart the receiver's, its run the
+    receiver's at the NOTICE (the notice involves its receiver until its
+    receipt, so no restart of the receiver comes between); every NOTICE
+    is so paired; a pending one comes before its receiver's last :12, a
+    not-delivered one after its receiver's DOMAIN_SHUTDOWN; a named
+    receiver without a NOTICE is admitted only where the run's failure,
+    its first BE_MVP:FAIL line (line FAILED), comes after the restart,
+    and no DOMAIN_SHUTDOWN of the receiver comes between them (4.7: a
+    receiver that fails before its receipt never answers it, and a
+    failure ends every VS domain's run, so hart 0 writes no line of it;
+    but hart 0 writes not-delivered at the receiver's shutdown, so the
+    line is due there). dropped= holds only bits that the bindings to its
+    VS domain name (each sender's bits and restart bit). Which receivers
+    a restart names is the judge's (check-restart.py): the receiver must
+    be running or paused and involved in nothing. (findings, the notices
+    paired)."""
+    findings, notices, paired = [], [], set()
+    bindings = restart_bindings(expect)
+    harts = {index: binding["hart"]
+             for index, binding in enumerate(expect["domains"])}
+    for line in restarts:
+        if not line.text.startswith(NOTICE_PREFIX):
+            continue
+        match = NOTICE.fullmatch(line.text)
+        if match:
+            notices.append((line, match))
+        else:
+            findings.append(f"line {line.number}: malformed BE_MVP:NOTICE "
+                            f"line {line.text[:80]!r}")
+    for domain, domain_runs in sorted(runs.items()):
+        receivers = {to: restart for source, to, _, restart in bindings
+                     if source == domain and restart}
+        allowed = 0
+        for source, to, bits, restart in bindings:
+            if to == domain:
+                allowed |= bits | restart
+        for number, (start, _) in enumerate(domain_runs[1:], 2):
+            values = dict(zip(RESTARTED_FIELDS,
+                              RESTARTED.fullmatch(start.text).groups()))
+            where = f"line {start.number}: G{domain}'s DOMAIN_RESTARTED"
+            named = [] if values["notices"] == "none" else [
+                int(name[1:]) for name in values["notices"].split(",")]
+            if named != sorted(set(named)) or \
+                    not set(named) <= set(receivers):
+                findings.append(f"{where}: notices={values['notices']} is "
+                                f"not, each once and in order, receivers "
+                                f"of its bindings with a restart bit")
+            if int(values["dropped"], 16) & ~allowed:
+                findings.append(f"{where}: dropped={values['dropped']} "
+                                f"holds bits that no binding to G{domain} "
+                                f"names")
+            for receiver in named:
+                if receiver not in receivers:
+                    continue
+                found = next((pair for pair in notices
+                              if pair[0].number > start.number and
+                              pair[0].number not in paired and
+                              (int(pair[1].group(2)), int(pair[1].group(4)),
+                               int(pair[1].group(5))) ==
+                              (receiver, domain, number)), None)
+                if found is None:
+                    shut = state.matched.get(("BE_MVP:12", receiver))
+                    if failed is None or failed < start.number or (
+                            shut is not None and
+                            start.number < shut.number < failed and
+                            RESTART_SHUTDOWN.fullmatch(shut.text)):
+                        findings.append(f"{where}: names g{receiver}, and "
+                                        f"no NOTICE of its run {number} "
+                                        f"follows")
+                    continue
+                line, notice = found
+                paired.add(line.number)
+                at = f"line {line.number}: G{receiver}'s NOTICE"
+                run = 1 + sum(1 for begun, _ in runs.get(receiver,
+                                                          [])[1:]
+                              if begun.number < line.number)
+                if int(notice.group(1)) != harts.get(receiver) or \
+                        int(notice.group(3)) != run:
+                    findings.append(f"{at}: hart={notice.group(1)} run="
+                                    f"{notice.group(3)}, not hart "
+                                    f"{harts.get(receiver)}'s run {run}")
+                if int(notice.group(6), 16) != receivers[receiver]:
+                    findings.append(f"{at}: bits={notice.group(6)} is not "
+                                    f"the binding's restart bit "
+                                    f"{receivers[receiver]:#x}")
+                shut = state.matched.get(("BE_MVP:12", receiver))
+                if notice.group(7) == "pending" and shut and \
+                        shut.number < line.number:
+                    findings.append(f"{at}: pending after its receiver's "
+                                    f"end")
+                if notice.group(7) == "not-delivered" and not (
+                        shut and shut.number < line.number and
+                        RESTART_SHUTDOWN.fullmatch(shut.text)):
+                    findings.append(f"{at}: not-delivered, but not after "
+                                    f"its receiver's DOMAIN_SHUTDOWN")
+    findings += [f"line {line.number}: a NOTICE that no DOMAIN_RESTARTED "
+                 f"named" for line, _ in notices
+                 if line.number not in paired]
+    return findings, len(paired)
 
 
 def evaluate(data, expect, mode="direct", pins=None, report=None,
@@ -5446,6 +5618,9 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
             shutdowns = shutdown_findings(state, capture, expect, budget,
                                           findings, facts,
                                           deny_counts(denies),
+                                          len(mgmts) + len(restarts) +
+                                          restart_records(mgmts, restarts)
+                                          if "restart" in expect else
                                           len(mgmts) + len(restarts), last)
             # The run's nonce in place of a shell's <nonce>, when known.
             nonce = options.get("nonce")
@@ -7616,7 +7791,8 @@ def restart_cases():
     base, expect = restart_stream(), restart_expect()
     findings, facts, runs = restart_judge(expect, base)
     cases = [("the synthetic stream passes", not findings and
-              facts == {"restarts": "2"} and [len(run) for run in runs[1]]
+              facts == {"restarts": "2", "notices": "0"} and
+              [len(run) for run in runs[1]]
               == [2, 2, 2] and [lines for _, lines in runs[0]] ==
               [[]], (findings, facts))]
     mutations = [
@@ -7829,6 +8005,138 @@ def restart_cases():
         cases.append((f"a terminated VS domain's interval: {name}", any(
             "overlap_ticks=0x3000 is not" in finding for finding in found)
             == wanted, found[:3]))
+    # M18-3d (4.7): each restart's notices= paired with a later NOTICE of
+    # its receiver, its sender and new run, and its restart bit; dropped=
+    # within the bindings to its VS domain; take= at least the run's
+    # printed takes; every NOTICE named by a restart.
+    noted = dict(expect, restart=dict(expect["restart"], bindings=[
+        {"from": 0, "to": 1, "bits": "0xffffffff", "restart": "0x0"},
+        {"from": 1, "to": 0, "bits": "0xffffffff",
+         "restart": "0x8000000000000000"}]))
+    ns = NOTICE_PREFIX
+
+    def notice(run, result="pending"):
+        return (f"BE_MVP:NOTICE hart=1 domain=0 run=1 from=1 from_run={run} "
+                f"bits=0x8000000000000000 result={result} "
+                f"ticks={0x1000 * run:#x} service=0x5")
+    noticed = []
+    for text in base:
+        noticed.append(text.replace("notices=none", "notices=g0"))
+        if text.startswith(tp) and len([t for t in noticed
+                                        if t.startswith(tp)]) > 2:
+            noticed.append(notice(len([t for t in noticed
+                                       if t.startswith(rs)]) + 1))
+    shutdown = ("BE_MVP:12 DOMAIN_SHUTDOWN hart={} domain={} exits=1 sbi=1 "
+                "ipi=0 tick=1 base=1 time=0 dbcn_write=0 dbcn_read=0 "
+                "dbcn_byte=0 srst=1 refused=0 lines={} take={} "
+                "ring_peak=0x10 entered=0x1 ticks=0x9000")
+    take = "BE_MVP_G1: MVPINIT 24 TAKE seq=1 time=5 sip=0x2 error=0 bits=0x1"
+    done = ("BE_MVP_G1: MVPINIT 23 DONE n=1 fid=5 error=0 value=0x1 expect=0 "
+            "ok=1 count=1 time=5")
+    taken = add(edit(noticed, rs, "lines=2 ", "lines=3 "), mg, take)
+    # 4.7: the run's failure before the receipt (c-canary's: its run 2
+    # faults at once), under an expectation as a failing row's: VS
+    # domain 1 a prefix VS domain, its one request.
+    failing = dict(noted, outcome=dict(noted["outcome"], prefix_domains=[
+        1]), mgmt=dict(noted["mgmt"], **{"1": noted["mgmt"]["1"][:1]}))
+    cut = drop(noticed, ns)[:nth(drop(noticed, ns), rs) + 1]
+    dropping = drop(noticed, ns, 1) + [shutdown.format(1, 0, 0, 0),
+                                       notice(3, "not-delivered")]
+    for name, other, texts, wanted in (
+            ("notices with their NOTICE lines", noted, noticed, None),
+            ("a notice named without its NOTICE line", noted,
+             drop(noticed, ns), "names g0, and no NOTICE of its run 2"),
+            ("a NOTICE that no restart named", noted, edit(
+                noticed, rs, "notices=g0", "notices=none"),
+             "a NOTICE that no DOMAIN_RESTARTED named"),
+            ("a NOTICE before the restart that names it", noted, add(
+                drop(noticed, ns), rs, notice(2)),
+             "names g0, and no NOTICE of its run 2"),
+            ("a notice whose run fails before its receipt", failing,
+             cut + ["BE_MVP:FAIL guest-page-fault"], None),
+            ("a notice without its NOTICE line, a failure before its "
+             "restart", failing, ["BE_MVP:FAIL guest-page-fault"] + cut,
+             "names g0, and no NOTICE of its run 2"),
+            # R3-1: the receiver's shutdown between them: its
+            # not-delivered line is due.
+            ("a notice without its NOTICE line, its receiver's shutdown "
+             "before the failure", failing, cut + [
+                 shutdown.format(1, 0, 0, 0),
+                 "BE_MVP:FAIL guest-page-fault"],
+             "names g0, and no NOTICE of its run 2"),
+            ("a notice to a receiver without a restart bit", dict(
+                noted, restart=dict(noted["restart"], bindings=[
+                    dict(row, restart="0x0") for row in
+                    noted["restart"]["bindings"]])), noticed,
+             "notices=g0 is not, each once and in order"),
+            ("a notice named twice", noted, edit(
+                noticed, rs, "notices=g0", "notices=g0,g0"),
+             "notices=g0,g0 is not, each once and in order"),
+            ("a NOTICE of another run of its receiver", noted, edit(
+                noticed, ns, "run=1 ", "run=2 "), "not hart 1's run 1"),
+            ("a NOTICE of another hart", noted, edit(
+                noticed, ns, "hart=1 ", "hart=2 "), "not hart 1's run 1"),
+            ("a NOTICE whose bits are not the restart bit", noted, edit(
+                noticed, ns, "bits=0x8000000000000000", "bits=0x1"),
+             "is not the binding's restart bit"),
+            ("a malformed NOTICE", noted, edit(
+                noticed, ns, "result=pending", "result=lost"),
+             "malformed BE_MVP:NOTICE"),
+            ("dropped= within the bindings to its VS domain", noted, edit(
+                noticed, rs, "dropped=0x0", "dropped=0xffffffff"), None),
+            ("dropped= with a bit that no binding names", noted, edit(
+                noticed, rs, "dropped=0x0", "dropped=0x100000000"),
+             "holds bits that no binding to G1 names"),
+            ("a dropped notice after its receiver's shutdown", noted,
+             dropping, None),
+            ("a dropped notice before its receiver's shutdown", noted,
+             dropping[:-2] + dropping[-1:] + dropping[-2:-1],
+             "not-delivered, but not after its receiver's DOMAIN_SHUTDOWN"),
+            ("a pending notice after its receiver's shutdown", noted,
+             dropping[:-1] + [notice(3)], "pending after its receiver's end"),
+            ("a run's printed take within its take=", noted, edit(
+                taken, rs, "take=0 ", "take=1 "), None),
+            ("a run's take= below its printed takes", noted, taken,
+             "take=0 is below the 1 takes that run 1 printed"),
+            ("a DONE of fid 5 counted as a take", noted, add(edit(
+                noticed, rs, "lines=2 ", "lines=3 "), mg, done),
+             "take=0 is below the 1 takes that run 1 printed"),
+            ("the last run's shutdown take= below its takes", noted,
+             noticed + [take, shutdown.format(2, 1, 3, 0)],
+             "DOMAIN_SHUTDOWN take=0 is below the 1 takes"),
+            ("the last run's shutdown take= at its takes", noted,
+             noticed + [take, shutdown.format(2, 1, 3, 1)], None)):
+        found, facts, _ = restart_judge(other, texts)
+        cases.append((f"the notices: {name}", (not found and (
+            texts is not noticed or facts.get("notices") == "2"))
+            if wanted is None else any(wanted in finding
+                                       for finding in found), found[:3]))
+    # hart 0's records: a notify answered 0 adds its receiver's NOTIFIED;
+    # a notice dropped at its receiver's shutdown has no record of its own.
+    asked = [Line(1, f"BE_MVP:MGMT hart=1 domain=0 run=1 seq={seq} "
+                     f"fid=notify target=1 target_run=1 bits=0x1 "
+                     f"result={result} target_state={state} ticks=0x1 "
+                     f"service=0x1")
+             for seq, result, state in ((1, 0, "running"),
+                                        (2, -6, "pending"))]
+    cases.append(("the records of notifies and notices", (restart_records(
+        asked, []), restart_records(asked, [Line(2, notice(2)), Line(
+            3, notice(3, "not-delivered"))])) == (1, 0), asked[0].text))
+    # R-3D-4: a run's takes in its sbi=, which then holds exits = sbi +
+    # denials (restart's sbi_terms with take, the tools lane's R3D-T1).
+    taking = dict(expect, sbi_terms=["base", "srst", "take"],
+                  counters={"exits": {"min": 1, "max": 99}})
+    for name, sbi, wanted in (("its takes in sbi=", 4, False),
+                              ("its takes left out of sbi=", 2, True)):
+        shut = argparse.Namespace(sequence=[], matched={
+            ("BE_MVP:12", 0): Line(1, shutdown.format(1, 0, 0, 2).replace(
+                "exits=1 sbi=1 ", f"exits={sbi} sbi={sbi} "))})
+        found = []
+        shutdown_findings(shut, argparse.Namespace(domains=[[], []]), dict(
+            taking, domains=[{"hart": 1}]), 1 << 40, found, {})
+        cases.append((f"a run with takes: {name}", any(
+            "is not the sum" in finding for finding in found) == wanted,
+            found[:3]))
     # The walk: a VS domain's first TICK_PROBE stays in it; every later
     # one, each DOMAIN_RESTARTED, and each BE_MVP:RUN leave it.
     walk = restart_lines(Line(at, text) for at, text in enumerate(

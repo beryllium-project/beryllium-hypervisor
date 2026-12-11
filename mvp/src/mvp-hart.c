@@ -391,6 +391,44 @@ int be_mvp_control_restart(struct be_mvp_control *ctl, be_u64 restartable)
 	return 1;
 }
 
+int be_mvp_control_notify(struct be_mvp_control *ctl,
+			  const struct be_mvp_notify_binding *bindings,
+			  be_u64 count)
+{
+	be_u64 index;
+	be_u64 other;
+	int refused;
+
+	if (ctl == (struct be_mvp_control *)0 || ctl->failed != 0U)
+		return 0;
+	refused = ctl->mgmt == (struct be_mvp_mgmt_state *)0 ||
+		  count > BE_MVP_MGMT_GRANTS_MAX ||
+		  (bindings == (const struct be_mvp_notify_binding *)0 &&
+		   count != 0U);
+	/* Each binding between two VS domains, one for each ordered pair,
+	 * its restart bit, at most one, apart from its bits (4.7, A5). */
+	for (index = 0U; !refused && index < count; ++index) {
+		refused = bindings[index].from >= BE_MVP_DOMAINS ||
+			  bindings[index].to >= BE_MVP_DOMAINS ||
+			  bindings[index].from == bindings[index].to ||
+			  (bindings[index].bits &
+			   bindings[index].restart) != 0U ||
+			  (bindings[index].restart &
+			   (bindings[index].restart - 1U)) != 0U;
+		for (other = 0U; other < index; ++other)
+			if (bindings[other].from == bindings[index].from &&
+			    bindings[other].to == bindings[index].to)
+				refused = 1;
+	}
+	if (refused) {
+		(void)control_fail(ctl, BE_MVP_CLASS_EXCEPTION);
+		return 0;
+	}
+	ctl->mgmt->bindings = bindings;
+	ctl->mgmt->binding_count = count;
+	return 1;
+}
+
 int be_mvp_control_marks(struct be_mvp_control *ctl, be_u64 target,
 			 const be_u64 *heads)
 {
@@ -504,6 +542,8 @@ static void settle(struct be_mvp_mgmt_state *mgmt, be_u64 target,
 #if defined(BE_MVP_RESTART)
 	result->run = pending->run;
 	result->target_run = pending->target_run;
+	result->bits = pending->bits;
+	pending->bits = 0U;
 #endif
 	mgmt->domain[pending->by].awaiting = 0U;
 	pending->pending = 0U;
@@ -512,6 +552,32 @@ static void settle(struct be_mvp_mgmt_state *mgmt, be_u64 target,
 	pending->seq = 0U;
 	pending->time = 0U;
 }
+
+#if defined(BE_MVP_RESTART)
+/*
+ * The notice that involves @receiver, as a step reports it (4.7): its
+ * receipt, or its drop at the receiver's SHUTDOWN; it involves the
+ * receiver no more.
+ */
+static void notice_ended(struct be_mvp_control *ctl, be_u64 receiver,
+			 struct be_mvp_step_result *result)
+{
+	struct be_mvp_mgmt_domain *notice = &ctl->mgmt->domain[receiver];
+
+	result->notice = 1U;
+	result->notice_to = receiver;
+	result->notice_run = ctl->domain[receiver].run;
+	result->notice_from = notice->notice_from;
+	result->notice_from_run = notice->notice_run;
+	result->notice_bits = notice->notice_bits;
+	result->notice_time = notice->notice_time;
+	notice->notice = 0U;
+	notice->notice_from = 0U;
+	notice->notice_run = 0U;
+	notice->notice_bits = 0U;
+	notice->notice_time = 0U;
+}
+#endif
 
 /*
  * SHUTDOWN: needs the PONG; names the ENTERED time, the lines drained, the
@@ -551,6 +617,12 @@ static enum be_mvp_step domain_shutdown(struct be_mvp_control *ctl,
 	    mgmt->domain[domain].pending != 0U)
 		settle(mgmt, domain, BE_MVP_SBI_ERR_INVALID_STATE,
 		       BE_MVP_TARGET_SHUTDOWN, result);
+#if defined(BE_MVP_RESTART)
+	/* A notice that it never took is dropped, not delivered (4.7). */
+	if (mgmt != (struct be_mvp_mgmt_state *)0 &&
+	    mgmt->domain[domain].notice != 0U)
+		notice_ended(ctl, domain, result);
+#endif
 	complete(ctl, result);
 	result->step = BE_MVP_STEP_SHUTDOWN;
 	return result->step;
@@ -687,6 +759,11 @@ static enum be_mvp_target_state target_state(const struct be_mvp_control *ctl,
 		return BE_MVP_TARGET_TERMINATED;
 	if (requests->pending != 0U || requests->awaiting != 0U)
 		return BE_MVP_TARGET_PENDING;
+#if defined(BE_MVP_RESTART)
+	/* A notice involves its receiver until its receipt (4.7). */
+	if (requests->notice != 0U)
+		return BE_MVP_TARGET_PENDING;
+#endif
 	if (phase == BE_MVP_DOMAIN_PAUSED)
 		return BE_MVP_TARGET_PAUSED;
 	return BE_MVP_TARGET_RUNNING;
@@ -722,6 +799,7 @@ static enum be_mvp_step domain_request(struct be_mvp_control *ctl,
 #if defined(BE_MVP_RESTART)
 	be_u64 index;
 	int restart;
+	int param;
 
 	/*
 	 * restart's images (planning/mvp-m18-design.md, 4.4 and 4.8): also a
@@ -740,6 +818,7 @@ static enum be_mvp_step domain_request(struct be_mvp_control *ctl,
 	     fid != BE_MVP_SBI_MGMT_TERMINATE &&
 	     fid != BE_MVP_SBI_MGMT_RESUME &&
 	     fid != BE_MVP_SBI_MGMT_RESTART &&
+	     fid != BE_MVP_SBI_MGMT_NOTIFY &&
 	     !BE_MVP_MGMT_IS_REBOOT(fid)) ||
 	    (BE_MVP_MGMT_IS_REBOOT(fid) && target != domain) ||
 	    track->requests == ~BE_U64_C(0) || seq != track->requests + 1U ||
@@ -748,6 +827,11 @@ static enum be_mvp_step domain_request(struct be_mvp_control *ctl,
 	result->run = be_mvp_record_word(record, BE_MVP_MGMT_REQUEST_RUN);
 	if (result->run != track->run)
 		return invalid(ctl, result, BE_MVP_CLASS_RUN);
+	/* A notify's bits; zero bits are check 2's, before the staleness. */
+	if (fid == BE_MVP_SBI_MGMT_NOTIFY)
+		result->bits = be_mvp_record_word(record,
+						  BE_MVP_MGMT_REQUEST_BITS);
+	param = fid == BE_MVP_SBI_MGMT_NOTIFY && result->bits == 0U;
 	if (BE_MVP_MGMT_IS_REBOOT(fid))
 		state = target_state(ctl, target);
 #if defined(BE_MVP_RESTART_TEST_SKIP_INVOLVED)
@@ -766,16 +850,21 @@ static enum be_mvp_step domain_request(struct be_mvp_control *ctl,
 	if (target < BE_MVP_DOMAINS && target != domain &&
 	    ctl->place < ctl->domain[target].marks[domain])
 		state = BE_MVP_TARGET_STALE;
-	if (state == BE_MVP_TARGET_STALE)
+	if (state == BE_MVP_TARGET_STALE && !param)
 		decision = BE_MVP_SBI_ERR_INVALID_STATE;
 	else if (mgmt->checked != 0U)
 		decision = be_mvp_mgmt_decide(mgmt->grants, mgmt->count, domain,
 					      fid, target, state,
-					      mgmt->restartable);
+					      mgmt->restartable, mgmt->bindings,
+					      mgmt->binding_count,
+					      result->bits);
 	else
 		decision = be_mvp_mgmt_decide(&all, 1U, domain, fid, target,
-					      state, mgmt->restartable);
-	result->target_run = target < BE_MVP_DOMAINS ?
+					      state, mgmt->restartable,
+					      mgmt->bindings,
+					      mgmt->binding_count,
+					      result->bits);
+	result->target_run = target < BE_MVP_DOMAINS && !param ?
 			     ctl->domain[target].run : 0U;
 #else
 	if (mgmt == (struct be_mvp_mgmt_state *)0 ||
@@ -837,6 +926,9 @@ static enum be_mvp_step domain_request(struct be_mvp_control *ctl,
 #if defined(BE_MVP_RESTART)
 	pending->run = track->run;
 	pending->target_run = ctl->domain[target].run;
+	/* A notify's bits; settle() above may have left another's in the
+	 * result, which its line names. */
+	pending->bits = fid == BE_MVP_SBI_MGMT_NOTIFY ? result->bits : 0U;
 	if (restart) {
 		/*
 		 * The target's restart decided, its own reboot's or a peer's:
@@ -981,6 +1073,29 @@ static enum be_mvp_step domain_restarted(struct be_mvp_control *ctl,
 	track->ponged = 0U;
 	track->restarting = 0U;
 	track->restart_posted = 0U;
+	/*
+	 * Then hart 0's notice (4.7), the restart bit of each binding from
+	 * the VS domain that names one, to its receiver where it is running
+	 * or paused and involved in nothing: the request that the restart
+	 * answers is complete, so its requester may be told.
+	 */
+	for (index = 0U; index < mgmt->binding_count; ++index) {
+		const struct be_mvp_notify_binding *binding =
+			&mgmt->bindings[index];
+		enum be_mvp_target_state seen;
+
+		if (binding->from != domain || binding->restart == 0U)
+			continue;
+		seen = target_state(ctl, binding->to);
+		if (seen != BE_MVP_TARGET_RUNNING &&
+		    seen != BE_MVP_TARGET_PAUSED)
+			continue;
+		mgmt->domain[binding->to].notice = 1U;
+		mgmt->domain[binding->to].notice_from = (be_u32)domain;
+		mgmt->domain[binding->to].notice_run = run;
+		mgmt->domain[binding->to].notice_bits = binding->restart;
+		result->notices |= BE_U64_C(1) << binding->to;
+	}
 	result->step = BE_MVP_STEP_RESTARTED;
 	return result->step;
 }
@@ -1017,6 +1132,58 @@ static enum be_mvp_step domain_resumed(struct be_mvp_control *ctl,
 	settle(mgmt, domain, BE_MVP_SBI_SUCCESS, BE_MVP_TARGET_RUNNING, result);
 	result->step = BE_MVP_STEP_RESUMED;
 	return result->step;
+}
+
+/*
+ * NOTIFIED (planning/mvp-m18-design.md, 4.7, hop 4): from a running or a
+ * paused VS domain, naming its run; untagged, the answer to the notify
+ * pending on it, whose requester, requester's run, and bits it must name,
+ * answered 0 with the VS domain's state shown; tagged, the receipt of the
+ * notice that involves it, whose sender, sender's run, and bit it must
+ * name.
+ */
+static enum be_mvp_step domain_notified(struct be_mvp_control *ctl,
+					be_u64 domain,
+					const struct be_mvp_record *record,
+					struct be_mvp_step_result *result)
+{
+	struct be_mvp_domain_track *track = &ctl->domain[domain];
+	struct be_mvp_mgmt_state *mgmt = ctl->mgmt;
+	const struct be_mvp_mgmt_domain *pending;
+	be_u64 sender = be_mvp_record_word(record, BE_MVP_NOTIFIED_SENDER);
+	be_u64 sender_run = be_mvp_record_word(record,
+					       BE_MVP_NOTIFIED_SENDER_RUN);
+	be_u64 bits = be_mvp_record_word(record, BE_MVP_NOTIFIED_BITS);
+	be_u64 tag = be_mvp_record_word(record, BE_MVP_NOTIFIED_TAG);
+
+	if (mgmt == (struct be_mvp_mgmt_state *)0 ||
+	    !words_are(record, BE_MVP_NOTIFIED_WORDS) ||
+	    (track->phase != BE_MVP_DOMAIN_ENTERED &&
+	     track->phase != BE_MVP_DOMAIN_PAUSED))
+		return invalid(ctl, result, BE_MVP_CLASS_RING);
+	if (be_mvp_record_word(record, BE_MVP_NOTIFIED_RUN) != track->run) {
+		result->run = be_mvp_record_word(record, BE_MVP_NOTIFIED_RUN);
+		return invalid(ctl, result, BE_MVP_CLASS_RUN);
+	}
+	pending = &mgmt->domain[domain];
+	if (tag == BE_MVP_NOTIFY_TAG_SENDER && pending->pending != 0U &&
+	    pending->fid == BE_MVP_SBI_MGMT_NOTIFY && pending->by == sender &&
+	    pending->run == sender_run && pending->bits == bits) {
+		settle(mgmt, domain, BE_MVP_SBI_SUCCESS,
+		       track->phase == BE_MVP_DOMAIN_PAUSED ?
+		       BE_MVP_TARGET_PAUSED : BE_MVP_TARGET_RUNNING, result);
+		result->step = BE_MVP_STEP_NOTIFIED;
+		return result->step;
+	}
+	if (tag == BE_MVP_NOTIFY_TAG_NOTICE && pending->notice != 0U &&
+	    pending->notice_from == sender &&
+	    pending->notice_run == sender_run &&
+	    pending->notice_bits == bits) {
+		notice_ended(ctl, domain, result);
+		result->step = BE_MVP_STEP_NOTICE;
+		return result->step;
+	}
+	return invalid(ctl, result, BE_MVP_CLASS_RING);
 }
 
 /*
@@ -1134,6 +1301,8 @@ static enum be_mvp_step apply(struct be_mvp_control *ctl, be_u64 domain,
 		return domain_restarted(ctl, domain, record, result);
 	case BE_MVP_RECORD_RESUMED:
 		return domain_resumed(ctl, domain, record, result);
+	case BE_MVP_RECORD_NOTIFIED:
+		return domain_notified(ctl, domain, record, result);
 #endif
 	default:
 		return invalid(ctl, result, BE_MVP_CLASS_RING);

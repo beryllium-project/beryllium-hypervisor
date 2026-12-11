@@ -81,14 +81,19 @@
 	(defined(BE_MVP_RESTART_TEST_ORDER_QUEUE) << 29) | \
 	(defined(BE_MVP_RESTART_TEST_ORDER_HOLD) << 30) | \
 	(defined(BE_MVP_RESTART_TEST_ORDER_RESTARTING) << 31) | \
-	(defined(BE_MVP_RESTART_TEST_EARLY_ANSWER) << 32))
+	(defined(BE_MVP_RESTART_TEST_EARLY_ANSWER) << 32) | \
+	(defined(BE_MVP_RESTART_TEST_STALE_NOTIFY) << 33) | \
+	(defined(BE_MVP_RESTART_TEST_SKIP_PAGES) << 34) | \
+	(defined(BE_MVP_RESTART_TEST_RAISE_AT_POINT) << 35))
 #error "a restart image's switches are its mask's bits"
 #endif
 
 /*
  * Where a switch can stand. Step 7's other classes, and their seeds, are
  * the boundary-on image's alone (its machines have them; the off copy's do
- * not); a reseed is its seed's; and the log's extension, which hart 0
+ * not); a reseed is its seed's; the declared pages left out (step 4; row
+ * 17's control) stand in a restart that makes steps 3 and 5 to 8, which
+ * SKIP_CLEAR leaves out with them; and the log's extension, which hart 0
  * makes after the barrier, needs the off copy, since the boundary gives
  * hart 0 the log's extent to read alone.
  */
@@ -104,6 +109,10 @@
 #if defined(BE_MVP_RESTART_TEST_RESEED_VSSIP) && \
 	!defined(BE_MVP_RESTART_TEST_SEED_VSSIP)
 #error "a reseed of VSSIP is its seed's"
+#endif
+#if defined(BE_MVP_RESTART_TEST_SKIP_PAGES) && \
+	defined(BE_MVP_RESTART_TEST_SKIP_CLEAR)
+#error "step 4 left out is a restart's that makes steps 3 and 5 to 8"
 #endif
 #if defined(BE_MVP_RESTART_TEST_EXTEND_LOG) && defined(BE_MVP_BOUNDARY)
 #error "the log's extension after the barrier is the off copy's"
@@ -226,6 +235,9 @@ struct be_mvp_restart_pristine {
  * @dtb_bytes: the device tree's length
  * @image_digest: the Image's SHA-256, as log_launch recorded it
  * @dtb_digest: the device tree's
+ * @bound_bits: by sender, the bits of the binding from it to this VS
+ *              domain, 0 where none (4.7)
+ * @bound_restart: by sender, that binding's restart bit, 0 where none
  */
 struct be_mvp_restart_published {
 	be_u64 restartable;
@@ -236,6 +248,8 @@ struct be_mvp_restart_published {
 	be_u64 dtb_bytes;
 	be_u8 image_digest[BE_MVP_SHA256_BYTES];
 	be_u8 dtb_digest[BE_MVP_SHA256_BYTES];
+	be_u64 bound_bits[BE_MVP_DOMAINS];
+	be_u64 bound_restart[BE_MVP_DOMAINS];
 };
 
 _Static_assert(BE_MVP_RESTART_PRISTINE_IMAGE_MAX ==
@@ -267,7 +281,11 @@ _Static_assert(__builtin_offsetof(struct be_mvp_restart_published,
 				  image_digest) == 0x30U &&
 	       __builtin_offsetof(struct be_mvp_restart_published,
 				  dtb_digest) == 0x50U &&
-	       sizeof(struct be_mvp_restart_published) == 0x70U,
+	       __builtin_offsetof(struct be_mvp_restart_published,
+				  bound_bits) == 0x70U &&
+	       __builtin_offsetof(struct be_mvp_restart_published,
+				  bound_restart) == 0x80U &&
+	       sizeof(struct be_mvp_restart_published) == 0x90U,
 	       "the published words' places, which the oracle and the judge "
 	       "read by number");
 #if defined(BE_MVP_SCENARIO_RESTART)
@@ -284,13 +302,13 @@ _Static_assert(BE_MVP_SCENARIO_PRISTINE_DTB_OFFSET ==
  * The registers that a restart's DETAIL names (4.2, 4.3, and 4.10), from
  * mvp-platform.h's first number past the VCSRs, which io-service's take in
  * its own images (never a restart image, above): hart 0's copy's checks;
- * the steps' checks, step by step; at step 17, each control that the tail
- * checks, in that step's order (sscratch, satp, stvec, sie, hstatus,
- * hedeleg, hideleg, hie, hvip, hcounteren, htimedelta, henvcfg, hgeie,
- * hgatp, sstatus); the stop; and console input, which no VS domain of
- * restart's images is granted. Step 9's are each word of the reset's
- * readback, in struct be_r3_hs_state's order. be_mvp_detail_line() names
- * them.
+ * the steps' checks, step by step, then the doorbell's route and its raise
+ * (4.7); at step 17, each control that the tail checks, in that step's
+ * order (sscratch, satp, stvec, sie, hstatus, hedeleg, hideleg, hie, hvip,
+ * hcounteren, htimedelta, henvcfg, hgeie, hgatp, sstatus); the stop; and
+ * console input, which no VS domain of restart's images is granted. Step
+ * 9's are each word of the reset's readback, in struct be_r3_hs_state's
+ * order. be_mvp_detail_line() names them.
  */
 #define BE_MVP_REGISTER_RESTART	(BE_MVP_REGISTER_VCSR + BE_MVP_VCSR_COUNT)
 #define BE_MVP_RESTART_RESETS	33U
@@ -304,6 +322,7 @@ enum be_mvp_restart_register {
 	BE_MVP_RESTART_HVIP, BE_MVP_RESTART_HVIEN, BE_MVP_RESTART_SSTATEEN0,
 	BE_MVP_RESTART_FILES, BE_MVP_RESTART_SC, BE_MVP_RESTART_RESET,
 	BE_MVP_RESTART_ROUTE = BE_MVP_RESTART_RESET + BE_MVP_RESTART_RESETS,
+	BE_MVP_RESTART_RAISE,
 	BE_MVP_RESTART_POINT,
 	BE_MVP_RESTART_STOP = BE_MVP_RESTART_POINT + BE_MVP_RESTART_POINTS,
 	BE_MVP_RESTART_INPUT,

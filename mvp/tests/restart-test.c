@@ -19,7 +19,11 @@
  *          RESTARTED's every check and what it starts again; the end held
  *          while a VS domain restarts; the run's bound; PAUSED's run; and
  *          one restart end to end, the VS-domain hart's posts taken by
- *          hart 0 from the rings.
+ *          hart 0 from the rings. And the notifications (4.7): FIDs 4 and
+ *          5 at the hart; NOTIFY in each phase, the word, and the raise
+ *          that it and RESUME owe; step 2's reset, which disarms; the
+ *          sealed bindings; the decision on a notify; NOTIFIED at hart 0;
+ *          and the restart's notice, its receipt, and its drop.
  * Trust:   host evidence only. No CSR, fence, IPI, guest entry, second
  *          hart, QEMU, or hardware behaviour is exercised; the restart's
  *          own steps (the clearing, the copy, the hashes, the entry) are
@@ -78,12 +82,20 @@ static unsigned long scenarios;
 #define WINDOW_BYTES		BE_U64_C(0x4000000)
 #define PROBE_GPA		BE_U64_C(0x90000000)
 #define DENY_VA			BE_U64_C(0x3fffd5000)
+#define NOTIFY			BE_MVP_SBI_MGMT_NOTIFY
+#define TAKE			BE_MVP_SBI_MGMT_TAKE
+#define LOW_BITS		BE_U64_C(0xffffffff)
+#define NOTICE_BIT		(BE_U64_C(1) << 63)
 
-/* restart's sealed grant and restart attribute, from its header. */
+/* restart's sealed grant, its copies, and its notification bindings,
+ * from its header. */
 static const struct be_mvp_mgmt_grant grants[BE_MVP_SCENARIO_GRANTS] =
 	BE_MVP_SCENARIO_GRANT_INITIALIZER;
 static const struct be_mvp_restart_pristine pristine[BE_MVP_DOMAINS] =
 	BE_MVP_SCENARIO_PRISTINE_INITIALIZER;
+static const struct be_mvp_notify_binding
+	bindings[BE_MVP_SCENARIO_NOTIFY_BINDINGS] =
+		BE_MVP_SCENARIO_NOTIFY_INITIALIZER;
 
 /* ------------------------------------------------ the VS-domain hart */
 
@@ -461,7 +473,8 @@ static void refused(be_u32 domain, enum be_mvp_class failure)
 	CHECK(ctl.failed == 1U && ctl.failure == failure);
 }
 
-/* A fresh loop with @count grants and the restart attribute @mask. */
+/* A fresh loop with @count grants and the restart attribute @mask; the
+ * scenario's bindings. */
 static void fresh_with(const struct be_mvp_mgmt_grant *table, be_u64 count,
 		       be_u64 mask)
 {
@@ -473,6 +486,10 @@ static void fresh_with(const struct be_mvp_mgmt_grant *table, be_u64 count,
 	CHECK(be_mvp_control_mgmt(&ctl, &mgmt, table, count, 1) == 1);
 	CHECK(be_mvp_control_restart(&ctl, mask) == 1);
 	CHECK(mgmt.restartable == mask);
+	CHECK(be_mvp_control_notify(&ctl, bindings,
+				    BE_MVP_SCENARIO_NOTIFY_BINDINGS) == 1);
+	CHECK(mgmt.bindings == bindings &&
+	      mgmt.binding_count == BE_MVP_SCENARIO_NOTIFY_BINDINGS);
 	for (domain = 0U; domain < BE_MVP_DOMAINS; ++domain) {
 		times[domain] = START + 0x100U * (domain + 1U);
 		runs[domain] = 1U;
@@ -597,7 +614,33 @@ static void test_constants(void)
 	      !BE_MVP_MGMT_IS_REBOOT(BE_MVP_SBI_MGMT_RESTART));
 	CHECK(BE_MVP_RECORD_RESTART == 17 && BE_MVP_RECORD_RESTARTED == 18 &&
 	      BE_MVP_RECORD_RESUME == 19 && BE_MVP_RECORD_RESUMED == 20 &&
-	      BE_MVP_RECORD_COUNT == 21);
+	      BE_MVP_RECORD_NOTIFY == 21 && BE_MVP_RECORD_NOTIFIED == 22 &&
+	      BE_MVP_RECORD_COUNT == 23);
+	/* The notifications (4.7): NOTIFY in, NOTIFIED out, neither an
+	 * input record nor one that carries the run first. */
+	CHECK(BE_MVP_SBI_MGMT_NOTIFY == 4U && BE_MVP_SBI_MGMT_TAKE == 5U &&
+	      !BE_MVP_MGMT_IS_REBOOT(BE_MVP_SBI_MGMT_NOTIFY) &&
+	      !BE_MVP_MGMT_IS_REBOOT(BE_MVP_SBI_MGMT_TAKE));
+	CHECK((BE_MVP_RECORDS_INBOUND &
+	       BE_MVP_RECORD_BIT(BE_MVP_RECORD_NOTIFY)) != 0U &&
+	      (BE_MVP_RECORDS_OUTBOUND &
+	       BE_MVP_RECORD_BIT(BE_MVP_RECORD_NOTIFY)) == 0U &&
+	      (BE_MVP_RECORDS_OUTBOUND &
+	       BE_MVP_RECORD_BIT(BE_MVP_RECORD_NOTIFIED)) != 0U &&
+	      (BE_MVP_RECORDS_INBOUND &
+	       BE_MVP_RECORD_BIT(BE_MVP_RECORD_NOTIFIED)) == 0U &&
+	      ((BE_MVP_RECORDS_INPUT | BE_MVP_RECORDS_RUN) &
+	       (BE_MVP_RECORD_BIT(BE_MVP_RECORD_NOTIFY) |
+		BE_MVP_RECORD_BIT(BE_MVP_RECORD_NOTIFIED))) == 0U);
+	CHECK(BE_MVP_NOTIFY_SENDER == 0U && BE_MVP_NOTIFY_SENDER_RUN == 1U &&
+	      BE_MVP_NOTIFY_BITS == 2U && BE_MVP_NOTIFY_RUN == 3U &&
+	      BE_MVP_NOTIFY_TAG == 4U && BE_MVP_NOTIFY_WORDS == 5U &&
+	      BE_MVP_NOTIFIED_RUN == 0U && BE_MVP_NOTIFIED_SENDER == 1U &&
+	      BE_MVP_NOTIFIED_SENDER_RUN == 2U &&
+	      BE_MVP_NOTIFIED_BITS == 3U && BE_MVP_NOTIFIED_TAG == 4U &&
+	      BE_MVP_NOTIFIED_WORDS == 5U &&
+	      BE_MVP_NOTIFY_TAG_SENDER == 0U &&
+	      BE_MVP_NOTIFY_TAG_NOTICE == 1U);
 	CHECK((BE_MVP_RECORDS_OUTBOUND &
 	       BE_MVP_RECORD_BIT(BE_MVP_RECORD_RESTARTED)) != 0U &&
 	      (BE_MVP_RECORDS_OUTBOUND &
@@ -673,7 +716,11 @@ static void test_constants(void)
 	      BE_MVP_RESTART_PRISTINE_DTB_MAX == BE_U64_C(0x1000));
 	CHECK(BE_MVP_RESTART_PUBLISHED_OFFSET == BE_U64_C(0x800) &&
 	      sizeof(struct be_mvp_published_page) <= 0x800U &&
-	      sizeof(struct be_mvp_restart_published) == 0x70U);
+	      sizeof(struct be_mvp_restart_published) == 0x90U &&
+	      __builtin_offsetof(struct be_mvp_restart_published,
+				 bound_bits) == 0x70U &&
+	      __builtin_offsetof(struct be_mvp_restart_published,
+				 bound_restart) == 0x80U);
 	CHECK(BE_MVP_SCENARIO_RESTART == 1 &&
 	      BE_MVP_SCENARIO_RESTARTABLE == 0x2U &&
 	      BE_MVP_SCENARIO_PRISTINE_DTB_OFFSET ==
@@ -691,6 +738,16 @@ static void test_constants(void)
 	      grants[0].permissions ==
 		      (BE_MVP_MGMT_PAUSE | BE_MVP_MGMT_TERMINATE |
 		       BE_MVP_MGMT_ENTER | BE_MVP_MGMT_RESTART));
+	/* Its bindings (4.7): each way, 32 bits; VS domain 1's to VS
+	 * domain 0 with bit 63 for its restart, apart from its bits. */
+	CHECK(BE_MVP_SCENARIO_NOTIFY_BINDINGS == 2U &&
+	      bindings[0].from == 0U && bindings[0].to == 1U &&
+	      bindings[0].bits == BE_U64_C(0xffffffff) &&
+	      bindings[0].restart == 0U && bindings[1].from == 1U &&
+	      bindings[1].to == 0U &&
+	      bindings[1].bits == BE_U64_C(0xffffffff) &&
+	      bindings[1].restart == NOTICE_BIT &&
+	      (bindings[1].bits & bindings[1].restart) == 0U);
 }
 
 static int pair(be_u64 target, be_u64 bytes, be_u64 gpa)
@@ -870,7 +927,20 @@ static long decide(const struct be_mvp_mgmt_grant *table, be_u64 count,
 		   enum be_mvp_target_state state, be_u64 mask)
 {
 	return be_mvp_mgmt_decide(table, count, requester, fid, target, state,
-				  mask);
+				  mask, bindings,
+				  BE_MVP_SCENARIO_NOTIFY_BINDINGS, 0U);
+}
+
+/* A notify of @bits decided against @table's @count bindings, with every
+ * grant that restart's header seals and its restart attribute. */
+static long notify_decide(const struct be_mvp_notify_binding *table,
+			  be_u64 count, be_u64 requester, be_u64 target,
+			  enum be_mvp_target_state state, be_u64 bits)
+{
+	return be_mvp_mgmt_decide(grants, BE_MVP_SCENARIO_GRANTS, requester,
+				  BE_MVP_SBI_MGMT_NOTIFY, target, state,
+				  BE_MVP_SCENARIO_RESTARTABLE, table, count,
+				  bits);
 }
 
 /* The decision (4.4): a VS domain's own reboot needs its restart
@@ -2306,7 +2376,9 @@ static void test_vocabulary_calls(void)
 		      word(BE_MVP_MGMT_REQUEST_RUN) == 1U &&
 		      word(BE_MVP_MGMT_REQUEST_BITS) == 0U);
 	}
-	for (index = 4U; index < 8U; ++index) {
+	/* FIDs 6 on are no function of the extension's; FIDs 4 and 5 are
+	 * test_notify_calls()'s. */
+	for (index = 6U; index < 8U; ++index) {
 		SCENARIO();
 		open_hart();
 		CHECK(call(BE_MVP_SBI_EID_MGMT, index, 0U, 0U) ==
@@ -2410,8 +2482,9 @@ static void test_vocabulary_decide(void)
 	      DENIED);
 	CHECK(decide(grants, 1U, 0U, RESTART, 1U, BE_MVP_TARGET_STALE, 0U) ==
 	      DENIED);
-	/* FIDs 4 on are not a request of the vocabulary's here. */
-	for (state = 4U; state < 8U; ++state)
+	/* FID 5 and on are not a request of the vocabulary's here; FID 4's
+	 * decision is test_notify_decide()'s. */
+	for (state = 5U; state < 8U; ++state)
 		CHECK(decide(everything, 2U, 0U, state, 1U,
 			     BE_MVP_TARGET_PAUSED, 0x3U) ==
 		      BE_MVP_SBI_ERR_NOT_SUPPORTED);
@@ -2919,6 +2992,789 @@ static void test_resume_end_to_end(void)
 	      ctl.failed == 0U);
 }
 
+/* ---------------------------------------------------- notifications */
+
+/* VS domain 1's binding from VS domain 0, as its first entry copies it:
+ * @bits, and @restart for a notice of VS domain 0's restart. */
+static void bound(be_u64 bits, be_u64 restart)
+{
+	hart.bound_bits[0] = bits;
+	hart.bound_restart[0] = restart;
+}
+
+/* Hart 0's NOTIFY to the hart: from @sender at @sender_run, @bits, the
+ * hart's run as @run, and @tag. */
+static void notify(be_u64 sender, be_u64 sender_run, be_u64 bits, be_u64 run,
+		   be_u64 tag)
+{
+	be_u64 words[BE_MVP_NOTIFY_WORDS];
+
+	words[BE_MVP_NOTIFY_SENDER] = sender;
+	words[BE_MVP_NOTIFY_SENDER_RUN] = sender_run;
+	words[BE_MVP_NOTIFY_BITS] = bits;
+	words[BE_MVP_NOTIFY_RUN] = run;
+	words[BE_MVP_NOTIFY_TAG] = tag;
+	to_hart(BE_MVP_RECORD_NOTIFY, words, BE_MVP_NOTIFY_WORDS);
+}
+
+/* The NOTIFIED that the hart posted: its run, then NOTIFY's words. */
+static void notified(be_u64 sender, be_u64 sender_run, be_u64 bits,
+		     be_u64 tag)
+{
+	next(1U, BE_MVP_RECORD_NOTIFIED, BE_MVP_NOTIFIED_WORDS * WORD);
+	CHECK(word(BE_MVP_NOTIFIED_RUN) == hart.run &&
+	      word(BE_MVP_NOTIFIED_SENDER) == sender &&
+	      word(BE_MVP_NOTIFIED_SENDER_RUN) == sender_run &&
+	      word(BE_MVP_NOTIFIED_BITS) == bits &&
+	      word(BE_MVP_NOTIFIED_TAG) == tag && taken.time == 0x3000U);
+}
+
+/* FIDs 4 and 5 at the VS-domain hart (4.4 and 4.7): a notify is a
+ * request, its bits a1's, in its BITS word; a take returns the word,
+ * clears it, and arms the doorbell, counted as a take. */
+static void test_notify_calls(void)
+{
+	SCENARIO();
+	open_hart();
+	CHECK(call(BE_MVP_SBI_EID_MGMT, NOTIFY, 0U, 0x123U) ==
+	      BE_MVP_ACTION_MGMT);
+	CHECK(outcome.fid == NOTIFY && outcome.target == 0U &&
+	      outcome.bits == 0x123U && outcome.error == BE_MVP_SBI_SUCCESS &&
+	      hart.counts.mgmt == 1U && hart.counts.refused == 0U &&
+	      hart.counts.take == 0U);
+	CHECK(be_mvp_post_mgmt_request(&hart, &out[1], &outcome, 0x500U) == 1);
+	CHECK(hart.awaiting == 1U && hart.awaiting_fid == NOTIFY);
+	next(1U, BE_MVP_RECORD_MGMT_REQUEST, BE_MVP_MGMT_REQUEST_WORDS * WORD);
+	CHECK(word(BE_MVP_MGMT_REQUEST_FID) == NOTIFY &&
+	      word(BE_MVP_MGMT_REQUEST_TARGET) == 0U &&
+	      word(BE_MVP_MGMT_REQUEST_SEQ) == 1U &&
+	      word(BE_MVP_MGMT_REQUEST_RUN) == 1U &&
+	      word(BE_MVP_MGMT_REQUEST_BITS) == 0x123U);
+	/* Zero bits, or no VS domain, go to hart 0 too, whose check 2
+	 * refuses them; another function's BITS word is zero. */
+	open_hart();
+	CHECK(call(BE_MVP_SBI_EID_MGMT, NOTIFY, 2U, 0U) == BE_MVP_ACTION_MGMT &&
+	      outcome.bits == 0U && outcome.target == 2U);
+	CHECK(be_mvp_post_mgmt_request(&hart, &out[1], &outcome, 0x500U) == 1);
+	next(1U, BE_MVP_RECORD_MGMT_REQUEST, BE_MVP_MGMT_REQUEST_WORDS * WORD);
+	CHECK(word(BE_MVP_MGMT_REQUEST_TARGET) == 2U &&
+	      word(BE_MVP_MGMT_REQUEST_BITS) == 0U);
+	open_hart();
+	CHECK(call(BE_MVP_SBI_EID_MGMT, PAUSE, 0U, 0x77U) ==
+	      BE_MVP_ACTION_MGMT && outcome.bits == 0U);
+
+	/* A take: the word, then zero; armed; counted; nothing posted. */
+	SCENARIO();
+	open_hart();
+	hart.bits = BE_U64_C(0x8000000000000081);
+	CHECK(call(BE_MVP_SBI_EID_MGMT, TAKE, 7U, 9U) == BE_MVP_ACTION_RETURN);
+	CHECK(outcome.error == BE_MVP_SBI_SUCCESS &&
+	      outcome.value == BE_U64_C(0x8000000000000081) &&
+	      outcome.resume_pc == ECALL_PC + BE_MVP_INSTRUCTION_SIZE &&
+	      hart.bits == 0U && hart.armed == 1U && hart.counts.take == 1U &&
+	      hart.counts.mgmt == 0U && hart.counts.refused == 0U &&
+	      hart.awaiting == 0U);
+	none_left(1U);
+	CHECK(call(BE_MVP_SBI_EID_MGMT, TAKE, 0U, 0U) == BE_MVP_ACTION_RETURN);
+	CHECK(outcome.error == BE_MVP_SBI_SUCCESS && outcome.value == 0U &&
+	      hart.armed == 1U && hart.counts.take == 2U);
+	/* Without the extension: not supported, the word kept, unarmed. */
+	open_hart();
+	hart.accept_mgmt = 0U;
+	hart.bits = 0x4U;
+	CHECK(call(BE_MVP_SBI_EID_MGMT, TAKE, 0U, 0U) == BE_MVP_ACTION_RETURN);
+	CHECK(outcome.error == BE_MVP_SBI_ERR_NOT_SUPPORTED &&
+	      hart.bits == 0x4U && hart.armed == 0U &&
+	      hart.counts.refused == 1U && hart.counts.take == 0U);
+}
+
+/* NOTIFY at the VS-domain hart (4.7, hop 4): running, in its management
+ * wait, or paused; the bits joined to the word; a raise owed only to a
+ * running hart that is armed; NOTIFIED with its run and NOTIFY's words;
+ * RESUME's raise; each refusal's class. */
+static void test_notify_serve(void)
+{
+	static const be_u64 lengths[2] = {
+		BE_MVP_NOTIFY_WORDS - 1U, BE_MVP_NOTIFY_WORDS + 1U,
+	};
+	be_u64 posted;
+	be_u64 index;
+
+	/* Running and unarmed: the bits joined, no raise; coalesced. */
+	SCENARIO();
+	open_hart();
+	bound(LOW_BITS, 0U);
+	notify(0U, 1U, 0x5U, 1U, BE_MVP_NOTIFY_TAG_SENDER);
+	CHECK(tick_once(&posted) == 1 && posted == 1U);
+	CHECK(hart.bits == 0x5U && hart.raise == 0U && hart.armed == 0U &&
+	      hart.phase == BE_MVP_PHASE_RUNNING);
+	notified(0U, 1U, 0x5U, BE_MVP_NOTIFY_TAG_SENDER);
+	none_left(1U);
+	notify(0U, 2U, 0x30U, 1U, BE_MVP_NOTIFY_TAG_SENDER);
+	notify(0U, 2U, 0x1U, 1U, BE_MVP_NOTIFY_TAG_SENDER);
+	CHECK(tick_once(&posted) == 1 && posted == 2U && hart.bits == 0x35U &&
+	      hart.raise == 0U);
+	notified(0U, 2U, 0x30U, BE_MVP_NOTIFY_TAG_SENDER);
+	notified(0U, 2U, 0x1U, BE_MVP_NOTIFY_TAG_SENDER);
+	CHECK(call(BE_MVP_SBI_EID_MGMT, TAKE, 0U, 0U) == BE_MVP_ACTION_RETURN &&
+	      outcome.value == 0x35U && hart.bits == 0U && hart.armed == 1U);
+	/* Armed: a raise owed. */
+	notify(0U, 2U, LOW_BITS, 1U, BE_MVP_NOTIFY_TAG_SENDER);
+	CHECK(tick_once(&posted) == 1 && posted == 1U &&
+	      hart.bits == LOW_BITS && hart.raise == 1U);
+	notified(0U, 2U, LOW_BITS, BE_MVP_NOTIFY_TAG_SENDER);
+
+	/* In its management wait: taken there, a raise owed when armed. */
+	SCENARIO();
+	open_hart();
+	bound(LOW_BITS, 0U);
+	hart.armed = 1U;
+	CHECK(call(BE_MVP_SBI_EID_MGMT, PAUSE, 0U, 0U) == BE_MVP_ACTION_MGMT);
+	CHECK(be_mvp_post_mgmt_request(&hart, &out[1], &outcome, 0x500U) == 1);
+	next(1U, BE_MVP_RECORD_MGMT_REQUEST, BE_MVP_MGMT_REQUEST_WORDS * WORD);
+	notify(0U, 1U, 0x2U, 1U, BE_MVP_NOTIFY_TAG_SENDER);
+	CHECK(wait_once(&posted) == 1 && posted == 1U && hart.awaiting == 1U &&
+	      hart.bits == 0x2U && hart.raise == 1U);
+	notified(0U, 1U, 0x2U, BE_MVP_NOTIFY_TAG_SENDER);
+
+	/* Paused: joined, no raise; RESUME then owes one, armed and with
+	 * bits; without either it owes none. */
+	SCENARIO();
+	open_hart();
+	bound(LOW_BITS, 0U);
+	hart.armed = 1U;
+	order(BE_MVP_RECORD_PAUSE, 0U, 1U);
+	CHECK(tick_once(&posted) == 1 && hart.phase == BE_MVP_PHASE_PAUSED);
+	next(1U, BE_MVP_RECORD_PAUSED, BE_MVP_PAUSED_WORDS * WORD);
+	notify(0U, 1U, 0x80U, 1U, BE_MVP_NOTIFY_TAG_SENDER);
+	CHECK(wait_once(&posted) == 1 && posted == 1U && hart.bits == 0x80U &&
+	      hart.raise == 0U && hart.phase == BE_MVP_PHASE_PAUSED);
+	notified(0U, 1U, 0x80U, BE_MVP_NOTIFY_TAG_SENDER);
+	order(BE_MVP_RECORD_RESUME, 0U, 1U);
+	CHECK(wait_once(&posted) == 1 && posted == 1U &&
+	      hart.phase == BE_MVP_PHASE_RUNNING && hart.raise == 1U);
+	next(1U, BE_MVP_RECORD_RESUMED, BE_MVP_RESUMED_WORDS * WORD);
+	for (index = 0U; index < 2U; ++index) {
+		open_hart();
+		hart.armed = index;
+		hart.bits = index == 0U ? 0x4U : 0U;
+		order(BE_MVP_RECORD_PAUSE, 0U, 1U);
+		CHECK(tick_once(&posted) == 1);
+		order(BE_MVP_RECORD_RESUME, 0U, 1U);
+		CHECK(wait_once(&posted) == 1 &&
+		      hart.phase == BE_MVP_PHASE_RUNNING && hart.raise == 0U);
+	}
+
+	/* The notice: the sender's restart bit alone, tagged. */
+	SCENARIO();
+	open_hart();
+	bound(LOW_BITS, NOTICE_BIT);
+	hart.armed = 1U;
+	notify(0U, 2U, NOTICE_BIT, 1U, BE_MVP_NOTIFY_TAG_NOTICE);
+	CHECK(tick_once(&posted) == 1 && posted == 1U &&
+	      hart.bits == NOTICE_BIT && hart.raise == 1U);
+	notified(0U, 2U, NOTICE_BIT, BE_MVP_NOTIFY_TAG_NOTICE);
+
+	/*
+	 * Refused: another phase (tick); another length (ring); another run
+	 * (run); itself or no VS domain as the sender, no bits, a bit that
+	 * the binding does not name, the restart bit untagged, a notice of
+	 * other bits or with no restart bit bound, another tag (tick).
+	 */
+	SCENARIO();
+	open_hart();
+	bound(LOW_BITS, 0U);
+	order(BE_MVP_RECORD_TERMINATE, 0U, 1U);
+	CHECK(tick_once(&posted) == 1 &&
+	      hart.phase == BE_MVP_PHASE_TERMINATED);
+	notify(0U, 1U, 0x1U, 1U, BE_MVP_NOTIFY_TAG_SENDER);
+	CHECK(wait_once(&posted) == 0);
+	failed(CLASS_TICK);
+	for (index = 0U; index < 2U; ++index) {
+		be_u64 words[BE_MVP_NOTIFY_WORDS + 1U] = { 0U, 1U, 1U, 1U, 0U,
+							   0U };
+
+		open_hart();
+		bound(LOW_BITS, 0U);
+		to_hart(BE_MVP_RECORD_NOTIFY, words, lengths[index]);
+		CHECK(tick_once(&posted) == 0);
+		failed(CLASS_RING);
+	}
+	for (index = 0U; index < 3U; ++index) {
+		static const be_u64 runs_wrong[3] = { 0U, 2U, ALL_ONES };
+
+		open_hart();
+		bound(LOW_BITS, 0U);
+		notify(0U, 1U, 0x1U, runs_wrong[index],
+		       BE_MVP_NOTIFY_TAG_SENDER);
+		CHECK(tick_once(&posted) == 0);
+		failed(CLASS_RUN);
+	}
+	/* Row 8's switch (5.3; STALE_NOTIFY, hart 0's test code in
+	 * mvp-runtime.c, which this test does not build) makes the NOTIFY
+	 * to a run 2 name run 1: refused, the hart failed with class run,
+	 * its word unchanged. */
+	open_hart();
+	bound(LOW_BITS, 0U);
+	hart.run = 2U;
+	notify(0U, 1U, 0x1U, 1U, BE_MVP_NOTIFY_TAG_SENDER);
+	CHECK(tick_once(&posted) == 0 && hart.bits == 0U);
+	failed(CLASS_RUN);
+	{
+		/* sender, bits, tag; then the binding's bits and restart
+		 * bit at the hart. */
+		static const be_u64 bad[][5] = {
+			{ 1U, 0x1U, BE_MVP_NOTIFY_TAG_SENDER, LOW_BITS, 0U },
+			{ BE_MVP_DOMAINS, 0x1U, BE_MVP_NOTIFY_TAG_SENDER,
+			  LOW_BITS, 0U },
+			{ 0U, 0U, BE_MVP_NOTIFY_TAG_SENDER, LOW_BITS, 0U },
+			{ 0U, BE_U64_C(0x100000000), BE_MVP_NOTIFY_TAG_SENDER,
+			  LOW_BITS, 0U },
+			{ 0U, NOTICE_BIT, BE_MVP_NOTIFY_TAG_SENDER, ALL_ONES,
+			  NOTICE_BIT },
+			{ 0U, NOTICE_BIT | 1U, BE_MVP_NOTIFY_TAG_NOTICE,
+			  LOW_BITS, NOTICE_BIT },
+			{ 0U, 0x1U, BE_MVP_NOTIFY_TAG_NOTICE, LOW_BITS,
+			  NOTICE_BIT },
+			{ 0U, NOTICE_BIT, BE_MVP_NOTIFY_TAG_NOTICE, LOW_BITS,
+			  0U },
+			{ 0U, 0x1U, 2U, LOW_BITS, NOTICE_BIT },
+			{ 0U, NOTICE_BIT, 2U, LOW_BITS, NOTICE_BIT },
+		};
+
+		for (index = 0U; index < BE_ARRAY_SIZE(bad); ++index) {
+			open_hart();
+			bound(bad[index][3], bad[index][4]);
+			notify(bad[index][0], 1U, bad[index][1], 1U,
+			       bad[index][2]);
+			CHECK(tick_once(&posted) == 0);
+			failed(CLASS_TICK);
+			CHECK(hart.bits == 0U);
+		}
+	}
+}
+
+/* Step 2's reset (4.2 and 4.7), the must: the earlier run's word becomes
+ * its dropped bits and the word zero, its management words, counts, and
+ * line zero, the doorbell disarmed and no raise owed; the bindings, which
+ * are sealed, stay. A NOTIFY to the new run then owes no raise until its
+ * first take. */
+static void test_restart_reset(void)
+{
+	struct be_mvp_counts earlier;
+	struct be_mvp_counts expected;
+	struct be_mvp_counts zero;
+	be_u64 posted;
+
+	SCENARIO();
+	open_hart();
+	bound(LOW_BITS, NOTICE_BIT);
+	hart.bits = 0x81U;
+	hart.armed = 1U;
+	hart.raise = 1U;
+	hart.by = 1U;
+	hart.awaiting = 3U;
+	hart.awaiting_fid = COLD;
+	hart.answer = 7U;
+	hart.console.length = 5U;
+	fill_counts(&hart.counts, 0x10U);
+	fill_counts(&expected, 0x10U);
+	memset(&zero, 0, sizeof(zero));
+	be_mvp_restart_reset(&hart, &earlier);
+	CHECK(memcmp(&earlier, &expected, sizeof(earlier)) == 0 &&
+	      memcmp(&hart.counts, &zero, sizeof(zero)) == 0);
+	CHECK(hart.dropped == 0x81U && hart.bits == 0U && hart.armed == 0U &&
+	      hart.raise == 0U && hart.by == 0U && hart.awaiting == 0U &&
+	      hart.awaiting_fid == 0U && hart.answer == 0U &&
+	      hart.console.length == 0U);
+	CHECK(hart.bound_bits[0] == LOW_BITS &&
+	      hart.bound_restart[0] == NOTICE_BIT && hart.run == 1U);
+	/* An empty word drops nothing. */
+	be_mvp_restart_reset(&hart, &earlier);
+	CHECK(hart.dropped == 0U && hart.bits == 0U &&
+	      memcmp(&earlier, &zero, sizeof(zero)) == 0);
+	/* The new run: a NOTIFY joins its word and owes no raise until
+	 * its first take arms it again. */
+	open_hart();
+	bound(LOW_BITS, 0U);
+	hart.armed = 1U;
+	be_mvp_restart_reset(&hart, &earlier);
+	notify(0U, 1U, 0x9U, 1U, BE_MVP_NOTIFY_TAG_SENDER);
+	CHECK(tick_once(&posted) == 1 && hart.bits == 0x9U &&
+	      hart.raise == 0U);
+	notified(0U, 1U, 0x9U, BE_MVP_NOTIFY_TAG_SENDER);
+	CHECK(call(BE_MVP_SBI_EID_MGMT, TAKE, 0U, 0U) == BE_MVP_ACTION_RETURN &&
+	      outcome.value == 0x9U && hart.armed == 1U);
+	notify(0U, 1U, 0x2U, 1U, BE_MVP_NOTIFY_TAG_SENDER);
+	CHECK(tick_once(&posted) == 1 && hart.raise == 1U);
+	/* Row 18's control (5.3; RAISE_AT_POINT, the VS-domain hart's test
+	 * code in mvp-hartmain.c, which this test does not build) leaves
+	 * bit 0 in the new run's word after the reset, disarmed: the run's
+	 * first take returns it and arms, and owes no raise. */
+	open_hart();
+	bound(LOW_BITS, 0U);
+	hart.armed = 1U;
+	be_mvp_restart_reset(&hart, &earlier);
+	hart.bits |= 1U;
+	CHECK(call(BE_MVP_SBI_EID_MGMT, TAKE, 0U, 0U) == BE_MVP_ACTION_RETURN &&
+	      outcome.value == 0x1U && hart.bits == 0U && hart.armed == 1U &&
+	      hart.raise == 0U);
+}
+
+/* @domain's notify of @bits to @target, applied; the step. */
+static enum be_mvp_step ask_notify(be_u32 domain, be_u64 target, be_u64 bits)
+{
+	make_request(domain, NOTIFY, target);
+	set_body(BE_MVP_MGMT_REQUEST_BITS, bits);
+	if (apply(domain) != STEP_INVALID)
+		++requests[domain];
+	return result.step;
+}
+
+/* @domain's notify answered at once: @code, shown as @shown. */
+static void notify_decided(be_u32 domain, be_u64 target, be_u64 bits,
+			   long code, enum be_mvp_target_state shown)
+{
+	CHECK(ask_notify(domain, target, bits) == BE_MVP_STEP_MGMT);
+	CHECK(result.answer == 1U && result.requester == domain &&
+	      result.seq == requests[domain] && result.fid == NOTIFY &&
+	      result.target == target && result.result == code &&
+	      result.shown == shown && result.bits == bits &&
+	      result.failure == CLASS_NONE && result.run == runs[domain]);
+	CHECK(mgmt.domain[domain].awaiting == 0U && ctl.failed == 0U);
+}
+
+/* @domain's NOTIFIED of @sender's @bits at @sender_run, with @tag. */
+static void make_notified(be_u32 domain, be_u64 sender, be_u64 sender_run,
+			  be_u64 bits, be_u64 tag)
+{
+	make(BE_MVP_RECORD_NOTIFIED, domain, tick(domain),
+	     BE_MVP_NOTIFIED_WORDS);
+	set_body(BE_MVP_NOTIFIED_RUN, runs[domain]);
+	set_body(BE_MVP_NOTIFIED_SENDER, sender);
+	set_body(BE_MVP_NOTIFIED_SENDER_RUN, sender_run);
+	set_body(BE_MVP_NOTIFIED_BITS, bits);
+	set_body(BE_MVP_NOTIFIED_TAG, tag);
+}
+
+/* VS domain 1's own reboot decided, RESTART given, and its RESTARTED
+ * applied; its new run's counts begun. */
+static void restarted_once(void)
+{
+	restart_decided(COLD);
+	restart_sent(0U, 0U);
+	restarted_next();
+	expect(1U, BE_MVP_STEP_RESTARTED);
+	entered[1] = record.time;
+	lines[1] = 0U;
+	denials[1] = 0U;
+	requests[1] = 0U;
+}
+
+/* VS domain 0's notify of 0x5 delivered to VS domain 1. */
+static void notify_pending(void)
+{
+	both();
+	CHECK(ask_notify(0U, 1U, 0x5U) == BE_MVP_STEP_DELIVER);
+}
+
+/* The sealed bindings (4.7): each between two VS domains, one for each
+ * ordered pair, at most the grants' count, a restart bit of at most one
+ * bit and apart from the bits; else the loop fails, as exception. */
+static void test_control_notify(void)
+{
+	static const struct be_mvp_notify_binding bad[][1] = {
+		{ { 0U, 0U, 1U, 0U } },
+		{ { 2U, 1U, 1U, 0U } },
+		{ { 0U, 2U, 1U, 0U } },
+		{ { 0U, 1U, 3U, 2U } },
+		{ { 0U, 1U, 1U, 6U } },
+	};
+	static const struct be_mvp_notify_binding twice[2] = {
+		{ 0U, 1U, 1U, 0U }, { 0U, 1U, 2U, 0U },
+	};
+	static const struct be_mvp_notify_binding each_way[2] = {
+		{ 0U, 1U, 1U, 0U }, { 1U, 0U, 1U, NOTICE_BIT },
+	};
+	be_u64 index;
+
+	for (index = 0U; index < BE_ARRAY_SIZE(bad); ++index) {
+		SCENARIO();
+		be_mvp_control_init(&ctl, START, BE_MVP_RUN_BUDGET,
+				    BE_MVP_READY_TICKS);
+		CHECK(be_mvp_control_mgmt(&ctl, &mgmt, grants,
+					  BE_MVP_SCENARIO_GRANTS, 1) == 1);
+		CHECK(be_mvp_control_notify(&ctl, bad[index], 1U) == 0);
+		CHECK(ctl.failed == 1U &&
+		      ctl.failure == BE_MVP_CLASS_EXCEPTION);
+	}
+	SCENARIO();
+	be_mvp_control_init(&ctl, START, BE_MVP_RUN_BUDGET, BE_MVP_READY_TICKS);
+	CHECK(be_mvp_control_mgmt(&ctl, &mgmt, grants, BE_MVP_SCENARIO_GRANTS,
+				  1) == 1);
+	CHECK(be_mvp_control_notify(&ctl, twice, 2U) == 0 && ctl.failed == 1U);
+	be_mvp_control_init(&ctl, START, BE_MVP_RUN_BUDGET, BE_MVP_READY_TICKS);
+	CHECK(be_mvp_control_mgmt(&ctl, &mgmt, grants, BE_MVP_SCENARIO_GRANTS,
+				  1) == 1);
+	CHECK(be_mvp_control_notify(&ctl, each_way,
+				    BE_MVP_MGMT_GRANTS_MAX + 1U) == 0 &&
+	      ctl.failed == 1U);
+	be_mvp_control_init(&ctl, START, BE_MVP_RUN_BUDGET, BE_MVP_READY_TICKS);
+	CHECK(be_mvp_control_mgmt(&ctl, &mgmt, grants, BE_MVP_SCENARIO_GRANTS,
+				  1) == 1);
+	CHECK(be_mvp_control_notify(&ctl,
+				    (const struct be_mvp_notify_binding *)0,
+				    1U) == 0 && ctl.failed == 1U);
+	/* No management state, or a failed loop. */
+	be_mvp_control_init(&ctl, START, BE_MVP_RUN_BUDGET, BE_MVP_READY_TICKS);
+	CHECK(be_mvp_control_notify(&ctl, each_way, 2U) == 0 &&
+	      ctl.failed == 1U);
+	CHECK(be_mvp_control_notify(&ctl, each_way, 2U) == 0);
+	/* None, and one each way with a restart bit. */
+	be_mvp_control_init(&ctl, START, BE_MVP_RUN_BUDGET, BE_MVP_READY_TICKS);
+	CHECK(be_mvp_control_mgmt(&ctl, &mgmt, grants, BE_MVP_SCENARIO_GRANTS,
+				  1) == 1);
+	CHECK(be_mvp_control_notify(&ctl,
+				    (const struct be_mvp_notify_binding *)0,
+				    0U) == 1 && mgmt.binding_count == 0U);
+	CHECK(be_mvp_control_notify(&ctl, each_way, 2U) == 1 &&
+	      mgmt.bindings == each_way && mgmt.binding_count == 2U &&
+	      ctl.failed == 0U);
+}
+
+/* The decision on FID 4 (4.4 and 4.7): check 2 (a VS domain, and bits),
+ * check 3 by a binding alone, never a grant, from the requester to
+ * another VS domain that names each bit, then check 4: a running or a
+ * paused receiver. */
+static void test_notify_decide(void)
+{
+	static const struct be_mvp_notify_binding narrow[1] = {
+		{ 0U, 1U, 0x6U, 0U },
+	};
+	static const struct be_mvp_notify_binding self[1] = {
+		{ 1U, 1U, LOW_BITS, 0U },
+	};
+	be_u32 state;
+
+	SCENARIO();
+	for (state = 0U; state < (be_u32)BE_MVP_TARGET_COUNT; ++state) {
+		enum be_mvp_target_state shown =
+			(enum be_mvp_target_state)state;
+		int open = state == (be_u32)BE_MVP_TARGET_RUNNING ||
+			   state == (be_u32)BE_MVP_TARGET_PAUSED;
+
+		CHECK(notify_decide(bindings, 2U, 0U, 1U, shown, 0x1U) ==
+		      (open ? DELIVER : INVALID_STATE));
+		CHECK(notify_decide(bindings, 2U, 1U, 0U, shown, LOW_BITS) ==
+		      (open ? DELIVER : INVALID_STATE));
+		/* Checks 2 and 3 before the state. */
+		CHECK(notify_decide(bindings, 2U, 0U, 1U, shown, 0U) ==
+		      BE_MVP_SBI_ERR_INVALID_PARAM);
+		CHECK(notify_decide(bindings, 2U, 0U, 1U, shown,
+				    BE_U64_C(0x100000000)) == DENIED);
+	}
+	/* Each bit named: a bit outside, the restart bit, a mask. */
+	SCENARIO();
+	CHECK(notify_decide(narrow, 1U, 0U, 1U, BE_MVP_TARGET_RUNNING, 0x6U) ==
+	      DELIVER);
+	CHECK(notify_decide(narrow, 1U, 0U, 1U, BE_MVP_TARGET_RUNNING, 0x2U) ==
+	      DELIVER);
+	CHECK(notify_decide(narrow, 1U, 0U, 1U, BE_MVP_TARGET_RUNNING, 0x7U) ==
+	      DENIED);
+	CHECK(notify_decide(narrow, 1U, 0U, 1U, BE_MVP_TARGET_RUNNING, 0x1U) ==
+	      DENIED);
+	CHECK(notify_decide(bindings, 2U, 1U, 0U, BE_MVP_TARGET_RUNNING,
+			    NOTICE_BIT) == DENIED);
+	CHECK(notify_decide(bindings, 2U, 1U, 0U, BE_MVP_TARGET_RUNNING,
+			    NOTICE_BIT | 1U) == DENIED);
+	/* A binding's own direction alone; the caller itself, even
+	 * bound; none, or more than the grants' count. */
+	CHECK(notify_decide(narrow, 1U, 1U, 0U, BE_MVP_TARGET_RUNNING, 0x2U) ==
+	      DENIED);
+	CHECK(notify_decide(self, 1U, 1U, 1U, BE_MVP_TARGET_RUNNING, 0x2U) ==
+	      DENIED);
+	CHECK(notify_decide(bindings, 2U, 0U, 0U, BE_MVP_TARGET_RUNNING,
+			    0x2U) == DENIED);
+	CHECK(notify_decide((const struct be_mvp_notify_binding *)0, 0U, 0U,
+			    1U, BE_MVP_TARGET_RUNNING, 0x2U) == DENIED);
+	CHECK(notify_decide(bindings, BE_MVP_MGMT_GRANTS_MAX + 1U, 0U, 1U,
+			    BE_MVP_TARGET_RUNNING, 0x2U) == DENIED);
+	/* No VS domain: check 2, before the bits. */
+	CHECK(notify_decide(bindings, 2U, 0U, 2U, BE_MVP_TARGET_RUNNING,
+			    0x2U) == BE_MVP_SBI_ERR_INVALID_PARAM);
+	CHECK(notify_decide(bindings, 2U, 0U, ALL_ONES, BE_MVP_TARGET_RUNNING,
+			    0U) == BE_MVP_SBI_ERR_INVALID_PARAM);
+	/* No grant authorizes it, and its bindings authorize nothing
+	 * else. */
+	{
+		static const struct be_mvp_mgmt_grant everything[2] = {
+			{ 0U, 1U, ALL_ONES }, { 1U, 0U, ALL_ONES },
+		};
+
+		CHECK(be_mvp_mgmt_decide(everything, 2U, 0U, NOTIFY, 1U,
+					 BE_MVP_TARGET_RUNNING, 0x3U,
+					 (const struct
+					  be_mvp_notify_binding *)0,
+					 0U, 0x1U) == DENIED);
+		CHECK(be_mvp_mgmt_decide((const struct be_mvp_mgmt_grant *)0,
+					 0U, 0U, PAUSE, 1U,
+					 BE_MVP_TARGET_RUNNING, 0x3U, bindings,
+					 2U, 0x1U) == DENIED);
+	}
+}
+
+/* Hart 0's notify (4.4 and 4.7): delivered to a running or a paused
+ * receiver, pending on it with its bits, which it involves; answered at
+ * its NOTIFIED with the receiver's state; answered at once otherwise. */
+static void test_notify_control(void)
+{
+	static const struct be_mvp_mgmt_grant everything[2] = {
+		{ 0U, 1U, ALL_ONES }, { 1U, 0U, ALL_ONES },
+	};
+	be_u64 asked;
+
+	SCENARIO();
+	both();
+	CHECK(ask_notify(0U, 1U, 0x5U) == BE_MVP_STEP_DELIVER);
+	asked = times[0];
+	CHECK(result.answer == 0U && result.requester == 0U &&
+	      result.seq == requests[0] && result.fid == NOTIFY &&
+	      result.target == 1U && result.run == 1U &&
+	      result.target_run == 1U && result.bits == 0x5U);
+	CHECK(mgmt.domain[1].pending == 1U && mgmt.domain[1].by == 0U &&
+	      mgmt.domain[1].fid == NOTIFY && mgmt.domain[1].bits == 0x5U &&
+	      mgmt.domain[1].run == 1U && mgmt.domain[1].target_run == 1U &&
+	      mgmt.domain[0].awaiting == 1U);
+	/* It involves its receiver: VS domain 1's own reboot waits. */
+#if defined(BE_MVP_RESTART_TEST_SKIP_INVOLVED)
+	/*
+	 * Row 10's switch: the reboot decided once as if VS domain 1 were not
+	 * involved, the guard answers the notify invalid state, its receiver
+	 * restarting, with its bits (row 15's path 5, by a notify).
+	 */
+	CHECK(ask(1U, COLD, 1U) == BE_MVP_STEP_RESTART);
+	CHECK(ctl.skipped == 1U && result.answer == 1U &&
+	      result.requester == 0U && result.fid == NOTIFY &&
+	      result.result == INVALID_STATE &&
+	      result.shown == BE_MVP_TARGET_RESTARTING &&
+	      result.bits == 0x5U && result.target_run == 1U &&
+	      ctl.domain[1].run == 2U && mgmt.domain[0].awaiting == 0U &&
+	      mgmt.domain[1].fid == COLD && mgmt.domain[1].bits == 0U);
+	both();
+	CHECK(ask_notify(0U, 1U, 0x5U) == BE_MVP_STEP_DELIVER);
+	asked = times[0];
+	ctl.skipped = 1U;
+#endif
+	decided(1U, COLD, 1U, INVALID_STATE, BE_MVP_TARGET_PENDING);
+	CHECK(ctl.domain[1].restarting == 0U && ctl.domain[1].run == 1U);
+	make_notified(1U, 0U, 1U, 0x5U, BE_MVP_NOTIFY_TAG_SENDER);
+	expect(1U, BE_MVP_STEP_NOTIFIED);
+	CHECK(result.answer == 1U && result.requester == 0U &&
+	      result.seq == requests[0] && result.fid == NOTIFY &&
+	      result.target == 1U && result.result == BE_MVP_SBI_SUCCESS &&
+	      result.shown == BE_MVP_TARGET_RUNNING && result.run == 1U &&
+	      result.target_run == 1U && result.bits == 0x5U &&
+	      result.requested == asked);
+	CHECK(mgmt.domain[1].pending == 0U && mgmt.domain[1].bits == 0U &&
+	      mgmt.domain[0].awaiting == 0U);
+	/* The other way, its 32 bits. */
+	CHECK(ask_notify(1U, 0U, LOW_BITS) == BE_MVP_STEP_DELIVER);
+	make_notified(0U, 1U, 1U, LOW_BITS, BE_MVP_NOTIFY_TAG_SENDER);
+	expect(0U, BE_MVP_STEP_NOTIFIED);
+	CHECK(result.requester == 1U && result.target == 0U &&
+	      result.bits == LOW_BITS && mgmt.domain[1].awaiting == 0U);
+	/* A paused receiver: answered, shown paused, still paused. */
+	both();
+	stopped_by_0(BE_MVP_RECORD_PAUSED);
+	CHECK(ask_notify(0U, 1U, 0x80U) == BE_MVP_STEP_DELIVER);
+	make_notified(1U, 0U, 1U, 0x80U, BE_MVP_NOTIFY_TAG_SENDER);
+	expect(1U, BE_MVP_STEP_NOTIFIED);
+	CHECK(result.result == BE_MVP_SBI_SUCCESS &&
+	      result.shown == BE_MVP_TARGET_PAUSED &&
+	      ctl.domain[1].phase == BE_MVP_DOMAIN_PAUSED);
+	/* A receiver that shuts down answers it invalid state. */
+	notify_pending();
+	make_shutdown(1U, tick(1U));
+	expect(1U, BE_MVP_STEP_SHUTDOWN);
+	CHECK(result.answer == 1U && result.requester == 0U &&
+	      result.fid == NOTIFY && result.result == INVALID_STATE &&
+	      result.shown == BE_MVP_TARGET_SHUTDOWN && result.bits == 0x5U &&
+	      result.notice == 0U && mgmt.domain[0].awaiting == 0U &&
+	      mgmt.domain[1].bits == 0U);
+
+	/* Answered at once: check 2, the binding, then the state. */
+	SCENARIO();
+	both();
+	notify_decided(0U, 1U, 0U, BE_MVP_SBI_ERR_INVALID_PARAM,
+		       BE_MVP_TARGET_COUNT);
+	CHECK(result.target_run == 0U);
+	notify_decided(0U, 2U, 0x1U, BE_MVP_SBI_ERR_INVALID_PARAM,
+		       BE_MVP_TARGET_COUNT);
+	CHECK(result.target_run == 0U);
+	notify_decided(0U, 1U, BE_U64_C(0x100000000), DENIED,
+		       BE_MVP_TARGET_COUNT);
+	CHECK(result.target_run == 1U);
+	notify_decided(1U, 0U, NOTICE_BIT, DENIED, BE_MVP_TARGET_COUNT);
+	notify_decided(0U, 0U, 0x1U, DENIED, BE_MVP_TARGET_COUNT);
+	notify_decided(1U, 1U, 0x1U, DENIED, BE_MVP_TARGET_COUNT);
+	mgmt.binding_count = 0U;
+	notify_decided(0U, 1U, 0x1U, DENIED, BE_MVP_TARGET_COUNT);
+	both();
+	stopped_by_0(BE_MVP_RECORD_TERMINATED);
+	notify_decided(0U, 1U, 0x1U, INVALID_STATE, BE_MVP_TARGET_TERMINATED);
+	both();
+	make_shutdown(1U, tick(1U));
+	expect(1U, BE_MVP_STEP_SHUTDOWN);
+	notify_decided(0U, 1U, 0x1U, INVALID_STATE, BE_MVP_TARGET_SHUTDOWN);
+	/* Involved: its receiver awaits its own notify's answer. */
+	both();
+	CHECK(ask_notify(1U, 0U, 0x1U) == BE_MVP_STEP_DELIVER);
+	notify_decided(0U, 1U, 0x1U, INVALID_STATE, BE_MVP_TARGET_PENDING);
+	/* Restarting, once the marks are given; stale before, check 2
+	 * first; stale and unbound, invalid state, then denied. */
+	both();
+	restart_decided(COLD);
+	notify_decided(0U, 1U, 0x1U, INVALID_STATE, BE_MVP_TARGET_STALE);
+	CHECK(result.target_run == 2U);
+	notify_decided(0U, 1U, 0U, BE_MVP_SBI_ERR_INVALID_PARAM,
+		       BE_MVP_TARGET_COUNT);
+	CHECK(result.target_run == 0U);
+	{
+		be_u64 heads[BE_MVP_DOMAINS] = { 0x200U, 0U };
+
+		CHECK(be_mvp_control_marks(&ctl, 1U, heads) == 1);
+	}
+	ctl.place = 0x200U;
+	notify_decided(0U, 1U, 0x1U, INVALID_STATE,
+		       BE_MVP_TARGET_RESTARTING);
+	mgmt.binding_count = 0U;
+	ctl.place = 0x1f8U;
+	notify_decided(0U, 1U, 0x1U, INVALID_STATE, BE_MVP_TARGET_STALE);
+	ctl.place = 0x200U;
+	notify_decided(0U, 1U, 0x1U, DENIED, BE_MVP_TARGET_COUNT);
+
+	/*
+	 * NOTIFIED's checks: a notify pending, of its requester, the
+	 * requester's run, and its bits; untagged; the receiver's run; five
+	 * words.
+	 */
+	SCENARIO();
+	both();
+	make_notified(1U, 0U, 1U, 0x5U, BE_MVP_NOTIFY_TAG_SENDER);
+	refused(1U, CLASS_RING);
+	both();
+	CHECK(ask(0U, PAUSE, 1U) == BE_MVP_STEP_DELIVER);
+	make_notified(1U, 0U, 1U, 0U, BE_MVP_NOTIFY_TAG_SENDER);
+	refused(1U, CLASS_RING);
+	notify_pending();
+	make_notified(1U, 1U, 1U, 0x5U, BE_MVP_NOTIFY_TAG_SENDER);
+	refused(1U, CLASS_RING);
+	notify_pending();
+	make_notified(1U, 0U, 2U, 0x5U, BE_MVP_NOTIFY_TAG_SENDER);
+	refused(1U, CLASS_RING);
+	notify_pending();
+	make_notified(1U, 0U, 1U, 0x4U, BE_MVP_NOTIFY_TAG_SENDER);
+	refused(1U, CLASS_RING);
+	notify_pending();
+	make_notified(1U, 0U, 1U, 0x5U, BE_MVP_NOTIFY_TAG_NOTICE);
+	refused(1U, CLASS_RING);
+	notify_pending();
+	make_notified(1U, 0U, 1U, 0x5U, 2U);
+	refused(1U, CLASS_RING);
+	notify_pending();
+	runs[1] = 2U;
+	make_notified(1U, 0U, 1U, 0x5U, BE_MVP_NOTIFY_TAG_SENDER);
+	refused(1U, CLASS_RUN);
+	CHECK(result.run == 2U);
+	notify_pending();
+	make_notified(1U, 0U, 1U, 0x5U, BE_MVP_NOTIFY_TAG_SENDER);
+	record.length -= WORD;
+	refused(1U, CLASS_RING);
+	notify_pending();
+	make_notified(1U, 0U, 1U, 0x5U, BE_MVP_NOTIFY_TAG_SENDER);
+	record.length += WORD;
+	refused(1U, CLASS_RING);
+
+	/*
+	 * The notice (4.7): VS domain 1's restart, to VS domain 0, which it
+	 * involves until VS domain 0's NOTIFIED of the tag; to a paused
+	 * receiver too; to none that is stopped or still involved.
+	 */
+	SCENARIO();
+	both();
+	restarted_once();
+	CHECK(result.notices == 0x1U && mgmt.domain[0].notice == 1U &&
+	      mgmt.domain[0].notice_from == 1U &&
+	      mgmt.domain[0].notice_run == 2U &&
+	      mgmt.domain[0].notice_bits == NOTICE_BIT);
+	notify_decided(1U, 0U, 0x1U, INVALID_STATE, BE_MVP_TARGET_PENDING);
+	restarted_once();
+	CHECK(result.notices == 0U && mgmt.domain[0].notice == 1U &&
+	      mgmt.domain[0].notice_run == 2U);
+	make_notified(0U, 1U, 2U, NOTICE_BIT, BE_MVP_NOTIFY_TAG_NOTICE);
+	expect(0U, BE_MVP_STEP_NOTICE);
+	CHECK(result.notice == 1U && result.notice_to == 0U &&
+	      result.notice_run == 1U && result.notice_from == 1U &&
+	      result.notice_from_run == 2U &&
+	      result.notice_bits == NOTICE_BIT && result.answer == 0U &&
+	      mgmt.domain[0].notice == 0U);
+	CHECK(ask_notify(1U, 0U, 0x1U) == BE_MVP_STEP_DELIVER);
+	/* The notice's checks: of its sender, its run, and its bit. */
+	both();
+	restarted_once();
+	make_notified(0U, 1U, 1U, NOTICE_BIT, BE_MVP_NOTIFY_TAG_NOTICE);
+	refused(0U, CLASS_RING);
+	both();
+	restarted_once();
+	make_notified(0U, 1U, 2U, LOW_BITS, BE_MVP_NOTIFY_TAG_NOTICE);
+	refused(0U, CLASS_RING);
+	both();
+	restarted_once();
+	make_notified(0U, 0U, 2U, NOTICE_BIT, BE_MVP_NOTIFY_TAG_NOTICE);
+	refused(0U, CLASS_RING);
+	both();
+	restarted_once();
+	make_notified(0U, 1U, 2U, NOTICE_BIT, BE_MVP_NOTIFY_TAG_SENDER);
+	refused(0U, CLASS_RING);
+	/* Dropped at its receiver's SHUTDOWN, not delivered. */
+	both();
+	restarted_once();
+	make_shutdown(0U, tick(0U));
+	expect(0U, BE_MVP_STEP_SHUTDOWN);
+	CHECK(result.notice == 1U && result.notice_to == 0U &&
+	      result.notice_from == 1U && result.notice_from_run == 2U &&
+	      result.notice_bits == NOTICE_BIT && result.answer == 0U &&
+	      mgmt.domain[0].notice == 0U);
+	/* A paused receiver is told; a stopped one is not. */
+	SCENARIO();
+	fresh_with(everything, 2U, 0x2U);
+	drive(0U);
+	drive(1U);
+	CHECK(ask(1U, PAUSE, 0U) == BE_MVP_STEP_DELIVER);
+	make_transition(BE_MVP_RECORD_PAUSED, 0U, 1U, runs[0]);
+	expect(0U, BE_MVP_STEP_PAUSED);
+	restarted_once();
+	CHECK(result.notices == 0x1U && mgmt.domain[0].notice == 1U);
+	fresh_with(everything, 2U, 0x2U);
+	drive(0U);
+	drive(1U);
+	CHECK(ask(1U, TERMINATE, 0U) == BE_MVP_STEP_DELIVER);
+	make_transition(BE_MVP_RECORD_TERMINATED, 0U, 1U, runs[0]);
+	expect(0U, BE_MVP_STEP_TERMINATED);
+	restarted_once();
+	CHECK(result.notices == 0U && mgmt.domain[0].notice == 0U);
+	both();
+	make_shutdown(0U, tick(0U));
+	expect(0U, BE_MVP_STEP_SHUTDOWN);
+	restarted_once();
+	CHECK(result.notices == 0U && mgmt.domain[0].notice == 0U);
+	/* No binding with a restart bit: no notice. */
+	both();
+	mgmt.binding_count = 1U;
+	restarted_once();
+	CHECK(result.notices == 0U && mgmt.domain[0].notice == 0U);
+}
+
 int main(void)
 {
 	test_constants();
@@ -2952,6 +3808,12 @@ int main(void)
 	test_peer_restart();
 	test_guard();
 	test_resume_end_to_end();
+	test_notify_calls();
+	test_notify_serve();
+	test_restart_reset();
+	test_control_notify();
+	test_notify_decide();
+	test_notify_control();
 	printf("BE_MVP_RESTART_CHECK: PASS\n");
 	printf("BE_MVP_RESTART_CHECK: scenarios=%lu\n", scenarios);
 	printf("BE_MVP_RESTART_CHECK: assertions=%lu\n", assertions);

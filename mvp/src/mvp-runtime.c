@@ -522,6 +522,7 @@ static const be_u8 restart_extension[BE_MVP_LOG_DIGEST_BYTES]
 #endif
 #if defined(BE_MVP_RESTART_TEST_STALE_RESUME) || \
 	defined(BE_MVP_RESTART_TEST_STALE_RESULT) || \
+	defined(BE_MVP_RESTART_TEST_STALE_NOTIFY) || \
 	defined(BE_MVP_RESTART_TEST_EARLY_RESTART) || defined(RESTART_ORDER)
 /*
  * The vocabulary's test switches (planning/mvp-m18-design.md, 5.3, rows 8
@@ -545,6 +546,7 @@ static struct {
 	be_u32 target;
 	be_u32 stale_resume;
 	be_u32 stale_result;
+	be_u32 stale_notify;
 	be_u32 early;
 } restart_test MVP_CONTROL_BSS;
 #endif
@@ -1040,8 +1042,22 @@ static const char marker_shutdown_tail[] MVP_CONTROL_RODATA =
 static const char marker_restarted[] MVP_CONTROL_RODATA =
 	"BE_MVP:12 DOMAIN_RESTARTED hart=%d domain=%d run=%d by=%d";
 static const char marker_restarted_tail[] MVP_CONTROL_RODATA =
-	" entered=%x dropped=%x notices=none taken=%x cleared=%x placed=%x "
-	"hashed=%x sha256=";
+	" entered=%x dropped=%x notices=";
+static const char marker_restarted_stamps[] MVP_CONTROL_RODATA =
+	" taken=%x cleared=%x placed=%x hashed=%x sha256=";
+/*
+ * M18-3d (4.7): a notify's bits in its MGMT line; DOMAIN_RESTARTED's
+ * receivers of a notice, g<d> each; and BE_MVP:NOTICE, a notice's receipt
+ * or its drop at its receiver's SHUTDOWN.
+ */
+static const char marker_mgmt_bits[] MVP_CONTROL_RODATA = " bits=%x";
+static const char marker_notices[2][5] MVP_CONTROL_RODATA = { "g%d", ",g%d" };
+static const char marker_notice[] MVP_CONTROL_RODATA =
+	"BE_MVP:NOTICE hart=%d domain=%d run=%d from=%d from_run=%d bits=%x "
+	"result=";
+static const char marker_notice_result[2][14] MVP_CONTROL_RODATA = {
+	"pending", "not-delivered",
+};
 static const char marker_run[] MVP_CONTROL_RODATA =
 	"BE_MVP:RUN hart=%d domain=%d record=%d run=%d held=%d";
 /* DOMAIN_RESUMED (4.4), DOMAIN_PAUSED's form, before its MGMT line. */
@@ -1146,10 +1162,11 @@ static const char marker_register_restart[BE_MVP_RESTART_REGISTERS][18]
 	"reset-hgeip", "reset-htval", "reset-hgatp", "reset-vsstatus",
 	"reset-vsie", "reset-vstvec", "reset-vsscratch", "reset-vsepc",
 	"reset-vscause", "reset-vstval", "reset-vsip", "reset-vsatp",
-	"route", "point-sscratch", "point-satp", "point-stvec", "point-sie",
-	"point-hstatus", "point-hedeleg", "point-hideleg", "point-hie",
-	"point-hvip", "point-hcounteren", "point-htimedelta", "point-henvcfg",
-	"point-hgeie", "point-hgatp", "point-sstatus", "stop", "input",
+	"route", "raise", "point-sscratch", "point-satp", "point-stvec",
+	"point-sie", "point-hstatus", "point-hedeleg", "point-hideleg",
+	"point-hie", "point-hvip", "point-hcounteren", "point-htimedelta",
+	"point-henvcfg", "point-hgeie", "point-hgatp", "point-sstatus", "stop",
+	"input",
 };
 #else
 static const char marker_detail_exit[] = " cause=%x pc=%x tval=%x htval=%x "
@@ -2864,6 +2881,15 @@ static const struct be_mvp_restart_pristine
 	be_mvp_pristine[BE_MVP_DOMAINS] = BE_MVP_SCENARIO_PRISTINE_INITIALIZER;
 static struct be_mvp_restart_published
 	be_mvp_restart_words[BE_MVP_DOMAINS] MVP_BOOT_BSS;
+/*
+ * The sealed notification bindings (4.7): boot code publishes, to each
+ * receiver, the bindings to it, and hands their address to hart 0's
+ * management state, whose control loop reads them at each notify and at
+ * each restart, as the grants.
+ */
+static const struct be_mvp_notify_binding
+	be_mvp_notify_bindings[BE_MVP_SCENARIO_NOTIFY_BINDINGS]
+	MVP_CONTROL_RODATA = BE_MVP_SCENARIO_NOTIFY_INITIALIZER;
 
 /* A failed check of restart's before the barrier: its DETAIL, class boot,
  * the register restart's (mvp-restart.h). */
@@ -2960,6 +2986,7 @@ static void fill_copies(void)
 		be_mvp_restart_words[domain] = (struct be_mvp_restart_published){
 			1U, copy->hpa, plan->kernel_target, plan->kernel_bytes,
 			plan->dtb_target, plan->dtb_bytes, { 0U }, { 0U },
+			{ 0U }, { 0U },
 		};
 		values[4] = be_mvp_exec_read_time() - values[4];
 		emit(marker_copy_filled, values);
@@ -3375,6 +3402,30 @@ static void breach_fill(void)
 }
 #endif
 
+#if defined(BE_MVP_RESTART)
+/*
+ * The bindings to @receiver, by sender, into its published restart words
+ * (4.7), which its hart copies at its first entry: a binding's bits and
+ * its restart bit, 0 where no binding names the pair. A sender that is no
+ * VS domain is left out here; be_mvp_control_notify() then refuses it.
+ */
+static void restart_bindings(be_u32 receiver,
+			     struct be_mvp_restart_published *words)
+{
+	be_u64 index;
+
+	for (index = 0U; index < BE_MVP_SCENARIO_NOTIFY_BINDINGS; ++index) {
+		const struct be_mvp_notify_binding *binding =
+			&be_mvp_notify_bindings[index];
+
+		if (binding->to != receiver || binding->from >= BE_MVP_DOMAINS)
+			continue;
+		words->bound_bits[binding->from] = binding->bits;
+		words->bound_restart[binding->from] = binding->restart;
+	}
+}
+#endif
+
 static void publish_blocks(void)
 {
 	be_u64 values[4] = { BE_MVP_HART_REGION_HPA, BE_MVP_HART_REGION_BYTES,
@@ -3467,6 +3518,9 @@ static void publish_blocks(void)
 				     BE_MVP_RESTART_PUBLISHED_OFFSET, words,
 				     sizeof(*words));
 		}
+		restart_bindings(domain, (struct be_mvp_restart_published *)
+				 (void *)((be_u8 *)published +
+					  BE_MVP_RESTART_PUBLISHED_OFFSET));
 #endif
 		if (!ring_views(&be_mvp_inbound[domain], &page->inbound,
 				published->desc.inbound,
@@ -3978,6 +4032,10 @@ static void answer(const struct be_mvp_step_result *result)
 		be_mvp_line_decimal(&be_mvp_line, result->target_run);
 	else
 		be_mvp_line_text(&be_mvp_line, marker_input_none);
+	/* A notify's line names its bits (M18-3d, 4.7). */
+	if (fid == BE_MVP_SBI_MGMT_NOTIFY)
+		be_mvp_line_format(&be_mvp_line, marker_mgmt_bits,
+				   &result->bits);
 	be_mvp_line_format(&be_mvp_line, marker_mgmt_result, &values[1]);
 #else
 	be_u64 head[3] = { be_mvp_bindings[requester].hart, requester,
@@ -4028,6 +4086,28 @@ static void deliver(const struct be_mvp_step_result *result)
 		return;
 	}
 #endif
+	if (result->fid == BE_MVP_SBI_MGMT_NOTIFY) {
+		/* A notify's order (4.7, hop 3): the sender, its run, the
+		 * bits, the receiver's run as bound, untagged. */
+		be_u64 notify[BE_MVP_NOTIFY_WORDS] = {
+			by, result->run, result->bits, result->target_run,
+			BE_MVP_NOTIFY_TAG_SENDER,
+		};
+
+#if defined(BE_MVP_RESTART_TEST_STALE_NOTIFY)
+		/* Test code (5.3, row 8): the first NOTIFY to a run after
+		 * the first names the run before it. */
+		if (notify[BE_MVP_NOTIFY_RUN] > 1U &&
+		    restart_test.stale_notify == 0U) {
+			restart_test.stale_notify = 1U;
+			notify[BE_MVP_NOTIFY_RUN] -= 1U;
+		}
+#endif
+		post_inbound((be_u32)result->target, BE_MVP_RECORD_NOTIFY,
+			     be_mvp_exec_read_time(), notify,
+			     BE_MVP_NOTIFY_WORDS);
+		return;
+	}
 	if (result->fid == BE_MVP_SBI_MGMT_PAUSE)
 		type = BE_MVP_RECORD_PAUSE;
 	else if (result->fid == BE_MVP_SBI_MGMT_RESUME)
@@ -4105,7 +4185,8 @@ static void emit_terminated(be_u32 domain, const struct be_mvp_record *record)
  * A SHUTDOWN's totals from word @base of @record (planning/
  * mvp-m18-design.md, 4.4), after the line's head: a RESTARTED record
  * carries the earlier run's from its word 9. sbi= counts the management
- * calls and the served console reads, as VALUE_SBI does.
+ * calls and the served console reads, as VALUE_SBI does, and the take
+ * calls, the extension's one call that is no request (4.7).
  */
 RESTART_CONTROL(line_totals)
 static void line_totals(const struct be_mvp_record *record, be_u64 base)
@@ -4117,7 +4198,8 @@ static void line_totals(const struct be_mvp_record *record, be_u64 base)
 		values[index] = be_mvp_record_word(record,
 						   base + totals_words[index]);
 	values[1] = be_mvp_record_word(record, base + BE_MVP_SHUTDOWN_MGMT) +
-		be_mvp_record_word(record, base + BE_MVP_SHUTDOWN_DBCN_INPUT);
+		be_mvp_record_word(record, base + BE_MVP_SHUTDOWN_DBCN_INPUT) +
+		be_mvp_record_word(record, base + BE_MVP_SHUTDOWN_TAKE);
 	for (index = BE_MVP_SHUTDOWN_BASE; index <= BE_MVP_SHUTDOWN_REFUSED;
 	     ++index)
 		values[1] += be_mvp_record_word(record, base + index);
@@ -4148,31 +4230,99 @@ static void emit_shutdown(be_u32 domain, const struct be_mvp_record *record)
  * register, which no restart moves, and the record's ticks.
  */
 RESTART_CONTROL(emit_restarted)
-static void emit_restarted(be_u32 domain, const struct be_mvp_record *record)
+static void emit_restarted(be_u32 domain, const struct be_mvp_record *record,
+			   be_u64 notices)
 {
 	be_u64 head[4] = {
 		be_mvp_bindings[domain].hart, domain,
 		be_mvp_record_word(record, BE_MVP_RESTARTED_RUN),
 		be_mvp_record_word(record, BE_MVP_RESTARTED_BY),
 	};
-	be_u64 tail[2 + BE_MVP_RESTART_STAMPS] = {
+	be_u64 tail[2] = {
 		since(be_mvp_record_word(record, BE_MVP_RESTARTED_ENTERED)),
 		be_mvp_record_word(record, BE_MVP_RESTARTED_DROPPED),
 	};
+	be_u64 stamps[BE_MVP_RESTART_STAMPS];
 	be_u64 ticks = since(record->time);
 	be_u64 index;
+	be_u32 written = 0U;
 
 	for (index = 0U; index < BE_MVP_RESTART_STAMPS; ++index)
-		tail[2U + index] = since(be_mvp_record_word(record,
+		stamps[index] = since(be_mvp_record_word(record,
 			BE_MVP_RESTARTED_TAKEN + index));
 	line_start(marker_restarted, head);
 	line_totals(record, BE_MVP_RESTARTED_TOTALS);
 	if (write_line(&be_mvp_line) != BE_R3_ERROR_NONE)
 		be_mvp_runtime_terminal(BE_MVP_CLASS_CONSOLE);
 	line_start(marker_restarted_tail, tail);
+	/* The receivers to which a notice was posted (4.7), or none. */
+	for (index = 0U; index < BE_MVP_DOMAINS; ++index)
+		if (((notices >> index) & 1U) != 0U)
+			be_mvp_line_format(&be_mvp_line,
+					   marker_notices[written++ != 0U],
+					   &index);
+	if (written == 0U)
+		be_mvp_line_text(&be_mvp_line, marker_input_none);
+	be_mvp_line_format(&be_mvp_line, marker_restarted_stamps, stamps);
 	line_hex(&be_mvp_line, launch_register(domain),
 		 BE_MVP_LOG_DIGEST_BYTES);
 	be_mvp_line_format(&be_mvp_line, marker_terminated_ticks, &ticks);
+	emit_line();
+}
+
+/*
+ * A restart's notices (4.7), after the answer to the request that the
+ * restart completes: to each receiver in @result's notices, a NOTIFY tagged
+ * as hart 0's, naming the restarted VS domain, its new run, the binding's
+ * restart bit, and the receiver's run; its post's time kept for its
+ * NOTICE line's service.
+ */
+RESTART_CONTROL(restart_notices)
+static void restart_notices(be_u32 sender,
+			    const struct be_mvp_step_result *result)
+{
+	be_u64 now = be_mvp_exec_read_time();
+	be_u32 receiver;
+
+	for (receiver = 0U; receiver < BE_MVP_DOMAINS; ++receiver) {
+		struct be_mvp_mgmt_domain *notice =
+			&be_mvp_mgmt_state.domain[receiver];
+		be_u64 words[BE_MVP_NOTIFY_WORDS] = {
+			sender, notice->notice_run, notice->notice_bits,
+			be_mvp_ctl.domain[receiver].run,
+			BE_MVP_NOTIFY_TAG_NOTICE,
+		};
+
+		if (((result->notices >> receiver) & 1U) == 0U)
+			continue;
+		notice->notice_time = now;
+		post_inbound(receiver, BE_MVP_RECORD_NOTIFY, now, words,
+			     BE_MVP_NOTIFY_WORDS);
+	}
+}
+
+/*
+ * BE_MVP:NOTICE (4.7): a notice's receipt (@dropped 0), at its NOTIFIED,
+ * or its drop at its receiver's SHUTDOWN; ticks the record's, service from
+ * the notice's post to hart 0's taking of the record.
+ */
+RESTART_CONTROL(emit_notice)
+static void emit_notice(const struct be_mvp_step_result *result,
+			const struct be_mvp_record *record, be_u32 dropped)
+{
+	be_u64 values[6] = {
+		be_mvp_bindings[result->notice_to].hart, result->notice_to,
+		result->notice_run, result->notice_from,
+		result->notice_from_run, result->notice_bits,
+	};
+	be_u64 ticks[2] = {
+		since(record->time),
+		be_mvp_exec_read_time() - result->notice_time,
+	};
+
+	line_start(marker_notice, values);
+	be_mvp_line_text(&be_mvp_line, marker_notice_result[dropped]);
+	be_mvp_line_format(&be_mvp_line, marker_mgmt_ticks, ticks);
 	emit_line();
 }
 
@@ -4494,7 +4644,14 @@ static void step(be_u32 domain, const struct be_mvp_record *record)
 				(BE_MVP_LOG_STREAM_DOMAIN0 + 1U) *
 				BE_MVP_LOG_DIGEST_BYTES], restart_extension);
 #endif
-		emit_restarted(domain, record);
+		restart_notices(domain, &result);
+		emit_restarted(domain, record, result.notices);
+		return;
+	case BE_MVP_STEP_NOTIFIED:
+		answer(&result);
+		return;
+	case BE_MVP_STEP_NOTICE:
+		emit_notice(&result, record, 0U);
 		return;
 #endif
 #endif
@@ -4509,6 +4666,11 @@ static void step(be_u32 domain, const struct be_mvp_record *record)
 		/* A request delivered to the domain before it shut down. */
 		if (result.answer != 0U)
 			answer(&result);
+#endif
+#if defined(BE_MVP_RESTART)
+		/* A notice that it never took, dropped (4.7). */
+		if (result.notice != 0U)
+			emit_notice(&result, record, 1U);
 #endif
 #if defined(BE_MVP_REMAP)
 		/*
@@ -5369,8 +5531,12 @@ static void start_run(void)
 		be_mvp_runtime_terminal(BE_MVP_CLASS_EXCEPTION);
 #endif
 #if defined(BE_MVP_RESTART)
-	/* The restartable VS domains (planning/mvp-m18-design.md, 4.8). */
-	if (!be_mvp_control_restart(&be_mvp_ctl, BE_MVP_SCENARIO_RESTARTABLE))
+	/* The restartable VS domains (planning/mvp-m18-design.md, 4.8), and
+	 * the notification bindings (4.7). */
+	if (!be_mvp_control_restart(&be_mvp_ctl,
+				    BE_MVP_SCENARIO_RESTARTABLE) ||
+	    !be_mvp_control_notify(&be_mvp_ctl, be_mvp_notify_bindings,
+				   BE_MVP_SCENARIO_NOTIFY_BINDINGS))
 		be_mvp_runtime_terminal(BE_MVP_CLASS_EXCEPTION);
 #endif
 	start_harts();

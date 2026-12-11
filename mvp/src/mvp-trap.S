@@ -1377,6 +1377,25 @@ be_mvp_arch_doorbell_route:
 	.size be_mvp_arch_doorbell_route, . - be_mvp_arch_doorbell_route
 
 	/*
+	 * The doorbell's raise (4.7), on the VS-domain hart's way back to its
+	 * guest after a notification was taken into its word while it ran
+	 * armed, or at the resume of a paused one with bits waiting: hvip's
+	 * VS software interrupt set, then hvip read back into a0.
+	 */
+	.align 2
+	.globl be_mvp_arch_doorbell_raise
+	.type be_mvp_arch_doorbell_raise, @function
+be_mvp_arch_doorbell_raise:
+	.option push
+	.option arch, +h
+	li	t0, MVP_HIDELEG_VSSI
+	csrs	hvip, t0
+	csrr	a0, hvip
+	.option pop
+	ret
+	.size be_mvp_arch_doorbell_raise, . - be_mvp_arch_doorbell_raise
+
+	/*
 	 * The restart's own effects (4.2, steps 7, 8, 12, and 17), each the
 	 * helper of one executor entry (mvp-executor.c), in the VS-domain
 	 * role's text. Step 7's hvip written zero, then read back into a0.

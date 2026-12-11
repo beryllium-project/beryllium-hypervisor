@@ -387,6 +387,7 @@ SECTIONS
 			.text.control_fail .text.control_fail.*
 			.text.domain_denial .text.domain_denial.*
 			.text.domain_fail .text.domain_fail.*
+			.text.domain_notified .text.domain_notified.*
 			.text.domain_request .text.domain_request.*
 			.text.domain_restarted .text.domain_restarted.*
 			.text.domain_shutdown .text.domain_shutdown.*
@@ -394,6 +395,7 @@ SECTIONS
 			.text.injected_cause .text.injected_cause.*
 			.text.invalid .text.invalid.*
 			.text.line_printable .text.line_printable.*
+			.text.notice_ended .text.notice_ended.*
 			.text.page_rights .text.page_rights.*
 			.text.settle .text.settle.*
 			.text.target_state .text.target_state.*
@@ -540,6 +542,7 @@ SECTIONS
 			.text.be_mvp_post_restarted .text.be_mvp_post_restarted.*
 			.text.be_mvp_post_shutdown .text.be_mvp_post_shutdown.*
 			.text.be_mvp_record_spp .text.be_mvp_record_spp.*
+			.text.be_mvp_restart_reset .text.be_mvp_restart_reset.*
 			.text.be_mvp_stce_class .text.be_mvp_stce_class.*
 			.text.be_mvp_vcsr_initial .text.be_mvp_vcsr_initial.*
 			.text.be_mvp_vcsr_mismatch .text.be_mvp_vcsr_mismatch.*
@@ -559,6 +562,7 @@ SECTIONS
 			.text.sbi_mgmt .text.sbi_mgmt.*
 			.text.sbi_return .text.sbi_return.*
 			.text.sbi_srst .text.sbi_srst.*
+			.text.sbi_take .text.sbi_take.*
 			.text.serve .text.serve.*
 			.text.serve_record .text.serve_record.*
 			.text.totals .text.totals.*
@@ -581,6 +585,8 @@ SECTIONS
 			.text.be_mvp_exec_breach_translate
 			.text.be_mvp_exec_breach_translate.*
 			.text.be_mvp_exec_dbcn_write .text.be_mvp_exec_dbcn_write.*
+			.text.be_mvp_exec_doorbell_raise
+			.text.be_mvp_exec_doorbell_raise.*
 			.text.be_mvp_exec_doorbell_route
 			.text.be_mvp_exec_doorbell_route.*
 			.text.be_mvp_exec_fence_i .text.be_mvp_exec_fence_i.*

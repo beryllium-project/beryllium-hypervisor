@@ -134,6 +134,12 @@ _Static_assert(BE_MVP_RECORD_RESUME == 19 && BE_MVP_RECORD_RESUMED == 20 &&
 	       BE_MVP_RESUMED_WORDS == BE_MVP_PAUSED_WORDS,
 	       "RESUME and RESUMED are numbered, and carry PAUSE's and "
 	       "PAUSED's words in their order");
+_Static_assert(BE_MVP_RECORD_NOTIFY == 21 && BE_MVP_RECORD_NOTIFIED == 22 &&
+	       BE_MVP_RECORD_COUNT == 23 && BE_MVP_NOTIFY_WORDS == 5U &&
+	       BE_MVP_NOTIFIED_WORDS == 5U &&
+	       BE_MVP_SBI_MGMT_NOTIFY == 4U && BE_MVP_SBI_MGMT_TAKE == 5U,
+	       "NOTIFY and NOTIFIED are numbered, with five words each, and "
+	       "notify and take are FIDs 4 and 5 (4.4 and 4.7)");
 #else
 _Static_assert(BE_MVP_CONSOLE_LINE_BYTES == BE_MVP_RECORD_PAYLOAD_MAX,
 	       "a full line buffer is one LINE record");
@@ -681,10 +687,14 @@ static void sbi_mgmt(be_u64 fid, const struct be_r4_frame *frame,
 		     struct be_mvp_result *result)
 {
 #if defined(BE_MVP_RESTART)
-	/* restart's images: resume and restart are requests too (4.4). */
-	if (fid == BE_MVP_SBI_MGMT_RESUME || fid == BE_MVP_SBI_MGMT_RESTART) {
+	/* restart's images: resume, restart, and notify are requests too
+	 * (4.4); a notify's bits are its a1. */
+	if (fid == BE_MVP_SBI_MGMT_RESUME || fid == BE_MVP_SBI_MGMT_RESTART ||
+	    fid == BE_MVP_SBI_MGMT_NOTIFY) {
 		result->fid = fid;
 		result->target = frame->gpr[BE_R4_GPR_A0];
+		result->bits = fid == BE_MVP_SBI_MGMT_NOTIFY ?
+			       frame->gpr[BE_R4_GPR_A1] : 0U;
 		sbi_return(result, BE_MVP_ACTION_MGMT, BE_MVP_SBI_SUCCESS, 0U);
 		return;
 	}
@@ -698,6 +708,22 @@ static void sbi_mgmt(be_u64 fid, const struct be_r4_frame *frame,
 	result->target = frame->gpr[BE_R4_GPR_A0];
 	sbi_return(result, BE_MVP_ACTION_MGMT, BE_MVP_SBI_SUCCESS, 0U);
 }
+
+#if defined(BE_MVP_RESTART)
+/*
+ * FID 5, take (4.4 and 4.7): the caller's own word, returned and cleared
+ * at once, no request; and its doorbell armed, so that a notification
+ * from here on raises it.
+ */
+static void sbi_take(struct be_mvp_state *state, struct be_mvp_result *result)
+{
+	be_u64 bits = state->bits;
+
+	state->bits = 0U;
+	state->armed = 1U;
+	sbi_return(result, BE_MVP_ACTION_RETURN, BE_MVP_SBI_SUCCESS, bits);
+}
+#endif
 
 /* Each accepted ecall adds one to exactly one call class: a read refused
  * with DENIED to dbcn_read, a served one to dbcn_input. */
@@ -715,6 +741,11 @@ static void count_call(struct be_mvp_counts *counts, be_u64 eid, be_u64 fid,
 		++counts->time;
 	else if (eid == BE_MVP_SBI_EID_SRST)
 		++counts->srst;
+#if defined(BE_MVP_RESTART)
+	/* FID 5, the extension's one call that is no request. */
+	else if (eid == BE_MVP_SBI_EID_MGMT)
+		++counts->take;
+#endif
 	else if (fid == BE_MVP_SBI_DBCN_WRITE)
 		++counts->dbcn_write;
 	else if (fid == BE_MVP_SBI_DBCN_READ &&
@@ -796,6 +827,11 @@ enum be_mvp_action be_mvp_handle_exit(struct be_mvp_state *state,
 		sbi_dbcn(state, map, fid, frame, result);
 	else if (eid == BE_MVP_SBI_EID_SRST)
 		sbi_srst(state, fid, frame, result);
+#if defined(BE_MVP_RESTART)
+	else if (eid == BE_MVP_SBI_EID_MGMT && fid == BE_MVP_SBI_MGMT_TAKE &&
+		 accepts_mgmt(state))
+		sbi_take(state, result);
+#endif
 	else if (eid == BE_MVP_SBI_EID_MGMT && accepts_mgmt(state))
 		sbi_mgmt(fid, frame, result);
 	else
@@ -917,11 +953,62 @@ static be_u64 serve_record(struct be_mvp_state *state,
 		state->phase = BE_MVP_PHASE_RESTARTING;
 		return flushed;
 	} else if (record->type == BE_MVP_RECORD_RESUME) {
-		/* A resume, of a paused hart alone (4.4): RESUMED. */
+		/* A resume, of a paused hart alone (4.4): RESUMED; the
+		 * doorbell raised at it where bits wait and the run is
+		 * armed (4.7). */
 		if (!ordered || state->phase != BE_MVP_PHASE_PAUSED)
 			return refuse(state, BE_MVP_CLASS_TICK);
 		state->phase = BE_MVP_PHASE_RUNNING;
+		if (state->bits != 0U && state->armed != 0U)
+			state->raise = 1U;
 		type = BE_MVP_RECORD_RESUMED;
+	} else if (record->type == BE_MVP_RECORD_NOTIFY) {
+		be_u64 notified[BE_MVP_NOTIFIED_WORDS];
+		be_u64 sender;
+		be_u64 bits;
+		be_u64 tag;
+
+		/*
+		 * A notification (4.7, hop 4), running (in the management
+		 * wait too) or paused: of this run; from another VS domain;
+		 * a sender's bits within its binding and apart from its
+		 * restart bit, or hart 0's notice of the sender's restart,
+		 * that bit alone. The bits join the word, a raise is owed
+		 * to a running hart that is armed, and NOTIFIED reports
+		 * them, with the hart's run.
+		 */
+		if (!running && state->phase != BE_MVP_PHASE_PAUSED)
+			return refuse(state, BE_MVP_CLASS_TICK);
+		if (record->length != BE_MVP_NOTIFY_WORDS * 8U)
+			return refuse(state, BE_MVP_CLASS_RING);
+		if (be_mvp_record_word(record, BE_MVP_NOTIFY_RUN) != state->run)
+			return refuse(state, BE_MVP_CLASS_RUN);
+		sender = be_mvp_record_word(record, BE_MVP_NOTIFY_SENDER);
+		bits = be_mvp_record_word(record, BE_MVP_NOTIFY_BITS);
+		tag = be_mvp_record_word(record, BE_MVP_NOTIFY_TAG);
+		if (sender >= BE_MVP_DOMAINS || sender == state->domain ||
+		    bits == 0U ||
+		    (tag == BE_MVP_NOTIFY_TAG_SENDER ?
+		     (bits & ~state->bound_bits[sender]) != 0U ||
+		     (bits & state->bound_restart[sender]) != 0U :
+		     tag != BE_MVP_NOTIFY_TAG_NOTICE ||
+		     bits != state->bound_restart[sender]))
+			return refuse(state, BE_MVP_CLASS_TICK);
+		state->bits |= bits;
+		if (running && state->armed != 0U)
+			state->raise = 1U;
+		notified[BE_MVP_NOTIFIED_RUN] = state->run;
+		notified[BE_MVP_NOTIFIED_SENDER] = sender;
+		notified[BE_MVP_NOTIFIED_SENDER_RUN] =
+			be_mvp_record_word(record, BE_MVP_NOTIFY_SENDER_RUN);
+		notified[BE_MVP_NOTIFIED_BITS] = bits;
+		notified[BE_MVP_NOTIFIED_TAG] = tag;
+		if (!failure_room(state, outbound, sizeof(notified)) ||
+		    !be_mvp_ring_post_words(outbound, BE_MVP_RECORD_NOTIFIED,
+					    now, notified,
+					    BE_MVP_NOTIFIED_WORDS))
+			return refuse(state, BE_MVP_CLASS_RING);
+		return 1U;
 #endif
 	} else {
 		return refuse(state, BE_MVP_CLASS_TICK);
@@ -1068,7 +1155,9 @@ be_u64 be_mvp_counts_sbi(const struct be_mvp_counts *counts)
 #if defined(BE_MVP_RESTART)
 long be_mvp_mgmt_decide(const struct be_mvp_mgmt_grant *grants, be_u64 count,
 			be_u64 requester, be_u64 fid, be_u64 target,
-			enum be_mvp_target_state state, be_u64 restartable)
+			enum be_mvp_target_state state, be_u64 restartable,
+			const struct be_mvp_notify_binding *bindings,
+			be_u64 binding_count, be_u64 bits)
 #else
 long be_mvp_mgmt_decide(const struct be_mvp_mgmt_grant *grants, be_u64 count,
 			be_u64 requester, be_u64 fid, be_u64 target,
@@ -1088,13 +1177,18 @@ long be_mvp_mgmt_decide(const struct be_mvp_mgmt_grant *grants, be_u64 count,
 		permission = BE_MVP_MGMT_ENTER;
 	else if (fid == BE_MVP_SBI_MGMT_RESTART)
 		permission = BE_MVP_MGMT_RESTART;
-	else if (BE_MVP_MGMT_IS_REBOOT(fid))
+	else if (BE_MVP_MGMT_IS_REBOOT(fid) || fid == BE_MVP_SBI_MGMT_NOTIFY)
 		permission = 0U;
 #endif
 	else
 		return BE_MVP_SBI_ERR_NOT_SUPPORTED;
 	if (target >= BE_MVP_DOMAINS)
 		return BE_MVP_SBI_ERR_INVALID_PARAM;
+#if defined(BE_MVP_RESTART)
+	/* A notify's check 2 (4.4): it names bits. */
+	if (fid == BE_MVP_SBI_MGMT_NOTIFY && bits == 0U)
+		return BE_MVP_SBI_ERR_INVALID_PARAM;
+#endif
 	/* Only a grant names a pair: the requester itself included. */
 	if (grants != (const struct be_mvp_mgmt_grant *)0 &&
 	    count <= BE_MVP_MGMT_GRANTS_MAX && requester < BE_MVP_DOMAINS)
@@ -1105,13 +1199,26 @@ long be_mvp_mgmt_decide(const struct be_mvp_mgmt_grant *grants, be_u64 count,
 				granted = 1;
 #if defined(BE_MVP_RESTART)
 	/* A VS domain's own reboot: its restart attribute, no grant. */
-	if (permission == 0U && target == requester &&
+	if (BE_MVP_MGMT_IS_REBOOT(fid) && target == requester &&
 	    ((restartable >> target) & 1U) != 0U)
 		granted = 1;
 	/* A restart names a restartable VS domain, as a grant must (4.5). */
 	if (fid == BE_MVP_SBI_MGMT_RESTART &&
 	    ((restartable >> target) & 1U) == 0U)
 		granted = 0;
+	/*
+	 * A notify (4.7): a binding from the requester to another VS domain
+	 * that names each of its bits, at most one for each ordered pair, as
+	 * the grants; no binding's bits hold its restart bit.
+	 */
+	if (fid == BE_MVP_SBI_MGMT_NOTIFY && target != requester &&
+	    bindings != (const struct be_mvp_notify_binding *)0 &&
+	    binding_count <= BE_MVP_MGMT_GRANTS_MAX)
+		for (index = 0U; index < binding_count; ++index)
+			if (bindings[index].from == requester &&
+			    bindings[index].to == target &&
+			    (bits & ~bindings[index].bits) == 0U)
+				granted = 1;
 #endif
 	if (!granted)
 		return BE_MVP_SBI_ERR_DENIED;
@@ -1125,6 +1232,11 @@ long be_mvp_mgmt_decide(const struct be_mvp_mgmt_grant *grants, be_u64 count,
 			return BE_MVP_MGMT_DELIVER;
 		return BE_MVP_SBI_ERR_INVALID_STATE;
 	}
+	/* And for a notify (4.7): a running or a paused receiver. */
+	if (fid == BE_MVP_SBI_MGMT_NOTIFY)
+		return state == BE_MVP_TARGET_RUNNING ||
+		       state == BE_MVP_TARGET_PAUSED ? BE_MVP_MGMT_DELIVER :
+		       BE_MVP_SBI_ERR_INVALID_STATE;
 #endif
 	if (state != BE_MVP_TARGET_RUNNING &&
 	    !(state == BE_MVP_TARGET_PAUSED &&
@@ -1461,11 +1573,12 @@ int be_mvp_post_mgmt_request(struct be_mvp_state *state,
 	     result->fid != BE_MVP_SBI_MGMT_TERMINATE &&
 	     result->fid != BE_MVP_SBI_MGMT_RESUME &&
 	     result->fid != BE_MVP_SBI_MGMT_RESTART &&
+	     result->fid != BE_MVP_SBI_MGMT_NOTIFY &&
 	     !BE_MVP_MGMT_IS_REBOOT(result->fid)))
 		return 0;
-	/* The requester's run; a notification's bits come with FID 4. */
+	/* The requester's run; a notification's bits, 0 for any other. */
 	words[BE_MVP_MGMT_REQUEST_RUN] = state->run;
-	words[BE_MVP_MGMT_REQUEST_BITS] = 0U;
+	words[BE_MVP_MGMT_REQUEST_BITS] = result->bits;
 	state->awaiting_fid = result->fid;
 #else
 	if (state == (struct be_mvp_state *)0 ||
@@ -1545,6 +1658,27 @@ int be_mvp_post_restarted(struct be_mvp_state *state,
 	return failure_room(state, outbound, sizeof(words)) &&
 	       be_mvp_ring_post_words(outbound, BE_MVP_RECORD_RESTARTED, now,
 				      words, BE_MVP_RESTARTED_WORDS);
+}
+
+/*
+ * Step 2 (4.2): the earlier run's notifications, its counts for RESTARTED,
+ * its management words, and its line, which step 1 flushed; and the
+ * doorbell disarmed, no raise owed, until the new run's first FID 5 (4.7).
+ */
+void be_mvp_restart_reset(struct be_mvp_state *state,
+			  struct be_mvp_counts *earlier)
+{
+	state->dropped = state->bits;
+	state->bits = 0U;
+	state->by = 0U;
+	state->awaiting = 0U;
+	state->awaiting_fid = 0U;
+	state->answer = 0U;
+	*earlier = state->counts;
+	state->counts = (struct be_mvp_counts){ .exits = 0U };
+	state->console.length = 0U;
+	state->armed = 0U;
+	state->raise = 0U;
 }
 #endif
 

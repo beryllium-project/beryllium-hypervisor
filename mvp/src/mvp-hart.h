@@ -293,6 +293,18 @@ struct be_mvp_mgmt_domain {
 	 * bound at the decision (planning/mvp-m18-design.md, 4.8). */
 	be_u64 run;
 	be_u64 target_run;
+	/*
+	 * A pending notify's bits; and the notice that involves this VS
+	 * domain, its receiver, until its receipt (4.7): nonzero @notice,
+	 * its sender, the sender's new run, its bit, and its post's time,
+	 * which the runtime writes as it posts the notice.
+	 */
+	be_u64 bits;
+	be_u32 notice;
+	be_u32 notice_from;
+	be_u64 notice_run;
+	be_u64 notice_bits;
+	be_u64 notice_time;
 #endif
 };
 
@@ -317,6 +329,9 @@ struct be_mvp_mgmt_state {
 #if defined(BE_MVP_RESTART)
 	/* Bit d for each restartable VS domain d (be_mvp_control_restart). */
 	be_u64 restartable;
+	/* The sealed bindings (be_mvp_control_notify), read by hart 0 alone. */
+	const struct be_mvp_notify_binding *bindings;
+	be_u64 binding_count;
 #endif
 };
 
@@ -431,12 +446,17 @@ enum be_mvp_step {
 	 * post RESTART when be_mvp_control_restart_due() says so.
 	 * RESTARTED: print the request's BE_MVP:MGMT line, posting its
 	 * answer when the result's @answer is set, then BE_MVP:12
-	 * DOMAIN_RESTARTED. RESUMED: print BE_MVP:12 DOMAIN_RESUMED, then
-	 * answer the request that resumed the VS domain.
+	 * DOMAIN_RESTARTED, after posting a notice to each receiver in the
+	 * result's @notices. RESUMED: print BE_MVP:12 DOMAIN_RESUMED, then
+	 * answer the request that resumed the VS domain. NOTIFIED: answer
+	 * the notify that its receiver took. NOTICE: print BE_MVP:NOTICE,
+	 * the notice's receipt.
 	 */
 	BE_MVP_STEP_RESTART,
 	BE_MVP_STEP_RESTARTED,
 	BE_MVP_STEP_RESUMED,
+	BE_MVP_STEP_NOTIFIED,
+	BE_MVP_STEP_NOTICE,
 #endif
 };
 
@@ -480,6 +500,22 @@ struct be_mvp_step_result {
 	 * for a record refused as of another run, @run is the record's. */
 	be_u64 run;
 	be_u64 target_run;
+	/*
+	 * A notify's bits, for its line (4.7); for RESTARTED, bit r for
+	 * each receiver r to which a notice is to be posted; and the notice
+	 * that a NOTICE step reports, or a SHUTDOWN drops (@notice set): its
+	 * receiver, the receiver's run, its sender, the sender's run, its
+	 * bit, and its post's time.
+	 */
+	be_u64 bits;
+	be_u64 notices;
+	be_u32 notice;
+	be_u64 notice_to;
+	be_u64 notice_run;
+	be_u64 notice_from;
+	be_u64 notice_from_run;
+	be_u64 notice_bits;
+	be_u64 notice_time;
 #endif
 };
 
@@ -669,6 +705,22 @@ int be_mvp_control_mgmt(struct be_mvp_control *ctl,
  *         outside the VS domains, which fails it as exception.
  */
 int be_mvp_control_restart(struct be_mvp_control *ctl, be_u64 restartable);
+
+/**
+ * be_mvp_control_notify - give the loop the sealed notification bindings
+ * @ctl: the control loop, after be_mvp_control_mgmt()
+ * @bindings: the bindings (planning/mvp-m18-design.md, 4.7), read by hart
+ *            0 alone from here on
+ * @count: how many, at most %BE_MVP_MGMT_GRANTS_MAX
+ *
+ * Return: 1; or 0 for a failed loop, no management state, or a binding
+ *         whose VS domains are out of range or equal, two bindings for one
+ *         ordered pair, or a restart bit among a binding's bits, which
+ *         fails it as exception.
+ */
+int be_mvp_control_notify(struct be_mvp_control *ctl,
+			  const struct be_mvp_notify_binding *bindings,
+			  be_u64 count);
 
 /**
  * be_mvp_control_marks - keep the marks of a restart decided

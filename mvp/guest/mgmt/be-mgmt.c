@@ -10,17 +10,22 @@
  *          the call's SBI error code (a0). The init (guest/mvp-init.c)
  *          loads it with finit_module and keeps its own copy of this ABI;
  *          both pin the ioctl number, 0xc0184242. In the plain guest alone
- *          a second ioctl, BE_MGMT_IOC_WRITE, is M15's test write (below),
- *          pinned likewise by guest/mvp-io.c, 0xc0204243.
- * Trust:   untrusted guest kernel code: hart 0 decides every call against
- *          the sealed manifest's grants, and the monitor checks every
- *          console write's buffer against the VS domain's window; this
- *          module only makes the ecalls.
- * Scope:   the MVP line (M2; the test write M15's): a test input built out
- *          of tree against the pinned Linux v7.2 by tools/build-guest.sh,
- *          never part of the Beryllium image. Alone of the repository's
- *          files it is GPL-2.0-only (Q20): it is linked into the
- *          GPL-2.0-only guest kernel and calls its exported __sbi_ecall.
+ *          four more: BE_MGMT_IOC_WRITE, M15's test write, 0xc0204243; and
+ *          M18's test reset, call of the extension, and doorbell's log,
+ *          BE_MGMT_IOC_RESET, BE_MGMT_IOC_FUNCTION, and BE_MGMT_IOC_TAKEN
+ *          (below), each pinned likewise by guest/mvp-io.c.
+ * Trust:   untrusted guest kernel code: hart 0 decides every call that
+ *          crosses to it against the sealed records, and the monitor
+ *          checks every console write's buffer against the VS domain's
+ *          window; the take and a system reset's refusals are answered
+ *          on the caller's own hart; this module only makes the ecalls,
+ *          and logs its doorbell's takes.
+ * Scope:   the MVP line (M2; the test write M15's; the test reset, the
+ *          call, and the doorbell M18's): a test input built out of tree
+ *          against the pinned Linux v7.2 by tools/build-guest.sh, never
+ *          part of the Beryllium image. Alone of the repository's files it
+ *          is GPL-2.0-only (Q20): it is linked into the GPL-2.0-only guest
+ *          kernel and calls its exported __sbi_ecall.
  */
 
 #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt

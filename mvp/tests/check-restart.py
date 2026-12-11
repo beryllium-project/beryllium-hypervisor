@@ -93,12 +93,15 @@ FAILS = {"restart": {"register"}, "gstage": {"register"},
 # M18-3c (4.4; appendix B): the management functions by name, each with
 # the FID that a guest's C step names (a VS domain's own reboot is its
 # reset's, with none), the state that a success shows, and the states
-# that refuse it with SBI_ERR_INVALID_STATE (4.4's checks).
+# that refuse it with SBI_ERR_INVALID_STATE (4.4's checks). M18-3d: the
+# notify (FID 4), whose success shows its receiver running or paused;
+# FID 5, the take, is no request (it has no line of hart 0's).
 FUNCTIONS = {"pause": 0, "terminate": 1, "resume": 2, "restart": 3,
-             "reboot": None}
+             "notify": 4, "reboot": None}
 NAMES = {fid: name for name, fid in FUNCTIONS.items() if fid is not None}
 SHOWN = {"pause": "paused", "terminate": "terminated", "resume": "running",
-         "restart": "restarted", "reboot": "restarted"}
+         "restart": "restarted", "notify": "running",
+         "reboot": "restarted"}
 REFUSING = {"pause": {"paused", "terminated", "shutdown", "pending",
                       "restarting", "stale"},
             "resume": {"running", "terminated", "shutdown", "pending",
@@ -107,14 +110,17 @@ REFUSING = {"pause": {"paused", "terminated", "shutdown", "pending",
                           "stale"},
             "restart": {"running", "shutdown", "pending", "restarting",
                         "stale"},
+            "notify": {"terminated", "shutdown", "pending", "restarting",
+                       "stale"},
             "reboot": {"pending"}}
-# A script's call and reset steps (the guests' grammar, guest/mvp-io.c).
-STEP_CALL = re.compile(r"C([0-5])(?::(0x[0-9a-f]+|[0-9]+)(?::(?:0x[0-9a-f]+"
+# A script's call and reset steps (the guests' grammar, guest/mvp-io.c):
+# a call's FID, target, bits, and expected error.
+STEP_CALL = re.compile(r"C([0-5])(?::(0x[0-9a-f]+|[0-9]+)(?::(0x[0-9a-f]+"
                        r"|[0-9]+))?)?(?:=(0|-[0-9]+))?")
 STEP_RESET = re.compile(r"T(0x[0-9a-f]+|[0-9]+):(0x[0-9a-f]+|[0-9]+)"
                         r"(?:=(0|-[0-9]+))?")
 ORACLE = {"window": ("placed", "canary", "placed-or-zero", "image-byte"),
-          "response": ("zero",), "request": ("kept",),
+          "response": ("zero", "earlier"), "request": ("kept",),
           "dump": ("start", "seeded-hvip", "seeded-hvien", "seeded-files",
                    "seeded-sstateen0"),
           "vsatp": ("zero",)}
@@ -129,8 +135,11 @@ SCRIPT = re.compile(r"MVPINIT 22 RESTART script lists=[0-9]+ steps=[0-9]+ "
                     r"sha256=([0-9a-f]{16})")
 # The guests' page words (guest/mvp-io.c's restart program: RS_STAGE,
 # RS_REQUEST, RS_MEMORY): a stage, a request word, and an anonymous word
-# of VS domain 1's child, each tag above its low word's number.
+# of VS domain 1's child, each tag above its low word's number; and VS
+# domain 1's on the response page (RS_ACK, RS_INTENT, RS_RESPONSE): its
+# ack, its intent, and its response word.
 STAGE, REQUEST, CANARY = 0x42455354, 0x42455251, 0x4245434e
+ACK, INTENT, RESPONSE = 0x4245414b, 0x4245494e, 0x42455253
 # The cut point's dump (src/mvp-restart.h): its magic, then the CSRs in
 # be_mvp_arch_restart_dump()'s order, then each file's four words.
 # A restart that hart 0 reports done: its management line (the decision's
@@ -249,8 +258,9 @@ def script_runs(steps):
 
 def restartable(row, domain):
     """Whether VS domain DOMAIN is restartable in ROW's scenario: VS domain
-    1, but in no-restart-bit."""
-    return domain == 1 and row.get("scenario") != "no-restart-bit"
+    1, in each of restart's (no-restart-bit drops the restart bit of VS
+    domain 1's binding to VS domain 0, not its restart)."""
+    return domain == 1
 
 
 def reboot_type(row):
@@ -260,23 +270,25 @@ def reboot_type(row):
 
 def run_calls(part, own, kind):
     """A run's management requests (4.4), in order, (function, target,
-    error, type): each C step of FIDs 0 to 3 (its target, 0 if none; its
-    expected error, None for any), and, where OWN (its VS domain
-    restartable), each own reboot: a T step of a cold or warm reboot with
-    reason none (its error, None for any), and the list's R or X (0, of
-    type KIND)."""
+    error, type, bits): each C step of FIDs 0 to 4 (its target, 0 if none;
+    its expected error, None for any; a notify's bits, else None), and,
+    where OWN (its VS domain restartable), each own reboot: a T step of a
+    cold or warm reboot with reason none (its error, None for any), and
+    the list's R or X (0, of type KIND)."""
     out = []
     for step in part.split(","):
         call, reset = STEP_CALL.fullmatch(step), STEP_RESET.fullmatch(step)
         if call and int(call[1]) in NAMES:
             out.append((NAMES[int(call[1])], int(call[2] or "0", 0),
-                        None if call[3] is None else int(call[3]), None))
+                        None if call[4] is None else int(call[4]), None,
+                        int(call[3] or "0", 0) if NAMES[int(call[1])] ==
+                        "notify" else None))
         elif own and reset and int(reset[1], 0) in (1, 2) and \
                 int(reset[2], 0) == 0:
             out.append(("reboot", None, None if reset[3] is None else int(
-                reset[3]), ("cold", "warm")[int(reset[1], 0) - 1]))
+                reset[3]), ("cold", "warm")[int(reset[1], 0) - 1], None))
         elif own and step in ("R", "X"):
-            out.append(("reboot", None, 0, kind))
+            out.append(("reboot", None, 0, kind, None))
     return out
 
 
@@ -309,20 +321,35 @@ def two_ends(ends):
 def mgmt_form(entry):
     """Whether ENTRY is one of a row's management lines (4.5): a request's
     line, {`domain`, run, fid, target, target_run, result, state} (a
-    reboot's without target: its line names its requester), or a
-    DOMAIN_RESTARTED line's, {restarted, by}."""
+    reboot's without target: its line names its requester; a notify's
+    with its bits, "0x..."), or a DOMAIN_RESTARTED line's, {restarted,
+    by}, with its notices (the VS domains that it names, in order) and
+    its dropped bits ("0x..."), each where the row declares them."""
     if not isinstance(entry, dict):
         return False
-    if set(entry) == {"restarted", "by"}:
-        return all(type(entry[key]) is int and entry[key] in (0, 1)
-                   for key in entry)
+    if "restarted" in entry:
+        return {"restarted", "by"} <= set(entry) <= {
+            "restarted", "by", "notices", "dropped"} and all(
+                type(entry[key]) is int and entry[key] in (0, 1)
+                for key in ("restarted", "by")) and (
+            type(entry.get("notices", [])) is list and all(
+                type(item) is int and item in (0, 1)
+                for item in entry.get("notices", [])) and
+            entry.get("notices", []) == sorted(set(entry.get(
+                "notices", []))) and isinstance(entry.get(
+                    "dropped", "0x0"), str) and re.fullmatch(
+                        HEX, entry.get("dropped", "0x0")))
     keys = {"domain", "run", "fid", "target_run", "result", "state"} | (
-        set() if entry.get("fid") == "reboot" else {"target"})
+        set() if entry.get("fid") == "reboot" else {"target"}) | (
+        {"bits"} if entry.get("fid") == "notify" else set())
     return set(entry) == keys and entry["fid"] in FUNCTIONS and all(
-        type(entry[key]) is int for key in keys - {"fid", "state"}) and \
+        type(entry[key]) is int for key in keys - {"fid", "state",
+                                                   "bits"}) and \
         entry["domain"] in (0, 1) and entry.get("target", 0) in (0, 1) and \
         1 <= entry["run"] <= 8 and 1 <= entry["target_run"] <= 8 and \
-        isinstance(entry["state"], str)
+        isinstance(entry["state"], str) and (
+            "bits" not in entry or isinstance(entry["bits"], str) and
+            re.fullmatch(HEX, entry["bits"]) is not None)
 
 
 def mgmt_table(entry):
@@ -334,7 +361,8 @@ def mgmt_table(entry):
         return True
     fid, result, state = entry["fid"], entry["result"], entry["state"]
     if result == 0:
-        return state == SHOWN[fid]
+        return state == SHOWN[fid] or (fid == "notify" and
+                                       state == "paused")
     if result in (-3, -4):
         return fid != "reboot" and state == "-"
     return result == -10 and state in REFUSING[fid]
@@ -688,7 +716,9 @@ def declared(row):
         seq = next((index for index, call in enumerate(listed)
                     if index not in taken and call[:2] == (
                         fid, None if fid == "reboot" else target) and
-                    call[2] in (None, entry["result"])), None)
+                    call[2] in (None, entry["result"]) and (
+                        fid != "notify" or call[4] == int(entry["bits"],
+                                                          16))), None)
         require(seq is not None, f"row {name}: VS domain {domain}'s {fid} "
                 f"in run {run}, result {entry['result']}, is no request of "
                 f"its script")
@@ -728,10 +758,11 @@ def mgmt_line(hart, entry, seq, kind):
     management row of it: its fields, and its template and regex."""
     fid = entry["fid"]
     target = entry["domain"] if fid == "reboot" else entry["target"]
+    bits = f" bits={int(entry['bits'], 16):#x}" if fid == "notify" else ""
     template = (f"BE_MVP:MGMT hart={hart} domain={entry['domain']} "
                 f"run={entry['run']} seq={seq} fid={fid}"
                 f"{f' type={kind}' if fid == 'reboot' else ''} "
-                f"target={target} target_run={entry['target_run']} "
+                f"target={target} target_run={entry['target_run']}{bits} "
                 f"result={entry['result']} target_state={entry['state']} "
                 f"ticks=<T> service=<T>")
     row = {"fid": FUNCTIONS[fid], "fid_name": fid, "run": entry["run"],
@@ -741,16 +772,19 @@ def mgmt_line(hart, entry, seq, kind):
                template).replace("<T>", "0x[0-9a-f]+") + "$"}}
     if fid == "reboot":
         row["type"] = kind
+    if fid == "notify":
+        row["bits"] = int(entry["bits"], 16)
     return row
 
 
 def items_of(expect, lines=None):
     """The management lines of a run in hart 0's order, [("mgmt", requester,
     its row) or ("restarted", target, requester)]: a row's declaration
-    (LINES, declared()), or else the expectation's rows, each requester's
-    in turn (restart's own runs: VS domain 0's, then VS domain 1's own
-    reboots; a row of M18-3b, VS domain 1's), each restart that succeeds
-    followed by its DOMAIN_RESTARTED."""
+    (LINES, declared()), or else the expectation's rows, by VS domain 1's
+    run (restart's own runs, its stages: VS domain 0's requests of each run
+    of VS domain 1, which waits through them, its target_run, then VS
+    domain 1's own; a row of M18-3b, VS domain 1's alone), each restart
+    that succeeds followed by its DOMAIN_RESTARTED."""
     out = []
     if lines is not None:
         for entry, seq, kind in lines:
@@ -761,11 +795,19 @@ def items_of(expect, lines=None):
                 out.append(("mgmt", entry["domain"],
                             mgmt_line(hart, entry, seq, kind)))
         return out
-    for domain, rows in sorted(expect["mgmt"].items()):
-        for item in rows:
-            out.append(("mgmt", int(domain), item))
-            if item["result"] == 0 and item["target_state"] == "restarted":
-                out.append(("restarted", item["target"], int(domain)))
+    require(set(expect["mgmt"]) <= {"0", "1"}, "mgmt: a requester that is "
+            "neither VS domain")
+    host, guest = (list(expect["mgmt"].get(key, [])) for key in "01")
+    epoch = 1
+    while host or guest:
+        if host and host[0]["target"] == 1 and host[0]["target_run"]:
+            epoch = host[0]["target_run"]
+        domain = 0 if host and (not guest or epoch <= guest[0]["run"]) \
+            else 1
+        item = (guest, host)[domain == 0].pop(0)
+        out.append(("mgmt", domain, item))
+        if item["result"] == 0 and item["target_state"] == "restarted":
+            out.append(("restarted", item["target"], domain))
     return out
 
 
@@ -1143,12 +1185,15 @@ def window_findings(facts, how, window):
 
 
 def page_findings(facts, name, how, data):
-    """A page's witness: the response page zero, the request page kept
-    (word 0 a stage that VS domain 0's script writes, each other word its
+    """A page's witness: the response page zero, or as VS domain 1's
+    earlier run left it (earlier_findings()); the request page kept (word
+    0 a stage that VS domain 0's script writes, each other word its
     request word where the script has K, else zero)."""
     words = words_of(data)
     if how == "zero":
         return [] if not any(words) else [f"{name}: a nonzero word"]
+    if how == "earlier":
+        return earlier_findings(facts, words)
     script = facts.row["steps"]["0"].split(",")
     stages = {STAGE << 32 | int(step[1:]) for step in script
               if re.fullmatch(r"S[0-9]+", step)}
@@ -1159,6 +1204,34 @@ def page_findings(facts, name, how, data):
     bad = [n for n in range(1, len(words)) if words[n] != (
         REQUEST << 32 | n if keep else 0)]
     return out + ([f"request: word {bad[0]} is 0x{words[bad[0]]:x}"]
+                  if bad else [])
+
+
+def earlier_findings(facts, words):
+    """M18-3d (row 17's control, SKIP_PAGES): the response page at the cut
+    point as VS domain 1's earlier run left it (guest/mvp-io.c): word 0
+    its ack of the stage that it read, a stage of VS domain 0's script,
+    whose list of VS domain 1's script holds steps; word 1 its intent at
+    that stage, one of that list's N kinds, or zero where it has no N;
+    each other word its response word where that list has K, else zero.
+    A list with a sync (N5) moves the stage; no row reads its page."""
+    script = facts.row["steps"]["0"].split(",")
+    stages = {int(step[1:]) for step in script
+              if re.fullmatch(r"S[0-9]+", step)}
+    parts, stage = lists(facts.row["steps"]["1"]), words[0] & 0xffffffff
+    if words[0] >> 32 != ACK or stage not in stages or not (
+            stage <= len(parts) and parts[stage - 1]):
+        return [f"response: word 0 is 0x{words[0]:x}, no ack of a stage "
+                f"of VS domain 0's script"]
+    steps = parts[stage - 1].split(",")
+    intents = {INTENT << 32 | int(step[1:]) << 8 | stage for step in steps
+               if re.fullmatch(r"N[0-9]+", step)} or {0}
+    keep = "K" in steps
+    out = [] if words[1] in intents else [f"response: word 1 is "
+                                          f"0x{words[1]:x}"]
+    bad = [n for n in range(2, len(words)) if words[n] != (
+        RESPONSE << 32 | n if keep else 0)]
+    return out + ([f"response: word {bad[0]} is 0x{words[bad[0]]:x}"]
                   if bad else [])
 
 
@@ -1313,29 +1386,52 @@ def own_row(expect):
             "kernel": {}}
 
 
+def bits_of(item):
+    """An expectation's management row's bits (a notify's), as a number,
+    or None."""
+    value = item.get("bits")
+    return value if value is None or type(value) is int else int(value, 16)
+
+
 def chain_findings(expect):
     """restart's own runs: the expectation's management rows against the
     chain's scripts (scenarios/restart/steps.json): VS domain 0's, in
-    order, the requests of its script, each its function, its target, and
-    its result, in its run 1; VS domain 1's, its own reboots, one for each
-    run that one ends, the target's next run its; and for each run of VS
+    order, the requests of its script, each its function, its target, its
+    result, and a notify's bits, in its run 1; VS domain 1's, run by run,
+    the requests of its run's list, each so (a request's seq counts from
+    1 in each run), its own reboots among them, of their type, each into
+    the next run, one for each run that one ends; and for each run of VS
     domain 1 that another VS domain's restart ends (its list ends in H),
-    a restart of it by VS domain 0 that succeeds into its next run."""
+    a restart of it by VS domain 0 that succeeds into its next run. An
+    expected error of None (a step without one) holds any result."""
     row = own_row(expect)
     host = run_calls(row["steps"]["0"], False, "cold")
-    want = [(1, seq, fid, target, error) for seq, (fid, target, error, _) in
-            enumerate(host, 1)]
+    want = [(1, seq, fid, target, error, bits) for seq, (
+        fid, target, error, _, bits) in enumerate(host, 1)]
     got = [(item["run"], item["seq"], item["fid_name"], item["target"],
-            item["result"]) for item in expect["mgmt"].get("0", [])]
+            item["result"], bits_of(item))
+           for item in expect["mgmt"].get("0", [])]
     out = [] if got == want else [f"mgmt: VS domain 0's rows {got}, its "
                                   f"script's requests {want}"]
     ends = list(enumerate(run_ends(row), 1))
-    want = [(run, kind, run + 1) for run, (how, kind) in ends
-            if how == "reboot"]
-    got = [(item["run"], item.get("type"), item["target_run"])
-           for item in expect["mgmt"].get("1", [])]
-    if got != want:
-        out.append(f"mgmt: VS domain 1's rows {got}, its script's reboots "
+    kind = reboot_type(row)
+    want = [(run, seq, fid, 1 if fid == "reboot" else target, error, bits,
+             how, run + 1 if fid == "reboot" else None)
+            for run, part in enumerate(script_runs(row["steps"]["1"]), 1)
+            for seq, (fid, target, error, how, bits) in enumerate(
+                run_calls(part, restartable(row, 1), kind), 1)]
+    got = [(item["run"], item["seq"], item["fid_name"], item["target"],
+            item["result"], bits_of(item), item.get("type"),
+            item["target_run"]) for item in expect["mgmt"].get("1", [])]
+    if len(got) != len(want) or any(
+            any(wanted is not None and wanted != have
+                for wanted, have in zip(one, other))
+            for one, other in zip(want, got)) or [
+                (item[0], item[6]) for item in got if item[2] ==
+                "reboot" and item[4] == 0] != [
+                    (run, how) for run, (end, how) in ends
+                    if end == "reboot"]:
+        out.append(f"mgmt: VS domain 1's rows {got}, its script's requests "
                    f"{want}")
     for run, (how, _) in ends:
         if how == "peer" and not any(
@@ -1428,8 +1524,16 @@ GUEST_LINES = {
                        r"target=[0-9]+ bits=0x[0-9a-f]+ count=[0-9]+ "
                        r"time=([0-9]+)"),
     "done": re.compile(r"MVPINIT 23 DONE n=([0-9]+) fid=([0-9]+) "
-                       r"error=(-?[0-9]+) value=0x[0-9a-f]+ "
+                       r"error=(-?[0-9]+) value=(0x[0-9a-f]+) "
                        r"expect=(?:-?[0-9]+|any) ok=([01]) count=[0-9]+ "
+                       r"time=([0-9]+)"),
+    # M18-3d: a take of the handler's log (seq, time, sip, error, bits),
+    # and a D step met (want, have, time).
+    "take": re.compile(r"MVPINIT 24 TAKE seq=([0-9]+) time=([0-9]+) "
+                       r"sip=(0x[0-9a-f]+) error=(-?[0-9]+) "
+                       r"bits=(0x[0-9a-f]+)"),
+    "bits": re.compile(r"MVPINIT 22 RESTART bits want=(0x[0-9a-f]+) "
+                       r"have=(0x[0-9a-f]+) n=[0-9]+ count=[0-9]+ "
                        r"time=([0-9]+)"),
     "reset": re.compile(r"MVPINIT 25 RESET how=call type=(0x[0-9a-f]+) "
                         r"reason=(0x[0-9a-f]+) n=([0-9]+) count=[0-9]+ "
@@ -1444,7 +1548,8 @@ GUEST_LINES = {
 MONITOR_LINES = {
     "mgmt": re.compile(rf"BE_MVP:MGMT hart=\d+ domain=(\d+) run=(\d+) "
                        rf"seq=(\d+) fid=([a-z]+)(?: type=[a-z]+)? "
-                       rf"target=\d+ target_run=\d+ result=(0|-\d+) "
+                       rf"target=\d+ target_run=(?:\d+|none)"
+                       rf"(?: bits=({HEX}))? result=(0|-\d+) "
                        rf"target_state=(?:[a-z]+|-) ticks={HEX} "
                        rf"service=({HEX})"),
     "PAUSED": re.compile(r"BE_MVP:12 DOMAIN_PAUSED hart=\d+ domain=(\d+) "
@@ -1454,7 +1559,21 @@ MONITOR_LINES = {
     "TERMINATED": re.compile(r"BE_MVP:12 DOMAIN_TERMINATED hart=\d+ "
                              r"domain=(\d+) by=(\d+) .*"),
     "restarted": re.compile(r"BE_MVP:12 DOMAIN_RESTARTED hart=\d+ "
-                            r"domain=(\d+) run=(\d+) by=(\d+) .*")}
+                            r"domain=(\d+) run=(\d+) by=(\d+)"
+                            r"(?: .* dropped=(0x[0-9a-f]+) "
+                            r"notices=(none|g[0-9]+(?:,g[0-9]+)*))? .*"),
+    # M18-3d (4.7): a notice's receipt, or its drop (receiver, its run,
+    # sender, its new run, bits, result, ticks, service); and a VS
+    # domain's shutdown, which ends it as a receiver.
+    "notice": re.compile(rf"BE_MVP:NOTICE hart=\d+ domain=(\d+) "
+                         rf"run=(\d+) from=(\d+) from_run=(\d+) "
+                         rf"bits=({HEX}) result=(pending|not-delivered) "
+                         rf"ticks=({HEX}) service=({HEX})"),
+    "SHUTDOWN": re.compile(r"BE_MVP:12 DOMAIN_SHUTDOWN hart=\d+ "
+                           r"domain=(\d+) .*")}
+# hart 0's lines of requests and transitions, in hart 0's order
+# (order_findings()); a notice's and a shutdown's lines are not among them.
+ORDERED = ("mgmt", "PAUSED", "RESUMED", "TERMINATED", "restarted")
 TRANSITION = {"pause": "PAUSED", "resume": "RESUMED",
               "terminate": "TERMINATED"}
 
@@ -1509,7 +1628,7 @@ def account_findings(row, expect, events):
         elif kind == "call":
             open_calls.setdefault((domain, run), set()).add(match[1])
         elif kind in ("done", "returned") and \
-                match[4 if kind == "done" else 2] != "1":
+                match[5 if kind == "done" else 2] != "1":
             out.append(f"{where}: {match[0][:80]!r}, not as its step "
                        f"expects")
         elif kind == "stall" and passes:
@@ -1593,12 +1712,12 @@ def call_paths(row, events, window):
                 continue
             answered = answer[0]
             error = answered[3] if name != "reboot" else answered[1]
-            if int(error) != int(line[5]):
+            if int(error) != int(line[6]):
                 findings.append(f"{where}: answered {error}, hart 0's line "
-                                f"result={line[5]}")
-            path = int(answered[5 if name != "reboot" else 4]) - int(
+                                f"result={line[6]}")
+            path = int(answered[6 if name != "reboot" else 4]) - int(
                 call[3] if name != "reboot" else call[4])
-            service = int(line[6], 16)
+            service = int(line[7], 16)
             if service > path and not (early and name == "pause"):
                 findings.append(f"{where}: hart 0's service {service} "
                                 f"above its path {path}")
@@ -1613,11 +1732,58 @@ def call_paths(row, events, window):
     return lines, findings
 
 
-def hold_findings(events):
+def run_budget(expect):
+    """The run budget's ticks, the expectation's BE_MVP:07 line's."""
+    found = [int(match[1], 16) for match in (
+        re.fullmatch(r"BE_MVP:07 BLOCKS_PUBLISHED .* "
+                     r"budget_ticks=(0x[0-9a-f]+)", item["template"])
+        for item in expect["control_lines"]) if match]
+    require(len(found) == 1, "the expectation's run budget, not one line")
+    return found[0]
+
+
+def notice_paths(events, budget):
+    """M18-3d (4.10; R-3D-1): each notice's post-to-receipt, its NOTICE
+    line's service= (hart 0's take of the receiver's NOTIFIED less its
+    post of the notice), held to the run budget alone (BUDGET's ticks)
+    and never to the window's margin, since a notice has no window: a
+    finding for one above BUDGET; and a path line for each receiver's
+    run, its greatest. A notice not delivered has no receipt and no
+    path."""
+    lines, findings, greatest = [], [], {}
+    for kind, domain, _, match in events:
+        if kind != "notice" or domain is not None or match[6] != "pending":
+            continue
+        receiver, run, service = int(match[1]), int(match[2]), int(
+            match[8], 16)
+        if service > budget:
+            findings.append(f"path: the notice to VS domain {receiver}'s "
+                            f"run {run} from VS domain {match[3]}'s run "
+                            f"{match[4]}, {service} ticks, above the run "
+                            f"budget ({budget} ticks)")
+        if service > greatest.get((receiver, run), (-1,))[0]:
+            greatest[(receiver, run)] = (service, match[3], match[4],
+                                         match[5])
+    for (receiver, run), (service, sender, sender_run, bits) in sorted(
+            greatest.items()):
+        lines.append(f"notice domain={receiver} run={run} from={sender} "
+                     f"from_run={sender_run} bits={bits} service={service} "
+                     f"budget={budget}")
+    return lines, findings
+
+
+def hold_findings(row, events):
     """ORDER_HOLD's crossing (4.4's row 10; a regression test of the
     dispatch's park): VS domain 1's reset call that returns does so after
     hart 0 has paused it and resumed it, both lines between its call and
-    its return."""
+    its return; or, in a row whose requests are VS domain 0's notify
+    (M18-3d, t-pending-notify: 5.3's row 14), after hart 0's line of that
+    notify to it, answered with success (the held NOTIFY, taken with the
+    reset's answer in the wait's pass)."""
+    notify = any(entry.get("fid") == "notify" for entry in row.get(
+        "mgmt", []))
+    want, words = (["notify"], "a notify") if notify else (
+        ["PAUSED", "RESUMED"], "a pause and a resume")
     out, since = [], None
     for kind, domain, _, match in events:
         if kind == "reset" and domain == 1:
@@ -1625,11 +1791,14 @@ def hold_findings(events):
         elif kind in ("PAUSED", "RESUMED") and domain is None and \
                 since is not None and match[1] == "1":
             since.append(kind)
+        elif kind == "mgmt" and domain is None and since is not None and \
+                match[4] == "notify" and match[6] == "0" and \
+                target_of(match)[0] == 1:
+            since.append("notify")
         elif kind == "returned" and domain == 1 and since is not None:
-            if since[:2] != ["PAUSED", "RESUMED"]:
+            if since[:len(want)] != want:
                 out.append(f"hold: VS domain 1's reset returned after "
-                           f"{since or 'no transition'}, not a pause and a "
-                           f"resume")
+                           f"{since or 'no transition'}, not {words}")
             since = None
     return out
 
@@ -1672,6 +1841,32 @@ def chain_witnesses(events):
     return out
 
 
+def chain_takes(row, events):
+    """restart's own runs, stage 7 (M18-3d; the monitor lane's
+    DESIGN-3D.md, 7.1), where VS domain 1's script has a list 7 with steps:
+    its run that reads stage 7 takes once, one TAKE of 0x3, the two
+    notifies of its pause in one take. Stages 7 to 11's other witnesses
+    are the expectation's management lines, notice_findings(),
+    bits_findings(), and chain_bits()."""
+    parts = lists(row["steps"]["1"])
+    if len(parts) < 7 or not parts[6]:
+        return []
+    seven = next((run for kind, domain, run, match in events
+                  if kind == "stage" and domain == 1 and match[1] == "7"),
+                 None)
+    takes = [(kind, match) for kind, domain, run, match in events
+             if domain == 1 and run == seven and (
+                 kind == "take" or kind == "done" and match[2] == "5" and
+                 match[3] == "0" and int(match[4], 16))]
+    if seven is None or [(kind, int(match[5], 16)) for kind, match in
+                         takes if kind == "take"] != [("take", 3)] or len(
+                             takes) != 1:
+        return [f"chain: stage 7, VS domain 1's takes "
+                f"{[match[0][:40] for _, match in takes]}, not one TAKE of "
+                f"0x3"]
+    return []
+
+
 def shown_end(row, console):
     """The end of ROW's that CONSOLE shows (R3C-3): the one whose class is
     its first BE_MVP:FAIL line's, else the row's first."""
@@ -1679,6 +1874,223 @@ def shown_end(row, console):
                  if line.startswith("BE_MVP:FAIL ")), None)
     return next((end for end in row["ends"] if end != "pass" and
                  end["fail"] == fail), row["ends"][0])
+
+
+BIT63 = 1 << 63
+
+
+def chain_bits(row, events):
+    """restart's own runs, stages 7 to 11 (R-3D-3; the monitor lane's
+    DESIGN-3D.md, 7.1), where VS domain 0's script takes (a C5): its first
+    take (a DONE of fid 5) returns bit 63, and its next line is its D's
+    bits line of bit 63, which that take's own value meets; then each later
+    bits line of bit 63 of VS domain 0 (stages 9 and 11) comes after a take
+    of bit 63 (a TAKE, or a DONE of fid 5, with error 0) that follows the
+    DOMAIN_RESTARTED of VS domain 1's next run from 5 on, the restart that
+    it waits for: a D met before that restart's notice is a finding."""
+    if not any(step.startswith("C5") for step in row["steps"]["0"].split(
+            ",")):
+        return []
+    mine = [(n, kind, match) for n, (kind, domain, _, match) in enumerate(
+        events) if domain == 0]
+    first = next((index for index, (_, kind, match) in enumerate(mine)
+                  if kind == "done" and match[2] == "5"), None)
+    if first is None:
+        return ["chain: stage 7, VS domain 0's take missing"]
+    out, (_, _, taken) = [], mine[first]
+    after = mine[first + 1] if first + 1 < len(mine) else (None, None, None)
+    if int(taken[4], 16) != BIT63 or int(taken[3]) != 0:
+        out.append(f"chain: stage 7, VS domain 0's first take "
+                   f"{taken[0][:60]!r}, not bit 63")
+    if after[1] != "bits" or int(after[2][1], 16) != BIT63:
+        out.append("chain: stage 7, VS domain 0's line after its first take "
+                   "not its D of bit 63")
+    later = [n for n, kind, match in mine[first + 2:]
+             if kind == "bits" and int(match[1], 16) == BIT63]
+    restarts = [n for n, (kind, domain, _, match) in enumerate(events)
+                if kind == "restarted" and domain is None and
+                match[1] == "1" and int(match[2]) >= 5]
+    if len(later) != 2 or len(restarts) != 2:
+        out.append(f"chain: stages 9 and 11, VS domain 0's D of bit 63 "
+                   f"{len(later)} times, VS domain 1's restarts from run 5 "
+                   f"{len(restarts)}; 2 each due")
+    takes = [n for n, kind, match in mine
+             if (kind == "take" and int(match[5], 16) & BIT63 and
+                 match[4] == "0") or
+             (kind == "done" and match[2] == "5" and match[3] == "0" and
+              int(match[4], 16) & BIT63)]
+    for run, (met, restarted) in enumerate(zip(later, restarts), 5):
+        if not any(restarted < n < met for n in takes):
+            out.append(f"chain: VS domain 0's D of bit 63 for run {run}'s "
+                       f"notice met before a take of it")
+    return out
+
+
+def notice_findings(row, expect, events, lines=None):
+    """M18-3d (4.7; DESIGN-3D's decision 1): each DOMAIN_RESTARTED's
+    notices, the row's declaration's where its restarted entry names them
+    (LINES, declared()), else by 4.7's rule as the run shows it: each
+    receiver of a binding from the restarted VS domain with a restart bit
+    (the expectation's restart.bindings), but one whose own end (its
+    DOMAIN_SHUTDOWN, or a DOMAIN_TERMINATED that no restart of it
+    follows) came first; where the row declares its restarted entries,
+    dropped= the declaration's (0x0 by default); and each declared notice
+    received: its NOTICE line, of that sender and run, pending."""
+    bindings = [(int(item["from"]), int(item["to"]),
+                 int(item["restart"], 16))
+                for item in expect.get("restart", {}).get("bindings", [])]
+    entries = [entry for entry, _, _ in lines or []
+               if "restarted" in entry]
+    out, ended, index = [], set(), 0
+    for n, (kind, domain, _, match) in enumerate(events):
+        if domain is not None:
+            continue
+        if kind in ("SHUTDOWN", "TERMINATED"):
+            ended.add(int(match[1]))
+            continue
+        if kind != "restarted":
+            continue
+        sender, run = int(match[1]), int(match[2])
+        ended.discard(sender)
+        entry = entries[index] if index < len(entries) else {}
+        index += 1
+        want = entry["notices"] if "notices" in entry else sorted({
+            to for source, to, restart in bindings
+            if source == sender and restart and to not in ended})
+        got = [] if match[5] in (None, "none") else [
+            int(name[1:]) for name in match[5].split(",")]
+        where = f"notices: VS domain {sender}'s restart into run {run}"
+        if got != want:
+            out.append(f"{where} names {got}, {want} due")
+        if lines is not None and int(match[4] or "0x0", 16) != int(
+                entry.get("dropped", "0x0"), 16):
+            out.append(f"{where} dropped={match[4]}, "
+                       f"{entry.get('dropped', '0x0')} due")
+        for receiver in entry.get("notices", []):
+            notice = next((other for kind_, domain_, _, other in events[n:]
+                           if kind_ == "notice" and domain_ is None and (
+                               int(other[1]), int(other[3]),
+                               int(other[4])) == (receiver, sender, run)),
+                          None)
+            if notice is None or notice[6] != "pending":
+                out.append(f"{where}: its notice to VS domain {receiver} "
+                           f"not received")
+    return out
+
+
+def target_of(match):
+    """A MGMT line's or a guest CALL line's target, and for a MGMT line
+    its target's run (None for none)."""
+    found = re.search(r" target=([0-9]+)(?: target_run=([0-9]+|none))? ",
+                      match[0])
+    return int(found[1]), (int(found[2]) if found[2] not in (None, "none")
+                           else None)
+
+
+def bits_findings(row, events):
+    """M18-3d (DESIGN-3D 3.11, the accounting of bits), for each VS domain
+    and run, in the console's order, in which a delivery's line, hart
+    0's, comes before the line of any take of its bits: a delivery, a
+    notify's MGMT line answered with success, a NOTICE line received
+    (pending), and, in an image with RAISE_AT_POINT, bit 0 at each
+    DOMAIN_RESTARTED, in its new run; a take, a TAKE line, or a DONE of
+    FID 5 with error 0 (its value). Each take holds only bits delivered to
+    its run before it, and of each bit no more takes up to it than
+    deliveries before it; a DOMAIN_RESTARTED's dropped= the bits delivered
+    to the earlier run and taken after their last delivery by no take;
+    each TAKE has sip bit 1 (0x2) and error 0, comes after its run's first
+    CALL of FID 5 (armed), its time later than that CALL's, and, for each
+    bit that it holds delivered while its VS domain was paused (after hart
+    0's DOMAIN_PAUSED of it, before its DOMAIN_RESUMED or its next run),
+    later than the CALL of the first resume after that delivery (the last
+    FID 2 CALL with that VS domain its target before the DOMAIN_RESUMED),
+    until a take of the bit. By the console's order the accounting is
+    exact only where a take's line is printed before the next delivery of
+    its bits to that run: with a second delivery of a bit between a take
+    and the take's line, and then the run's restart, the judge can both
+    fail a right dropped= and pass a wrong one (no row delivers one bit
+    twice to one run of a VS domain before its restart: M18-3d's record,
+    R3-3)."""
+    count, last, took, armed = {}, {}, {}, {}
+    runs, paused, waiting, after, resume = {0: 1, 1: 1}, set(), {}, {}, {}
+    out = []
+
+    def deliver(domain, run, bits, n):
+        for bit in range(64):
+            if bits >> bit & 1:
+                count[domain, run, bit] = count.get((domain, run, bit), 0) + 1
+                last[domain, run, bit] = n
+        if domain in paused:
+            waiting[domain, run] = waiting.get((domain, run), 0) | bits
+
+    for n, (kind, domain, run, match) in enumerate(events):
+        if domain is None:
+            if kind == "PAUSED":
+                paused.add(int(match[1]))
+            elif kind == "RESUMED":
+                held = int(match[1])
+                paused.discard(held)
+                bound = after.setdefault((held, runs[held]), {})
+                for bit in range(64):
+                    if waiting.get((held, runs[held]), 0) >> bit & 1:
+                        bound.setdefault(bit, resume.get(held))
+                waiting.pop((held, runs[held]), None)
+            elif kind == "mgmt" and match[4] == "notify" and match[6] == "0":
+                deliver(*target_of(match), int(match[5], 16), n)
+            elif kind == "notice" and match[6] == "pending":
+                deliver(int(match[1]), int(match[2]), int(match[5], 16), n)
+            elif kind == "restarted":
+                held, new = int(match[1]), int(match[2])
+                due = sum(1 << bit for bit in range(64)
+                          if (held, runs[held], bit) in last and took.get(
+                              (held, runs[held], bit), -1) < last[
+                                  held, runs[held], bit])
+                if match[4] is not None and int(match[4], 16) != due:
+                    out.append(f"bits: VS domain {held}'s restart into run "
+                               f"{new} dropped={match[4]}, 0x{due:x} due")
+                runs[held] = new
+                paused.discard(held)
+                if "RAISE_AT_POINT" in row["switches"]:
+                    deliver(held, new, 1, n)
+            continue
+        key, where = (domain, run), f"bits: G{domain} run {run}'s "
+        if kind == "call" and match[2] in ("2", "5"):
+            if match[2] == "5":
+                armed.setdefault(key, int(match[3]))
+            else:
+                resume[target_of(match)[0]] = int(match[3])
+            continue
+        if kind == "take":
+            bits, time, where = int(match[5], 16), int(match[2]), \
+                where + f"TAKE seq={match[1]}"
+            if int(match[4]) != 0 or not int(match[3], 16) & 0x2:
+                out.append(f"{where}: sip={match[3]} error={match[4]}")
+            if key not in armed or time <= armed[key]:
+                out.append(f"{where}: not after its run's first CALL of "
+                           f"FID 5")
+            bound = after.get(key, {})
+            if any(bits >> bit & 1 and (called is None or time <= called)
+                   for bit, called in bound.items()):
+                out.append(f"{where}: not after the CALL of its resume")
+            for bit in [bit for bit in bound if bits >> bit & 1]:
+                del bound[bit]
+            if int(match[4]) != 0:
+                continue
+        elif kind == "done" and match[2] == "5" and match[3] == "0":
+            bits, where = int(match[4], 16), where + f"DONE n={match[1]}"
+        else:
+            continue
+        over = 0
+        for bit in range(64):
+            if bits >> bit & 1:
+                took[domain, run, bit] = n
+                count[domain, run, bit] = count.get(
+                    (domain, run, bit), 0) - 1
+                if count[domain, run, bit] < 0:
+                    over |= 1 << bit
+        if over:
+            out.append(f"{where}: 0x{over:x} beyond its deliveries")
+    return out
 
 
 def end_findings(row, console):
@@ -1758,7 +2170,7 @@ def order_findings(items, events):
             want.append((TRANSITION[item["fid_name"]], item["target"], who))
         want.append(("mgmt", who, item))
     got = [(kind, match) for kind, domain, _, match in events
-           if domain is None]
+           if domain is None and kind in ORDERED]
     for index, ((kind, match), wanted) in enumerate(zip(got, want), 1):
         if kind != wanted[0] or (
                 kind == "mgmt" and not re.fullmatch(
@@ -1780,13 +2192,17 @@ def judge(facts, record, saves, console):
     out = script_findings(facts.expect, console)
     events = events_of(facts.expect, console)
     row = facts.row or own_row(facts.expect)
-    out += order_findings(items_of(facts.expect, declared(row) if "mgmt" in
-                                   row else None), events)
+    lines = declared(row) if "mgmt" in row else None
+    out += order_findings(items_of(facts.expect, lines), events)
     out += account_findings(row, facts.expect, events)
+    out += notice_findings(row, facts.expect, events, lines)
+    out += bits_findings(row, events)
     if "ORDER_HOLD" in row["switches"]:
-        out += hold_findings(events)
+        out += hold_findings(row, events)
     if facts.row is None:
-        return out + chain_findings(facts.expect) + chain_witnesses(events)
+        return out + chain_findings(facts.expect) + \
+            chain_witnesses(events) + chain_takes(row, events) + \
+            chain_bits(row, events)
     out += end_findings(facts.row, console)
     out += silent_findings(facts.row, facts.expect, console)
     oracle = facts.row.get("oracle", {})
@@ -1863,10 +2279,12 @@ def run_judge(args):
         findings = judge(facts, record, saves, console)
         window = facts.layout["FAIL_ACK_TICKS"]
         paths, over = restart_paths(console, window)
+        events = events_of(facts.expect, console)
         calls, late = call_paths(facts.row or own_row(facts.expect),
-                                 events_of(facts.expect, console), window)
-        paths += calls
-        findings += over + late
+                                 events, window)
+        notices, slow = notice_paths(events, run_budget(facts.expect))
+        paths += calls + notices
+        findings += over + late + slow
     except (Refused, KeyError, IndexError, TypeError, ValueError,
             AttributeError, OSError, struct.error) as error:
         paths, findings = [], [f"{type(error).__name__}: {error}"]
@@ -1931,6 +2349,8 @@ FIXTURE_READY = ("BE_MVP:09 HART_READY hart=2 domain=1 hgatp=0x8000200000102030 
                  "hstatus_controls=0x180 hedeleg=<h> hideleg=0x40 "
                  "hcounteren=0x2 sie=0x22 henvcfg=0x8000000000000000 "
                  "vstimecmp=0xffffffffffffffff")
+FIXTURE_BLOCKS = ("BE_MVP:07 BLOCKS_PUBLISHED region=0x102040000 "
+                  "bytes=0x28000 generation=1 budget_ticks=")
 FIXTURE_VECTOR = 0x1020084d4
 
 
@@ -1960,7 +2380,7 @@ def fixture_base():
             "image": "restart", "scenario_sha256": "aa" * 32,
             "domains": domains, "domain_lines": lines,
             "domain_control_lines": control,
-            "control_lines": [{"template": "BE_MVP:10 budget_ticks=0x100"},
+            "control_lines": [{"template": FIXTURE_BLOCKS + "0x100"},
                               {"template": FIXTURE_READY}] + [
                 {"template": f"BE_MVP:06 LAUNCH domain={n} hart={n + 1} "
                  f"register={word * 32} expected=match ticks=<T>"}
@@ -2068,6 +2488,11 @@ def self_test(scratch):
     check("the declaration's rows", list(rows) == [
         row["name"] for row in tests["rows"]])
     check("the list against 5.3", not design_check(), design_check())
+    # no-restart-bit drops a binding's restart bit: VS domain 1's own
+    # reboot is still a request there (t-no-notice's).
+    check("a reboot on no-restart-bit, a request", run_calls(
+        "N1,R", restartable(rows["t-no-notice"], 1), "cold") == [
+            ("reboot", None, 0, "cold", None)])
 
     def refused(name, change, text, raw=None):
         copy = json.loads(json.dumps(tests))
@@ -2250,12 +2675,13 @@ def self_test(scratch):
             "H/N1,R/E")) == ["cold"])
     refuses("run ends, a T step refused", lambda: run_ends(scripted(
         "T1:0=-10,N1/E")), "ends in no reboot and no hold")
-    check("a run's requests", run_calls("C0:1=0,C3:1=-10,T1:0,T0:1,C4:0,R",
-                                        True, "warm") == [
-        ("pause", 1, 0, None), ("restart", 1, -10, None),
-        ("reboot", None, None, "cold"), ("reboot", None, 0, "warm")] and
-        run_calls("C2=-4,T1:0,R", False, "cold") == [("resume", 0, -4,
-                                                       None)])
+    check("a run's requests", run_calls(
+        "C0:1=0,C3:1=-10,T1:0,T0:1,C4:0:0x80=-4,C5=0,R", True, "warm") == [
+        ("pause", 1, 0, None, None), ("restart", 1, -10, None, None),
+        ("reboot", None, None, "cold", None), ("notify", 0, -4, None, 0x80),
+        ("reboot", None, 0, "warm", None)] and run_calls(
+            "C2=-4,T1:0,R", False, "cold") == [("resume", 0, -4, None,
+                                                None)])
     lines = declared(rows["t-pending-pause"])
     check("declared lines, EARLY_ANSWER's order", [seq for _, seq, _ in
                                                    lines] == [2, 1, 3])
@@ -2367,7 +2793,7 @@ def self_test(scratch):
     check("a pass row's expectation", warm["image"] == "r15-4" and warm[
         "outcome"] == {"pass": True} and warm["log"]["run"] == "complete"
         and warm["scenario_sha256"] == "bb" * 32 and warm["control_lines"][
-            0]["template"] == f"BE_MVP:10 budget_ticks=0x{TEST_BUDGET:x}"
+            0]["template"] == f"{FIXTURE_BLOCKS}0x{TEST_BUDGET:x}"
         and warm["domains"][1]["bootargs"] == "console=hvc0 reboot=w -- "
         "be.role=r1 be.steps=N1,R/E" and KERNEL + warm["domains"][1][
             "bootargs"] in warm["domain_lines"]["1"] and warm["log"][
@@ -2603,6 +3029,46 @@ def self_test(scratch):
         found = page_findings(canary, name, how, data)
         check(f"the {name} page, {'finding' if finds else 'clean'}",
               bool(found) == finds, found)
+    # M18-3d: the response page as VS domain 1's earlier run left it
+    # (t-canary's scripts: its list 1, K,M,N1,R, read stage 1).
+    earlier = [ACK << 32 | 1, INTENT << 32 | 0x101] + [
+        RESPONSE << 32 | n for n in range(2, 512)]
+    for name, words, finds in (
+            ("its run's words", earlier, False),
+            ("zero, as step 4 leaves it", [0] * 512, True),
+            ("its ack of a stage that no S writes", [
+                ACK << 32 | 3] + earlier[1:], True),
+            ("its ack of stage 2, whose list has no N and no K", [
+                ACK << 32 | 2] + earlier[1:], True),
+            ("an intent of a kind not its list's", earlier[:1] + [
+                INTENT << 32 | 0x201] + earlier[2:], True),
+            ("a response word missing", earlier[:9] + [0] + earlier[10:],
+             True)):
+        found = page_findings(canary, "response", "earlier", struct.pack(
+            "<512Q", *words))
+        check(f"the response page earlier, {name}", bool(found) == finds,
+              found)
+    check("the response page zero, its earlier run's words", page_findings(
+        canary, "response", "zero", struct.pack("<512Q", *earlier)) != [])
+
+    # Lists that tell the ack's rule and the K rule apart: VS domain 1's
+    # list 2, N1,R, has no K; in First no S writes stage 2.
+    class Second:
+        row = {"steps": {"0": "K,S1,A1,I1,S2,A2,E", "1": "K,M,N1,R/N1,R"}}
+
+    class First:
+        row = {"steps": {"0": "K,S1,A1,I1,E", "1": "K,M,N1,R/N1,R"}}
+    second = [ACK << 32 | 2, INTENT << 32 | 0x102] + [0] * 510
+    for name, which, words, finds in (
+            ("stage 2's run, its words", Second, second, False),
+            ("stage 2's run, response words without its list's K", Second,
+             second[:2] + earlier[2:], True),
+            ("an ack of a stage that no S of the script writes", First,
+             second, True)):
+        found = page_findings(which, "response", "earlier", struct.pack(
+            "<512Q", *words))
+        check(f"the response page earlier, {name}", bool(found) == finds,
+              found)
     plain = facts("t-seed-vssip")
     check("the request page without K", not page_findings(
         plain, "request", "kept", struct.pack("<Q", STAGE << 32 | 1) +
@@ -2909,6 +3375,11 @@ def self_test(scratch):
                 ls, "BE_MVP_G1: MVPINIT 22 RESTART ack") + 1,
                 "BE_MVP_G1: MVPINIT 22 RESTART hold n=2 count=2 time=850"),
              "chain: stage 2, VS domain 1's line before"),
+            # N-2: the window's far end, a line just before the resume.
+            ("a line just before the second resume", lambda ls: ls.insert(
+                at(ls, "BE_MVP:12 DOMAIN_RESUMED", 1),
+                "BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=3 time=1150"),
+             "chain: stage 2, VS domain 1's line before"),
             ("another line first after the second resume", lambda ls:
              ls.insert(at(ls, "BE_MVP_G1: MVPINIT 22 RESTART beat", 2),
                        "BE_MVP_G1: MVPINIT 22 RESTART hold n=2 count=2 "
@@ -2919,6 +3390,257 @@ def self_test(scratch):
                                   2)].replace("time=1300", "time=1050")),
              "chain: stage 2, VS domain 1's first")):
         mutated(name, change, want)
+    # R-3D-3: stages 7 to 11, VS domain 0's D of bit 63, each met by a
+    # take after the restart that it waits for.
+    host = "BE_MVP_G0: MVPINIT "
+    restarted = ("BE_MVP:12 DOMAIN_RESTARTED hart=2 domain=1 run={} by=1 "
+                 "exits=30 dropped={} notices={} taken=0x1")
+    wanted = (f"{host}22 RESTART bits want=0x8000000000000000 "
+              f"have=0x8000000000000000 n={{}} count=0 time={{}}")
+    stages = [
+        f"{host}23 CALL n=40 fid=5 target=0 bits=0x0 count=0 time=2000",
+        f"{host}23 DONE n=40 fid=5 error=0 value=0x8000000000000000 "
+        f"expect=0 ok=1 count=0 time=2010", wanted.format(41, 2020),
+        restarted.format(5, "0x0", "g0"),
+        f"{host}24 TAKE seq=2 time=3000 sip=0x2 error=0 "
+        f"bits=0x8000000000000000", wanted.format(50, 3010),
+        restarted.format(6, "0x80", "g0"),
+        f"{host}24 TAKE seq=3 time=4000 sip=0x2 error=0 "
+        f"bits=0x8000000000000000", wanted.format(58, 4010)]
+    taking = {"steps": {"0": "S7,A7,C5=0,D0x8000000000000000,E",
+                        "1": "N1,R/E"}}
+
+    def bits_found(lines):
+        return chain_bits(taking, events_of(own, joined(lines)))
+    check("stages 7 to 11, each D of bit 63 after its take",
+          not bits_found(stages), bits_found(stages))
+    check("stages 7 to 11, stage 9's D met before run 5's notice",
+          bits_found(stages[:3] + stages[5:6] + stages[3:5] + stages[6:]) ==
+          ["chain: VS domain 0's D of bit 63 for run 5's notice met before "
+           "a take of it"], bits_found(stages[:3] + stages[5:6] +
+                                       stages[3:5] + stages[6:]))
+    check("stages 7 to 11, stage 7's D not after its take", any(
+        "line after its first take" in finding for finding in bits_found(
+            stages[:2] + stages[3:])))
+    check("stages 7 to 11, the first take not bit 63", any(
+        "first take" in finding for finding in bits_found(
+            [stages[0], stages[1].replace("value=0x8000000000000000",
+                                          "value=0x0")] + stages[2:])))
+    check("stages 7 to 11, a script without a take", not chain_bits(
+        {"steps": {"0": "S1,E", "1": "E"}}, []))
+    # 4.7's notices: each restart's, by the rule or the declaration.
+    bound = dict(own, restart=dict(own["restart"], bindings=[
+        {"from": 0, "to": 1, "bits": "0xffffffff", "restart": "0x0"},
+        {"from": 1, "to": 0, "bits": "0xffffffff",
+         "restart": "0x8000000000000000"}]))
+    shutdown = "BE_MVP:12 DOMAIN_SHUTDOWN hart=1 domain=0 exits=1 sbi=1"
+    notice = ("BE_MVP:NOTICE hart=1 domain=0 run=1 from=1 from_run=2 "
+              "bits=0x8000000000000000 result={} ticks=0x10 service=0x2")
+    declared_lines = [({"restarted": 1, "by": 1, "notices": [0]}, None,
+                       None)]
+    for name, lines, texts, other, want in (
+            ("by the rule, named", None, [restarted.format(
+                2, "0x0", "g0")], bound, []),
+            ("by the rule, none named", None, [restarted.format(
+                2, "0x0", "none")], bound,
+             ["notices: VS domain 1's restart into run 2 names [], [0] "
+              "due"]),
+            ("by the rule, the receiver shut down first", None, [
+                shutdown, restarted.format(2, "0x0", "none")], bound, []),
+            ("by the rule, named after the receiver's shutdown", None, [
+                shutdown, restarted.format(2, "0x0", "g0")], bound,
+             ["notices: VS domain 1's restart into run 2 names [0], [] "
+              "due"]),
+            ("by the rule, no binding with a restart bit", None, [
+                restarted.format(2, "0x0", "g0")], own,
+             ["notices: VS domain 1's restart into run 2 names [0], [] "
+              "due"]),
+            ("declared, received", declared_lines, [restarted.format(
+                2, "0x0", "g0"), notice.format("pending")], bound, []),
+            ("declared, its NOTICE missing", declared_lines, [
+                restarted.format(2, "0x0", "g0")], bound,
+             ["notices: VS domain 1's restart into run 2: its notice to "
+              "VS domain 0 not received"]),
+            ("declared, its notice dropped", declared_lines, [
+                restarted.format(2, "0x0", "g0"),
+                notice.format("not-delivered")], bound,
+             ["notices: VS domain 1's restart into run 2: its notice to "
+              "VS domain 0 not received"]),
+            ("declared, a drop not declared", declared_lines, [
+                restarted.format(2, "0x80", "g0"), notice.format("pending")],
+             bound, ["notices: VS domain 1's restart into run 2 "
+                     "dropped=0x80, 0x0 due"]),
+            ("declared none, one named", [({"restarted": 1, "by": 1,
+                                            "notices": []}, None, None)],
+             [restarted.format(2, "0x0", "g0")], bound,
+             ["notices: VS domain 1's restart into run 2 names [0], [] "
+              "due"])):
+        found = notice_findings(own_row(own), other, events_of(
+            other, joined(texts)), lines)
+        check(f"the notices, {name}", found == want, found)
+    # R-3D-1: a notice's post-to-receipt, held to the run budget alone.
+    received = events_of(bound, joined([restarted.format(2, "0x0", "g0"),
+                                        notice.format("pending")]))
+    check("a notice's path", notice_paths(received, 0x100) == (
+        ["notice domain=0 run=1 from=1 from_run=2 bits=0x8000000000000000 "
+         "service=2 budget=256"], []), notice_paths(received, 0x100))
+    check("a notice's path above the run budget", notice_paths(
+        received, 1)[1] == ["path: the notice to VS domain 0's run 1 from "
+                            "VS domain 1's run 2, 2 ticks, above the run "
+                            "budget (1 ticks)"], notice_paths(received, 1))
+    check("a notice's path above the run budget, never MARGIN",
+          verdict_of(notice_paths(received, 1)[1]) == "FAIL",
+          verdict_of(notice_paths(received, 1)[1]))
+    check("a notice not delivered, no path", notice_paths(events_of(
+        bound, joined([notice.format("not-delivered")])), 1) == ([], []))
+    check("the run budget, the expectation's", run_budget(
+        {"control_lines": [{"template": "BE_MVP:07 BLOCKS_PUBLISHED "
+                            "region=0x1 bytes=0x2 generation=1 "
+                            "budget_ticks=0x100"}]}) == 0x100)
+    # DESIGN-3D 3.11: the accounting of bits; each case a finding that a
+    # judge without the accounting does not give.
+    guest = ("BE_MVP_G0: MVPINIT ", "BE_MVP_G1: MVPINIT ")
+    armed = [f"{guest[1]}23 CALL n=1 fid=5 target=0 bits=0x0 count=0 "
+             f"time=100", f"{guest[1]}23 DONE n=1 fid=5 error=0 value=0x0 "
+             f"expect=0 ok=1 count=0 time=110"]
+    take = f"{guest[1]}24 TAKE seq=1 time={{}} sip={{}} error=0 bits={{}}"
+    paused = ["BE_MVP:12 DOMAIN_PAUSED hart=2 domain=1 by=0 exits=1 "
+              "ticks=0x1", "BE_MVP:MGMT hart=1 domain=0 run=1 seq=2 "
+              "fid=notify target=1 target_run=1 bits=0x1 result=0 "
+              "target_state=paused ticks=0x2 service=0x3",
+              f"{guest[0]}23 CALL n=3 fid=2 target=1 bits=0x0 count=0 "
+              f"time=300", "BE_MVP:12 DOMAIN_RESUMED hart=2 domain=1 by=0 "
+              "exits=1 ticks=0x4"]
+    again = [paused[0], paused[1].replace("seq=2", "seq=4").replace(
+        "bits=0x1", "bits=0x2"), paused[2].replace("n=3", "n=5").replace(
+            "time=300", "time=600"), paused[3]]
+    notified = ("BE_MVP:MGMT hart=1 domain=0 run=1 seq=2 fid=notify "
+                "target=1 target_run={} bits={} result={} "
+                "target_state=running ticks=0x2 service=0x3")
+    into = ("BE_MVP:12 DOMAIN_RESTARTED hart=2 domain=1 run=2 by=1 exits=1 "
+            "dropped={} notices=none taken=0x0")
+    took = (f"{guest[1]}23 DONE n=2 fid=5 error=0 value={{}} expect=0 ok=1 "
+            f"count=0 time=400")
+    bare, raising = {"switches": []}, {"switches": ["RAISE_AT_POINT"]}
+    for name, row_, lines_, want in (
+            ("a take after a paused notify's resume", bare, armed + paused +
+             [take.format(310, "0x2", "0x1")], []),
+            ("a take of a bit not delivered", bare, armed + paused + [
+                take.format(310, "0x2", "0x3")], ["bits: G1 run 1's TAKE "
+                                                  "seq=1: 0x2 beyond its "
+                                                  "deliveries"]),
+            ("a second take of one delivery", bare, armed + paused + [
+                take.format(310, "0x2", "0x1"), took.format("0x1")],
+             ["bits: G1 run 1's DONE n=2: 0x1 beyond its deliveries"]),
+            ("a take before its run's first FID 5", bare, paused + [
+                take.format(310, "0x2", "0x1")], ["bits: G1 run 1's TAKE "
+                                                  "seq=1: not after its "
+                                                  "run's first CALL of "
+                                                  "FID 5"]),
+            # R3-2: the arming is its own run's: run 1 armed, a TAKE in
+            # run 2, which made no CALL of FID 5.
+            ("a take in a run without its own FID 5", bare, armed + [
+                into.format("0x0"), notified.format(2, "0x1", 0),
+                take.format(310, "0x2", "0x1")], [
+                    "bits: G1 run 2's TAKE seq=1: not after its run's "
+                    "first CALL of FID 5"]),
+            ("a take's sip without bit 1", bare, armed + paused + [
+                take.format(310, "0x20", "0x1")], ["bits: G1 run 1's TAKE "
+                                                   "seq=1: sip=0x20 "
+                                                   "error=0"]),
+            ("a take before its resume's CALL", bare, armed + paused + [
+                take.format(250, "0x2", "0x1")], ["bits: G1 run 1's TAKE "
+                                                  "seq=1: not after the "
+                                                  "CALL of its resume"]),
+            ("two pauses, each bit taken after its own resume", bare,
+             armed + paused + again + [take.format(450, "0x2", "0x1"),
+                                       take.format(650, "0x2", "0x2")],
+             []),
+            ("two pauses, the first's bit taken before its resume", bare,
+             armed + paused + again + [take.format(250, "0x2", "0x1"),
+                                       take.format(650, "0x2", "0x2")],
+             ["bits: G1 run 1's TAKE seq=1: not after the CALL of its "
+              "resume"]),
+            # A bit delivered in each pause binds to its first resume: a
+            # take between the resumes, printed after the second.
+            ("two pauses, one bit in each, taken between the resumes",
+             bare, armed + paused + [again[0], paused[1].replace(
+                 "seq=2", "seq=4"), again[2], again[3]] + [take.format(
+                     450, "0x2", "0x1")], []),
+            # A restart ends the pause: a later running notify's take
+            # binds to no resume.
+            ("a pause ended by a restart, a running notify's take", bare,
+             armed + [paused[0], into.format("0x0").replace("by=1",
+                                                            "by=0"),
+                      armed[0].replace("time=100", "time=500"),
+                      notified.format(2, "0x1", 0), again[0], again[2],
+                      again[3], take.format(650, "0x2", "0x1").replace(
+                          "time=650", "time=550")], []),
+            # A resume binds only the bits delivered in its own pause.
+            ("a paused bit taken, then a running one before a resume",
+             bare, armed + paused + [take.format(310, "0x2", "0x1"),
+                                     notified.format(1, "0x1", 0),
+                                     again[0], again[2], again[3],
+                                     take.format(450, "0x2", "0x1")
+                                     .replace("seq=1", "seq=2")], []),
+            ("a running notify taken at once", bare, armed + [
+                notified.format(1, "0x1", 0), take.format(120, "0x2",
+                                                          "0x1")], []),
+            ("a refused notify's bit taken", bare, armed + [
+                notified.format(1, "0x1", -10), took.format("0x1")],
+             ["bits: G1 run 1's DONE n=2: 0x1 beyond its deliveries"]),
+            ("a bit taken, then dropped none", bare, armed + [
+                notified.format(1, "0x1", 0), took.format("0x1"),
+                into.format("0x0")], []),
+            ("a bit not taken, dropped none", bare, armed + [
+                notified.format(1, "0x1", 0), into.format("0x0")],
+             ["bits: VS domain 1's restart into run 2 dropped=0x0, 0x1 "
+              "due"]),
+            ("a bit delivered again after its take, dropped none", bare,
+             armed + [notified.format(1, "0x1", 0), took.format("0x1"),
+                      notified.format(1, "0x1", 0), into.format("0x0")],
+             ["bits: VS domain 1's restart into run 2 dropped=0x0, 0x1 "
+              "due"]),
+            ("a bit dropped that was taken", bare, armed + [
+                notified.format(1, "0x1", 0), took.format("0x1"),
+                into.format("0x1")], ["bits: VS domain 1's restart into "
+                                      "run 2 dropped=0x1, 0x0 due"]),
+            ("the raise at the point, its bit taken", raising, [
+                into.format("0x0"), took.format("0x1")], []),
+            ("a bit taken in a new run without the raise", bare, [
+                into.format("0x0"), took.format("0x1")],
+             ["bits: G1 run 2's DONE n=2: 0x1 beyond its deliveries"]),
+            ("a notice received, taken", bare, [
+                notice.format("pending"), f"{guest[0]}23 DONE n=2 fid=5 "
+                f"error=0 value=0x8000000000000000 expect=0 ok=1 count=0 "
+                f"time=400"], []),
+            ("a notice not delivered, taken", bare, [
+                notice.format("not-delivered"), f"{guest[0]}23 DONE n=2 "
+                f"fid=5 error=0 value=0x8000000000000000 expect=0 ok=1 "
+                f"count=0 time=400"], ["bits: G0 run 1's DONE n=2: "
+                                       "0x8000000000000000 beyond its "
+                                       "deliveries"])):
+        found = bits_findings(row_, events_of(own, joined(lines_)))
+        check(f"the bits, {name}", found == want, found)
+    # DESIGN-3D 7.1: the chain's stage 7, one TAKE of 0x3.
+    seventh = {"steps": {"0": "S1,E", "1": "N1,R/E/E/E/E/E/C5=0,N5,D3,R/E"}}
+    stage7 = [f"{guest[1]}22 RESTART stage read=7 word=0x4245535400000007 "
+              f"count=0 time=1", armed[1], take.format(310, "0x22", "0x3")]
+    for name, row_, lines_, finds in (
+            ("one TAKE of 0x3", seventh, stage7, False),
+            ("two TAKEs", seventh, stage7[:2] + [
+                take.format(310, "0x22", "0x1"),
+                take.format(320, "0x22", "0x2")], True),
+            ("a FID 5's take of 0x3", seventh, stage7[:2] + [
+                took.format("0x3")], True),
+            ("a TAKE of 0x3 and a FID 5's take", seventh, stage7 + [
+                took.format("0x4")], True),
+            ("no run reading stage 7", seventh, stage7[1:], True),
+            ("a script without stage 7", {"steps": {"0": "S1,E",
+                                                    "1": "N1,R/E"}}, [],
+             False)):
+        found = chain_takes(row_, events_of(own, joined(lines_)))
+        check(f"the chain's stage 7, {name}", bool(found) == finds, found)
     events = events_of(own, joined(text))
     row = own_row(own)
     lines, found = call_paths(row, events, 1 << 24)
@@ -2964,12 +3686,42 @@ def self_test(scratch):
             "ticks=0x2",
             "BE_MVP_G1: MVPINIT 25 RESET returned error=-10 expect=-10 ok=1 "
             "n=1 count=0 time=20"]
-    check("the hold's crossing", not hold_findings(events_of(own, joined(
-        hold))))
-    check("the hold's crossing, a pause alone", hold_findings(events_of(
-        own, joined(hold[:2] + hold[3:]))) == [
+    involved = rows["c-involved"]
+    check("the hold's crossing", not hold_findings(involved, events_of(
+        own, joined(hold))))
+    check("the hold's crossing, a pause alone", hold_findings(
+        involved, events_of(own, joined(hold[:2] + hold[3:]))) == [
             "hold: VS domain 1's reset returned after ['PAUSED'], not a "
             "pause and a resume"])
+    # M18-3d: t-pending-notify's crossing, VS domain 0's notify.
+    crossed = [hold[0], "BE_MVP:MGMT hart=2 domain=1 run=1 seq=1 fid=reboot "
+               "type=cold target=1 target_run=1 result=-10 "
+               "target_state=pending ticks=0x1 service=0x1",
+               "BE_MVP:MGMT hart=1 domain=0 run=1 seq=1 fid=notify target=1 "
+               "target_run=1 bits=0x1 result=0 target_state=running "
+               "ticks=0x2 service=0x1", hold[3]]
+    pending = rows["t-pending-notify"]
+    for name, lines_, want in (
+            ("a notify's", crossed, []),
+            ("a notify's, its line after the return", crossed[:2] + [
+                crossed[3], crossed[2]], [
+                    "hold: VS domain 1's reset returned after no "
+                    "transition, not a notify"]),
+            ("a notify's, refused", crossed[:2] + [crossed[2].replace(
+                "result=0 target_state=running", "result=-10 "
+                "target_state=pending")] + crossed[3:], [
+                    "hold: VS domain 1's reset returned after no "
+                    "transition, not a notify"]),
+            ("a notify's, to another VS domain", crossed[:2] + [
+                crossed[2].replace("domain=0 ", "domain=1 ").replace(
+                    "target=1 ", "target=0 ")] + crossed[3:], [
+                        "hold: VS domain 1's reset returned after no "
+                        "transition, not a notify"]),
+            ("a notify's row, a pause and a resume", hold, [
+                "hold: VS domain 1's reset returned after ['PAUSED', "
+                "'RESUMED'], not a notify"])):
+        found = hold_findings(pending, events_of(own, joined(lines_)))
+        check(f"the hold's crossing, {name}", found == want, found)
     passed = {"result": {"verdict": "PASS"}}
     check("the judge's hold, an ORDER_HOLD row's", any(
         finding.startswith("hold: ") for finding in judge(
@@ -3010,8 +3762,8 @@ def self_test(scratch):
           "BE_MVP:FAIL line" in judge(facts("t-stale-result"), passed, {},
                                       joined(hold)))
     check("the hold's crossing, the reset returned before the pause",
-          hold_findings(events_of(own, joined([hold[0], hold[3], hold[1],
-                                                hold[2]]))) == [
+          hold_findings(involved, events_of(own, joined([
+              hold[0], hold[3], hold[1], hold[2]]))) == [
               "hold: VS domain 1's reset returned after no transition, not "
               "a pause and a resume"])
     check("a failure in its run", not end_findings(rows["t-stale-result"],

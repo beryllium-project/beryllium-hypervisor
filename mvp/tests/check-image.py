@@ -933,8 +933,10 @@ REMAP_FORM_CHANGES = {"INSTALL_NOFENCE": (0, 0x68059073),
 #   2. Its store-conditional and its fence: one sc.d and one
 #      hfence.vvma, each in its own helper, and no other atomic or
 #      cache-block word (4.2).
-#   3. The CSRs' writers: the route's helper sets hideleg (4.7), step
-#      7's writes hvip, and, with the boundary, step 7's helpers alone
+#   3. The CSRs' writers: the route's helper sets hideleg (4.7), the
+#      raise's and step 7's write hvip, each of the doorbell's executor
+#      entries names its own helper alone (M18-3d), and, with the
+#      boundary, step 7's helpers alone
 #      access hvien, sstateen0, vsiselect, and vsireg, its files' helper
 #      writing hstatus only to set VGEIN and restore it (4.2's step 7).
 #   4. The resume tail's restart branch: hideleg 0x44, and hie's and
@@ -964,6 +966,7 @@ RESTART_STEPS = ("be_mvp_exec_reset_hs_state", "be_mvp_exec_arm_controls",
 # dispatch too.
 RESTART_SHARED = ("be_mvp_exec_arm_controls", "be_mvp_exec_fence_i")
 RESTART_ROUTE = "be_mvp_arch_doorbell_route"
+RESTART_RAISE = "be_mvp_arch_doorbell_raise"
 RESTART_HVIP = "be_mvp_arch_restart_hvip"
 RESTART_HVIEN = "be_mvp_arch_restart_hvien"
 RESTART_SSTATEEN0 = "be_mvp_arch_restart_sstateen0"
@@ -975,8 +978,11 @@ RESTART_SEED = ("be_mvp_exec_restart_seed", "be_mvp_arch_restart_seed")
 RESTART_EXTENSION = "restart_extension"
 LOG_EXTEND = "be_mvp_log_extend"
 RESTART_ALWAYS = (RESTART, RESTART_POST, RESTART_POINT, RESTART_ROUTE,
-                  RESTART_HVIP, RESTART_SC, RESTART_FENCE)
+                  RESTART_RAISE, RESTART_HVIP, RESTART_SC, RESTART_FENCE)
 RESTART_BOUNDARY = (RESTART_HVIEN, RESTART_SSTATEEN0, RESTART_FILES)
+# The doorbell's executor entries, each with its helper (4.7; rule 3).
+RESTART_DOORBELL = (("be_mvp_exec_doorbell_route", RESTART_ROUTE),
+                    ("be_mvp_exec_doorbell_raise", RESTART_RAISE))
 RESTART_VS_OBJECT = "mvp-sha256-vs.o"
 RESTART_PERMISSIONS = {"pause": 1, "terminate": 2, "enter": 4, "restart": 8}
 # Step 7's files (src/mvp-trap.S): files 1 to 7, the rows' aia-guests;
@@ -996,6 +1002,8 @@ MVP_LAYOUT_SYMBOL = "be_mvp_payload_layout"
 MVP_CHANNEL_SYMBOL = "be_mvp_channel"
 MVP_IDENTITY_SYMBOL = "be_mvp_config_identity"
 MVP_BINDINGS_SYMBOL = "be_mvp_bindings"
+# restart's notification bindings (M18, 4.7), hart 0's alone.
+MVP_NOTIFY_BINDINGS_SYMBOL = "be_mvp_notify_bindings"
 MVP_DESCS_SYMBOL = "be_mvp_descs"
 MVP_HGATPS_SYMBOL = "be_mvp_hgatps"
 # A scenario with pages (planning/mvp-m2-plan.md, Q1 and Q5): the linked
@@ -2456,14 +2464,17 @@ def check_helpers(elf, flat, base, symbols, profile, unit=False,
     """The values the MVP's helpers write, and what they read back; in an
     io-service image (UNIT; M15, U4), the owner's two helpers too; and in
     a restart image (RESTART; M18, 4.2 and 4.7; rule 3), the route's
-    helper, which sets VSSI's bit in hideleg, and step 7's, which write
-    hvip, and where the boundary is on hvien and sstateen0, zero, and
-    read each back (the files' helper: check_restart_files())."""
+    helper, which sets VSSI's bit in hideleg, the raise's, which sets it
+    in hvip, and step 7's, which write hvip, and where the boundary is on
+    hvien and sstateen0, zero, and read each back (the files' helper:
+    check_restart_files())."""
     helper_writes = dict(HELPER_WRITES)
     helper_reads = dict(HELPER_READS)
     if restart:
         helper_writes[RESTART_ROUTE] = [("hideleg", "s", ("const", 0x04))]
         helper_reads[RESTART_ROUTE] = ["hideleg"] * 2
+        helper_writes[RESTART_RAISE] = [("hvip", "s", ("const", 0x04))]
+        helper_reads[RESTART_RAISE] = ["hvip"] * 2
         for name, csr in ((RESTART_HVIP, "hvip"),) + (
                 ((RESTART_HVIEN, "hvien"), (RESTART_SSTATEEN0, "sstateen0"))
                 if boundary else ()):
@@ -3153,7 +3164,8 @@ HANDED_OVER = (
     ("be_mvp_sealed_channel", "r"), ("be_mvp_inbound", "rw"),
     ("be_mvp_outbound", "rw"), (MVP_INPUT_RINGS_SYMBOL, "rw"),
     (MVP_CONSOLE_IN_SYMBOL, "rw"), (MVP_CONSOLE_BUFFER_SYMBOL, "rw"),
-    ("remap_sealed", "r"), ("remap_run", "rw"))
+    ("remap_sealed", "r"), ("remap_run", "rw"),
+    (MVP_NOTIFY_BINDINGS_SYMBOL, "r"))
 HANDED_EVERY = ("be_mvp_maps", "be_mvp_sealed_pages", "be_mvp_inbound",
                 "be_mvp_outbound", MVP_INPUT_RINGS_SYMBOL,
                 MVP_CONSOLE_IN_SYMBOL, MVP_CONSOLE_BUFFER_SYMBOL)
@@ -3180,16 +3192,19 @@ ROLE_CODE = (
     ("MVP VS-domain-hart text", "MVP_DOMAIN_TEXT", ("VS-domain-hart",)))
 
 
-def handed_names(mgmt, pages, remap=False):
+def handed_names(mgmt, pages, remap=False, restart=False):
     """The names of HANDED_OVER that a boundary-on image links by its
     scenario's kind: HANDED_EVERY; the grants and the management state with
     the management extension (MGMT); the sealed channel record where the
-    scenario has no pages (PAGES), a channel or none; and remap's sealed
-    record and run state (REMAP; M16)."""
+    scenario has no pages (PAGES), a channel or none; remap's sealed
+    record and run state (REMAP; M16); and restart's notification bindings
+    (RESTART; M18, 4.7), which be_mvp_control_notify() hands over as the
+    grants are."""
     return set(HANDED_EVERY) | \
         ({MVP_GRANTS_SYMBOL, MVP_MGMT_STATE_SYMBOL} if mgmt else set()) | \
         (set() if pages else {"be_mvp_sealed_channel"}) | \
-        ({"remap_sealed", "remap_run"} if remap else set())
+        ({"remap_sealed", "remap_run"} if remap else set()) | \
+        ({MVP_NOTIFY_BINDINGS_SYMBOL} if restart else set())
 
 
 def check_remap_names(symbols, scenario):
@@ -3409,8 +3424,8 @@ def select_restart_test(spec, expect, kernel, tree1):
 def restart_tables(csr_writers, exempt, expected_sites, boundary):
     """M18-3b (4.2 and 4.7; rules 2 and 3): a restart image's CSR writers,
     its forbidden CSRs' accessors, and its sites, into the tables: the
-    route's helper sets hideleg, and step 7's writes hvip; in a
-    boundary-on image step 7's helpers alone access hvien, sstateen0,
+    route's helper sets hideleg, and the raise's and step 7's write hvip;
+    in a boundary-on image step 7's helpers alone access hvien, sstateen0,
     vsiselect, and vsireg, and its files' helper writes hstatus too
     (check_restart_files()); its fence's helper holds the one
     hfence.vvma but a hook's; and a test image's dump (STOP) and seed
@@ -3418,7 +3433,8 @@ def restart_tables(csr_writers, exempt, expected_sites, boundary):
     it reads."""
     dump, seed = RESTART_DUMP[1], RESTART_SEED[1]
     stop = {dump} if restart_switched("STOP") else set()
-    writers = {"hideleg": {RESTART_ROUTE}, "hvip": {RESTART_HVIP} | (
+    writers = {"hideleg": {RESTART_ROUTE}, "hvip": {
+        RESTART_HVIP, RESTART_RAISE} | (
         {seed} if restart_switched("SEED_VSSIP") or
         restart_switched("SEED_LOCAL13") else set()),
         "vstimecmp": {seed} if restart_switched("SEED_VSSIP") else set()}
@@ -3483,6 +3499,16 @@ def check_restart_steps(found, symbols, kinds, breach):
     require(kinds.get(RESTART_SC) == sc[RESTART_SC] and
             (breach or kinds == sc), f"atomic and other words {kinds}, "
             f"expected {sc}")
+
+
+def check_doorbell_entries(found, symbols):
+    """M18-3d (4.7; rule 3): each of the doorbell's executor entries
+    (RESTART_DOORBELL) names one address, its own helper, by a call or a
+    tail."""
+    for entry, helper in RESTART_DOORBELL:
+        named = [at for _, at, _ in found.get(entry, ())]
+        require(named == [symbols[helper]], f"{entry} names "
+                f"{[hex(at) for at in named]}, not {helper} alone, once")
 
 
 def returning_functions(functions, decoded_all, found):
@@ -3825,12 +3851,13 @@ def check_restart_code(elf, flat, functions, decoded_all, found, kinds,
                        symbols, map_text, boundary, copies, breach):
     """M18-3b's code rules for a restart image, after the role and
     placement rules (rules 1, 2's atomic words, 5 to 8, and 3's files'
-    helper): check_restart_steps(), check_restart_point(),
-    check_restart_reach(), check_restart_formed(), check_restart_copy()
-    where the image links the copy, and check_restart_files() where the
-    boundary is on."""
+    helper): check_restart_steps(), check_doorbell_entries(),
+    check_restart_point(), check_restart_reach(), check_restart_formed(),
+    check_restart_copy() where the image links the copy, and
+    check_restart_files() where the boundary is on."""
     require(map_text is not None, "a restart image needs its link map")
     check_restart_steps(found, symbols, kinds, breach)
+    check_doorbell_entries(found, symbols)
     check_restart_point(functions, decoded_all, found, symbols)
     check_restart_reach(functions, found, symbols)
     check_restart_formed(functions, decoded_all, copies)
@@ -6018,7 +6045,7 @@ def check_monitor(toolchain, elf_data, flat, base, layout, map_text=None,
                            symbols["__be_mvp_text_end"])), symbols, profile,
         1 if scenario.accepts_denial(variant) else 0, boundary,
         map_text if breach else None,
-        (scenario.mgmt, scenario.pages, scenario.remap),
+        (scenario.mgmt, scenario.pages, scenario.remap, scenario.restart),
         BREACH[image][1] if breach else None, scenario.unit,
         remap=scenario.remap, restart=scenario.restart, copies=copies,
         link_map=map_text)
@@ -9917,9 +9944,11 @@ def restart_mutations(elf, flat, symbols, map_text, scenario, boundary,
     skips the point (5's dominance); a step's executor called from the
     dispatch (1's callers); its fence's hfence.vvma and its
     store-conditional gone, and an sc.d in the dispatch (2); hideleg set
-    in the dispatch and the route's value (3); the completion's executor
-    not calling the tail (5) and the tail's route bits (4); a pristine
-    copy's address formed in the dispatch and in the control loop (7);
+    in the dispatch and the route's value, and the raise's value, its set
+    a clear, its readback gone, and its entry tailing the route's helper
+    (3); the completion's executor not calling the tail (5) and the tail's
+    route bits (4); a pristine copy's address formed in the dispatch and
+    in the control loop (7);
     but in an EXTEND_LOG image, the control loop reaching the log's
     extension (9's admission); where the image links it
     (restart_vs_copy()), the VS-domain copy of SHA-256 reached from the
@@ -9948,6 +9977,14 @@ def restart_mutations(elf, flat, symbols, map_text, scenario, boundary,
                            (insn >> 7) & 0x1F == 1)[0]
     route = matching_word(elf, flat, MVP_RESUME, BASE, add_immediate(0x44))
     vssi = matching_word(elf, flat, RESTART_ROUTE, BASE, add_immediate(4))
+    # The raise's words (4.7): its value, its csrs hvip, t0, and its
+    # csrr a0, hvip; and its executor entry's tail.
+    raised = matching_word(elf, flat, RESTART_RAISE, BASE, add_immediate(4))
+    raise_set = matching_word(elf, flat, RESTART_RAISE, BASE,
+                              lambda insn: insn == 0x6452A073)
+    raise_read = matching_word(elf, flat, RESTART_RAISE, BASE,
+                               lambda insn: insn == 0x64502573)
+    raise_entry = word_slots(elf, flat, RESTART_DOORBELL[1][0], BASE, 2)
     copy = int(scenario.expect["restart"]["restartable"][0]["hpa"], 16)
     require(copy & 0x3F == 0 and (copy >> 6) & 0xFFF == 0 and
             copy >> 18 < 0x80000, f"the copy's 0x{copy:x} is not formed "
@@ -9986,6 +10023,16 @@ def restart_mutations(elf, flat, symbols, map_text, scenario, boundary,
         ("the route's value 0x400", vssi[0],
          struct.pack("<I", with_immediate(vssi[1], 0x400)),
          f"{RESTART_ROUTE}: hideleg written as"),
+        ("the raise's value 0x400", raised[0],
+         struct.pack("<I", with_immediate(raised[1], 0x400)),
+         f"{RESTART_RAISE}: hvip written as"),
+        ("the raise's set a clear", raise_set[0],
+         struct.pack("<I", 0x6452B073), f"{RESTART_RAISE}: hvip written as"),
+        ("the raise's readback a nop", raise_read[0], struct.pack("<I", NOP),
+         f"{RESTART_RAISE} reads"),
+        ("the raise's entry the route's helper", raise_entry,
+         tail_pair(raise_entry, symbols[RESTART_ROUTE]),
+         f"{RESTART_DOORBELL[1][0]} names"),
         ("the completion's executor returns without the tail", resume,
          struct.pack("<I", 0x00008067), f"{EXEC_RESUME} names"),
         ("the tail's route without VSSI", route[0],

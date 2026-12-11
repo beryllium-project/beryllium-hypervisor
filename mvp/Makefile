@@ -441,20 +441,21 @@ HOST_ASSERTIONS_remap := 1871
 HOST_INPUTS_remap := $(addprefix $(MVP_DIR)/src/,mvp-remap.h mvp-breach.h)
 $(foreach t,$(TOOLCHAINS),$(BUILD)/host/$(t)/remap-test): \
 	HOST_FLAGS += -DBE_MVP_REMAP
-# restart's test (M18; planning/mvp-m18-design.md, 4.2, 4.4, and 4.8),
+# restart's test (M18; planning/mvp-m18-design.md, 4.2, 4.4, 4.7, and 4.8),
 # built with its define against restart's generated header, for the plain
 # monitor alone, once the scenario is built (MVP_SCENARIOS): a VS domain's
 # own restart at its hart (the reboot's request, RESTART, the run words,
 # RESTARTED) and at hart 0 (the run gate, the decision, the marks,
-# RESTARTED's checks, the stale requests).
+# RESTARTED's checks, the stale requests), and the notifications (NOTIFY
+# and its decision, the raise, the take, a restart's notices).
 ifneq ($(MVP_MONITOR),cheri)
 ifneq ($(filter restart,$(MVP_SCENARIOS)),)
 HOST_TESTS += restart restart-involved
 endif
 endif
 HOST_PREFIX_restart := BE_MVP_RESTART_CHECK
-HOST_SCENARIOS_restart := 170
-HOST_ASSERTIONS_restart := 7224
+HOST_SCENARIOS_restart := 215
+HOST_ASSERTIONS_restart := 8941
 HOST_SOURCES_restart := src/mvp-sbi.c src/mvp-ring.c src/mvp-hart.c \
 	src/mvp-gstage.c
 HOST_INPUTS_restart := $(MVP_DIR)/src/mvp-restart.h \
@@ -465,8 +466,8 @@ $(foreach t,$(TOOLCHAINS),$(BUILD)/host/$(t)/restart-test): \
 # 5.3): a VS domain's own reboot decided once as if it were not involved,
 # so that hart 0's guard is reached by the protocol's steps.
 HOST_PREFIX_restart-involved := $(HOST_PREFIX_restart)
-HOST_SCENARIOS_restart-involved := 171
-HOST_ASSERTIONS_restart-involved := 7275
+HOST_SCENARIOS_restart-involved := 217
+HOST_ASSERTIONS_restart-involved := 9025
 HOST_SOURCES_restart-involved := $(HOST_SOURCES_restart)
 HOST_INPUTS_restart-involved := $(MVP_DIR)/tests/restart-test.c \
 	$(HOST_INPUTS_restart)

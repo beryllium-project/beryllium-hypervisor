@@ -445,10 +445,11 @@ be_u64 be_mvp_exec_remap_install_form(be_u64 hgatp, be_u64 gpa_shifted)
 #if defined(BE_MVP_RESTART)
 /*
  * restart's images (M18; planning/mvp-m18-design.md, 4.2 and 4.7): the
- * doorbell's route, and the effects of a VS domain's restart that the
- * first entry does not make, each by its own helper (mvp-trap.S), each in
- * the VS-domain role's text, each called by the restart's function alone
- * but the route, which the first entry calls too.
+ * doorbell's route and its raise, and the effects of a VS domain's
+ * restart that the first entry does not make, each by its own helper
+ * (mvp-trap.S), each in the VS-domain role's text, each called by the
+ * restart's function alone but the route, which the first entry calls
+ * too, and the raise, which the hart's way back to its guest calls.
  */
 
 /**
@@ -458,6 +459,15 @@ be_u64 be_mvp_exec_remap_install_form(be_u64 hgatp, be_u64 gpa_shifted)
  * Return: hideleg as read back.
  */
 be_u64 be_mvp_exec_doorbell_route(void);
+
+/**
+ * be_mvp_exec_doorbell_raise - be_mvp_arch_doorbell_raise(): hvip's VS
+ *                              software interrupt set (4.7), the
+ *                              doorbell of a notification
+ *
+ * Return: hvip as read back.
+ */
+be_u64 be_mvp_exec_doorbell_raise(void);
 
 /**
  * be_mvp_exec_restart_hvip - be_mvp_arch_restart_hvip(): step 7's hvip
