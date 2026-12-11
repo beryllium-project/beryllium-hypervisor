@@ -5,26 +5,33 @@
 (planning/mvp-m18-design.md, 5.2, 5.3, and section 6).
 
 scenarios/restart/tests.json declares the rows: each its name (t- a test,
-c- a control, r15- a path of 5.3 row 15's table; a name that ends -off is
-an image of the off copy's monitor, the boundary off), its kind, its cases
-(tests/restart-cases.json, the list of 5.3's cases, holds every read of
-the declaration to each case's rows and each row's switches), its switches
-(src/mvp-restart.h's), its machines, each VS domain's script (be.steps,
-in the guests' grammar), its ends, the oracle's witnesses that it names,
-the capture findings that it admits, VS domain 1's further kernel
-argument, and in a hooked row (5.3, row 5) the VS domain on whose hart
-the hostile monitor's hook stores.
+c- a control, r15- a path of 5.3 row 15's table, h- a hostile-monitor row
+of 5.3 row 16; a name that ends -off is an image of the off copy's
+monitor, the boundary off), its kind, its cases (tests/restart-cases.json,
+the list of 5.3's cases, holds every read of the declaration to each
+case's rows and each row's switches), its switches (src/mvp-restart.h's),
+its machines, each VS domain's script (be.steps, in the guests' grammar),
+its ends, the oracle's witnesses that it names, the capture findings that
+it admits, VS domain 1's further kernel argument, its management lines
+where it declares them, the test scenario whose configuration its image
+is built with (scenarios/restart/test-scenarios/), and in a hooked row
+(5.3, rows 5 and 16) the VS domain on whose hart the hostile monitor's
+hook stores, with row 16's table of those stores
+(scenarios/restart/breach.json; row 5's is breach-copy.json).
 
 The build's commands, each refusing a declaration not of its form: `rows`
-prints one token a row, NAME:KIND:SWITCHES:MASK:MACHINES:HOOK; `dtb`
-writes a row's tree for one VS domain, its pinned tree with the row's
-script (and argument) in its bootargs, at the pinned tree's size; `header`
-writes the row's header directory, restart's with each launch register the
-row's (tests/check-io.py's row_header()); `expect` writes the row's
-expectation: restart's (or the off copy's) with the row's trees, bootargs,
-run budget, end, and management rows, and the mark restart_test, which
-gives each earlier run's refused counter, which its DOMAIN_RESTARTED line
-reports.
+prints one token a row, NAME:KIND:SWITCHES:MASK:MACHINES:HOOK:SCENARIO:
+DECLARATION, its eight fields as row_tokens() makes them and mvp/Makefile
+reads them, each by its place (HOOK the hooked VS domain, SCENARIO the
+row's test scenario, DECLARATION its table of stores, each - for none);
+`dtb` writes a row's tree for one VS domain, its pinned tree with the
+row's script (and argument) in its bootargs, at the pinned tree's size;
+`header` writes the row's header directory, restart's with each launch
+register the row's (tests/check-io.py's row_header()); `expect` writes
+the row's expectation: restart's (or the off copy's) with the row's
+trees, bootargs, run budget, end, and management rows, and the mark
+restart_test, which gives each earlier run's refused counter, which its
+DOMAIN_RESTARTED line reports.
 
 A run's commands: `words` writes the oracle's further reads, a v3 file of
 the saves and the CSRs that the row's witnesses name (none for restart's
@@ -38,7 +45,10 @@ a test row's run, each witness that the row names, against the oracle's
 record and its saves, each value expected from the build's files and the
 declaration, never from a run, but hedeleg's at the cut point, which the
 hart's WARL field leaves open and the first entry's READY line gives (the
-monitor's ELF, --elf, gives the trap vector). In every run,
+monitor's ELF, --elf, gives the trap vector); before any witness reads a
+save, the record's saves are exactly those that the row names, each at
+its declared address, of its declared size, in the file that the oracle
+writes for it. In every run,
 each restart that hart 0 reports done is measured (the design's 4.10):
 from its request to hart 0's taking of RESTARTED, by the capture's own
 stamps, each interval on a path line of the record; a path above half
@@ -188,12 +198,20 @@ SCRIPT = re.compile(r"MVPINIT 22 RESTART script lists=[0-9]+ steps=[0-9]+ "
 # ack, its intent, and its response word.
 STAGE, REQUEST, CANARY = 0x42455354, 0x42455251, 0x4245434e
 ACK, INTENT, RESPONSE = 0x4245414b, 0x4245494e, 0x42455253
-# The cut point's dump (src/mvp-restart.h): its magic, then the CSRs in
-# be_mvp_arch_restart_dump()'s order, then each file's four words.
-# A restart that hart 0 reports done: its management line (the decision's
-# time, and the path from the request's post to hart 0's taking of
-# RESTARTED), and the target's RESTARTED line (its four stamps, its new
-# run's entry, and hart 0's taking).
+# A restart that hart 0 reports done: its management line, whose ticks is
+# the request's own time (its MGMT_REQUEST record's, since the barrier)
+# and whose service is the restart's path, from the request's post to
+# hart 0's answer, which hart 0 makes once it has taken RESTARTED; and the
+# target's RESTARTED line: its new run's entry (the time at which the
+# restart re-arms the hart's tick for the new run, its start), its four
+# stamps (after the restart's steps 1, 4, 5, and 6: RESTART taken, the
+# clear, the placement, and the hashes), and its ticks, the time of
+# RESTARTED's post (step 18), not of hart 0's taking of it.
+# restart_paths() holds the management line's ticks in the name decided,
+# and RESTARTED's ticks in the name take: names kept from an earlier
+# reading of the management line's ticks as hart 0's decision's time, as
+# the path line's decision and handoff are. They are historical, and their
+# rename is owed with this judge's next change.
 SERVED = re.compile(rf"BE_MVP:MGMT .* target=(\d+) target_run=(\d+) "
                     rf"result=0 target_state=restarted ticks=({HEX}) "
                     rf"service=({HEX})")
@@ -202,6 +220,8 @@ RESTARTED = re.compile(
     rf"entered=({HEX}) dropped=\S+ notices=\S+ taken=({HEX}) "
     rf"cleared=({HEX}) placed=({HEX}) hashed=({HEX}) sha256=[0-9a-f]{{64}} "
     rf"ticks=({HEX})")
+# The cut point's dump (src/mvp-restart.h): its magic, then the CSRs in
+# be_mvp_arch_restart_dump()'s order, then each file's four words.
 DUMP_CSRS = ("sstatus", "sie", "stvec", "sscratch", "sepc", "scause",
              "stval", "sip", "satp", "scounteren", "senvcfg", "stimecmp",
              "hstatus", "hedeleg", "hideleg", "hie", "hip", "hvip",
@@ -1746,13 +1766,27 @@ def verdict_of(findings):
 
 def restart_paths(console, window):
     """Each restart that hart 0 reports done in CONSOLE, measured: a path
-    line of its intervals, by the capture's stamps (the decision; the
-    drain and the hand-off to the restarting hart's taking of RESTART; the
-    clear; the copy; the hash; the entry; the report), and its path; and
-    a finding for each path above half of WINDOW, the requester's, and for
-    each report that cannot be measured: a RESTARTED line, or a management
-    line of a restart served (result 0, target_state restarted), not of
-    its form, or twice for one run, or without the other."""
+    line of seven intervals, by the capture's own stamps, and its path, the
+    management line's service, from the request's post to hart 0's answer,
+    which the seven sum to. In the order of the restart's events (the line
+    gives decision first): handoff, from the request's post to the start of
+    the restart on the restarting hart, once it has taken RESTART (the
+    request's wait for hart 0, hart 0's decision and its drain to the
+    marks, and RESTART's wait for the target, among it); clear, the
+    restart's steps 2 to 4 (the earlier run's state reset, the window and
+    each declared page that the VS domain may write cleared); copy, step 5
+    (the Image and the device tree placed); hash, step 6 (their digests);
+    entry, steps 7 to 15, to the time at which the restart re-arms the
+    hart's tick for the new run, its start; report, from that start to
+    RESTARTED's post (steps 16 to 18); and decision, from that post to
+    hart 0's answer (RESTARTED's wait in the restarting hart's ring, and
+    hart 0's taking of it). The names decision and handoff are historical
+    (the comment above SERVED), and the line keeps them; their rename is
+    owed with this judge's next change. A finding for each path above
+    half of WINDOW, the requester's, and for each report that cannot be
+    measured: a RESTARTED line, or a management line of a restart served
+    (result 0, target_state restarted), not of its form, or twice for one
+    run, or without the other."""
     served, restarted, findings = {}, {}, []
     for line in console.splitlines():
         for pattern, found, name, head in (
@@ -2493,8 +2527,63 @@ def order_findings(items, events, notes=None):
     return []
 
 
+def bound_saves(facts, saves):
+    """SAVES, {name: its bytes}, exactly the saves that the row's
+    witnesses read (Facts.saves()), each of its declared size, before any
+    witness reads one: a witness reads its save whole (5.3, row 1: the
+    whole window, every other word zero), and a save that is short, or
+    empty, would leave words unread; else Refused, by name."""
+    want = facts.saves()
+    for name in saves:
+        require(name in want, f"save {name}: not one that the row's "
+                f"witnesses read")
+    for name, (_, size) in want.items():
+        require(name in saves, f"no save {name}")
+        require(len(saves[name]) == size, f"save {name}: "
+                f"{len(saves[name])} bytes, not its declared {size}")
+
+
+def record_saves(facts, record, path):
+    """The oracle's saves in RECORD, the record at PATH, each bound to the
+    row's declaration (Facts.saves()) before any witness reads it: named
+    once, by a name that the row's witnesses read; at its declared
+    address, in the oracle's form (qemu_oracle.py's hex64()), and of its
+    declared size; its file the one that the oracle writes for it beside
+    PATH (save_path()), of that size and the record's digest. Returns
+    {name: its bytes}, else Refused, by name; judge() holds the names and
+    sizes again (bound_saves()), and so refuses a save missing."""
+    want = facts.saves()
+    items = record.get("saves", [])
+    require(isinstance(items, list), "the record's saves are not a list")
+    saves = {}
+    for item in items:
+        name = item.get("name") if isinstance(item, dict) else None
+        require(isinstance(name, str), f"a save without a name: {item}")
+        require(name in want, f"save {name}: not one that the row's "
+                f"witnesses read")
+        require(name not in saves, f"save {name}: twice")
+        address, size = want[name]
+        require(item.get("address") == f"0x{address:016x}",
+                f"save {name}: at {item.get('address')}, not its declared "
+                f"0x{address:016x}")
+        require(type(item.get("bytes")) is int and item["bytes"] == size,
+                f"save {name}: {item.get('bytes')} bytes recorded, not its "
+                f"declared {size}")
+        require(item.get("file") == f"{path.name}.{name}.bin",
+                f"save {name}: its file {item.get('file')}, not the "
+                f"oracle's {path.name}.{name}.bin")
+        data = (path.parent / item["file"]).read_bytes()
+        require(hashlib.sha256(data).hexdigest() == item.get("sha256") and
+                len(data) == item["bytes"], f"save {name} is not its "
+                f"record's")
+        saves[name] = data
+    return saves
+
+
 def judge(facts, record, saves, console):
-    """The findings against one run."""
+    """The findings against one run; first, its saves bound to the row's
+    (bound_saves())."""
+    bound_saves(facts, saves)
     out = script_findings(facts.expect, console, facts.row, facts.notes)
     events = events_of(facts.expect, console)
     row = facts.row or own_row(facts.expect)
@@ -2521,8 +2610,6 @@ def judge(facts, record, saves, console):
     oracle = facts.row.get("oracle", {})
     require(record.get("result", {}).get("verdict") == "PASS",
             "the oracle's record did not pass")
-    for name in facts.saves():
-        require(name in saves, f"no save {name}")
     if "window" in oracle:
         out += window_findings(facts, oracle["window"], saves["window"])
     for name in ("request", "response"):
@@ -2584,14 +2671,7 @@ def run_judge(args):
         if args.elf:
             facts.vector = trap_vector(args.elf)
         record = read_json(args.oracle)
-        saves = {}
-        for item in record.get("saves", ()):
-            data = (pathlib.Path(args.oracle).parent /
-                    item["file"]).read_bytes()
-            require(hashlib.sha256(data).hexdigest() == item["sha256"] and
-                    len(data) == item["bytes"], f"save {item['name']} is "
-                    f"not its record's")
-            saves[item["name"]] = data
+        saves = record_saves(facts, record, pathlib.Path(args.oracle))
         console = pathlib.Path(args.console).read_text(encoding="utf-8",
                                                        errors="replace")
         findings = judge(facts, record, saves, console)
@@ -4909,15 +4989,32 @@ def self_test(scratch):
                       lines)
         check(f"a start row's run, {name}", found == [] if want is None else
               len(found) == 1 and found[0].startswith(want), found)
+    # Each save bound before any witness reads one (bound_saves()): a
+    # window cut at the placed ranges' end, and an empty response page,
+    # each of which its witness would read without a finding; a save that
+    # the row does not name; and a save missing.
+    refuses("a window cut at the placed ranges' end", lambda: judge(
+        reset, zero, {"window": window()[:0x8040]}, ""),
+        "save window: 32832 bytes, not its declared 65536")
+    whole = {"window": window(), "request": bytes(0x1000),
+             "response": bytes(0x1000), "dump": dump(),
+             "copy": bytes(0x1000)}
+    refuses("an empty response page", lambda: judge(
+        canary, zero, dict(whole, response=b""), ""),
+        "save response: 0 bytes, not its declared 4096")
+    refuses("a save that the row does not name", lambda: judge(
+        reset, zero, {"window": window(), "response": bytes(0x1000)}, ""),
+        "save response: not one that the row's witnesses read")
     refuses("a save missing", lambda: judge(reset, zero, {}, ""), "no save")
 
     files = {"expect": json.dumps(reset.expect), "image": IMAGE_BYTES,
-             "g1.dtb": TREE_BYTES, "window.bin": window(),
+             "g1.dtb": TREE_BYTES, "oracle.json.window.bin": window(),
              "console": console(reset.expect)}
     for name, data in files.items():
         (work / name).write_bytes(data if isinstance(data, bytes) else
                                   data.encode("utf-8"))
-    save = {"name": "window", "file": "window.bin", "bytes": 0x10000,
+    save = {"name": "window", "address": "0x0000000114000000",
+            "bytes": 0x10000, "file": "oracle.json.window.bin",
             "sha256": hashlib.sha256(window()).hexdigest()}
     (work / "oracle.json").write_text(json.dumps(dict(zero, saves=[save])),
                                       encoding="utf-8")
@@ -4933,11 +5030,70 @@ def self_test(scratch):
     status = main(judged + ["--out", str(work / "judge-1.txt")])
     check("the judge command", status == 0 and (work / "judge-1.txt").
           read_text().splitlines()[-1] == "BE_MVP_RESTART: PASS findings=0")
-    (work / "window.bin").write_bytes(window(at=0x20, value=b"\x01"))
+    (work / "oracle.json.window.bin").write_bytes(
+        window(at=0x20, value=b"\x01"))
     status = main(judged + ["--out", str(work / "judge-2.txt")])
     record = (work / "judge-2.txt").read_text()
     check("a save not its record's", status == 1 and "not its record's" in
           record and record.endswith("FAIL findings=1\n"), record)
+
+    def record_case(label, saves, args=common):
+        """The judge on a record of its own, oracle-LABEL.json, and its
+        SAVES, each (name, address, its bytes, the fields that replace
+        those that the oracle writes), each beside it as the oracle
+        writes it; its status and its record."""
+        stem, items = f"oracle-{label}.json", []
+        for name, address, data, fields in saves:
+            item = {"name": name, "address": f"0x{address:016x}",
+                    "bytes": len(data), "file": f"{stem}.{name}.bin",
+                    "sha256": hashlib.sha256(data).hexdigest()}
+            (work / item["file"]).write_bytes(data)
+            items.append(dict(item, **fields))
+        (work / stem).write_text(json.dumps(dict(zero, saves=items)),
+                                 encoding="utf-8")
+        out = work / f"judge-{label}.txt"
+        status = main(["judge"] + args + [
+            "--oracle", str(work / stem), "--console", str(work / "console"),
+            "--out", str(out)])
+        return status, out.read_text()
+    # The record's saves bound to the row's (record_saves()), each before
+    # any witness reads it: each case refused by its own words.
+    at = 0x114000000
+    honest = ("window", at, window(), {})
+    (work / "window.bin").write_bytes(window())
+    for label, saves, text in (
+            ("cut", [("window", at, window()[:0x8040], {})],
+             "save window: 32832 bytes recorded, not its declared 65536"),
+            ("moved", [("window", at + 0x1000, window(), {})],
+             "save window: at 0x0000000114001000, not its declared "
+             "0x0000000114000000"),
+            ("unnamed", [honest, ("response", 0x118001000, bytes(0x1000),
+                                  {})],
+             "save response: not one that the row's witnesses read"),
+            ("missing", [], "no save window"),
+            ("twice", [honest, honest], "save window: twice"),
+            ("file", [("window", at, window(), {"file": "window.bin"})],
+             "save window: its file window.bin, not the oracle's "
+             "oracle-file.json.window.bin")):
+        status, record = record_case(label, saves)
+        check(f"the record's saves: {label}", status == 1 and
+              f"finding Refused: {text}\n" in record and record.endswith(
+                  "FAIL findings=1\n"), record)
+    (work / "expect-canary").write_text(json.dumps(canary.expect),
+                                        encoding="utf-8")
+    status, record = record_case("empty", [
+        ("window", at, window(), {}),
+        ("request", 0x118000000, bytes(0x1000), {}),
+        ("response", 0x118001000, b"", {}),
+        ("dump", dump_at, dump(), {}),
+        ("copy", 0x108c00000, bytes(0x1000), {})], [
+            "--expect", str(work / "expect-canary"), "--layout",
+            str(LAYOUT_H), "--restart", str(RESTART_H), "--tests",
+            str(TESTS), "--row", "t-canary", "--kernel",
+            str(work / "image"), "--dtb1", str(work / "g1.dtb")])
+    check("the record's saves: an empty response page", status == 1 and
+          "finding Refused: save response: 0 bytes recorded, not its "
+          "declared 4096\n" in record, record)
     served = ("BE_MVP:MGMT hart=2 domain=1 run=1 seq=1 fid=reboot type=cold "
               "target=1 target_run=2 result=0 target_state=restarted "
               "ticks=0x2000 service=0x{:x}")
@@ -4988,7 +5144,7 @@ def self_test(scratch):
             paths == [] or name == "a RESTARTED line twice"), findings)
     (work / "console").write_text(console(reset.expect) + one,
                                   encoding="utf-8")
-    (work / "window.bin").write_bytes(window())
+    (work / "oracle.json.window.bin").write_bytes(window())
     status = main(judged + ["--out", str(work / "judge-5.txt")])
     record = (work / "judge-5.txt").read_text()
     check("the judge's record, a restart in a row that fails first",
