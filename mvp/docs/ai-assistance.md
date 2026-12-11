@@ -2282,3 +2282,113 @@ board, and nothing ran on one.
 
 No AI system accepted a result, re-set a limit, added a
 `Signed-off-by`, or pushed.
+
+## 35. After the release: M20's plan, the bake-off, and M20's design
+
+This section covers the plan of M20, the first non-Linux VS domain, of
+2026-12-10, and the work that followed it: the bake-off of four
+candidates under emulation, and M20's design. Two owner sessions made
+it, one after the other, both on `claude-opus-5.5`: the two that
+section 34 names. Every sub-agent that read for the plan, drafted a
+text, wrote the common adapter, or ran a trial ran on `claude-opus-5.5`.
+The plan's first reviewer ran on `gpt-6.2-sol`, its second, at the
+responsible human's direction, on `claude-fable-5.2`, and the design's
+reviewer on `gpt-6.2-sol`. Each sub-agent worked under a brief that
+named what it might read, and wrote only in scratch, outside the
+project's repositories, or in a clone of its own whose pushes were
+disabled. The trials, and the reading of the toolchain, built their
+candidates in containers of the evaluator's image on a second host,
+from public sources fetched at pinned versions. None had the board,
+nothing ran on one, and nothing was sent to another project.
+
+- **The plan.** Two sub-agents read for it, read-only: one the
+  project's own texts and code, the other the candidate runtimes
+  upstream. The owner session wrote the plan's first three candidates.
+  A further sub-agent, which had written none of it, reviewed the first
+  candidate once, read-only: 42 findings, three of them blockers and
+  eighteen major. The owner session answered each once, and took all
+  42, three in a narrower form. At the responsible human's direction,
+  which let the review go on past one round for this page, a second
+  reviewer read the third candidate: 46 findings, none a blocker and
+  four major; 43 were taken, and 3 were moot after his answer to Q12.
+  A drafting sub-agent wrote the fourth candidate from the owner
+  session's answers, which bound it, and corrected those answers in
+  four places; the owner session read it whole, checked its facts in
+  the tree, and made four edits of its own. The second reviewer then
+  read the fourth candidate against its findings: 42 closed, one
+  partly closed, and three moot, with nine points more, two minor
+  findings and seven nits, all taken in the fifth candidate; it read
+  the fifth once more, and found nothing.
+  Nothing was compiled or run for the plan. The responsible human
+  signed off the fifth candidate.
+- **The bake-off (M20-2).** Four sub-agents worked beside each other.
+  One wrote the common adapter, a change of the monitor in scratch that
+  gives each VS domain its own kernel file, with the judge of the
+  bake-off's runs, and then ran the Linux control. Three each tried one
+  candidate, for at most three days of active work: the purpose-built
+  Rust runtime, Hermit, and seL4 with Microkit. The owner session read
+  every line of the adapter, tried sixteen mutations, eleven of its
+  judge and five of its ring reader, of which twelve were caught, and
+  accepted it before any trial used it. It read each trial's record
+  against its runs and files, accepted each as the record of its trial,
+  and ruled on four questions that the records left open; the rulings
+  apply to every trial alike, and the responsible human decides them at
+  the design's sign-off. Nothing of the trials' code enters the build,
+  which writes its parts afresh.
+- **The toolchain's facts.** A sub-agent read, on the second host,
+  whether the distribution's Rust builds Hermit, what Hermit's start-up
+  does to the floating-point state, and the licence texts of three of
+  Hermit's packages. It stopped when the model service refused its
+  next request, and a second sub-agent finished its last question from
+  its files: the distribution's newer Rust, with the distribution's
+  LLVM, builds Hermit end to end, offline, and two builds are equal.
+  The owner session read both reports, and accepted them.
+- **The design.** A drafting sub-agent drafted the bake-off's record,
+  the decision rule applied to it, and the inventory, from the trials'
+  records; the owner session read them whole. A second drafting
+  sub-agent wrote an outline of the page and marked 32 questions that
+  the plan and the record did not answer; the owner session answered
+  each, and that sub-agent revised the outline and drafted two of its
+  sections. A third, which started afresh from the second's handover,
+  wrote the page from the outline, the answers, the record, and the
+  sources, and marked two questions more. The owner session read every
+  line of the page against the plan, the tree, the record, and the
+  sources, decided the two questions, and edited the page. The design's
+  decisions are the owner session's, but for the choice beyond the
+  decision rule, which is the responsible human's: on 2026-12-11 he set
+  seL4 with Microkit aside, and chose Hermit and the purpose-built
+  runtime as two workstreams, each with its own result and release.
+- **The limit.** The plan had 853 lines against its limit of 800; its
+  commit message had the responsible human's sign-off re-set that limit
+  to 900. The plan set the design's limit at 1,100 lines. The outline's
+  estimate, about 1,740 lines, was put to the responsible human before
+  the page was written, and he re-set the limit to 1,900. The page has
+  1,854 lines.
+- **The review.** A further sub-agent, which had written none of it,
+  reviewed the page's first candidate and this section once, read-only:
+  25 findings, five of them blockers and fifteen major. The owner
+  session checked each against the sources and decided its fix, and
+  took all 25, two in a narrower form. A fourth drafting sub-agent
+  applied the fixes to the page and this section from those decisions,
+  and put five questions, which the owner session decided; the owner
+  session read every changed line against the sources, and edited the
+  page. The fixed page was not reviewed again.
+- **The held results.** Nothing of them is in these pages, and no
+  sub-agent had them.
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| The M20 plan | The owner session, with two readers' notes, for its first three candidates; the fourth drafted by a sub-agent from the owner session's answers; read by two reviewers in turn, read-only | Plan revision S3-F, and the responsible human's word for the step's plan |
+| The common adapter, its judge, and the Linux control | A sub-agent, in scratch; read line by line and accepted by the owner session | M20-2 |
+| The trials of the purpose-built Rust runtime, Hermit, and seL4 with Microkit | Three sub-agents, one for each, in scratch and on a second host; each record read and accepted by the owner session | M20-2 |
+| The toolchain's facts | A sub-agent, then a second from its files, on a second host; read and accepted by the owner session | M20-2 |
+| The bake-off's record, the decision rule applied, and the inventory | Drafted by a sub-agent from the trials' records; read whole by the owner session | M20-2 |
+| The design's decisions | The owner session; the choice beyond the rule and the design's limit, the responsible human's | M20-2, and his decisions of 2026-12-11 |
+| The design's text | Drafted by two sub-agents in turn, from an outline and the owner session's answers; read against the sources and edited by the owner session | M20-2 |
+| The review of the design and this section | A further sub-agent, read-only, in one round | The plan's rule 14 |
+| The answers to the review, and the fixes | The owner session's decisions, each finding checked against the sources; the fixes drafted from them by a fourth drafting sub-agent, read line by line and edited by the owner session | The plan's rule 14 |
+| This section | The owner session | M20-2 |
+| Every sign-off, every re-set limit, and every push to the public repository | The responsible human alone | Each his own act |
+
+No AI system accepted a result, re-set a limit, added a
+`Signed-off-by`, or pushed.
