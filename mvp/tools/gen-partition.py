@@ -23,6 +23,14 @@ already (the unit's own), or a new one, test-<name>, then test-<name>-2
 and on; a shared row of kind test-widen for each such extent that two
 harts then hold; and the widening recorded in the descriptor, so in its
 identity.
+
+A be-mvp-scenario-v6 scenario (planning/mvp-m18-design.md, 4.3 and 4.7:
+restart) has, for each restartable VS domain, its pristine copy: one
+4 MiB extent of content pristine-copy, named g<d>-pristine, in the free
+memory between the staging reserve and the first VS domain's window, in
+its own hart's profile alone, read; and each VS-domain hart's interrupts
+are own-timer, then own-software (the doorbell, hvip.VSSIP), hart 0's
+own-timer alone.
 """
 
 import argparse
@@ -43,6 +51,9 @@ RIGHTS = ("read", "write", "execute")
 NAME = re.compile(r"[a-z][a-z0-9-]{0,63}\Z")
 SOURCE = re.compile(r"[a-z][a-z0-9:.-]{0,63}\Z")
 V4, V5 = "be-mvp-scenario-v4", "be-mvp-scenario-v5"
+V6 = "be-mvp-scenario-v6"
+# A pristine copy's size (planning/mvp-m18-design.md, 4.3).
+PRISTINE_BYTES = 0x400000
 HEX = re.compile(r"0x(?:0|[1-9a-f][0-9a-f]*)\Z")
 DEFINE = re.compile(
     r"#define\s+BE_MVP_([A-Z0-9_]+)\s+BE_MVP_C\((0x[0-9a-f]+|[0-9]+)\)\s*\Z"
@@ -68,7 +79,8 @@ USED = {
     "PARK_HPA", "PARK_BYTES", "MVP_SEALED_HPA", "MVP_SEALED_BYTES",
     "MVP_LOG_HPA", "MVP_LOG_BYTES", "G0_HPA", "G1_HPA", "GUEST_BYTES",
     "CONTROL_CONFINED_ENTRY_HPA", "G0_CONFINED_ENTRY_HPA",
-    "G1_CONFINED_ENTRY_HPA", "PARK_ENTRY_HPA",
+    "G1_CONFINED_ENTRY_HPA", "PARK_ENTRY_HPA", "STAGING_HPA",
+    "STAGING_BYTES",
 }
 
 
@@ -336,8 +348,9 @@ def unit_rows(scenario, domains):
                    for row in unit["routes"]]
         require(all(isinstance(name, str) and SOURCE.fullmatch(name)
                     for name in sources) and
-                len(set(sources)) == len(sources) and "own-timer" not in
-                sources, f"{label}: a route's source is malformed or twice")
+                len(set(sources)) == len(sources) and not {
+                    "own-timer", "own-software"} & set(sources),
+                f"{label}: a route's source is malformed or twice")
         out.append({"name": unit["name"], "index": unit["owner"],
                     "hart": domains[unit["owner"]]["hart"],
                     "registers": registers, "sources": sources})
@@ -361,6 +374,39 @@ def states_rows(scenario):
         f"g{row['domain']}-states", number(row["hpa"], "extents.hpa"),
         number(row["bytes"], "extents.bytes"), "gstage-states"),
         ("read",))]} for row in rows]
+
+
+def pristine_rows(scenario, layout):
+    """A v6 scenario's pristine copies (planning/mvp-m18-design.md, 4.3):
+    for each restartable VS domain, once, a PRISTINE_BYTES extent
+    g<d>-pristine between the staging reserve's end and the first VS
+    domain's window, read by its own hart alone; in the units' shape, for
+    extents() (which refuses one that meets another extent) and
+    profile_rows()."""
+    if scenario.get("schema") != V6:
+        return []
+    rows = scenario.get("restartable")
+    require(isinstance(rows, list) and all(
+        isinstance(row, dict) and set(row) == {"domain", "hpa", "bytes"} and
+        type(row["domain"]) is int and row["domain"] in (0, 1)
+        for row in rows),
+            "scenario: v6's restartable is not {domain, hpa, bytes} rows")
+    named = [row["domain"] for row in rows]
+    require(len(set(named)) == len(named),
+            "scenario: a VS domain is restartable twice")
+    out, free = [], (layout["STAGING_HPA"] + layout["STAGING_BYTES"],
+                     layout["G0_HPA"])
+    for row in rows:
+        name = f"g{row['domain']}-pristine"
+        base = number(row["hpa"], "restartable.hpa")
+        size = number(row["bytes"], "restartable.bytes")
+        require(size == PRISTINE_BYTES,
+                f"{name} is not {PRISTINE_BYTES:#x} bytes")
+        require(free[0] <= base and base + size <= free[1], f"{name} is not "
+                "between the staging reserve and the first window")
+        out.append({"index": row["domain"], "registers": [(extent(
+            name, base, size, "pristine-copy"), ("read",))]})
+    return out
 
 
 def extents(layout, domains, pages, units=()):
@@ -603,7 +649,7 @@ def descriptor(scenario, layout, image, widen=None):
             "D-6/D-9 require control, G0, and G1 on harts 0, 1, and 2")
     require(scenario.get("schema") in ("be-mvp-scenario-v1",
                                        "be-mvp-scenario-v2",
-                                       "be-mvp-scenario-v3", V4, V5) and
+                                       "be-mvp-scenario-v3", V4, V5, V6) and
             isinstance(scenario.get("name"), str) and
             NAME.fullmatch(scenario["name"]),
             "scenario: unsupported schema or name")
@@ -614,7 +660,7 @@ def descriptor(scenario, layout, image, widen=None):
     domains = domain_rows(scenario, layout)
     pages = declared_pages(scenario, domains)
     units = unit_rows(scenario, domains)
-    states = units + states_rows(scenario)
+    states = units + states_rows(scenario) + pristine_rows(scenario, layout)
     extent_rows = extents(layout, domains, pages, states)
     profiles = profile_rows(extent_rows, domains, pages, states)
     widened_names = []
@@ -679,11 +725,15 @@ def descriptor(scenario, layout, image, widen=None):
                            "parties": holders})
     addresses = {row["name"]: int(row["base"], 16) for row in extent_rows}
     shared.sort(key=lambda row: (addresses[row["extent"]], row["extent"]))
+    # A v6 scenario's doorbell (planning/mvp-m18-design.md, 4.7).
+    software = {row["hart"] for row in domains} if scenario[
+        "schema"] == V6 else set()
     return {**({"test_widen": widen} if widen else {}),
         "schema": SCHEMA, "scenario": scenario["name"], "image": image,
         "harts": harts, "extents": extent_rows, "profiles": profiles,
         "shared": shared, "lifecycle": lifecycle, "calls": calls,
-        "interrupts": [{"hart": hart, "sources": ["own-timer"] + [
+        "interrupts": [{"hart": hart, "sources": ["own-timer"] + (
+            ["own-software"] if hart in software else []) + [
             source for unit in units if unit["hart"] == hart
             for source in unit["sources"]] if hart in used else []}
                        for hart in range(layout["HARTS"])],
@@ -894,6 +944,82 @@ def v5_cases(scenario, layout):
     return 1 + len(cases)
 
 
+def v6_cases(scenario, layout):
+    """SCENARIO's copies: each in the descriptor, read by its own VS
+    domain's hart alone; one for each VS domain, each in its own hart's
+    profile; the interrupts, own-software on each VS-domain hart alone;
+    and each misbehaving copy refused for its own reason. Returns the
+    cases' count."""
+    def held(value, names):
+        return sorted((profile["hart"], row["extent"], row["rights"])
+                      for profile in value["profiles"]
+                      for row in profile["access"] if row["extent"] in names)
+
+    rows = scenario["restartable"]
+    value = descriptor(scenario, layout, scenario["name"])
+    hart = {index: layout[f"DOMAIN{index}_HART"] for index in (0, 1)}
+    require(held(value, {f"g{row['domain']}-pristine" for row in rows}) ==
+            sorted((hart[row["domain"]], f"g{row['domain']}-pristine",
+                    ["read"]) for row in rows) and
+            all({"name": f"g{row['domain']}-pristine", "base": row["hpa"],
+                 "size": row["bytes"], "content": "pristine-copy"} in
+                value["extents"] for row in rows),
+            "v6: the copies or their profile rows differ")
+    require([row["sources"] for row in value["interrupts"]] == [
+        ["own-timer", "own-software"] if at in hart.values() else
+        ["own-timer"] if at == layout["CONTROL_HART"] else []
+        for at in range(layout["HARTS"])], "v6: the interrupts differ")
+    both = [{"domain": 0, "hpa": "0x108800000", "bytes": "0x400000"},
+            {"domain": 1, "hpa": "0x108c00000", "bytes": "0x400000"}]
+    require(held(descriptor(dict(scenario, restartable=both), layout,
+                            scenario["name"]), {"g0-pristine",
+                                                "g1-pristine"}) == [
+        (hart[0], "g0-pristine", ["read"]), (hart[1], "g1-pristine",
+                                             ["read"])],
+            "v6: a copy for each VS domain is not in its own hart's profile")
+    first, top = rows[0], layout["STAGING_HPA"] + layout["STAGING_BYTES"]
+    other = dict(first, domain=1 - first["domain"])
+
+    def copies(*rows_):
+        return dict(scenario, restartable=list(rows_))
+    unit = {"name": "unit0", "owner": 1, "registers": [
+        {"domain": 1, "gpa": "0x40000000", "hpa": "0x40000000",
+         "bytes": "0x4000", "rights": ["read", "write"]}],
+            "routes": [{"source": "own-software"}]}
+    cases = (("a copy of another size", copies(dict(
+                 first, bytes="0x200000")), "is not 0x400000 bytes"),
+             ("a copy off its alignment", copies(dict(first, hpa=hex(int(
+                 first["hpa"], 16) + 0x200000))), "is not aligned"),
+             ("a copy over the staging reserve", copies(dict(first, hpa=hex(
+                 top - PRISTINE_BYTES // 2))), "is not between"),
+             ("a copy at the first window", copies(dict(first, hpa=hex(
+                 layout["G0_HPA"]))), "is not between"),
+             ("a copy over another copy", copies(first, other),
+              "meets another extent"),
+             ("two copies for one VS domain", copies(first, dict(
+                 first, hpa=hex(int(first["hpa"], 16) - PRISTINE_BYTES))),
+              "restartable twice"),
+             ("a copy for no VS domain", copies(dict(first, domain=2)),
+              "rows"),
+             ("a copy for VS domain true", copies(dict(first, domain=True)),
+              "rows"),
+             ("a copy with rights of its own", copies(dict(
+                 first, rights=["read"])), "rows"),
+             ("no restartable", {key: item for key, item in scenario.items()
+                                 if key != "restartable"}, "rows"),
+             ("a v4 unit's route named own-software", dict(
+                 scenario, schema=V4, units=[unit]), "a route's source"))
+    for name, changed, reason in cases:
+        try:
+            descriptor(changed, layout, scenario["name"])
+        except Refused as error:
+            require(reason in str(error),
+                    f"v6: {name} is refused otherwise: {error}")
+            continue
+        raise Refused(f"v6: {name} was accepted")
+    return 3 + len(cases)
+
+
 def self_test(scenario_path, layout_path, scratch):
     scratch = pathlib.Path(scratch)
     if scratch.exists():
@@ -944,7 +1070,8 @@ def self_test(scenario_path, layout_path, scratch):
     else:
         raise Refused("inactive layout constant was accepted")
     cases = 4 + v4_cases(scenario, layout, scratch) + (
-        v5_cases(scenario, layout) if scenario["schema"] == V5 else 0)
+        v5_cases(scenario, layout) if scenario["schema"] == V5 else 0) + (
+        v6_cases(scenario, layout) if scenario["schema"] == V6 else 0)
     shutil.rmtree(scratch)
     print(f"BE_MVP_PARTITION_GEN_SELF_TEST: PASS scenario={scenario['name']} "
           f"cases={cases}")

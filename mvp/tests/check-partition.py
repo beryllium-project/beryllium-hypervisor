@@ -20,7 +20,17 @@ extent meets a fixed register of the description's devices, an
 interrupt file, or the tables' extent of src/mvp-unit-layout.h, beside
 --layout; and each unit's record is a placed register of one of its
 devices, not state of I32, of that register's size, inside a window that
-the register names."""
+the register names.
+
+A be-mvp-scenario-v6 scenario (planning/mvp-m18-design.md, 4.3 and
+4.7): each restartable VS domain's pristine copy, g<d>-pristine, of
+content pristine-copy and PRISTINE_BYTES, aligned to its size, lies
+between the staging reserve's end and the first VS domain's window,
+meets no other extent, and is read by its own hart alone, in no other
+profile; the authority report's restartable rows are the copies; and
+each VS-domain hart's interrupts are own-timer, then own-software, hart
+0's own-timer alone, so that own-software is nowhere else (a unit's
+route never names a hart's own interrupt)."""
 
 import argparse
 import contextlib
@@ -49,6 +59,9 @@ DIRECTIVE = re.compile(r"#\s*(if|ifdef|ifndef|elif|else|endif)\b")
 PMP_A, PMP_R, PMP_W, PMP_X, PMP_L = 0x18, 1, 2, 4, 0x80
 V4, UNIT_LAYOUT = "be-mvp-scenario-v4", "mvp-unit-layout.h"
 V5 = "be-mvp-scenario-v5"
+V6 = "be-mvp-scenario-v6"
+# A pristine copy's size (planning/mvp-m18-design.md, 4.3).
+PRISTINE_BYTES = 0x400000
 PLATFORM_SCHEMA = "be-mvp-platform-description-v1"
 TABLES = re.compile(r"^#define\s+BE_MVP_UNIT_TABLES_(HPA|BYTES)\s+"
                     r"BE_MVP_C\((0x[0-9a-f]+)\)\s*$", re.M)
@@ -305,6 +318,53 @@ def states_view(scenario, layout):
     return view
 
 
+def pristine_view(scenario, layout):
+    """A v6 scenario's pristine copies (planning/mvp-m18-design.md, 4.3),
+    g<d>-pristine: {name: (index, base, size)}, each restartable VS
+    domain's once, of PRISTINE_BYTES; its place is pristine_check()'s."""
+    if scenario.get("schema") != V6:
+        return {}
+    rows = scenario.get("restartable")
+    require(isinstance(rows, list) and all(
+        isinstance(row, dict) and set(row) == {"domain", "hpa", "bytes"} and
+        type(row["domain"]) is int and row["domain"] in (0, 1)
+        for row in rows), "restartable is not {domain, hpa, bytes} rows, "
+            "each VS domain by its index")
+    named = [row["domain"] for row in rows]
+    require(len(set(named)) == len(named),
+            "a VS domain is restartable twice")
+    view = {}
+    for row in rows:
+        name = f"g{row['domain']}-pristine"
+        require(num(row["bytes"], "copy bytes") == PRISTINE_BYTES,
+                f"copy {name} is not {PRISTINE_BYTES:#x} bytes")
+        view[name] = (row["domain"], num(row["hpa"], "copy hpa"),
+                      PRISTINE_BYTES)
+    return view
+
+
+def meeting(got, base, size):
+    """Whether an extent of GOT, by name, meets BASE+SIZE."""
+    def meets(other):
+        start, length = got.get(other, (base + size, 0))
+        return start < base + size and base < start + length
+    return meets
+
+
+def read_alone(value, label, meets, hart):
+    """Every profile row of the descriptor VALUE that MEETS, by address,
+    is HART's and reads alone, and HART's profile holds one (LABEL's
+    rule: a states extent's, a copy's)."""
+    held = [(row["hart"], rights(access["rights"], "profile rights"))
+            for row in value["profiles"] for access in row["access"]
+            if meets(access["extent"])]
+    for at, kept in held:
+        require(at == hart, f"{label} is in hart {at}'s profile")
+        require(kept == ("read",),
+                f"{label} is not read alone in hart {at}'s profile")
+    require(held, f"{label} is not in hart {hart}'s profile")
+
+
 def states_check(value, scenario, domains, layout):
     """A v5 scenario's extents in the descriptor VALUE, each by its own
     rule, before the profiles' equality: it meets no other extent; it is
@@ -315,24 +375,37 @@ def states_check(value, scenario, domains, layout):
                          num(row["size"], "extent size"))
            for row in value["extents"]}
     for name, (index, base, size) in states_view(scenario, layout).items():
-        def meets(other):
-            start, length = got.get(other, (base + size, 0))
-            return start < base + size and base < start + length
+        meets = meeting(got, base, size)
         require(not any(meets(other) for other in got if other != name),
                 f"states extent {name} meets another extent")
         require(layout["MONITOR_HPA"] + layout["IMAGE_BYTES"] <= base and
                 base + size <= layout["FEDORA_KERNEL_HPA"], f"states extent "
                 f"{name} is not in the free memory after the image")
-        hart, held = domains[index]["hart"], [
-            (row["hart"], rights(access["rights"], "profile rights"))
-            for row in value["profiles"] for access in row["access"]
-            if meets(access["extent"])]
-        for at, kept in held:
-            require(at == hart,
-                    f"states extent {name} is in hart {at}'s profile")
-            require(kept == ("read",), f"states extent {name} is not read "
-                    f"alone in hart {at}'s profile")
-        require(held, f"states extent {name} is not in hart {hart}'s profile")
+        read_alone(value, f"states extent {name}", meets,
+                   domains[index]["hart"])
+
+
+def pristine_check(value, scenario, domains, layout):
+    """A v6 scenario's copies in the descriptor VALUE, each by its own
+    rule, before the profiles' equality: of content pristine-copy; aligned
+    to its size; between the staging reserve's end and the first VS
+    domain's window; meeting no other extent (a declared page among
+    them); and read by its own hart alone, in no other profile."""
+    got = {row["name"]: (num(row["base"], "extent base"),
+                         num(row["size"], "extent size"))
+           for row in value["extents"]}
+    contents = {row["name"]: row.get("content") for row in value["extents"]}
+    for name, (index, base, size) in pristine_view(scenario, layout).items():
+        label, meets = f"copy {name}", meeting(got, base, size)
+        require(contents.get(name) == "pristine-copy",
+                f"{label} is not of content pristine-copy")
+        require(base % size == 0, f"{label} is not aligned to its size")
+        require(layout["STAGING_HPA"] + layout["STAGING_BYTES"] <= base and
+                base + size <= layout["G0_HPA"], f"{label} is not between "
+                "the staging reserve and the first window")
+        require(not any(meets(other) for other in got if other != name),
+                f"{label} meets another extent")
+        read_alone(value, label, meets, domains[index]["hart"])
 
 
 def ranges(layout, scenario):
@@ -384,6 +457,8 @@ def ranges(layout, scenario):
     out.update({name: row[:2] for unit in unit_view(scenario, domains)
                 for name, row in unit["extents"].items()})
     out.update({name: row[1:] for name, row in states_view(
+        scenario, layout).items()})
+    out.update({name: row[1:] for name, row in pristine_view(
         scenario, layout).items()})
     control_gap = layout["DIAGNOSTIC_HPA"] + layout["DIAGNOSTIC_BYTES"]
     control_tail = layout["CONTROL_STACK_HPA"] + layout["CONTROL_STACK_BYTES"]
@@ -438,6 +513,8 @@ def expected_profiles(layout, scenario):
         profiles[unit["hart"]].update({name: row[2] for name, row in
                                        unit["extents"].items()})
     for name, (index, _, _) in states_view(scenario, layout).items():
+        profiles[domains[index]["hart"]][name] = r
+    for name, (index, _, _) in pristine_view(scenario, layout).items():
         profiles[domains[index]["hart"]][name] = r
     return profiles, domains, pages
 
@@ -561,8 +638,10 @@ def descriptor_check(value, identity, scenario, layout, widen=None):
                   for row in value["extents"]}
     require(got_ranges == expected_ranges, "descriptor extents differ from "
             "the scenario and layout")
-    # A v5 scenario's extents (planning/mvp-m16-design.md, 4.2).
+    # A v5 scenario's extents (planning/mvp-m16-design.md, 4.2), and a v6
+    # scenario's copies (planning/mvp-m18-design.md, 4.3).
     states_check(value, scenario, domains, layout)
+    pristine_check(value, scenario, domains, layout)
     got_profiles = {row["hart"]: {
         access["extent"]: rights(access["rights"], "profile rights")
         for access in row["access"]} for row in value["profiles"]}
@@ -594,6 +673,13 @@ def descriptor_check(value, identity, scenario, layout, widen=None):
     units = unit_view(scenario, domains)
     sources = {hart: ["own-timer"] if hart in used else []
                for hart in range(layout["HARTS"])}
+    if scenario.get("schema") == V6:
+        # The doorbell, hvip.VSSIP (planning/mvp-m18-design.md, 4.7).
+        for row in domains:
+            sources[row["hart"]].append("own-software")
+    require(not any({"own-timer", "own-software"} & set(unit["sources"])
+                    for unit in units),
+            "a unit's route names a hart's own interrupt")
     for unit in units:
         sources[unit["hart"]] += unit["sources"]
     require(value["devices"] == [{"unit": unit["name"], "hart": unit["hart"],
@@ -711,10 +797,17 @@ def platform_check(scenario, description, unit_layout, extent_ranges,
                         f"profile {hart} extent {name} meets {what}")
 
 
-def policy_check(report, pages, domains):
+def policy_check(report, pages, domains, copies=None):
     if report is None:
         require(not pages, "a scenario with pages lacks an authority report")
         return
+    # A v6 scenario's copies (pristine_view()): the report's restartable
+    # rows, which no other report has.
+    require(sorted((row["domain_index"], num(row["hpa"], "report hpa"),
+                    num(row["bytes"], "report bytes"))
+                   for row in report.get("restartable", [])) ==
+            sorted((copies or {}).values()),
+            "authority report restartable differs from the copies")
     subjects = {row["name"]: row["domain_index"] for row in report["subjects"]}
     objects = {row["name"]: row for row in report["objects"]
                if row["class"] == "memory"}
@@ -1996,7 +2089,7 @@ def actual_check(args, facts=None):
     authority_check(authority, args.descriptor, identity, args.scenario,
                     args.layout, descriptor["image"])
     policy = read_json(args.authority_report)[0] if args.authority_report else None
-    policy_check(policy, pages, domains)
+    policy_check(policy, pages, domains, pristine_view(scenario, layout))
     require((scenario.get("schema") == V4) == bool(args.platform_description),
             "a v4 scenario's check, and only it, takes --platform-description")
     if args.platform_description:
@@ -2286,6 +2379,151 @@ def v5_cases(value, identity, scenario, layout):
     return count + len(cases)
 
 
+def v6_cases(value, identity, scenario, layout):
+    """A v6 scenario and its descriptor VALUE (planning/mvp-m18-design.md,
+    4.3 and 4.7): they pass; for each copy, g<d>-pristine, each changed
+    copy is refused by its own rule: in another hart's profile, writable,
+    absent from its own hart's profile or from the extents, of another
+    content, or, in the scenario and the descriptor alike, off its
+    alignment, over the staging reserve's end, at the first VS domain's
+    window, or over another copy; each changed scenario by
+    pristine_view()'s rules; own-software on hart 0, absent from a
+    VS-domain hart, or before own-timer, and a v4 unit's route that names
+    it; and the authority report's restartable rows of another place or
+    absent. Returns the cases' count."""
+
+    def check(edit=None):
+        good, got = copy.deepcopy(scenario), copy.deepcopy(value)
+        if edit:
+            edit(good, got)
+        descriptor_check(got, identity, good, layout)
+
+    def held(name, holder, kept):
+        def edit(good, got):
+            row = next(row for row in got["profiles"]
+                       if row["hart"] == holder)
+            row["access"] = [item for item in row["access"] if item[
+                "extent"] != name] + ([{"extent": name, "rights": kept}]
+                                      if kept else [])
+        return edit
+
+    def placed(name, at, base):
+        def edit(good, got):
+            good["restartable"][at]["hpa"] = hex(base)
+            next(row for row in got["extents"] if row["name"] == name)[
+                "base"] = hex(base)
+        return edit
+
+    def doubled(name, at, index):
+        def edit(good, got):
+            twin = f"g{1 - index}-pristine"
+            good["restartable"].append(dict(good["restartable"][at],
+                                            domain=1 - index))
+            got["extents"].append(dict(next(
+                row for row in got["extents"] if row["name"] == name),
+                                       name=twin))
+            held(twin, layout[f"DOMAIN{1 - index}_HART"], ["read"])(good,
+                                                                     got)
+        return edit
+
+    def unit_named(good, got):
+        """VALUE made a v4 one with UNIT_FIXTURE, a route of its named
+        own-software."""
+        unit = copy.deepcopy(UNIT_FIXTURE)
+        unit["routes"].append({"source": "own-software"})
+        good.update(schema=V4, units=[unit])
+        row, name = unit["registers"][0], "unit0-registers-1"
+        got["extents"] = [item for item in got["extents"] if item[
+            "content"] != "pristine-copy"] + [{
+                "name": name, "base": row["hpa"], "size": row["bytes"],
+                "content": "device-registers"}]
+        for profile in got["profiles"]:
+            profile["access"] = [item for item in profile["access"] if not
+                                 item["extent"].endswith("-pristine")] + (
+                [{"extent": name, "rights": row["rights"]}] if
+                profile["hart"] == layout["DOMAIN1_HART"] else [])
+    check()
+    count, top = 1, layout["STAGING_HPA"] + layout["STAGING_BYTES"]
+    control = layout["CONTROL_HART"]
+    for at, row in enumerate(scenario["restartable"]):
+        index, base = row["domain"], num(row["hpa"], "copy hpa")
+        name, hart = f"g{index}-pristine", layout[f"DOMAIN{index}_HART"]
+        other = layout[f"DOMAIN{1 - index}_HART"]
+        cases = [
+            ("in the other VS domain's profile", f"copy {name} is in hart "
+             f"{other}'s profile", held(name, other, ["read"])),
+            ("in the control hart's profile", f"copy {name} is in hart "
+             f"{control}'s profile", held(name, control, ["read"])),
+            ("writable", f"copy {name} is not read alone in hart {hart}'s "
+             "profile", held(name, hart, ["read", "write"])),
+            ("absent from its profile", f"copy {name} is not in hart "
+             f"{hart}'s profile", held(name, hart, [])),
+            ("absent from the extents", "descriptor extents differ",
+             lambda good, got: got.update(extents=[
+                 item for item in got["extents"] if item["name"] != name])),
+            ("of another content", f"copy {name} is not of content",
+             lambda good, got: next(item for item in got["extents"] if item[
+                 "name"] == name).update(content="padding")),
+            ("off its alignment", f"copy {name} is not aligned", placed(
+                name, at, base + PRISTINE_BYTES // 2)),
+            ("over the staging reserve's end", f"copy {name} is not between",
+             placed(name, at, top - PRISTINE_BYTES // 2)),
+            ("at the first VS domain's window", f"copy {name} is not between",
+             placed(name, at, layout["G0_HPA"])),
+            ("over another copy", f"copy {name} meets another extent",
+             doubled(name, at, index)),
+        ]
+        for case, prefix, edit in cases:
+            expected_refusal(f"v6: {name} {case}", prefix,
+                             lambda: check(edit))
+        count += len(cases)
+    first, harts = scenario["restartable"][0], [
+        layout["DOMAIN0_HART"], layout["DOMAIN1_HART"]]
+    cases = [
+        ("a copy for VS domain true", "restartable is not {domain",
+         lambda good, got: good["restartable"][0].update(domain=True)),
+        ("a copy for no VS domain", "restartable is not {domain",
+         lambda good, got: good["restartable"][0].update(domain=2)),
+        ("a copy with a key of its own", "restartable is not {domain",
+         lambda good, got: good["restartable"][0].update(rights=["read"])),
+        ("no restartable", "restartable is not {domain",
+         lambda good, got: good.pop("restartable")),
+        ("two copies for one VS domain", "a VS domain is restartable twice",
+         lambda good, got: good["restartable"].append(dict(first, hpa=hex(
+             num(first["hpa"], "copy hpa") - PRISTINE_BYTES)))),
+        ("a copy of another size", f"copy g{first['domain']}-pristine is "
+         f"not {PRISTINE_BYTES:#x}", lambda good, got: good["restartable"][
+             0].update(bytes=hex(PRISTINE_BYTES // 2))),
+        ("own-software on hart 0", "descriptor devices or interrupts differ",
+         lambda good, got: got["interrupts"][control]["sources"].append(
+             "own-software")),
+        ("own-software absent from VS domain 0's hart", "descriptor devices "
+         "or interrupts differ", lambda good, got: got["interrupts"][harts[
+             0]]["sources"].remove("own-software")),
+        ("own-software before own-timer on VS domain 1's hart", "descriptor "
+         "devices or interrupts differ", lambda good, got: got["interrupts"][
+             harts[1]]["sources"].reverse()),
+        ("a v4 unit's route named own-software", "a unit's route names a "
+         "hart's own interrupt", unit_named)]
+    for case, prefix, edit in cases:
+        expected_refusal(f"v6: {case}", prefix, lambda: check(edit))
+    copies = pristine_view(scenario, layout)
+    domains, _ = scenario_view(scenario)
+    report = {"subjects": [], "objects": [], "grants": [], "restartable": [
+        {"domain_index": index, "hpa": hex(base), "bytes": hex(size),
+         "subject": "x"} for index, base, size in copies.values()]}
+    policy_check(report, [], domains, copies)
+    for case, edit in (("of another place", lambda rows: rows[0].update(
+            hpa=hex(num(rows[0]["hpa"], "hpa") - PRISTINE_BYTES))),
+                       ("absent", lambda rows: rows.clear())):
+        bad = copy.deepcopy(report)
+        edit(bad["restartable"])
+        expected_refusal(f"v6: the report's restartable rows {case}",
+                         "authority report restartable differs",
+                         lambda: policy_check(bad, [], domains, copies))
+    return count + len(cases) + 3
+
+
 def widen_cases(descriptor, scenario, layout, unit_layout, description,
                 tests, headers):
     """io-service's descriptor widened as tools/gen-partition.py widens
@@ -2378,8 +2616,8 @@ def self_test(descriptor_path, scenario_path, layout_path, scratch,
     unit_layout = pathlib.Path(layout_path).with_name(UNIT_LAYOUT).read_text(
         encoding="utf-8")
     # A v4 scenario's own descriptor against its platform description
-    # (PLATFORM); a v5 scenario's own cases (v5_cases()); the fixture's v4
-    # cases on every other scenario.
+    # (PLATFORM); a v5 or v6 scenario's own cases (v5_cases(), v6_cases());
+    # the fixture's v4 cases on every other scenario.
     require((scenario.get("schema") == V4) == bool(platform),
             "a v4 scenario, and no other, takes --platform-description")
     if platform:
@@ -2393,6 +2631,8 @@ def self_test(descriptor_path, scenario_path, layout_path, scratch,
                  if platform else v5_cases(descriptor, identity, scenario,
                                            layout)
                  if scenario.get("schema") == V5 else
+                 v6_cases(descriptor, identity, scenario, layout)
+                 if scenario.get("schema") == V6 else
                  v4_cases(descriptor, identity, scenario, layout,
                           unit_layout))
 

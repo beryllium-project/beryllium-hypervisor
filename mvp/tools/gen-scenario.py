@@ -4,9 +4,9 @@
 """Generate the MVP build header and expectation files from a scenario.
 
   gen-scenario.py --scenario JSON --layout H --dts-tool PY [--policy-tool PY]
-                  --guest DIR --out DIR [--negative NAME]
+                  --guest DIR --out DIR [--negative NAME | --test NAME]
   gen-scenario.py --scenario JSON --layout H --dts-tool PY [--policy-tool PY]
-                  --guest DIR --self-test
+                  --guest DIR --self-test [--scratch DIR]
 
 beryllium-cheri: either form also takes --monitor riscv|cheri and
 --guest-flavour linux|cheri-linux (planning/cheri-platform.md; the
@@ -105,6 +105,21 @@ domain's states page and further roots. Its pages are the union of the
 states, which the policy check checks; the limits and the bound of a
 step are src/mvp-remap.h's, read by name beside the layout.
 
+be-mvp-scenario-v6 (planning/mvp-m18-design.md, 4.3 to 4.5 and 4.13:
+restart) has channel pages, as v4's and v5's, with each VS domain's
+denied accesses, the management grants, the notification bindings, and
+the restartable VS domains with their pristine copies; and expect.mgmt,
+the management calls in the boot's order, each given hart 0's decision.
+Its header adds the copies and the bindings, and its expectations
+(schema be-mvp-expect-v6) each VS domain's lines once, the copies'
+COPY_FILLED lines, and the MGMT rows with their runs. --test NAME makes
+instead its test scenario, test-scenarios/NAME.json as
+tools/policy-check.py applies it: a configuration of its own, image
+SCENARIO-NAME, whose expectation names the scenario, its file's SHA-256,
+and the test's own record, and whose image runs under the scenario's
+descriptor, trees, and tables. Its self-test takes --scratch DIR, into
+which it makes a test scenario through main(), and which it removes.
+
 Trust: it checks the scenario against src/mvp-layout.h (the platform's harts,
 the control hart, every window, root, VMID, block, ring, and limit) and
 against tools/gen-dts.py (each domain's bootargs, which the pinned DTBs carry);
@@ -179,13 +194,16 @@ refusals and the D-2 bound.
 """
 
 import argparse
+import contextlib
 import copy
 import hashlib
 import hmac
 import importlib.util
+import io
 import json
 import pathlib
 import re
+import shutil
 import sys
 
 sys.dont_write_bytecode = True
@@ -194,11 +212,13 @@ SCHEMA_V2 = "be-mvp-scenario-v2"
 SCHEMA_V3 = "be-mvp-scenario-v3"
 SCHEMA_V4 = "be-mvp-scenario-v4"
 SCHEMA_V5 = "be-mvp-scenario-v5"
+SCHEMA_V6 = "be-mvp-scenario-v6"
 EXPECT_SCHEMA = "be-mvp-expect-v1"
 EXPECT_SCHEMA_V2 = "be-mvp-expect-v2"
 EXPECT_SCHEMA_V3 = "be-mvp-expect-v3"
 EXPECT_SCHEMA_V4 = "be-mvp-expect-v4"
 EXPECT_SCHEMA_V5 = "be-mvp-expect-v5"
+EXPECT_SCHEMA_V6 = "be-mvp-expect-v6"
 TERMINAL_REGEX = "BE_MVP:14 SHUTDOWN|BE_MVP:FAIL|BE_K3_B3: FAIL"
 DOMAINS = 2
 # Each schema's fields (Q10: the generator refuses unknown fields); v2
@@ -243,6 +263,13 @@ FIELDS[5] = {"top": FIELDS[4]["top"] - {
     "states", "changes", "extents"},
     "domain": FIELDS[4]["domain"], "window": FIELDS[4]["window"],
     "expect": FIELDS[4]["expect"] - {"denials", "mgmt"}}
+# v6 (planning/mvp-m18-design.md, 4.13; tools/policy-check.py's
+# be-mvp-scenario-v6): v3's fields without the secret, with the
+# notification bindings and the restartable VS domains; its expect holds
+# no requests, and its management calls are one list (management_v6()).
+FIELDS[6] = {"top": FIELDS[3]["top"] - {"secret"} | {
+    "bindings", "restartable"}, "domain": FIELDS[3]["domain"],
+    "window": FIELDS[3]["window"], "expect": FIELDS[4]["expect"]}
 SECTIONS = {"platform": {"harts", "control_hart", "timebase_hz"},
             "rings": {"inbound_bytes", "outbound_bytes"},
             "limits": {"exit_ceiling", "run_budget_ticks", "hart_start_ticks",
@@ -444,6 +471,17 @@ SECRET_BYTES, REQUEST_BYTES = 32, 64
 PAGE_RIGHTS = {"channel": {"writer": ["read", "write"], "reader": ["read"]},
                "secret": {"reader": ["read"]}}
 MGMT_RUN_BUDGET = 1 << 27
+# M18 (planning/mvp-m18-design.md, 4.1 and 4.4): the vocabulary's
+# functions by FID, each with the grant that allows it (a notification's
+# is its binding), the target phases that it allows, and the target's
+# state after it, which hart 0's line prints (none: the phase stays); and
+# a pristine copy's device tree's offset, which bounds the Image (4.3).
+MGMT_V6 = {0: ("pause", "pause", "running", "paused"),
+           1: ("terminate", "terminate", "running paused", "terminated"),
+           2: ("resume", "enter", "paused", "running"),
+           3: ("restart", "restart", "paused terminated", "restarted"),
+           4: ("notify", None, "running paused", None)}
+PRISTINE_DTB_OFFSET = 0x3ff000
 HMAC_TEXT = ("HMAC-SHA-256 (RFC 2104, FIPS 180-4), key the secret's 32 "
              "bytes, message the request's sequence number as 8 "
              "little-endian bytes and then its message, zero-padded to "
@@ -780,9 +818,9 @@ def known(value, fields, label):
 def version_of(scenario):
     require(isinstance(scenario, dict), "the scenario is not an object")
     version = {SCHEMA: 1, SCHEMA_V2: 2, SCHEMA_V3: 3, SCHEMA_V4: 4,
-               SCHEMA_V5: 5}.get(scenario.get("schema"))
+               SCHEMA_V5: 5, SCHEMA_V6: 6}.get(scenario.get("schema"))
     require(version is not None, f"schema is not {SCHEMA}, {SCHEMA_V2}, "
-            f"{SCHEMA_V3}, {SCHEMA_V4}, or {SCHEMA_V5}")
+            f"{SCHEMA_V3}, {SCHEMA_V4}, {SCHEMA_V5}, or {SCHEMA_V6}")
     return version
 
 
@@ -796,8 +834,9 @@ VARIANT_NAME = r"(?=.{1,32}$)[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)*"
 PROBE_NAME = r"probe-[a-z][a-z-]{0,25}"
 
 
-def check(scenario, layout, dts):
-    """Every rule both schemas share; return the normalized binding."""
+def check(scenario, layout, dts, base=None):
+    """Every rule both schemas share; return the normalized binding. A
+    test scenario (--test) runs the trees of its scenario, BASE."""
     version = version_of(scenario)
     fields = FIELDS[version]
     known(scenario, fields["top"], "the scenario")
@@ -868,7 +907,7 @@ def check(scenario, layout, dts):
         # own (gen-dts.py's naming of a variant DTB); check_v2() checks
         # their bootargs.
         dtb = f"mvp-guest-g{index}.dtb" if version == 1 else \
-            f"mvp-guest-g{index}-{name}.dtb"
+            f"mvp-guest-g{index}-{base or name}.dtb"
         require(domain.get("kernel") == "Image" and domain.get("dtb") == dtb,
                 f"{label} does not name the pinned Image and its own DTB")
         require(version != 1 or
@@ -911,7 +950,7 @@ def check(scenario, layout, dts):
     names = set()
     variant_keys = {1: VARIANT_KEYS, 2: VARIANT_KEYS_V2,
                     3: VARIANT_KEYS_V3, 4: VARIANT_KEYS_V3,
-                    5: VARIANT_KEYS_V3}[version]
+                    5: VARIANT_KEYS_V3, 6: VARIANT_KEYS_V3}[version]
     for variant in scenario.get("variants", []):
         require(isinstance(variant, dict) and set(variant) <= variant_keys,
                 f"variant {variant!r} has unknown keys")
@@ -1672,6 +1711,31 @@ def policy_input(scenario_path, scenario, policy, negative=None):
     return scenario, policy_bytes
 
 
+def test_input(scenario_path, scenario, policy, policy_bytes, test,
+               negative=None):
+    """--test TEST (planning/mvp-m18-design.md, 5.3): a v6 scenario's test
+    scenario, a configuration of its own named SCENARIO-TEST, whose edits
+    tools/policy-check.py's test_applied() applies; and its record, the
+    edit file's name and SHA-256. (scenario, policy bytes, record)."""
+    require(version_of(scenario) == 6 and negative is None, "--test names "
+            "a v6 scenario's test scenario, without --negative")
+    directory = pathlib.Path(scenario_path).parent
+    scenario, policy_bytes = policy.test_applied(directory, test, scenario,
+                                                 policy_bytes)
+    file = f"test-scenarios/{test}.json"
+    return scenario, policy_bytes, {"file": file, "sha256": hashlib.sha256(
+        (directory / file).read_bytes()).hexdigest()}
+
+
+def test_images(images, base, record):
+    """A test scenario's expectations: each names its scenario, BASE, from
+    whose file it is made and whose descriptor, trees, and tables it runs
+    under, and the test's RECORD. Returns the pairs, {image: BASE}."""
+    for image in images.values():
+        image.update(scenario=base, test=record)
+    return {name: base for name in images}
+
+
 def v4_input(scenario_path, scenario, policy, platform, negative=None):
     """A v4 scenario's policy and platform description and, for NEGATIVE,
     those of that build-time negative image: tools/policy-check.py's
@@ -1920,6 +1984,34 @@ def management(grants, calls, checked=True):
     return out, states
 
 
+def denials_of(domains, binding, pages):
+    """Each domain's window rights (V4) and denied accesses, and each
+    access's entry, its kind the one its page's leaf gives (check_v3()'s
+    rules, which check_v6() shares); returns the entries and accesses."""
+    denials, accesses = {}, []
+    for domain, bound in zip(domains, binding):
+        index, label = bound["index"], f"domains[{bound['index']}]"
+        require(domain["window"].get("rights") == WINDOW_RIGHTS,
+                f"{label}.window.rights are not read write execute (V4)")
+        accesses.append(denied_accesses(domain.get("deny"), label))
+        entries = denials[str(index)] = []
+        for seq, (access, gpa) in enumerate(accesses[-1], 1):
+            where = f"{label}.deny[{seq - 1}]"
+            require(gpa % 8 == 0 and gpa >> 2 < 1 << 39,
+                    f"{where} is not a doubleword-aligned GPA below 2^41")
+            require(not bound["gpa"] <= gpa < bound["gpa"] + bound["bytes"],
+                    f"{where} is in its own window, which its root maps")
+            held = next((page["rights"][index] for page in pages
+                         if page["gpa"] <= gpa < page["gpa"] + page["bytes"]),
+                        [])
+            require(not held or access == "store" and "write" not in held,
+                    f"{where} is an access its page's leaf grants")
+            entries.append({"seq": seq, "access": access, "kind":
+                            "read-only" if held else "unmapped",
+                            "gpa": f"{gpa:#x}"})
+    return denials, accesses
+
+
 def check_v3(scenario, layout, dts, binding, report, policy):
     """M2's rules (planning/mvp-m2-plan.md, "Scenarios and the harness"),
     after the policy check: the pages with the rights the page check
@@ -1990,30 +2082,13 @@ def check_v3(scenario, layout, dts, binding, report, policy):
                 for own in lines.values()), "expect.domain_lines is not "
             f"each role's text, with one {BOOTARGS_TEMPLATE!r} and one "
             "MVPINIT 02 line")
-    denials = {}
+    denials, accesses = denials_of(domains, binding, pages)
     for domain, bound in zip(domains, binding):
         index, label = bound["index"], f"domains[{bound['index']}]"
-        require(domain["window"].get("rights") == WINDOW_RIGHTS,
-                f"{label}.window.rights are not read write execute (V4)")
-        accesses = denied_accesses(domain.get("deny"), label)
-        entries = denials[str(index)] = []
-        for seq, (access, gpa) in enumerate(accesses, 1):
-            where = f"{label}.deny[{seq - 1}]"
-            require(gpa % 8 == 0 and gpa >> 2 < 1 << 39,
-                    f"{where} is not a doubleword-aligned GPA below 2^41")
-            require(not bound["gpa"] <= gpa < bound["gpa"] + bound["bytes"],
-                    f"{where} is in its own window, which its root maps")
-            held = next((page["rights"][index] for page in pages
-                         if page["gpa"] <= gpa < page["gpa"] + page["bytes"]),
-                        [])
-            require(not held or access == "store" and "write" not in held,
-                    f"{where} is an access its page's leaf grants")
-            entries.append({"seq": seq, "access": access, "kind":
-                            "read-only" if held else "unmapped",
-                            "gpa": f"{gpa:#x}"})
         try:
             bootargs = dts.guest_bootargs(index, init=dts.page_arguments(
-                roles[index], [page["gpa"] for page in pages], accesses))
+                roles[index], [page["gpa"] for page in pages],
+                accesses[index]))
         except ValueError as error:
             raise ScenarioError(f"{label}: {error}") from None
         require(domain.get("bootargs") == bootargs,
@@ -2142,14 +2217,16 @@ def check_v3(scenario, layout, dts, binding, report, policy):
 V4_ROLES = ("served", "service")
 
 
-def channel_roles(scenario, layout, dts, binding, report, roles):
+def channel_roles(scenario, layout, dts, binding, report, roles, deny=False,
+                  base=None):
     """What a v4 and a v5 scenario share (planning/mvp-m15-design.md, 4.3;
     planning/mvp-m16-design.md, 4.3): channel pages alone, each with its
     ends' rights, which the page check admits, and each VS domain's leaf
     (pte() of the report's derived flags); ROLES' domain lines, each with
     one bootargs template and one MVPINIT 02 line; each window read, write,
-    and execute; no denied access; and the bootargs of tools/gen-dts.py,
-    which the pinned DTBs carry. Returns the pages."""
+    and execute; no denied access (a v6 scenario's DENY admits them); and
+    the bootargs of tools/gen-dts.py, which the pinned DTBs carry (a test
+    scenario's, those of its scenario, BASE). Returns the pages."""
     domains = scenario["domains"]
     flags = {(grant["subject"], grant["object"]): int(
         grant["derived"]["flags"], 16) for grant in report["grants"]
@@ -2183,11 +2260,11 @@ def channel_roles(scenario, layout, dts, binding, report, roles):
             "MVPINIT 02 line")
     for domain, bound in zip(domains, binding):
         label = f"domains[{bound['index']}]"
-        require(domain["window"].get("rights") == WINDOW_RIGHTS and
-                domain.get("deny") == [], f"{label}'s window rights are not "
-                "read write execute, or it declares a denied access")
+        require(domain["window"].get("rights") == WINDOW_RIGHTS and (
+            deny or domain.get("deny") == []), f"{label}'s window rights are "
+            "not read write execute, or it declares a denied access")
         require(domain.get("bootargs") == dts.values(
-            layout, bound["index"], scenario["name"])["BOOTARGS"],
+            layout, bound["index"], base or scenario["name"])["BOOTARGS"],
             f"{label}.bootargs differs from tools/gen-dts.py's, which the "
             "pinned DTBs carry")
     return pages
@@ -2751,10 +2828,143 @@ def check_v5(scenario, layout, dts, binding, report, policy):
                                for state in held]}}
 
 
-def seal(scenario, policy_bytes, layout, dts, policy, platform=None):
+def management_v6(sealed, calls):
+    """A v6 scenario's management calls, one list in the boot's order
+    (expect.mgmt), each with the result that hart 0's decision gives it
+    (planning/mvp-m18-design.md, 4.4), in its checks' order: FID 5 is
+    local, another FID not supported, neither with a row; a target that is
+    no VS domain, or a notification without bits, an invalid parameter;
+    the caller itself, no grant, or a bit that no binding gives, denied; a
+    phase that the function does not allow, an invalid state. A VS
+    domain's own reboot restarts it where it is restartable (rows 3 and 4;
+    else the boot fails, row 7). Each VS domain's run is 1 at boot, one
+    more at each restart. The model is sequential: a request that another
+    involves, or a stale one, is the judge's. Returns hart 0's rows."""
+    grants = {(g["from"], g["to"]): g["permissions"] for g in sealed[
+        "grants"]}
+    binds = {(b["from"], b["to"]): b["bits"] for b in sealed["restart"][
+        "bindings"]}
+    copies = [c["domain"] for c in sealed["restart"]["restartable"]]
+    phase, run = ["running"] * DOMAINS, [1] * DOMAINS
+    out = {str(index): [] for index in range(DOMAINS)}
+    require(isinstance(calls, list), "expect.mgmt is not one list of the "
+            "boot's management calls")
+    for call in calls:
+        require(isinstance(call, dict) and type(call.get("domain")) is int
+                and 0 <= call["domain"] < DOMAINS and type(call.get(
+                    "result")) is int and (set(call) == {
+                        "domain", "reboot", "result"} and call["reboot"] in (
+                        "cold", "warm") or set(call) - {"bits"} == {
+                        "domain", "fid", "target", "result"} and type(
+                        call["fid"]) is type(call["target"]) is int and (
+                        "bits" in call) == (call["fid"] == 4) and re.fullmatch(
+                        r"0x[0-9a-f]{1,16}", str(call.get("bits", "0x0")))),
+                f"management call {call!r} is not a VS domain's FID, "
+                "target, bits for FID 4, and result, or its own reboot")
+        caller, reboot, fid = call["domain"], call.get("reboot"), call.get(
+            "fid")
+        require(phase[caller] == "running", f"VS domain {caller} calls "
+                f"while {phase[caller]}")
+        target, bits = call.get("target", caller), int(call.get(
+            "bits", "0x0"), 16)
+        name, grant, allowed, word = ("reboot", None, "running", "restarted") \
+            if reboot else MGMT_V6.get(fid, (None,) * 4)
+        require(not reboot or caller in copies, f"VS domain {caller}'s "
+                "reboot fails the boot: it is not restartable (4.4, row 7)")
+        result = SBI_SUCCESS if reboot or fid == 5 else SBI_NOT_SUPPORTED \
+            if name is None else SBI_INVALID_PARAM if not 0 <= target < \
+            DOMAINS or fid == 4 and not bits else SBI_DENIED if target == \
+            caller or (bits & ~binds.get((caller, target), 0) if fid == 4
+                       else grant not in grants.get((caller, target), ())) \
+            else SBI_INVALID_STATE if phase[target] not in allowed.split() \
+            else SBI_SUCCESS
+        require(result == call["result"], f"VS domain {caller}'s "
+                f"{name or fid} of {target} gets {result} from hart 0's "
+                f"decision (4.4), not {call['result']}")
+        if name is None:
+            continue
+        before = run[caller]
+        if result == SBI_SUCCESS:
+            word = word or phase[target]
+            phase[target] = "running" if word == "restarted" else word
+            run[target] += word == "restarted"
+        rows = out[str(caller)]
+        rows.append(dict({"seq": len(rows) + 1, "fid": fid, "fid_name": name,
+                          "target": target, "run": before, "target_run":
+                          None if result == SBI_INVALID_PARAM else
+                          run[target], "result": result, "target_state":
+                          word if result == SBI_SUCCESS else "-"},
+                         **({"type": reboot} if reboot else {}),
+                         **({"bits": hex(bits)} if fid == 4 else {})))
+    return out
+
+
+def check_v6(scenario, layout, dts, binding, report, policy, base=None):
+    """M18's rules (planning/mvp-m18-design.md, 4.3 to 4.5 and 4.13),
+    after the policy check: channel_roles()'s, with check_v3()'s denials,
+    which the trees' bootargs carry (a test scenario's, its scenario
+    BASE's), for restart-host and restart-prot under the plain guest
+    (4.18); no console input; the measured VS domain over its Image and
+    tree; M2's accepted exits; the management calls (management_v6());
+    the report, with its notification grants; and no variant but an off
+    copy. Returns what the header and the expectations take."""
+    expect, domains = scenario["expect"], scenario["domains"]
+    roles = [domain.get("role") for domain in domains]
+    require(roles == ["restart-host", "restart-prot"] and dts.FLAVOUR ==
+            "linux", "the VS domains' roles are not restart-host and "
+            "restart-prot, under the plain guest (4.13, 4.18)")
+    pages = channel_roles(scenario, layout, dts, binding, report, roles, True,
+                          base)
+    denials, accesses = denials_of(domains, binding, pages)
+    require(expect.get("denials") == denials, "expect.denials is not each "
+            "VS domain's denied accesses, in order, with the kind its leaves "
+            "give each")
+    require(all(f"be.deny={','.join(f'{a}@{g:#x}' for a, g in own)}" in
+                bound["bootargs"].split() for own, bound in zip(
+                    accesses, binding)), "a VS domain's denied accesses are "
+            "not its tree's be.deny")
+    require(not any(bound["console_input"] for bound in binding),
+            "a v6 scenario's VS domain takes console input")
+    require(scenario["measurement"] == {"domain": 1, "inputs": [
+        "kernel", "dtb", "configuration_identity"]}, "the measurement is "
+        "not restart-prot's, over its Image, its tree, and the identity")
+    exits = expect["exit_classes"] + ["denial", "mgmt"]
+    require(scenario.get("accepted_exits") == exits, "accepted_exits is not "
+            "M0's exit classes plus denial and mgmt")
+    granted = {klass: [{key: grant[key] for key in (
+        "subject", "object", "permissions", "source")} for grant in report[
+        "grants"] if grant["class"] == klass] for klass in (
+        "domain", "notification")}
+    require(expect.get("report") == {
+        "grants": len(report["grants"]), "flows": report["flows"],
+        "management": granted["domain"], "notifications": granted[
+            "notification"]}, "expect.report is not the authority report's "
+        "grants, flows, and management and notification grants")
+    variants = scenario.get("variants", [])
+    require(len(variants) <= 1 and all(OFF_COPY_KEY in variant for variant
+                                       in variants), "a v6 scenario's one "
+            "variant is not its off copy")
+    sealed = {"pages": pages, "roles": roles, "denials": denials,
+              "accepted_exits": exits, "report": report, "secret_page": None,
+              "config": report["identity"]["configuration_identity"],
+              "level0": [layout[f"G{index}_LEVEL0_HPA"] for index in range(
+                  DOMAINS)], "grants": [dict(g) for g in scenario["grants"]],
+              "restart": {"bindings": [{
+                  "from": b["from"], "to": b["to"], "bits": int(b["bits"], 16),
+                  "restart": 1 << b["restart_bit"] if "restart_bit" in b
+                  else 0} for b in scenario["bindings"]], "restartable": [{
+                      "domain": c["domain"], "hart": binding[c["domain"]][
+                          "hart"], "hpa": int(c["hpa"], 16), "bytes": int(
+                          c["bytes"], 16)} for c in scenario["restartable"]]}}
+    sealed["mgmt"] = management_v6(sealed, expect.get("mgmt"))
+    return sealed
+
+
+def seal(scenario, policy_bytes, layout, dts, policy, platform=None,
+         base=None):
     """For a v2 to v5 scenario the policy check first (a v4 one's with its
     platform description), then every rule: the binding, and what a v2 to
-    v5 scenario adds (None for v1)."""
+    v5 scenario adds (None for v1). BASE: a test scenario's scenario."""
     version = version_of(scenario)
     if version == 1:
         binding = check(scenario, layout, dts)
@@ -2763,13 +2973,14 @@ def seal(scenario, policy_bytes, layout, dts, policy, platform=None):
     require(policy is not None, "a v2 scenario needs --policy-tool, "
             "tools/policy-check.py")
     report = policy_check(policy, scenario, policy_bytes, layout, platform)
-    binding = check(scenario, layout, dts)
+    binding = check(scenario, layout, dts, base)
     sealed = check_v2(scenario, layout, dts, binding, report, policy) \
         if version == 2 else check_v3(scenario, layout, dts, binding, report,
                                       policy) if version == 3 else check_v4(
         scenario, layout, dts, binding, report, policy, platform) \
         if version == 4 else check_v5(scenario, layout, dts, binding, report,
-                                      policy)
+                                      policy) if version == 5 else check_v6(
+        scenario, layout, dts, binding, report, policy, base)
     # M7-4's console variants, after every rule of the scenario's own.
     check_console(scenario, binding, layout, dts, version)
     # The MVP core profile, which must be the report's (stop condition 11).
@@ -3290,7 +3501,10 @@ def pages_header(sealed):
         f"#define BE_MVP_SCENARIO_MEASURED_DOMAIN\tBE_MVP_C({sealed['prot']})"]
         if secret else [
         f"/* A v{5 if 'remap' in sealed else 4} scenario's: no secret page "
-        f"and no measured {'VS ' if 'remap' in sealed else ''}domain. */"]) + [
+        f"and no measured {'VS ' if 'remap' in sealed else ''}domain. */"]
+        if "restart" not in sealed else [
+        "/* A v6 scenario's: no secret page, and no MEASURED_DOMAIN: each VS",
+        " * domain's launch records are its Image and its tree alone. */"]) + [
         f"#define BE_MVP_SCENARIO_GRANTS\t\tBE_MVP_C({len(grants)})"]
     initializer = ["#define BE_MVP_SCENARIO_GRANT_INITIALIZER { \\"]
     for index, grant in enumerate(grants):
@@ -3398,6 +3612,60 @@ def states_header(sealed, binding, layout):
     return defines + [""], asserts
 
 
+def restart_header(sealed):
+    """A v6 header's restartable VS domains with their pristine copies,
+    and its notification bindings, by the names that the monitor reads
+    (planning/mvp-m18-design.md, 4.3 and 4.5); the assertions use the
+    layout's names alone."""
+    copies = {c["domain"]: c for c in sealed["restart"]["restartable"]}
+    bindings, name = sealed["restart"]["bindings"], "BE_MVP_SCENARIO_PRISTINE"
+    defines = [
+        "/* The restartable VS domains, each with its pristine copy, and the",
+        " * notification bindings (planning/mvp-m18-design.md, 4.3, 4.5). */",
+        "#define BE_MVP_SCENARIO_RESTART\t\t1",
+        "#define BE_MVP_SCENARIO_RESTARTABLE\tBE_MVP_C("
+        f"{sum(1 << domain for domain in copies):#x})",
+        f"#define {name}_DTB_OFFSET\tBE_MVP_C({PRISTINE_DTB_OFFSET:#x})",
+        f"#define {name}_IMAGE_MAX\tBE_MVP_C({PRISTINE_DTB_OFFSET:#x})"]
+    asserts = []
+    for domain, copy_ in sorted(copies.items()):
+        at = f"{name}{domain}_"
+        defines += [f"#define {at}HPA\tBE_MVP_C({copy_['hpa']:#x})",
+                    f"#define {at}BYTES\tBE_MVP_C({copy_['bytes']:#x})"]
+        asserts += [
+            f"_Static_assert({at}HPA >= BE_MVP_STAGING_HPA + "
+            "BE_MVP_STAGING_BYTES &&",
+            f"\t       {at}HPA + {at}BYTES <= BE_MVP_G0_HPA &&",
+            f"\t       ({at}BYTES & ({at}BYTES - 1)) == 0 &&",
+            f"\t       ({at}HPA & ({at}BYTES - 1)) == 0 &&",
+            f"\t       {name}_DTB_OFFSET + BE_MVP_DTB_BYTES <= {at}BYTES,",
+            f"\t       \"copy {domain} is naturally aligned in the free "
+            "range, with its tree's room\");"]
+    defines += [f"#define {name}_INITIALIZER {{ \\"] + [
+        f"\t{{ {name}{domain}_HPA, {name}{domain}_BYTES }}, \\"
+        if domain in copies else "\t{ BE_MVP_C(0), BE_MVP_C(0) }, \\"
+        for domain in range(DOMAINS)] + [
+        "}", f"#define BE_MVP_SCENARIO_NOTIFY_BINDINGS\tBE_MVP_C("
+        f"{len(bindings)})"]
+    initializer = ["#define BE_MVP_SCENARIO_NOTIFY_INITIALIZER { \\"]
+    for index, binding in enumerate(bindings):
+        at = f"BE_MVP_SCENARIO_NOTIFY{index}_"
+        defines += [f"#define {at}FROM\tBE_MVP_C({binding['from']})",
+                    f"#define {at}TO\tBE_MVP_C({binding['to']})",
+                    f"#define {at}BITS\tBE_MVP_C({binding['bits']:#x})",
+                    f"#define {at}RESTART\tBE_MVP_C({binding['restart']:#x})"]
+        initializer += [f"\t{{ {at}FROM, {at}TO, \\",
+                        f"\t  {at}BITS, {at}RESTART }}, \\"]
+        asserts += [
+            f"_Static_assert({at}FROM < BE_MVP_DOMAINS && {at}TO < "
+            "BE_MVP_DOMAINS &&",
+            f"\t       {at}FROM != {at}TO && {at}BITS != 0 &&",
+            f"\t       ({at}BITS & {at}RESTART) == 0,",
+            f"\t       \"binding {index} joins two VS domains, its bits "
+            "apart from its restart bit\");"]
+    return defines + initializer + ["}", ""], asserts
+
+
 def header(name, binding, digest, layout, sealed=None, log=None):
     """The scenario's header; LOG, its log constants' lines
     (log_header())."""
@@ -3405,6 +3673,9 @@ def header(name, binding, digest, layout, sealed=None, log=None):
                         channel_header)(sealed)
     if sealed and "remap" in sealed:
         more, checks = states_header(sealed, binding, layout)
+        defines, asserts = defines + more, asserts + checks
+    if sealed and "restart" in sealed:
+        more, checks = restart_header(sealed)
         defines, asserts = defines + more, asserts + checks
     defines += log or []
     lines = [
@@ -3749,11 +4020,17 @@ def mgmt_lines(binding, mgmt):
     prints for each (planning/mvp-m2-plan.md, Markers): the requester's
     hart and domain, its sequence number, the function, the target, the
     signed result, and the target's state after a granted call (- for a
-    refused one)."""
+    refused one); a v6 row's run, type, target run, and bits too, each
+    after its field (planning/mvp-m18-design.md, 4.4)."""
+    def v6(entry, key):
+        return f"{key}={'none' if entry[key] is None else entry[key]} " \
+            if key in entry else ""
     return {domain: [dict(entry, line=line(
         f"BE_MVP:MGMT hart={binding[int(domain)]['hart']} domain={domain} "
-        f"seq={entry['seq']} fid={entry['fid_name']} "
-        f"target={entry['target']} result={entry['result']} "
+        f"{v6(entry, 'run')}seq={entry['seq']} fid={entry['fid_name']} "
+        f"{v6(entry, 'type')}target={entry['target']} "
+        f"{v6(entry, 'target_run')}{v6(entry, 'bits')}"
+        f"result={entry['result']} "
         f"target_state={entry['target_state']} ticks=<T> service=<T>"))
         for entry in entries] for domain, entries in mgmt.items()}
 
@@ -4084,6 +4361,75 @@ def expectations_v5(scenario, binding, layout, digest, sealed, report_sha):
     return {name: dict(common, image=name, outcome={"pass": True},
                        toolchains=["gcc", "clang"], control_lines=before,
                        domain_control_lines=per_domain, final_lines=after)}
+
+def expectations_v6(scenario, binding, layout, digest, sealed, report_sha):
+    """{image: expectation} for a v6 scenario (schema be-mvp-expect-v6,
+    planning/mvp-m18-design.md, 4.13): v3's fields without the secret and
+    the requests, each VS domain's lines given once (the capture checker
+    applies a restartable VS domain's to each of its runs, which the
+    judge declares); hart 0's COPY_FILLED for each pristine copy, each
+    DOMAIN_SHUTDOWN with its take count, and the MGMT rows in their v6
+    form (mgmt_lines()); the measured VS domain, whose launch inputs are
+    the log's (apply_log()); and the restart section: each restartable VS
+    domain's copy and offsets, and each binding's bits and restart bit."""
+    name, expect, report = scenario["name"], scenario["expect"], sealed[
+        "report"]
+    extra = page_lines(sealed, binding)
+    extra["06"] = [f"BE_MVP:06 COPY_FILLED domain={c['domain']} copy="
+                   f"{c['hpa']:#x} image_bytes=<K> dtb_bytes="
+                   f"{layout['DTB_BYTES']:#x} ticks=<T>"
+                   for c in sealed["restart"]["restartable"]]
+    before, per_domain, after = control_lines(
+        name, binding, layout, layout["OUTBOUND_RING_BYTES"],
+        layout["RUN_BUDGET"], extra=extra, refused=str(expect["counters"].get(
+            "refused", {}).get("exact", "<N>")), spv=SPV, core=sealed["core"])
+    for chain in per_domain.values():
+        chain[-1] = line(chain[-1]["template"].replace(
+            " lines=<N> ", " lines=<N> take=<N> "))
+    mgmt = mgmt_lines(binding, sealed["mgmt"])
+    images = {name: {
+        "schema": EXPECT_SCHEMA_V6, "scenario": name,
+        "scenario_sha256": digest, "terminal_regex": TERMINAL_REGEX,
+        "domains": [dict({key: domain[key] for key in (
+            "index", "hart", "vmid", "root", "hgatp", "block", "gpa", "hpa",
+            "bytes", "prefix", "bootargs")}, role=sealed["roles"][domain[
+                "index"]]) for domain in binding],
+        "domain_lines": {str(domain["index"]): [
+            template.replace("<bootargs>", domain["bootargs"])
+            for template in expect["domain_lines"][sealed["roles"][
+                domain["index"]]]] for domain in binding},
+        "domain_placeholders": ROLE_PLACEHOLDERS,
+        "rejected": expect["rejected"],
+        "counters": runtime_counters(expect["counters"],
+                                     layout["RUN_BUDGET"], layout),
+        "exit_classes": expect["exit_classes"],
+        "exit_sum": ["sbi", "denials"],
+        "sbi_terms": [term for term in expect["exit_classes"]
+                      if term not in ("ipi", "tick")] + ["mgmt"],
+        "sbi_derived": {"mgmt": {domain: {"exact": len(entries)}
+                                 for domain, entries in mgmt.items()}},
+        "accepted_exits": sealed["accepted_exits"],
+        "concurrency": expect["concurrency"],
+        "denials": deny_lines(binding, sealed),
+        "report": dict(expect["report"], file=REPORT_FILE, sha256=report_sha,
+                       configuration_identity=sealed["config"]),
+        "pages": [dict({key: page[key] for key in page if key not in (
+            "gpa", "hpa", "bytes", "leaves")}, **{key: hex(page[key])
+                                                  for key in ("gpa", "hpa",
+                                                              "bytes")},
+            leaves=[None if leaf is None else hex(leaf)
+                    for leaf in page["leaves"]]) for page in sealed["pages"]],
+        "grants": sealed["grants"], "mgmt": mgmt,
+        "measurement": {"domain": 1, "hart": binding[1]["hart"]},
+        "restart": {"restartable": [dict(c, hpa=hex(c["hpa"]), bytes=hex(
+            c["bytes"]), image_offset="0x0", dtb_offset=hex(
+            PRISTINE_DTB_OFFSET)) for c in sealed["restart"]["restartable"]],
+            "bindings": [dict(b, bits=hex(b["bits"]), restart=hex(b[
+                "restart"])) for b in sealed["restart"]["bindings"]]},
+        "image": name, "outcome": {"pass": True}, "toolchains": [
+            "gcc", "clang"], "control_lines": before,
+        "domain_control_lines": per_domain, "final_lines": after}}
+    return images
 
 # ---------------------------------------------- M7-4: the console variants
 # planning/mvp-m7-plan.md, Q4, Q8, Q12, Q15, D-2, D-4, D-5, and D-11: each
@@ -4884,6 +5230,14 @@ def run_class(variant, probe=False):
         else "post-launch-failure"
 
 
+def pristine_image(files):
+    """A v6 scenario's Image, which a pristine copy holds before its tree
+    (planning/mvp-m18-design.md, 4.3)."""
+    require(len(files["Image"]) <= PRISTINE_DTB_OFFSET, "the Image is "
+            f"longer than a pristine copy's {PRISTINE_DTB_OFFSET:#x} bytes "
+            "before its tree (4.3)")
+
+
 def guest_files(guest, dts, layout):
     """The guest's Image and every device tree tools/gen-dts.py makes,
     {file name: bytes}, from the guest build directory GUEST; each device
@@ -5244,7 +5598,7 @@ def scenario_logs(scenario, binding, layout, files, core_of, sealed, policy,
 
 def generate(scenario_path, layout_path, dts_path, out, policy_path=None,
              negative=None, guest=None, flavour="linux", boundary_images=(),
-             pairing=None, control=None, platform_path=None):
+             pairing=None, control=None, platform_path=None, test=None):
     data = pathlib.Path(scenario_path).read_bytes()
     digest = hashlib.sha256(data).hexdigest()
     scenario = monitor_variants(flavour_lines(json.loads(data), flavour),
@@ -5260,6 +5614,7 @@ def generate(scenario_path, layout_path, dts_path, out, policy_path=None,
     # Linux guest).
     dts.select_flavour(flavour)
     platform = platform_of(policy, platform_path, version)
+    base = record = None
     if version == 4:
         layout = unit_layout(layout, layout_path, dts)
         scenario, policy_bytes, platform = v4_input(
@@ -5269,14 +5624,20 @@ def generate(scenario_path, layout_path, dts_path, out, policy_path=None,
             layout
         scenario, policy_bytes = policy_input(scenario_path, scenario,
                                               policy, negative)
+    if test is not None:
+        base = scenario["name"]
+        scenario, policy_bytes, record = test_input(
+            scenario_path, scenario, policy, policy_bytes, test, negative)
     require(negative is None or version >= 2,
             "--negative names a v2 scenario's build-time negative image")
     binding, sealed = seal(scenario, policy_bytes, layout, dts, policy,
-                           platform)
+                           platform, base)
     # A build-time negative never yields a header: the check above stops it.
     require(negative is None, f"the negative image {negative} passes the "
             "policy check")
     files = guest_files(guest, dts, layout)
+    if version == 6:
+        pristine_image(files)
     out = pathlib.Path(out)
     (out / "expect").mkdir(parents=True, exist_ok=True)
 
@@ -5310,13 +5671,17 @@ def generate(scenario_path, layout_path, dts_path, out, policy_path=None,
         report = policy.render(sealed["report"])
         report_sha = hashlib.sha256(report).hexdigest()
         (out / REPORT_FILE).write_bytes(report)
-        images = {2: expectations_v2, 5: expectations_v5}.get(
-            version, expectations_v3)(scenario, binding, layout, digest,
-                                      sealed, report_sha)
+        images = {2: expectations_v2, 5: expectations_v5,
+                  6: expectations_v6}.get(version, expectations_v3)(
+            scenario, binding, layout, digest, sealed, report_sha)
         listing += [f"policy {scenario['policy']} "
                     f"sha256={hashlib.sha256(policy_bytes).hexdigest()}",
                     f"report {REPORT_FILE} sha256={report_sha} "
                     f"config={config}"]
+    pairs = read_pairing(pairing)
+    if record:
+        pairs.update(test_images(images, base, record))
+        listing.append(f"test {record['file']} sha256={record['sha256']}")
     images.update(console_images(
         scenario, scenario_path, images, binding, layout, dts, sealed,
         layout["RING_PEAK_BUDGET"], bin_count(layout_path)))
@@ -5341,8 +5706,8 @@ def generate(scenario_path, layout_path, dts_path, out, policy_path=None,
     require(control in CONTROL_STEPS or not boundary_images,
             "boundary-on images need the control hart's step "
             "(--control-hart)")
-    apply_boundary(images, scenario, set(boundary_images),
-                   read_pairing(pairing), control or "boot")
+    apply_boundary(images, scenario, set(boundary_images), pairs,
+                   control or "boot")
     (out / "mvp-scenario.h").write_text(
         header(scenario["name"], binding, digest, layout, sealed,
                log_header(scenario, logs, [probe["name"] for probe in
@@ -5399,8 +5764,10 @@ PROFILE_RUNS = {
                  "breach-g1", "breach-g0-off", "breach-g1-off", "breach-c",
                  "breach-c-off",
                  # M15's io-service (planning/mvp-m15-design.md, 4.13);
-                 # M16's remap (planning/mvp-m16-design.md, 4.10).
-                 "io-service", "remap"),
+                 # M16's remap (planning/mvp-m16-design.md, 4.10); M18's
+                 # restart and its off copy (planning/mvp-m18-design.md,
+                 # 4.13).
+                 "io-service", "remap", "restart", "restart-off"),
     "pre-measurement": ("payload", "no-sstc", "firmware-version",
                         "reader-write", "secret-shared",
                         "response-writable",
@@ -5512,8 +5879,9 @@ def log_self_test(scenario, scenario_path, binding, sealed, layout, files,
                            lines["launch"] + lines["block"] + [
                                lines["barrier"]] and (log["sequence"] ==
                                                       "probe" or templates[
-                               at - added - 1].startswith(
-                               "BE_MVP:06 PAYLOAD_PLACED domain=1 ")) and [
+                               at - added - 1].startswith((
+                               "BE_MVP:06 PAYLOAD_PLACED domain=1 ",
+                               "BE_MVP:06 COPY_FILLED "))) and [
                 entry["template"] for entry in images[image]["final_lines"]
                 ][-2:] == [lines["terminal"],
                            "BE_MVP:14 SHUTDOWN type=0 reason=0"]))
@@ -5598,7 +5966,7 @@ def log_self_test(scenario, scenario_path, binding, sealed, layout, files,
 
 
 def self_test(scenario_path, layout_path, dts_path, policy_path=None,
-              guest=None, flavour="linux", platform_path=None):
+              guest=None, flavour="linux", platform_path=None, scratch=None):
     """Each mutation of the scenario must be refused for its own reason."""
     data = pathlib.Path(scenario_path).read_bytes()
     scenario = monitor_variants(flavour_lines(json.loads(data), flavour),
@@ -5619,6 +5987,15 @@ def self_test(scenario_path, layout_path, dts_path, policy_path=None,
     if version_of(scenario) == 5:
         return self_test_v5(scenario_path, scenario, layout, dts, policy,
                             layout_path, files)
+    if version_of(scenario) == 6:
+        require(scratch, "a v6 scenario's self-test needs --scratch")
+        return self_test_v6(scenario_path, scenario, layout, dts, policy,
+                            files, scratch, [
+                                "--layout", str(layout_path), "--dts-tool",
+                                str(dts_path), "--policy-tool",
+                                str(policy_path), "--monitor", MONITOR,
+                                "--guest-flavour", flavour] + (
+                                    ["--guest", str(guest)] if guest else []))
     if version_of(scenario) >= 2:
         if version_of(scenario) == 3:
             return self_test_v3(scenario_path, scenario, layout, dts,
@@ -6944,6 +7321,286 @@ def self_test_v5(scenario_path, scenario, layout, dts, policy, layout_path,
     return 0 if not failed else 1
 
 
+def self_test_v6(scenario_path, scenario, layout, dts, policy, files,
+                 scratch, argv):
+    """A v6 scenario: each mutation refused for its own reason, each
+    build-time negative image among them; management_v6()'s answers and
+    rows over the vocabulary's phases, and a call on the caller itself;
+    the Image's bound; the header's part and the expectation against
+    planning/mvp-m18-design.md's 4.3, 4.4, and 4.13 and the monitor's
+    line forms; a test scenario (--test, 5.3) and what --test refuses, and
+    one made through main() into SCRATCH with ARGV, the generation's other
+    arguments; and M9's log in its image (log_self_test())."""
+    _, policy_bytes = policy_input(scenario_path, scenario, policy)
+    binding, sealed = seal(scenario, policy_bytes, layout, dts, policy)
+
+    def at(path, value=None):
+        """Set PATH in a copy of the scenario to VALUE."""
+        def mutate(data):
+            for step in path[:-1]:
+                data = data[step]
+            data[path[-1]] = value
+        return mutate
+
+    def mgmt(*rows):
+        return at(("expect", "mgmt"), [dict(zip((
+            "domain", "fid", "target", "result", "bits"), row))
+            for row in rows])
+
+    def both(*mutations):
+        return lambda data: [mutate(data) for mutate in mutations]
+
+    cases = [
+        ("the roles swapped", both(*(at(("domains", index, "role"), role)
+                                     for index, role in enumerate((
+                                         "restart-prot", "restart-host")))),
+         "are not restart-host and restart-prot"),
+        ("the CHERI guest", lambda data: dts.select_flavour("cheri-linux"),
+         "under the plain guest"),
+        ("a denied access that its tree does not make", both(
+            at(("domains", 0, "deny", 1, "gpa"), "0x114000008"),
+            at(("expect", "denials", "0", 1, "gpa"), "0x114000008")),
+         "are not its tree's be.deny"),
+        ("a denial's kind not its leaf's", at((
+            "expect", "denials", "1", 0, "kind"), "unmapped"),
+         "expect.denials is not"),
+        ("console input", at(("domains", 1, "console_input"), True),
+         "takes console input"),
+        ("the measurement over VS domain 0", at(("measurement", "domain"),
+                                                0), "the measurement is not"),
+        ("accepted exits without mgmt", at(("accepted_exits",), scenario[
+            "accepted_exits"][:-1]), "accepted_exits is not"),
+        ("a report without the notification grants", at((
+            "expect", "report", "notifications"), []), "expect.report is not"),
+        ("a variant other than the off copy", at(("variants",), scenario[
+            "variants"] + [{"name": "extra", "toolchains": ["gcc"],
+                            "where": ["qemu"], "change": "x", "pass": True}]),
+         "one variant is not its off copy"),
+        ("the calls by VS domain", at(("expect", "mgmt"), {"0": [], "1": []}),
+         "is not one list"),
+        ("a notification without its bits", mgmt((0, 4, 1, -3)),
+         "is not a VS domain's FID"),
+        ("a reboot of VS domain 0", at(("expect", "mgmt"), [
+            {"domain": 0, "reboot": "cold", "result": 0}]),
+         "it is not restartable (4.4, row 7)"),
+        ("a call from a paused VS domain", mgmt((0, 0, 1, 0), (
+            1, 4, 0, 0, "0x1")), "VS domain 1 calls while paused"),
+        ("FID 6 answered", mgmt((0, 6, 1, 0)), "gets -2"),
+        ("FID 5 refused", mgmt((0, 5, 0, -2)), "gets 0"),
+        ("a target that is no VS domain", mgmt((0, 0, 2, 0)), "gets -3"),
+        ("a notification of no bits", mgmt((0, 4, 1, 0, "0x0")), "gets -3"),
+        ("a call on itself", mgmt((0, 0, 0, 0)), "gets -4"),
+        ("a pause without the grant", mgmt((1, 0, 0, 0)), "gets -4"),
+        ("a bit that the binding lacks", mgmt((1, 4, 0, 0, "0x100000000")),
+         "gets -4"),
+        ("a resume of a running VS domain", mgmt((0, 2, 1, 0)), "gets -10"),
+        ("a restart of a running VS domain", mgmt((0, 3, 1, 0)), "gets -10"),
+    ]
+    negatives = sorted(path.stem for path in (pathlib.Path(
+        scenario_path).parent / "negatives").glob("*.json"))
+    failed = []
+    for name, mutate, expected in cases + [
+            (f"negative {negative}", negative, "the policy check fails, "
+             "so no header") for negative in negatives]:
+        data, text = copy.deepcopy(scenario), policy_bytes
+        try:
+            if isinstance(mutate, str):
+                data, text = policy_input(scenario_path, data, policy, mutate)
+            else:
+                mutate(data)
+            seal(data, text, layout, dts, policy)
+        except ScenarioError as error:
+            if expected not in str(error):
+                failed.append(f"{name}: refused for another reason: {error}")
+            continue
+        finally:
+            dts.select_flavour("linux")
+        failed.append(f"{name}: accepted")
+    # The vocabulary's phases in one boot (4.1, 4.4): each row's function,
+    # runs, result, and the target's state, and its line's v6 fields.
+    script = [(0, 4, 1, 0, "0x3"), (0, 0, 1, 0), (0, 0, 1, -10),
+              (0, 4, 1, 0, "0x1"), (0, 2, 1, 0), (0, 1, 1, 0), (0, 1, 1, -10),
+              (0, 4, 1, -10, "0x1"), (0, 3, 1, 0), (0, 0, 1, 0), (0, 3, 1, 0)]
+    rows = management_v6(sealed, [dict(zip((
+        "domain", "fid", "target", "result", "bits"), row)) for row in
+        script] + [{"domain": 1, "reboot": "warm", "result": 0},
+                   {"domain": 0, "fid": 0, "target": 9, "result": -3}])
+    lines = mgmt_lines(binding, rows)
+    checks = [
+        ("management_v6()'s rows", [(r["fid_name"], r["run"], r[
+            "target_run"], r["result"], r["target_state"]) for r in rows[
+            "0"]] == [("notify", 1, 1, 0, "running"), ("pause", 1, 1, 0,
+                                                       "paused"),
+                      ("pause", 1, 1, -10, "-"), ("notify", 1, 1, 0,
+                                                   "paused"),
+                      ("resume", 1, 1, 0, "running"), ("terminate", 1, 1, 0,
+                                                       "terminated"),
+                      ("terminate", 1, 1, -10, "-"), ("notify", 1, 1, -10,
+                                                      "-"),
+                      ("restart", 1, 2, 0, "restarted"), ("pause", 1, 2, 0,
+                                                          "paused"),
+                      ("restart", 1, 3, 0, "restarted"), ("pause", 1, None,
+                                                          -3, "-")] and [
+            (r["fid_name"], r["type"], r["run"], r["target_run"]) for r in
+            rows["1"]] == [("reboot", "warm", 3, 4)]),
+        ("the MGMT lines' v6 fields", [lines["0"][0]["line"]["template"],
+                                       lines["0"][-1]["line"]["template"],
+                                       lines["1"][0]["line"]["template"]] == [
+            "BE_MVP:MGMT hart=1 domain=0 run=1 seq=1 fid=notify target=1 "
+            "target_run=1 bits=0x3 result=0 target_state=running ticks=<T> "
+            "service=<T>", "BE_MVP:MGMT hart=1 domain=0 run=1 seq=12 "
+            "fid=pause target=9 target_run=none result=-3 target_state=- "
+            "ticks=<T> service=<T>", "BE_MVP:MGMT hart=2 domain=1 run=3 "
+            "seq=1 fid=reboot type=warm target=1 target_run=4 result=0 "
+            "target_state=restarted ticks=<T> service=<T>"])]
+    for name, image, refused in (
+            ("an Image that fills the copy to its tree", 0x3ff000, False),
+            ("an Image one byte longer", 0x3ff001, True)):
+        try:
+            pristine_image({"Image": bytes(image)})
+            checks.append((name, not refused))
+        except ScenarioError as error:
+            checks.append((name, refused and "longer than a pristine copy's "
+                           "0x3ff000 bytes" in str(error)))
+    # A call on the caller itself is denied whatever is sealed (4.4): the
+    # policy check refuses a grant or a binding of a VS domain on itself,
+    # so this sealed state is given both.
+    own = dict(sealed, grants=[{"from": 0, "to": 0, "permissions": [
+        "pause"]}], restart=dict(sealed["restart"], bindings=[{
+            "from": 0, "to": 0, "bits": 1, "restart": 0}]))
+    try:
+        management_v6(own, [{"domain": 0, "fid": 0, "target": 0,
+                             "result": -4}, {"domain": 0, "fid": 4,
+                                             "target": 0, "bits": "0x1",
+                                             "result": -4}])
+        checks.append(("a call on itself, granted and bound", True))
+    except ScenarioError:
+        checks.append(("a call on itself, granted and bound", False))
+    # The header's part (restart_header()), by the names that the monitor
+    # reads, and its whole text, pinned by its SHA-256; the expectation's
+    # copy line, its shutdown lines' take, its restart section, and its
+    # MGMT rows (the chain's two reboots of VS domain 1).
+    part = "\n".join(sum(restart_header(sealed), []))
+    images = expectations_v6(scenario, binding, layout, "0" * 64, sealed,
+                             "0" * 64)
+    mine = images[scenario["name"]]
+    checks += [
+        ("the header's part", all(f"#define BE_MVP_SCENARIO_{text}" in part
+                                  for text in (
+            "RESTART\t\t1", "RESTARTABLE\tBE_MVP_C(0x2)",
+            "PRISTINE_DTB_OFFSET\tBE_MVP_C(0x3ff000)",
+            "PRISTINE_IMAGE_MAX\tBE_MVP_C(0x3ff000)",
+            "PRISTINE1_HPA\tBE_MVP_C(0x108c00000)",
+            "PRISTINE1_BYTES\tBE_MVP_C(0x400000)",
+            "NOTIFY_BINDINGS\tBE_MVP_C(2)", "NOTIFY1_FROM\tBE_MVP_C(1)",
+            "NOTIFY1_BITS\tBE_MVP_C(0xffffffff)",
+            "NOTIFY1_RESTART\tBE_MVP_C(0x8000000000000000)")) and
+         "\t{ BE_MVP_C(0), BE_MVP_C(0) }, \\" in part),
+        ("the header's part, its whole text", hashlib.sha256(
+            part.encode()).hexdigest() == "26a652045456f0589bf38bf3f40b31e2"
+         "423596198722b7991ae105da942848d8"),
+        ("the copy's line and the shutdowns' take", [
+            entry["template"] for entry in mine["control_lines"]
+            if "COPY_FILLED" in entry["template"]] == [
+            "BE_MVP:06 COPY_FILLED domain=1 copy=0x108c00000 image_bytes=<K> "
+            "dtb_bytes=0x1000 ticks=<T>"] and all(
+            " lines=<N> take=<N> ring_peak=<B> " in chain[-1]["template"]
+            for chain in mine["domain_control_lines"].values())),
+        ("the restart section", mine["restart"] == {
+            "restartable": [{"domain": 1, "hart": 2, "hpa": "0x108c00000",
+                             "bytes": "0x400000", "image_offset": "0x0",
+                             "dtb_offset": "0x3ff000"}],
+            "bindings": [{"from": 0, "to": 1, "bits": "0xffffffff",
+                          "restart": "0x0"},
+                         {"from": 1, "to": 0, "bits": "0xffffffff",
+                          "restart": "0x8000000000000000"}]}),
+        ("the chain's reboots", [(r["run"], r["target_run"], r["type"]) for r
+                                 in mine["mgmt"]["1"]] == [
+            (1, 2, "cold"), (2, 3, "cold")] and mine["mgmt"]["0"] == []),
+    ]
+    # A test scenario (--test; 5.3): a configuration of its own under the
+    # scenario's trees, its expectation naming the scenario's file and its
+    # own record, its image paired with the scenario's; and the refusals.
+    test, text, record = test_input(scenario_path, scenario, policy,
+                                    policy_bytes, "g0-pause")
+    try:
+        seal(test, text, layout, dts, policy)
+        alone = False
+    except ScenarioError as error:
+        alone = "the pinned Image and its own DTB" in str(error)
+    tested, own = seal(test, text, layout, dts, policy, base=scenario["name"])
+    ones = expectations_v6(test, tested, layout, "0" * 64, own, "0" * 64)
+    apply_boundary(ones, test, {scenario["name"]}, test_images(
+        ones, scenario["name"], record))
+    one, refused = ones.get(f"{scenario['name']}-g0-pause", {}), []
+    for changed, name, negative, reason in (
+            (dict(scenario, schema=SCHEMA_V5), "g0-pause", None,
+             "names a v6 scenario's"), (scenario, "g0-pause", "x",
+                                        "without --negative"),
+            (scenario, "../g0-pause", None, "not a short lower-case name")):
+        try:
+            test_input(scenario_path, changed, policy, policy_bytes, name,
+                       negative)
+            refused.append(False)
+        except (ScenarioError, ValueError) as error:
+            refused.append(reason in str(error))
+    wanted = {"file": "test-scenarios/g0-pause.json", "sha256":
+              hashlib.sha256((pathlib.Path(scenario_path).parent / record[
+                  "file"]).read_bytes()).hexdigest()}
+    # The same through main(), into SCRATCH: its expectation and listing
+    # read back; and main()'s refusal of --test beside --self-test, before
+    # any self-test runs (that call's scenario file is absent).
+    scratch = pathlib.Path(scratch)
+    if scratch.exists():
+        shutil.rmtree(scratch)
+    scratch.mkdir(mode=0o700, parents=True)
+    out, said = scratch / "g0-pause", io.StringIO()
+    with contextlib.redirect_stdout(said):
+        made = main(["gen-scenario.py", "--scenario", str(scenario_path),
+                     *argv, "--boundary-image", scenario["name"],
+                     "--control-hart", "confined", "--test", "g0-pause",
+                     "--out", str(out)])
+        stopped = main(["gen-scenario.py", "--scenario", str(
+            scratch / "absent.json"), *argv, "--self-test", "--test",
+                        "g0-pause"])
+    made_one, listing = ({}, []) if made else (json.loads(
+        (out / "expect" / f"{scenario['name']}-g0-pause.json").read_bytes()),
+        (out / "expect" / "SCENARIO.txt").read_text(
+            encoding="utf-8").splitlines())
+    shutil.rmtree(scratch)
+    checks += [
+        ("a test scenario under its own name's trees", alone),
+        ("a test scenario's own configuration identity, the core its "
+         "scenario's", own["config"] != sealed["config"] and own["core"][
+             "identity"] == sealed["core"]["identity"]),
+        ("a test scenario's expectation", (one.get("scenario"), one.get(
+            "test"), one.get("boundary", {}).get("pair"), one.get(
+            "report", {}).get("configuration_identity")) == (
+            scenario["name"], wanted, scenario["name"], own["config"])),
+        ("a test scenario made through main()", (made_one.get(
+            "scenario"), made_one.get("test"), made_one.get(
+            "boundary", {}).get("pair"), made_one.get("report", {}).get(
+            "configuration_identity")) == (
+            scenario["name"], wanted, scenario["name"], own["config"]) and
+         f"test {wanted['file']} sha256={wanted['sha256']}" in listing),
+        ("--test beside --self-test refused by main()", stopped == 1 and
+         "--test names a generation, not the self-test" in said.getvalue()),
+        ("--test of a v5 scenario, with --negative, or outside the "
+         "directory", refused == [True] * 3),
+    ]
+    failed += [f"{name}: wrong" for name, ok in checks if not ok]
+    images.update(off_copy_images(scenario, images))
+    logged, failures = log_self_test(scenario, scenario_path, binding, sealed,
+                                     layout, files, policy, dts, images)
+    failed += failures + ([] if logged and "log" in mine else [
+        f"{scenario['name']}: the log's checks did not run"])
+    for failure in failed:
+        print(f"FAIL {failure}")
+    print(f"BE_MVP_SCENARIO_SELF_TEST: {'PASS' if not failed else 'FAIL'} "
+          f"cases={len(cases) + len(negatives) + len(checks) + logged}")
+    return 0 if not failed else 1
+
+
 def main(argv):
     parser = argparse.ArgumentParser(
         description=__doc__,
@@ -6970,6 +7627,10 @@ def main(argv):
     # M15: a v4 scenario's platform description (tools/policy-check.py's
     # --platform).
     parser.add_argument("--platform")
+    # M18: a v6 scenario's test scenario (tools/policy-check.py's --test),
+    # and its self-test's scratch directory.
+    parser.add_argument("--test")
+    parser.add_argument("--scratch")
     args = parser.parse_args(argv[1:])
     global MONITOR
     MONITOR = args.monitor
@@ -6983,15 +7644,17 @@ def main(argv):
                                                 CHERI_CAP_STORE["name"])
     try:
         if args.self_test:
+            require(args.test is None, "--test names a generation, not the "
+                    "self-test")
             return self_test(args.scenario, args.layout, args.dts_tool,
                              args.policy_tool, args.guest,
-                             args.guest_flavour, args.platform)
+                             args.guest_flavour, args.platform, args.scratch)
         if not args.out:
             parser.error("--out is required")
         generate(args.scenario, args.layout, args.dts_tool, args.out,
                  args.policy_tool, args.negative, args.guest,
                  args.guest_flavour, args.boundary_image, args.pairing,
-                 args.control_hart, args.platform)
+                 args.control_hart, args.platform, args.test)
     except (ScenarioError, OSError, ValueError, KeyError, TypeError,
             AttributeError, IndexError) as error:
         print(f"BE_MVP_SCENARIO: FAIL {error}")

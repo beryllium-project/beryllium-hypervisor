@@ -729,7 +729,9 @@ SELF_HEADER = ("#define BE_MVP_LOG_R2\t\t\tBE_MVP_C(1)\n"
 
 
 def self_build(image="te-poc", run="complete", constants=None,
-               staged_kernel=None, flip_bits=(0,), section=None, **changes):
+               staged_kernel=None, flip_bits=(0,), section=None,
+               base_name="te-poc", schema="be-mvp-expect-v2",
+               configuration=b"configuration", **changes):
     """A synthetic te-poc build of IMAGE in RUN's class, CHANGES applied:
     its sections at 5.4-like addresses, the canary and the linked log
     constants (CONSTANTS over the true ones) in mvp-rodata, the payload
@@ -737,14 +739,18 @@ def self_build(image="te-poc", run="complete", constants=None,
     canonical data, and the expectation the generator would write, its
     log section from this self-test's own reference (expectation_log(),
     SECTION applied); for self-report-flip, the boot image with
-    FLIP_BITS of the canary flipped and the variant's metadata."""
+    FLIP_BITS of the canary flipped and the variant's metadata.
+    BASE_NAME, SCHEMA, and CONFIGURATION, the bytes of the configuration
+    identity, make another scenario's build: a v6 test image's."""
     layout = layout_constants(LAYOUT_H.read_text(encoding="utf-8"))
     kernel = hashlib.shake_256(b"kernel").digest(0x2345)
     trees = [hashlib.shake_256(b"tree %d" % domain).digest(0x1000)
              for domain in (0, 1)]
+    names = [f"guest/mvp-guest-g{domain}-{base_name}.dtb"
+             for domain in (0, 1)]
     scenario = b'{"domains": [{"console_input": false}, ' \
         b'{"console_input": false}]}'
-    identity = {"configuration_identity": sha256(b"configuration"),
+    identity = {"configuration_identity": sha256(configuration),
                 "policy_identity": sha256(b"policy"),
                 "core_identity": FakePolicy.core(0, 0, 0)["identity"]}
     report = {"identity": identity, "configuration": {"console_input": [
@@ -796,8 +802,7 @@ def self_build(image="te-poc", run="complete", constants=None,
     boot += bytes(layout["BOOT_KERNEL_OFFSET"] - len(boot)) + staged
     boot += bytes(-len(boot) % layout["PAYLOAD_ALIGN"]) + b"".join(trees)
     elf = Elf(fake_elf(sections, symbols))
-    files = {"guest/Image": kernel, "guest/mvp-guest-g0-te-poc.dtb": trees[0],
-             "guest/mvp-guest-g1-te-poc.dtb": trees[1]}
+    files = {"guest/Image": kernel, names[0]: trees[0], names[1]: trees[1]}
     source = {"commit": "c" * 40, "tree_state": "clean"}
     outcome = {"complete": {"pass": True}, "self-report-flip": {"pass": True},
                "gate-fail": {"fail": "measurement", "after": "BE_MVP:19",
@@ -805,9 +810,8 @@ def self_build(image="te-poc", run="complete", constants=None,
                "pre-measurement": {"fail": "payload", "after": "BE_MVP:03"},
                "post-launch-failure": {"fail": "exit-budget",
                                        "after": "BE_MVP:10"}}[run]
-    expect = {"image": image, "scenario": "te-poc",
-              "schema": "be-mvp-expect-v2", "outcome": outcome,
-              "scenario_sha256": sha256(scenario),
+    expect = {"image": image, "scenario": base_name, "schema": schema,
+              "outcome": outcome, "scenario_sha256": sha256(scenario),
               "report": {"sha256": sha256(report_bytes)},
               "domains": [{"index": 0, "hart": 1}, {"index": 1, "hart": 2}]}
     # The self-test's own reference: every value computed here again.
@@ -832,8 +836,7 @@ def self_build(image="te-poc", run="complete", constants=None,
         values["device-tree", domain] = (window + layout["DTB_GPA"],
                                          0x1000, sha256(trees[domain]))
         sources["kernel-image", domain] = "guest/Image"
-        sources["device-tree", domain] = \
-            f"guest/mvp-guest-g{domain}-te-poc.dtb"
+        sources["device-tree", domain] = names[domain]
     mutated = flip = None
     mutate = {"bit": flip_bits[0], "symbol": CANARY}
     if run == "self-report-flip":
@@ -852,8 +855,8 @@ def self_build(image="te-poc", run="complete", constants=None,
                 "variant": "self-report-flip"}
     try:
         own = LOG.build_reference(
-            {"source": source, "image": image, "scenario": "te-poc",
-             "variant": None if image == "te-poc" else image,
+            {"source": source, "image": image, "scenario": base_name,
+             "variant": None if image == base_name else image,
              "toolchain": "gcc",
              "authority_report_sha256": sha256(report_bytes),
              "elf_sha256": sha256(elf.data), "boot_image_sha256": sha256(boot),
@@ -878,9 +881,7 @@ def self_build(image="te-poc", run="complete", constants=None,
         scenario=LOG.strict_json(scenario, "s"), report_bytes=report_bytes,
         report=report, header=SELF_HEADER, elf=elf, boot=boot,
         kernel=staged, trees=trees, mutated=mutated, flip=flip, read=read,
-        sources={"kernel": "guest/Image",
-                 0: "guest/mvp-guest-g0-te-poc.dtb",
-                 1: "guest/mvp-guest-g1-te-poc.dtb"},
+        sources={"kernel": "guest/Image", 0: names[0], 1: names[1]},
         layout=layout, policy=FakePolicy(), toolchain="gcc", source=source,
         own=own)
     values.update(changes)
@@ -986,8 +987,9 @@ def compare_cases(scratch):
 def self_test():
     """The fields of a synthetic build's reference, each computed here
     again; the generator's log section and the linked constants its own;
-    two generations byte for byte; each refusal for its own reason; and
-    --compare on scratch trees (compare_cases())."""
+    two generations byte for byte; each refusal for its own reason; a v6
+    test image's own configuration identity, its scenario's refused in its
+    place; and --compare on scratch trees (compare_cases())."""
     results = []
     build = self_build()
     value, notes = reference(build)
@@ -1114,6 +1116,30 @@ def self_test():
             image="self-report-flip", run="self-report-flip",
             flip=dict(self_build("self-report-flip", "self-report-flip").flip,
                       nominal_image_sha256=ZERO_DIGEST))
+    # A v6 test image (planning/mvp-m18-design.md, 5.3): its scenario's
+    # file with a configuration identity of its own, which the reference
+    # and the log module take; its scenario's in its place, refused.
+    test = {"image": "restart-g0-pause", "base_name": "restart",
+            "schema": "be-mvp-expect-v6", "configuration": b"g0-pause"}
+    taken, _ = reference(self_build(**test))
+    held = [record["digests"][0]["digest"] for record in taken["expected"][
+        "records"] if record["content"]["object"] == "configuration-identity"]
+    results.append(("a test image: its scenario's file, its own "
+                    "configuration identity", (
+                        taken["scenario"], taken["variant"], held, taken[
+                            "expected"]["header"]["configuration_identity"])
+                    == ("restart", "restart-g0-pause", [sha256(b"g0-pause")],
+                        sha256(b"g0-pause")), ""))
+    refused("a test image linked with its scenario's configuration "
+            "identity", "differ from the reference's in configuration",
+            constants={"configuration": sha256(b"configuration")}, **test)
+    refused("a test image's log section with its scenario's configuration "
+            "identity", "log.records[7].digests[0].digest is", section=lambda
+            log: log["records"][7]["digests"][0].update(
+                digest=sha256(b"configuration")), **test)
+    refused("a test image beside its scenario's authority report", "the "
+            "authority report is not the expectation's",
+            report_bytes=two.report_bytes, **test)
     try:
         LOG.strict_json(b'{"image": "a", "image": "b"}', "the expectation")
         results.append(("a duplicate key", False, "accepted"))
