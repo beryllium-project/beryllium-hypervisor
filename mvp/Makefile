@@ -2183,13 +2183,17 @@ RESTART_ROWS := $(shell $(RESTART_CHECK) rows --tests $(RESTART_TESTS) \
 $(if $(RESTART_ROWS),,$(error $(RESTART_TESTS) gives no rows))
 RESTART_ROW_REFERENCES := $(BUILD)/restart-tests/references/gcc
 # What the judge's build commands read: the declaration, the list of
-# cases, the judge, restart's header, and tests/check-io.py, whose tools
-# the judge loads.
+# cases, the judge, restart's header, tests/check-io.py, whose tools the
+# judge loads, and the hooked rows' tables of stores, whose M-mode counts
+# a hooked expectation holds.
 RESTART_ROW_TOOLS := $(RESTART_TESTS) $(MVP_DIR)/tests/restart-cases.json \
-	$(RESTART_CHECK_PY) $(RESTART_H) $(MVP_DIR)/tests/check-io.py
+	$(RESTART_CHECK_PY) $(RESTART_H) $(MVP_DIR)/tests/check-io.py \
+	$(MVP_DIR)/scenarios/restart/breach-copy.json \
+	$(MVP_DIR)/scenarios/restart/breach.json
 RESTART_COMMA := ,
 # A row's token (check-restart.py rows: NAME:KIND:SWITCHES:MASK:MACHINES:
-# HOOK:SCENARIO) and its parts: field $(2)'s items as words (none for -).
+# HOOK:SCENARIO:DECLARATION) and its parts: field $(2)'s items as words
+# (none for -).
 restart_row_field = $(filter-out -,$(subst $(RESTART_COMMA), ,$(word \
 	$(2),$(subst :, ,$(1)))))
 restart_row_name = $(word 1,$(subst :, ,$(1)))
@@ -2267,19 +2271,21 @@ $(call restart_row_reference,$(1)): $(call restart_row_expect,$(1)) \
 		restart_row_dir,$(1))/be-mvp-boot.img:$(MVP_GUEST_IMAGE):$(call \
 		restart_row_dtb,$(1),0):$(call restart_row_dtb,$(1),1)
 endef
-# A hooked row's hook: its table, from the row's header and VS domain 1's
-# copied image and tree, beside that header before the link, and its plan
-# and the oracle's words beside its ELF after it, against restart's
-# descriptor's profile, or every row made for an -off row.
-RESTART_BREACH := $(MVP_DIR)/scenarios/restart/breach-copy.json
-restart_row_hook_args = --declaration $(RESTART_BREACH) \
+# A hooked row's hook: its table, from its declaration (the row's, or row
+# 5's breach-copy.json), the row's header, and VS domain 1's copied image
+# and tree, beside that header before the link, and its plan and the
+# oracle's words beside its ELF after it, against restart's descriptor's
+# profile, or every row made for an -off row.
+restart_row_declaration = $(MVP_DIR)/scenarios/restart/$(or $(call \
+	restart_row_field,$(1),8),breach-copy).json
+restart_row_hook_args = --declaration $(call restart_row_declaration,$(1)) \
 	--layout $(MVP_DIR)/src/mvp-layout.h --header $(MVP_DIR)/src/mvp-breach.h \
 	--domain $(call restart_row_hook,$(1)) --restart $(call \
 	restart_row_gen,$(1))/mvp-scenario.h $(MVP_GUEST_IMAGE) $(call \
 	restart_row_dtb,$(1),1)
-restart_row_hook_inputs = $(RESTART_BREACH) $(BREACH_GEN) \
-	$(MVP_DIR)/src/mvp-layout.h $(MVP_DIR)/src/mvp-breach.h $(call \
-	restart_row_gen,$(1))/mvp-scenario.h $(MVP_GUEST_IMAGE) $(call \
+restart_row_hook_inputs = $(call restart_row_declaration,$(1)) \
+	$(BREACH_GEN) $(MVP_DIR)/src/mvp-layout.h $(MVP_DIR)/src/mvp-breach.h \
+	$(call restart_row_gen,$(1))/mvp-scenario.h $(MVP_GUEST_IMAGE) $(call \
 	restart_row_dtb,$(1),1)
 define restart_row_hook_rules
 $(call restart_row_gen,$(1))/mvp-breach-table.h: $(call \
@@ -2373,16 +2379,29 @@ restart-test-image-check: restart-tests partition-descriptors port-check
 # and NAME-MACHINE on each further machine that the row names
 # (k3-like-smepmp as NAME-smepmp; an -off row's rva23 and plic), each
 # boundary-on run's gate reading the partition checker's record of
-# restart's tree.
-restart-test-check: restart-tests image firmware $(PARTITION_CHECK_RECORDS)
+# restart's tree; then the counts of the design's 5.5 (check-restart.py
+# counts) over those runs and restart's own runs of the ordinary suite
+# (qemu/suite: under check, this check's, qemu-test being a prerequisite
+# then), each row's log reference among its inputs, recorded among the
+# checks' records, whose last line is printed.
+restart-test-check: restart-tests image firmware $(PARTITION_CHECK_RECORDS) \
+		$(if $(filter check,$(MAKECMDGOALS)),qemu-test)
+	mkdir -p $(RECORDS)
+	rm -f -- $(RECORDS)/restart-counts.txt
 	QEMU=$(QEMU) PYTHON=$(PYTHON) $(MVP_DIR)/tests/run-qemu.sh $(BUILD) \
 		$(FIRMWARE_BIN) $(BUILD)/qemu/restart-tests $(foreach \
 		r,$(RESTART_ROWS),$(foreach m,$(call restart_row_field,$(r),5),\
 		restart-test/gcc/$(call restart_row_name,$(r))$(if $(filter-out \
 		k3-like,$(m)),-$(patsubst k3-like-%,%,$(m)))))
+	$(RESTART_CHECK) counts --tests $(RESTART_TESTS) --restart $(RESTART_H) \
+		--expect $(RESTART_EXPECT_DIR)/restart.json \
+		--runs $(BUILD)/qemu/restart-tests --own $(BUILD)/qemu/suite \
+		--references $(RESTART_ROW_REFERENCES) \
+		--out $(RECORDS)/restart-counts.txt
+	tail -n 1 -- $(RECORDS)/restart-counts.txt
 # Both join check, after remap's, before the budgets (whose images
 # include the test images: RESTART_BUDGETS) and the evidence bundle,
-# which follows the runs.
+# which follows the runs and the counts' record.
 RESTART_TEST_CHECKS := restart-test-image-check restart-test-check
 ifneq ($(filter check,$(MAKECMDGOALS)),)
 evidence: $(RESTART_TEST_CHECKS)

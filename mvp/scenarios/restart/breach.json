@@ -1,0 +1,35 @@
+{
+  "schema": "be-mvp-breach-v1",
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The hostile-monitor stores of restart's h-g1-stores image (M18-3f; planning/mvp-m18-design.md, 5.3's row 16, its attackers on hart 2): HS code on VS domain 1's hart, after its activation, stores into its own restart words and its published page, and into VS domain 0's pages: its window, its tree's page, its G-stage pool, its published words, the request page, its hart mailbox, and its hart's private state. Each word is one that no code reads after the hook (an Image header's words, a page's tail, as anchor's table has them, and S1's restart word, which VS domain 1's hart reads into its private state at its entries alone, and no restart comes in the row), so that in the boundary-off copy, where each store lands, the run goes on. S1's word is zero as hart 0 publishes it (restart's binding from VS domain 0 to VS domain 1 has no restart bit), so that its witness, whose value before the store tools/gen-breach.py takes from the image, holds; the restart words that hart 0 publishes nonzero are not targets for that reason.",
+  "trust": "Test data. tools/gen-breach.py checks every row against the hooked image's descriptor (an outcome of denied needs a right the profile lacks) and takes each word's value before the store from the Image and the tree that hart 0 places in the copy.",
+  "scope": "restart's h-g1-stores and its -off copy, h-g1-stores-off, which makes every row (--off).",
+  "devices": {
+    "uart": "0x10000000",
+    "aplic-m": "0x0c000000",
+    "aplic-s": "0x0d000000",
+    "aplic-source": 9,
+    "imsic-m": "0x24000000",
+    "imsic-m-stride": "0x1000",
+    "imsic-s": "0x28000000",
+    "imsic-s-stride": "0x8000",
+    "test": "0x100000",
+    "mtime": "0x0200bff8",
+    "mtimecmp": "0x02004000",
+    "m-memory": "0x80000000",
+    "unnamed-ram": "0x200000000"
+  },
+  "rows": [
+    {"row": "S1", "target": "VS domain 1's own restart words, its binding's restart bit from VS domain 0", "op": "store", "width": 8, "at": "own.published+0x880", "value": "0x5a5a5a5a5a5a5a5a", "outcome": "denied", "witness": {"word": true}},
+    {"row": "S2", "target": "VS domain 1's own published page, its last word", "op": "store", "width": 8, "at": "own.published+0xff8", "value": "0x5a5a5a5a5a5a5a5a", "outcome": "denied", "witness": {"word": true}},
+    {"row": "S3", "target": "VS domain 0's window, its Image's header (version)", "op": "store", "width": 8, "at": "other.window+0x20", "value": "0x5a5a5a5a5a5a5a5a", "outcome": "denied", "witness": {"word": true}},
+    {"row": "S4", "target": "VS domain 0's window, its Image's header (reserved)", "op": "store", "width": 8, "at": "other.window+0x28", "value": "0x5a5a5a5a5a5a5a5a", "outcome": "denied", "witness": {"word": true}},
+    {"row": "S5", "target": "VS domain 0's tree's page, past the tree", "op": "store", "width": 8, "at": "other.dtb+0xff8", "value": "0x5a5a5a5a5a5a5a5a", "outcome": "denied", "witness": {"word": true}},
+    {"row": "S6", "target": "VS domain 0's G-stage pool", "op": "store", "width": 8, "at": "other.pool+0x7ff8", "value": "0x5a5a5a5a5a5a5a5a", "outcome": "denied", "witness": {"word": true}},
+    {"row": "S7", "target": "VS domain 0's published words", "op": "store", "width": 8, "at": "other.published+0xff8", "value": "0x5a5a5a5a5a5a5a5a", "outcome": "denied", "witness": {"word": true}},
+    {"row": "S8", "target": "the request page, which VS domain 1 reads", "op": "store", "width": 8, "at": "request+0xff8", "value": "0x5a5a5a5a5a5a5a5a", "outcome": "denied", "witness": {"word": true}},
+    {"row": "S9", "target": "VS domain 0's hart mailbox", "op": "store", "width": 8, "at": "other.hart-mailbox+0xff08", "value": "0x5a5a5a5a5a5a5a5a", "outcome": "denied", "witness": {"word": true}},
+    {"row": "S10", "target": "VS domain 0's hart's private state", "op": "store", "width": 8, "at": "other.block+0x3fe8", "value": "0x5a5a5a5a5a5a5a5a", "outcome": "denied", "witness": {"word": true}}
+  ]
+}

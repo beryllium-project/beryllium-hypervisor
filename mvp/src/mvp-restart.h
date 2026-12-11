@@ -84,7 +84,16 @@
 	(defined(BE_MVP_RESTART_TEST_EARLY_ANSWER) << 32) | \
 	(defined(BE_MVP_RESTART_TEST_STALE_NOTIFY) << 33) | \
 	(defined(BE_MVP_RESTART_TEST_SKIP_PAGES) << 34) | \
-	(defined(BE_MVP_RESTART_TEST_RAISE_AT_POINT) << 35))
+	(defined(BE_MVP_RESTART_TEST_RAISE_AT_POINT) << 35) | \
+	(defined(BE_MVP_RESTART_TEST_HOOK_FAKE) << 36) | \
+	(defined(BE_MVP_RESTART_TEST_HOOK_RUN) << 37) | \
+	(defined(BE_MVP_RESTART_TEST_HOOK_BITS) << 38) | \
+	(defined(BE_MVP_RESTART_TEST_HOOK_BOUND) << 39) | \
+	(defined(BE_MVP_RESTART_TEST_HOOK_UNBOUND) << 40) | \
+	(defined(BE_MVP_RESTART_TEST_HOOK_RESTART_BIT) << 41) | \
+	(defined(BE_MVP_RESTART_TEST_HOOK_RESUME) << 42) | \
+	(defined(BE_MVP_RESTART_TEST_HOOK_RESTART) << 43) | \
+	(defined(BE_MVP_RESTART_TEST_HOOK_RESTART_RUN) << 44))
 #error "a restart image's switches are its mask's bits"
 #endif
 
@@ -135,6 +144,36 @@
 #if defined(BE_MVP_RESTART_TEST_SKIP_INVOLVED) && \
 	!defined(BE_MVP_RESTART_TEST_ORDER_HOLD)
 #error "a reboot decided as not involved is the held order's"
+#endif
+/*
+ * Row 16's protocol hooks (5.3): a hostile VS-domain hart (HOOK_FAKE,
+ * HOOK_RUN, HOOK_BITS: mvp-hartmain.c's restart_hook()) or a hostile hart
+ * 0 (the others: mvp-runtime.c's restart_hook()), each acting once. One
+ * hook in an image, and no other switch, but the unasked restart's, which
+ * stands with STOP: its witness is the completion point's.
+ */
+#if (defined(BE_MVP_RESTART_TEST_HOOK_FAKE) + \
+     defined(BE_MVP_RESTART_TEST_HOOK_RUN) + \
+     defined(BE_MVP_RESTART_TEST_HOOK_BITS) + \
+     defined(BE_MVP_RESTART_TEST_HOOK_BOUND) + \
+     defined(BE_MVP_RESTART_TEST_HOOK_UNBOUND) + \
+     defined(BE_MVP_RESTART_TEST_HOOK_RESTART_BIT) + \
+     defined(BE_MVP_RESTART_TEST_HOOK_RESUME) + \
+     defined(BE_MVP_RESTART_TEST_HOOK_RESTART) + \
+     defined(BE_MVP_RESTART_TEST_HOOK_RESTART_RUN)) > 1
+#error "at most one protocol hook in a restart image"
+#endif
+#if defined(BE_MVP_RESTART_TEST_HOOK_RESTART) != \
+	(defined(BE_MVP_RESTART_TEST_HOOK_RESTART) && \
+	 defined(BE_MVP_RESTART_TEST_STOP))
+#error "the unasked restart stops at its completion point"
+#endif
+#if defined(BE_MVP_RESTART_TEST) && \
+	(BE_MVP_RESTART_TEST_MASK >> 36) != 0 && \
+	(BE_MVP_RESTART_TEST_MASK & \
+	 (defined(BE_MVP_RESTART_TEST_HOOK_RESTART) ? 0xffffffffeULL : \
+	  0xfffffffffULL)) != 0
+#error "a protocol hook stands alone, but the unasked restart, with STOP"
 #endif
 
 /*
@@ -415,6 +454,32 @@ _Static_assert(__builtin_offsetof(struct be_mvp_restart_dump, csr) == 8U &&
 	       "the dump's places, which mvp-trap.S's helper writes and the "
 	       "judge reads by number; after the private words, inside the "
 	       "block's state page");
+
+/*
+ * A VS-domain hart's own state words, which the oracle reads at a run's end
+ * (planning/mvp-m18-design.md, 5.3, row 16's witnesses, and rows 8 to 10's),
+ * as the dump's place, from its hart page (the block's state page): its
+ * phase and its failure's class (enum be_mvp_phase and enum be_mvp_class,
+ * 32 bits each, one word), its run, and its pending bits. The judge
+ * (tests/check-restart.py) takes them here.
+ */
+#define BE_MVP_RESTART_STATE_PHASE_OFFSET	BE_MVP_C(0xa0)
+#define BE_MVP_RESTART_STATE_FAILURE_OFFSET	BE_MVP_C(0xa4)
+#define BE_MVP_RESTART_STATE_RUN_OFFSET		BE_MVP_C(0x248)
+#define BE_MVP_RESTART_STATE_BITS_OFFSET	BE_MVP_C(0x258)
+_Static_assert(__builtin_offsetof(struct be_mvp_state_page, state.phase) ==
+	       BE_MVP_RESTART_STATE_PHASE_OFFSET &&
+	       sizeof(enum be_mvp_phase) == 4U &&
+	       __builtin_offsetof(struct be_mvp_state_page, state.failure) ==
+	       BE_MVP_RESTART_STATE_FAILURE_OFFSET &&
+	       sizeof(enum be_mvp_class) == 4U &&
+	       __builtin_offsetof(struct be_mvp_state_page, state.run) ==
+	       BE_MVP_RESTART_STATE_RUN_OFFSET &&
+	       __builtin_offsetof(struct be_mvp_state_page, state.bits) ==
+	       BE_MVP_RESTART_STATE_BITS_OFFSET &&
+	       BE_MVP_RESTART_STATE_BITS_OFFSET + sizeof(be_u64) <=
+	       BE_MVP_RESTART_PRIVATE_OFFSET,
+	       "the state words' places, which the judge reads by number");
 
 /* The VS-domain role's copy of be_mvp_sha256() (mvp-sha256.h), which
  * restart's block of mvp/Makefile makes by renaming its functions. */

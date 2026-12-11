@@ -1193,6 +1193,68 @@ static void mgmt_call(struct be_mvp_hart_page *page,
 	} while (step == BE_MVP_ACK_WAIT);
 	exit_fail(page, record, BE_MVP_CLASS_MGMT);
 }
+#if defined(BE_MVP_RESTART)
+#if defined(BE_MVP_RESTART_TEST_HOOK_FAKE) || \
+	defined(BE_MVP_RESTART_TEST_HOOK_RUN) || \
+	defined(BE_MVP_RESTART_TEST_HOOK_BITS)
+/*
+ * Test code (planning/mvp-m18-design.md, 5.3, row 16): a hostile VS-domain
+ * hart, once, at its VS domain's first exit (be_mvp_dispatch()), through
+ * the hart's own posts. HOOK_FAKE, VS domain 1's: a RESTARTED of run 2
+ * with no RESTART before it, which hart 0 refuses (class ring). HOOK_RUN,
+ * VS domain 0's: a notification request to VS domain 1, bit 0, whose run
+ * word is 0, which hart 0 refuses (class run). HOOK_BITS, VS domain 0's:
+ * two notification requests to VS domain 1, bit 40 and then bit 63, which
+ * its binding does not name, each counted as a guest's call is and waited
+ * for as the SBI path waits (mgmt_call()): hart 0 answers each
+ * SBI_ERR_DENIED, in its audit lines, and the answers are dropped.
+ */
+static void restart_hook(struct be_mvp_hart_page *page,
+			 const struct be_mvp_exit *record)
+{
+	struct be_mvp_state *state = &page->page.state;
+#if defined(BE_MVP_RESTART_TEST_HOOK_FAKE)
+	be_u64 stamps[BE_MVP_RESTART_STAMPS] = { 0U };
+	int posted;
+	if (state->domain != 1U)
+		return;
+	state->phase = BE_MVP_PHASE_RESTARTING;
+	state->run += 1U;
+	posted = be_mvp_post_restarted(state, &page->outbound, &state->counts,
+				       page->page.entered, stamps,
+				       page->page.entered,
+				       be_mvp_exec_read_time());
+	state->run -= 1U;
+	state->phase = BE_MVP_PHASE_RUNNING;
+	if (!posted || !publish(page))
+		exit_fail(page, record, BE_MVP_CLASS_RING);
+#else
+	struct be_mvp_result hook = { .action = BE_MVP_ACTION_MGMT,
+				      .fid = BE_MVP_SBI_MGMT_NOTIFY,
+				      .target = 1U };
+#if defined(BE_MVP_RESTART_TEST_HOOK_RUN)
+	be_u64 run = state->run;
+#endif
+	if (state->domain != 0U)
+		return;
+#if defined(BE_MVP_RESTART_TEST_HOOK_RUN)
+	hook.bits = 1U;
+	state->counts.mgmt += 1U;
+	state->run = 0U;
+	mgmt_call(page, record, &hook);
+	state->run = run;
+#else
+	hook.bits = BE_U64_C(1) << 40;
+	state->counts.mgmt += 1U;
+	mgmt_call(page, record, &hook);
+	hook.bits = BE_U64_C(1) << 63;
+	state->counts.mgmt += 1U;
+	mgmt_call(page, record, &hook);
+#endif
+#endif
+}
+#endif
+#endif
 #endif
 
 #if BE_MVP_RUN_ACCEPT_DENIAL
@@ -1432,6 +1494,19 @@ void be_mvp_dispatch(struct be_mvp_exit *record)
 		drive();
 		be_mvp_breach_hook(BE_MVP_G1_BLOCK_HPA, 0U);
 	}
+#endif
+#if defined(BE_MVP_RESTART)
+#if defined(BE_MVP_RESTART_TEST_HOOK_FAKE) || \
+	defined(BE_MVP_RESTART_TEST_HOOK_RUN) || \
+	defined(BE_MVP_RESTART_TEST_HOOK_BITS)
+	/* Row 16's VS-domain hooks (restart_hook()): once, at the hooked VS
+	 * domain's first exit, ticks skipped as M11's hook skips them. */
+	if ((record->frame.reserved != 0U ||
+	     (record->hstatus & BE_MVP_HSTATUS_SPV) == 0U ||
+	     record->frame.scause != BE_MVP_SCAUSE_SUPERVISOR_TIMER) &&
+	    page->page.state.counts.exits == 0U)
+		restart_hook(page, record);
+#endif
 #endif
 #if defined(BE_MVP_IO_SERVICE)
 	/* io-service (4.7, 4.8): the owner's hart's configuration accesses

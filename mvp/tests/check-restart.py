@@ -50,11 +50,20 @@ MARGIN` where its every finding is a path above half its window (a
 restart's or a request's: the responsible human's `restart margin:
 retry`, run-qemu.sh making such an attempt again), each path and each
 finding on a line of its own before it.
+
+`counts` writes 5.5's record of the claim's counts, from the check's own
+runs (restart's in the ordinary suite, and every row's): each unit on a
+line of its own, naming its attempt and its judge's record; each run that
+the record's rule (5.5's "with honest HS code": no row of case 16, no
+boundary-off copy, no test switch but STOP) leaves out on an apart line;
+and the totals last. Its [p] counts the restarts of restart's own runs
+alone (5.5: 5.2's runs 3, 4, and 6); a row's restarts add to no p.
 """
 
 import argparse
 import hashlib
 import importlib.util
+import io
 import json
 import pathlib
 import re
@@ -71,9 +80,16 @@ EXPECT_SCHEMA = "be-mvp-expect-v6"
 WORDS_SCHEMA = "be-mvp-oracle-words-v3"
 DEFINE = re.compile(r"^#define\s+BE_MVP_(\w+)\s+BE_(?:MVP|U64)_C\("
                     r"(0x[0-9a-fA-F]+|[0-9]+)\)", re.M)
-KINDS = {"test": "t-", "control": "c-", "run": "r15-"}
+# M18-3f (row 16): a hostile-monitor row, its hook on a hart's HS code
+# (a test, or the boundary-off copy or the honest form that is its
+# control), by its own prefix, as remap's h- rows are.
+KINDS = {"test": "t-", "control": "c-", "run": "r15-", "hostile": "h-"}
 ROW_KEYS = {"name", "kind", "cases", "switches", "machines", "steps", "ends",
-            "oracle", "capture", "kernel", "hook", "scenario", "mgmt"}
+            "oracle", "capture", "kernel", "hook", "scenario", "mgmt",
+            "declaration"}
+# A hooked row's table of stores (M18-3f, row 16), beside row 5's
+# breach-copy.json: scenarios/restart/<name>.json.
+DECLARATIONS = ("breach",)
 # M18-3c: the test scenarios that a row may name (scenarios/restart/
 # test-scenarios/NAME.json; planning/mvp-m18-design.md, 5.3), each a
 # configuration of its own that pairs with restart's trees and tables.
@@ -85,11 +101,16 @@ OFF_MACHINES = (["k3-like"], ["k3-like", "rva23", "plic"])
 # a register (restart's and the route's DETAIL), a VS domain (an exit
 # class's), and the run of VS domain 1 in which the boot ends (1 if none);
 # R3C-3: run-timeout only as a row's second end (two_ends()), the VS
-# domain that it names silent in its run (silent_findings()).
+# domain that it names silent in its run (silent_findings()). M18-3f (row
+# 16): ring and tick, a record that hart 0 or a VS-domain hart refused,
+# by the VS domain whose record or hart it was; a run that hart 0 refused,
+# its BE_MVP:RUN line's record and run word (R1P-3).
 FAILS = {"restart": {"register"}, "gstage": {"register"},
          "controls": {"register"}, "guest-page-fault": {"domain", "run"},
          "guest-failure": {"domain"}, "guest-reboot": {"domain"},
-         "run": {"domain", "run"}, "run-timeout": {"domain", "run"}}
+         "run": {"domain", "run", "record", "word"},
+         "run-timeout": {"domain", "run"},
+         "ring": {"domain", "run"}, "tick": {"domain", "run"}}
 # M18-3c (4.4; appendix B): the management functions by name, each with
 # the FID that a guest's C step names (a VS domain's own reboot is its
 # reset's, with none), the state that a success shows, and the states
@@ -124,7 +145,33 @@ ORACLE = {"window": ("placed", "canary", "placed-or-zero", "image-byte"),
           "dump": ("start", "seeded-hvip", "seeded-hvien", "seeded-files",
                    "seeded-sstateen0"),
           "vsatp": ("zero",)}
-CAPTURE = ("launch-register",)
+CAPTURE = ("launch-register", "hook-exits", "hook-mgmt", "hook-notice")
+# M18-3f (R16-2; R1P-2): the hart that a row 16 switch hooks, and for each
+# hook-* capture finding the hooked harts on whose own lines alone a row
+# admits it: hook-exits a VS-domain hart's, its BE_MVP:12 short of its
+# hook's requests, which no exit made; hook-mgmt and hook-notice hart 0's
+# audit lines (a request's line with the hook's bits, a NOTICE that no
+# DOMAIN_RESTARTED named).
+HOOKED = {"HOOK_FAKE": 2, "HOOK_RUN": 1, "HOOK_BITS": 1, "HOOK_BOUND": 0,
+          "HOOK_UNBOUND": 0, "HOOK_RESTART_BIT": 0, "HOOK_RESUME": 0,
+          "HOOK_RESTART": 0, "HOOK_RESTART_RUN": 0,
+          # Rows 8's, 9's, and 10's: hart 0's test code at its honest
+          # sites, which row 16 cites (R16-1; R16-4): records of an
+          # earlier run, and a restart out of order with respect to the
+          # marks and to the involvement check.
+          "STALE_RESUME": 0, "STALE_RESULT": 0, "STALE_NOTIFY": 0,
+          "EARLY_RESTART": 0, "SKIP_INVOLVED": 0}
+ADMITS = {"hook-exits": (1, 2), "hook-mgmt": (0,), "hook-notice": (0,)}
+# M18-3f (C1; R16-2): a VS-domain hart's own state words, which the
+# oracle reads at a run's end (src/mvp-restart.h's offsets): its phase and
+# its failure's class (mvp.h's enums, as restart's images compile them),
+# its run, and its pending bits.
+MVP_H = HERE.parent / "src" / "mvp.h"
+PHASES = ("running", "stopped", "failed", "paused", "terminated",
+          "restarting")
+ENUM = re.compile(r"enum be_mvp_(phase|class) \{(.*?)\n\};", re.S)
+MEMBER = re.compile(r"^\s*BE_MVP_(?:PHASE|CLASS)_([A-Z0-9_]+)"
+                    r"(?: = ([0-9]+))?,", re.M)
 KERNEL_ARGS = ("reboot=w",)
 STEPS = re.compile(r"[A-Z0-9a-fx:=,/-]*[A-Z]")
 TEST_BUDGET = 0x10000000
@@ -302,7 +349,10 @@ def end_form(end):
                                                        end[key])
             for key in end.keys() & {"register"}) and all(
                 type(end[key]) is int and 0 <= end[key] <= 8
-                for key in end.keys() & {"domain", "run"})
+                for key in end.keys() & {"domain", "run"}) and (
+                    "record" in end) == ("word" in end) and all(
+                        type(end[key]) is int and 0 <= end[key] < 1 << 32
+                        for key in end.keys() & {"record", "word"})
 
 
 def two_ends(ends):
@@ -324,7 +374,9 @@ def mgmt_form(entry):
     reboot's without target: its line names its requester; a notify's
     with its bits, "0x..."), or a DOMAIN_RESTARTED line's, {restarted,
     by}, with its notices (the VS domains that it names, in order) and
-    its dropped bits ("0x..."), each where the row declares them."""
+    its dropped bits ("0x..."), each where the row declares them. M18-3f
+    (R1P-3): a request's line may be a hook's (hook, true), a request that
+    no step of the script makes."""
     if not isinstance(entry, dict):
         return False
     if "restarted" in entry:
@@ -342,7 +394,8 @@ def mgmt_form(entry):
     keys = {"domain", "run", "fid", "target_run", "result", "state"} | (
         set() if entry.get("fid") == "reboot" else {"target"}) | (
         {"bits"} if entry.get("fid") == "notify" else set())
-    return set(entry) == keys and entry["fid"] in FUNCTIONS and all(
+    return set(entry) - {"hook"} == keys and entry.get(
+        "hook", True) is True and entry["fid"] in FUNCTIONS and all(
         type(entry[key]) is int for key in keys - {"fid", "state",
                                                    "bits"}) and \
         entry["domain"] in (0, 1) and entry.get("target", 0) in (0, 1) and \
@@ -366,6 +419,31 @@ def mgmt_table(entry):
     if result in (-3, -4):
         return fid != "reboot" and state == "-"
     return result == -10 and state in REFUSING[fid]
+
+
+def hooked_hart(row):
+    """The hart that ROW's row 16 switch hooks (M18-3f), or None."""
+    harts = {HOOKED[name] for name in row.get("switches", ())
+             if name in HOOKED}
+    return harts.pop() if len(harts) == 1 else None
+
+
+def state_form(value):
+    """Whether VALUE is a row's oracle state words (M18-3f, C1), by VS
+    domain: its hart's phase and run, its failure's class where it failed
+    (else none, which the judge holds), and its pending bits where they
+    decide."""
+    return isinstance(value, dict) and bool(value) and set(value) <= {
+        "0", "1"} and all(
+            isinstance(item, dict) and {"phase", "run"} <= set(item) <= {
+                "phase", "failure", "run", "bits"} and item["phase"] in
+            PHASES and type(item["run"]) is int and 1 <= item["run"] <= 8
+            and ("failure" in item) == (item["phase"] == "failed") and (
+                "failure" not in item or isinstance(item["failure"], str)
+                and re.fullmatch(r"[a-z-]+", item["failure"]) is not None)
+            and ("bits" not in item or isinstance(item["bits"], str) and
+                 re.fullmatch(HEX, item["bits"]) is not None)
+            for item in value.values())
 
 
 def row_form(row, bits):
@@ -394,24 +472,38 @@ def row_form(row, bits):
         ("its ends", lambda: type(row["ends"]) is list and row["ends"] and
          all(end_form(end) for end in row["ends"]) and two_ends(row["ends"])),
         ("its witnesses", lambda: isinstance(row.get("oracle", {}), dict)
-         and all(ORACLE.get(key, ()).count(value) == 1
+         and all(state_form(value) if key == "state" else
+                 ORACLE.get(key, ()).count(value) == 1
                  for key, value in row.get("oracle", {}).items())),
+        # M18-3f (R1P-2): a hook-* finding, a row's whose switch hooks a
+        # hart on whose lines it is admitted.
         ("its admitted capture findings", lambda: type(row.get(
             "capture", [])) is list and set(row.get("capture", [])) <=
-         set(CAPTURE)),
+         set(CAPTURE) and all(name not in ADMITS or hooked_hart(row) in
+                              ADMITS[name]
+                              for name in row.get("capture", []))),
         ("its kernel argument", lambda: row.get("kernel", {}) in (
             {}, {"1": KERNEL_ARGS[0]})),
         ("its hook, a test's or a control's", lambda: "hook" not in row or
          type(row["hook"]) is int and row["hook"] in (0, 1) and
          row["kind"] != "run"),
+        ("its table of stores, a hooked row's", lambda: "declaration" not
+         in row or row["declaration"] in DECLARATIONS and "hook" in row),
         ("its scenario, a test scenario, the boundary on", lambda:
          "scenario" not in row or row["scenario"] in TEST_SCENARIOS and
          not off),
+        # M18-3f: none, in a row whose every end is a failure (its run
+        # ends before any request's answer: a hooked hart 0's).
         ("its management lines", lambda: "mgmt" not in row or type(
-            row["mgmt"]) is list and row["mgmt"] and all(
-                mgmt_form(entry) for entry in row["mgmt"])),
+            row["mgmt"]) is list and (row["mgmt"] or "pass" not in row[
+                "ends"]) and all(mgmt_form(entry) for entry in row["mgmt"])),
         ("its management lines' results, as 4.4's checks give them",
          lambda: all(mgmt_table(entry) for entry in row.get("mgmt", []))),
+        # M18-3f (R1P-3): a hook's request, its hooked VS-domain hart's.
+        ("its hook's requests, its hooked VS domain's", lambda: all(
+            not entry.get("hook") or hooked_hart(row) in (1, 2) and
+            entry["domain"] == hooked_hart(row) - 1
+            for entry in row.get("mgmt", []))),
     )
     out = []
     for what, check in checks:
@@ -510,28 +602,30 @@ def design_check(cases=CASES, design=DESIGN):
 
 def row_tokens(rows, bits):
     """One token a row for the build, NAME:KIND:SWITCHES:MASK:MACHINES:HOOK:
-    SCENARIO (HOOK the hooked VS domain, SCENARIO the row's test scenario,
-    each - for none)."""
+    SCENARIO:DECLARATION (HOOK the hooked VS domain, SCENARIO the row's test
+    scenario, DECLARATION its table of stores, each - for none)."""
     return [":".join((name, row["kind"], ",".join(row["switches"]) or "-",
                       f"0x{sum(1 << bits[s] for s in row['switches']):x}",
                       ",".join(row["machines"]), str(row.get("hook", "-")),
-                      row.get("scenario", "-")))
+                      row.get("scenario", "-"), row.get("declaration", "-")))
             for name, row in rows.items()]
 
 
 IO_TOOLS = []
 BREACH_TOOLS = []
 REFERENCE_TOOLS = []
+LOG_TOOLS = []
 # Row 5's stores (planning/mvp-m18-design.md, 5.3), which a hooked row's
 # hook makes (tools/gen-breach.py --restart).
 BREACH_DECLARATION = HERE.parent / "scenarios" / "restart" / \
     "breach-copy.json"
 
 
-def hook_counts(hook):
+def hook_counts(hook, declaration=None):
     """The hooked VS domain HOOK's M-mode counts of the stores of
-    BREACH_DECLARATION (tools/gen-breach.py's expected_counts(), loaded
-    once), its zeros left out."""
+    DECLARATION (scenarios/restart/<DECLARATION>.json; BREACH_DECLARATION,
+    row 5's, by default), by tools/gen-breach.py's expected_counts(),
+    loaded once, its zeros left out."""
     if not BREACH_TOOLS:
         spec = importlib.util.spec_from_file_location(
             "mvp_gen_breach", HERE.parent / "tools" / "gen-breach.py")
@@ -539,7 +633,9 @@ def hook_counts(hook):
         spec.loader.exec_module(tool)
         BREACH_TOOLS.append(tool)
     try:
-        counts = BREACH_TOOLS[0].expected_counts(BREACH_DECLARATION, hook)
+        counts = BREACH_TOOLS[0].expected_counts(
+            BREACH_DECLARATION if declaration is None else
+            BREACH_DECLARATION.with_name(f"{declaration}.json"), hook)
     except BREACH_TOOLS[0].Refused as error:
         raise Refused(f"gen-breach.py's expected_counts: {error}") from error
     return {name: value for name, value in counts.items() if value}
@@ -565,6 +661,20 @@ def trap_vector(path):
             "be_mvp_trap_vector")
     except tool.Refused as error:
         raise Refused(f"the monitor's ELF: {error}") from error
+
+
+def log_line(text):
+    """Whether TEXT is one of the log's lines, which hart 0 prints among
+    its own (tests/log_module.py's is_log_line(), loaded once, by
+    importlib): a refused record's RUN line is the line before its FAIL
+    line but for them (M18-3f, R1P-3; R2P-4)."""
+    if not LOG_TOOLS:
+        spec = importlib.util.spec_from_file_location("mvp_log_module",
+                                                      HERE / "log_module.py")
+        tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tool)
+        LOG_TOOLS.append(tool)
+    return LOG_TOOLS[0].is_log_line(text)
 
 
 def io_call(name, *args):
@@ -675,7 +785,10 @@ def declared(row):
     that its step expects, in their order (but under EARLY_ANSWER, whose
     answer comes before its line), all of them but in a run that another
     VS domain's terminate or restart ends or in a row that ends in a
-    failure, where they may stop short; each line is its requester's run
+    failure, where they may stop short (M18-3f, R1P-3: a hook's requests,
+    its run 1's first lines, before any of its script's, each seq after
+    the one before, and its script's after them); each line is its
+    requester's run
     then, its target_run its target's run (a success's: a restart's, the
     next), or for a refusal that run or the next (a decided restart's,
     4.8); each restart that succeeds is followed by its DOMAIN_RESTARTED,
@@ -689,6 +802,7 @@ def declared(row):
              for domain in (0, 1)
              for run, part in enumerate(runs[domain], 1)}
     current, used, ended, out, pending = {0: 1, 1: 1}, {}, set(), [], None
+    hooks = {}
     for entry in row["mgmt"]:
         if "restarted" in entry:
             require(pending == (entry["restarted"], entry["by"]), f"row "
@@ -711,6 +825,13 @@ def declared(row):
         require(entry["target_run"] in want, f"row {name}: VS domain "
                 f"{domain}'s {fid} of VS domain {target}, target_run "
                 f"{entry['target_run']}, not {sorted(want)}")
+        if entry.get("hook"):
+            require(run == 1 and not used.get((domain, run)), f"row "
+                    f"{name}: a hook's request of VS domain {domain}, after "
+                    f"a request of its script or in its run {run}")
+            hooks[(domain, run)] = hooks.get((domain, run), 0) + 1
+            out.append((entry, hooks[(domain, run)], None))
+            continue
         listed = calls.get((domain, run), [])
         taken = used.setdefault((domain, run), [])
         seq = next((index for index, call in enumerate(listed)
@@ -730,7 +851,8 @@ def declared(row):
             ended.add((target, current[target]))
         if entry["result"] == 0 and fid in ("restart", "reboot"):
             pending = (target, domain)
-        out.append((entry, seq + 1, listed[seq][3]))
+        out.append((entry, seq + 1 + hooks.get((domain, run), 0),
+                    listed[seq][3]))
     require(pending is None, f"row {name}: its last restart, without its "
             f"DOMAIN_RESTARTED")
     passes = row["ends"][0] == "pass"
@@ -774,6 +896,8 @@ def mgmt_line(hart, entry, seq, kind):
         row["type"] = kind
     if fid == "notify":
         row["bits"] = int(entry["bits"], 16)
+    if entry.get("hook"):
+        row["hook"] = True
     return row
 
 
@@ -886,6 +1010,15 @@ def outcome_of(end):
     return outcome, {"run": "post-launch-failure", "terminal": "before-fail"}
 
 
+def run_line(expect, end):
+    """The BE_MVP:RUN line of END's refusal by hart 0 (M18-3f, R1P-3): the
+    record's VS domain's hart, its record, its run word, and the run that
+    hart 0 held."""
+    return (f"BE_MVP:RUN hart={expect['domains'][end['domain']]['hart']} "
+            f"domain={end['domain']} record={end['record']} "
+            f"run={end['word']} held={end['run']}")
+
+
 def detail_line(end):
     """The DETAIL line that END's failure prints, as a declared entry, or
     None where the class's own form judges it (an exit class's)."""
@@ -946,6 +1079,11 @@ def expect_document(base, row, pairs):
     outcome, log = outcome_of(end)
     expect["outcome"] = outcome
     expect["log"].update(log)
+    if end != "pass" and "record" in end:
+        # M18-3f (R1P-3): hart 0's refusal of a record of another run, its
+        # BE_MVP:RUN line, which the capture checker holds right before
+        # the FAIL line.
+        expect["outcome"]["run_line"] = run_line(expect, end)
     completed = len(reboots(row)) if end == "pass" else end.get("run", 1) - 1
     if "mgmt" in row:
         # M18-3c: the row's management lines, declared (4.5), each
@@ -990,6 +1128,10 @@ def expect_document(base, row, pairs):
     expect["restart_test"] = dict({"row": name, "switches": row["switches"]},
                                   **({"capture": row["capture"]}
                                      if row.get("capture") else {}))
+    if any(name in ADMITS for name in row.get("capture", [])):
+        # M18-3f (R1P-2): the hart on whose own lines alone the capture
+        # checker admits the row's hook-* findings.
+        expect["restart_test"]["hooked"] = hooked_hart(row)
     if len(row["ends"]) == 2:
         # R3C-3: a row of two ends, each with its outcome and its log's run
         # class and terminal, the capture judged under the one that its
@@ -1010,9 +1152,13 @@ def expect_document(base, row, pairs):
         # the boundary on, that hart's M-mode counts of its stores.
         hart = expect["domains"][row["hook"]]["hart"]
         expect["breach"] = {"domain": row["hook"], "hart": hart}
+        if "declaration" in row:
+            # Row 16's (M18-3f): its own table, which the image checker
+            # takes in place of row 5's.
+            expect["breach"]["declaration"] = row["declaration"]
         if "boundary" in expect:
             expect["boundary"]["counts"] = {str(hart): hook_counts(
-                row["hook"])}
+                row["hook"], row.get("declaration"))}
     return expect
 
 
@@ -1049,10 +1195,14 @@ class Facts:
     files that its witnesses compare (the Image and VS domain 1's tree)."""
 
     def __init__(self, expect, layout, restart, row=None, kernel=None,
-                 tree=None):
+                 tree=None, enums=None):
         self.expect, self.row = expect, row
         self.layout, self.restart = layout, restart
         self.kernel, self.tree = kernel, tree
+        # M18-3f: mvp.h's phases and classes, for a row's state words
+        # (C1), and the run's notes: each finding that the row admits.
+        self.enums, self.notes = enums if enums is not None or not (
+            row and "state" in row.get("oracle", {})) else mvp_enums(), []
         require(expect.get("schema") == EXPECT_SCHEMA and "restart" in
                 expect, "the expectation is not restart's")
         mark = expect.get("restart_test")
@@ -1106,10 +1256,30 @@ class Facts:
                 self.off and name in OFF_ABSENT))
         return names
 
+    def state_words(self):
+        """(name, address) of each state word that the row's oracle reads
+        (M18-3f, C1), by VS domain: its hart's phase and failure's class
+        (one word, the class its upper half), its run, and its pending
+        bits where the row gives them."""
+        oracle = self.row.get("oracle", {}) if self.row else {}
+        out = []
+        require(self.restart["RESTART_STATE_FAILURE_OFFSET"] ==
+                self.restart["RESTART_STATE_PHASE_OFFSET"] + 4,
+                "the phase's and the failure's words are not one")
+        for domain, item in sorted(oracle.get("state", {}).items()):
+            base = self.layout[f"G{domain}_BLOCK_HPA"] + \
+                self.layout["BLOCK_STATE_OFFSET"]
+            out += [(f"g{domain}-{name}", base + self.restart[
+                f"RESTART_STATE_{name.upper()}_OFFSET"])
+                for name in ("phase", "run", "bits") if name in item]
+        return out
+
     def words(self):
         """The oracle's v3 words file of the row's reads."""
         hart = self.window["hart"]
-        return {"schema": WORDS_SCHEMA, "words": [], "devices": [],
+        return {"schema": WORDS_SCHEMA, "words": [
+            {"name": name, "address": f"0x{address:x}", "expected": None}
+            for name, address in self.state_words()], "devices": [],
                 "ranges": [], "events": [], "csrs": [
                     {"name": f"h{hart}-{name}", "hart": hart, "csr": name,
                      "class": "readable"} for name in self.csrs()],
@@ -1121,6 +1291,103 @@ class Facts:
 
 def words_of(data):
     return struct.unpack(f"<{len(data) // 8}Q", data)
+
+
+def mvp_enums(path=MVP_H):
+    """mvp.h's phases and failure classes, {kind: {name: number}}, each
+    name in lower case with hyphens, as restart's images compile them
+    (BE_MVP_RESTART defined: every member counts)."""
+    text = re.sub(r"/\*.*?\*/", "", pathlib.Path(path).read_text(
+        encoding="utf-8"), flags=re.S)
+    out = {}
+    for kind, body in ENUM.findall(text):
+        names, value = {}, 0
+        for member, given in MEMBER.findall(body):
+            value = int(given) if given else value
+            names[member.lower().replace("_", "-")] = value
+            value += 1
+        out[kind] = names
+    require(set(out) == {"phase", "class"} and set(PHASES) <= set(
+        out["phase"]), "mvp.h's enums are not as the judge reads them")
+    return out
+
+
+def state_findings(facts, record):
+    """The oracle's read of each VS-domain hart's own state words that the
+    row names (M18-3f, C1; R16-2), outside hart 0's console: its phase,
+    its failure's class (none, where the row gives none), its run, and
+    its pending bits where the row gives them, each the row's."""
+    words = {item["name"]: int(item["value"], 16)
+             for item in record.get("words", ())
+             if isinstance(item.get("value"), str)}
+    names = {kind: {number: name for name, number in table.items()}
+             for kind, table in facts.enums.items()}
+    out = []
+    for domain, item in sorted(facts.row["oracle"]["state"].items()):
+        key = f"g{domain}-"
+        require(all(key + name in words for name in item
+                    if name != "failure"), f"the oracle's record has not "
+                f"VS domain {domain}'s state words")
+        require(item.get("failure", "none") in facts.enums["class"],
+                f"no class {item.get('failure')} in mvp.h")
+        word = words[key + "phase"]
+        got = {"phase": names["phase"].get(word & 0xffffffff,
+                                           f"#{word & 0xffffffff}"),
+               "failure": names["class"].get(word >> 32, f"#{word >> 32}"),
+               "run": words[key + "run"]}
+        want = {"phase": item["phase"], "failure": item.get("failure",
+                                                            "none"),
+                "run": item["run"]}
+        if "bits" in item:
+            got["bits"] = f"0x{words[key + 'bits']:x}"
+            want["bits"] = f"0x{int(item['bits'], 16):x}"
+        out += [f"state: VS domain {domain}'s hart's {name} {got[name]}, "
+                f"not {want[name]}" for name in want
+                if got[name] != want[name]]
+    return out
+
+
+def witness_lines(row):
+    """Which witness decides ROW's end, and which hold it (M18-3f, R16-2;
+    C1), for a row with state words or a hook: where hart 0 is hooked,
+    none of its lines; the oracle's saves decide where the row has them,
+    else the oracle's state words for a failure, else (a pass) the guests'
+    accounts. Where hart 0 is honest, its lines decide; the others named
+    hold."""
+    oracle = row.get("oracle", {})
+    saves = [key for key in ("window", "request", "response", "dump")
+             if key in oracle]
+    state = sorted(oracle.get("state", {}))
+    if not state and hooked_hart(row) is None:
+        return []
+    named = {"saves": f"the oracle's {', '.join(saves)}" if saves else None,
+             "state": "the oracle's state words of VS domain " +
+             " and ".join(state) if state else None,
+             "accounts": "the guests' accounts"}
+    if hooked_hart(row) == 0:
+        order = ("saves", "accounts", "state") if row["ends"] == [
+            "pass"] else ("saves", "state", "accounts")
+        held = [named[key] for key in order if named[key]]
+        return [f"witness decides: {held[0]}",
+                f"witness holds: {'; '.join(held[1:])}",
+                "witness none: hart 0's lines (hart 0 hooked)"]
+    held = [named[key] for key in ("saves", "state", "accounts")
+            if named[key]]
+    return ["witness decides: hart 0's lines (hart 0 honest)",
+            f"witness holds: {'; '.join(held)}"]
+
+
+def bits_lie(item, text):
+    """Whether TEXT is ITEM's request line (an expectation's management
+    row) but for its bits, which hold ITEM's and more: a hooked hart 0's
+    delivery (M18-3f, h-c-bound)."""
+    match = re.search(r" bits=(0x[0-9a-f]+) ", text)
+    if "bits" not in item or not match:
+        return False
+    bits = int(match.group(1), 16)
+    return bits != item["bits"] and bits & item["bits"] == item["bits"] and \
+        re.fullmatch(item["line"]["regex"], text.replace(
+            match.group(0), f" bits={item['bits']:#x} ", 1)) is not None
 
 
 def placed_ranges(facts):
@@ -1359,10 +1626,18 @@ def copy_findings(facts, data):
             f"and tree, the first at offset 0x{differ[0]:x}"] if differ else []
 
 
-def script_findings(expect, console):
+def script_findings(expect, console, row=None, notes=None):
     """Each guest's script lines: at least one, each naming its tree's
-    be.steps (the first 8 bytes of its SHA-256)."""
-    out = []
+    be.steps (the first 8 bytes of its SHA-256). M18-3f: none, admitted
+    (and noted in NOTES) in a ROW that ends in a failure, where its first
+    BE_MVP:FAIL line, of a class that ROW declares, comes before any line
+    of that guest's init."""
+    out, lines = [], console.splitlines()
+    fail = next((index for index, line in enumerate(lines)
+                 if line.startswith("BE_MVP:FAIL ")), None)
+    early = row is not None and "pass" not in row["ends"] and \
+        fail is not None and lines[fail][len("BE_MVP:FAIL "):] in {
+            end["fail"] for end in row["ends"]}
     for domain, binding in enumerate(expect["domains"]):
         steps = re.search(r" be\.steps=(\S+)", binding["bootargs"])
         require(steps, f"VS domain {domain}'s bootargs name no script")
@@ -1370,6 +1645,13 @@ def script_findings(expect, console):
         found = [match.group(1) for match in SCRIPT.finditer(
             "\n".join(line.split(binding["prefix"], 1)[1] for line in
                       console.splitlines() if binding["prefix"] in line))]
+        if not found and early and not any(
+                binding["prefix"] + "MVPINIT " in line
+                for line in lines[:fail]):
+            if notes is not None:
+                notes.append(f"admitted G{domain}: no script line, its "
+                             f"init's first line after the FAIL line")
+            continue
         if not found or any(value != want for value in found):
             out.append(f"G{domain}: script lines {found or 'none'}, not "
                        f"its tree's {want}")
@@ -2093,22 +2375,36 @@ def bits_findings(row, events):
     return out
 
 
-def end_findings(row, console):
+def end_findings(row, console, expect=None):
     """A row that ends in a failure in a run of VS domain d's, r: its
-    BE_MVP:FAIL line after r - 1 DOMAIN_RESTARTED lines of d, no more."""
+    BE_MVP:FAIL line after r - 1 DOMAIN_RESTARTED lines of d, no more.
+    M18-3f (R1P-3): a record that hart 0 refused, its BE_MVP:RUN line
+    (run_line()) the monitor's line right before that FAIL line, the
+    log's lines aside (log_line(): hart 0 prints its registers
+    between)."""
     end = shown_end(row, console)
     if end == "pass" or "run" not in end:
         return []
-    count = 0
+    out, count = [], 0
+    if "record" in end:
+        monitor = [line for line in console.splitlines()
+                   if line.startswith("BE_MVP:") and
+                   not log_line(line)]
+        at = next((index for index, line in enumerate(monitor)
+                   if line.startswith("BE_MVP:FAIL ")), 0)
+        want = run_line(expect, end)
+        if not at or monitor[at - 1] != want:
+            out.append(f"end: hart 0's line before its FAIL line is not "
+                       f"{want!r}")
     for line in console.splitlines():
         match = MONITOR_LINES["restarted"].fullmatch(line)
         if match and int(match[1]) == end["domain"]:
             count += 1
         elif line.startswith("BE_MVP:FAIL "):
-            return [] if count == end["run"] - 1 else [
+            return out + ([] if count == end["run"] - 1 else [
                 f"end: the failure in VS domain {end['domain']}'s run "
-                f"{count + 1}, not its run {end['run']}"]
-    return ["end: no BE_MVP:FAIL line"]
+                f"{count + 1}, not its run {end['run']}"])
+    return out + ["end: no BE_MVP:FAIL line"]
 
 
 # R3C-3: the other VS domain's lines after the silent one's restart, its
@@ -2155,12 +2451,14 @@ def silent_findings(row, expect, console):
     return out
 
 
-def order_findings(items, events):
+def order_findings(items, events, notes=None):
     """hart 0's management lines in order (4.4; appendix B): each request's
     line as ITEMS (items_of()) have it, a pause, a resume, or a terminate
     that succeeds right after its target's transition line by its
     requester, and each DOMAIN_RESTARTED of its target by its requester;
-    no such line more or fewer."""
+    no such line more or fewer. M18-3f (R1P-2): with NOTES (a row that
+    names hook-mgmt, hart 0 hooked), a request's line whose bits are the
+    hook's (bits_lie()) is admitted, and noted in NOTES."""
     want = []
     for kind, who, item in items:
         if kind == "restarted":
@@ -2172,6 +2470,14 @@ def order_findings(items, events):
     got = [(kind, match) for kind, domain, _, match in events
            if domain is None and kind in ORDERED]
     for index, ((kind, match), wanted) in enumerate(zip(got, want), 1):
+        if kind == "mgmt" == wanted[0] and notes is not None and bits_lie(
+                wanted[2], match[0]):
+            notes.append(f"admitted hook-mgmt: hart 0's request line "
+                         f"{index}, its bits " + re.search(
+                             r" bits=(0x[0-9a-f]+) ", match[0]).group(1) +
+                         f", where the request's are "
+                         f"{wanted[2]['bits']:#x}")
+            continue
         if kind != wanted[0] or (
                 kind == "mgmt" and not re.fullmatch(
                     wanted[2]["line"]["regex"], match[0])) or (
@@ -2189,11 +2495,18 @@ def order_findings(items, events):
 
 def judge(facts, record, saves, console):
     """The findings against one run."""
-    out = script_findings(facts.expect, console)
+    out = script_findings(facts.expect, console, facts.row, facts.notes)
     events = events_of(facts.expect, console)
     row = facts.row or own_row(facts.expect)
     lines = declared(row) if "mgmt" in row else None
-    out += order_findings(items_of(facts.expect, lines), events)
+    # M18-3f (R1P-2): a row that names hook-mgmt, hart 0 hooked, admits
+    # its request's line with the hook's bits, and has one.
+    admit = "hook-mgmt" in row.get("capture", []) and hooked_hart(row) == 0
+    out += order_findings(items_of(facts.expect, lines), events,
+                          facts.notes if admit else None)
+    if admit and not any(note.startswith("admitted hook-mgmt")
+                         for note in facts.notes):
+        out.append("the row's capture finding hook-mgmt is not in the run")
     out += account_findings(row, facts.expect, events)
     out += notice_findings(row, facts.expect, events, lines)
     out += bits_findings(row, events)
@@ -2203,7 +2516,7 @@ def judge(facts, record, saves, console):
         return out + chain_findings(facts.expect) + \
             chain_witnesses(events) + chain_takes(row, events) + \
             chain_bits(row, events)
-    out += end_findings(facts.row, console)
+    out += end_findings(facts.row, console, facts.expect)
     out += silent_findings(facts.row, facts.expect, console)
     oracle = facts.row.get("oracle", {})
     require(record.get("result", {}).get("verdict") == "PASS",
@@ -2227,6 +2540,8 @@ def judge(facts, record, saves, console):
                   if item["name"] == "h2-vsatp"]
         if values != ["0x0000000000000000"]:
             out.append(f"vsatp: {values}, not zero")
+    if "state" in oracle:
+        out += state_findings(facts, record)
     return out
 
 
@@ -2260,7 +2575,10 @@ def run_words(args):
 
 
 def run_judge(args):
-    """`judge`: the run's record in --out, its last line the verdict."""
+    """`judge`: the run's record in --out, its last line the verdict; before
+    its findings, M18-3f's witness lines and each finding that the row
+    admits."""
+    notes = []
     try:
         facts = facts_of(args)
         if args.elf:
@@ -2285,15 +2603,330 @@ def run_judge(args):
         notices, slow = notice_paths(events, run_budget(facts.expect))
         paths += calls + notices
         findings += over + late + slow
+        notes = (witness_lines(facts.row) if facts.row else []) + \
+            facts.notes
     except (Refused, KeyError, IndexError, TypeError, ValueError,
             AttributeError, OSError, struct.error) as error:
         paths, findings = [], [f"{type(error).__name__}: {error}"]
-    lines = paths + [f"finding {text}" for text in findings]
+    lines = paths + notes + [f"finding {text}" for text in findings]
     word = verdict_of(findings)
     lines.append(f"BE_MVP_RESTART: {word} findings={len(findings)}")
     pathlib.Path(args.out).write_text("\n".join(lines) + "\n",
                                       encoding="utf-8")
     return 0 if word == "PASS" else 1
+
+
+# M18-3f (5.5): the counts of the claim's clause, from the check's own runs:
+# restart's own runs of the ordinary suite (tests/run-qemu.sh's
+# restart-MACHINE) and its rows' (restart-test/gcc/NAME, and NAME-smepmp,
+# NAME-rva23, NAME-plic on a row's further machines), each run's attempt
+# that passed. COUNTS_RULE is the record's reading of 5.5's "with honest
+# HS code" (the owner's C3); each run that it leaves out is an apart line.
+COUNTS_SCHEMA = "be-mvp-restart-counts-v1"
+COUNTS_RULE = (
+    "rule 5.5's \"with honest HS code\", read: no row of case 16 (the "
+    "hostile-monitor images), no boundary-off copy (an attempt whose "
+    "boundary is off), and no test switch but STOP (the cut point's, which "
+    "changes nothing before the completion point); each run left out is an "
+    "apart line, with its reasons and its switches")
+COUNTS_END = re.compile(r"BE_MVP_RESTART_COUNTS: n=\d+ m=\d+ p=\d+ k=\d+ "
+                        r"j=\d+ taken=\d+ apart=\d+")
+RUN_SUFFIX = {"k3-like": "", "k3-like-smepmp": "-smepmp", "rva23": "-rva23",
+              "plic": "-plic"}
+# Hart 0's audit line whole (MONITOR_LINES' leaves out the target), the
+# stop's DETAIL line at the cut point, and a guest's first line of its
+# init and its fill lines (guest/mvp-io.c).
+COUNTED_MGMT = re.compile(
+    rf"BE_MVP:MGMT hart=\d+ domain=(\d+) run=(\d+) seq=(\d+) "
+    rf"fid=([a-z]+)(?: type=[a-z]+)? target=(\d+) target_run=(\d+|none)"
+    rf"(?: bits=({HEX}))? result=(0|-\d+) target_state=(?:[a-z]+|-) "
+    rf"ticks={HEX} service={HEX}")
+STOPPED_AT = re.compile(r"BE_MVP:DETAIL domain=(\d+) hart=\d+ register=stop "
+                        r".*")
+ENTRY = re.compile(r"MVPINIT 01 START guest=\d+ pid=1")
+FILLED = re.compile(r"MVPINIT 22 RESTART fill (memory|page=0x[0-9a-f]+) "
+                    r"words=(\d+) .*")
+DENIED = -4
+
+
+def counted_units(console, prefixes, stopped):
+    """5.5's units in one attempt's CONSOLE, its lines numbered as `sed -n`
+    numbers them, each VS domain's lines told by its PREFIXES and its run
+    counted by hart 0's DOMAIN_RESTARTED lines (restart's drain, as
+    events_of()): (units, findings), each unit (word, VS domain, run,
+    fields). p: a restart whose new run's guest printed its init's first
+    line; none: one whose new run printed none before the boot's end. k: a
+    request refused SBI_ERR_DENIED (4.4's check 3: no grant, no binding, a
+    bit that the binding does not name, or the caller itself), its audit
+    line paired, in its requester's run, with that guest's DONE line of
+    the same FID and answer. j: a notification made pending, the audit
+    line of a notify that succeeded or a notice's receipt; taken where its
+    receiver's run's FID 5 (a TAKE, or a DONE of FID 5) returned each of
+    its bits after its line, in console order (bits_findings()' note,
+    R3-3, holds here too). Where STOPPED (a row whose one switch is STOP):
+    n, the stop at its restart's completion point (its DETAIL line), and
+    m, the words of the restarting VS domain's fill lines in its earlier
+    run; and no p or none, since 5.5 counts no restart of a stopped
+    boot's among them."""
+    run, units, findings, stops, fills = {}, [], [], [], []
+    waiting, refused, answers, pending = {}, {}, {}, {}
+
+    def took(key, bits, number):
+        for unit in pending.get(key, []):
+            unit["left"] &= ~bits
+            if not unit["left"] and unit["taken"] == "-":
+                unit["taken"] = str(number)
+    for number, raw in enumerate(console.split("\n"), 1):
+        line = raw.rstrip("\r")
+        restarted = MONITOR_LINES["restarted"].fullmatch(line)
+        mgmt = COUNTED_MGMT.fullmatch(line)
+        notice = MONITOR_LINES["notice"].fullmatch(line)
+        stop = STOPPED_AT.fullmatch(line)
+        if restarted:
+            domain = int(restarted[1])
+            if domain in waiting:
+                units.append(("none", domain, *waiting[domain]))
+            run[domain] = int(restarted[2])
+            waiting[domain] = (run[domain], f"restarted={number}")
+        elif mgmt and int(mgmt[8]) == DENIED:
+            refused.setdefault((int(mgmt[1]), int(mgmt[2])), []).append(
+                (mgmt[3], mgmt[4], mgmt[5], number))
+        elif mgmt and mgmt[4] == "notify" and mgmt[8] == "0":
+            unit = {"from": mgmt[1], "run": mgmt[2], "to": mgmt[5],
+                    "at": mgmt[6], "bits": int(mgmt[7], 16), "how":
+                    "notify", "audit": number, "taken": "-"}
+            unit["left"] = unit["bits"]
+            pending.setdefault((int(mgmt[5]), int(mgmt[6])), []).append(unit)
+        elif notice and notice[6] == "pending":
+            unit = {"from": notice[3], "run": notice[4], "to": notice[1],
+                    "at": notice[2], "bits": int(notice[5], 16), "how":
+                    "notice", "audit": number, "taken": "-"}
+            unit["left"] = unit["bits"]
+            pending.setdefault((int(notice[1]), int(notice[2])), []).append(
+                unit)
+        elif stop:
+            stops.append(int(stop[1]))
+        for domain, prefix in enumerate(prefixes):
+            if not line.startswith(prefix):
+                continue
+            text, now = line[len(prefix):], run.get(domain, 1)
+            done = GUEST_LINES["done"].fullmatch(text)
+            take = GUEST_LINES["take"].fullmatch(text)
+            filled = FILLED.fullmatch(text)
+            if ENTRY.fullmatch(text) and domain in waiting:
+                new, restarted_at = waiting.pop(domain)
+                units.append(("p", domain, new,
+                              f"{restarted_at} entry={number}"))
+            elif filled:
+                fills.append((domain, now, filled[1].replace("=", ":"),
+                              int(filled[2]), number))
+            elif done and int(done[3]) == DENIED:
+                answers.setdefault((domain, now), []).append(
+                    (int(done[2]), number))
+            elif done and done[2] == "5" and done[3] == "0":
+                took((domain, now), int(done[4], 16), number)
+            elif take and take[4] == "0":
+                took((domain, now), int(take[5], 16), number)
+    units += [("none", domain, new, at) for domain, (new, at) in
+              waiting.items()]
+    for key in sorted(set(refused) | set(answers)):
+        audits, accounts = refused.get(key, []), answers.get(key, [])
+        for (seq, fid, target, audit), (number, account) in zip(audits,
+                                                                accounts):
+            if FUNCTIONS.get(fid) != number:
+                findings.append(f"k: VS domain {key[0]}'s run {key[1]}: "
+                                f"the audit line {audit} ({fid}) and its "
+                                f"account {account} (FID {number}) differ")
+            units.append(("k", key[0], key[1], f"seq={seq} fid={fid} "
+                          f"target={target} audit={audit} "
+                          f"account={account}"))
+        if len(audits) != len(accounts):
+            findings.append(f"k: VS domain {key[0]}'s run {key[1]} has "
+                            f"{len(audits)} refused audit lines and "
+                            f"{len(accounts)} DENIED accounts")
+    units += [("j", int(unit["from"]), int(unit["run"]),
+               f"to={unit['to']} target_run={unit['at']} bits=0x"
+               f"{unit['bits']:x} how={unit['how']} audit={unit['audit']} "
+               f"taken={unit['taken']}") for unit in sorted((
+                   unit for key in pending for unit in pending[key]),
+                   key=lambda unit: unit["audit"])]
+    if not stopped:
+        return units, findings + ["a stop's DETAIL line in a row "
+                                  "without STOP"] * bool(stops)
+    if len(stops) != 1:
+        return units, findings + [f"{len(stops)} stops' DETAIL lines"]
+    domain = stops[0]
+    earlier = run.get(domain, 1)
+    words = [(where, count, number) for owner, at, where, count, number
+             in fills if (owner, at) == (domain, earlier)]
+    return [unit for unit in units if unit[0] not in ("p", "none")] + [
+        ("n", domain, earlier + 1, "")] + [
+            ("m", domain, earlier, f"words={count} where={where} "
+             f"line={number}") for where, count, number in words], \
+        findings + ["m: no fill line of the earlier run"] * (not words)
+
+
+def counts_record(rows, runs, own, references, prefixes, bind=True):
+    """5.5's counts (the claim's clause's [n], [m], [p], [k], and [j])
+    from restart's own runs in the suite OWN and its rows' in RUNS (each
+    BUILD/qemu/NAME of tests/run-qemu.sh's), each run's attempt that
+    passed, its judge's record too: (the record's lines after its head,
+    the findings that refuse it). Each run that COUNTS_RULE leaves out is
+    an apart line, its reasons case-16, switch, or boundary-off (its
+    attempt's, in its suite's attempts.tsv); each unit line names its
+    attempt by its stem and its judge's record's SHA-256 (counted_units()
+    for each word); an n line names, where BIND, the attempt's image as
+    it now is (attempts.tsv's elf and its SHA-256 now), and the log
+    reference in REFERENCES (BUILD/restart-tests/references/gcc) that the
+    build made of that image, with the restarting VS domain's as-placed
+    ranges (mvp/docs/log-profile.md); m sums words. p and none come from
+    restart's own runs alone: 5.5's [p] counts the restarts of 5.2's runs
+    3, 4, and 6, which are those runs' stages."""
+    apart, units, wrong, tables = [], [], [], {}
+
+    def attempt(suite, chain, name, number):
+        if suite not in tables:
+            try:
+                head, *body = (suite / "attempts.tsv").read_text(
+                    encoding="utf-8").splitlines()
+                tables[suite] = [dict(zip(head.split("\t"), item.split(
+                    "\t"))) for item in body]
+            except (OSError, ValueError):
+                tables[suite] = []
+        found = [item for item in tables[suite] if (
+            item.get("toolchain"), item.get("run"), item.get("attempt")) ==
+            (chain, name, number)]
+        return found[0] if len(found) == 1 else {}
+    mine, theirs = io_call("suite_runs", own), io_call("suite_runs", runs)
+    declared = {("gcc", name + RUN_SUFFIX[machine]): row for name, row in
+                rows.items() for machine in row["machines"]}
+    wrong += [f"{chain}/{name} is not a row's run" for chain, name in theirs
+              if (chain, name) not in declared]
+    plan = [(own, mine, key, None) for key in sorted(mine)
+            if key[1].startswith("restart-")] + [
+                (runs, theirs, key, row) for key, row in declared.items()]
+    for suite, table, (chain, name), row in plan:
+        switches = row["switches"] if row else []
+        verdict, number = table.get((chain, name), ("absent", "0"))
+        entry = attempt(suite, chain, name, number)
+        why = ["case-16"] * ("attackers" in (row or {}).get("cases", [])) + [
+            "switch"] * bool(set(switches) - {"STOP"}) + [
+                "boundary-off"] * (entry.get("boundary") == "off")
+        if why:
+            apart.append(f"apart {chain}/{name} reason={','.join(why)} "
+                          f"switches={','.join(switches) or '-'}")
+            continue
+        stem = f"{chain}-{name}.{number}"
+        try:
+            record = (suite / f"{stem}.restart.txt").read_bytes()
+            console = (suite / f"{stem}.console.log").read_text(
+                encoding="utf-8", errors="replace")
+        except OSError:
+            record, console = b"", ""
+        if verdict != "PASS" or not record.endswith(b"\n") or not \
+                record.splitlines()[-1].startswith(b"BE_MVP_RESTART: PASS "):
+            wrong.append(f"{chain}/{name} {verdict}: no attempt that passed, "
+                         f"its judge's record too")
+            continue
+        elf = entry.get("elf", "")
+        try:
+            now = hashlib.sha256((suite.parent.parent / elf).read_bytes(
+                )).hexdigest() if elf else "missing"
+        except OSError:
+            now = "missing"
+        if bind and entry.get("elf_sha256") != now:
+            wrong.append(f"{stem} ran {elf or 'no image'} "
+                         f"{entry.get('elf_sha256')}, not its image as it "
+                         f"now is ({now}): run it again")
+            continue
+        found, findings = counted_units(console, prefixes,
+                                        switches == ["STOP"])
+        wrong += [f"{stem}: {text}" for text in findings]
+        if row is not None:
+            found = [unit for unit in found if unit[0] not in ("p", "none")]
+        sha = hashlib.sha256(record).hexdigest()
+        for word, domain, at, fields in found:
+            if word == "n":
+                fields = n_fields(row, references, domain,
+                                  suite.parent.parent / elf, now, bind, wrong)
+            units.append(f"{word} {stem} {sha} domain={domain} run={at} "
+                         f"{fields}".rstrip())
+    tally = lambda word: sum(line.startswith(word + " ") for line in units)
+    words = sum(int(line.split(" words=")[1].split()[0]) for line in units
+                if line.startswith("m "))
+    taken = sum(line.startswith("j ") and not line.endswith(" taken=-")
+                for line in units)
+    return apart + units + [
+        f"BE_MVP_RESTART_COUNTS: n={tally('n')} m={words} p={tally('p')} "
+        f"k={tally('k')} j={tally('j')} taken={taken} apart={len(apart)}"], \
+        wrong
+
+
+def n_fields(row, references, domain, elf, elf_sha256, bind, wrong):
+    """An n line's fields: the attempt's image (its boot ELF's SHA-256),
+    and its log reference's SHA-256 with VS DOMAIN's as-placed ranges
+    (each object, base, length, and digest); where BIND, the reference
+    made of that image's build (its monitor's ELF and its boot image,
+    beside the boot ELF, as they now are: mvp/Makefile's reference rule
+    for a row). The row's window witness must be the placed one (5.3, row
+    1: the Image and the tree, every other word zero, no canary left)."""
+    path = references / f"{row['name']}.json"
+    try:
+        data = path.read_bytes()
+        reference = json.loads(data)
+        ranges = [item for item in reference["ranges"]
+                  if item["domain"] == domain]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        wrong.append(f"{path}: no log reference ({error})")
+        return ""
+    if row.get("oracle", {}).get("window") != "placed":
+        wrong.append(f"{row['name']}: a stopped row whose window witness is "
+                     f"not the placed one")
+    try:
+        made = [hashlib.sha256((elf.parent / name).read_bytes()).hexdigest()
+                for name in ("be-mvp.elf", "be-mvp-boot.img")]
+    except OSError:
+        made = []
+    if bind and [reference.get("elf_sha256"), reference.get(
+            "boot_image_sha256")] != made:
+        wrong.append(f"{path}: made of another image")
+    if sorted(item["object"] for item in ranges) != ["device-tree",
+                                                      "kernel-image"]:
+        wrong.append(f"{path}: VS domain {domain}'s ranges are not its "
+                     f"Image and its tree")
+    return f"elf_sha256={elf_sha256} reference_sha256=" \
+        f"{hashlib.sha256(data).hexdigest()} " + " ".join(
+            f"{item['object']}={item['base']}:{item['length']}:"
+            f"{item['digest']}" for item in sorted(
+                ranges, key=lambda item: item["object"], reverse=True))
+
+
+def run_counts(args):
+    """`counts`: 5.5's record (counts_record()) in --out, a file that is
+    not there: its head the schema, the SHA-256 of the declaration, the
+    list of cases, and restart's expectation, then COUNTS_RULE; where a
+    finding refuses it, nothing written, one FAIL line on stderr, and
+    status 1."""
+    try:
+        expect = read_json(args.expect)
+        lines, wrong = counts_record(
+            load_tests(args.tests, args.restart), pathlib.Path(args.runs),
+            pathlib.Path(args.own), pathlib.Path(args.references),
+            [item["prefix"] for item in expect["domains"]])
+        if wrong:
+            raise Refused(f"{wrong[0]} ({len(wrong)} findings)")
+        head = [f"schema={COUNTS_SCHEMA}"] + [
+            f"{name}_sha256="
+            f"{hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()}"
+            for name, path in (("tests", args.tests), ("cases", CASES),
+                               ("expect", args.expect))] + [COUNTS_RULE]
+        with open(args.out, "x", encoding="utf-8", newline="\n") as handle:
+            handle.write("\n".join(head + lines) + "\n")
+    except (Refused, KeyError, TypeError, ValueError, OSError) as error:
+        print(f"BE_MVP_RESTART_COUNTS: FAIL {type(error).__name__}: {error}",
+              file=sys.stderr)
+        return 1
+    return 0
 
 
 def main(argv):
@@ -2323,6 +2956,10 @@ def main(argv):
             command.add_argument(key, required=True)
         for key in ("--tests", "--row", "--kernel", "--dtb1", "--elf"):
             command.add_argument(key)
+    counts = commands.add_parser("counts")
+    for key in ("--tests", "--restart", "--expect", "--runs", "--own",
+                "--references", "--out"):
+        counts.add_argument(key, required=True)
     args = parser.parse_args(argv)
     if args.self_test:
         if not args.scratch:
@@ -2334,6 +2971,8 @@ def main(argv):
         return run_words(args)
     if args.command == "judge":
         return run_judge(args)
+    if args.command == "counts":
+        return run_counts(args)
     if args.command in ("rows", "dtb", "header", "expect"):
         return run_build(args)
     parser.error("a command, or --self-test")
@@ -2458,6 +3097,314 @@ def fixture_console(base):
         f"time=1500"]
 
 
+def counts_cases(check, work):
+    """counts_record() on two small suites made here (never a run): every
+    unit word, the record's totals, each apart reason; and each finding
+    that refuses a record, each in its case and in no other."""
+    build = work / "counts" / "build"
+    runs, own = build / "qemu" / "restart-tests", build / "qemu" / "suite"
+    references = build / "restart-tests" / "references" / "gcc"
+    for path in (runs, own, references):
+        path.mkdir(parents=True)
+
+    def row(name, cases, switches, machines=("k3-like",)):
+        return name, {"name": name, "cases": cases, "switches": switches,
+                      "machines": list(machines),
+                      "oracle": {"window": "placed"}}
+    rows = dict((row("t-x", ["canary"], ["STOP"]),
+                 row("r-x", ["self-reboot"], []),
+                 row("c-x", ["canary"], ["SKIP_CLEAR"]),
+                 row("h-x", ["attackers"], []),
+                 row("c-x-off", ["canary"], [], ("k3-like", "rva23"))))
+    mgmt = ("BE_MVP:MGMT hart={} domain={} run={} seq=1 fid={} target={} "
+            "target_run={}{} result={} target_state=- ticks=0x1 service=0x1")
+    notice = ("BE_MVP:NOTICE hart=1 domain=0 run=1 from=1 from_run=2 "
+              "bits=0x8000000000000000 result=pending ticks=0x1 service=0x1")
+    restarted = "BE_MVP:12 DOMAIN_RESTARTED hart=2 domain=1 run=2 by=1 x"
+    start = "MVPINIT 01 START guest={} pid=1"
+    take = "BE_MVP_G1: MVPINIT 24 TAKE seq=1 time=1 sip=0x2 error=0 bits=0x3"
+    denied = mgmt.format(2, 1, 1, "pause", 0, 1, "", -4)
+    account = ("BE_MVP_G1: MVPINIT 23 DONE n=1 fid=0 error=-4 value=0x0 "
+               "expect=-4 ok=1 count=0 time=1")
+    consoles = {
+        "t-x": ["BE_MVP_G1: MVPINIT 22 RESTART fill page=0x84001000 "
+                "words=2 first=0x1 n=1 count=0 time=1",
+                "BE_MVP_G1: MVPINIT 22 RESTART fill memory words=6 "
+                "first=0x1 n=2 count=0 time=2",
+                "BE_MVP:DETAIL domain=1 hart=2 register=stop wanted=0x0 "
+                "readback=0x1"],
+        "r-x": ["BE_MVP_G1: " + start.format(1), denied, account,
+                mgmt.format(1, 0, 1, "notify", 1, 1, " bits=0x3", 0), take,
+                restarted, notice, "BE_MVP_G1: " + start.format(1),
+                "BE_MVP_G0: MVPINIT 23 DONE n=9 fid=5 error=0 "
+                "value=0x8000000000000000 expect=0 ok=1 count=0 time=9"],
+        "restart-k3-like": [restarted, "BE_MVP_G1: " + start.format(1),
+                            restarted.replace(" run=2 ", " run=3 ")]}
+    tables = {runs: [], own: []}
+
+    def made(suite, chain, name, image, boundary="on", verdict="PASS"):
+        stem = f"{chain}-{name}.1"
+        elf = build / chain / ("." if suite == own else
+                               "restart-tests") / image / "be-mvp-boot.elf"
+        elf.parent.mkdir(parents=True, exist_ok=True)
+        elf.write_text(f"{image}\n", encoding="ascii")
+        (suite / f"{stem}.console.log").write_text("\r\n".join(
+            consoles.get(name, [])) + "\r\n", encoding="utf-8")
+        (suite / f"{stem}.restart.txt").write_text(
+            f"BE_MVP_RESTART: {verdict} findings=0\n", encoding="ascii")
+        tables[suite].append((chain, name, verdict, "\t".join((
+            chain, name, "1", "0", "0", verdict, "0" * 64,
+            elf.relative_to(build).as_posix(), hashlib.sha256(
+                elf.read_bytes()).hexdigest(), boundary))))
+
+    def write(suite):
+        (suite / "attempts.tsv").write_text("\n".join(
+            ["toolchain\trun\tattempt\tboot_hart\tqemu_exit\tverdict\t"
+             "capture_sha256\telf\telf_sha256\tboundary"] + [
+                 item[3] for item in tables[suite]]) + "\n",
+            encoding="ascii")
+        (suite / "summary.txt").write_text("".join(
+            f"BE_MVP_QEMU[{chain}/{name}]: {verdict} attempts=1\n"
+            for chain, name, verdict, _ in tables[suite]) +
+            f"BE_MVP_QEMU: PASS runs={len(tables[suite])} attempts="
+            f"{len(tables[suite])} refused=0\n", encoding="ascii")
+    for name in ("t-x", "r-x", "c-x", "h-x"):
+        made(runs, "gcc", name, name)
+    for name in ("c-x-off", "c-x-off-rva23"):
+        made(runs, "gcc", name, "c-x-off", "off")
+    made(own, "gcc", "restart-k3-like", "restart")
+    made(own, "gcc", "restart-rva23", "restart-off", "off")
+    # R3P-2: another scenario's passing run in the own suite, with its
+    # attempts.tsv row and no judge's record of restart's.
+    made(own, "gcc", "anchor-k3-like", "anchor")
+    (own / "gcc-anchor-k3-like.1.restart.txt").unlink()
+    write(runs)
+    write(own)
+    elf = (build / "gcc" / "restart-tests" / "t-x" / "be-mvp-boot.elf")
+    image = hashlib.sha256(elf.read_bytes()).hexdigest()
+    made = []
+    for name in ("be-mvp.elf", "be-mvp-boot.img"):
+        (elf.parent / name).write_text(f"t-x {name}\n", encoding="ascii")
+        made.append(hashlib.sha256((elf.parent / name).read_bytes())
+                    .hexdigest())
+    reference = references / "t-x.json"
+    reference.write_text(json.dumps({
+        "elf_sha256": made[0], "boot_image_sha256": made[1], "ranges": [
+        {"domain": domain, "object": item, "base": "0x1", "length": "0x2",
+         "digest": item[0] * 64} for domain in (0, 1) for item in (
+             "kernel-image", "device-tree")]}), encoding="ascii")
+    prefixes = ["BE_MVP_G0: ", "BE_MVP_G1: "]
+    lines, wrong = counts_record(rows, runs, own, references, prefixes)
+    words = {line.split()[0] for line in lines}
+    check("the counts: each unit, each apart reason, and the totals",
+          not wrong and lines[-1] == "BE_MVP_RESTART_COUNTS: n=1 m=8 p=1 "
+          "k=1 j=2 taken=2 apart=5" and words == {
+              "apart", "n", "m", "p", "none", "k", "j",
+              "BE_MVP_RESTART_COUNTS:"} and [
+                  line.split(" reason=")[1] for line in lines
+                  if line.startswith("apart ")] == [
+                      "boundary-off switches=-", "switch switches=SKIP_CLEAR",
+                      "case-16 switches=-", "boundary-off switches=-",
+                      "boundary-off switches=-"], (lines, wrong))
+    check("an n line: the image, its reference, and the restarting VS "
+          "domain's ranges", any(line.startswith("n gcc-t-x.1 ") and line
+                                 .endswith(f"domain=1 run=2 elf_sha256="
+                                           f"{image} reference_sha256="
+                                           f"{hashlib.sha256(reference.read_bytes()).hexdigest()} "
+                                           f"kernel-image=0x1:0x2:{'k' * 64} "
+                                           f"device-tree=0x1:0x2:{'d' * 64}")
+                                 for line in lines), lines)
+    check("a p line, credited by the guest's entry line in its new run; "
+          "a none line, a restart without one",
+          any(line.startswith("p gcc-restart-k3-like.1 ") and line.endswith(
+              " domain=1 run=2 restarted=1 entry=2") for line in lines) and
+          any(line.startswith("none gcc-restart-k3-like.1 ") and
+              line.endswith(" domain=1 run=3 restarted=3") for line in lines),
+          lines)
+    check("counts: a row's restart is no p (5.5: 5.2's runs 3, 4, and 6)",
+          not any(line.startswith(("p gcc-r-x.1 ", "none gcc-r-x.1 "))
+                  for line in lines), lines)
+    check("a k line, its audit line and its requester's account",
+          any(line.startswith("k gcc-r-x.1 ") and line.endswith(
+              " domain=1 run=1 seq=1 fid=pause target=0 audit=2 account=3")
+              for line in lines), lines)
+    check("counts: another scenario's run in the own suite is none of "
+          "restart's, and no finding", not wrong and not any(
+              "anchor" in line for line in lines), (lines, wrong))
+
+    def again(name, edit, test, bind=True):
+        """counts_record() with RUN's console edited by EDIT (a function
+        of its lines), its findings tested by TEST."""
+        path = runs / f"gcc-{name}.1.console.log"
+        saved = path.read_bytes()
+        path.write_text("\r\n".join(edit(consoles[name])) + "\r\n",
+                        encoding="utf-8")
+        found = counts_record(rows, runs, own, references, prefixes, bind)
+        path.write_bytes(saved)
+        return test(*found), found
+    for name, run, edit, want in (
+            ("a refused audit line without its requester's account", "r-x",
+             lambda lines: [line for line in lines if line != account],
+             "1 refused audit lines and 0 DENIED"),
+            ("an account of another FID", "r-x", lambda lines: [
+                line.replace("fid=0 error=-4", "fid=2 error=-4")
+                for line in lines], "(FID 2) differ"),
+            ("a stopped row without its stop's line", "t-x",
+             lambda lines: lines[:2], "0 stops' DETAIL lines"),
+            ("a stopped row without its earlier run's fill lines", "t-x",
+             lambda lines: lines[2:], "no fill line"),
+            ("a stopped row with two stops' lines", "t-x",
+             lambda lines: lines + lines[2:], "2 stops' DETAIL lines"),
+            ("a stop's line in a row without STOP", "r-x",
+             lambda lines: lines + consoles["t-x"][2:],
+             "a stop's DETAIL line in a row without STOP")):
+        held, found = again(run, edit, lambda lines, wrong: any(
+            want in text for text in wrong))
+        check(f"counts: {name}", held, found)
+    held, found = again("r-x", lambda lines: lines[:3] + [take] + lines[
+        3:4] + lines[5:], lambda lines, wrong: not wrong and lines[-1]
+        .endswith(" j=2 taken=1 apart=5"))
+    check("counts: a take before its notification's line takes none of it",
+          held, found)
+    held, found = again("r-x", lambda lines: [
+        line.replace("error=0 bits=0x3", "error=0 bits=0x1")
+        for line in lines], lambda lines, wrong: not wrong and lines[-1]
+        .endswith(" j=2 taken=1 apart=5"))
+    check("counts: a take of some of its bits takes none of it", held,
+          found)
+    held, found = again("t-x", lambda lines: [
+        restarted, "BE_MVP_G1: " + start.format(1)] + [
+            line for line in lines if "fill page" not in line],
+        lambda lines, wrong: not wrong and not any(
+            line.startswith(("p gcc-t-x.1 ", "none gcc-t-x.1 "))
+            for line in lines) and any(line.startswith("n gcc-t-x.1 ") and
+                                       " domain=1 run=3 " in line
+                                       for line in lines))
+    check("counts: a stopped boot's earlier restart is no p, and its n "
+          "and m are its last run's", held, found)
+    console = "\r\n".join([restarted, "BE_MVP_G1: " + start.format(1)] + [
+        line for line in consoles["t-x"] if "fill page" not in line]) + "\r\n"
+    stopped, unstopped = (counted_units(console, prefixes, flag)[0]
+                          for flag in (True, False))
+    check("counts: a stopped boot's restarts are no p in its own reading",
+          not any(unit[0] in ("p", "none") for unit in stopped) and any(
+              unit[0] == "p" for unit in unstopped), (stopped, unstopped))
+    unchanged = " k=1 j=2 taken=2 apart=5"
+    for name, more, tail, kind in (
+            ("a request refused otherwise than DENIED (-3) is no k", [
+                mgmt.format(2, 1, 2, "pause", 7, "none", "", -3),
+                "BE_MVP_G1: MVPINIT 23 DONE n=2 fid=0 error=-3 value=0x0 "
+                "expect=-3 ok=1 count=0 time=2"], unchanged, None),
+            ("a notify refused DENIED is a k unit with its account, no j", [
+                mgmt.format(2, 1, 2, "notify", 0, 1, " bits=0x4", -4),
+                "BE_MVP_G1: MVPINIT 23 DONE n=3 fid=4 error=-4 value=0x0 "
+                "expect=-4 ok=1 count=0 time=3"], " k=2 j=2 taken=2 apart=5",
+             " domain=1 run=2 seq=1 fid=notify target=0 audit=10 "
+             "account=11"),
+            ("a notify refused INVALID_STATE (-10) is no j and no k", [
+                mgmt.format(2, 1, 2, "notify", 0, 2, " bits=0x4", -10),
+                "BE_MVP_G1: MVPINIT 23 DONE n=3 fid=4 error=-10 value=0x0 "
+                "expect=-10 ok=1 count=0 time=3"], unchanged, None),
+            ("a notice not delivered is no j", [notice.replace(
+                "result=pending", "result=not-delivered")], unchanged,
+             None)):
+        held, found = again("r-x", lambda lines: lines + more,
+                            lambda lines, wrong: not wrong and lines[-1]
+                            .endswith(tail) and (kind is None or any(
+                                line.startswith("k gcc-r-x.1 ") and
+                                line.endswith(kind) for line in lines)))
+        check(f"counts: {name}", held, found)
+    rows["t-x"]["oracle"]["window"] = "zero"
+    found = counts_record(rows, runs, own, references, prefixes)
+    rows["t-x"]["oracle"]["window"] = "placed"
+    check("counts: a stopped row whose window witness is not the placed one",
+          any(text == "t-x: a stopped row whose window witness is not the "
+              "placed one" for text in found[1]), found)
+    held, found = again("t-x", lambda lines: lines[:2] + [
+        restarted, "BE_MVP_G1: " + start.format(1)] + lines[1:],
+        lambda lines, wrong: not wrong and lines[-1].startswith(
+            "BE_MVP_RESTART_COUNTS: n=1 m=6 "))
+    check("counts: m is the earlier run's fill lines alone, not another "
+          "run's of that VS domain", held, found)
+    record = runs / "gcc-r-x.1.restart.txt"
+    record.write_text("BE_MVP_RESTART: PASS findings=0", encoding="ascii")
+    found = counts_record(rows, runs, own, references, prefixes)
+    record.write_text("BE_MVP_RESTART: PASS findings=0\n", encoding="ascii")
+    check("counts: a judge's record without its last newline",
+          any(text.startswith("gcc/r-x PASS: no attempt") for text in
+              found[1]), found)
+    expected = counts_record(rows, runs, own, references, prefixes)[0]
+    expect_file, out = work / "counts" / "expect.json", work / "counts" / \
+        "restart-counts.txt"
+    expect_file.write_text(json.dumps({"domains": [
+        {"prefix": prefix} for prefix in prefixes]}), encoding="utf-8")
+    command = ["counts", "--tests", str(TESTS), "--restart", str(RESTART_H),
+               "--expect", str(expect_file), "--runs", str(runs), "--own",
+               str(own), "--references", str(references), "--out", str(out)]
+    loaded = globals()["load_tests"]
+
+    def counts_command(declared):
+        """main(COMMAND) with the rows DECLARED in place of TESTS' (the
+        fixture's runs are no row's of the declaration): (its status, its
+        stderr's lines)."""
+        stderr, sys.stderr = sys.stderr, io.StringIO()
+        globals()["load_tests"] = lambda path, restart: declared
+        try:
+            return main(command), sys.stderr.getvalue().splitlines()
+        finally:
+            sys.stderr, globals()["load_tests"] = stderr, loaded
+    head = [f"schema={COUNTS_SCHEMA}"] + [
+        f"{name}_sha256={digest}" for name, digest in zip((
+            "tests", "cases", "expect"), (hashlib.sha256(path.read_bytes(
+                )).hexdigest() for path in (TESTS, CASES, expect_file)))] + [
+                    COUNTS_RULE]
+    status, said = counts_command(rows)
+    written = out.read_text(encoding="utf-8").splitlines() \
+        if out.exists() else []
+    check("the counts command: no finding, status 0, and the record, its "
+          "head and then its lines", status == 0 and not said and
+          written == head + expected, (status, said, written))
+    before = out.read_bytes() if out.exists() else b""
+    status, said = counts_command(rows)
+    check("the counts command: its --out already there, status 1, one FAIL "
+          "line, and the file as it was", status == 1 and out.exists() and
+          out.read_bytes() == before and len(said) == 1 and said[0]
+          .startswith("BE_MVP_RESTART_COUNTS: FAIL "), (status, said))
+    out.unlink(missing_ok=True)
+    status, said = counts_command({name: row for name, row in rows.items()
+                                   if name != "h-x"})
+    check("the counts command: a finding, status 1, one FAIL line, and "
+          "nothing written", status == 1 and not out.exists() and
+          len(said) == 1 and said[0].startswith(
+              "BE_MVP_RESTART_COUNTS: FAIL Refused: gcc/h-x is not a row's "
+              "run"), (status, said))
+    record = runs / "gcc-r-x.1.restart.txt"
+    record.write_text("BE_MVP_RESTART: FAIL findings=1\n", encoding="ascii")
+    found = counts_record(rows, runs, own, references, prefixes)
+    record.write_text("BE_MVP_RESTART: PASS findings=0\n", encoding="ascii")
+    check("counts: a counted run whose judge's record does not pass",
+          any(text.startswith("gcc/r-x PASS: no attempt") for text in
+              found[1]), found)
+    elf.write_text("moved\n", encoding="ascii")
+    found = counts_record(rows, runs, own, references, prefixes)
+    unbound = counts_record(rows, runs, own, references, prefixes, False)
+    elf.write_text("t-x\n", encoding="ascii")
+    check("counts: an image that moved since its run, bound and not",
+          any("not its image as it now is" in text for text in found[1])
+          and not unbound[1], (found, unbound))
+    reference.write_text(reference.read_text(encoding="ascii").replace(
+        made[0], "0" * 64), encoding="ascii")
+    found = counts_record(rows, runs, own, references, prefixes)
+    reference.write_text(reference.read_text(encoding="ascii").replace(
+        "0" * 64, made[0]), encoding="ascii")
+    check("counts: a reference made of another image",
+          any("made of another image" in text for text in found[1]), found)
+    del rows["h-x"]
+    found = counts_record(rows, runs, own, references, prefixes)
+    check("counts: a run of the suite that is no row's",
+          found[1] == ["gcc/h-x is not a row's run"], found)
+
+
 def self_test(scratch):
     """Each rule of the declaration's form refuses its case by its own
     words; each witness, each line rule, and the build's expectation, on
@@ -2575,6 +3522,19 @@ def self_test(scratch):
             hook=True), "its hook"),
         ("a run's hook", lambda t: next(row for row in t["rows"] if row[
             "kind"] == "run").update(hook=0), "its hook"),
+        # M18-3f: a table of stores, a hooked row's, and one of the list.
+        ("a table of stores without a hook", lambda t: t["rows"][0].update(
+            declaration="breach"), "its table of stores"),
+        ("a table of stores of no name", lambda t: next(
+            row for row in t["rows"] if "hook" in row).update(
+                declaration="breach-copy"), "its table of stores"),
+        ("tick with a register", lambda t: t["rows"][0].update(ends=[
+            {"fail": "tick", "register": "stop"}]), "its ends"),
+        ("no management lines in a row that passes", lambda t: next(
+            row for row in t["rows"] if "mgmt" in row and row["ends"] == [
+                "pass"]).update(mgmt=[]), "its management lines"),
+        ("a hostile row named as a test", lambda t: t["rows"][0].update(
+            kind="hostile"), "its name, by its kind"),
         ("a row twice", lambda t: t["rows"].append(t["rows"][0]), "twice"),
         ("its schema", lambda t: t.update(schema="x"), "declaration"),
         ("a case that the list lacks", lambda t: t["rows"][0][
@@ -2583,6 +3543,59 @@ def self_test(scratch):
             3]["cases"]), "the list names"),
         ("a row's switches", lambda t: t["rows"][0].update(switches=[]),
          "the list gives"),
+    )
+
+    def named(rows_, name):
+        return next(row for row in rows_ if row["name"] == name)
+
+    def state(name, domain, **change):
+        return lambda t: named(t["rows"], name)["oracle"]["state"][
+            domain].update(change)
+    # M18-3f: the state words (C1), the hook-* findings (R1P-2), the
+    # hook's requests and the RUN line's end (R1P-3), each by its words.
+    form += (
+        ("a state word's phase of no name", state(
+            "h-c-unbound", "1", phase="asleep"), "its witnesses"),
+        ("a failure's class where the hart did not fail", state(
+            "h-g0-run", "1", failure="tick"), "its witnesses"),
+        ("a failed hart without its class", lambda t: named(
+            t["rows"], "h-c-unbound")["oracle"]["state"]["1"].pop(
+                "failure"), "its witnesses"),
+        ("a state word's bits not hexadecimal", state(
+            "h-c-unbound", "1", bits="40"), "its witnesses"),
+        ("a state word of no VS domain", lambda t: named(
+            t["rows"], "h-c-unbound")["oracle"]["state"].update(
+                {"2": {"phase": "running", "run": 1}}), "its witnesses"),
+        ("hook-exits in a row that no switch hooks", lambda t: t["rows"][
+            0].update(capture=["hook-exits"]),
+         "its admitted capture findings"),
+        ("hook-exits in a row whose hart 0 is hooked", lambda t: named(
+            t["rows"], "h-c-bound").update(capture=["hook-exits"]),
+         "its admitted capture findings"),
+        ("hook-mgmt in a row whose VS-domain hart is hooked", lambda t:
+         named(t["rows"], "h-g0-bits").update(capture=["hook-mgmt"]),
+         "its admitted capture findings"),
+        ("hook-notice in a row that no switch hooks", lambda t: named(
+            t["rows"], "c-bits").update(capture=["hook-notice"]),
+         "its admitted capture findings"),
+        ("a hook's request in a row that hart 0 hooks", lambda t: named(
+            t["rows"], "h-c-bound")["mgmt"][0].update(hook=True),
+         "its hook's requests"),
+        ("a hook's request of the VS domain not hooked", lambda t: named(
+            t["rows"], "h-g0-bits")["mgmt"][0].update(domain=1),
+         "its hook's requests"),
+        ("a hook's mark not true", lambda t: named(
+            t["rows"], "h-g0-bits")["mgmt"][0].update(hook=False),
+         "its management lines"),
+        ("a refused record's end without its run word", lambda t: named(
+            t["rows"], "h-g0-run")["ends"][0].pop("word"), "its ends"),
+        ("a hook's request after its script's", lambda t: named(
+            t["rows"], "h-g0-bits").update(steps={
+                "0": "S1,A1,I1,C4:1:0x1=0,S2,E", "1": "C5=0,N4,D1,E"},
+                mgmt=[{"domain": 0, "run": 1, "fid": "notify", "target": 1,
+                       "target_run": 1, "bits": "0x1", "result": 0,
+                       "state": "running"}] + named(t["rows"], "h-g0-bits")[
+                           "mgmt"]), "after a request of its script"),
     )
     for name, change, text in form:
         refused(name, change, text)
@@ -2641,17 +3654,19 @@ def self_test(scratch):
                     "not bits 0 to n - 1")
     tokens = row_tokens(rows, bits)
     check("a row's token", "t-canary:test:STOP:0x1:k3-like,k3-like-smepmp:-:"
-          "-" in tokens and "c-fail:control:-:0x0:k3-like:-:-" in tokens and
-          f"c-copy-stop:control:COPY_SEED,SKIP_DIGEST,STOP:0x{1 << 23 | 5:x}"
-          ":k3-like:-:-" in tokens and "t-store-own:test:-:0x0:k3-like,"
-          "k3-like-smepmp:1:-" in tokens and "c-store-peer-off:control:-:0x0:"
-          "k3-like:0:-" in tokens and "c-nogrant:control:-:0x0:k3-like:-:"
-          "g1-grants" in tokens, tokens[:3])
+          "-:-" in tokens and "c-fail:control:-:0x0:k3-like:-:-:-" in tokens
+          and f"c-copy-stop:control:COPY_SEED,SKIP_DIGEST,STOP:0x{1 << 23 | 5:x}"
+          ":k3-like:-:-:-" in tokens and "t-store-own:test:-:0x0:k3-like,"
+          "k3-like-smepmp:1:-:-" in tokens and "c-store-peer-off:control:-:0x0:"
+          "k3-like:0:-:-" in tokens and "c-nogrant:control:-:0x0:k3-like:-:"
+          "g1-grants:-" in tokens and "h-g1-stores-off:hostile:-:0x0:k3-like:"
+          "1:-:breach" in tokens and f"h-c-restart:hostile:HOOK_RESTART,STOP:"
+          f"0x{1 << 43 | 1:x}:k3-like:-:-:-" in tokens, tokens[:3])
     refuses("once, absent", lambda: once("x=", "y", "a b"), "not once")
     refuses("once, twice", lambda: once("x=", "y", "x= x="), "not once")
     check("a row's bootargs", row_bootargs(
         "a -- be.steps=E b", rows["r15-4"], 1) ==
-        "a reboot=w -- be.steps=N1,R/E b" and row_bootargs(
+        "a reboot=w -- be.steps=N1,R/W1000,E b" and row_bootargs(
             "a -- be.steps=E b", rows["r15-4"], 0) ==
         "a -- be.steps=S1,A1,I1,S2,A2,E b")
 
@@ -2795,7 +3810,7 @@ def self_test(scratch):
         and warm["scenario_sha256"] == "bb" * 32 and warm["control_lines"][
             0]["template"] == f"{FIXTURE_BLOCKS}0x{TEST_BUDGET:x}"
         and warm["domains"][1]["bootargs"] == "console=hvc0 reboot=w -- "
-        "be.role=r1 be.steps=N1,R/E" and KERNEL + warm["domains"][1][
+        "be.role=r1 be.steps=N1,R/W1000,E" and KERNEL + warm["domains"][1][
             "bootargs"] in warm["domain_lines"]["1"] and warm["log"][
                 "ranges"][3]["source"] ==
         "gen/restart/tests/r15-4/mvp-guest-g1.dtb" and "boundary" in warm
@@ -2859,6 +3874,19 @@ def self_test(scratch):
         "breach"] == {"domain": 0, "hart": 1} and "boundary" not in off and
         off["outcome"]["detail_lines"] == [detail_line(rows[
             "c-store-peer-off"]["ends"][0])])
+    stores, stores_off = (made_for(name) for name in (
+        "h-g1-stores", "h-g1-stores-off"))
+    check("row 16's hooked rows: their table, and its ten stores' M-mode "
+          "counts", stores["breach"] == {"domain": 1, "hart": 2,
+                                         "declaration": "breach"} and
+          stores["boundary"]["counts"] == {"2": {"pmp_faults": 10}} and
+          stores_off["breach"] == stores["breach"] and "boundary" not in
+          stores_off, stores.get("breach"))
+    check("row 16's ends, a refusal of a record by its VS domain", [
+        made_for(name)["outcome"] for name in ("h-g1-fake", "h-c-unbound")]
+          == [{"fail": "ring", "after": "BE_MVP:10", "prefix_domains": [
+              0, 1], "domain": 1}, {"fail": "tick", "after": "BE_MVP:10",
+                                    "prefix_domains": [0, 1], "domain": 1}])
     check("an unhooked row's expectation has no hook", "breach" not in
           made_for("t-canary") and "counts" not in made_for("t-canary")[
               "boundary"])
@@ -2950,9 +3978,9 @@ def self_test(scratch):
             out=str(work / "row.dtb"), domain=1), rows[name])
         return (work / "row.dtb").read_bytes()
     for name, args in (("t-canary", "console=hvc0 -- be.role=r1 "
-                        "be.steps=K,M,N1,R/E"),
+                        "be.steps=K,M,N1,R/W1000,E"),
                        ("r15-4", "console=hvc0 reboot=w -- be.role=r1 "
-                        "be.steps=N1,R/E")):
+                        "be.steps=N1,R/W1000,E")):
         made = tree(name)
         check(f"the dtb command, {name}", len(made) == 0x100 and made.split(
             bytes(1))[0].decode() == source.replace(
@@ -3723,6 +4751,23 @@ def self_test(scratch):
         found = hold_findings(pending, events_of(own, joined(lines_)))
         check(f"the hold's crossing, {name}", found == want, found)
     passed = {"result": {"verdict": "PASS"}}
+
+    def state_record(made, changes=None, record=None):
+        """RECORD (PASSED) with the oracle's reads of MADE's row's state
+        words (M18-3f, C1), each as the row declares it but for CHANGES,
+        {name: value}."""
+        table, words = made.enums, []
+        for name, address in made.state_words():
+            item = made.row["oracle"]["state"][name[1]]
+            value = {"phase": table["phase"][item["phase"]] | table[
+                "class"][item.get("failure", "none")] << 32,
+                     "run": item["run"],
+                     "bits": int(item.get("bits", "0x0"), 16)}[
+                         name.split("-", 1)[1]]
+            words.append({"name": name, "address": f"0x{address:x}",
+                          "value": f"0x{(changes or {}).get(name, value):016x}",
+                          "expected": None})
+        return dict(record or passed, words=words)
     check("the judge's hold, an ORDER_HOLD row's", any(
         finding.startswith("hold: ") for finding in judge(
             facts("c-involved"), passed, {}, joined([hold[0], hold[3]]))) and
@@ -3759,8 +4804,8 @@ def self_test(scratch):
             made, declared(rows["t-grant-restart"])), events_of(made, joined(
                 lines))), lines)
     check("the judge's end, a row that fails in a run", "end: no "
-          "BE_MVP:FAIL line" in judge(facts("t-stale-result"), passed, {},
-                                      joined(hold)))
+          "BE_MVP:FAIL line" in judge(facts("t-stale-result"), state_record(
+              facts("t-stale-result")), {}, joined(hold)))
     check("the hold's crossing, the reset returned before the pause",
           hold_findings(involved, events_of(own, joined([
               hold[0], hold[3], hold[1], hold[2]]))) == [
@@ -4004,6 +5049,143 @@ def self_test(scratch):
             ("an error", ["KeyError: 'x'"], "FAIL")):
         check(f"the verdict: {name}, {word}", verdict_of(findings) == word,
               verdict_of(findings))
+    # M18-3f: mvp.h's enums as the judge reads them; a hook's requests
+    # and a refused record's RUN line (R1P-3); the state words (C1) and
+    # the witnesses (R16-2); the hook-mgmt finding (R1P-2); and a guest's
+    # missing script line where the failure came first.
+    table = mvp_enums()
+    check("mvp.h's phases and classes", table["phase"]["running"] == 0 and
+          table["phase"]["failed"] == 2 and table["phase"][
+              "restarting"] == 5 and table["class"]["none"] == 0 and {
+                  "tick", "run", "restart", "ring"} <= set(table["class"]),
+          table)
+    made = made_for("h-g0-bits")
+    check("a hook's requests, hart 0's lines in order", [
+        (row["seq"], row["bits"], row.get("hook")) for row in made["mgmt"][
+            "0"]] == [(1, 1 << 40, True), (2, 1 << 63, True)] and made[
+                "sbi_derived"]["mgmt"]["0"] == {"exact": 2} and made[
+                    "restart_test"]["hooked"] == 1, made["mgmt"]["0"])
+    fail = made_for("h-g0-run")
+    check("a refused record's RUN line", fail["outcome"].get(
+        "run_line") == "BE_MVP:RUN hart=1 domain=0 record=10 run=0 held=1",
+          fail["outcome"])
+    unbound = facts("h-c-unbound")
+    start = layout["G1_BLOCK_HPA"] + layout["BLOCK_STATE_OFFSET"]
+    check("the state words' reads", [
+        (item["name"], item["address"]) for item in unbound.words()[
+            "words"]] == [("g1-phase", f"0x{start + 0xa0:x}"),
+                          ("g1-run", f"0x{start + 0x248:x}"),
+                          ("g1-bits", f"0x{start + 0x258:x}")],
+          unbound.words()["words"])
+    found = state_findings(unbound, state_record(unbound))
+    check("the state words as the row has them", not found, found)
+    for name, change, want in (
+            ("its phase", {"g1-phase": table["phase"]["running"]},
+             "phase running, not failed"),
+            ("its class", {"g1-phase": table["phase"]["failed"] | table[
+                "class"]["run"] << 32}, "failure run, not tick"),
+            ("its run", {"g1-run": 2}, "run 2, not 1"),
+            ("its bits", {"g1-bits": 1 << 40},
+             "bits 0x10000000000, not 0x0")):
+        found = state_findings(unbound, state_record(unbound, change))
+        check(f"a state word not the row's, {name}", any(
+            want in finding for finding in found), found)
+    running = facts("h-g0-run")
+    found = state_findings(running, state_record(running, {
+        "g1-phase": table["phase"]["running"] | table["class"]["tick"] <<
+        32}))
+    check("a state word not the row's, a class where the row gives none",
+          any("failure tick, not none" in finding for finding in found),
+          found)
+    refuses("a state word that the record lacks", lambda: state_findings(
+        unbound, {"words": []}), "state words")
+    for name, row, first in (
+            ("hart 0 hooked, a failure", "h-c-unbound",
+             "witness decides: the oracle's state words of VS domain 1"),
+            ("hart 0 hooked, a pass", "h-c-bound",
+             "witness decides: the guests' accounts"),
+            ("hart 0 hooked, the oracle's saves", "h-c-restart",
+             "witness decides: the oracle's window, request, response, "
+             "dump"),
+            ("hart 0's test code, row 9's, a pass", "t-queued-notify",
+             "witness decides: the guests' accounts"),
+            ("hart 0's test code, row 10's, a pass", "t-involved",
+             "witness decides: the guests' accounts"),
+            ("hart 0 honest", "h-g0-run",
+             "witness decides: hart 0's lines (hart 0 honest)")):
+        lines = witness_lines(rows[row])
+        check(f"the witnesses, {name}", lines[0] == first and (
+            "witness none: hart 0's lines (hart 0 hooked)" in lines) == (
+                hooked_hart(rows[row]) == 0), lines)
+    check("no witness line, a row without state words or a hook",
+          witness_lines(rows["t-canary"]) == [])
+    check("no witness line, row 9's control (its order alone)",
+          witness_lines(rows["c-queued-notify"]) == [])
+    item = made_for("h-c-bound")["mgmt"]["0"][0]
+    lie = item["line"]["template"].replace(" bits=0x1 ", (
+        " bits=0x80000001 ")).replace("<T>", "0x1")
+    check("a request's line with the hook's bits", bits_lie(item, lie))
+    check("a request's line with fewer bits than its own", not bits_lie(
+        item, lie.replace("0x80000001", "0x80000000")))
+    check("a request's line with the hook's bits and another field",
+          not bits_lie(item, lie.replace(" result=0 ", " result=-4 ")))
+    made, text = ordered("h-c-bound")
+    lied = [line.replace(" bits=0x1 ", " bits=0x80000001 ")
+            for line in text]
+    notes = []
+    found = order_findings(items_of(made, declared(rows["h-c-bound"])),
+                           events_of(made, joined(lied)), notes)
+    check("hook-mgmt admits hart 0's line with the hook's bits",
+          not found and len(notes) == 1, (found, notes))
+    check("a request's line with the hook's bits, not named", order_findings(
+        items_of(made, declared(rows["h-c-bound"])), events_of(
+            made, joined(lied))))
+    bound = facts("h-c-bound")
+    found = judge(bound, state_record(bound), {}, joined(text))
+    check("hook-mgmt named, its line not in the run", "the row's capture "
+          "finding hook-mgmt is not in the run" in found, found)
+    bound = facts("h-c-bound")
+    found = judge(bound, state_record(bound), {}, joined(lied))
+    check("hook-mgmt named, its line admitted", not any(
+        finding.startswith("order:") for finding in found) and any(
+            note.startswith("admitted hook-mgmt") for note in bound.notes),
+          found)
+    early = [f"BE_MVP_G{domain}: [    0.1] Linux" for domain in (0, 1)] + [
+        "BE_MVP:RUN hart=1 domain=0 record=10 run=0 held=1",
+        "BE_MVP:FAIL run", "BE_MVP:DETAIL domain=0 hart=1 record=10"]
+    notes = []
+    found = script_findings(fail, joined(early), rows["h-g0-run"], notes)
+    check("no script line, the failure before the guests' inits",
+          not found and len(notes) == 2, (found, notes))
+    for name, made, lines, row in (
+            ("a guest's init before the failure", fail, [
+                "BE_MVP_G1: MVPINIT 01 START guest=1 pid=1"] + early,
+             "h-g0-run"),
+            ("a row that passes", made_for("h-g0-bits"), early,
+             "h-g0-bits"),
+            ("a failure of a class that the row declares not", fail, [
+                line.replace("FAIL run", "FAIL ring") for line in early],
+             "h-g0-run")):
+        found = script_findings(made, joined(lines), rows[row], [])
+        check(f"no script line, {name}", any(
+            finding.startswith("G1: script lines none") for finding in
+            found), found)
+    found = end_findings(rows["h-g0-run"], joined(early[:3] + [
+        "BE_MVP:20 REGISTERS at=terminal"] + early[3:]), fail)
+    check("a refused record's RUN line before its FAIL line, the log's "
+          "lines aside", not found, found)
+    for name, lines in (
+            ("its RUN line absent", [line for line in early
+                                     if not line.startswith("BE_MVP:RUN")]),
+            ("its run word another", [line.replace(" run=0 ", " run=1 ")
+                                      for line in early]),
+            ("a monitor line between", early[:3] + [
+                "BE_MVP:15 FOCUS"] + early[3:])):
+        found = end_findings(rows["h-g0-run"], joined(lines), fail)
+        check(f"a refused record's end, {name}", any(
+            "hart 0's line before its FAIL line" in finding
+            for finding in found), found)
+    counts_cases(check, work)
     for failure in failures:
         print(f"BE_MVP_RESTART_SELF_TEST: FAIL {failure}")
     if failures:

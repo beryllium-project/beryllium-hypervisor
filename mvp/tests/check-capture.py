@@ -2615,9 +2615,8 @@ def shutdown_findings(state, capture, expect, budget, findings, facts,
             None))
         total = sum(denied if name == "denials" else values[name]
                     for name in names)
-        if values["exits"] != total:
-            findings.append(f"{where}: exits={values['exits']} is not "
-                            f"{' + '.join(names)} = {total}")
+        findings += exits_findings(expect, domain, binding["hart"],
+                                   values["exits"], total, names, facts)
         # M18-3b: a restarted VS domain's last run's requests, not its
         # boot's (restart_findings() holds each earlier run's).
         derived = expect.get("sbi_derived", {})
@@ -5088,6 +5087,64 @@ class RestartView:
         self.sequence = [(("BE_MVP:12", domain), end)] if end else []
 
 
+# M18-3f (R1P-2): a restart test row's capture findings that it admits by
+# name, each on the own lines of the hart that its hook hooks
+# (restart_test.hooked) alone: hook-exits, a VS-domain hart's BE_MVP:12
+# whose exits miss exactly its hook's requests, which no exit made;
+# hook-mgmt and hook-notice, hart 0's audit lines (a request's line whose
+# bits hold the request's and more, a NOTICE that no DOMAIN_RESTARTED
+# named).
+HOOK_ADMITS = ("hook-exits", "hook-mgmt", "hook-notice")
+
+
+def hook_admits(expect, name, hart, facts, finding):
+    """Whether EXPECT's restart test row admits its capture finding NAME,
+    FINDING, on a line of HART: the row names it, and HART is the one that
+    its hook hooks; never another hart's line, nor a row that hooks none.
+    An admitted finding is noted in FACTS' admitted."""
+    mark = expect.get("restart_test", {})
+    if name not in mark.get("capture", []) or mark.get("hooked") != hart:
+        return False
+    facts["admitted"] = " | ".join(filter(None, (
+        facts.get("admitted"), f"{name}: {finding}")))
+    return True
+
+
+def hook_findings(expect, facts):
+    """Each hook-* capture finding that a restart test row names, admitted
+    at least once (hook_admits()), as launch-register is found."""
+    admitted = facts.get("admitted", "")
+    return [f"the row's capture finding {name} is not in the capture"
+            for name in expect.get("restart_test", {}).get("capture", [])
+            if name in HOOK_ADMITS and f"{name}: " not in admitted]
+
+
+def exits_findings(expect, domain, hart, exits, total, names, facts):
+    """VS domain DOMAIN's BE_MVP:12 EXITS as the sum of NAMES, TOTAL, or a
+    finding; M18-3f (R1P-2): a restart test row's hook-exits admits it on
+    its hooked VS-domain hart's own line alone (HART), short of exactly
+    that VS domain's hook requests (its expectation's management rows that
+    its hook made), which no exit made."""
+    finding = (f"G{domain}'s BE_MVP:12: exits={exits} is not "
+               f"{' + '.join(names)} = {total}")
+    hooked = sum(1 for row in expect.get("mgmt", {}).get(str(domain), [])
+                 if row.get("hook"))
+    return [] if exits == total or hooked and total - exits == hooked and \
+        hook_admits(expect, "hook-exits", hart, facts, finding) else [finding]
+
+
+def bits_lie(row, text):
+    """Whether TEXT is ROW's request line but for its bits, which hold the
+    row's and more: a hooked hart 0's delivery (M18-3f, h-c-bound)."""
+    match = re.search(r" bits=(0x[0-9a-f]+) ", text)
+    if "bits" not in row or not match:
+        return False
+    bits = int(match.group(1), 16)
+    return bits != row["bits"] and bits & row["bits"] == row["bits"] and \
+        re.fullmatch(row["line"]["regex"], text.replace(
+            match.group(0), f" bits={row['bits']:#x} ", 1)) is not None
+
+
 def restart_findings(capture, state, expect, mgmts, restarts, runs, facts):
     """restart's MGMT lines against the expectation's, each in appendix
     B's form, in each requester's order; each DOMAIN_RESTARTED right after
@@ -5151,8 +5208,14 @@ def restart_findings(capture, state, expect, mgmts, restarts, runs, facts):
                             f"{len(rows)} expected requests")
         for line, row in zip(lines, rows):
             if not re.fullmatch(row["line"]["regex"], line.text):
-                findings.append(f"line {line.number}: {line.text[:70]!r} is "
-                                f"not {row['line']['template'][:70]!r}")
+                finding = (f"line {line.number}: {line.text[:70]!r} is "
+                           f"not {row['line']['template'][:70]!r}")
+                if not (bits_lie(row, line.text) and hook_admits(
+                        expect, "hook-mgmt", 0, facts, f"line {line.number}"
+                        f": its bits " + re.search(
+                            r" bits=(0x[0-9a-f]+) ", line.text).group(1) +
+                        f", where the request's are {row['bits']:#x}")):
+                    findings.append(finding)
     findings += [f"G{domain}: BE_MVP:MGMT lines, where the expectation "
                  f"names no request" for domain in asked
                  if str(domain) not in expect["mgmt"]]
@@ -5273,9 +5336,24 @@ def restart_findings(capture, state, expect, mgmts, restarts, runs, facts):
                 findings.append(f"line {shut.number}: G{domain}'s "
                                 f"DOMAIN_SHUTDOWN take={take} is below the "
                                 f"{takes} takes that its last run printed")
+    # M18-3f (R1P-3): a run that hart 0 failed for a record of another
+    # run, its outcome's BE_MVP:RUN line, the line right before its FAIL,
+    # the log's lines aside (hart 0 prints its registers between).
+    held = expect["outcome"].get("run_line")
+    own = [line for line in capture.monitor
+           if not LOG.is_log_line(line.text)]
+    failing = next((index for index, line in enumerate(own)
+                    if line.text.startswith(FAIL_PREFIX)), 0)
+    before = own[failing - 1] if failing else None
+    declared = before.number if before is not None and \
+        before.text == held else None
     findings += [f"line {line.number}: a BE_MVP:RUN line in a run that "
                  f"passes" for line in restarts
-                 if line.text.startswith(RUN_PREFIX)]
+                 if line.text.startswith(RUN_PREFIX) and
+                 line.number != declared]
+    if held is not None and declared is None:
+        findings.append(f"the outcome's {held!r} is not the line before "
+                        f"its FAIL line")
     findings += [f"line {number}: DOMAIN_RESTARTED of no run" for number
                  in restarted if not any(start is not None and
                                          start.number == number
@@ -5287,7 +5365,8 @@ def restart_findings(capture, state, expect, mgmts, restarts, runs, facts):
     findings += restart_transitions(capture, expect, runs)
     failed = next((line.number for line in capture.monitor
                    if line.text.startswith(FAIL_PREFIX)), None)
-    noticed, paired = restart_notices(state, expect, restarts, runs, failed)
+    noticed, paired = restart_notices(state, expect, restarts, runs, failed,
+                                      facts)
     findings += noticed
     facts["restarts"] = str(len(restarted))
     facts["notices"] = str(paired)
@@ -5318,7 +5397,8 @@ def restart_bindings(expect):
             for row in expect["restart"].get("bindings", [])]
 
 
-def restart_notices(state, expect, restarts, runs, failed=None):
+def restart_notices(state, expect, restarts, runs, failed=None,
+                    facts=None):
     """M18-3d (planning/mvp-m18-design.md, 4.7; appendix B): each
     DOMAIN_RESTARTED's notices= and dropped=, and each BE_MVP:NOTICE line.
     A restart names, each once and in order, only receivers of a binding
@@ -5419,9 +5499,13 @@ def restart_notices(state, expect, restarts, runs, failed=None):
                         RESTART_SHUTDOWN.fullmatch(shut.text)):
                     findings.append(f"{at}: not-delivered, but not after "
                                     f"its receiver's DOMAIN_SHUTDOWN")
-    findings += [f"line {line.number}: a NOTICE that no DOMAIN_RESTARTED "
-                 f"named" for line, _ in notices
-                 if line.number not in paired]
+    # M18-3f (R1P-2): one that no DOMAIN_RESTARTED named, in a row that
+    # names hook-notice, hart 0 hooked (hook_admits()).
+    findings += [finding for finding in (
+        f"line {line.number}: a NOTICE that no DOMAIN_RESTARTED named"
+        for line, _ in notices if line.number not in paired)
+                 if not hook_admits(expect, "hook-notice", 0, {}
+                                    if facts is None else facts, finding)]
     return findings, len(paired)
 
 
@@ -5672,6 +5756,7 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
                 findings.append("a domain line in a probe capture")
             findings += input_probe_findings(state, received, mode)
             stops, values = probe_stops(state, started)
+        findings += hook_findings(expect, facts)
         findings = capture.findings + findings
         verdict = "FAIL" if findings else "STOP" if stops else \
             "UNMET" if unmet else "PASS"
@@ -7920,6 +8005,129 @@ def restart_cases():
         found, _, _ = restart_judge(other, texts)
         cases.append((name, not found if wanted is None else any(
             wanted in finding for finding in found), found[:3]))
+    # M18-3f (R1P-2): a hook-* finding, admitted by name on its hooked
+    # hart's own line alone (hook_admits()): hook-mgmt's request line with
+    # the hook's bits, and hook-notice's NOTICE that no DOMAIN_RESTARTED
+    # named, each hart 0's; each refused in a row that names it not, that
+    # hooks no hart, or whose hooked hart is another (hart 0 honest); and
+    # a named one that no line needs (hook_findings()).
+    first = base[nth(base, mg)]
+    due = first.replace(" result=", " bits=0x1 result=")
+    lied = dict(expect, mgmt=dict(expect["mgmt"], **{"1": [dict(
+        expect["mgmt"]["1"][0], bits=1, line={
+            "template": due, "regex": "^" + re.escape(due) + "$"})] +
+        expect["mgmt"]["1"][1:]}))
+
+    def marked(document, names, hooked=None):
+        mark = {"row": "x", "capture": names}
+        if hooked is not None:
+            mark["hooked"] = hooked
+        return dict(document, restart_test=mark)
+    notice = ("BE_MVP:NOTICE hart=1 domain=0 run=1 from=1 from_run=1 "
+              "bits=0x8000000000000000 result=pending ticks=0x10 "
+              "service=0x1")
+    told = add(base, mg, notice)
+    for name, other, texts, wanted, admitted in (
+            ("hook-mgmt, hart 0 hooked", marked(lied, ["hook-mgmt"], 0),
+             edit(base, mg, " result=", " bits=0x3 result="), None,
+             "hook-mgmt: "),
+            ("hook-mgmt, a row that names it not", marked(lied, [], 0),
+             edit(base, mg, " result=", " bits=0x3 result="), " is not ",
+             None),
+            ("hook-mgmt, a row that hooks no hart", marked(
+                lied, ["hook-mgmt"]), edit(
+                    base, mg, " result=", " bits=0x3 result="), " is not ",
+             None),
+            ("hook-mgmt, hart 1 hooked, hart 0's line honest", marked(
+                lied, ["hook-mgmt"], 1), edit(
+                    base, mg, " result=", " bits=0x3 result="), " is not ",
+             None),
+            ("hook-mgmt, bits without the request's", marked(
+                lied, ["hook-mgmt"], 0), edit(
+                    base, mg, " result=", " bits=0x2 result="), " is not ",
+             None),
+            ("hook-mgmt, the hook's bits and another field", marked(
+                lied, ["hook-mgmt"], 0), edit(edit(
+                    base, mg, " result=", " bits=0x3 result="), mg,
+                    "result=0 ", "result=-4 "), " is not ", None),
+            ("hook-notice, hart 0 hooked", marked(expect, ["hook-notice"],
+                                                  0), told, None,
+             "hook-notice: "),
+            ("hook-notice, a row that hooks no hart", marked(
+                expect, ["hook-notice"]), told,
+             "a NOTICE that no DOMAIN_RESTARTED named", None),
+            ("hook-notice, hart 1 hooked, hart 0's line honest", marked(
+                expect, ["hook-notice"], 1), told,
+             "a NOTICE that no DOMAIN_RESTARTED named", None)):
+        found, facts, _ = restart_judge(other, texts)
+        cases.append((name, (not found if wanted is None else any(
+            wanted in finding for finding in found)) and (
+                admitted is None) == ("admitted" not in facts) and (
+                    admitted is None or admitted in facts["admitted"]),
+                      (found[:3], facts.get("admitted"))))
+    # hook-exits: VS domain 0's hart (1) hooked, its two hook requests.
+    hooks = dict(expect["mgmt"], **{"0": [{"hook": True}] * 2})
+    # R2P-2: its two hook rows and a row of its script (no hook key).
+    mixed = dict(expect["mgmt"], **{"0": [{"hook": True}] * 2 + [{}]})
+    for name, other, domain, hart, exits, admitted in (
+            ("hook-exits, two hook rows and a script row, short of 2",
+             marked(dict(expect, mgmt=mixed), ["hook-exits"], 1), 0, 1,
+             135, True),
+            ("hook-exits, two hook rows and a script row, short of 3",
+             marked(dict(expect, mgmt=mixed), ["hook-exits"], 1), 0, 1,
+             134, False),
+            ("hook-exits, the hooked hart's own line", marked(dict(
+                expect, mgmt=hooks), ["hook-exits"], 1), 0, 1, 135, True),
+            ("hook-exits, short of its requests by one more", marked(dict(
+                expect, mgmt=hooks), ["hook-exits"], 1), 0, 1, 134, False),
+            ("hook-exits, the honest hart's line", marked(dict(
+                expect, mgmt=dict(hooks, **{"1": [{"hook": True}] * 2})),
+                ["hook-exits"], 1), 1, 2, 135, False),
+            ("hook-exits, a row that hooks no hart", marked(dict(
+                expect, mgmt=hooks), ["hook-exits"]), 0, 1, 135, False),
+            ("hook-exits, a row that names it not", marked(dict(
+                expect, mgmt=hooks), [], 1), 0, 1, 135, False)):
+        facts = {}
+        found = exits_findings(other, domain, hart, exits, 137,
+                               ["sbi", "denials"], facts)
+        cases.append((name, (not found) == admitted == (
+            "hook-exits: " in facts.get("admitted", "")) and (
+                admitted or found == [f"G{domain}'s BE_MVP:12: exits="
+                                      f"{exits} is not sbi + denials = "
+                                      f"137"]), (found, facts)))
+    cases.append(("a named hook-* finding that no line needs", hook_findings(
+        marked(expect, ["launch-register", "hook-exits"], 1), {}) == [
+            "the row's capture finding hook-exits is not in the capture"],
+                  "hook_findings()"))
+    cases.append(("a named hook-* finding admitted", not hook_findings(
+        marked(expect, ["hook-exits"], 1), {"admitted": "hook-exits: x"}),
+                  "hook_findings()"))
+    # M18-3f (R1P-3): a run that hart 0 failed for a record of another
+    # run: its outcome's BE_MVP:RUN line, right before its FAIL line.
+    run = "BE_MVP:RUN hart=2 domain=1 record=1 run=1 held=0"
+    held = dict(expect, outcome=dict(expect["outcome"], run_line=run))
+    for name, other, texts, wanted, unwanted in (
+            ("the outcome's RUN line before its FAIL line", held,
+             base + [run, "BE_MVP:FAIL run"], None,
+             "a BE_MVP:RUN line"),
+            ("the outcome's RUN line, the log's line between", held,
+             base + [run, "BE_MVP:20 REGISTERS at=terminal",
+                     "BE_MVP:FAIL run"], None, "a BE_MVP:RUN line"),
+            ("the outcome's RUN line, a line between", held,
+             base + [run, "BE_MVP:15 FOCUS", "BE_MVP:FAIL run"],
+             "is not the line before its FAIL line", None),
+            ("the outcome's RUN line, another's", held, base + [
+                run.replace(" record=1 ", " record=2 "), "BE_MVP:FAIL run"],
+             "a BE_MVP:RUN line in a run that passes", None),
+            ("a RUN line that the outcome declares not", expect,
+             base + [run, "BE_MVP:FAIL run"],
+             "a BE_MVP:RUN line in a run that passes", None)):
+        found, _, _ = restart_judge(other, texts)
+        cases.append((name, (wanted is None or any(
+            wanted in finding for finding in found)) and (
+                unwanted is None or not any(unwanted in finding
+                                            for finding in found)),
+                      found[:3]))
     # A prefix VS domain's last run's denials (restart_denial_findings()), a
     # prefix of its expected ones; any other run's, all of them.
     deny = ("BE_MVP:DENY hart=2 domain=1 seq=1 kind=read-only cause=0x17 "
@@ -11017,6 +11225,9 @@ def cheri_mutation_test(data, expect, args, options, verdict, record):
 def report(verdict, record, name):
     """The checker's printed lines."""
     out = [f"finding: {finding}" for finding in record["findings"]]
+    # M18-3f (R1P-2): each finding that a restart test row admits.
+    out += [f"admitted: {text}" for text in record["fields"].get(
+        "admitted", "").split(" | ") if text]
     card = record.get("card")
     out += [f"note: {note}" for note in card["notes"]] if card else []
     out += [f"{stop}" for stop in record["stops"]]

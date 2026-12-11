@@ -14898,6 +14898,25 @@ M5's reset rule.
     check derives the record's lines again, from the candidate's tree
     and from the runs and judge's records that the gates' record holds,
     and refuses a record that differs. Open.
+190. **A run that ends before its hart reads the tick probe's PING
+    fails the boot (M18-3).** Hart 0 posts a run's PING when it takes
+    the run's first line. The VS-domain hart reads its inbound ring at
+    its own tick (every `BE_MVP_TICK_TICKS`, 0x40000 ticks) or in HS
+    while it waits for an answer, and its shutdown posts SHUTDOWN
+    without serving a PING not yet read. Hart 0 refuses a SHUTDOWN that
+    owes its run's PONG (`BE_MVP:FAIL tick`), at boot as after a
+    restart: the design's table of what a restart resets has "the new
+    run's first line brings a PING, and its shutdown needs that run's
+    PONG, as at boot" (`planning/mvp-m18-design.md`). So a run that ends
+    within its PING's round trip fails the boot. On 2026-12-10 one run
+    of the test row `t-notify-restarting` did so in a whole check: its
+    switch holds VS domain 1's ring through that VS domain's second
+    run's boot, so the PING came about a third of a tick period before
+    the run's end. Restart's test rows keep every later run of VS
+    domain 1 going for a second of the guest's own time before its last
+    step (`W1000`, `scenarios/restart/tests.json`). A monitor that
+    serves or awaits the PING at a shutdown is a later change, not
+    M18's. Open.
 
 
 ## Non-claims

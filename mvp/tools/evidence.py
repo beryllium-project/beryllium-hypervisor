@@ -41,7 +41,8 @@ the last step of `check`) holds:
                     io-service (M15-3f), and remap's on remap_tests= lines,
                     with its counts' last line (remap_counts=), where the
                     build has remap (M16), restart's on restart_tests=
-                    lines, where it has restart (M18), and the QEMU
+                    lines, with its counts' last line (restart_counts=),
+                    where it has restart (M18), and the QEMU
                     suite's UNMET total, where it has one, and its MARGIN
                     total, where it has a restart run (M18-3c)
   tool-record.txt   tools/lock/tool-lock.py check, run while bundling
@@ -104,9 +105,12 @@ the last step of `check`) holds:
                     and control of the list's pairs, by its attempt that
                     passed, with the SHA-256 of its judge's record as the
                     bundle holds it; where it has restart (M18), its own
-                    image check (image-check-restart.txt) and its test
-                    images' check (image-check-restart-tests.txt); then
-                    the totals
+                    image check (image-check-restart.txt), its test
+                    images' check (image-check-restart-tests.txt), and the
+                    counts of the design's 5.5 from its runs
+                    (restart-counts.txt), its head this tree's inputs and
+                    restart's expectation, and each run that a unit names
+                    an attempt that passed; then the totals
   qemu/             every QEMU attempt's capture, checker output, checker
                     record, oracle record (a full read, or CHERI's fixed
                     NOT-ATTACHED record), and boundary record
@@ -485,7 +489,9 @@ RESTART_JUDGE = MVP_DIR / "tests" / "check-restart.py"
 RESTART_TEST_ELF_FORM = re.compile(r"^gcc/restart-tests/"
                                    r"([a-z0-9][a-z0-9.-]{0,63})"
                                    r"/be-mvp-boot\.elf$")
-RESTART_TEST_RECORDS = ("image-check-restart-tests",)
+# M18-3f: and the counts of 5.5 from those runs and restart's own
+# (tests/check-restart.py counts), held by restart_counts().
+RESTART_TEST_RECORDS = ("image-check-restart-tests", "restart-counts")
 TWINS_LINE = re.compile(r"BE_MVP_IO_TWINS: (?:PASS|FAIL) rows=\d+ failed=\d+")
 # The counts' record's last line (tests/check-io.py counts): PASS alone,
 # with its six counts; the recipe stops at a FAIL (set -o pipefail).
@@ -1132,6 +1138,38 @@ def io_counts(path, tests, cases, attempts):
     return last
 
 
+def restart_counts(path, tests, cases, expect, attempts):
+    """M18-3f: the counts' record at PATH (tests/check-restart.py counts)
+    held to this tree and to the bundle, as io_counts() holds io-service's:
+    its head the schema and the SHA-256 of TESTS, CASES, and restart's
+    expectation EXPECT, then the judge's rule; each line an apart line or
+    a unit's (5.5's n, m, p, none, k, or j), each unit naming an attempt
+    of ATTEMPTS (the ordinary suite's and restart's test suite's) that
+    passed; its last line the judge's COUNTS_END. Its last line."""
+    judge = restart_judge()
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    if lines[:5] != [f"schema={judge.COUNTS_SCHEMA}"] + [
+            f"{name}_sha256={file_sha(source)}" for name, source in (
+                ("tests", tests), ("cases", cases), ("expect", expect))] + [
+                    judge.COUNTS_RULE]:
+        raise Refused(f"the restart counts' record is not this tree's: its "
+                      f"head {lines[:5]!r}")
+    passed = {attempt["stem"] for attempt in attempts
+              if attempt["verdict"] == "PASS"}
+    for line in lines[5:-1]:
+        words = line.split() or [""]
+        if words[0] != "apart" and (words[0] not in (
+                "n", "m", "p", "none", "k", "j") or len(words) < 2 or
+                                    words[1] not in passed):
+            raise Refused(f"the restart counts' record's line {line!r} is "
+                          "no unit of a bundled attempt that passed")
+    last = lines[-1] if lines else ""
+    if not judge.COUNTS_END.fullmatch(last):
+        raise Refused(f"the restart counts' record did not finish: "
+                      f"{last!r}")
+    return last
+
+
 def qemu_attempts(build, runs=None, images=(), facts=None):
     """The suite's attempts, each bound to its image now; with RUNS
     (test_runs(), remap_test_runs(), restart_test_runs()) and FACTS
@@ -1663,6 +1701,13 @@ def development(build, out, home, tests=IO_TESTS, cases=IO_CASES,
         build / "gen" / "remap" / "expect" / "remap.json", (suite, attempts),
         (remap_suite, remap_attempts), rewrite) if remapped is not None \
         else ""
+    # M18-3f: restart's counts, held to this tree and to the bundle's
+    # runs, restart's own and its rows' (restart_counts()).
+    restart_counted = restart_counts(
+        build / "records" / "restart-counts.txt", restart_tests,
+        restart_cases, build / "gen" / "restart" / "expect" /
+        "restart.json", attempts + restart_attempts) \
+        if restarted is not None else ""
     sessions_root, sessions_summary, sessions = session_attempts(build)
     boundary_trees(sessions, images)
     made = rehearsal_cases(build, images)
@@ -1833,6 +1878,8 @@ def development(build, out, home, tests=IO_TESTS, cases=IO_CASES,
                .splitlines() if line.startswith((
                    "BE_MVP_QEMU_UNMET: ", "BE_MVP_QEMU_MARGIN: ",
                    "BE_MVP_QEMU_TOOLCHAIN[", "BE_MVP_QEMU: "))]
+    totals += [f"restart_counts={restart_counted}"] * (
+        restarted is not None)
     totals.append("sessions=" + sessions_summary.rstrip().splitlines()[-1])
     bundle = [
         f"schema={SCHEMA}",
@@ -4847,6 +4894,21 @@ def restart_bundle_cases(scratch, plain, case, refused):
         "BE_MVP_QEMU: PASS runs=5 attempts=5 refused=0\n", encoding="ascii")
     (build / "records" / "image-check-restart-tests.txt").write_text(
         "BE_MVP_IMAGE_CHECK: PASS images=2\n", encoding="ascii")
+    counts, judge_module = build / "records" / "restart-counts.txt", \
+        restart_judge()
+    counted = "BE_MVP_RESTART_COUNTS: n=2 m=0 p=1 k=0 j=0 taken=0 apart=3"
+    counts.write_text("\n".join([f"schema={judge_module.COUNTS_SCHEMA}"] + [
+        f"{name}_sha256={file_sha(source)}" for name, source in (
+            ("tests", tests), ("cases", cases),
+            ("expect", expect / "restart.json"))] + [
+                judge_module.COUNTS_RULE] + [
+                    f"apart gcc/{run} reason=switch,boundary-off "
+                    f"switches=EXTEND_LOG" for run in (
+                        "c-a-off", "c-a-off-rva23", "c-a-off-plic")] + [
+                    f"n gcc-{run}.1 {'0' * 64} domain=1 run=2" for run in (
+                        "t-a", "t-a-smepmp")] + [
+                    f"p {stem} {'0' * 64} domain=1 run=2 restarted=1 "
+                    f"entry=2", counted]) + "\n", encoding="utf-8")
     declared = (IO_TESTS, IO_CASES, REMAP_TESTS, REMAP_CASES, tests, cases)
     out, printed = scratch / "bundle", io.StringIO()
     with contextlib.redirect_stdout(printed):
@@ -4880,7 +4942,8 @@ def restart_bundle_cases(scratch, plain, case, refused):
                     else "" for name in ("bundle.txt", "images.sha256"))
     case("bundle.txt names restart's records and has its test suite's "
          "totals, its MARGIN total among them, and the last line counts its "
-         "test attempts", all(
+         "test attempts; its counts' record joins it, its last line on "
+         "restart_counts=", all(
              f"\n{line}\n" in text for line in (
                  "records=" + ",".join(
                      RECORDS + RESTART_RECORDS + RESTART_TEST_RECORDS),
@@ -4888,7 +4951,9 @@ def restart_bundle_cases(scratch, plain, case, refused):
                  "restart_attempts=5",
                  "restart_tests=BE_MVP_QEMU_TOOLCHAIN[gcc]: runs=5 "
                  "attempts=5 refused=0", "restart_tests=BE_MVP_QEMU: PASS "
-                 "runs=5 attempts=5 refused=0")) and
+                 "runs=5 attempts=5 refused=0",
+                 f"restart_counts={counted}")) and (
+                     out / "records" / "restart-counts.txt").is_file() and
          " restart_test_attempts=5 " in printed.getvalue())
     case("images.sha256 lists each restart row's test images, and "
          "image_manifest() with the declaration gives that list", all(
@@ -4948,7 +5013,19 @@ def restart_bundle_cases(scratch, plain, case, refused):
              table, file_sha(tree), "0" * 64, "that no partition output has"),
             ("no test images' check record",
              build / "records" / "image-check-restart-tests.txt", None, "",
-             "records missing: image-check-restart-tests")):
+             "records missing: image-check-restart-tests"),
+            ("no counts' record", counts, None, "",
+             "records missing: restart-counts"),
+            ("a counts' record of another declaration", counts,
+             "tests_sha256=", "tests_sha256=0", "is not this tree's"),
+            ("a counts' unit of an attempt that the bundle lacks", counts,
+             " gcc-t-a.1 ", " gcc-t-b.1 ", "no unit of a bundled attempt"),
+            ("a counts' line of no unit's word", counts,
+             "\nn gcc-t-a.1 ", "\nq gcc-t-a.1 ",
+             "no unit of a bundled attempt"),
+            ("an unfinished counts' record", counts,
+             "BE_MVP_RESTART_COUNTS:", "BE_MVP_RESTART_COUNTZ:",
+             "did not finish")):
         case(f"restart's test suite: {name} refuses the bundle",
              wanted in edited(path, old, new))
     for stale in ("gcc/restart-tests/old", "clang/restart-tests/t-a"):

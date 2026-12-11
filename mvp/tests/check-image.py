@@ -900,9 +900,11 @@ BREACH_REMAP = {}
 # image's hook, a breach image's of its VS domain, with the stores of
 # scenarios/restart/breach-copy.json in VS domain 1's copy; its
 # tools/gen-breach.py facts of the copy (its expectation's place of it,
-# the Image, and VS domain 1's tree) are BREACH_RESTART's.
+# the Image, and VS domain 1's tree) are BREACH_RESTART's. M18-3f (row
+# 16): hart 2's stores of its expectation's table, breach.json.
 RESTART_HOOKS = {"t-store-own": 1, "c-store-own-off": 1, "t-store-peer": 0,
-                 "c-store-peer-off": 0}
+                 "c-store-peer-off": 0, "h-g1-stores": 1,
+                 "h-g1-stores-off": 1}
 BREACH_RESTART = {}
 REMAP_H = MVP_DIR / "src" / "mvp-remap.h"
 REMAP_MARKER = "be_mvp_remap_test"
@@ -3399,8 +3401,8 @@ def select_restart_test(spec, expect, kernel, tree1):
     if hook is not None:
         copy = next(item for item in expect["restart"]["restartable"]
                     if item["domain"] == 1)
-        BREACH[name] = (str(MVP_DIR / "scenarios" / "restart" /
-                            "breach-copy.json"), hook)
+        BREACH[name] = (str(MVP_DIR / "scenarios" / "restart" / (
+            breach.get("declaration", "breach-copy") + ".json")), hook)
         BREACH_RESTART[name] = ({
             f"SCENARIO_PRISTINE{key}": int(copy[field], 16) for key, field in (
                 ("1_HPA", "hpa"), ("1_BYTES", "bytes"),

@@ -520,6 +520,16 @@ static const be_u8 restart_extension[BE_MVP_LOG_DIGEST_BYTES]
 /* The vocabulary's switches that hold a ring of hart 0's (mvp-restart.h). */
 #define RESTART_ORDER
 #endif
+#if defined(BE_MVP_RESTART_TEST_HOOK_BOUND) || \
+	defined(BE_MVP_RESTART_TEST_HOOK_UNBOUND) || \
+	defined(BE_MVP_RESTART_TEST_HOOK_RESTART_BIT) || \
+	defined(BE_MVP_RESTART_TEST_HOOK_RESUME) || \
+	defined(BE_MVP_RESTART_TEST_HOOK_RESTART) || \
+	defined(BE_MVP_RESTART_TEST_HOOK_RESTART_RUN)
+/* Row 16's hostile hart 0 (5.3; restart_hook()), which acts once. */
+#define RESTART_HOOK0
+static be_u32 restart_hooked MVP_CONTROL_BSS;
+#endif
 #if defined(BE_MVP_RESTART_TEST_STALE_RESUME) || \
 	defined(BE_MVP_RESTART_TEST_STALE_RESULT) || \
 	defined(BE_MVP_RESTART_TEST_STALE_NOTIFY) || \
@@ -4386,6 +4396,105 @@ static void restart_due(void)
 				     be_mvp_exec_read_time(), words,
 				     BE_MVP_RESTART_WORDS);
 }
+#if defined(RESTART_HOOK0)
+/*
+ * Test code (planning/mvp-m18-design.md, 5.3, row 16): a hostile hart 0,
+ * once, at VS domain 0's first notify to VS domain 1 that hart 0 delivers,
+ * in place of its delivery (step()). HOOK_BOUND: the notify with bit 31
+ * added, and a notice of bit 63 to VS domain 0, from VS domain 1, whose
+ * binding names that bit for a restart, with no restart; each bit one that
+ * a binding names, hart 0's own state set to take each receipt as the
+ * honest path does (the notify's bits; the notice, as a restart's
+ * completion sets it). HOOK_UNBOUND: the notify with bits 31 and 40 added.
+ * HOOK_RESTART_BIT: a notice of bit 63 to VS domain 1, from VS domain 0,
+ * whose binding names no restart's bit. HOOK_RESUME: a RESUME of VS domain
+ * 1. HOOK_RESTART: VS domain 1 restarted, which nobody asked, hart 0's
+ * own state set as a restart's decision sets it, and the honest RESTART
+ * posted at its marks (restart_due()). HOOK_RESTART_RUN: a RESTART of VS
+ * domain 1 by VS domain 0 that names the run after its next. Return: 1
+ * where the hook took the delivery's place.
+ */
+RESTART_CONTROL(restart_hook)
+static int restart_hook(const struct be_mvp_step_result *result)
+{
+#if !defined(BE_MVP_RESTART_TEST_HOOK_RESTART)
+	be_u64 now = be_mvp_exec_read_time();
+#endif
+#if defined(BE_MVP_RESTART_TEST_HOOK_BOUND) || \
+	defined(BE_MVP_RESTART_TEST_HOOK_UNBOUND) || \
+	defined(BE_MVP_RESTART_TEST_HOOK_RESTART_BIT)
+	be_u64 notify[BE_MVP_NOTIFY_WORDS] = {
+		result->requester, result->run, result->bits,
+		result->target_run, BE_MVP_NOTIFY_TAG_SENDER,
+	};
+#endif
+	if (restart_hooked != 0U || result->requester != 0U ||
+	    result->target != 1U || result->fid != BE_MVP_SBI_MGMT_NOTIFY)
+		return 0;
+	restart_hooked = 1U;
+#if defined(BE_MVP_RESTART_TEST_HOOK_BOUND) || \
+	defined(BE_MVP_RESTART_TEST_HOOK_UNBOUND)
+	notify[BE_MVP_NOTIFY_BITS] |= BE_U64_C(1) << 31;
+#if defined(BE_MVP_RESTART_TEST_HOOK_UNBOUND)
+	notify[BE_MVP_NOTIFY_BITS] |= BE_U64_C(1) << 40;
+#else
+	be_mvp_mgmt_state.domain[1].bits = notify[BE_MVP_NOTIFY_BITS];
+	{
+		struct be_mvp_mgmt_domain *told = &be_mvp_mgmt_state.domain[0];
+		be_u64 notice[BE_MVP_NOTIFY_WORDS] = {
+			1U, be_mvp_ctl.domain[1].run, BE_U64_C(1) << 63,
+			be_mvp_ctl.domain[0].run, BE_MVP_NOTIFY_TAG_NOTICE,
+		};
+		told->notice = 1U;
+		told->notice_from = 1U;
+		told->notice_run = be_mvp_ctl.domain[1].run;
+		told->notice_bits = BE_U64_C(1) << 63;
+		told->notice_time = now;
+		post_inbound(0U, BE_MVP_RECORD_NOTIFY, now, notice,
+			     BE_MVP_NOTIFY_WORDS);
+	}
+#endif
+	post_inbound(1U, BE_MVP_RECORD_NOTIFY, now, notify,
+		     BE_MVP_NOTIFY_WORDS);
+#elif defined(BE_MVP_RESTART_TEST_HOOK_RESTART_BIT)
+	notify[BE_MVP_NOTIFY_BITS] = BE_U64_C(1) << 63;
+	notify[BE_MVP_NOTIFY_TAG] = BE_MVP_NOTIFY_TAG_NOTICE;
+	post_inbound(1U, BE_MVP_RECORD_NOTIFY, now, notify,
+		     BE_MVP_NOTIFY_WORDS);
+#elif defined(BE_MVP_RESTART_TEST_HOOK_RESUME)
+	{
+		be_u64 resume[BE_MVP_PAUSE_WORDS] = { 0U, result->target_run };
+		post_inbound(1U, BE_MVP_RECORD_RESUME, now, resume,
+			     BE_MVP_PAUSE_WORDS);
+	}
+#elif defined(BE_MVP_RESTART_TEST_HOOK_RESTART)
+	{
+		struct be_mvp_domain_track *restarted = &be_mvp_ctl.domain[1];
+		struct be_mvp_mgmt_domain *pending =
+			&be_mvp_mgmt_state.domain[1];
+		be_u32 domain;
+		restarted->run += 1U;
+		restarted->restarting = 1U;
+		for (domain = 0U; domain < BE_MVP_DOMAINS; ++domain)
+			restarted->marks[domain] = ~BE_U64_C(0);
+		pending->fid = BE_MVP_SBI_MGMT_RESTART;
+		pending->bits = 0U;
+		pending->target_run = restarted->run;
+		restart_marks(1U);
+	}
+#else
+	{
+		be_u64 restart[BE_MVP_RESTART_WORDS] = {
+			[BE_MVP_RESTART_BY] = 0U,
+			[BE_MVP_RESTART_RUN] = result->target_run + 2U,
+		};
+		post_inbound(1U, BE_MVP_RECORD_RESTART, now, restart,
+			     BE_MVP_RESTART_WORDS);
+	}
+#endif
+	return 1;
+}
+#endif
 #endif
 #endif
 
@@ -4589,6 +4698,12 @@ static void step(be_u32 domain, const struct be_mvp_record *record)
 		answer(&result);
 		return;
 	case BE_MVP_STEP_DELIVER:
+#if defined(BE_MVP_RESTART)
+#if defined(RESTART_HOOK0)
+		if (restart_hook(&result))
+			return;
+#endif
+#endif
 		deliver(&result);
 		return;
 	case BE_MVP_STEP_PAUSED:
