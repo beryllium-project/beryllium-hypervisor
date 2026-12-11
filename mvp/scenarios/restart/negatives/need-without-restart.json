@@ -1,0 +1,15 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The build-time negative need-without-restart (planning/mvp-m18-design.md, 5.3, row 20): restart with host_t's need set on prot_t in class domain narrowed to pause, terminate, and enter, while the policy's domain rule still allows restart. A4 fails alone: the rule grants restart outside its need set. tools/policy-check.py --negative need-without-restart passes only if the check fails exactly as declared below, and tools/gen-scenario.py writes no header for it, so no image exists.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "need-without-restart",
+  "change": {"edits": [
+    ["set", ["need", 5, "permissions"], ["pause", "terminate", "enter"]]
+  ]},
+  "expect": {
+    "fail": ["A4"],
+    "source_none": [],
+    "undeclared": []
+  }
+}

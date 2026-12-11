@@ -1,0 +1,16 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The build-time negative switch-to (planning/mvp-m18-design.md, 5.3, row 20): restart with switch_to added to host_t's domain rule on prot_t and to its need set, a domain permission that names no function of the management vocabulary (pause, terminate, enter, restart). A7 fails alone: A7 is vacuous only while VS domains hold functions of the vocabulary alone. tools/policy-check.py --negative switch-to passes only if the check fails exactly as declared below, and tools/gen-scenario.py writes no header for it, so no image exists.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "switch-to",
+  "change": {"edits": [
+    ["swap", "domain { pause terminate enter restart };", "domain { pause terminate enter restart switch_to };"],
+    ["add", ["need", 5, "permissions"], "switch_to"]
+  ]},
+  "expect": {
+    "fail": ["A7"],
+    "source_none": [],
+    "undeclared": []
+  }
+}

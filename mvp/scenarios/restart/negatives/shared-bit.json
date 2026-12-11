@@ -1,0 +1,17 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The build-time negative shared-bit (planning/mvp-m18-design.md, 5.3, row 20; 4.5): restart with a second binding to G1's word, from G1 itself, of bit 0, which G0's binding also names, with the rule allow prot_t prot_t : notification { signal }; and its need entry, so that the scenario has two senders that share a bit. With two VS domains a second binding to one receiver is a binding of that receiver to itself. A5 fails, since bit 0 of G1's word has two senders, and A3 fails, since the rule gives prot_t a notification on its own type; the binding itself passes validation, so that the analyses judge it. tools/policy-check.py --negative shared-bit passes only if the check fails exactly as declared below, and tools/gen-scenario.py writes no header for it, so no image exists.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "shared-bit",
+  "change": {"edits": [
+    ["add", ["bindings"], {"from": 1, "to": 1, "bits": "0x1"}],
+    ["rule", "allow prot_t prot_t : notification { signal };"],
+    ["add", ["need"], {"source": "prot_t", "target": "prot_t", "class": "notification", "permissions": ["signal"]}]
+  ]},
+  "expect": {
+    "fail": ["A3", "A5"],
+    "source_none": [],
+    "undeclared": []
+  }
+}

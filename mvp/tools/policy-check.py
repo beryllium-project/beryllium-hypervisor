@@ -7,7 +7,7 @@ planning/mvp-m2-plan.md, that section and "The policy, the labeling, and
 the manifest"; work package M2-1).
 
   policy-check.py --scenario DIR --layout H --report OUT [--negative NAME]
-                  [--platform FILE]
+                  [--platform FILE] [--test NAME]
   policy-check.py --self-test | --mutation-test
 
 Purpose: security model v1's Part 3 analyses as pure functions over a
@@ -69,6 +69,27 @@ v3's. Its report is be-mvp-authority-report-v4: v2's, with the union,
 each state's rights, and each change, of which the check judges the form
 alone (gen-scenario.py judges the meaning); its manifest identity's keys
 are changes, domains, extents, grants, objects, pages, and states.
+A v6 scenario (M18; Revision 7, R7.6; planning/mvp-m18-design.md, 4.3,
+4.5, and 4.13) has v3's fields but the secret, with its bindings and its
+restart attributes, and declares no secret page, unit, or change of M16's
+(Revision 7, Part 4): each refused by name. Its grants name the
+vocabulary's functions (pause, terminate, enter, restart), restart only on
+a restartable VS domain; a binding gives the bits that its sender may set
+in its receiver's word, and, from a restartable sender, a restart bit; a
+restartable VS domain's pristine copy is one 4 MiB extent, naturally
+aligned, between the staging reserve and the windows. Its policy declares
+class domain with restart and class notification { signal }: A2 reads a
+VS domain as the notification object of its type; A3 refuses a
+notification rule on no other VS domain's type; A5 refuses a bit of a
+receiver's word that two bindings, or a binding and a restart bit, give;
+A6 also requires S, the signal rules, equal to B, the bindings; A7 admits
+the vocabulary; and A8 takes each binding as its sender's notification
+grant. Its report is be-mvp-authority-report-v5: v2's, with the bindings
+and the copies; its manifest identity's keys are bindings, domains,
+grants, measurement, objects, pages, and restartable. --test NAME applies
+DIR/test-scenarios/NAME.json (be-mvp-test-scenario-v1), a configuration
+of its own that changes the grants, the bindings, the need sets, the
+expectations, and the policy's rules alone.
 Identities: SHA-256 of the policy's bytes; of the ASCII of json.dumps(
 {"channels": C, "domains": D, "objects": O}, sort_keys=True, separators=
 (",", ":")) (manifest; v3's domains, grants, measurement, objects, pages,
@@ -104,10 +125,13 @@ SCHEMA, REPORT_SCHEMA = "be-mvp-scenario-v2", "be-mvp-authority-report-v2"
 SCHEMA_V3 = "be-mvp-scenario-v3"
 SCHEMA_V4 = "be-mvp-scenario-v4"
 SCHEMA_V5 = "be-mvp-scenario-v5"
+SCHEMA_V6 = "be-mvp-scenario-v6"
 REPORT_SCHEMA_V3 = "be-mvp-authority-report-v3"
 REPORT_SCHEMA_V4 = "be-mvp-authority-report-v4"
+REPORT_SCHEMA_V5 = "be-mvp-authority-report-v5"
 PLATFORM_SCHEMA = "be-mvp-platform-description-v1"
 NEGATIVE_SCHEMA = "be-mvp-policy-negative-v1"
+TEST_SCHEMA = "be-mvp-test-scenario-v1"
 # Every field of a v2 scenario; none holds a delegation (A7).
 TOP = {"spdx", "copyright", "purpose", "trust", "scope", "schema", "name",
        "platform", "rings", "limits", "policy", "labeling", "need",
@@ -134,6 +158,18 @@ TOP_V4 = TOP_V3 - {"secret", "measurement"} | {
 # the changes, and the extents; the analyses run on its pages, the union.
 TOP_V5 = TOP_V4 - {"units", "other_masters", "platform_description"} | {
     "states", "changes", "extents"}
+# A v6 scenario's (M18, planning/mvp-m18-design.md, 4.13): v3's without
+# the secret, with the bindings and the restart attributes; the
+# vocabulary's functions, which its grants and domain rules name (4.5);
+# a pristine copy's bytes (4.3); and what it may not declare, by name
+# (Revision 7, Part 4).
+TOP_V6 = TOP_V3 - {"secret"} | {"bindings", "restartable"}
+VOCABULARY, COPY_BYTES = ("pause", "terminate", "enter", "restart"), 0x400000
+REFUSED_V6 = {"secret": "a secret page", "units": "a unit",
+              "other_masters": "other masters",
+              "platform_description": "a platform description",
+              "states": "M16's states", "changes": "M16's changes",
+              "extents": "M16's extents"}
 UNIT = {"name", "owner", "devices", "registers", "masters", "routes",
         "controls", "accesses", "acts", "limit_names_owner"}
 ACTS, OTHER = ("quiesce", "clear", "restart"), ("quiesced", "tcb", "limit")
@@ -146,6 +182,10 @@ CLASSES = {"memory": ("read", "write", "execute", "map"),
            "channel": ("send", "receive"),
            "domain": ("enter", "switch_to", "terminate", "pause"),
            "manifest": ("read",), "device": ("drive", "interrupt", "reset")}
+# A v6 policy's (Revision 7, R7.6, Part 2): domain gains restart, and
+# notification's object names its receiver.
+CLASSES_V6 = dict(CLASSES, domain=CLASSES["domain"] + ("restart",),
+                  notification=("signal",))
 # The platform description's closed lists, and its relations' kinds.
 DEVICE_KINDS = {"pci-host", "pci-function", "element", "interrupt-controller",
                 "timer-and-ipi", "uart", "rtc", "reset-device",
@@ -246,14 +286,17 @@ def load(directory):
     directory = pathlib.Path(directory)
     scenario = json.loads((directory / "scenario.json").read_bytes())
     require(isinstance(scenario, dict) and scenario.get("schema") in (
-        SCHEMA, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5) and re.fullmatch(
+        SCHEMA, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6) and re.fullmatch(
             r"[a-z0-9][a-z0-9-]*\.te", str(scenario.get("policy"))),
             f"scenario: not a {SCHEMA} scenario naming a .te policy")
     return scenario, (directory / scenario["policy"]).read_bytes()
 
 
-def parse(text):
-    """Part 2's concrete syntax as a Policy; IllFormed is A1's failure."""
+def parse(text, v6=False):
+    """Part 2's concrete syntax as a Policy; IllFormed is A1's failure. A
+    v6 policy's classes are CLASSES_V6, which declares domain and
+    notification (Revision 7, R7.6, A1)."""
+    known = CLASSES_V6 if v6 else CLASSES
     text = re.sub(r"#[^\n]*", "", text)
     stray = re.search(r"[^A-Za-z0-9_ \t\n{};:]", text)
     if stray:
@@ -295,9 +338,13 @@ def parse(text):
         if keyword == "type":
             types.append(names[0])
             continue
-        fail(sorted(perms) == sorted(CLASSES.get(names[0], ())),
-             f"class {names[0]} {{ {' '.join(perms)} }} is not a v1 class")
+        fail(sorted(perms) == sorted(known.get(names[0], ())),
+             f"class {names[0]} {{ {' '.join(perms)} }} is not a "
+             f"{'v6' if v6 else 'v1'} class")
         classes[names[0]] = perms
+    require(not v6 or {"domain", "notification"} <= set(classes),
+            "a v6 policy without class domain or class notification (R7.6, "
+            "A1)", IllFormed)
     return Policy(types, classes, rules)
 
 
@@ -336,7 +383,8 @@ def manifest(scenario):
                                            "owner"})]
     v4 = scenario.get("schema") == SCHEMA_V4
     v5 = scenario.get("schema") == SCHEMA_V5
-    v3 = v4 or v5 or scenario.get("schema") == SCHEMA_V3
+    v6 = scenario.get("schema") == SCHEMA_V6
+    v3 = v4 or v5 or v6 or scenario.get("schema") == SCHEMA_V3
     channels = [] if v3 else [
         dict(row, gpa=number(row["gpa"], "a gpa"),
              writer_rights=rights(row["writer_rights"]),
@@ -344,8 +392,10 @@ def manifest(scenario):
         for row in rows("channels", {"name", "object", "gpa", "writer",
                                      "reader", "writer_rights",
                                      "reader_rights"})]
-    pages, granted = paged(domains, rows, rights, (
-        "channel", "private" if v4 or v5 else "secret")) if v3 else ([], [])
+    pages, granted = paged(domains, rows, rights, ("channel",) if v6 else (
+        "channel", "private" if v4 or v5 else "secret"), VOCABULARY if v6
+        else MANAGEMENT) if v3 else ([], [])
+    bindings, copies = restarts(rows, domains, granted) if v6 else ([], [])
     # A channel page is its channel's object, the secret page its reader's
     # own (A3's I1).
     objects += [dict(name=p["name"], base=p["base"], size=p["size"],
@@ -366,7 +416,8 @@ def manifest(scenario):
             "memory, or the manifest's names are not distinct names")
     return {"domains": domains, "objects": objects, "channels": channels,
             "pages": pages, "grants": granted, "units": units,
-            "other_masters": others, "platform_description": described}
+            "other_masters": others, "platform_description": described,
+            "bindings": bindings, "restartable": copies}
 
 
 def unit_records(scenario, rights, domains):
@@ -453,10 +504,11 @@ def unit_records(scenario, rights, domains):
     return units, others, described
 
 
-def paged(domains, rows, rights, kinds):
+def paged(domains, rows, rights, kinds, vocabulary=MANAGEMENT):
     """A v3 or v4 manifest's pages (Q1) and management grants (Q3),
     checked; their ends are domain indices. gen-scenario.py checks the
-    secret and the measurement field."""
+    secret and the measurement field. A v6 manifest's grants name the
+    VOCABULARY's functions."""
     names, pages = [domain["name"] for domain in domains], []
     grants = rows("grants", {"from", "to", "permissions"})
 
@@ -482,11 +534,63 @@ def paged(domains, rows, rights, kinds):
     pairs = [(row["from"], row["to"]) for row in grants]
     require(all(map(member, sum(pairs, ()))) and len(set(pairs)) == len(
         pairs) and all(row["permissions"] and row["permissions"] == [
-            perm for perm in MANAGEMENT if perm in row["permissions"]]
-        for row in grants), f"scenario: a grant is not {MANAGEMENT}")
+            perm for perm in vocabulary if perm in row["permissions"]]
+        for row in grants), f"scenario: a grant is not {vocabulary}")
     return pages, [{"from": names[a], "to": names[b],
                     "permissions": tuple(row["permissions"])}
                    for (a, b), row in zip(pairs, grants)]
+
+
+def restarts(rows, domains, granted):
+    """A v6 manifest's bindings and restart attributes, by VS domain name
+    (planning/mvp-m18-design.md, 4.3 and 4.5; Revision 7, Part 4), each by
+    its form; structure() places each copy. A binding gives bits, not
+    none, of its receiver's 64-bit word, and, from a restartable sender,
+    may give one restart bit; a pristine copy is one 4 MiB extent,
+    naturally aligned; a grant names two VS domains, and restart only on a
+    restartable one."""
+    names = [domain["name"] for domain in domains]
+
+    def member(value):
+        return type(value) is int and 0 <= value < len(names)
+
+    held = rows("restartable", {"domain", "hpa", "bytes"})
+    ends = [row["domain"] for row in held]
+    require(all(map(member, ends)) and len(set(ends)) == len(ends),
+            "scenario: restartable is not one copy for each of some VS "
+            "domains")
+    copies = [{"name": names[row["domain"]], "index": row["domain"],
+               "base": number(row["hpa"], "an hpa"),
+               "size": number(row["bytes"], "a size")} for row in held]
+    require(all(c["size"] == COPY_BYTES and not c["base"] % COPY_BYTES
+                for c in copies), "scenario: a pristine copy is not "
+            f"{COPY_BYTES:#x} bytes, naturally aligned (4.3)")
+    restartable = [c["name"] for c in copies]
+    require(all(g["from"] != g["to"] for g in granted),
+            "scenario: a grant's two ends are one VS domain (4.5)")
+    for g in granted:
+        require("restart" not in g["permissions"] or g["to"] in restartable,
+                f"scenario: {g['from']}'s grant of restart names "
+                f"{g['to']}, which is not restartable (4.5)")
+    listed = rows("bindings", {"from", "to", "bits"}, False)
+    pairs = [(row["from"], row["to"]) for row in listed]
+    require(all(set(row) <= {"from", "to", "bits", "restart_bit"} and
+                member(row["from"]) and member(row["to"]) and isinstance(
+                    row["bits"], str) and re.fullmatch(
+                    r"0x[1-9a-f][0-9a-f]{0,15}", row["bits"]) and type(
+                    row.get("restart_bit", 0)) is int and 0 <= row.get(
+                    "restart_bit", 0) < 64 for row in listed) and len(
+        set(pairs)) == len(pairs), "scenario: bindings are not one for each "
+        "sender and receiver, with bits, not none, of a 64-bit word in "
+        "lower-case hex, and a restart bit from 0 to 63 (4.5)")
+    bindings = [{"from": names[row["from"]], "to": names[row["to"]],
+                 "bits": int(row["bits"], 16),
+                 "restart": row.get("restart_bit")} for row in listed]
+    for b in bindings:
+        require(b["restart"] is None or b["from"] in restartable,
+                f"scenario: {b['from']}'s binding to {b['to']} gives a "
+                f"restart bit, and {b['from']} is not restartable (4.5)")
+    return bindings, copies
 
 
 def structure(sealed, layout):
@@ -537,12 +641,21 @@ def structure(sealed, layout):
         "or a channel's page")
     extents = [(d["base"], d["size"], f"{d['name']}'s window")
                for d in domains] + [(o["base"], o["size"], o["name"])
-                                    for o in objects]
+                                    for o in objects] + [
+        (c["base"], c["size"], f"{c['name']}'s copy")
+        for c in sealed["restartable"]]
     for index, (base, size, name) in enumerate(extents):
         fail(size and not (base | size) & 0xfff, f"{name} is not in pages")
         for other_base, other_size, other in extents[index + 1:]:
             fail(base + size <= other_base or other_base + other_size <= base,
                  f"{name} overlaps {other}")
+    # A v6 manifest's pristine copies (planning/mvp-m18-design.md, 4.3),
+    # in the free range between the staging reserve and the windows.
+    for c in sealed["restartable"]:
+        low = layout["STAGING_HPA"] + layout["STAGING_BYTES"]
+        fail(low <= c["base"] and c["base"] + c["size"] <= layout["G0_HPA"],
+             f"{c['name']}'s copy is not in the free range {low:#x} to "
+             f"{layout['G0_HPA']:#x}")
     # A v4 manifest's units: each extent in pages, and in each VS domain's
     # root its window, its pages, and the units' registers apart by GPA.
     for unit in sealed["units"]:
@@ -842,13 +955,15 @@ def verdict(found, detail):
     return ("fail", "; ".join(found)) if found else ("pass", detail)
 
 
-def a2(policy, subjects, objects):
-    # Each domain is the object of class domain that its own type labels;
-    # a unit is an object of class device (R5.6), never a domain.
+def a2(policy, subjects, objects, v6=False):
+    # Each domain is the object of class domain that its own type labels,
+    # and in v6 of class notification (R7.6, A2); a unit is an object of
+    # class device (R5.6), never a domain.
     units = {item["name"] for item in objects if item["cls"] == "device"}
     labels = [(item["cls"], item["type"]) for item in objects] + [
-        ("domain", kind) for name, kind in subjects.items()
-        if name != "monitor" and name not in units]
+        (cls, kind) for name, kind in subjects.items()
+        if name != "monitor" and name not in units
+        for cls in (("domain", "notification") if v6 else ("domain",))]
     return verdict([f"{rule.text}: its source labels no subject"
                     if rule.source not in subjects.values() else
                     f"{rule.text}: its target labels no {rule.cls} object"
@@ -891,6 +1006,11 @@ def a3(policy, subjects, objects, sealed, owner_of):
                 held) - {rule.source}:
             found.append(f"{rule.text} gives a domain type a domain "
                          "permission on its own type or on a non-domain one")
+        # A v6 receiver is another VS domain (R7.6, A3).
+        if rule.cls == "notification" and rule.target not in set(held) - {
+                rule.source}:
+            found.append(f"{rule.text} gives a type a notification on its "
+                         "own type or on a non-domain one")
         if rule.source in owner_of and (rule.cls != "memory" or not set(
                 rule.perms) <= {"read", "write"}):
             found.append(f"{rule.text} gives a unit's type more than read "
@@ -907,11 +1027,14 @@ def a3(policy, subjects, objects, sealed, owner_of):
               for source in sorted(sources)
               if len(sources) > 1 and (source, target) not in channel]
     domains = any(rule.cls == "domain" for rule in policy.rules)
+    notices = any(rule.cls == "notification" for rule in policy.rules)
     return verdict(found, "no domain type holds a permission on monitor "
                    "memory or map on another domain's private type; every "
                    "channel rule has its storage, and all shared storage "
                    "its channel rules" + ("; every domain rule names another "
                                           "domain's type" if domains else "")
+                   + ("; every notification rule names another domain's "
+                      "type" if notices else "")
                    + ("; over owners, and each unit's type holds read or "
                       "write on memory alone, none on monitor memory, and "
                       "no memory rule targets it" if owner_of else ""))
@@ -942,8 +1065,10 @@ def a4(policy, needs):
                    "set")
 
 
-def a5(policy, owner_of):
-    # Over owners (R5.7); and each type that a unit reaches, if not shared.
+def a5(policy, owner_of, bindings=()):
+    # Over owners (R5.7); and each type that a unit reaches, if not shared;
+    # and each bit of a v6 receiver's word one sender's, a binding's bits or
+    # a restart's bit (R7.6, A5; I51 (b)).
     writers = collections.defaultdict(set)
     readers = collections.defaultdict(set)
     for rule in policy.rules:
@@ -958,21 +1083,35 @@ def a5(policy, owner_of):
         if rule.cls == "memory" and rule.source in owner_of and \
                 rule.target not in shared:
             reached[rule.target].add(rule.source)
+    words = collections.defaultdict(list)
+    for b in bindings:
+        words[b["to"]].append((b["bits"], f"{b['from']}'s bits"))
+        if b["restart"] is not None:
+            words[b["to"]].append((1 << b["restart"],
+                                   f"{b['from']}'s restart bit"))
+    shares = [f"{one} and {two} share bits {x & y:#x} of {to}'s word, and "
+              "each bit has one sender (I51 (b))"
+              for to, given in words.items()
+              for at, (x, one) in enumerate(given)
+              for y, two in given[at + 1:] if x & y]
+    static = [f"binding {b['from']} -> {b['to']}: static, not revocable, "
+              "one sender for each bit" for b in bindings]
     return verdict([f"{target} is shared writable storage with "
                     f"{len(writers[target])} writers "
                     f"({', '.join(sorted(writers[target]))}) and no "
                     "revocation path; a static instance admits one (V3)"
-                    for target in shared if len(writers[target]) > 1],
+                    for target in shared if len(writers[target]) > 1] +
+                   shares,
                    "; ".join([f"{target}: static, not revocable, single "
                               f"writer {min(writers[target])}"
                               for target in shared] + [
                        f"{target}: reached by {', '.join(sorted(units))}, "
                        "not shared over owners"
-                       for target, units in sorted(reached.items())]) or
-                   "no shared writable storage")
+                       for target, units in sorted(reached.items())] +
+                       static) or "no shared writable storage")
 
 
-def a6(policy, owner_of):
+def a6(policy, owner_of, signals=None):
     def relation(cls, first, second):
         # {(s1, s2): targets}, s1 != s2: F (write, read), D (send, receive),
         # over owners (R5.7).
@@ -1004,26 +1143,62 @@ def a6(policy, owner_of):
               "storage" for a, b in sorted(full_channels - full_flows)]
     named = ["{" + ", ".join(f"({a}, {b})" for a, b in sorted(pairs)) + "}"
              for pairs in (flows, channels)]
-    return verdict(found, (f"F = D = {named[1]}" if named[0] == named[1] else
-                           f"F = {named[0]}, D = {named[1]}") + "; F+ = D+")
+    detail = (f"F = D = {named[1]}" if named[0] == named[1] else
+              f"F = {named[0]}, D = {named[1]}") + "; F+ = D+"
+    if signals is not None:
+        # A v6 scenario's notifications (R7.6, A6): S, the signal rules, and
+        # B, the bindings, each a relation of types, equal; each binding
+        # with no rule and each rule with no binding by name, apart from
+        # F's and D's findings.
+        rules, bound = signals
+        found += [f"{bound[pair]} has no signal rule, from {pair[0]} on "
+                  f"{pair[1]}" for pair in sorted(set(bound) - set(rules))]
+        found += [f"{rules[pair]} signals with no binding"
+                  for pair in sorted(set(rules) - set(bound))]
+        detail += "; S = B = {" + ", ".join(
+            f"({a}, {b})" for a, b in sorted(bound)) + "}"
+    return verdict(found, detail)
 
 
-def a7(policy, subjects, sealed):
+def signals(policy, subjects, sealed):
+    """A6's two relations of notifications in v6 (R7.6), each {(type,
+    type): what names it}: S, each signal rule's source and target, where
+    the target labels a VS domain; B, each sealed binding's sender's type
+    and its receiver's."""
+    domains = {subjects[domain["name"]] for domain in sealed["domains"]}
+    rules, bound = {}, {}
+    for rule in policy.rules:
+        if rule.cls == "notification" and rule.target in domains:
+            rules.setdefault((rule.source, rule.target), rule.text)
+    for b in sealed["bindings"]:
+        bound.setdefault((subjects[b["from"]], subjects[b["to"]]),
+                         f"the binding {b['from']} -> {b['to']}")
+    return rules, bound
+
+
+def a7(policy, subjects, sealed, vocabulary=MANAGEMENT):
+    # In v6, the vocabulary's functions, none of which makes a grant (R7.6).
     held = {subjects[domain["name"]] for domain in sealed["domains"]}
     rules = [rule for rule in policy.rules
              if rule.cls == "domain" and rule.source in held]
+    v6 = vocabulary != MANAGEMENT
+    held_only = ("domains hold only functions of the vocabulary, none of "
+                 "which makes a grant, and" if v6 else "domains hold only "
+                 "pause and terminate, which make no grant, and")
     return verdict([f"not vacuous: {rule.text} gives a domain the domain "
-                    f"permission {perm}, and A7's request vocabulary does "
-                    "not exist" for rule in rules for perm in rule.perms
-                    if perm not in MANAGEMENT], "vacuous: " + (
-        "domains hold only pause and terminate, which make no grant, and"
-        if rules else "no domain holds a domain permission and") +
+                    f"permission {perm}, " + (
+                        "which names no function of the vocabulary" if v6
+                        else "and A7's request vocabulary does not exist")
+                    for rule in rules for perm in rule.perms
+                    if perm not in vocabulary], "vacuous: " + (
+        held_only if rules else "no domain holds a domain permission and") +
         " no delegation exists")
 
 
 def grants(policy, subjects, objects, sealed):
     """[(grant, permissions no rule allows)]: each domain's window, its
-    pages and channel endpoints, then its management grants (v3)."""
+    pages and channel endpoints, then its management grants (v3), and its
+    bindings, each a notification grant (v6)."""
     named = {item["name"]: item for item in objects}
     ends = {c["object"]: c for c in sealed["channels"]}
     pages = sealed["pages"] or [
@@ -1065,6 +1240,9 @@ def grants(policy, subjects, objects, sealed):
         out += [grant(name, {"name": g["to"], "type": subjects[g["to"]]},
                       "domain", g["permissions"], None)
                 for g in sealed["grants"] if g["from"] == name]
+        out += [grant(name, {"name": b["to"], "type": subjects[b["to"]]},
+                      "notification", ("signal",), None)
+                for b in sealed["bindings"] if b["from"] == name]
     # Then each unit's (R5.7, A8): its registers in a root, its routes, its
     # control and access grants, and each master's reached registers and
     # recorded reach, whose subject is the unit; a register's leaf rights
@@ -1491,7 +1669,9 @@ def identities(scenario, policy_bytes):
             SCHEMA_V4: ("domains", "grants", "objects", "other_masters",
                         "pages", "platform_description", "units"),
             SCHEMA_V5: ("changes", "domains", "extents", "grants", "objects",
-                        "pages", "states")}.get(
+                        "pages", "states"),
+            SCHEMA_V6: ("bindings", "domains", "grants", "measurement",
+                        "objects", "pages", "restartable")}.get(
         str(scenario.get("schema")), ("channels", "domains", "objects"))
     missing = [key for key in keys if key not in scenario]
     require(not missing, f"scenario: missing fields {missing}")
@@ -1709,13 +1889,26 @@ def analyze(scenario, policy_bytes, layout, platform=None):
     """The authority report; Refused if an input is malformed. PLATFORM is
     a v4 scenario's platform description, parsed; no other takes one."""
     schema = scenario.get("schema") if isinstance(scenario, dict) else None
-    v4, v5 = schema == SCHEMA_V4, schema == SCHEMA_V5
+    v4, v5, v6 = (schema == name for name in (SCHEMA_V4, SCHEMA_V5,
+                                               SCHEMA_V6))
+    # What no v6 scenario declares, refused by name (Revision 7, Part 4: a
+    # restartable VS domain holds no secret page, owns no unit, and
+    # declares no change of M16's).
+    if v6:
+        pages = scenario.get("pages")
+        declared = sorted({words for key, words in REFUSED_V6.items()
+                           if key in scenario} | {
+            "a secret page" for page in (pages if isinstance(pages, list)
+                                         else [])
+            if isinstance(page, dict) and page.get("kind") == "secret"})
+        require(not declared, f"scenario: a v6 scenario declares "
+                f"{', '.join(declared)} (Revision 7, Part 4)")
     unknown = sorted(set(scenario) - (TOP_V3 if schema == SCHEMA_V3 else
                                       TOP_V4 if v4 else TOP_V5 if v5 else
-                                      TOP)) if \
+                                      TOP_V6 if v6 else TOP)) if \
         isinstance(scenario, dict) else ["?"]
     require(not unknown and schema in (SCHEMA, SCHEMA_V3, SCHEMA_V4,
-                                       SCHEMA_V5)
+                                       SCHEMA_V5, SCHEMA_V6)
             and re.fullmatch(r"[a-z][a-z0-9-]{0,31}", str(scenario.get(
                 "name"))) and {"labeling", "need"} <= set(scenario),
             f"scenario: not a {SCHEMA} scenario; unknown fields {unknown}")
@@ -1741,9 +1934,17 @@ def analyze(scenario, policy_bytes, layout, platform=None):
                       other_masters=copy.deepcopy(scenario["other_masters"]))
     if v5:
         report.update(schema=REPORT_SCHEMA_V4, **remapped(scenario, sealed))
+    if v6:
+        report.update(schema=REPORT_SCHEMA_V5, bindings=[
+            {"from": b["from"], "to": b["to"], "bits": f"{b['bits']:#x}",
+             "restart_bit": b["restart"]} for b in sealed["bindings"]],
+            restartable=[{"subject": c["name"], "domain_index": c["index"],
+                          "hpa": f"{c['base']:#x}",
+                          "bytes": f"{c['size']:#x}"}
+                         for c in sealed["restartable"]])
     results = {}
     try:
-        policy = parse(policy_bytes.decode("ascii"))
+        policy = parse(policy_bytes.decode("ascii"), v6)
         subjects, objects = label(sealed, scenario["labeling"], policy)
     except (IllFormed, UnicodeDecodeError) as error:
         results["A1"] = ("fail", str(error))
@@ -1757,10 +1958,14 @@ def analyze(scenario, policy_bytes, layout, platform=None):
                    f"{len(policy.classes)} classes, {len(policy.rules)} "
                    f"rules; {len(subjects)} subjects and {len(objects)} "
                    "objects, each labeled once"),
-            "A2": a2(policy, subjects, objects),
+            "A2": a2(policy, subjects, objects, v6),
             "A3": a3(policy, subjects, objects, sealed, owner_of),
-            "A4": a4(policy, scenario["need"]), "A5": a5(policy, owner_of),
-            "A6": a6(policy, owner_of), "A7": a7(policy, subjects, sealed),
+            "A4": a4(policy, scenario["need"]),
+            "A5": a5(policy, owner_of, sealed["bindings"]),
+            "A6": a6(policy, owner_of, signals(policy, subjects, sealed)
+                     if v6 else None),
+            "A7": a7(policy, subjects, sealed, VOCABULARY if v6 else
+                     MANAGEMENT),
             "A8": a8(granted)}
         if v4:
             types = {o["name"]: o["type"] for o in objects
@@ -1896,6 +2101,53 @@ def judge(report, expect):
                for f in report["flows"] if f["declared"] != "yes"]}
     return [f"{key} {got[key]} is not the declared {expect[key]}"
             for key in sorted(got) if got[key] != expect[key]]
+
+
+def test_applied(directory, name, scenario, policy_bytes):
+    """DIR/test-scenarios/NAME.json applied by test_scenario()."""
+    require(re.fullmatch(r"[a-z][a-z0-9-]{0,23}", name),
+            f"test scenario {name!r} is not a short lower-case name")
+    return test_scenario(json.loads((pathlib.Path(directory) /
+                                     "test-scenarios" /
+                                     f"{name}.json").read_bytes()), name,
+                         scenario, policy_bytes)
+
+
+def test_scenario(data, name, scenario, policy_bytes):
+    """A test scenario (planning/mvp-m18-design.md, 5.3, rows 6, 7, 11,
+    and 21; be-mvp-test-scenario-v1): a configuration of its own, named
+    SCENARIO-NAME, with no variant, whose edits (edit()'s) of a v6
+    scenario change its grants, bindings, need sets, expectations, and
+    policy rules alone, so that its image runs under the scenario's
+    descriptor, trees, and tables. (scenario, policy bytes)."""
+    require(isinstance(data, dict) and data.get("schema") == TEST_SCHEMA
+            and data.get("name") == name and set(data) == {
+                "spdx", "copyright", "purpose", "schema", "name", "change"}
+            and isinstance(data["change"], dict) and set(data["change"]) ==
+            {"edits"} and isinstance(data["change"]["edits"], list),
+            f"test scenario {name}: not a {TEST_SCHEMA} declaration")
+    try:
+        edited, text = edit(scenario, policy_bytes, data["change"]["edits"])
+    except (LookupError, TypeError, ValueError) as error:
+        raise Refused(f"test scenario {name}: an edit does not apply: "
+                      f"{error!r}") from None
+    edited.update(name=f"{scenario.get('name')}-{name}", variants=[])
+
+    def declared(source):
+        try:
+            found = parse(source.decode("ascii"), True)
+        except (IllFormed, UnicodeDecodeError):
+            return None
+        return found.types, found.classes
+
+    kept = (set(scenario) | set(edited)) - {
+        "grants", "bindings", "need", "expect", "name", "variants"}
+    require(scenario.get("schema") == SCHEMA_V6 and declared(text) is not
+            None and declared(text) == declared(policy_bytes) and all(
+                edited.get(key) == scenario.get(key) for key in kept),
+            f"test scenario {name}: changes more of a v6 scenario than its "
+            "grants, bindings, need sets, expectations, and policy rules")
+    return edited, text
 
 
 def applied(scenario, policy_bytes, edits, platform):
@@ -2096,6 +2348,169 @@ IO_SERVICE_NEGATIVES = {
 # stop 5) with the analysis that each fails.
 REMAP = MVP_DIR / "scenarios" / "remap"
 REMAP_NEGATIVES = {"two-writers": ["A8"], "private-shared": ["A3"]}
+# restart (M18): its directory, the design whose lines its policy holds,
+# its nine negatives (planning/mvp-m18-design.md, 5.3, row 20) with the
+# analyses that each fails, and its grants, flows, and details; its seven
+# test scenarios (rows 6, 7, 11, and 21), each with its domain and
+# notification grants and its bindings ("from to bits restart-bit").
+RESTART = MVP_DIR / "scenarios" / "restart"
+M18_DESIGN = MVP_DIR.parent / "planning" / "mvp-m18-design.md"
+RESTART_NEGATIVES = {
+    "signal-monitor-memory": ["A2", "A3"], "need-without-restart": ["A4"],
+    "shared-bit": ["A3", "A5"], "restart-bit-in-mask": ["A5"],
+    "signal-without-binding": ["A6"], "switch-to": ["A7"],
+    "self-restart-rule": ["A3"], "binding-without-rule": ["A6", "A8"],
+    "restart-without-rule": ["A8"]}
+RESTART_EXPECT = ((
+    "G0 g0_window memory execute map read write 0x80000000 0x4000000 0xdf",
+    "G0 request_page memory map read write 0x84000000 0x1000 0xd7",
+    "G0 request channel send",
+    "G0 response_page memory map read 0x84001000 0x1000 0x53",
+    "G0 response channel receive",
+    "G0 G1 domain enter pause restart terminate",
+    "G0 G1 notification signal",
+    "G1 g1_window memory execute map read write 0x80000000 0x4000000 0xdf",
+    "G1 request_page memory map read 0x84000000 0x1000 0x53",
+    "G1 request channel receive",
+    "G1 response_page memory map read write 0x84001000 0x1000 0xd7",
+    "G1 response channel send",
+    "G1 G0 notification signal"), (
+    "G0 G1 request_page yes", "G1 G0 response_page yes"), (
+    "no domain type holds a permission on monitor memory or map on another "
+    "domain's private type; every channel rule has its storage, and all "
+    "shared storage its channel rules; every domain rule names another "
+    "domain's type; every notification rule names another domain's type",
+    "13 rules, each within its need set",
+    "req_t: static, not revocable, single writer host_t; resp_t: static, "
+    "not revocable, single writer prot_t; binding G0 -> G1: static, not "
+    "revocable, one sender for each bit; binding G1 -> G0: static, not "
+    "revocable, one sender for each bit",
+    "F = D = {(host_t, prot_t), (prot_t, host_t)}; F+ = D+; S = B = "
+    "{(host_t, prot_t), (prot_t, host_t)}",
+    "vacuous: domains hold only functions of the vocabulary, none of which "
+    "makes a grant, and no delegation exists"))
+RESTART_ACTS = (("G0 G1 domain enter pause restart terminate",
+                 "G0 G1 notification signal", "G1 G0 notification signal"),
+                ("G0 G1 0xffffffff None", "G1 G0 0xffffffff 63"))
+
+
+def restart_acts(domain=None, granted=(), bound=RESTART_ACTS[1]):
+    """RESTART_ACTS with G0's domain grant on G1 as DOMAIN, the GRANTED
+    lines after G0's signal, and the BOUND bindings."""
+    acts = list(RESTART_ACTS[0])
+    if domain is not None:
+        acts[0] = f"G0 G1 domain {domain}"
+    return tuple(acts[:2] + list(granted) + acts[2:]), bound
+
+
+RESTART_TESTS = {
+    "g1-grants": restart_acts(granted=[
+        "G1 G0 domain enter pause terminate"]),
+    "g0-pause": restart_acts("pause"),
+    "g0-terminate": restart_acts("terminate"),
+    "g0-resume": restart_acts("enter pause"),
+    "g0-restart": restart_acts("pause restart"),
+    "no-g0-binding": ((RESTART_ACTS[0][0], RESTART_ACTS[0][2]),
+                      RESTART_ACTS[1][1:]),
+    "no-restart-bit": restart_acts(bound=("G0 G1 0xffffffff None",
+                                          "G1 G0 0xffffffff None"))}
+# Each malformed v6 record refused, not reported (case, edit, reason): what
+# Revision 7's Part 4 bars, by name; a grant, a binding, or a copy not of
+# its form (planning/mvp-m18-design.md, 4.3 and 4.5).
+GRANTS_V6 = "a grant is not ('pause', 'terminate', 'enter', 'restart')"
+BOUND_V6 = "bindings are not one for each sender and receiver"
+RESTART_REFUSALS = (
+    ("a secret", ("set", ("secret",), {"page": 1, "bytes": "0x20",
+                                       "hex": "00"}),
+     "declares a secret page (Revision 7, Part 4)"),
+    ("a page of kind secret", ("add", ("pages",), {
+        "index": 2, "name": "secret_page", "kind": "secret",
+        "gpa": "0x84002000", "hpa": "0x118002000", "bytes": "0x1000",
+        "reader": 1, "rights": [[], ["read"]]}), "declares a secret page"),
+    ("a unit", ("set", ("units",), []), "declares a unit"),
+    ("other masters", ("set", ("other_masters",), []),
+     "declares other masters"),
+    ("a platform description", ("set", ("platform_description",), {}),
+     "declares a platform description"),
+    ("M16's states", ("set", ("states",), []), "declares M16's states"),
+    ("M16's changes", ("set", ("changes",), []), "declares M16's changes"),
+    ("M16's extents", ("set", ("extents",), []), "declares M16's extents"),
+    ("v2's channels", ("set", ("channels",), []),
+     "unknown fields ['channels']"),
+    ("no bindings", ("drop", ("bindings",)), "bindings are not"),
+    ("no restartable", ("drop", ("restartable",)), "restartable are not"),
+    ("a private page", ("set", ("pages", 1, "kind"), "private"),
+     "is not a channel page"),
+    ("a grant out of order", ("set", ("grants", 0, "permissions"), [
+        "terminate", "pause"]), GRANTS_V6),
+    ("a grant that repeats", ("set", ("grants", 0, "permissions"), [
+        "pause", "pause"]), GRANTS_V6),
+    ("a grant of switch_to", ("set", ("grants", 0, "permissions"), [
+        "switch_to"]), GRANTS_V6),
+    ("a grant of nothing", ("set", ("grants", 0, "permissions"), []),
+     GRANTS_V6),
+    ("a pair granted twice", ("add", ("grants",), {
+        "from": 0, "to": 1, "permissions": ["pause"]}), GRANTS_V6),
+    ("a grant to a third VS domain", ("set", ("grants", 0, "to"), 2),
+     GRANTS_V6),
+    ("a grant to its own VS domain", ("set", ("grants", 0, "to"), 0),
+     "a grant's two ends are one VS domain"),
+    ("restart with no restartable VS domain", ("set", ("restartable",), []),
+     "G0's grant of restart names G1, which is not restartable"),
+    ("restart on G0", ("add", ("grants",), {
+        "from": 1, "to": 0, "permissions": ["restart"]}),
+     "G1's grant of restart names G0, which is not restartable"),
+    ("a pair bound twice", ("add", ("bindings",), {
+        "from": 0, "to": 1, "bits": "0x100000000"}), BOUND_V6),
+    ("a binding of no bits", ("set", ("bindings", 0, "bits"), "0x0"),
+     BOUND_V6),
+    ("bits with a leading zero", ("set", ("bindings", 0, "bits"),
+                                  "0x0ffffffff"), BOUND_V6),
+    ("bits in upper case", ("set", ("bindings", 0, "bits"), "0xFFFFFFFF"),
+     BOUND_V6),
+    ("bits beyond 64", ("set", ("bindings", 0, "bits"),
+                        "0x10000000000000000"), BOUND_V6),
+    ("bits as a number", ("set", ("bindings", 0, "bits"), 4294967295),
+     BOUND_V6),
+    ("a restart bit of 64", ("set", ("bindings", 1, "restart_bit"), 64),
+     BOUND_V6),
+    ("a restart bit below 0", ("set", ("bindings", 1, "restart_bit"), -1),
+     BOUND_V6),
+    ("a restart bit in text", ("set", ("bindings", 1, "restart_bit"), "63"),
+     BOUND_V6),
+    ("a restart bit that is true", ("set", ("bindings", 1, "restart_bit"),
+                                    True), BOUND_V6),
+    ("a binding to a third VS domain", ("set", ("bindings", 0, "to"), 2),
+     BOUND_V6),
+    ("a binding of another field", ("set", ("bindings", 0, "notice"), 1),
+     BOUND_V6),
+    ("a restart bit from G0", ("set", ("bindings", 0, "restart_bit"), 0),
+     "G0's binding to G1 gives a restart bit, and G0 is not restartable"),
+    ("G1 restartable twice", ("add", ("restartable",), {
+        "domain": 1, "hpa": "0x108800000", "bytes": "0x400000"}),
+     "restartable is not one copy for each of some VS domains"),
+    ("a third VS domain restartable", ("set", ("restartable", 0, "domain"),
+                                       2), "restartable is not one copy"),
+    ("a copy of 8 MiB", ("set", ("restartable", 0, "bytes"), "0x800000"),
+     "a pristine copy is not 0x400000 bytes, naturally aligned"),
+    ("a copy not aligned", ("set", ("restartable", 0, "hpa"),
+                            "0x108a00000"), "naturally aligned"),
+    ("a copy of another field", ("set", ("restartable", 0, "copy"), 1),
+     "restartable are not"),
+    ("a copy over G0's window", ("set", ("restartable", 0, "hpa"),
+                                 "0x110000000"),
+     "G0's window overlaps G1's copy"),
+    ("a copy over the staging reserve", ("set", ("restartable", 0, "hpa"),
+                                         "0x108400000"),
+     "staging overlaps G1's copy"),
+    ("two copies at one place", ("add", ("restartable",), {
+        "domain": 0, "hpa": "0x108c00000", "bytes": "0x400000"}),
+     "G1's copy overlaps G0's copy"),
+    ("a copy below the free range", ("set", ("restartable", 0, "hpa"),
+                                     "0x104000000"),
+     "G1's copy is not in the free range 0x108600000 to 0x110000000"),
+    ("a copy above the free range", ("set", ("restartable", 0, "hpa"),
+                                     "0x118400000"), "free range"))
 INSTANCE_4_EXPECT = ((
     "G0 g0_window memory execute map read write 0x80000000 0x4000000 0xdf",
     "G0 rx_page memory map read 0x84000000 0x1000 0x53",
@@ -2746,6 +3161,215 @@ def mutation_test(layout_path):
     return 1 if wrong else 0
 
 
+def restart_self_test(layout, check):
+    """self_test()'s cases of restart (planning/mvp-m18-design.md, 4.3,
+    4.5, and 5.3, rows 6, 7, 11, 20, and 21): its policy, anchor's with
+    the design's lines, passes A1 to A8 with its grants, flows, and
+    details; its report holds its bindings and its pristine copy; the
+    configuration identity binds each grant, binding, restart bit, and
+    copy, and the core identity none of them; each malformed record is
+    refused, not reported; a policy whose classes are not v6's fails A1,
+    and v6's classes are no v1 scenario's; each negative fails as it
+    declares; and each test scenario passes with its grants and bindings,
+    and changes nothing else of restart."""
+    scenario, policy = load(RESTART)
+    base = analyze(scenario, policy, layout)
+    granted, flowing, details = RESTART_EXPECT
+
+    def acting(report):
+        return tuple(" ".join([g["subject"], g["object"], g["class"]] + g[
+            "permissions"]) for g in report["grants"] if g["class"] in (
+                "domain", "notification")), tuple(
+            f"{b['from']} {b['to']} {b['bits']} {b['restart_bit']}"
+            for b in report["bindings"])
+
+    def failed(report):
+        return [c["analysis"] for c in report["checks"]
+                if c["result"] == "fail"]
+
+    ours = parse(policy.decode("ascii"), True)
+    anchor = load(MVP_DIR / "scenarios" / "anchor")
+    theirs = parse(anchor[1].decode("ascii"))
+    block = re.search(r"^`restart`'s policy, with `anchor`'s types:\n\n```\n"
+                      r"(.*?)^```", M18_DESIGN.read_text(encoding="utf-8"),
+                      re.S | re.M)
+    lines = [" ".join(line.split()) for line in (
+        block.group(1) if block else "").splitlines() if line.strip()]
+    added = [rule.text for rule in ours.rules if rule.text in lines]
+    check("restart: policy.te is anchor's, without the secret, with the "
+          "design's lines (4.5)", len(lines) == 5 and len(added) == 3 and [
+              f"class {name} {{ {' '.join(perms)} }}" for name, perms in
+              ours.classes.items() if name not in theirs.classes or
+              perms != theirs.classes[name]] == lines[:2] and lines[2:] ==
+          added and [rule.text for rule in ours.rules if rule.text not in
+                     added] == [rule.text for rule in theirs.rules if
+                                rule.cls != "domain" and "secret_t" not in
+                                rule.text] and ours.types == [
+              name for name in theirs.types if name != "secret_t"])
+    check("restart: all eight checks pass, with its grants, each with its "
+          "own rule, and its flows", not problems(base) and [
+              item["result"] for item in base["checks"]] == ["pass"] * 8 and
+          [" ".join([g["subject"], g["object"], g["class"]] +
+                    g["permissions"] + list((g["derived"] or {}).values()))
+           for g in base["grants"]] == list(granted) and [
+              g["source"] for g in base["grants"]] == [
+              rule["text"] for rule in base["policy"]["rules"]] and [
+              " ".join(f[key] for key in ("from_subject", "to_subject",
+                                          "via_object", "declared"))
+              for f in base["flows"]] == list(flowing) and tuple(
+              item["detail"] for item in base["checks"][2:7]) == details and
+          acting(base) == RESTART_ACTS)
+    check("restart: the report's bindings and pristine copy", base[
+        "schema"] == REPORT_SCHEMA_V5 and sorted(base) == sorted((
+            "schema", "scenario", "identity", "configuration", "policy",
+            "labeling", "subjects", "objects", "grants", "flows", "checks",
+            "bindings", "restartable")) and base["bindings"] == [
+        {"from": "G0", "to": "G1", "bits": "0xffffffff",
+         "restart_bit": None},
+        {"from": "G1", "to": "G0", "bits": "0xffffffff",
+         "restart_bit": 63}] and base["restartable"] == [
+        {"subject": "G1", "domain_index": 1, "hpa": "0x108c00000",
+         "bytes": "0x400000"}] and render(base) == render(analyze(
+             scenario, policy, layout)))
+    for what, change in (
+            ("a grant", ("set", ("grants", 0, "permissions"), [
+                "pause", "terminate", "enter"])),
+            ("a binding's bits", ("set", ("bindings", 0, "bits"),
+                                  "0xfffffff")),
+            ("a restart bit", ("set", ("bindings", 1, "restart_bit"), 62)),
+            ("a restart bit's absence", ("drop", ("bindings", 1,
+                                                  "restart_bit"))),
+            ("a pristine copy", ("set", ("restartable", 0, "hpa"),
+                                 "0x108800000"))):
+        other = analyze(*edit(scenario, policy, [change]), layout)
+        check(f"restart: the configuration identity binds {what}, and the "
+              "core identity does not", not problems(other) and other[
+                  "identity"]["configuration_identity"] != base["identity"][
+                  "configuration_identity"] and other["identity"][
+                  "core_identity"] == base["identity"]["core_identity"])
+    for case, change, reason in RESTART_REFUSALS:
+        try:
+            analyze(*edit(scenario, policy, [change]), layout)
+            check(f"restart: refuses {case}: accepted", False)
+        except Refused as error:
+            check(f"restart: refuses {case}: {error}", reason in str(error))
+        except Exception as error:
+            check(f"restart: refuses {case}: ended by {error!r}", False)
+    # A1 (R7.6): v6's classes, and a v6 policy with both; v1's elsewhere.
+    for case, (data, text), reason in (
+            ("a v6 policy without class notification", edit(
+                scenario, policy, [
+                    ("swap", "class notification { signal }\n", ""),
+                    ("swap", "allow host_t prot_t     : notification "
+                     "{ signal };\n", ""),
+                    ("swap", "allow prot_t host_t     : notification "
+                     "{ signal };\n", ""), ("set", ("bindings",), [])]),
+             "a v6 policy without class domain or class notification"),
+            ("a v6 class domain without restart", edit(scenario, policy, [
+                ("swap", "pause restart }", "pause }")]),
+             "class domain { enter switch_to terminate pause } is not a v6 "
+             "class"),
+            ("a v6 class notification of two permissions", edit(
+                scenario, policy, [("swap", "notification { signal }\n",
+                                    "notification { signal send }\n")]),
+             "is not a v6 class"),
+            ("anchor's class domain with restart", edit(*anchor, [(
+                "swap", "terminate pause }", "terminate pause restart }")]),
+             "is not a v1 class"),
+            ("anchor with class notification", edit(*anchor, [(
+                "swap", "terminate pause }\n",
+                "terminate pause }\nclass notification { signal }\n")]),
+             "class notification { signal } is not a v1 class")):
+        report = analyze(data, text, layout)
+        check(f"restart: {case} fails A1 alone", failed(report) == ["A1"]
+              and reason in report["checks"][0]["detail"])
+    check("restart: its negatives, each with its analyses", sorted(
+        path.stem for path in (RESTART / "negatives").glob("*.json")) ==
+        sorted(RESTART_NEGATIVES))
+    for name, wanted in sorted(RESTART_NEGATIVES.items()):
+        data, text, _, expect = negative_applied(RESTART, name, scenario,
+                                                 policy, None)
+        report = analyze(data, text, layout)
+        check(f"restart negative {name}: fails as declared, "
+              f"{','.join(wanted)}", expect["fail"] == wanted and problems(
+                  report) and not judge(report, expect))
+    check("restart: its test scenarios, each with its grants and bindings",
+          sorted(path.stem for path in (RESTART / "test-scenarios").glob(
+              "*.json")) == sorted(RESTART_TESTS))
+    for name, acts in sorted(RESTART_TESTS.items()):
+        data, text = test_applied(RESTART, name, scenario, policy)
+        report = analyze(data, text, layout)
+        check(f"restart test scenario {name}: passes, with its grants and "
+              "bindings, a configuration of its own", not problems(
+                  report) and [item["result"] for item in report[
+                      "checks"]] == ["pass"] * 8 and acting(
+                  report) == acts and (report["scenario"], data[
+                      "variants"], data["expect"]["mgmt"]) == (
+                  f"restart-{name}", [], []) and report["identity"][
+                  "configuration_identity"] != base["identity"][
+                  "configuration_identity"] and report["identity"][
+                  "core_identity"] == base["identity"]["core_identity"])
+    plain = {"spdx": "GPL-3.0-only", "copyright": "-", "purpose": "-",
+             "schema": TEST_SCHEMA, "name": "case", "change": {"edits": []}}
+    check("restart: a test scenario of no edits is restart, renamed",
+          test_scenario(plain, "case", scenario, policy) == (dict(
+              scenario, name="restart-case", variants=[]), policy))
+    more = "changes more of a v6 scenario than"
+    for case, data, inputs, reason in (
+            ("another schema", dict(plain, schema=NEGATIVE_SCHEMA), None,
+             "not a be-mvp-test-scenario-v1 declaration"),
+            ("another name", dict(plain, name="other"), None,
+             "not a be-mvp-test-scenario-v1 declaration"),
+            ("an expect field", dict(plain, expect={}), None,
+             "not a be-mvp-test-scenario-v1 declaration"),
+            ("edits that are not a list", dict(plain, change={
+                "edits": {}}), None,
+             "not a be-mvp-test-scenario-v1 declaration"),
+            ("a page moved", dict(plain, change={"edits": [[
+                "set", ["pages", 1, "hpa"], "0x118003000"]]}), None, more),
+            ("a type added", dict(plain, change={"edits": [[
+                "swap", "type monitor_mem_t;",
+                "type monitor_mem_t; type spare_t;"]]}), None, more),
+            ("a class's permissions reordered", dict(plain, change={
+                "edits": [["swap", "channel      { send receive }",
+                           "channel      { receive send }"]]}), None,
+             more),
+            ("a policy that does not parse", dict(plain, change={
+                "edits": [["rule", "allow"]]}), None, more),
+            ("a VS domain made restartable", dict(plain, change={
+                "edits": [["add", ["restartable"], {
+                    "domain": 0, "hpa": "0x108800000",
+                    "bytes": "0x400000"}]]}), None, more),
+            ("a VS domain's arguments", dict(plain, change={"edits": [[
+                "set", ["domains", 0, "bootargs"], "-"]]}), None, more),
+            ("an edit of no page", dict(plain, change={"edits": [[
+                "set", ["pages", 9, "hpa"], "0x0"]]}), None,
+             "an edit does not apply: IndexError"),
+            ("an edit of no field", dict(plain, change={"edits": [[
+                "set", ["notices", "bits"], 1]]}), None,
+             "an edit does not apply: KeyError"),
+            ("an edit that is not one", dict(plain, change={"edits": [[
+                "move", ["grants"], []]]}), None,
+             "an edit does not apply: Refused"),
+            ("a v3 scenario", plain, anchor, more)):
+        try:
+            test_scenario(data, "case", *(inputs or (scenario, policy)))
+            check(f"restart: a test scenario refuses {case}: accepted",
+                  False)
+        except Refused as error:
+            check(f"restart: a test scenario refuses {case}: {error}",
+                  reason in str(error))
+        except Exception as error:
+            check(f"restart: a test scenario refuses {case}: ended by "
+                  f"{error!r}", False)
+    try:
+        test_applied(RESTART, "../negatives/switch-to", scenario, policy)
+        check("restart: a test scenario's name is a name: accepted", False)
+    except Refused as error:
+        check(f"restart: a test scenario's name is a name: {error}",
+              "is not a short lower-case name" in str(error))
+
+
 def self_test(layout_path):
     layout, checks, failures = read_layout(layout_path), [], []
 
@@ -3084,6 +3708,7 @@ def self_test(layout_path):
         check(f"remap negative {name}: fails as declared, {','.join(wanted)}",
               expect["fail"] == wanted and problems(report) and not judge(
                   report, expect))
+    restart_self_test(layout, check)
     check("negative() keeps tools/gen-scenario.py's three values", len(
         negative(MVP_DIR / "scenarios" / "te-poc", "undeclared-flow",
                  *load(MVP_DIR / "scenarios" / "te-poc"))) == 3)
@@ -3099,9 +3724,9 @@ def main(argv):
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter)
     for option in ("--scenario", "--layout", "--report", "--negative",
-                   "--platform", "--self-test", "--mutation-test"):
-        parser.add_argument(option, **{"action": "store_true"} if option[
-            -4:] == "test" else {})
+                   "--platform", "--test", "--self-test", "--mutation-test"):
+        parser.add_argument(option, **{"action": "store_true"} if option in (
+            "--self-test", "--mutation-test") else {})
     args = parser.parse_args(argv[1:])
     layout, expect = args.layout or MVP_DIR / "src" / "mvp-layout.h", None
     try:
@@ -3109,12 +3734,17 @@ def main(argv):
             return (self_test if args.self_test else mutation_test)(layout)
         require(args.scenario and args.layout and args.report,
                 "--scenario, --layout, and --report are required")
+        require(args.negative is None or args.test is None,
+                "--test takes no --negative")
         scenario, policy = load(args.scenario)
         platform = None if args.platform is None else load_platform(
             pathlib.Path(args.platform).read_bytes())
         if args.negative is not None:
             scenario, policy, platform, expect = negative_applied(
                 args.scenario, args.negative, scenario, policy, platform)
+        if args.test is not None:
+            scenario, policy = test_applied(args.scenario, args.test,
+                                            scenario, policy)
         report = analyze(scenario, policy, read_layout(layout), platform)
         pathlib.Path(args.report).write_bytes(render(report))
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:

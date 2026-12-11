@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 James Morris <jmorris@namei.org>
+#
+# The restart scenario's policy (planning/mvp-m18-design.md, 4.5 and 4.13):
+# anchor's, without the secret page and its type and rule, with Revision
+# 7's notation (planning/security-model-v1.md, R7.6, Part 2): class domain
+# gains restart, and class notification { signal } names its receiver.
+# host_t, VS domain 0, holds every function of the vocabulary on prot_t,
+# VS domain 1: pause, terminate, enter (a resume), and restart; each type
+# may signal the other, by the scenario's bindings. VS domain 1's own
+# restart is allowed by its restart attribute in the scenario, and by no
+# rule. tools/policy-check.py parses it and runs A1 to A8 on it with the
+# scenario's labeling, need sets, and manifest; the monitor never reads
+# it. Its policy identity is the SHA-256 of this file's bytes, comments
+# included.
+
+type monitor_t;    type host_t;        type prot_t;
+type host_mem_t;   type prot_mem_t;
+type req_t;        type resp_t;
+type monitor_mem_t;
+
+class memory       { read write execute map }
+class channel      { send receive }
+class domain       { enter switch_to terminate pause restart }
+class notification { signal }
+
+allow host_t host_mem_t : memory { read write execute map };
+allow host_t req_t      : memory { read write map };
+allow host_t req_t      : channel { send };
+allow host_t resp_t     : memory { read map };
+allow host_t resp_t     : channel { receive };
+allow host_t prot_t     : domain { pause terminate enter restart };
+allow host_t prot_t     : notification { signal };
+
+allow prot_t prot_mem_t : memory { read write execute map };
+allow prot_t req_t      : memory { read map };
+allow prot_t req_t      : channel { receive };
+allow prot_t resp_t     : memory { read write map };
+allow prot_t resp_t     : channel { send };
+allow prot_t host_t     : notification { signal };

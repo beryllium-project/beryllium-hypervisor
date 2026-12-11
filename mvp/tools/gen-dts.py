@@ -78,6 +78,11 @@ Variants of one guest's DTB, each exactly one change from that guest's
              that drive the function from user space: its base DTB with
              the memory node from the kernel's GPA to the window's end, and
              the service's arguments
+  restart    the restart scenario's DTBs (planning/mvp-m18-design.md,
+             4.13), the plain guest's alone: anchor's role arguments
+             without the secret page (RESTART_ROLES, Q1's pages 0 and 1),
+             then be.steps=, each VS domain's chain from
+             scenarios/restart/steps.json beside tools/ (restart_steps())
 
 DTBS names the DTBs that tools/build-guest.sh makes: both guests' base,
 sbi-time, reference, te-poc, anchor, shell, and te-poc-shell DTBs, G1's
@@ -111,6 +116,7 @@ unit layout's parser (with_unit()), of the rows, and of io_tree_check().
 """
 
 import argparse
+import json
 import pathlib
 import re
 import string
@@ -195,7 +201,9 @@ FLAVOUR_DTBS = {"linux": (("mvp-guest-g0-io-service.dtb", 0, "io-service"),
                           ("mvp-guest-g1-io-service.dtb", 1, "io-service"),
                           ("mvp-guest-g1-io-raw.dtb", 1, "io-raw"),
                           ("mvp-guest-g0-remap.dtb", 0, "remap"),
-                          ("mvp-guest-g1-remap.dtb", 1, "remap")),
+                          ("mvp-guest-g1-remap.dtb", 1, "remap"),
+                          ("mvp-guest-g0-restart.dtb", 0, "restart"),
+                          ("mvp-guest-g1-restart.dtb", 1, "restart")),
                 "cheri-linux": (("mvp-guest-g0-cap-store.dtb", 0,
                                  "cap-store"),)}
 # io-service (planning/mvp-m15-design.md, 4.3): its variants, the plain
@@ -227,8 +235,23 @@ IO_ISA, IO_NUM_IDS, COMMAND_LINE_BYTES = "ssaia", 191, 2048
 REMAP_VARIANTS = ("remap",)
 REMAP_ROLES = {0: ("remap-writer", 0x4), 1: ("remap-reader", 0x2)}
 REMAP_PACE, REMAP_LIMIT = 0x14, 0x3c
+# restart (planning/mvp-m18-design.md, 4.13): its variant, the plain
+# guest's alone; each VS domain's role and denied accesses, anchor's
+# without the secret page; and the chain, whose form the M18 interfaces
+# fix (5.2, 5.3): each VS domain's be.steps, VS domain 0's one list.
+RESTART_VARIANTS, RESTART_PAGES = ("restart",), 2
+RESTART_ROLES = {
+    0: ("restart-host", (("store", 1, 0xff8), ("load", "G1_HPA", 0),
+                         ("load", "ANCHOR_DENIED_HPA", 0))),
+    1: ("restart-prot", (("store", 0, 0xff8),)),
+}
+STEPS = pathlib.Path(__file__).resolve().parents[1] / "scenarios" / \
+    "restart" / "steps.json"
+STEPS_KEYS = {"spdx", "copyright", "schema", "purpose", "steps"}
+STEPS_SCHEMA = "be-mvp-restart-steps-v1"
+STEPS_TEXT = r"[0-9A-Za-z:=,/-]{1,1536}"
 # Each flavour's variants beyond the shared ones (select_flavour()).
-FLAVOUR_VARIANTS = {"linux": IO_VARIANTS + REMAP_VARIANTS,
+FLAVOUR_VARIANTS = {"linux": IO_VARIANTS + REMAP_VARIANTS + RESTART_VARIANTS,
                     "cheri-linux": ("cap-store",)}
 # The self-test's own template for the I/O service VS domain's tree
 # (io_fixture()): design 4.3's two nodes, at the root's end.
@@ -369,8 +392,8 @@ select_flavour(FLAVOUR)
 
 def rows_check(base_dtbs, flavour_dtbs, flavour_variants):
     """Refuse a shared DTB of a flavour's variant, a flavour's DTB of a
-    variant that is not that flavour's, and io-service's variants given to
-    any guest but the plain one."""
+    variant that is not that flavour's, and io-service's, remap's, and
+    restart's variants given to any guest but the plain one."""
     for name, _, variant in base_dtbs:
         if variant not in BASE_VARIANTS:
             raise ValueError(f"{name} is shared, but {variant} is not")
@@ -384,6 +407,9 @@ def rows_check(base_dtbs, flavour_dtbs, flavour_variants):
     if any(set(REMAP_VARIANTS) & set(variants) for flavour, variants in
            flavour_variants.items() if flavour != "linux"):
         raise ValueError("remap's variant is the plain guest's alone")
+    if any(set(RESTART_VARIANTS) & set(variants) for flavour, variants in
+           flavour_variants.items() if flavour != "linux"):
+        raise ValueError("restart's variant is the plain guest's alone")
 
 
 def query(layout, name):
@@ -417,11 +443,12 @@ def role_arguments(role, channel, deny):
     return f" be.role={role} be.channel={channel:#x}" + deny_argument(deny)
 
 
-def page_arguments(role, pages, deny):
+def page_arguments(role, pages, deny, roles=PAGE_ROLES):
     """The init's arguments after be.guest=<g> for an M2 role (planning/
-    mvp-m2-plan.md, Guest software): be.role=, be.pages= (each page's GPA,
-    in the pages' order), and be.deny=, as role_arguments() writes it."""
-    if role not in PAGE_ROLES or not pages:
+    mvp-m2-plan.md, Guest software), or one of ROLES: be.role=, be.pages=
+    (each page's GPA, in the pages' order), and be.deny=, as
+    role_arguments() writes it."""
+    if role not in roles or not pages:
         raise ValueError(f"unknown role {role!r}, or no page")
     return (f" be.role={role} be.pages=" +
             ",".join(f"{gpa:#x}" for gpa in pages) + deny_argument(deny))
@@ -448,17 +475,45 @@ def te_poc_arguments(layout, guest):
         for access, base, offset in accesses])
 
 
-def anchor_arguments(layout, guest):
+def anchor_arguments(layout, guest, roles=ANCHOR_ROLES, count=ANCHOR_PAGES):
     """anchor's init arguments for one guest (ANCHOR_ROLES), with Q1's
-    three pages from BE_MVP_CHANNEL_GPA."""
+    three pages from BE_MVP_CHANNEL_GPA; or ROLES' with Q1's first COUNT
+    pages (restart_arguments())."""
     if "CHANNEL_GPA" not in layout:
         raise LayoutError("BE_MVP_CHANNEL_GPA is missing")
-    role, accesses = ANCHOR_ROLES[guest]
+    role, accesses = roles[guest]
     pages = [layout["CHANNEL_GPA"] + index * PAGE_BYTES
-             for index in range(ANCHOR_PAGES)]
+             for index in range(count)]
     return page_arguments(role, pages, [
         (access, (pages[base] if isinstance(base, int) else layout[base]) +
-         offset) for access, base, offset in accesses])
+         offset) for access, base, offset in accesses],
+        [name for name, _ in roles.values()])
+
+
+def restart_steps(text):
+    """The chain (STEPS' TEXT): each VS domain's be.steps, refused unless
+    the file has its keys and schema, VS domain 0's and 1's steps alone,
+    each of the grammar's characters, at most 1,536 bytes, and VS domain
+    0's one list (the guests and the judge parse the steps)."""
+    chain = json.loads(text)
+    if (not isinstance(chain, dict) or set(chain) != STEPS_KEYS or
+            chain["schema"] != STEPS_SCHEMA or
+            not isinstance(chain["steps"], dict) or
+            set(chain["steps"]) != {"0", "1"} or any(
+                not isinstance(steps, str) or
+                re.fullmatch(STEPS_TEXT, steps) is None
+                for steps in chain["steps"].values()) or
+            "/" in chain["steps"]["0"]):
+        raise ValueError(f"{STEPS.name} is not the chain's form")
+    return chain["steps"]
+
+
+def restart_arguments(layout, guest):
+    """restart's init arguments for one guest (RESTART_ROLES), with Q1's
+    request and response pages, then be.steps=, its chain's."""
+    return (anchor_arguments(layout, guest, RESTART_ROLES, RESTART_PAGES) +
+            " be.steps=" + restart_steps(STEPS.read_text(
+                encoding="ascii"))[str(guest)])
 
 
 def io_arguments(layout, guest):
@@ -567,6 +622,9 @@ def values(layout, guest, variant):
         base, size = reference_memory(layout)
     elif variant in REMAP_VARIANTS:
         bootargs = guest_bootargs(guest, init=remap_arguments(layout, guest))
+    elif variant in RESTART_VARIANTS:
+        bootargs = guest_bootargs(guest,
+                                  init=restart_arguments(layout, guest))
     elif variant in IO_VARIANTS:
         bootargs = guest_bootargs(guest, init=io_arguments(layout, guest))
         service = guest == layout["UNIT_OWNER_DOMAIN"]
@@ -961,7 +1019,8 @@ def self_test(template, layout_text, plan_text, b6_plan_text, id_header,
         expect(name == f"mvp-guest-g{guest}" +
                ("" if variant == "base" else f"-{variant}") + ".dtb",
                f"{name} is not named for G{guest}'s {variant}")
-        if variant == "base" or variant in IO_VARIANTS + REMAP_VARIANTS:
+        if variant == "base" or variant in (IO_VARIANTS + REMAP_VARIANTS +
+                                            RESTART_VARIANTS):
             continue
         rendered = render(template, layout, guest, variant)
         if variant in ("te-poc", "anchor", "te-poc-shell", "anchor-shell"):
@@ -1031,6 +1090,27 @@ def self_test(template, layout_text, plan_text, b6_plan_text, id_header,
             expect(changed and len(changed) == 1 and changed[0][1].strip() ==
                    f'bootargs = "{guest_bootargs(guest, init=arguments)}";',
                    f"G{guest}'s remap tree is not its base with its arguments")
+    # restart (planning/mvp-m18-design.md, 4.13): each guest's tree is its
+    # base with its role's arguments and its chain, the plain guest's alone.
+    chain = json.loads(STEPS.read_text(encoding="ascii"))
+    for guest, arguments in (
+            (0, " be.role=restart-host be.pages=0x84000000,0x84001000 "
+             "be.deny=store@0x84001ff8,load@0x114000000,load@0x102064000"),
+            (1, " be.role=restart-prot be.pages=0x84000000,0x84001000 "
+             "be.deny=store@0x84000ff8")):
+        arguments += f" be.steps={chain['steps'][str(guest)]}"
+        expect(restart_arguments(layout, guest) == arguments,
+               f"G{guest}'s restart arguments are not M18's")
+        if FLAVOUR == "linux":
+            changed = changed_lines(bases[guest], render(
+                template, layout, guest, "restart"))
+            expect(changed and len(changed) == 1 and changed[0][1].strip() ==
+                   f'bootargs = "{guest_bootargs(guest, init=arguments)}";',
+                   f"G{guest}'s restart tree is not its base with its "
+                   "arguments")
+    longest = {**chain, "steps": {"0": "E", "1": "E" * 1536}}
+    expect(restart_steps(json.dumps(longest)) == longest["steps"],
+           "1,536 bytes of steps are refused")
 
     refusals = [
         ("unknown variant", lambda: render(template, layout, 0, "nonesuch")),
@@ -1075,6 +1155,26 @@ def self_test(template, layout_text, plan_text, b6_plan_text, id_header,
         ("remap for the CHERI guest", lambda: rows_check(BASE_DTBS, {
             "cheri-linux": (("mvp-guest-g0-remap.dtb", 0, "remap"),)},
             {"cheri-linux": REMAP_VARIANTS})),
+        ("restart for the CHERI guest", lambda: rows_check(BASE_DTBS, {
+            "cheri-linux": (("mvp-guest-g0-restart.dtb", 0, "restart"),)},
+            {"cheri-linux": RESTART_VARIANTS})),
+        ("restart's roles for anchor", lambda: page_arguments(
+            "restart-host", [0x84000000], [])),
+    ] + [(f"the chain {name}", lambda steps=steps: restart_steps(
+        json.dumps(steps))) for name, steps in (
+        ("not an object", sorted(STEPS_KEYS)),
+        ("with a key more", {**chain, "more": 1}),
+        ("with another schema", {**chain, "schema": "be-mvp-steps-v1"}),
+        ("as a list", {**chain, "steps": ["0", "1"]}),
+        ("without VS domain 1's", {**chain, "steps": {"0": "E"}}),
+        ("with a third VS domain's", {**chain, "steps": {
+            **chain["steps"], "2": "E"}}),
+        ("as a number", {**chain, "steps": {"0": "E", "1": 1}}),
+        ("with a space", {**chain, "steps": {"0": "E", "1": "B3:100, E"}}),
+        ("empty", {**chain, "steps": {"0": "", "1": "E"}}),
+        ("of 1,537 bytes", {**chain, "steps": {"0": "E", "1": "E" * 1537}}),
+        ("with two lists of VS domain 0's", {**chain, "steps": {
+            "0": "E/E", "1": "E"}}))
     ] + [(f"remap arguments {name}", lambda values=values:
           remap_role_arguments(*values)) for name, values in (
         ("with an unknown role", ("writer", 0x84000000, 0x14, 4, 0x3c)),

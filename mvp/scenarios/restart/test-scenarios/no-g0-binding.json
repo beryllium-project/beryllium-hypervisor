@@ -1,0 +1,13 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The test scenario no-g0-binding (planning/mvp-m18-design.md, 5.3, row 11): restart without G0's binding to G1, and without the policy's rule allow host_t prot_t : notification { signal };, which A6 would otherwise refuse as a signal rule with no binding, so that a notification from G0, a sender with no binding, is refused. A configuration of its own, image restart-no-g0-binding, with no variant, whose edits change restart's grants, bindings, need sets, expectations, and policy rules alone, so that the image runs under restart's descriptor, trees, and tables; it declares no management call of its own, since a test row's calls come from that row's script. tools/policy-check.py --test no-g0-binding checks it, and every analysis passes.",
+  "schema": "be-mvp-test-scenario-v1",
+  "name": "no-g0-binding",
+  "change": {"edits": [
+    ["drop", ["bindings", 0]],
+    ["swap", "allow host_t prot_t     : notification { signal };\n", ""],
+    ["set", ["expect", "mgmt"], []],
+    ["set", ["expect", "report"], {"grants": 12, "flows": [{"from_subject": "G0", "to_subject": "G1", "via_object": "request_page", "declared": "yes"}, {"from_subject": "G1", "to_subject": "G0", "via_object": "response_page", "declared": "yes"}], "management": [{"subject": "G0", "object": "G1", "permissions": ["enter", "pause", "restart", "terminate"], "source": "allow host_t prot_t : domain { pause terminate enter restart };"}], "notifications": [{"subject": "G1", "object": "G0", "permissions": ["signal"], "source": "allow prot_t host_t : notification { signal };"}]}]
+  ]}
+}

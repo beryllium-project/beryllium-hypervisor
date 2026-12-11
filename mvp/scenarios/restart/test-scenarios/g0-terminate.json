@@ -1,0 +1,13 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The test scenario g0-terminate (planning/mvp-m18-design.md, 5.3, row 7): restart with G0's grant on G1 narrowed to terminate alone, and the policy's domain rule with it to allow host_t prot_t : domain { terminate };, so that G0's requests to pause, resume, and restart G1 are refused for want of a grant, and its terminate takes place. A configuration of its own, image restart-g0-terminate, with no variant, whose edits change restart's grants, bindings, need sets, expectations, and policy rules alone, so that the image runs under restart's descriptor, trees, and tables; it declares no management call of its own, since a test row's calls come from that row's script. tools/policy-check.py --test g0-terminate checks it, and every analysis passes.",
+  "schema": "be-mvp-test-scenario-v1",
+  "name": "g0-terminate",
+  "change": {"edits": [
+    ["set", ["grants", 0, "permissions"], ["terminate"]],
+    ["swap", "domain { pause terminate enter restart };", "domain { terminate };"],
+    ["set", ["expect", "mgmt"], []],
+    ["set", ["expect", "report"], {"grants": 13, "flows": [{"from_subject": "G0", "to_subject": "G1", "via_object": "request_page", "declared": "yes"}, {"from_subject": "G1", "to_subject": "G0", "via_object": "response_page", "declared": "yes"}], "management": [{"subject": "G0", "object": "G1", "permissions": ["terminate"], "source": "allow host_t prot_t : domain { terminate };"}], "notifications": [{"subject": "G0", "object": "G1", "permissions": ["signal"], "source": "allow host_t prot_t : notification { signal };"}, {"subject": "G1", "object": "G0", "permissions": ["signal"], "source": "allow prot_t host_t : notification { signal };"}]}]
+  ]}
+}

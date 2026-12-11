@@ -205,16 +205,22 @@ endif
 # service VS domain's io-raw, for the test images that drive the function
 # from user space; and remap's two (planning/mvp-m16-design.md, 4.10), each
 # VS domain's base tree with its role, the declared page, its pace, its
-# count of changes of regime, and its limit in bootargs.
+# count of changes of regime, and its limit in bootargs; and restart's two
+# (planning/mvp-m18-design.md, 4.13), each VS domain's base tree with its
+# role, the request and response pages, its denied accesses, and its chain
+# in bootargs (scenarios/restart/steps.json, among MVP_GUEST_SOURCES).
 ifeq ($(MVP_GUEST_FLAVOUR),linux)
 MVP_GUEST_DTB_G0_IO_SERVICE ?= $(GUEST_BUILD)/mvp-guest-g0-io-service.dtb
 MVP_GUEST_DTB_G1_IO_SERVICE ?= $(GUEST_BUILD)/mvp-guest-g1-io-service.dtb
 MVP_GUEST_DTB_G1_IO_RAW ?= $(GUEST_BUILD)/mvp-guest-g1-io-raw.dtb
 MVP_GUEST_DTB_G0_REMAP ?= $(GUEST_BUILD)/mvp-guest-g0-remap.dtb
 MVP_GUEST_DTB_G1_REMAP ?= $(GUEST_BUILD)/mvp-guest-g1-remap.dtb
+MVP_GUEST_DTB_G0_RESTART ?= $(GUEST_BUILD)/mvp-guest-g0-restart.dtb
+MVP_GUEST_DTB_G1_RESTART ?= $(GUEST_BUILD)/mvp-guest-g1-restart.dtb
 MVP_GUEST_DTBS += $(MVP_GUEST_DTB_G0_IO_SERVICE) \
 	$(MVP_GUEST_DTB_G1_IO_SERVICE) $(MVP_GUEST_DTB_G1_IO_RAW) \
-	$(MVP_GUEST_DTB_G0_REMAP) $(MVP_GUEST_DTB_G1_REMAP)
+	$(MVP_GUEST_DTB_G0_REMAP) $(MVP_GUEST_DTB_G1_REMAP) \
+	$(MVP_GUEST_DTB_G0_RESTART) $(MVP_GUEST_DTB_G1_RESTART)
 endif
 ifneq ($(filter-out $(GUEST_BUILD)/%,$(MVP_GUEST_OUTPUTS)),)
 $(error guest.mk: override GUEST_BUILD, not the guest output names)
@@ -244,7 +250,8 @@ MVP_GUEST_SOURCES = guest/mvp-init.c guest/mvp-io.c guest/mvp-io-args.h \
 	guest/mgmt/be-mgmt.c guest/mgmt/Kbuild guest/pins.txt \
 	guest/busybox.config guest/keys/busybox.asc guest/keys/musl.asc \
 	src/mvp-layout.h src/mvp-unit-layout.h src/mvp-sha256.h src/mvp-sha256.c \
-	tools/build-guest.sh tools/gen-dts.py tools/guest-pins.py
+	tools/build-guest.sh tools/gen-dts.py tools/guest-pins.py \
+	scenarios/restart/steps.json
 # beryllium-cheri: the CHERI Linux guest's own inputs.
 MVP_GUEST_CHERI_SOURCES = guest/cheri-kernel.config guest/cheri-ksyms.txt \
 	guest/cheri-pins.txt guest/cheri/cheri-tests.c guest/cheri/cheri-tests.h \

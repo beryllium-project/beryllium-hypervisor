@@ -38,7 +38,8 @@ hold them:
   `mvp-guest-g1-te-poc-shell.dtb`, `mvp-guest-g0-anchor-shell.dtb`,
   `mvp-guest-g0-hostile.dtb`, `mvp-guest-g0-io-service.dtb`,
   `mvp-guest-g1-io-service.dtb`, `mvp-guest-g1-io-raw.dtb`,
-  `mvp-guest-g0-remap.dtb`, `mvp-guest-g1-remap.dtb`
+  `mvp-guest-g0-remap.dtb`, `mvp-guest-g1-remap.dtb`,
+  `mvp-guest-g0-restart.dtb`, `mvp-guest-g1-restart.dtb`
 - The management module (this repository): `be-mgmt.ko`
 - BusyBox: `busybox`
 - musl: `musl-libc.a`, `busybox`

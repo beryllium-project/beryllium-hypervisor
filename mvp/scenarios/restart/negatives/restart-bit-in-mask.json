@@ -1,0 +1,15 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The build-time negative restart-bit-in-mask (planning/mvp-m18-design.md, 5.3, row 20; 4.5): restart with G1's binding to G0 naming bits 0x80000000ffffffff, so that its own bits hold bit 63, the restart bit that the same binding gives hart 0 to set at G1's restart. A5 fails alone: bit 63 of G0's word would have two senders, G1 and the restart, where each bit has one. tools/policy-check.py --negative restart-bit-in-mask passes only if the check fails exactly as declared below, and tools/gen-scenario.py writes no header for it, so no image exists.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "restart-bit-in-mask",
+  "change": {"edits": [
+    ["set", ["bindings", 1, "bits"], "0x80000000ffffffff"]
+  ]},
+  "expect": {
+    "fail": ["A5"],
+    "source_none": [],
+    "undeclared": []
+  }
+}

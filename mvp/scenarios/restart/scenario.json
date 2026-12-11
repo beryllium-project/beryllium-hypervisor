@@ -1,0 +1,227 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "M18's scenario (planning/mvp-m18-design.md, 4.13): anchor's two Linux VS domains, each on its own hart, without the secret page: G0, VS domain 0 on hart 1 (host_t), and G1, VS domain 1 on hart 2 (prot_t); a request page that G0 writes and G1 reads, and a response page that G1 writes and G0 reads; the one management grant, which gives G0 every function of the vocabulary on G1: pause, terminate, enter (a resume of G1 paused), and restart; G1 restartable, from a pristine copy of its Image and device tree at a declared extent; a notification binding in each direction, G1's to G0 with a restart bit; the measured VS domain; the denied accesses; the management calls with their results; and the expected outcomes. Its nine policy negatives are in negatives/, and its seven test scenarios, each a configuration of its own that runs under this scenario's descriptor, trees, and tables, are in test-scenarios/.",
+  "trust": "Data only. tools/policy-check.py runs A1 to A8 on policy.te with this labeling, these need sets, and this manifest (VS domains, monitor objects, pages, management grants, notification bindings, the restartable VS domain with its pristine copy's extent, and the measurement's inputs), and writes the authority report; tools/gen-scenario.py writes no header unless that check passes, then checks the rest against src/mvp-layout.h and tools/gen-dts.py, computes the expected measurement over the build outputs, and emits the build header and the checkers' expectation files from it; a change is a rebuild, never a run-time selection.",
+  "scope": "M18. Types, labels, VS domain indices, hart IDs, VMIDs, GPAs, run numbers, and notification bits are identifiers, not authority (S1 H03): only the sealed record, the leaves a hart installs, and the sealed management grants and notification bindings, which hart 0 alone consults, grant anything.",
+  "schema": "be-mvp-scenario-v6",
+  "name": "restart",
+  "platform": {
+    "harts": 8,
+    "control_hart": 0,
+    "timebase_hz": 24000000
+  },
+  "rings": {
+    "inbound_bytes": 4096,
+    "outbound_bytes": 32768
+  },
+  "limits": {
+    "exit_ceiling": 1048576,
+    "run_budget_ticks": "0x100000000",
+    "hart_start_ticks": "0x1000000",
+    "ready_ticks": "0x4000000",
+    "fail_ack_ticks": "0x1000000"
+  },
+  "policy": "policy.te",
+  "labeling": {
+    "subjects": [
+      {"name": "monitor", "type": "monitor_t"},
+      {"name": "G0", "domain_index": 0, "type": "host_t"},
+      {"name": "G1", "domain_index": 1, "type": "prot_t"}
+    ],
+    "objects": [
+      {"name": "g0_window", "class": "memory", "hpa": "0x110000000", "bytes": "0x4000000", "type": "host_mem_t"},
+      {"name": "g1_window", "class": "memory", "hpa": "0x114000000", "bytes": "0x4000000", "type": "prot_mem_t"},
+      {"name": "request_page", "class": "memory", "hpa": "0x118000000", "bytes": "0x1000", "type": "req_t"},
+      {"name": "response_page", "class": "memory", "hpa": "0x118001000", "bytes": "0x1000", "type": "resp_t"},
+      {"name": "request", "class": "channel", "object": "request_page", "type": "req_t"},
+      {"name": "response", "class": "channel", "object": "response_page", "type": "resp_t"},
+      {"name": "accepted_image", "class": "memory", "hpa": "0x102000000", "bytes": "0x20000", "type": "monitor_mem_t"},
+      {"name": "pool", "class": "memory", "hpa": "0x102020000", "bytes": "0x20000", "type": "monitor_mem_t"},
+      {"name": "hart_region", "class": "memory", "hpa": "0x102040000", "bytes": "0x28000", "type": "monitor_mem_t"},
+      {"name": "mvp_region", "class": "memory", "hpa": "0x102068000", "bytes": "0x3c000", "type": "monitor_mem_t"},
+      {"name": "staging", "class": "memory", "hpa": "0x108000000", "bytes": "0x4a7000", "type": "monitor_mem_t"}
+    ]
+  },
+  "need": [
+    {"source": "host_t", "target": "host_mem_t", "class": "memory", "permissions": ["read", "write", "execute", "map"]},
+    {"source": "host_t", "target": "req_t", "class": "memory", "permissions": ["read", "write", "map"]},
+    {"source": "host_t", "target": "req_t", "class": "channel", "permissions": ["send"]},
+    {"source": "host_t", "target": "resp_t", "class": "memory", "permissions": ["read", "map"]},
+    {"source": "host_t", "target": "resp_t", "class": "channel", "permissions": ["receive"]},
+    {"source": "host_t", "target": "prot_t", "class": "domain", "permissions": ["pause", "terminate", "enter", "restart"]},
+    {"source": "host_t", "target": "prot_t", "class": "notification", "permissions": ["signal"]},
+    {"source": "prot_t", "target": "prot_mem_t", "class": "memory", "permissions": ["read", "write", "execute", "map"]},
+    {"source": "prot_t", "target": "req_t", "class": "memory", "permissions": ["read", "map"]},
+    {"source": "prot_t", "target": "req_t", "class": "channel", "permissions": ["receive"]},
+    {"source": "prot_t", "target": "resp_t", "class": "memory", "permissions": ["read", "write", "map"]},
+    {"source": "prot_t", "target": "resp_t", "class": "channel", "permissions": ["send"]},
+    {"source": "prot_t", "target": "host_t", "class": "notification", "permissions": ["signal"]}
+  ],
+  "objects": [
+    {"name": "accepted_image", "class": "memory", "hpa": "0x102000000", "bytes": "0x20000", "owner": "monitor"},
+    {"name": "pool", "class": "memory", "hpa": "0x102020000", "bytes": "0x20000", "owner": "monitor"},
+    {"name": "hart_region", "class": "memory", "hpa": "0x102040000", "bytes": "0x28000", "owner": "monitor"},
+    {"name": "mvp_region", "class": "memory", "hpa": "0x102068000", "bytes": "0x3c000", "owner": "monitor"},
+    {"name": "staging", "class": "memory", "hpa": "0x108000000", "bytes": "0x4a7000", "owner": "monitor"}
+  ],
+  "pages": [
+    {"index": 0, "name": "request_page", "kind": "channel", "channel": "request", "gpa": "0x84000000", "hpa": "0x118000000", "bytes": "0x1000", "writer": 0, "reader": 1, "rights": [["read", "write"], ["read"]]},
+    {"index": 1, "name": "response_page", "kind": "channel", "channel": "response", "gpa": "0x84001000", "hpa": "0x118001000", "bytes": "0x1000", "writer": 1, "reader": 0, "rights": [["read"], ["read", "write"]]}
+  ],
+  "grants": [
+    {"from": 0, "to": 1, "permissions": ["pause", "terminate", "enter", "restart"]}
+  ],
+  "bindings": [
+    {"from": 0, "to": 1, "bits": "0xffffffff"},
+    {"from": 1, "to": 0, "bits": "0xffffffff", "restart_bit": 63}
+  ],
+  "restartable": [
+    {"domain": 1, "hpa": "0x108c00000", "bytes": "0x400000"}
+  ],
+  "measurement": {"domain": 1, "inputs": ["kernel", "dtb", "configuration_identity"]},
+  "accepted_exits": ["base", "time", "dbcn_write", "dbcn_read", "dbcn_byte", "srst", "refused", "tick", "denial", "mgmt"],
+  "domains": [
+    {
+      "index": 0,
+      "name": "G0",
+      "prefix": "BE_MVP_G0: ",
+      "hart": 1,
+      "vmid": 1,
+      "root": "0x102020000",
+      "block": "0x102060000",
+      "window": {
+        "gpa": "0x80000000",
+        "hpa": "0x110000000",
+        "bytes": "0x4000000",
+        "rights": ["read", "write", "execute"]
+      },
+      "kernel": "Image",
+      "dtb": "mvp-guest-g0-restart.dtb",
+      "bootargs": "earlycon=sbi console=hvc0 panic=-1 oops=panic panic_on_warn=1 -- be.guest=0 be.role=restart-host be.pages=0x84000000,0x84001000 be.deny=store@0x84001ff8,load@0x114000000,load@0x102064000 be.steps=S1,A1,I1,S2,A2,I2,S3,A3,E",
+      "program": "/init",
+      "console_input": false,
+      "role": "restart-host",
+      "deny": [
+        {"access": "store", "gpa": "0x84001ff8"},
+        {"access": "load", "gpa": "0x114000000"},
+        {"access": "load", "gpa": "0x102064000"}
+      ]
+    },
+    {
+      "index": 1,
+      "name": "G1",
+      "prefix": "BE_MVP_G1: ",
+      "hart": 2,
+      "vmid": 2,
+      "root": "0x102030000",
+      "block": "0x102064000",
+      "window": {
+        "gpa": "0x80000000",
+        "hpa": "0x114000000",
+        "bytes": "0x4000000",
+        "rights": ["read", "write", "execute"]
+      },
+      "kernel": "Image",
+      "dtb": "mvp-guest-g1-restart.dtb",
+      "bootargs": "earlycon=sbi console=hvc0 panic=-1 oops=panic panic_on_warn=1 -- be.guest=1 be.role=restart-prot be.pages=0x84000000,0x84001000 be.deny=store@0x84000ff8 be.steps=B3:100,N1,R/B3:100,N2,X/B3:100,E",
+      "program": "/init",
+      "console_input": false,
+      "role": "restart-prot",
+      "deny": [
+        {"access": "store", "gpa": "0x84000ff8"}
+      ]
+    }
+  ],
+  "expect": {
+    "domain_lines": {
+      "restart-host": [
+        "[<s>] Linux version 7.2.0 <banner>",
+        "[<s>] SBI implementation ID=0x4245 Version=0x6",
+        "[<s>] Kernel command line: <bootargs>",
+        "[<s>] riscv-timer: Timer interrupt in S-mode is available via sstc extension",
+        "[<s>] Memory: <m>K/65536K available <rest>",
+        "[<s>] Run /init as init process",
+        "MVPINIT 01 START guest=<g> pid=1",
+        "MVPINIT 02 UNAME release=7.2.0 machine=riscv64"
+      ],
+      "restart-prot": [
+        "[<s>] Linux version 7.2.0 <banner>",
+        "[<s>] SBI implementation ID=0x4245 Version=0x6",
+        "[<s>] Kernel command line: <bootargs>",
+        "[<s>] riscv-timer: Timer interrupt in S-mode is available via sstc extension",
+        "[<s>] Memory: <m>K/65536K available <rest>",
+        "[<s>] Run /init as init process",
+        "MVPINIT 01 START guest=<g> pid=1",
+        "MVPINIT 02 UNAME release=7.2.0 machine=riscv64"
+      ]
+    },
+    "rejected": [
+      "panic",
+      "Oops",
+      "WARN",
+      "BUG:",
+      "kernel BUG",
+      "Attempted to kill init",
+      "cut here",
+      "Call Trace:",
+      "Unable to handle kernel",
+      "rcu: INFO:",
+      "soft lockup",
+      "blocked for more than",
+      "segfault",
+      "unhandled signal",
+      "extension is not available in SBI",
+      "sbi_srst_reset",
+      "No working init found",
+      "Failed to execute",
+      "Out of memory",
+      "RESULT fail"
+    ],
+    "counters": {
+      "ipi": {"exact": 0},
+      "time": {"exact": 0},
+      "dbcn_byte": {"exact": 0},
+      "srst": {"exact": 1},
+      "refused": {"exact": 1},
+      "exits": {"min": 1, "max": 1048576},
+      "ring_peak": {"min": 16, "max": 16384}
+    },
+    "exit_classes": ["base", "time", "dbcn_write", "dbcn_read", "dbcn_byte", "srst", "refused", "tick"],
+    "concurrency": {
+      "overlap": "half-of-shorter",
+      "alternations": 8
+    },
+    "denials": {
+      "0": [
+        {"seq": 1, "access": "store", "kind": "read-only", "gpa": "0x84001ff8"},
+        {"seq": 2, "access": "load", "kind": "unmapped", "gpa": "0x114000000"},
+        {"seq": 3, "access": "load", "kind": "unmapped", "gpa": "0x102064000"}
+      ],
+      "1": [
+        {"seq": 1, "access": "store", "kind": "read-only", "gpa": "0x84000ff8"}
+      ]
+    },
+    "mgmt": [
+      {"domain": 1, "reboot": "cold", "result": 0},
+      {"domain": 1, "reboot": "cold", "result": 0}
+    ],
+    "report": {
+      "grants": 13,
+      "flows": [
+        {"from_subject": "G0", "to_subject": "G1", "via_object": "request_page", "declared": "yes"},
+        {"from_subject": "G1", "to_subject": "G0", "via_object": "response_page", "declared": "yes"}
+      ],
+      "management": [
+        {"subject": "G0", "object": "G1", "permissions": ["enter", "pause", "restart", "terminate"], "source": "allow host_t prot_t : domain { pause terminate enter restart };"}
+      ],
+      "notifications": [
+        {"subject": "G0", "object": "G1", "permissions": ["signal"], "source": "allow host_t prot_t : notification { signal };"},
+        {"subject": "G1", "object": "G0", "permissions": ["signal"], "source": "allow prot_t host_t : notification { signal };"}
+      ]
+    }
+  },
+  "variants": [
+    {"name": "restart-off", "toolchains": ["gcc", "clang"], "where": ["qemu"], "change": "the scenario's image built without the physical boundary (planning/mvp-m18-design.md, 4.13; planning/mvp-m11-plan.md, D-12), for its rows on the rva23 and plic machines, which run under QEMU's own device tree", "pass": true, "off_copy_of": "restart"}
+  ]
+}

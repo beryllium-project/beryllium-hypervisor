@@ -1,0 +1,15 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The build-time negative signal-without-binding (planning/mvp-m18-design.md, 5.3, row 20): restart without G0's binding to G1, while the policy keeps allow host_t prot_t : notification { signal };. A6 fails alone: the signal rules and the bindings are not one relation, since that rule names no binding. tools/policy-check.py --negative signal-without-binding passes only if the check fails exactly as declared below, and tools/gen-scenario.py writes no header for it, so no image exists.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "signal-without-binding",
+  "change": {"edits": [
+    ["drop", ["bindings", 0]]
+  ]},
+  "expect": {
+    "fail": ["A6"],
+    "source_none": [],
+    "undeclared": []
+  }
+}

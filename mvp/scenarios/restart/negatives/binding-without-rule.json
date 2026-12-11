@@ -1,0 +1,17 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The build-time negative binding-without-rule (planning/mvp-m18-design.md, 5.3, row 20): restart's manifest unchanged, so it still binds G1 to G0, while its policy lacks the rule allow prot_t host_t : notification { signal };. A8 fails, since the report holds the binding's grant of signal with source none, and A6 fails, since that binding names no signal rule. tools/policy-check.py --negative binding-without-rule passes only if the check fails exactly as declared below, and tools/gen-scenario.py writes no header for it, so no image exists.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "binding-without-rule",
+  "change": {"edits": [
+    ["swap", "allow prot_t host_t     : notification { signal };\n", ""]
+  ]},
+  "expect": {
+    "fail": ["A6", "A8"],
+    "source_none": [
+      {"subject": "G1", "object": "G0", "class": "notification", "permissions": ["signal"]}
+    ],
+    "undeclared": []
+  }
+}

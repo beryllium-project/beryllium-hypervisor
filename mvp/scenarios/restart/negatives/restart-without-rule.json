@@ -1,0 +1,17 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The build-time negative restart-without-rule (planning/mvp-m18-design.md, 5.3, row 20): restart's manifest unchanged, so it still grants G0 pause, terminate, enter, and restart on G1, while its policy's domain rule lacks restart: allow host_t prot_t : domain { pause terminate enter };. A8 fails alone: the report holds the management grant with source none. tools/policy-check.py --negative restart-without-rule passes only if the check fails exactly as declared below, and tools/gen-scenario.py writes no header for it, so no image exists.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "restart-without-rule",
+  "change": {"edits": [
+    ["swap", "domain { pause terminate enter restart };", "domain { pause terminate enter };"]
+  ]},
+  "expect": {
+    "fail": ["A8"],
+    "source_none": [
+      {"subject": "G0", "object": "G1", "class": "domain", "permissions": ["enter", "pause", "restart", "terminate"]}
+    ],
+    "undeclared": []
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "schema": "be-mvp-restart-steps-v1",
+  "purpose": "The chain of restart's pinned trees (planning/mvp-m18-design.md, 4.13 and 5.2): each VS domain's be.steps, which tools/gen-dts.py renders last on its tree's command line (guest/mvp-io-args.h holds the grammar; guest/mvp-io.c runs the steps). VS domain 0's one list writes the stages; a run of VS domain 1 that reads stage s runs list s. Here run 4 of the design's 5.2 alone, as three stages: in the first, VS domain 1 beats three times, gives its intent, and reboots itself; in the second, it beats, gives its intent, and panics; in the third, it beats and shuts down. VS domain 0 waits for each stage's acknowledgement and each intent, and shuts down after the third stage's acknowledgement.",
+  "steps": {
+    "0": "S1,A1,I1,S2,A2,I2,S3,A3,E",
+    "1": "B3:100,N1,R/B3:100,N2,X/B3:100,E"
+  }
+}

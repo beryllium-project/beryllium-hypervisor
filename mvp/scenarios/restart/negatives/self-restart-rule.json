@@ -1,0 +1,16 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The build-time negative self-restart-rule (planning/mvp-m18-design.md, 5.3, row 20; 4.5): restart with the rule allow prot_t prot_t : domain { restart }; and its need entry, a domain rule of restart on the restartable VS domain's own type. A VS domain's own restart is its restart attribute's, never a rule's. A3 fails alone: the rule gives a VS domain's type a domain permission on its own type. tools/policy-check.py --negative self-restart-rule passes only if the check fails exactly as declared below, and tools/gen-scenario.py writes no header for it, so no image exists.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "self-restart-rule",
+  "change": {"edits": [
+    ["rule", "allow prot_t prot_t : domain { restart };"],
+    ["add", ["need"], {"source": "prot_t", "target": "prot_t", "class": "domain", "permissions": ["restart"]}]
+  ]},
+  "expect": {
+    "fail": ["A3"],
+    "source_none": [],
+    "undeclared": []
+  }
+}

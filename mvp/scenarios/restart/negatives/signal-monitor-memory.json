@@ -1,0 +1,16 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The build-time negative signal-monitor-memory (planning/mvp-m18-design.md, 5.3, row 20): restart with the policy's rule allow host_t monitor_mem_t : notification { signal }; and its need entry, a signal on a type that labels monitor memory and no VS domain. A2 fails, since the rule's target labels no notification object, and A3 fails, since it gives a VS domain's type a permission on monitor memory, and a notification on a type that is no other VS domain's; every other analysis passes. tools/policy-check.py --negative signal-monitor-memory passes only if the check fails exactly as declared below, and tools/gen-scenario.py writes no header for it, so no image exists.",
+  "schema": "be-mvp-policy-negative-v1",
+  "name": "signal-monitor-memory",
+  "change": {"edits": [
+    ["rule", "allow host_t monitor_mem_t : notification { signal };"],
+    ["add", ["need"], {"source": "host_t", "target": "monitor_mem_t", "class": "notification", "permissions": ["signal"]}]
+  ]},
+  "expect": {
+    "fail": ["A2", "A3"],
+    "source_none": [],
+    "undeclared": []
+  }
+}
