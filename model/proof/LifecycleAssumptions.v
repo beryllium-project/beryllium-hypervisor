@@ -46,3 +46,6 @@ Print Assumptions run_one_ends_fresh.
 Print Assumptions restart_waits_for_the_mark.
 Print Assumptions stale_request_refused.
 Print Assumptions own_restart_ends_fresh.
+Print Assumptions three_config_wf.
+Print Assumptions three_domains_two_requests.
+Print Assumptions three_domains_complete.

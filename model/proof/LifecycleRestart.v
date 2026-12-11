@@ -24,13 +24,17 @@
  * posted before that request is answered INVALID_STATE, naming the new
  * run; the new run enters at its start state, and VS domain 0's pages are
  * as its own steps left them.
+ * A second instance, three_config, of three VS domains: a run on which
+ * two requests involve one VS domain at once, and both complete, so that
+ * the statement that one request at a time involves a VS domain
+ * (LifecycleClaims) holds of two VS domains alone.
  * Bound: the values of G-stage roots, frames, copies, and profiles are
  * numbers that stand for what they name.
  * Imports: the standard library alone, and the lifecycle modules.
  *)
 
 From Stdlib Require Import Bool List PeanoNat Lia.
-Require Import LifecycleModel LifecycleFacts.
+Require Import LifecycleModel LifecycleFacts LifecycleClaims.
 Import ListNotations.
 
 (* ------------------------------------------------------------------ *)
@@ -222,6 +226,78 @@ Theorem own_restart_ends_fresh : run_reaches restart_config run_two
      h_word (s_hart s 0) = [63] /\ t_await (s_track s 1) = false /\
      t_ph (s_track s 1) = CRun /\ s_in s 0 = [] /\ s_in s 1 = [] /\
      s_out s 0 = [] /\ s_out s 1 = []).
+Proof.
+  vm_compute. repeat split.
+Qed.
+
+(* ------------------------------------------------------------------ *)
+(* Three VS domains: two requests involve one VS domain                *)
+(* ------------------------------------------------------------------ *)
+
+(* VS domain 1 holds a binding to VS domain 0, of bit 0; VS domain 0 holds
+   the grant pause on VS domain 2; none is restartable. *)
+Definition three_grant (r t : nat) : list func :=
+  match r, t with 0, 2 => [FPause] | _, _ => [] end.
+
+Definition three_mask (s r : nat) : bits :=
+  match s, r with 1, 0 => [0] | _, _ => [] end.
+
+Definition three_config : config :=
+  mkConfig 3 three_grant three_mask (fun _ _ => None) (fun _ => false)
+    (fun d => 100 + d) (fun d => 200 + d) (fun d => 300 + d)
+    (fun d => 400 + d).
+
+Theorem three_config_wf : wf three_config.
+Proof.
+  unfold wf. simpl.
+  refine (conj _ (conj _ (conj _ (conj _ (conj _ _))))).
+  - lia.
+  - intros r t f H. destruct r as [|[|[|r]]]; destruct t as [|[|[|t]]];
+      simpl in H; try contradiction.
+    destruct H as [<-|[]]. repeat split; try lia; discriminate.
+  - intros s r H; destruct s as [|[|s]]; destruct r as [|r];
+      simpl in H; try (exfalso; apply H; reflexivity); lia.
+  - intros s r b H. discriminate H.
+  - intros s1 s2 r b E H1 H2; try unfold bound_bits in *;
+      destruct s1 as [|[|s1]]; destruct s2 as [|[|s2]];
+      destruct r as [|r]; simpl in H1, H2; try contradiction; lia.
+  - intros d H. discriminate H.
+Qed.
+
+Definition three_boot : list label :=
+  [LInstall 0; LInstall 1; LInstall 2; LEnter 0; LEnter 1; LEnter 2].
+
+(* VS domain 1 notifies VS domain 0, which hart 0 delivers; before VS
+   domain 0's hart takes the NOTIFY, its guest asks to pause VS domain 2,
+   which hart 0 delivers too: VS domain 0 awaits no answer at hart 0 when
+   it asks, and VS domain 2 is involved in nothing. *)
+Definition three_two : list label :=
+  three_boot ++
+  [LGuest 1 (GCall FNotify 0 [0]); LTake 1; LGuest 0 (GCall FPause 2 []);
+   LTake 0].
+
+(* VS domain 0's hart takes the NOTIFY in its wait; both requests
+   complete. *)
+Definition three_done : list label :=
+  three_two ++
+  [LServe 0; LTake 0; LExit 2; LServe 2; LTake 2; LServe 0; LServe 1;
+   LEnter 0; LEnter 1].
+
+(* Two requests involve VS domain 0 at once, as their target and as their
+   requester, on a run where the boot has not failed. *)
+Theorem three_domains_two_requests : run_reaches three_config three_two
+  (fun s => involving s 0 = [0; 2]).
+Proof.
+  vm_compute. repeat split.
+Qed.
+
+(* Both complete: the NOTIFY's bit in VS domain 0's word, VS domain 2
+   paused, and nothing in flight. *)
+Theorem three_domains_complete : run_reaches three_config three_done
+  (fun s => h_word (s_hart s 0) = [0] /\ t_ph (s_track s 2) = CPaused /\
+     h_ph (s_hart s 0) = PVS /\ h_ph (s_hart s 1) = PVS /\
+     involving s 0 = [] /\ s_in s 0 = [] /\ s_in s 1 = [] /\
+     s_in s 2 = [] /\ s_out s 0 = [] /\ s_out s 1 = [] /\ s_out s 2 = []).
 Proof.
   vm_compute. repeat split.
 Qed.
