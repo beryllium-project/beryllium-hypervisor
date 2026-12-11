@@ -716,6 +716,10 @@ export default defineConfig({
             link: '/mvp-m18-design'
           },
           {
+            text: 'MVP M18 evidence record (M18-3)',
+            link: '/mvp-m18-evidence'
+          },
+          {
             text: 'MVP M19 plan: the second board\'s platform record (proposed 2026-12-09)',
             link: '/mvp-m19-plan'
           },
@@ -1496,6 +1500,10 @@ export default defineConfig({
             link: '/mvp-m18-design'
           },
           {
+            text: 'MVP M18 evidence record (M18-3)',
+            link: '/mvp-m18-evidence'
+          },
+          {
             text: 'MVP M19 plan: the second board\'s platform record (proposed 2026-12-09)',
             link: '/mvp-m19-plan'
           },
@@ -2159,6 +2167,10 @@ export default defineConfig({
           {
             text: 'MVP M18 design: restart, notifications, and a management vocabulary (proposed 2026-12-07)',
             link: '/mvp-m18-design'
+          },
+          {
+            text: 'MVP M18 evidence record (M18-3)',
+            link: '/mvp-m18-evidence'
           },
           {
             text: 'MVP M19 plan: the second board\'s platform record (proposed 2026-12-09)',

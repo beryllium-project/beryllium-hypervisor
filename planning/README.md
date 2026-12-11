@@ -2086,6 +2086,17 @@ public push now.
   M18-4, the words and the gates, under emulation, and nothing on the
   board. Proposed 2026-12-07, and accepted on 2026-12-07 at `0c445a97`,
   with Revision 7 at `688121de`.
+- `mvp-m18-evidence.md`: M18's evidence record, one section for each
+  range that comes to the responsible human: what was run, when, on
+  which content, and what it printed. Its first section is M18-3, the
+  build, under emulation, as one range: the scenario `restart` and its
+  tools; a VS domain's own restart; the vocabulary; the notifications;
+  the lifecycle model and its gate; and the hostile-monitor rows, with
+  every row in `check`. With them, the points of re-proof, the soft
+  limits, the checks at each commit, the restart's paths measured
+  against their margin, the counts, the review round, and the
+  departures and readings for review. Nothing in it ran on a board.
+  Proposed 2026-12-11.
 - `mvp-m19-plan.md`: the bounded plan of milestone M19, the second
   board's platform record, which the MVP plan lists among MVP 2.0's
   contents apart from its seven steps (S3-C.2: "the K3 Mini-ITX as a
@@ -2135,7 +2146,8 @@ public push now.
   scenario of its own, beside Linux, with `anchor`'s policy and sealed
   configuration and the layout's header unchanged. Its acceptance would
   authorize the bake-off and the writing of the design, and no
-  committed code. Proposed 2026-12-10.
+  committed code. Proposed 2026-12-10, and accepted on 2026-12-10 at
+  `1f80b32e`.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its
