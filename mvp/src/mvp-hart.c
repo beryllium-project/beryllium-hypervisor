@@ -957,8 +957,8 @@ static enum be_mvp_step domain_restarted(struct be_mvp_control *ctl,
 
 /*
  * restart's images (planning/mvp-m18-design.md, 4.4 and 4.8): a record of
- * BE_MVP_RECORDS_RUN carries its hart's run first: the domain's run; or,
- * while the domain restarts, a LINE, a PONG, or a FAIL of the earlier run,
+ * BE_MVP_RECORDS_RUN carries its hart's run first: the VS domain's run;
+ * or, while it restarts, a LINE, a PONG, or a FAIL of the earlier run,
  * or a FAIL of the new run (its restart's steps). Every record taken goes
  * to the loop's body, a run record without its run word, for today's
  * checks and for the runtime's lines. Return: 1, or 0 for a record

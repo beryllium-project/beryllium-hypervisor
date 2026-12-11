@@ -1872,7 +1872,7 @@ void be_mvp_restart(struct be_mvp_hart_page *page)
 	state->entered = value;
 	*record = published->entry;
 #if defined(BE_MVP_RESTART_TEST_RESEED_VSSIP)
-	/* Test code (5.3, row 2's control, D4): the seed again, after
+	/* Test code (5.3, row 2's control): the seed again, after
 	 * step 16. */
 	be_mvp_exec_restart_seed();
 #endif

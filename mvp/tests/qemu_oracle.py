@@ -71,6 +71,14 @@ registers, and both APLICs' words), each read with no side effect;
 configuration page too. A v1 words file's record keeps the v1 keys
 alone.
 
+M18-3b (planning/mvp-m18-design.md, 5.3 rows 1 to 3): a words file of
+schema be-mvp-oracle-words-v3 also declares each CSR read readable or
+absent, from a longer closed list (a restart's cut point's), and names
+saves: ranges too long for xp, written by QMP's pmemsave into the file
+RECORD.NAME.bin beside the record, which must not exist before; the
+record gives each one's file and SHA-256. A v2 file's record keeps the v2
+keys alone.
+
 M11-B (planning/mvp-m11-board-addendum.md, B-2): a run whose firmware
 halts in place of a shutdown names its last line, --halt-line REGEX (on
 the console's bytes, multiline, the line's end included), and
@@ -138,6 +146,20 @@ RANGE_LINE = re.compile(r"([0-9a-f]{16}):((?: 0x[0-9a-f]{16}){1,2})")
 # each VS-domain hart's root in force (planning/mvp-m16-design.md, 5).
 CSR_NAMES = ("hgeip", "hgeie", "mip", "mie", "hstatus", "hideleg",
              "vsiselect", "hgatp")
+# M18-3b (planning/mvp-m18-design.md, 5.3 rows 1 to 3): a v3 words file
+# also names the CSRs of a restart's cut point's dump, in
+# mvp/src/mvp-restart.h's order, and scontext and AIA's hvictl and
+# hviprio1 and hviprio2, each declared readable or absent on the row.
+# Its saves are ranges too long for xp, written by QMP's pmemsave.
+WORDS_SCHEMA_V3 = "be-mvp-oracle-words-v3"
+RESTART_CSR_NAMES = (
+    "sstatus", "sie", "stvec", "sscratch", "sepc", "scause", "stval", "sip",
+    "satp", "scounteren", "senvcfg", "stimecmp", "hedeleg", "hie", "hip",
+    "hvip", "hcounteren", "htimedelta", "henvcfg", "htval", "htinst",
+    "vsstatus", "vsie", "vstvec", "vsscratch", "vsepc", "vscause", "vstval",
+    "vsip", "vsatp", "vstimecmp", "hvien", "hstateen0", "sstateen0",
+    "scontext", "hvictl", "hviprio1", "hviprio2")
+SAVE_BYTES_MAX = 64 << 20
 # QEMU's NVMe model takes these critical-warning bits (hw/nvme/ctrl.c).
 SMART_BITS = 0x1f
 SETTLE_MAX = 5.0
@@ -204,11 +226,23 @@ class RangeRead:
 
 @dataclasses.dataclass(frozen=True)
 class CsrRead:
-    """M15-3f: one CSR of CSR_NAMES on one hart."""
+    """M15-3f: one CSR of CSR_NAMES on one hart; M18-3b: in a v3 file, of
+    RESTART_CSR_NAMES too, DECLARED readable or absent."""
 
     name: str
     hart: int
     csr: str
+    declared: str = "readable"
+
+
+@dataclasses.dataclass(frozen=True)
+class SaveRead:
+    """M18-3b: BYTES of RAM from ADDRESS, written by QMP's pmemsave into
+    the file RECORD.NAME.bin beside the record."""
+
+    name: str
+    address: int
+    bytes: int
 
 
 @dataclasses.dataclass(frozen=True)
@@ -242,6 +276,7 @@ class OracleConfig:
     ranges: tuple[RangeRead, ...] = ()
     csrs: tuple[CsrRead, ...] = ()
     events: tuple[OutsideEvent, ...] = ()
+    saves: tuple[SaveRead, ...] = ()
 
     def widths(self):
         return {**DEVICE_WIDTHS, **platform_widths(self.platform)}
@@ -299,7 +334,11 @@ class OracleConfig:
     def _validate_v2(self, names):
         if self.version == 1 and (self.ranges or self.csrs or self.events):
             raise OracleError("a v1 words file names no range, CSR, or event")
-        for item in self.ranges + self.csrs + self.events:
+        if self.version < 3 and (self.saves or any(
+                item.declared != "readable" for item in self.csrs)):
+            raise OracleError("only a v3 words file names a save or an "
+                              "absent CSR")
+        for item in self.ranges + self.csrs + self.events + self.saves:
             if not NAME.fullmatch(item.name) or item.name in names:
                 raise OracleError("a named word has an invalid or repeated name")
             names.add(item.name)
@@ -309,8 +348,18 @@ class OracleConfig:
                     8 * item.words > self.ram_base + self.ram_size:
                 raise OracleError(f"range {item.name} is not aligned words "
                                   f"inside RAM, at most {RANGE_WORDS_MAX}")
+        for item in self.saves:
+            if item.address & 7 or item.bytes & 7 or \
+                    not 0 < item.bytes <= SAVE_BYTES_MAX or \
+                    item.address < self.ram_base or item.address + \
+                    item.bytes > self.ram_base + self.ram_size:
+                raise OracleError(f"save {item.name} is not aligned words "
+                                  f"inside RAM, at most {SAVE_BYTES_MAX} "
+                                  f"bytes")
+        listed = CSR_NAMES + (RESTART_CSR_NAMES if self.version >= 3 else ())
         for item in self.csrs:
-            if item.csr not in CSR_NAMES or not 0 <= item.hart < self.harts:
+            if item.csr not in listed or not 0 <= item.hart < self.harts or \
+                    item.declared not in REGISTER_CLASSES:
                 raise OracleError(f"CSR read {item.name} is not a listed CSR "
                                   f"of a hart of the machine")
         for item in self.events:
@@ -443,7 +492,7 @@ def record_table_words(nm, elf, harts):
 
 @dataclasses.dataclass(frozen=True)
 class WordsFile:
-    """--words FILE's entries, by its schema's VERSION (1 or 2)."""
+    """--words FILE's entries, by its schema's VERSION (1, 2, or 3)."""
 
     version: int
     words: tuple[NamedWord, ...]
@@ -451,6 +500,7 @@ class WordsFile:
     ranges: tuple[RangeRead, ...] = ()
     csrs: tuple[CsrRead, ...] = ()
     events: tuple[OutsideEvent, ...] = ()
+    saves: tuple[SaveRead, ...] = ()
 
 
 V2_ENTRIES = {
@@ -458,22 +508,34 @@ V2_ENTRIES = {
     "csrs": (CsrRead, {"name": str, "hart": int, "csr": str}),
     "events": (OutsideEvent, {"name": str, "at": str, "smart": int,
                               "settle": (int, float)})}
+# M18-3b: v3's CSR reads carry their class, and its saves follow.
+V3_ENTRIES = dict(V2_ENTRIES, csrs=(CsrRead, {
+    "name": str, "hart": int, "csr": str, "class": str}), saves=(SaveRead, {
+        "name": str, "address": str, "bytes": int}))
+ENTRY_FIELDS = {"class": "declared"}
+SCHEMA_ENTRIES = {WORDS_SCHEMA_V2: (2, V2_ENTRIES),
+                  WORDS_SCHEMA_V3: (3, V3_ENTRIES)}
 
 
 def words_from_file(path):
     """--words FILE: its words and device registers, each entry a name, a
     hexadecimal address, and a hexadecimal expected value or null; and, in
     v2, its ranges (a hexadecimal address and a count of words), CSR reads
-    (a hart and a CSR), and events (a pattern, a warning, and a settle)."""
+    (a hart and a CSR), and events (a pattern, a warning, and a settle);
+    and, in v3, each CSR read's class and its saves (a hexadecimal address
+    and a count of bytes)."""
     try:
         value = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise OracleError("the words file is not JSON") from error
     keys = {"schema", "words", "devices"}
-    if isinstance(value, dict) and value.get("schema") == WORDS_SCHEMA_V2:
-        keys |= set(V2_ENTRIES)
+    schema = value.get("schema") if isinstance(value, dict) else None
+    version, entries = SCHEMA_ENTRIES.get(
+        schema if isinstance(schema, str) else "", (1, {}))
+    keys |= set(entries)
     if not isinstance(value, dict) or set(value) != keys or \
-            value["schema"] not in (WORDS_SCHEMA, WORDS_SCHEMA_V2):
+            value["schema"] not in (WORDS_SCHEMA, WORDS_SCHEMA_V2,
+                                    WORDS_SCHEMA_V3):
         raise OracleError("the words file is not of its schema")
     out = []
     for kind, make in (("words", NamedWord), ("devices", DeviceWord)):
@@ -496,19 +558,21 @@ def words_from_file(path):
         out.append(tuple(rows))
     if value["schema"] == WORDS_SCHEMA:
         return WordsFile(1, out[0], out[1])
-    for kind, (make, fields) in V2_ENTRIES.items():
+    for kind, (make, fields) in entries.items():
         rows = []
         for row in value[kind] if isinstance(value[kind], list) else [None]:
             if not isinstance(row, dict) or set(row) != set(fields) or any(
                     isinstance(row[key], bool) or
                     not isinstance(row[key], types)
                     for key, types in fields.items()) or \
-                    kind == "ranges" and not HEX_TEXT.fullmatch(row["address"]):
+                    "address" in fields and \
+                    not HEX_TEXT.fullmatch(row["address"]):
                 raise OracleError("a words-file entry is malformed")
-            rows.append(make(**{key: int(row[key], 16) if key == "address"
+            rows.append(make(**{ENTRY_FIELDS.get(key, key):
+                                int(row[key], 16) if key == "address"
                                 else row[key] for key in fields}))
         out.append(tuple(rows))
-    return WordsFile(2, *out)
+    return WordsFile(version, *out)
 
 
 def write_new(path, data):
@@ -780,6 +844,7 @@ class OracleProcess:
         self.words = []
         self.ranges = []
         self.csrs = []
+        self.saves = []
         self.fired = {}
         self.event_error = None
 
@@ -971,7 +1036,37 @@ class OracleProcess:
             self.csrs.append({"name": item.name, "hart": item.hart,
                               "csr": item.csr,
                               "value": self._register(item.hart, item.csr,
-                                                      "readable")})
+                                                      item.declared)})
+
+    def save_path(self, item):
+        """M18-3b: the file of save ITEM, beside the record."""
+        return self.record.with_name(f"{self.record.name}.{item.name}.bin")
+
+    def _read_saves(self):
+        for item in self.config.saves:
+            path = self.save_path(item)
+            if path.exists() or path.is_symlink():
+                raise OracleError(f"save {item.name}'s file already exists")
+            if self.qmp.command("pmemsave", {
+                    "val": item.address, "size": item.bytes,
+                    "filename": str(path.resolve())}) != {}:
+                raise OracleError(f"save {item.name}: pmemsave returned a "
+                                  f"value")
+            try:
+                data = path.read_bytes()
+            except OSError as error:
+                raise OracleError(f"save {item.name}'s file is not "
+                                  f"readable") from error
+            if len(data) != item.bytes:
+                raise OracleError(f"save {item.name}'s file is not "
+                                  f"{item.bytes} bytes")
+            self.saves.append({
+                "name": item.name,
+                "address": hex64(item.address),
+                "bytes": item.bytes,
+                "file": path.name,
+                "sha256": hashlib.sha256(data).hexdigest(),
+            })
 
     def outside(self, data, now):
         """M15-3f: each outside event whose pattern first matches DATA,
@@ -1024,6 +1119,7 @@ class OracleProcess:
         self._read_devices()
         self._read_ranges()
         self._read_csrs()
+        self._read_saves()
         self.status_after = self._status(self.qmp.command("query-status"))
         if self.status_after["running"]:
             raise OracleError("the machine is running after the read")
@@ -1076,11 +1172,13 @@ class OracleProcess:
             "harts": self.harts,
             "words": self.words,
         }
-        if self.config.version == 2:
+        if self.config.version >= 2:
             value.update(ranges=self.ranges, csrs=self.csrs, events=[
                 {"name": event.name, "fired": event.name in self.fired,
                  "offset": self.fired.get(event.name, (None,))[0]}
                 for event in self.config.events])
+        if self.config.version >= 3:
+            value.update(saves=self.saves)
         value.update(status_after=self.status_after, qemu_exit=qemu_exit)
         write_new(self.record, json.dumps(value, indent=2,
                                           ensure_ascii=True) + "\n")
@@ -1224,7 +1322,7 @@ def direct_run(args):
         args.harts, args.machine_class, args.boundary_on, args.pmp,
         args.menvcfg, args.mseccfg, args.ram_base, args.ram_size,
         tuple(words), args.pmp_mode, found.devices, args.platform,
-        found.version, found.ranges, found.csrs, found.events)
+        found.version, found.ranges, found.csrs, found.events, found.saves)
     config.validate()
     terminal = re.compile(args.terminal_regex.encode("ascii"))
     terminal_file = pathlib.Path(args.terminal_file)
@@ -1353,6 +1451,10 @@ class ScriptedPeer:
             if name in CSR_NAMES:
                 return UNKNOWN_REGISTER if self.defect == "csr-unknown" \
                     else f"0x{0x100 + cpu:x}\r\n"
+            if name in RESTART_CSR_NAMES:
+                # M18-3b: scontext absent, as on every row of QEMU's.
+                return UNKNOWN_REGISTER if name == "scontext" or \
+                    self.defect == "csr-unknown" else f"0x{0x200 + cpu:x}\r\n"
             register_class = ("pmp" if name.startswith(("pmpcfg", "pmpaddr"))
                               else name)
             declaration = self.classes[register_class]
@@ -1461,6 +1563,16 @@ class ScriptedPeer:
                             else NVME_CHILD)}])
                 elif execute == "qom-set":
                     self.set = message["arguments"]
+                    self.response(ident, {})
+                elif execute == "pmemsave":
+                    # M18-3b: each byte the low byte of its address, one
+                    # byte short under the defect.
+                    arguments = message["arguments"]
+                    address, size = arguments["val"], arguments["size"]
+                    size -= 1 if self.defect == "save-short" else 0
+                    with open(arguments["filename"], "wb") as handle:
+                        handle.write(bytes((address + index) & 0xff
+                                           for index in range(size)))
                     self.response(ident, {})
                 elif execute == "quit":
                     self.response(ident, {})
@@ -1788,6 +1900,48 @@ def self_test(scratch):
                               "property": "smart_critical_warning",
                               "value": 1}, outcome.detail
     case("v2: a range in two reads, a CSR, and an event", v2_case)
+    # M18-3b: v3's save, by pmemsave beside the record, and its CSRs of a
+    # class (the peer's scontext is absent, as on every row of QEMU's).
+    v3 = {"version": 3, "csrs": (CsrRead("h1-hvien", 1, "hvien"),
+                                  CsrRead("h1-scontext", 1, "scontext",
+                                          "absent")),
+          "saves": (SaveRead("window", 0x80001000, 0x2000),)}
+    window = bytes((0x80001000 + index) & 0xff for index in range(0x2000))
+
+    def v3_case():
+        outcome, data = run_one("v3", v2=v3)
+        value = json.loads(data)
+        saved = scratch / "v3.json.window.bin"
+        return outcome.passed and tuple(value) == (
+            "schema", "result", "end", "register_classes", "status_before",
+            "harts", "words", "ranges", "csrs", "events", "saves",
+            "status_after", "qemu_exit") and [
+                item["value"] for item in value["csrs"]] == [
+                    hex64(0x201), "absent"] and value["saves"] == [{
+                        "name": "window", "address": hex64(0x80001000),
+                        "bytes": 0x2000, "file": saved.name,
+                        "sha256": hashlib.sha256(window).hexdigest()}] and \
+            saved.read_bytes() == window, outcome.detail
+    case("v3: a save by pmemsave, a CSR readable and one absent", v3_case)
+
+    def v3_failed(name, defect, change, wanted):
+        if name == "v3-there":
+            (scratch / "v3-there.json.window.bin").write_bytes(b"")
+        outcome = run_one(name, defect, v2=dict(v3, **change))[0]
+        return not outcome.passed and wanted in outcome.detail, \
+            outcome.detail
+    for name, defect, change, wanted in (
+            ("v3-short", "save-short", {},
+             "save window's file is not 8192 bytes"),
+            ("v3-there", None, {}, "save window's file already exists"),
+            ("v3-absent-read", None, {"csrs": (
+                CsrRead("h1-hvien", 1, "hvien", "absent"),)},
+             "hvien of hart 1: readable but declared absent"),
+            ("v3-readable-unknown", None, {"csrs": (
+                CsrRead("h1-scontext", 1, "scontext"),)},
+             "scontext of hart 1: unknown register")):
+        case(f"v3: {name}", lambda name=name, defect=defect, change=change,
+             wanted=wanted: v3_failed(name, defect, change, wanted))
     case("an 8-byte register of io-service's platform", lambda: (
         (outcome := run_one("io-device", attached=(DeviceWord(
             "iommu-ddtp", 0x3010010, None),), v2={
@@ -1856,7 +2010,27 @@ def self_test(scratch):
             ("edu's register on io-service's platform", {
                 "devices": (edu_device,), "platform": "io-service"},
              "not on the device list"),
-            ("an unknown platform", {"platform": "other"}, "no device list")):
+            ("an unknown platform", {"platform": "other"}, "no device list"),
+            ("a save in a v2 file", {"version": 2, "saves": (
+                SaveRead("s", 0x80000000, 8),)}, "only a v3 words file"),
+            ("an absent CSR in a v2 file", {"version": 2, "csrs": (
+                CsrRead("c", 0, "mip", "absent"),)}, "only a v3 words file"),
+            ("a restart CSR in a v2 file", {"version": 2, "csrs": (
+                CsrRead("c", 1, "hvien"),)}, "not a listed CSR"),
+            ("a restart CSR in a v3 file", {"version": 3, "csrs": (
+                CsrRead("c", 1, "hvien"),)}, None),
+            ("a CSR of no class", {"version": 3, "csrs": (
+                CsrRead("c", 1, "hvien", "other"),)}, "not a listed CSR"),
+            ("a save past RAM", {"version": 3, "saves": (
+                SaveRead("s", 0x80000ff8, 16),)}, "inside RAM"),
+            ("an unaligned save", {"version": 3, "saves": (
+                SaveRead("s", 0x80000004, 8),)}, "inside RAM"),
+            ("a save of part of a word", {"version": 3, "saves": (
+                SaveRead("s", 0x80000000, 4),)}, "inside RAM"),
+            ("a save of no byte", {"version": 3, "saves": (
+                SaveRead("s", 0x80000000, 0),)}, "inside RAM"),
+            ("a save repeating a word's name", {"version": 3, "saves": (
+                SaveRead("entry-word", 0x80000000, 8),)}, "repeated name")):
         case(f"v2 declaration: {name}", lambda change=change,
              wanted=wanted: refused_v2(change, wanted))
 
@@ -1927,6 +2101,30 @@ def self_test(scratch):
     case("a v2 CSR read with a boolean hart", lambda: words_file_case(
         dict(good_v2, csrs=[{"name": "c", "hart": True, "csr": "mip"}]),
         "entry is malformed"))
+    # M18-3b: v3's classes and saves.
+    good_v3 = dict(good_v2, schema=WORDS_SCHEMA_V3, csrs=[
+        {"name": "c", "hart": 1, "csr": "scontext", "class": "absent"}],
+        saves=[{"name": "s", "address": "0x80000000", "bytes": 4096}])
+    case("a v3 words file", lambda: words_file_case(good_v3, WordsFile(
+        3, (NamedWord("g0-phase", 0x102063130, None),),
+        (DeviceWord("uart-scratch", 0x10000007, 0xa5),),
+        (RangeRead("r", 0x80000000, 2),),
+        (CsrRead("c", 1, "scontext", "absent"),),
+        (OutsideEvent("e", "READY", 1, 0.5),),
+        (SaveRead("s", 0x80000000, 4096),))))
+    case("a v3 words file without its saves", lambda: words_file_case(
+        {key: item for key, item in good_v3.items() if key != "saves"},
+        "not of its schema"))
+    case("a v2 words file with saves", lambda: words_file_case(
+        dict(good_v2, saves=[]), "not of its schema"))
+    case("a v3 CSR read without its class", lambda: words_file_case(
+        dict(good_v3, csrs=[{"name": "c", "hart": 1, "csr": "mip"}]),
+        "entry is malformed"))
+    case("a v3 save at a decimal address", lambda: words_file_case(
+        dict(good_v3, saves=[{"name": "s", "address": "4096",
+                              "bytes": 8}]), "entry is malformed"))
+    case("a words file whose schema is not a string", lambda:
+         words_file_case(dict(good_v3, schema=[]), "not of its schema"))
 
     def not_attached_record():
         first, second = scratch / "not-attached-a.json", \

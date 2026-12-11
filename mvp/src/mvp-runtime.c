@@ -197,6 +197,12 @@
 #error "restart's image is a scenario with pages that declares its restart"
 #endif
 #include "mvp-restart.h"
+#if defined(BE_MVP_RESTART_TEST)
+/* restart's test images (M18-3b; 5.3): io-service's test images' run
+ * budget, 2^28 ticks, in place of mvp.h's. */
+#undef BE_MVP_RUN_TIME_BUDGET
+#define BE_MVP_RUN_TIME_BUDGET		BE_U64_C(0x10000000)
+#endif
 #endif
 
 /*
@@ -2906,9 +2912,12 @@ static void fill_copies(void)
 #if defined(BE_MVP_RESTART_TEST_COPY_SEED)
 		/* Test code (planning/mvp-m18-design.md, 5.3, row 4): one byte
 		 * of VS domain 1's copy inverted, after the comparison, before
-		 * the log and the barrier. */
+		 * the log and the barrier: the first byte of the Image header's
+		 * reserved word res2 (offset 0x28, Documentation/arch/riscv/
+		 * boot-image-header.rst), which the kernel never reads, so that
+		 * a restart without step 6 runs on (the control's new run). */
 		if (domain == 1U)
-			((volatile be_u8 *)(void *)copy->hpa)[0x1000] ^= 0xffU;
+			((volatile be_u8 *)(void *)copy->hpa)[0x28] ^= 0xffU;
 #endif
 		be_mvp_restart_words[domain] = (struct be_mvp_restart_published){
 			1U, copy->hpa, plan->kernel_target, plan->kernel_bytes,
@@ -3336,8 +3345,8 @@ static void publish_blocks(void)
 	be_u32 domain;
 
 #if defined(BE_MVP_RESTART)
-	/* D7 (planning/mvp-m18-design.md, 4.4): no VS domain of restart's
-	 * images is granted console input; the first one granted named. */
+	/* Every record carries a run word (4.4); the input ring's, posted by
+	 * mvp-input.c (left by 6.1), carry none. restart is anchor's shape. */
 	if (grants != 0U)
 		restart_boot_fail((grants & 1U) != 0U ? 0U : 1U,
 				  BE_MVP_RESTART_INPUT, 0U, grants);

@@ -851,7 +851,7 @@ enum be_mvp_record_type {
  * target itself for its own reboot) and the new run's number.
  * RESTARTED (step 18): the new run, the requester, the new run's entry
  * stamp, the earlier run's dropped bits and dropped input bytes, the
- * stamps after steps 1, 4, 5, and 6 (its section 4.10), then the
+ * stamps after steps 1, 4, 5, and 6 (6.1's step times), then the
  * earlier run's totals in SHUTDOWN's word order.
  */
 #define BE_MVP_RESTART_BY		0U
