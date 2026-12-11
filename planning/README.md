@@ -2096,7 +2096,7 @@ public push now.
   limits, the checks at each commit, the restart's paths measured
   against their margin, the counts, the review round, and the
   departures and readings for review. Nothing in it ran on a board.
-  Proposed 2026-12-11.
+  Proposed 2026-12-11, and accepted on 2026-12-11 at `09ff2432`.
 - `mvp-m19-plan.md`: the bounded plan of milestone M19, the second
   board's platform record, which the MVP plan lists among MVP 2.0's
   contents apart from its seven steps (S3-C.2: "the K3 Mini-ITX as a
@@ -2148,6 +2148,26 @@ public push now.
   authorize the bake-off and the writing of the design, and no
   committed code. Proposed 2026-12-10, and accepted on 2026-12-10 at
   `1f80b32e`.
+- `mvp-m20-design.md`: M20's design (its work package M20-2), the
+  second of the plan's three decisions, with the bake-off's record. All
+  three tried runtimes were eligible, and the plan's rule gives Hermit;
+  by the responsible human's decisions of 2026-12-11, Hermit and the
+  purpose-built runtime go on as two workstreams, each with its own
+  result and minor release, and seL4 with Microkit is set aside. Each
+  runtime takes `anchor`'s protected VS domain's part in a scenario of
+  its own (`anchor-hermit`, `anchor-vsrt`), beside the plain Linux
+  guest, from a second kernel file in the boot image; each VS domain's
+  own file is measured; both runtimes are built with Fedora 44's Rust
+  1.100.0, offline, two clean builds equal. No M-mode code is added,
+  no hart is started or stopped after the barrier, and the SBI calls
+  do not change. The page has the facts and the bake-off's record; the
+  fourteen items that the plan leaves to it; the evidence and the
+  claim's words for each result; the changes by file and what the
+  proofs bind; five work packages, the order of landing, the gates, and
+  the soft limits; what its sign-off decides by name; and ten
+  questions. Its acceptance would authorize M20-3, the build, and
+  M20-4, the words and the gates for each result, under emulation, and
+  nothing on the board. Proposed 2026-12-11.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its
