@@ -4,28 +4,34 @@
  *)
 
 (*
- * Purpose: five of the obligations of planning/mvp-m18-design.md, 4.12,
- * as statements about the lifecycle model, each a Theorem with its parts:
+ * Purpose: the six obligations of planning/mvp-m18-design.md, 4.12, as
+ * statements about the lifecycle model, each a Theorem with its parts:
  * an entry after each lifecycle event (entry_after_events); the authority
  * that no step writes (authority_immutable); each action decided by hart
  * 0 under 4.4's checks, and taken by its hart in a phase that admits it,
  * one request at a time (request_safety); each
  * run's first entry at its start state, with nothing of an earlier run
  * acted on (first_entry_fresh); the install before every entry
- * (install_before_entry); and those that Revision 7 names beside them
- * (word_bounded, restart_bit_by_notice, run_rises). Each part's statement
- * is a Definition, and its Theorem has that type.
+ * (install_before_entry); no wait on a guest: the harts' own steps reach
+ * a quiet state or a failed boot, and each decided restart, resume, and
+ * notification completes (no_wait_on_guest); and those that Revision 7
+ * names beside them (word_bounded, restart_bit_by_notice, run_rises).
+ * Each part's statement is a Definition, and its Theorem has that type.
  * Bound: statements about the model's definitions alone, for a well-formed
  * configuration (wf) and the states that a run reaches (reach). A
  * statement about one state that rests on the invariant holds where the
  * boot has not failed (s_failed s = false): a failed boot takes no step.
+ * The statements of no wait on a guest hold from every state that a run
+ * reaches, a failed boot among their ends; the model has no clock, so
+ * they give no wait a bound in time.
  * What holds by the step function's construction is stated too, and its
  * comment says so.
  * Imports: the standard library alone, and the lifecycle modules.
  *)
 
 From Stdlib Require Import Bool List PeanoNat Lia.
-Require Import LifecycleModel LifecycleFacts LifecycleInvariant.
+Require Import LifecycleModel LifecycleFacts LifecycleInvariant
+  LifecycleProgress.
 Import ListNotations.
 
 (* ------------------------------------------------------------------ *)
@@ -475,8 +481,11 @@ Definition involving (s : sys) (d : nat) : list nat :=
                    end) (seq 0 (c_n (s_seal s))).
 
 (* Of two VS domains, at most one request involves a VS domain at a time,
-   as its target or its requester (4.4). For three, a run that
-   LifecycleRestart computes has two. *)
+   as its target or its requester (4.4). The MVP admits exactly two VS
+   domains: BE_MVP_DOMAINS in mvp/src/mvp-layout.h, and the rule
+   len(domains) == DOMAINS of mvp/tools/gen-scenario.py. For three, a run
+   that LifecycleRestart computes has two (three_domains_two_requests):
+   the obligation is stated here for two VS domains alone. *)
 Definition one_involves : Prop := forall c s d, wf c -> c_n c = 2 ->
   reach c s -> s_failed s = false -> d < 2 -> length (involving s d) <= 1.
 
@@ -769,4 +778,166 @@ Proof.
     destruct S as [_ [_ [_ [_ [[p [_ ->]]|[_ ->]]]]]]; cbn; upd_cases;
       reflexivity.
   - left. apply step_fail_inv in S. destruct S as [_ ->]. reflexivity.
+Qed.
+
+(* ------------------------------------------------------------------ *)
+(* No wait on a guest (4.12, row 6)                                    *)
+(* ------------------------------------------------------------------ *)
+
+(* From every state that a run reaches, the harts' own steps alone, with
+   no guest's step and no failure label, reach a quiet state or a failed
+   boot: every ring taken, but a shut-down hart's inbound leftovers;
+   every hart at rest; nothing in flight at hart 0 (I52, without its
+   bounds: the model has no clock). *)
+Definition settles : Prop := forall c s, wf c -> reach c s ->
+  exists s', hrun s s' /\ (s_failed s' = true \/ quiet c s').
+
+Theorem harts_settle : settles.
+Proof.
+  exact reach_quiet.
+Qed.
+
+(* Along the harts' own steps, hart 0's run of a VS domain never falls. *)
+Lemma hrun_run : forall s s' t, hrun s s' ->
+  t_run (s_track s t) <= t_run (s_track s' t).
+Proof.
+  intros s s' t H. induction H as [s|s l s1 s2 _ S _ IH]; [lia|].
+  destruct (run_rises s l s1 t S) as [E|[E _]]; lia.
+Qed.
+
+(* No hart label shuts a hart down: only its guest's shutdown does. *)
+Lemma hrun_stop : forall s s' d, hrun s s' ->
+  h_ph (s_hart s d) <> PStop -> h_ph (s_hart s' d) <> PStop.
+Proof.
+  intros s s' d H. induction H as [s|s l s1 s2 Hl S _ IH]; [tauto|].
+  intros N. apply IH. clear IH.
+  destruct (hart_step s l s1 d S) as [O|E]; [|rewrite E; exact N].
+  destruct l as [x g|x|x|x|x|x|x|x|]; cbn in O, Hl; try contradiction;
+    try discriminate Hl; subst x.
+  - apply step_install_inv in S. destruct S as [_ [_ [_ ->]]].
+    cbn. rewrite upd_eq. cbn. congruence.
+  - apply step_enter_inv in S. destruct S as [_ [_ [_ [_ ->]]]].
+    cbn. rewrite upd_eq. cbn. congruence.
+  - apply step_exit_inv in S. destruct S as [_ [_ [_ ->]]].
+    cbn. rewrite upd_eq. cbn. congruence.
+  - apply step_serve_inv in S. destruct S as [_ [_ [_ [r [rest [_ ->]]]]]].
+    unfold serve_one. cbv beta zeta.
+    destruct (h_ph (s_hart s d)) as [| | | |[]| | | |dr] eqn:P;
+      destruct r as [[] rq n|y yr b n tag|sq a n tr]; cases; cbn;
+      rewrite ?upd_eq; cbn; congruence.
+  - apply step_report_inv in S. destruct S as [_ [_ [dr [_ ->]]]].
+    cbn. rewrite upd_eq. cbn. congruence.
+Qed.
+
+(* A decided restart completes: hart 0 no longer holds its VS domain
+   restarting, the hart runs the new run, the request is no longer
+   pending, its requester awaits nothing, and every notice is taken
+   (4.4, 4.7, 4.9). The boot's end, which a decided restart holds back
+   (4.10), is not a state of the model. *)
+Definition restart_done : Prop := forall c s t, wf c -> reach c s ->
+  t_ph (s_track s t) = CRestarting -> exists s', hrun s s' /\
+  (s_failed s' = true \/
+   (t_ph (s_track s' t) <> CRestarting /\
+    t_run (s_track s t) <= h_run (s_hart s' t) /\
+    t_pend (s_track s' t) = None /\
+    (forall p, t_pend (s_track s t) = Some p ->
+       t_await (s_track s' (p_req p)) = false) /\
+    forall x, x < c_n c -> t_notice (s_track s' x) = None)).
+
+Theorem restart_completes : restart_done.
+Proof.
+  intros c s t W R Cr. destruct (s_failed s) eqn:F.
+  { exists s. split; [constructor|left; exact F]. }
+  pose proof (inv_reach c s W R F) as I. pose proof (inv_proto _ _ I t) as Pr.
+  destruct (t_pend (s_track s t)) as [p|] eqn:E;
+    [|exfalso; exact (pr_restarting _ _ _ _ _ _ _ _ Pr Cr E)].
+  destruct (pr_pend _ _ _ _ _ _ _ _ Pr p E) as [T [Rq _]].
+  destruct (reach_quiet c s W R) as [s' [H [Fs|Q]]];
+    [exists s'; split; [exact H|left; exact Fs]|].
+  exists s'. split; [exact H|].
+  destruct (s_failed s') eqn:Fs; [left; reflexivity|right].
+  pose proof (inv_reach c s' W (hrun_reach c s s' R H) Fs) as I'.
+  destruct (Q t T) as [_ [_ [_ Nt]]]. apply no_flight_spec in Nt.
+  destruct Nt as [Pn [_ [_ [_ Nr]]]].
+  split; [exact Nr|]. split.
+  { rewrite <- (pr_run _ _ _ _ _ _ _ _ (inv_proto _ _ I' t) Nr).
+    exact (hrun_run s s' t H). }
+  split; [exact Pn|]. split.
+  - intros p' E'. assert (p' = p) as -> by congruence.
+    destruct (Q (p_req p) Rq) as [_ [_ [_ Nq]]].
+    apply no_flight_spec in Nq. tauto.
+  - intros x X. destruct (Q x X) as [_ [_ [_ Nx]]].
+    apply no_flight_spec in Nx. tauto.
+Qed.
+
+(* A request pending on t no longer pending, and its answer taken by its
+   requester: the requester awaits nothing, and its hart is at rest, not
+   shut down, with nothing left to take. *)
+Definition answered (s : sys) (t : nat) (p : pend) : Prop :=
+  t_pend (s_track s t) = None /\ t_await (s_track s (p_req p)) = false /\
+  rests (h_ph (s_hart s (p_req p))) = true /\
+  h_ph (s_hart s (p_req p)) <> PStop /\ s_in s (p_req p) = [].
+
+(* A request on another VS domain, other than a restart, is answered by
+   the harts' own steps alone: its requester waits for it, so its hart
+   is not shut down, and no hart label shuts it down. *)
+Lemma other_answered : forall c s t p, wf c -> reach c s ->
+  t_pend (s_track s t) = Some p -> p_fn p <> FRestart ->
+  exists s', hrun s s' /\ (s_failed s' = true \/ answered s' t p).
+Proof.
+  intros c s t p W R E Nr. destruct (s_failed s) eqn:F.
+  { exists s. split; [constructor|left; exact F]. }
+  pose proof (inv_reach c s W R F) as I.
+  destruct (pr_pend _ _ _ _ _ _ _ _ (inv_proto _ _ I t) p E)
+    as [T [Rq [_ [_ [_ [Own _]]]]]].
+  assert (O : p_own p = false).
+  { destruct (p_own p) eqn:Ow; [|reflexivity].
+    destruct (Own eq_refl) as [_ [Fr _]]. contradiction. }
+  destruct (ln_reqr _ (inv_links _ _ I) t p E) as [Aw Rr].
+  destruct (Rr O) as [Cr _].
+  assert (Ns : h_ph (s_hart s (p_req p)) <> PStop).
+  { intros P. pose proof (pr_waiter _ _ _ _ _ _ _ _
+      (inv_proto _ _ I (p_req p)) Aw ltac:(congruence)) as Wt.
+    rewrite P in Wt. cbn in Wt. exact Wt. }
+  destruct (reach_quiet c s W R) as [s' [H [Fs|Q]]];
+    [exists s'; split; [exact H|left; exact Fs]|].
+  exists s'. split; [exact H|right].
+  destruct (Q t T) as [_ [_ [_ Nt]]]. apply no_flight_spec in Nt.
+  destruct (Q (p_req p) Rq) as [_ [Ir [Rs Nq]]]. apply no_flight_spec in Nq.
+  pose proof (hrun_stop s s' (p_req p) H Ns) as Ns'.
+  exact (conj (proj1 Nt) (conj (proj1 (proj2 Nq))
+    (conj Rs (conj Ns' (Ir Ns'))))).
+Qed.
+
+(* A decided resume completes: no longer pending at hart 0, and its
+   answer taken by its requester (4.4). *)
+Definition resume_done : Prop := forall c s t p, wf c -> reach c s ->
+  t_pend (s_track s t) = Some p -> p_fn p = FResume ->
+  exists s', hrun s s' /\ (s_failed s' = true \/ answered s' t p).
+
+Theorem resume_completes : resume_done.
+Proof.
+  intros c s t p W R E Fn. apply (other_answered c s t p W R E).
+  rewrite Fn. discriminate.
+Qed.
+
+(* A decided notification completes likewise (4.4, 4.7). *)
+Definition notify_done : Prop := forall c s t p, wf c -> reach c s ->
+  t_pend (s_track s t) = Some p -> p_fn p = FNotify ->
+  exists s', hrun s s' /\ (s_failed s' = true \/ answered s' t p).
+
+Theorem notification_completes : notify_done.
+Proof.
+  intros c s t p W R E Fn. apply (other_answered c s t p W R E).
+  rewrite Fn. discriminate.
+Qed.
+
+(* No wait on a guest (4.12, row 6): the harts settle, and each decided
+   restart, resume, and notification completes, by the harts' own steps
+   alone. *)
+Theorem no_wait_on_guest : settles /\ restart_done /\ resume_done /\
+  notify_done.
+Proof.
+  exact (conj harts_settle (conj restart_completes
+    (conj resume_completes notification_completes))).
 Qed.

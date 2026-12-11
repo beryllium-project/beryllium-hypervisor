@@ -38,6 +38,11 @@ Print Assumptions install_before_entry.
 Print Assumptions word_bounded.
 Print Assumptions restart_bit_by_notice.
 Print Assumptions run_rises.
+Print Assumptions harts_settle.
+Print Assumptions restart_completes.
+Print Assumptions resume_completes.
+Print Assumptions notification_completes.
+Print Assumptions no_wait_on_guest.
 Print Assumptions restart_config_wf.
 Print Assumptions resume_raises_the_doorbell.
 Print Assumptions restart_reports_dropped_bits.
