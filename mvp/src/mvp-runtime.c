@@ -495,6 +495,19 @@ _Static_assert(BE_MVP_LOG_SEQUENCE == BE_MVP_RUN_LOG_SEQUENCE &&
  * what the image is, which tests/check-image.py reads, and no code does. */
 const be_u64 be_mvp_remap_test MVP_CONTROL_RODATA = BE_MVP_REMAP_TEST_MASK;
 #endif
+#if defined(BE_MVP_RESTART)
+#if defined(BE_MVP_RESTART_TEST)
+/* A restart test image's switches as a mask (M18-3b; mvp-restart.h), in
+ * hart 0's constants, as remap's: what the image is, which
+ * tests/check-image.py reads, and no code does. */
+const be_u64 be_mvp_restart_test MVP_CONTROL_RODATA = BE_MVP_RESTART_TEST_MASK;
+#endif
+#if defined(BE_MVP_RESTART_TEST_EXTEND_LOG)
+/* Row 19's control (5.3): its extension's fixed value. */
+static const be_u8 restart_extension[BE_MVP_LOG_DIGEST_BYTES]
+	MVP_CONTROL_RODATA = { 0x42U };
+#endif
+#endif
 /*
  * The page and the registers (2.1, 2.6): hart 0's own, in the MVP
  * region's BSS, zero from clear_mvp_bss(), the page 4 KiB aligned;
@@ -2890,6 +2903,13 @@ static void fill_copies(void)
 			restart_boot_fail(domain, BE_MVP_RESTART_COPY_DTB, at,
 					  ((const volatile be_u8 *)
 					   (const void *)dtb)[at]);
+#if defined(BE_MVP_RESTART_TEST_COPY_SEED)
+		/* Test code (planning/mvp-m18-design.md, 5.3, row 4): one byte
+		 * of VS domain 1's copy inverted, after the comparison, before
+		 * the log and the barrier. */
+		if (domain == 1U)
+			((volatile be_u8 *)(void *)copy->hpa)[0x1000] ^= 0xffU;
+#endif
 		be_mvp_restart_words[domain] = (struct be_mvp_restart_published){
 			1U, copy->hpa, plan->kernel_target, plan->kernel_bytes,
 			plan->dtb_target, plan->dtb_bytes, { 0U }, { 0U },
@@ -4312,6 +4332,16 @@ static void step(be_u32 domain, const struct be_mvp_record *record)
 		return;
 	case BE_MVP_STEP_RESTARTED:
 		answer(&result);
+#if defined(BE_MVP_RESTART_TEST_EXTEND_LOG)
+		/* Test code (planning/mvp-m18-design.md, 5.3, row 19's
+		 * control): VS domain 1's launch register extended once, by
+		 * the log module's own extension with a fixed value, before
+		 * DOMAIN_RESTARTED (the off copy's: mvp-restart.h). */
+		if (domain == 1U)
+			be_mvp_log_extend(&be_mvp_log_registers[
+				(BE_MVP_LOG_STREAM_DOMAIN0 + 1U) *
+				BE_MVP_LOG_DIGEST_BYTES], restart_extension);
+#endif
 		emit_restarted(domain, record);
 		return;
 #endif

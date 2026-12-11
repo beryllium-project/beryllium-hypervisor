@@ -356,3 +356,86 @@ be_u64 be_mvp_exec_remap_install_form(be_u64 hgatp, be_u64 gpa_shifted)
 	return be_mvp_arch_remap_install_form(hgatp, gpa_shifted);
 }
 #endif
+#if defined(BE_MVP_RESTART)
+/*
+ * restart's images (M18; planning/mvp-m18-design.md, 4.2 and 4.7): the
+ * doorbell's route, at the first entry and at each restart, and the
+ * restart's own effects, each one function here, each the one caller of
+ * its helper (mvp-trap.S), whose prototype is here alone: step 7's hvip;
+ * in a boundary-on image alone, step 7's hvien, sstateen0, and guest
+ * interrupt files; step 8's store-conditional; step 12's hfence.vvma; and
+ * step 17's reads of the controls. No decision is made here either.
+ */
+be_u64 be_mvp_arch_doorbell_route(void);
+be_u64 be_mvp_arch_restart_hvip(void);
+#if defined(BE_MVP_BOUNDARY)
+be_u64 be_mvp_arch_restart_hvien(void);
+be_u64 be_mvp_arch_restart_sstateen0(void);
+be_u64 be_mvp_arch_restart_files(void);
+#endif
+be_u64 be_mvp_arch_restart_sc(be_u64 *word);
+void be_mvp_arch_restart_fence_vvma(void);
+void be_mvp_arch_restart_point(be_u64 *words);
+#if defined(BE_MVP_RESTART_TEST_STOP)
+void be_mvp_arch_restart_dump(struct be_mvp_restart_dump *dump);
+#endif
+#if defined(BE_MVP_RESTART_SEEDED)
+void be_mvp_arch_restart_seed(void);
+#endif
+
+be_u64 be_mvp_exec_doorbell_route(void)
+{
+	return be_mvp_arch_doorbell_route();
+}
+
+be_u64 be_mvp_exec_restart_hvip(void)
+{
+	return be_mvp_arch_restart_hvip();
+}
+
+#if defined(BE_MVP_BOUNDARY)
+be_u64 be_mvp_exec_restart_hvien(void)
+{
+	return be_mvp_arch_restart_hvien();
+}
+
+be_u64 be_mvp_exec_restart_sstateen0(void)
+{
+	return be_mvp_arch_restart_sstateen0();
+}
+
+be_u64 be_mvp_exec_restart_files(void)
+{
+	return be_mvp_arch_restart_files();
+}
+#endif
+
+be_u64 be_mvp_exec_restart_sc(be_u64 *word)
+{
+	return be_mvp_arch_restart_sc(word);
+}
+
+void be_mvp_exec_restart_fence_vvma(void)
+{
+	be_mvp_arch_restart_fence_vvma();
+}
+
+void be_mvp_exec_restart_point(be_u64 *words)
+{
+	be_mvp_arch_restart_point(words);
+}
+#if defined(BE_MVP_RESTART_TEST_STOP)
+
+void be_mvp_exec_restart_dump(struct be_mvp_restart_dump *dump)
+{
+	be_mvp_arch_restart_dump(dump);
+}
+#endif
+#if defined(BE_MVP_RESTART_SEEDED)
+
+void be_mvp_exec_restart_seed(void)
+{
+	be_mvp_arch_restart_seed();
+}
+#endif
+#endif

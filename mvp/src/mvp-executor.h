@@ -442,4 +442,108 @@ be_u64 be_mvp_exec_remap_install_form(be_u64 hgatp, be_u64 gpa_shifted)
 	__attribute__((section(".text.be_mvp_exec_install_hgatp.remap_form")));
 #endif
 #endif
+#if defined(BE_MVP_RESTART)
+/*
+ * restart's images (M18; planning/mvp-m18-design.md, 4.2 and 4.7): the
+ * doorbell's route, and the effects of a VS domain's restart that the
+ * first entry does not make, each by its own helper (mvp-trap.S), each in
+ * the VS-domain role's text, each called by the restart's function alone
+ * but the route, which the first entry calls too.
+ */
+
+/**
+ * be_mvp_exec_doorbell_route - be_mvp_arch_doorbell_route(): hideleg's VS
+ *                              software interrupt set, after the validator
+ *
+ * Return: hideleg as read back.
+ */
+be_u64 be_mvp_exec_doorbell_route(void);
+
+/**
+ * be_mvp_exec_restart_hvip - be_mvp_arch_restart_hvip(): step 7's hvip
+ *                            written zero
+ *
+ * Return: hvip as read back.
+ */
+be_u64 be_mvp_exec_restart_hvip(void);
+
+#if defined(BE_MVP_BOUNDARY)
+/**
+ * be_mvp_exec_restart_hvien - be_mvp_arch_restart_hvien(): step 7's hvien
+ *                             written zero, in a boundary-on image alone
+ *
+ * Return: hvien as read back.
+ */
+be_u64 be_mvp_exec_restart_hvien(void);
+
+/**
+ * be_mvp_exec_restart_sstateen0 - be_mvp_arch_restart_sstateen0(): step 7's
+ *                                 sstateen0 written zero, in a boundary-on
+ *                                 image alone
+ *
+ * Return: sstateen0 as read back.
+ */
+be_u64 be_mvp_exec_restart_sstateen0(void);
+
+/**
+ * be_mvp_exec_restart_files - be_mvp_arch_restart_files(): step 7's guest
+ *                             interrupt files 1 to 7, in a boundary-on
+ *                             image alone: each register that the helper
+ *                             names written zero through vsiselect and
+ *                             vsireg, hstatus.VGEIN the file's number, then
+ *                             read back; vsiselect and hstatus restored
+ *
+ * Return: the OR of every register read back.
+ */
+be_u64 be_mvp_exec_restart_files(void);
+#endif
+
+/**
+ * be_mvp_exec_restart_sc - be_mvp_arch_restart_sc(): step 8's dummy
+ *                          store-conditional of zero
+ * @word: the hart's own word that it names
+ *
+ * Return: the store-conditional's result, 0 when it stored.
+ */
+be_u64 be_mvp_exec_restart_sc(be_u64 *word);
+
+/**
+ * be_mvp_exec_restart_fence_vvma - be_mvp_arch_restart_fence_vvma(): step
+ *                                  12's hfence.vvma zero, zero
+ */
+void be_mvp_exec_restart_fence_vvma(void);
+
+/**
+ * be_mvp_exec_restart_point - be_mvp_arch_restart_point(): step 17's reads
+ * @words: sscratch, satp, stvec, sie, hstatus, hedeleg, hideleg, hie, hvip,
+ *         hcounteren, htimedelta, henvcfg, hgeie, hgatp, and sstatus, in
+ *         that order (mvp-restart.h, BE_MVP_RESTART_POINTS)
+ */
+void be_mvp_exec_restart_point(be_u64 *words);
+#if defined(BE_MVP_RESTART_TEST_STOP)
+struct be_mvp_restart_dump;
+
+/**
+ * be_mvp_exec_restart_dump - be_mvp_arch_restart_dump(): the cut point's
+ *                            dump, in a test image with the stop alone
+ *                            (planning/mvp-m18-design.md, 5.3)
+ * @dump: the hart's dump (mvp-restart.h)
+ */
+void be_mvp_exec_restart_dump(struct be_mvp_restart_dump *dump);
+#endif
+#if defined(BE_MVP_RESTART_TEST_SEED_VSSIP) || \
+	defined(BE_MVP_RESTART_TEST_SEED_LOCAL13) || \
+	defined(BE_MVP_RESTART_TEST_SEED_FILES) || \
+	defined(BE_MVP_RESTART_TEST_SEED_SSTATEEN0)
+/* A test image with one of row 2's seeds (5.3). */
+#define BE_MVP_RESTART_SEEDED	1
+
+/**
+ * be_mvp_exec_restart_seed - be_mvp_arch_restart_seed(): the test image's
+ *                            seeds of the state that a run's end might
+ *                            leave, each its switch's
+ */
+void be_mvp_exec_restart_seed(void);
+#endif
+#endif
 #endif

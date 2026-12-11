@@ -709,6 +709,142 @@ static void test_pair(void)
 	CHECK(!be_mvp_restart_pair_valid(1U, ALL_ONES, 0U, 0U, 1U, 0U));
 }
 
+/* Step 6's DETAIL words: a digest's first eight bytes, the first byte the
+ * most significant. */
+static void test_digest_word(void)
+{
+	static const be_u8 digest[BE_MVP_SHA256_BYTES] = {
+		0x01U, 0x23U, 0x45U, 0x67U, 0x89U, 0xabU, 0xcdU, 0xefU, 0xffU,
+	};
+	static const be_u8 high[BE_MVP_SHA256_BYTES] = {
+		0xffU, 0xffU, 0xffU, 0xffU, 0xffU, 0xffU, 0xffU, 0xffU,
+	};
+	static const be_u8 zero[BE_MVP_SHA256_BYTES];
+
+	SCENARIO();
+	CHECK(be_mvp_restart_digest_word(digest) ==
+	      BE_U64_C(0x0123456789abcdef));
+	CHECK(be_mvp_restart_digest_word(high) == ALL_ONES);
+	CHECK(be_mvp_restart_digest_word(zero) == 0U);
+}
+
+/* Step 9's comparison: every word of the reset's readback but sip, hip,
+ * hgeip, and vsip (words 8, 15, 21, and 31), which follow time. */
+static void test_reset_mismatch(void)
+{
+	struct be_r3_hs_state first;
+	struct be_r3_hs_state now;
+	be_u64 *a = (be_u64 *)(void *)&first;
+	be_u64 *b = (be_u64 *)(void *)&now;
+	be_u32 index;
+
+	SCENARIO();
+	CHECK(__builtin_offsetof(struct be_r3_hs_state, sip) == 8U * WORD &&
+	      __builtin_offsetof(struct be_r3_hs_state, hip) == 15U * WORD &&
+	      BE_MVP_RESTART_RESET_HVIP == 16U &&
+	      __builtin_offsetof(struct be_r3_hs_state, hgeip) == 21U * WORD &&
+	      __builtin_offsetof(struct be_r3_hs_state, vsip) == 31U * WORD &&
+	      sizeof(first) == BE_MVP_RESTART_RESETS * WORD);
+	for (index = 0U; index < BE_MVP_RESTART_RESETS; ++index)
+		a[index] = b[index] = 0x1000U + index;
+	CHECK(be_mvp_restart_reset_mismatch(&first, &now) ==
+	      BE_MVP_RESTART_RESETS);
+	for (index = 0U; index < BE_MVP_RESTART_RESETS; ++index) {
+		int apart = index == 8U || index == 15U || index == 21U ||
+			    index == 31U || index == 16U;
+
+		b[index] ^= BE_U64_C(1) << 63;
+		CHECK(be_mvp_restart_reset_mismatch(&first, &now) ==
+		      (apart ? BE_MVP_RESTART_RESETS : index));
+		b[index] ^= BE_U64_C(1) << 63;
+	}
+	/* hvip: its VS bits alone, not the HS bits that QEMU shows. */
+	for (index = 0U; index < 64U; ++index) {
+		b[16] = a[16] ^ (BE_U64_C(1) << index);
+		CHECK(be_mvp_restart_reset_mismatch(&first, &now) ==
+		      (index == 2U || index == 6U || index == 10U ?
+		       16U : BE_MVP_RESTART_RESETS));
+	}
+	b[16] = a[16];
+	/* The four apart all differ at once; then the first of two. */
+	b[8] = b[15] = b[21] = b[31] = ALL_ONES;
+	CHECK(be_mvp_restart_reset_mismatch(&first, &now) ==
+	      BE_MVP_RESTART_RESETS);
+	b[20] ^= 1U;
+	b[3] ^= 1U;
+	CHECK(be_mvp_restart_reset_mismatch(&first, &now) == 3U);
+}
+
+#define POINT_RECORD		BE_U64_C(0x102006000)
+#define POINT_VECTOR		BE_U64_C(0x102000100)
+#define POINT_HEDELEG		BE_U64_C(0xb15c)
+#define POINT_HGATP		BE_U64_C(0x8000200000102050)
+
+/*
+ * Step 17's rules (4.7), as the tail's constants for restart's images give
+ * them (mvp-trap.S): each word's checked bits, the value that they must
+ * hold, and the bits that no rule reads, set in every word here.
+ */
+static const struct {
+	be_u64 value;
+	be_u64 checked;
+	be_u64 free;
+} point_rules[BE_MVP_RESTART_POINTS] = {
+	{ POINT_RECORD, ALL_ONES, 0U },			/* sscratch */
+	{ 0U, ALL_ONES, 0U },				/* satp */
+	{ POINT_VECTOR, ALL_ONES, 0U },			/* stvec */
+	{ 0x22U, ALL_ONES, 0U },			/* sie */
+	{ 0x80U, 0x73f280U, ~BE_U64_C(0x73f280) },	/* hstatus */
+	{ POINT_HEDELEG, ALL_ONES, 0U },		/* hedeleg */
+	{ 0x44U, ALL_ONES, 0U },			/* hideleg */
+	{ 0U, ~BE_U64_C(0x44), 0x44U },			/* hie */
+	{ 0U, 0x440U, ~BE_U64_C(0x440) },		/* hvip */
+	{ 0x2U, ALL_ONES, 0U },				/* hcounteren */
+	{ 0U, ALL_ONES, 0U },				/* htimedelta */
+	{ BE_U64_C(1) << 63, ALL_ONES, 0U },		/* henvcfg */
+	{ 0U, ALL_ONES, 0U },				/* hgeie */
+	{ POINT_HGATP, ALL_ONES, 0U },			/* hgatp */
+	{ 0U, 0xde622U, ~BE_U64_C(0xde622) },		/* sstatus */
+};
+
+static be_u32 point(const be_u64 *words, be_u64 *wanted)
+{
+	return be_mvp_restart_point_check(words, POINT_RECORD, POINT_VECTOR,
+					  POINT_HEDELEG, POINT_HGATP, wanted);
+}
+
+/* Step 17's check: each bit that a rule reads fails its word alone, the
+ * rule's value wanted; no other bit fails; the first failing word named. */
+static void test_point(void)
+{
+	be_u64 words[BE_MVP_RESTART_POINTS];
+	be_u64 wanted;
+	be_u32 index;
+	be_u32 bit;
+
+	SCENARIO();
+	for (index = 0U; index < BE_MVP_RESTART_POINTS; ++index)
+		words[index] = point_rules[index].value |
+			       point_rules[index].free;
+	wanted = 7U;
+	CHECK(point(words, &wanted) == BE_MVP_RESTART_POINTS && wanted == 7U);
+	for (index = 0U; index < BE_MVP_RESTART_POINTS; ++index)
+		for (bit = 0U; bit < 64U; ++bit) {
+			be_u64 mask = BE_U64_C(1) << bit;
+			int read = (point_rules[index].checked & mask) != 0U;
+
+			words[index] ^= mask;
+			wanted = 7U;
+			CHECK(point(words, &wanted) ==
+			      (read ? index : BE_MVP_RESTART_POINTS));
+			CHECK(wanted == (read ? point_rules[index].value : 7U));
+			words[index] ^= mask;
+		}
+	words[9] ^= 1U;
+	words[2] ^= 1U;
+	CHECK(point(words, &wanted) == 2U && wanted == POINT_VECTOR);
+}
+
 static long decide(const struct be_mvp_mgmt_grant *table, be_u64 count,
 		   be_u64 requester, be_u64 fid, be_u64 target,
 		   enum be_mvp_target_state state, be_u64 mask)
@@ -2067,6 +2203,9 @@ int main(void)
 {
 	test_constants();
 	test_pair();
+	test_digest_word();
+	test_reset_mismatch();
+	test_point();
 	test_decide();
 	test_srst();
 	test_request_post();

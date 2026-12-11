@@ -1375,4 +1375,354 @@ be_mvp_arch_doorbell_route:
 	.option pop
 	ret
 	.size be_mvp_arch_doorbell_route, . - be_mvp_arch_doorbell_route
+
+	/*
+	 * The restart's own effects (4.2, steps 7, 8, 12, and 17), each the
+	 * helper of one executor entry (mvp-executor.c), in the VS-domain
+	 * role's text. Step 7's hvip written zero, then read back into a0.
+	 */
+	.align 2
+	.globl be_mvp_arch_restart_hvip
+	.type be_mvp_arch_restart_hvip, @function
+be_mvp_arch_restart_hvip:
+	.option push
+	.option arch, +h
+	csrw	hvip, zero
+	csrr	a0, hvip
+	.option pop
+	ret
+	.size be_mvp_arch_restart_hvip, . - be_mvp_arch_restart_hvip
+#if defined(BE_MVP_BOUNDARY)
+	/*
+	 * Step 7, in a boundary-on image alone (4.2, the optional state by
+	 * row: its k3-like rows have Ssaia, Smstateen, and seven guest
+	 * interrupt files): hvien and sstateen0, by number, each written zero
+	 * and read back into a0; and the hart's guest interrupt files 1 to
+	 * MVP_RESTART_FILES, the rows' aia-guests. hstatus and vsiselect are
+	 * saved; for each file hstatus.VGEIN is set to its number, then
+	 * eidelivery, eithreshold, and the eip and eie registers that the
+	 * rows' files implement are each written zero through vsiselect and
+	 * vsireg, then each read back and ORed into a0; then vsiselect and
+	 * hstatus.VGEIN are restored. On RV64 a file of N identities has
+	 * N / 64 eip registers, the even ones from eip0 (0x80), and as many
+	 * eie registers from eie0 (0xc0): MVP_RESTART_EI_REGS of each. The
+	 * rows' files have 256 identities, 0 to 255: the emulator makes each
+	 * S-level file with VIRT_IRQCHIP_NUM_MSIS, 255 (QEMU v10.2.2,
+	 * include/hw/riscv/virt.h:105, hw/riscv/virt.c:1334), and gives it
+	 * that number plus one (hw/intc/riscv_imsic.c:471). So 4 of each; a
+	 * register past them is refused there (hw/intc/riscv_imsic.c:165),
+	 * and its access traps.
+	 */
+	.equ MVP_RESTART_CSR_HVIEN, 0x608
+	.equ MVP_RESTART_CSR_SSTATEEN0, 0x10c
+	.equ MVP_RESTART_CSR_VSISELECT, 0x250
+	.equ MVP_RESTART_CSR_VSIREG, 0x251
+	.equ MVP_RESTART_VGEIN, 0x3f000
+	.equ MVP_RESTART_VGEIN_SHIFT, 12
+	.equ MVP_RESTART_FILES, 7
+	.equ MVP_RESTART_EIDELIVERY, 0x70
+	.equ MVP_RESTART_EITHRESHOLD, 0x72
+	.equ MVP_RESTART_EIP0, 0x80
+	.equ MVP_RESTART_EIE0, 0xc0
+	.equ MVP_RESTART_EI_REGS, 4
+	.macro restart_file_clear select
+	li	t0, \select
+	csrw	MVP_RESTART_CSR_VSISELECT, t0
+	csrw	MVP_RESTART_CSR_VSIREG, zero
+	.endm
+	.macro restart_file_read select
+	li	t0, \select
+	csrw	MVP_RESTART_CSR_VSISELECT, t0
+	csrr	t1, MVP_RESTART_CSR_VSIREG
+	or	a0, a0, t1
+	.endm
+	/* \op for eidelivery, eithreshold, then each eip and each eie */
+	.macro restart_file_each op
+	\op	MVP_RESTART_EIDELIVERY
+	\op	MVP_RESTART_EITHRESHOLD
+	.set	restart_select, MVP_RESTART_EIP0
+	.rept	MVP_RESTART_EI_REGS
+	\op	restart_select
+	.set	restart_select, restart_select + 2
+	.endr
+	.set	restart_select, MVP_RESTART_EIE0
+	.rept	MVP_RESTART_EI_REGS
+	\op	restart_select
+	.set	restart_select, restart_select + 2
+	.endr
+	.endm
+
+	.align 2
+	.globl be_mvp_arch_restart_hvien
+	.type be_mvp_arch_restart_hvien, @function
+be_mvp_arch_restart_hvien:
+	csrw	MVP_RESTART_CSR_HVIEN, zero
+	csrr	a0, MVP_RESTART_CSR_HVIEN
+	ret
+	.size be_mvp_arch_restart_hvien, . - be_mvp_arch_restart_hvien
+
+	.align 2
+	.globl be_mvp_arch_restart_sstateen0
+	.type be_mvp_arch_restart_sstateen0, @function
+be_mvp_arch_restart_sstateen0:
+	csrw	MVP_RESTART_CSR_SSTATEEN0, zero
+	csrr	a0, MVP_RESTART_CSR_SSTATEEN0
+	ret
+	.size be_mvp_arch_restart_sstateen0, . - be_mvp_arch_restart_sstateen0
+
+	.align 2
+	.globl be_mvp_arch_restart_files
+	.type be_mvp_arch_restart_files, @function
+be_mvp_arch_restart_files:
+	.option push
+	.option arch, +h
+	csrr	t3, hstatus
+	csrr	t4, MVP_RESTART_CSR_VSISELECT
+	li	a0, 0
+	li	t5, 1
+1:	li	t2, MVP_RESTART_VGEIN
+	csrc	hstatus, t2
+	slli	t2, t5, MVP_RESTART_VGEIN_SHIFT
+	csrs	hstatus, t2
+	restart_file_each restart_file_clear
+	restart_file_each restart_file_read
+	addi	t5, t5, 1
+	li	t2, MVP_RESTART_FILES
+	bleu	t5, t2, 1b
+	csrw	MVP_RESTART_CSR_VSISELECT, t4
+	li	t2, MVP_RESTART_VGEIN
+	csrc	hstatus, t2
+	and	t3, t3, t2
+	csrs	hstatus, t3
+	.option pop
+	ret
+	.size be_mvp_arch_restart_files, . - be_mvp_arch_restart_files
+#endif
+
+	/* Step 8: a dummy store-conditional of zero to the hart's own word at
+	 * a0; its result, 0 when it stored, into a0. */
+	.align 2
+	.globl be_mvp_arch_restart_sc
+	.type be_mvp_arch_restart_sc, @function
+be_mvp_arch_restart_sc:
+	sc.d	a0, zero, (a0)
+	ret
+	.size be_mvp_arch_restart_sc, . - be_mvp_arch_restart_sc
+
+	/* Step 12: every address and address space, for hgatp's VMID. */
+	.align 2
+	.globl be_mvp_arch_restart_fence_vvma
+	.type be_mvp_arch_restart_fence_vvma, @function
+be_mvp_arch_restart_fence_vvma:
+	.option push
+	.option arch, +h
+	hfence.vvma zero, zero
+	.option pop
+	ret
+	.size be_mvp_arch_restart_fence_vvma, . - be_mvp_arch_restart_fence_vvma
+
+	/* Step 17: each control that the tail checks, read into a0's words
+	 * in the tail's order (mvp-restart.h, BE_MVP_RESTART_POINT). */
+	.align 2
+	.globl be_mvp_arch_restart_point
+	.type be_mvp_arch_restart_point, @function
+be_mvp_arch_restart_point:
+	csrr	t0, sscratch
+	sd	t0, 0(a0)
+	csrr	t0, satp
+	sd	t0, 8(a0)
+	csrr	t0, stvec
+	sd	t0, 16(a0)
+	csrr	t0, sie
+	sd	t0, 24(a0)
+	.option push
+	.option arch, +h
+	csrr	t0, hstatus
+	sd	t0, 32(a0)
+	csrr	t0, hedeleg
+	sd	t0, 40(a0)
+	csrr	t0, hideleg
+	sd	t0, 48(a0)
+	csrr	t0, hie
+	sd	t0, 56(a0)
+	csrr	t0, hvip
+	sd	t0, 64(a0)
+	csrr	t0, hcounteren
+	sd	t0, 72(a0)
+	csrr	t0, htimedelta
+	sd	t0, 80(a0)
+	csrr	t0, henvcfg
+	sd	t0, 88(a0)
+	csrr	t0, hgeie
+	sd	t0, 96(a0)
+	csrr	t0, hgatp
+	sd	t0, 104(a0)
+	.option pop
+	csrr	t0, sstatus
+	sd	t0, 112(a0)
+	ret
+	.size be_mvp_arch_restart_point, . - be_mvp_arch_restart_point
+#if defined(BE_MVP_RESTART_TEST_STOP)
+
+	/*
+	 * Test code (planning/mvp-m18-design.md, 5.3, rows 1, 2, 4, and 17):
+	 * the cut point's dump into a0's struct be_mvp_restart_dump
+	 * (mvp-restart.h, which asserts its places). Each CSR of its list is
+	 * read, by number, into its word, in order. In the boundary-on image
+	 * the four that its machines alone have follow, then each guest
+	 * interrupt file's four words, hstatus.VGEIN and vsiselect saved and
+	 * restored as step 7's helper restores them; in the off copy those
+	 * words are BE_MVP_RESTART_DUMP_ABSENT. The magic is written last.
+	 */
+	.equ MVP_RESTART_DUMP_CSR, 8
+	.equ MVP_RESTART_DUMP_FILE, 0x148
+	.equ MVP_RESTART_DUMP_BYTES, 0x228
+	.equ MVP_RESTART_DUMP_MAGIC, 0x7265737461727464
+	.equ MVP_RESTART_DUMP_ABSENT, 0xa5a5a5a5a5a5a5a5
+	.macro restart_dump_csrs csrs:vararg
+	.irp	csr, \csrs
+	csrr	t0, \csr
+	sd	t0, restart_slot(a0)
+	.set	restart_slot, restart_slot + 8
+	.endr
+	.endm
+	.align 2
+	.globl be_mvp_arch_restart_dump
+	.type be_mvp_arch_restart_dump, @function
+be_mvp_arch_restart_dump:
+	.set	restart_slot, MVP_RESTART_DUMP_CSR
+	/* sstatus to stimecmp; hstatus to htinst; vsstatus to vstimecmp */
+	restart_dump_csrs 0x100, 0x104, 0x105, 0x140, 0x141, 0x142, 0x143
+	restart_dump_csrs 0x144, 0x180, 0x106, 0x10a, 0x14d
+	restart_dump_csrs 0x600, 0x602, 0x603, 0x604, 0x644, 0x645, 0x606
+	restart_dump_csrs 0x605, 0x60a, 0x607, 0xe12, 0x680, 0x643, 0x64a
+	restart_dump_csrs 0x200, 0x204, 0x205, 0x240, 0x241, 0x242, 0x243
+	restart_dump_csrs 0x244, 0x280, 0x24d
+#if defined(BE_MVP_BOUNDARY)
+	/* hvien, hstateen0, sstateen0, vsiselect; then the files */
+	restart_dump_csrs 0x608, 0x60c, 0x10c, 0x250
+	.macro restart_dump_read select
+	li	t0, \select
+	csrw	MVP_RESTART_CSR_VSISELECT, t0
+	csrr	t1, MVP_RESTART_CSR_VSIREG
+	or	a2, a2, t1
+	.endm
+	.macro restart_dump_word select, regs, slot
+	li	a2, 0
+	.set	restart_select, \select
+	.rept	\regs
+	restart_dump_read restart_select
+	.set	restart_select, restart_select + 2
+	.endr
+	sd	a2, \slot(a1)
+	.endm
+	.option push
+	.option arch, +h
+	csrr	t3, hstatus
+	csrr	t4, MVP_RESTART_CSR_VSISELECT
+	addi	a1, a0, MVP_RESTART_DUMP_FILE
+	li	t5, 1
+1:	li	t2, MVP_RESTART_VGEIN
+	csrc	hstatus, t2
+	slli	t2, t5, MVP_RESTART_VGEIN_SHIFT
+	csrs	hstatus, t2
+	restart_dump_word MVP_RESTART_EIDELIVERY, 1, 0
+	restart_dump_word MVP_RESTART_EITHRESHOLD, 1, 8
+	restart_dump_word MVP_RESTART_EIP0, MVP_RESTART_EI_REGS, 16
+	restart_dump_word MVP_RESTART_EIE0, MVP_RESTART_EI_REGS, 24
+	addi	a1, a1, 32
+	addi	t5, t5, 1
+	li	t2, MVP_RESTART_FILES
+	bleu	t5, t2, 1b
+	csrw	MVP_RESTART_CSR_VSISELECT, t4
+	li	t2, MVP_RESTART_VGEIN
+	csrc	hstatus, t2
+	and	t3, t3, t2
+	csrs	hstatus, t3
+	.option pop
+#else
+	li	t0, MVP_RESTART_DUMP_ABSENT
+	.rept	4
+	sd	t0, restart_slot(a0)
+	.set	restart_slot, restart_slot + 8
+	.endr
+	addi	a1, a0, MVP_RESTART_DUMP_FILE
+	addi	a2, a0, MVP_RESTART_DUMP_BYTES
+1:	sd	t0, 0(a1)
+	addi	a1, a1, 8
+	bltu	a1, a2, 1b
+#endif
+	li	t0, MVP_RESTART_DUMP_MAGIC
+	sd	t0, 0(a0)
+	ret
+	.size be_mvp_arch_restart_dump, . - be_mvp_arch_restart_dump
+#endif
+#if defined(BE_MVP_RESTART_TEST_SEED_VSSIP) || \
+	defined(BE_MVP_RESTART_TEST_SEED_LOCAL13) || \
+	defined(BE_MVP_RESTART_TEST_SEED_FILES) || \
+	defined(BE_MVP_RESTART_TEST_SEED_SSTATEEN0)
+
+	/*
+	 * Test code (5.3, row 2): the test image's seeds, at the own reboot's
+	 * start, before its request is posted, and again after step 16 under
+	 * the reseed: hvip's VS software interrupt, and vstimecmp one tick
+	 * past the time; hvien's and hvip's bit 13; for each guest interrupt
+	 * file 1 to 7, eidelivery 1 and identity 1 pending and enabled
+	 * (hstatus.VGEIN and vsiselect restored as step 7's helper restores
+	 * them); sstateen0 written all ones, whatever bits its machine keeps.
+	 */
+	.align 2
+	.globl be_mvp_arch_restart_seed
+	.type be_mvp_arch_restart_seed, @function
+be_mvp_arch_restart_seed:
+	.option push
+	.option arch, +h
+#if defined(BE_MVP_RESTART_TEST_SEED_VSSIP)
+	li	t0, MVP_HIDELEG_VSSI
+	csrs	hvip, t0
+	csrr	t0, time
+	addi	t0, t0, 1
+	csrw	0x24d, t0
+#endif
+#if defined(BE_MVP_RESTART_TEST_SEED_LOCAL13)
+	li	t0, 0x2000
+	csrs	MVP_RESTART_CSR_HVIEN, t0
+	csrs	hvip, t0
+#endif
+#if defined(BE_MVP_RESTART_TEST_SEED_FILES)
+	csrr	t3, hstatus
+	csrr	t4, MVP_RESTART_CSR_VSISELECT
+	li	t5, 1
+1:	li	t2, MVP_RESTART_VGEIN
+	csrc	hstatus, t2
+	slli	t2, t5, MVP_RESTART_VGEIN_SHIFT
+	csrs	hstatus, t2
+	li	t1, 1
+	li	t0, MVP_RESTART_EIDELIVERY
+	csrw	MVP_RESTART_CSR_VSISELECT, t0
+	csrw	MVP_RESTART_CSR_VSIREG, t1
+	li	t1, 2
+	li	t0, MVP_RESTART_EIP0
+	csrw	MVP_RESTART_CSR_VSISELECT, t0
+	csrw	MVP_RESTART_CSR_VSIREG, t1
+	li	t0, MVP_RESTART_EIE0
+	csrw	MVP_RESTART_CSR_VSISELECT, t0
+	csrw	MVP_RESTART_CSR_VSIREG, t1
+	addi	t5, t5, 1
+	li	t2, MVP_RESTART_FILES
+	bleu	t5, t2, 1b
+	csrw	MVP_RESTART_CSR_VSISELECT, t4
+	li	t2, MVP_RESTART_VGEIN
+	csrc	hstatus, t2
+	and	t3, t3, t2
+	csrs	hstatus, t3
+#endif
+#if defined(BE_MVP_RESTART_TEST_SEED_SSTATEEN0)
+	li	t0, -1
+	csrw	MVP_RESTART_CSR_SSTATEEN0, t0
+#endif
+	.option pop
+	ret
+	.size be_mvp_arch_restart_seed, . - be_mvp_arch_restart_seed
+#endif
 #endif

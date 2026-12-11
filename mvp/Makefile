@@ -446,8 +446,8 @@ HOST_TESTS += restart
 endif
 endif
 HOST_PREFIX_restart := BE_MVP_RESTART_CHECK
-HOST_SCENARIOS_restart := 121
-HOST_ASSERTIONS_restart := 3961
+HOST_SCENARIOS_restart := 124
+HOST_ASSERTIONS_restart := 5987
 HOST_SOURCES_restart := src/mvp-sbi.c src/mvp-ring.c src/mvp-hart.c \
 	src/mvp-gstage.c
 HOST_INPUTS_restart := $(MVP_DIR)/src/mvp-restart.h \
@@ -1199,6 +1199,65 @@ REMAP_IMAGES = $(foreach t,$(IMAGE_TOOLCHAINS),$(foreach \
 	f,ELF BIN BOOT_ELF BOOT_IMG,$(REMAP_$(f)_$(t))))
 endif
 
+# --- restart (M18)
+# restart's monitor (planning/mvp-m18-design.md, 4.1 to 4.4, and section
+# 6), for each toolchain, once the scenario is built (MVP_SCENARIOS):
+# BE_MVP_RESTART and its scenario's header, the restart's own header beside
+# the runtime's (src/mvp-restart.h, which MVP_RUNTIME_HEADERS does not
+# name), every shared object whose preprocessed text the define changes
+# (RESTART_SHARED_C; mvp-input.c and mvp-log.c compile to the same bytes
+# either way today, and are rebuilt all the same) and its trap assembly
+# rebuilt with the define, and a VS-domain copy of SHA-256: the
+# toolchain's mvp-sha256.o with each allocated section's name prefixed
+# with .mvp.vs and each global name with be_mvp_vs_, so that
+# src/mvp-monitor.lds places it in the VS-domain text and constants (the
+# core's catch-all of .rodata would take the copy's constants under their
+# own names) and the hart 0 copy keeps its names. Then its boot image, with
+# its VS domains' trees (guest.mk), and its off copy, restart-off (the
+# boundary off; its variant in scenario.json), whose monitor rebuilds the
+# same shared objects and so is made here, not by MVP_OFF_COPIES' rules.
+ifneq ($(filter restart,$(MVP_SCENARIOS)),)
+RESTART_GEN := $(MVP_SCENARIO_GEN_restart)
+RESTART_SCENARIO_H := $(RESTART_GEN)/mvp-scenario.h
+RESTART_EXPECT := $(RESTART_GEN)/expect/SCENARIO.txt
+RESTART_EXPECT_DIR := $(RESTART_GEN)/expect
+RESTART_REPORT := $(RESTART_GEN)/authority-report.json
+RESTART_FLAGS := -iquote $(RESTART_GEN) -DBE_MVP_RESTART
+RESTART_SHARED_C := mvp-sbi.c mvp-ring.c mvp-hart.c mvp-input.c mvp-log.c
+RESTART_DTB0 := $(MVP_GUEST_DTB_G0_RESTART)
+RESTART_DTB1 := $(MVP_GUEST_DTB_G1_RESTART)
+RESTART_VS_SHA256 := --prefix-alloc-sections=.mvp.vs $(foreach \
+	f,sha256_init sha256_update sha256_final sha256 hmac_sha256,\
+	--redefine-sym be_mvp_$(f)=be_mvp_vs_$(f))
+# $(1) the monitor's directory, $(2) toolchain, $(3) its identity header
+# when its boundary is on: the VS-domain copy, the monitor, its objects'
+# own header, and its boot image.
+define restart_monitor
+$(1)/obj/mvp/mvp-sha256-vs.o: $(BUILD)/$(2)/obj/mvp/mvp-sha256.o
+	mkdir -p $$(@D)
+	$$(OBJCOPY) $$(RESTART_VS_SHA256) $$< $$@
+$(call mvp_monitor,$(1),$(2),$(RESTART_FLAGS),$(1)/obj/mvp/mvp-sha256-vs.o,$(RESTART_SCENARIO_H),$(RESTART_SHARED_C),mvp-trap.S,$(3))
+$(1)/obj/mvp/mvp-runtime.o $(1)/obj/mvp/mvp-hartmain.o: \
+		$(MVP_DIR)/src/mvp-restart.h
+$(call mvp_boot,$(1),$(2),$(BOOT_TEXT_OFFSET),$(1)/be-mvp.bin,$(MVP_GUEST_IMAGE),$(RESTART_DTB0),$(RESTART_DTB1),$(if $(3),$(call boundary_shim,restart,restart)))
+endef
+$(foreach t,$(TOOLCHAINS),$(eval RESTART_DIR_$(t) := $(BUILD)/$(t)/restart))
+$(foreach t,$(TOOLCHAINS),$(foreach f,ELF:be-mvp.elf BIN:be-mvp.bin \
+	BOOT_ELF:be-mvp-boot.elf BOOT_IMG:be-mvp-boot.img,$(eval RESTART_$(word \
+	1,$(subst :, ,$(f)))_$(t) := $(RESTART_DIR_$(t))/$(word 2,$(subst :, ,$(f))))))
+$(foreach t,$(TOOLCHAINS),$(eval $(call restart_monitor,$(RESTART_DIR_$(t)),$(t),$(call boundary_identity,restart,restart))))
+RESTART_IMAGES = $(foreach t,$(IMAGE_TOOLCHAINS),$(foreach \
+	f,ELF BIN BOOT_ELF BOOT_IMG,$(RESTART_$(f)_$(t))))
+image: $(RESTART_IMAGES)
+MVP_OFF_COPIES += restart-off
+OFF_FLAGS_restart-off := $(RESTART_FLAGS)
+OFF_H_restart-off := $(RESTART_SCENARIO_H)
+OFF_SCENARIO_restart-off := restart
+OFF_DTB0_restart-off := $(RESTART_DTB0)
+OFF_DTB1_restart-off := $(RESTART_DTB1)
+$(foreach t,$(VARIANT_TOOLCHAINS),$(eval $(call restart_monitor,$(call off_dir,$(t),restart-off),$(t),)))
+endif
+
 # ------------------------------------------------ partition descriptor
 # M11-5: one descriptor per boundary-on scenario image, generated only from
 # scenario.json and mvp-layout.h. The policy authority report is an
@@ -1338,6 +1397,7 @@ partition_elf_anchor = $(if $(filter anchor,$(2)),$(ANCHOR_ELF_$(1)),\
 	$(BUILD)/variants/$(1)/$(2)/be-mvp.elf))
 partition_elf_io-service = $(IO_SERVICE_ELF_$(1))
 partition_elf_remap = $(REMAP_ELF_$(1))
+partition_elf_restart = $(RESTART_ELF_$(1))
 partition_elf = $(call partition_elf_$(1),$(2),$(3))
 PARTITION_IMAGE_ELFS := $(foreach s,$(PARTITION_SCENARIOS),\
 	$(foreach i,$(PARTITION_IMAGES_$(s)),$(foreach t,gcc clang,\
@@ -2331,6 +2391,33 @@ remap-image-check: image port-check $(REMAP_EXPECT)
 		$(call remap_spec,$(t)) &&) \
 		true; } 2>&1 | tee -a $(RECORDS)/image-check-remap.txt
 image-check: remap-image-check
+endif
+
+# M18-3b: restart's images, with its trees, its expectation (its
+# restartable VS domain's copy and the vocabulary's grants), and its
+# authority report, once it is built, and its monitor's own rules
+# (DESIGN-3B 4.10, by tests/check-image.py's restart rules); and its off
+# copy, restart-off, its variant with its own monitor, against it.
+ifneq ($(filter restart,$(MVP_SCENARIOS)),)
+RESTART_CHECK_ARGS = --pins $(MVP_GUEST_PINS) --kernel $(MVP_GUEST_IMAGE) \
+	--dtb0 $(RESTART_DTB0) --dtb1 $(RESTART_DTB1) \
+	--expect $(RESTART_EXPECT_DIR)/restart.json --report $(RESTART_REPORT)
+restart_spec = $(1):$(RESTART_ELF_$(1)):$(RESTART_BIN_$(1)):$(RESTART_BOOT_ELF_$(1)):$(RESTART_BOOT_IMG_$(1))
+.PHONY: restart-image-check
+restart-image-check: image port-check $(RESTART_EXPECT) $(MVP_OFF_IMAGES)
+	mkdir -p $(RECORDS)
+	set -o pipefail; $(IMAGE_CHECK) --base $(MVP_BASE) $(RESTART_CHECK_ARGS) \
+		$(foreach t,$(IMAGE_TOOLCHAINS),--image $(call restart_spec,$(t))) \
+		2>&1 | tee $(RECORDS)/image-check-restart.txt
+	set -o pipefail; { $(foreach t,$(IMAGE_TOOLCHAINS),$(IMAGE_CHECK) \
+		$(RESTART_CHECK_ARGS) --mutation-test $(call restart_spec,$(t)) &&) \
+		true; } 2>&1 | tee -a $(RECORDS)/image-check-restart.txt
+	set -o pipefail; { $(foreach t,$(VARIANT_TOOLCHAINS),$(IMAGE_CHECK) \
+		--base $(MVP_BASE) $(RESTART_CHECK_ARGS) \
+		--reference $(call restart_spec,$(t)) \
+		$(call off_spec,$(t),restart-off) &&) true; } 2>&1 | \
+		tee -a $(RECORDS)/image-check-restart.txt
+image-check: restart-image-check
 endif
 
 # Each variant differs from its toolchain's image only in its one change; a

@@ -84,6 +84,17 @@ _Static_assert(sizeof(struct be_mvp_hart_page) <= BE_MVP_REMAP_PRIVATE_OFFSET,
 	       "the hart's own page ends before its private words");
 #endif
 #if defined(BE_MVP_RESTART)
+/*
+ * Trust, in restart's images (M18; planning/mvp-m18-design.md, 4.2 and
+ * 4.9): a VS domain's own restart, which be_mvp_restart() makes on the
+ * VS domain's hart once the hart has taken RESTART, also writes the VS
+ * domain's window and each declared page that the VS domain writes, each
+ * cleared word by word and read back, and places its Image and device tree
+ * there again from hart 0's pristine copy, which it only reads. It reaches
+ * each privileged effect through the executor too: the install function a
+ * second time among them, and step 8's dummy store-conditional, its one
+ * atomic.
+ */
 #include "mvp-restart.h"
 
 /* restart (M18): the hart's private words after the hart's own page. */
@@ -748,6 +759,13 @@ static void wait_serve(struct be_mvp_hart_page *page,
 	if (!be_mvp_ring_release(&page->inbound) ||
 	    (posted != 0U && !publish(page)))
 		exit_fail(page, record, BE_MVP_CLASS_RING);
+#if defined(BE_MVP_RESTART)
+	/* restart (planning/mvp-m18-design.md, 4.2): the record's handoff,
+	 * after the release and the publication, from the management wait
+	 * and from the parked loop alike. */
+	if (page->page.state.phase == BE_MVP_PHASE_RESTARTING)
+		be_mvp_restart(page);
+#endif
 }
 
 /*
@@ -1103,6 +1121,15 @@ static void mgmt_call(struct be_mvp_hart_page *page,
 	struct be_mvp_ack_wait wait;
 	enum be_mvp_ack_step step;
 
+#if defined(BE_MVP_RESTART)
+#if defined(BE_MVP_RESTART_SEEDED)
+	/* Test code (planning/mvp-m18-design.md, 5.3, row 2): the state that
+	 * a run's end might leave, seeded at the own reboot's start, before
+	 * its request is posted. */
+	if (BE_MVP_MGMT_IS_REBOOT(result->fid))
+		be_mvp_exec_restart_seed();
+#endif
+#endif
 	if (!be_mvp_post_mgmt_request(state, &page->outbound, result,
 				      be_mvp_exec_read_time()) ||
 	    !publish(page))
@@ -1535,12 +1562,344 @@ restart_words(const struct be_mvp_hart_page *page)
  */
 static void doorbell_route(struct be_mvp_hart_page *page)
 {
-	be_u64 value = be_mvp_arch_doorbell_route();
+	be_u64 wanted = BE_MVP_RESTART_HIDELEG;
+	be_u64 value = be_mvp_exec_doorbell_route();
 
-	if (value != BE_MVP_RESTART_HIDELEG)
+#if defined(BE_MVP_RESTART_TEST_FAIL_ROUTE)
+	/* Test code (5.3, row 3): at a restart, another value wanted. */
+	if (page->page.state.phase == BE_MVP_PHASE_RESTARTING)
+		wanted ^= 1U;
+#endif
+	if (value != wanted)
 		register_fail(page, BE_MVP_CLASS_CONTROLS,
 			      BE_MVP_REGISTER_RESTART + BE_MVP_RESTART_ROUTE,
-			      BE_MVP_RESTART_HIDELEG, value);
+			      wanted, value);
+}
+
+/* One of the restart's own checks failed: its DETAIL names the register. */
+static void restart_fail(struct be_mvp_hart_page *page, be_u64 reg,
+			 be_u64 wanted, be_u64 readback)
+	__attribute__((noreturn));
+static void restart_fail(struct be_mvp_hart_page *page, be_u64 reg,
+			 be_u64 wanted, be_u64 readback)
+{
+	register_fail(page, BE_MVP_CLASS_RESTART, BE_MVP_REGISTER_RESTART + reg,
+		      wanted, readback);
+}
+
+#if !defined(BE_MVP_RESTART_TEST_SKIP_CLEAR)
+/*
+ * Steps 3 and 4 (4.2): each 64-bit word of @bytes at @hpa stored zero, in
+ * order; then each read again, ORed into one residue, which is returned.
+ */
+static be_u64 clear_words(be_u64 hpa, be_u64 bytes)
+{
+	volatile be_u64 *word = (volatile be_u64 *)(void *)hpa;
+	be_u64 residue = 0U;
+	be_u64 index;
+
+	for (index = 0U; index < bytes / sizeof(be_u64); ++index)
+		word[index] = 0U;
+	for (index = 0U; index < bytes / sizeof(be_u64); ++index)
+		residue |= word[index];
+	return residue;
+}
+
+/*
+ * Step 5: one measured range placed from the copy, by words and its last
+ * bytes by bytes, as hart 0's place() copies it; then compared again with
+ * the copy, byte by byte. Return: the first offset that differs, else
+ * @bytes.
+ */
+static be_u64 place_range(be_u64 target, be_u64 source, be_u64 bytes)
+{
+	volatile be_u64 *to = (volatile be_u64 *)(void *)target;
+	const volatile be_u64 *from =
+		(const volatile be_u64 *)(const void *)source;
+	volatile be_u8 *to_byte = (volatile be_u8 *)(void *)target;
+	const volatile be_u8 *from_byte =
+		(const volatile be_u8 *)(const void *)source;
+	be_u64 words = bytes / sizeof(be_u64);
+	be_u64 index;
+
+	for (index = 0U; index < words; ++index)
+		to[index] = from[index];
+	for (index = words * sizeof(be_u64); index < bytes; ++index)
+		to_byte[index] = from_byte[index];
+	for (index = 0U; index < bytes &&
+	     to_byte[index] == (from_byte[index] ^
+				(index == 0U ? BE_MVP_RESTART_FLIP_PLACED : 0U));
+	     ++index)
+		;
+	return index;
+}
+
+/*
+ * Step 5's destination check, then the placement, for one range: its pair
+ * inside the hart's own window at its guest address, 8-byte aligned, and
+ * within its room in the copy (else @destination's DETAIL: the published
+ * target, and the guest address); then placed from @source, the first
+ * byte that differs from the copy failing the hart (@placed's DETAIL: its
+ * offset, and the byte placed there).
+ */
+static void place_checked(struct be_mvp_hart_page *page, be_u64 destination,
+			  be_u64 placed, be_u64 target, be_u64 bytes,
+			  be_u64 gpa, be_u64 source, be_u64 room)
+{
+	const struct be_mvp_gstage_map *map = &page->published->map;
+	be_u64 at;
+
+	if (!be_mvp_restart_pair_valid(map->hpa_base, map->size,
+				       map->gpa_base, target, bytes, gpa) ||
+	    (target & (sizeof(be_u64) - 1U)) != 0U || bytes > room)
+		restart_fail(page, destination, target, gpa);
+	at = place_range(target, source, bytes);
+	if (at != bytes)
+		restart_fail(page, placed, at,
+			     ((const volatile be_u8 *)(const void *)target)[at]);
+}
+
+#if !defined(BE_MVP_RESTART_TEST_SKIP_DIGEST)
+/* Step 6: one placed range's SHA-256 against the launch's (else @reg's
+ * DETAIL: each digest's first eight bytes, the launch's first). */
+static void hash_checked(struct be_mvp_hart_page *page, be_u64 reg,
+			 be_u64 target, be_u64 bytes, const be_u8 *launch)
+{
+	be_u8 digest[BE_MVP_SHA256_BYTES];
+	be_u32 index;
+
+	be_mvp_vs_sha256((const be_u8 *)(const void *)target, bytes, digest);
+	for (index = 0U; index < BE_MVP_SHA256_BYTES; ++index)
+		if (digest[index] != (launch[index] ^
+				      (index == 0U ? BE_MVP_RESTART_FLIP_DIGEST :
+						     0U)))
+			restart_fail(page, reg,
+				     be_mvp_restart_digest_word(launch) ^
+				     (BE_MVP_RESTART_FLIP_DIGEST << 56),
+				     be_mvp_restart_digest_word(digest));
+}
+#endif
+#endif
+
+#if defined(BE_MVP_RESTART_TEST_STOP)
+/*
+ * Test code (planning/mvp-m18-design.md, 5.3, rows 1, 2, 4, and 17): the
+ * cut point, after step 17's check and before step 18. The dump is
+ * written; then, once its magic reads back, the hart fails with class
+ * restart, register stop, and the dump's address in its DETAIL: the
+ * monitor's failure path, which reports nothing. The read keeps steps 18
+ * and 19 in the image's code, so that it is restart's but for the stop;
+ * a dump without its magic would let the restart go on, which the row
+ * judges a failure.
+ */
+static void restart_stop(struct be_mvp_hart_page *page)
+{
+	struct be_mvp_restart_dump *dump = (struct be_mvp_restart_dump *)
+		(void *)((be_u64)(void *)page + BE_MVP_RESTART_DUMP_OFFSET);
+
+	be_mvp_exec_restart_dump(dump);
+	if (((const volatile struct be_mvp_restart_dump *)dump)->magic ==
+	    BE_MVP_RESTART_DUMP_MAGIC)
+		restart_fail(page, BE_MVP_RESTART_STOP, 0U,
+			     (be_u64)(void *)dump);
+}
+#endif
+
+/*
+ * A VS domain's own restart (planning/mvp-m18-design.md, 4.2, steps 2 to
+ * 19; mvp-restart.h), on its hart's own stack, nested in the wait that
+ * took RESTART (step 1). Every check comes before the completion point
+ * (step 17), which comes before RESTARTED and the accepted tail. Steps 9
+ * to 11, 13 to 16, and 19 are the first entry's own, by the executor's
+ * functions, each failing as at the first entry; the restart's own
+ * checks fail the hart with class restart and their register. The
+ * earlier run's ring records stay (4.9); the new run's start is its
+ * first-entry frame, published by hart 0 before the barrier.
+ */
+void be_mvp_restart(struct be_mvp_hart_page *page)
+{
+	const struct be_mvp_published_page *published = page->published;
+	const struct be_mvp_restart_published *words = restart_words(page);
+	struct be_mvp_restart_private *private = restart_private(page);
+	struct be_mvp_state_page *state = &page->page;
+	struct be_mvp_exit *record = (struct be_mvp_exit *)(void *)
+		(published->desc.block + BE_MVP_BLOCK_SAVED_OFFSET);
+	be_u64 top = published->desc.block + BE_MVP_BLOCK_STACK_TOP_OFFSET;
+	be_u64 earlier_entered = state->entered;
+	be_u64 stamps[BE_MVP_RESTART_STAMPS];
+	be_u64 vcsr[BE_MVP_VCSR_COUNT];
+	be_u64 readback[BE_MVP_VCSR_COUNT];
+	be_u64 point[BE_MVP_RESTART_POINTS];
+	struct be_mvp_counts earlier;
+	struct be_r3_hs_state hs;
+	enum be_mvp_class failure;
+	be_u64 wanted;
+	be_u64 value;
+	be_u32 index;
+
+	stamps[0] = be_mvp_exec_read_time();
+	/* 2: the earlier run's notifications, its counts for RESTARTED, its
+	 * management words, and its line, which step 1 flushed. */
+	state->state.dropped = state->state.bits;
+	state->state.bits = 0U;
+	state->state.by = 0U;
+	state->state.awaiting = 0U;
+	state->state.awaiting_fid = 0U;
+	state->state.answer = 0U;
+	earlier = state->state.counts;
+	state->state.counts = (struct be_mvp_counts){ .exits = 0U };
+	state->state.console.length = 0U;
+#if !defined(BE_MVP_RESTART_TEST_SKIP_CLEAR)
+	/* 3 and 4: the window; each declared page that the VS domain may
+	 * write, by its published leaf (4.9). */
+	value = clear_words(published->map.hpa_base, published->map.size);
+	if (value != BE_MVP_RESTART_FLIP_WINDOW)
+		restart_fail(page, BE_MVP_RESTART_WINDOW,
+			     BE_MVP_RESTART_FLIP_WINDOW, value);
+	for (index = 0U; index < BE_MVP_PAGES_MAX; ++index) {
+		const struct be_mvp_gstage_leaf *leaf =
+			&published->leaves.page[index];
+
+		if (leaf->bytes == 0U || (leaf->pte & BE_MVP_PTE_W) == 0U)
+			continue;
+		value = clear_words(leaf->hpa, leaf->bytes);
+		if (value != BE_MVP_RESTART_FLIP_PAGE)
+			restart_fail(page, BE_MVP_RESTART_PAGE,
+				     BE_MVP_RESTART_FLIP_PAGE, value);
+	}
+#else
+	/* Test code (5.3, row 1's controls): steps 3 to 8 left out. */
+	(void)words;
+#endif
+	stamps[1] = be_mvp_exec_read_time();
+#if !defined(BE_MVP_RESTART_TEST_SKIP_CLEAR)
+	/* 5: the Image at the first-entry frame's sepc, the device tree at
+	 * its a1. */
+	place_checked(page, BE_MVP_RESTART_DESTINATION_IMAGE,
+		      BE_MVP_RESTART_PLACED_IMAGE, words->image_target,
+		      words->image_bytes,
+		      published->entry.frame.sepc ^
+		      BE_MVP_RESTART_FLIP_DESTINATION,
+		      words->pristine, BE_MVP_RESTART_PRISTINE_IMAGE_MAX);
+	place_checked(page, BE_MVP_RESTART_DESTINATION_DTB,
+		      BE_MVP_RESTART_PLACED_DTB, words->dtb_target,
+		      words->dtb_bytes, published->entry.frame.gpr[10],
+		      words->pristine + BE_MVP_RESTART_PRISTINE_DTB_OFFSET,
+		      BE_MVP_RESTART_PRISTINE_DTB_MAX);
+#endif
+	stamps[2] = be_mvp_exec_read_time();
+#if !defined(BE_MVP_RESTART_TEST_SKIP_CLEAR) && \
+	!defined(BE_MVP_RESTART_TEST_SKIP_DIGEST)
+	/* 6 */
+	hash_checked(page, BE_MVP_RESTART_DIGEST_IMAGE, words->image_target,
+		     words->image_bytes, words->image_digest);
+	hash_checked(page, BE_MVP_RESTART_DIGEST_DTB, words->dtb_target,
+		     words->dtb_bytes, words->dtb_digest);
+#endif
+	stamps[3] = be_mvp_exec_read_time();
+#if !defined(BE_MVP_RESTART_TEST_SKIP_CLEAR)
+	/* 7: the interrupt state, by the image (4.2, the optional state);
+	 * hvip in its VS bits (mvp.h). Row 2's controls (5.3) each leave
+	 * out one call. */
+#if !defined(BE_MVP_RESTART_TEST_OMIT7_HVIP)
+	value = be_mvp_exec_restart_hvip();
+	if ((value & BE_MVP_HVIP_VS_BITS) != BE_MVP_RESTART_FLIP_INTERRUPTS)
+		restart_fail(page, BE_MVP_RESTART_HVIP,
+			     BE_MVP_RESTART_FLIP_INTERRUPTS, value);
+#endif
+#if defined(BE_MVP_BOUNDARY)
+#if !defined(BE_MVP_RESTART_TEST_OMIT7_HVIEN)
+	value = be_mvp_exec_restart_hvien();
+	if (value != 0U)
+		restart_fail(page, BE_MVP_RESTART_HVIEN, 0U, value);
+#endif
+#if !defined(BE_MVP_RESTART_TEST_OMIT7_SSTATEEN0)
+	value = be_mvp_exec_restart_sstateen0();
+	if (value != 0U)
+		restart_fail(page, BE_MVP_RESTART_SSTATEEN0, 0U, value);
+#endif
+#if !defined(BE_MVP_RESTART_TEST_OMIT7_FILES)
+	value = be_mvp_exec_restart_files();
+	if (value != 0U)
+		restart_fail(page, BE_MVP_RESTART_FILES, 0U, value);
+#endif
+#endif
+	/* 8: 0 if it stored, 1 if it did not; nothing else. */
+	value = be_mvp_exec_restart_sc(&private->sc);
+	if (value > 1U)
+		restart_fail(page, BE_MVP_RESTART_SC, 1U, value);
+#endif
+	/* 9: the entry reset, against the first entry's readback. */
+	be_mvp_exec_reset_hs_state(symbol_address(be_mvp_trap_vector), &hs);
+	/* Row 3's switch (5.3) changes one word that the check wants. */
+	private->reset.satp ^= BE_MVP_RESTART_FLIP_RESET;
+	index = be_mvp_restart_reset_mismatch(&private->reset, &hs);
+	if (index != BE_MVP_RESTART_RESETS)
+		restart_fail(page, BE_MVP_RESTART_RESET + index,
+			     ((const be_u64 *)(const void *)
+			      &private->reset)[index],
+			     ((const be_u64 *)(const void *)&hs)[index]);
+	/* 10 and 11, as the first entry. */
+	value = be_mvp_exec_arm_stce();
+	failure = be_mvp_stce_class(value);
+	if (failure != BE_MVP_CLASS_NONE)
+		register_fail(page, failure, BE_MVP_REGISTER_HENVCFG,
+			      BE_MVP_HENVCFG_ARMED, value);
+	value = be_mvp_exec_install_hgatp(published->desc.hgatp);
+	if (value != (published->desc.hgatp ^ BE_MVP_RESTART_FLIP_INSTALL))
+		register_fail(page, BE_MVP_CLASS_GSTAGE, BE_MVP_REGISTER_HGATP,
+			      published->desc.hgatp ^
+			      BE_MVP_RESTART_FLIP_INSTALL, value);
+	/* 12 */
+	be_mvp_exec_restart_fence_vvma();
+	/* 13, as the first entry: the controls, the validator, the VCSRs,
+	 * and the doorbell's route. */
+	be_mvp_vcsr_initial(vcsr);
+	be_mvp_exec_arm_controls(&state->controls, top, vcsr, readback);
+	if (!be_mvp_controls_valid(&state->controls, published->desc.hgatp ^
+				   BE_MVP_RESTART_FLIP_CONTROLS, top))
+		controls_fail(page);
+	index = be_mvp_vcsr_mismatch(vcsr, readback);
+	if (index != BE_MVP_VCSR_COUNT)
+		register_fail(page, BE_MVP_CLASS_CONTROLS,
+			      BE_MVP_REGISTER_VCSR + index, vcsr[index],
+			      readback[index]);
+	doorbell_route(page);
+	/* 14 to 16: the Image's instructions, the tick, whose time is the
+	 * new run's start, and the first-entry frame, whole. */
+	be_mvp_exec_fence_i();
+	value = be_mvp_exec_rearm_tick();
+	state->entered = value;
+	*record = published->entry;
+#if defined(BE_MVP_RESTART_TEST_RESEED_VSSIP)
+	/* Test code (5.3, row 2's control, D4): the seed again, after
+	 * step 16. */
+	be_mvp_exec_restart_seed();
+#endif
+	/* 17: the completion point. */
+	be_mvp_exec_restart_point(point);
+	index = be_mvp_restart_point_check(point, (be_u64)(void *)record ^
+					   BE_MVP_RESTART_FLIP_POINT,
+					   symbol_address(be_mvp_trap_vector),
+					   state->controls.hedeleg,
+					   published->desc.hgatp, &wanted);
+	if (index != BE_MVP_RESTART_POINTS)
+		restart_fail(page, BE_MVP_RESTART_POINT + index, wanted,
+			     point[index]);
+#if defined(BE_MVP_RESTART_TEST_STOP)
+	restart_stop(page);
+#endif
+	/* 18: the report; then the new run runs. */
+	if (!be_mvp_post_restarted(&state->state, &page->outbound, &earlier,
+				   earlier_entered, stamps, value,
+				   be_mvp_exec_read_time()))
+		hart_fail(page, BE_MVP_CLASS_RING, (const be_u64 *)0, 0U);
+	state->state.phase = BE_MVP_PHASE_RUNNING;
+	if (!publish(page))
+		hart_fail(page, BE_MVP_CLASS_RING, (const be_u64 *)0, 0U);
+	/* 19 */
+	be_mvp_exec_resume(record, published->desc.hgatp,
+			   state->controls.hedeleg);
 }
 #endif
 

@@ -34,6 +34,132 @@
 #include "mvp-sha256.h"
 
 /*
+ * A test image's switches (planning/mvp-m18-design.md, 5.3; M18-3b): each
+ * BE_MVP_RESTART_TEST_<NAME> is a seeded defect or a cut point, compiled
+ * into a test image of restart's alone, and each has one bit of the
+ * image's mask, which the image carries as be_mvp_restart_test
+ * (mvp-runtime.c). The bits are this block's, and nowhere else: the test
+ * rows' reader (tests/check-restart.py) and the image checker
+ * (tests/check-image.py) take the switches' names and their bits here. A
+ * test image has its mask and no other image has one, and the mask is
+ * exactly the switches that the image was built with (a row gives the same
+ * flags to every unit of its image): so a switch in an image that is not a
+ * test image, or a mask that is not its image's switches, does not build.
+ */
+#if defined(BE_MVP_RESTART_TEST) != defined(BE_MVP_RESTART_TEST_MASK)
+#error "a restart test image has its mask, and no other image has one"
+#elif (defined(BE_MVP_RESTART_TEST) ? BE_MVP_RESTART_TEST_MASK : 0) != ( \
+	(defined(BE_MVP_RESTART_TEST_STOP) << 0) | \
+	(defined(BE_MVP_RESTART_TEST_SKIP_CLEAR) << 1) | \
+	(defined(BE_MVP_RESTART_TEST_SKIP_DIGEST) << 2) | \
+	(defined(BE_MVP_RESTART_TEST_OMIT7_HVIP) << 3) | \
+	(defined(BE_MVP_RESTART_TEST_OMIT7_HVIEN) << 4) | \
+	(defined(BE_MVP_RESTART_TEST_OMIT7_FILES) << 5) | \
+	(defined(BE_MVP_RESTART_TEST_OMIT7_SSTATEEN0) << 6) | \
+	(defined(BE_MVP_RESTART_TEST_RESEED_VSSIP) << 7) | \
+	(defined(BE_MVP_RESTART_TEST_SEED_VSSIP) << 8) | \
+	(defined(BE_MVP_RESTART_TEST_SEED_LOCAL13) << 9) | \
+	(defined(BE_MVP_RESTART_TEST_SEED_FILES) << 10) | \
+	(defined(BE_MVP_RESTART_TEST_SEED_SSTATEEN0) << 11) | \
+	(defined(BE_MVP_RESTART_TEST_FAIL_WINDOW) << 12) | \
+	(defined(BE_MVP_RESTART_TEST_FAIL_PAGE) << 13) | \
+	(defined(BE_MVP_RESTART_TEST_FAIL_DESTINATION) << 14) | \
+	(defined(BE_MVP_RESTART_TEST_FAIL_PLACED) << 15) | \
+	(defined(BE_MVP_RESTART_TEST_FAIL_DIGEST) << 16) | \
+	(defined(BE_MVP_RESTART_TEST_FAIL_INTERRUPTS) << 17) | \
+	(defined(BE_MVP_RESTART_TEST_FAIL_RESET) << 18) | \
+	(defined(BE_MVP_RESTART_TEST_FAIL_INSTALL) << 19) | \
+	(defined(BE_MVP_RESTART_TEST_FAIL_CONTROLS) << 20) | \
+	(defined(BE_MVP_RESTART_TEST_FAIL_ROUTE) << 21) | \
+	(defined(BE_MVP_RESTART_TEST_FAIL_POINT) << 22) | \
+	(defined(BE_MVP_RESTART_TEST_COPY_SEED) << 23) | \
+	(defined(BE_MVP_RESTART_TEST_EXTEND_LOG) << 24))
+#error "a restart image's switches are its mask's bits"
+#endif
+
+/*
+ * Where a switch can stand. Step 7's other classes, and their seeds, are
+ * the boundary-on image's alone (its machines have them; the off copy's do
+ * not); a reseed is its seed's; and the log's extension, which hart 0
+ * makes after the barrier, needs the off copy, since the boundary gives
+ * hart 0 the log's extent to read alone.
+ */
+#if !defined(BE_MVP_BOUNDARY) && \
+	(defined(BE_MVP_RESTART_TEST_OMIT7_HVIEN) || \
+	 defined(BE_MVP_RESTART_TEST_OMIT7_FILES) || \
+	 defined(BE_MVP_RESTART_TEST_OMIT7_SSTATEEN0) || \
+	 defined(BE_MVP_RESTART_TEST_SEED_LOCAL13) || \
+	 defined(BE_MVP_RESTART_TEST_SEED_FILES) || \
+	 defined(BE_MVP_RESTART_TEST_SEED_SSTATEEN0))
+#error "step 7's hvien, files, and sstateen0 are the boundary-on image's"
+#endif
+#if defined(BE_MVP_RESTART_TEST_RESEED_VSSIP) && \
+	!defined(BE_MVP_RESTART_TEST_SEED_VSSIP)
+#error "a reseed of VSSIP is its seed's"
+#endif
+#if defined(BE_MVP_RESTART_TEST_EXTEND_LOG) && defined(BE_MVP_BOUNDARY)
+#error "the log's extension after the barrier is the off copy's"
+#endif
+
+/*
+ * Row 3's switches (5.3): each makes one check of the restart expect
+ * another value, through the constant of its name, 1 in its test image
+ * and 0 in every other image, where each use folds away. The route's,
+ * which the first entry also checks, is mvp-hartmain.c's own.
+ */
+#if defined(BE_MVP_RESTART_TEST_FAIL_WINDOW)
+#define BE_MVP_RESTART_FLIP_WINDOW	BE_U64_C(1)
+#else
+#define BE_MVP_RESTART_FLIP_WINDOW	BE_U64_C(0)
+#endif
+#if defined(BE_MVP_RESTART_TEST_FAIL_PAGE)
+#define BE_MVP_RESTART_FLIP_PAGE	BE_U64_C(1)
+#else
+#define BE_MVP_RESTART_FLIP_PAGE	BE_U64_C(0)
+#endif
+#if defined(BE_MVP_RESTART_TEST_FAIL_DESTINATION)
+#define BE_MVP_RESTART_FLIP_DESTINATION	BE_U64_C(1)
+#else
+#define BE_MVP_RESTART_FLIP_DESTINATION	BE_U64_C(0)
+#endif
+#if defined(BE_MVP_RESTART_TEST_FAIL_PLACED)
+#define BE_MVP_RESTART_FLIP_PLACED	BE_U64_C(1)
+#else
+#define BE_MVP_RESTART_FLIP_PLACED	BE_U64_C(0)
+#endif
+#if defined(BE_MVP_RESTART_TEST_FAIL_DIGEST)
+#define BE_MVP_RESTART_FLIP_DIGEST	BE_U64_C(1)
+#else
+#define BE_MVP_RESTART_FLIP_DIGEST	BE_U64_C(0)
+#endif
+#if defined(BE_MVP_RESTART_TEST_FAIL_INTERRUPTS)
+/* hvip's VSSIP: its check reads hvip's VS bits alone */
+#define BE_MVP_RESTART_FLIP_INTERRUPTS	(BE_U64_C(1) << 2)
+#else
+#define BE_MVP_RESTART_FLIP_INTERRUPTS	BE_U64_C(0)
+#endif
+#if defined(BE_MVP_RESTART_TEST_FAIL_RESET)
+#define BE_MVP_RESTART_FLIP_RESET	BE_U64_C(1)
+#else
+#define BE_MVP_RESTART_FLIP_RESET	BE_U64_C(0)
+#endif
+#if defined(BE_MVP_RESTART_TEST_FAIL_INSTALL)
+#define BE_MVP_RESTART_FLIP_INSTALL	BE_U64_C(1)
+#else
+#define BE_MVP_RESTART_FLIP_INSTALL	BE_U64_C(0)
+#endif
+#if defined(BE_MVP_RESTART_TEST_FAIL_CONTROLS)
+#define BE_MVP_RESTART_FLIP_CONTROLS	BE_U64_C(1)
+#else
+#define BE_MVP_RESTART_FLIP_CONTROLS	BE_U64_C(0)
+#endif
+#if defined(BE_MVP_RESTART_TEST_FAIL_POINT)
+#define BE_MVP_RESTART_FLIP_POINT	BE_U64_C(1)
+#else
+#define BE_MVP_RESTART_FLIP_POINT	BE_U64_C(0)
+#endif
+
+/*
  * The pristine copy (4.3): for each restartable VS domain, 4 MiB of RAM,
  * naturally aligned, that hart 0 fills before the barrier and no hart
  * writes after it: the Image at its start, the device tree in its last
@@ -169,8 +295,9 @@ enum be_mvp_restart_register {
  * barrier, and read by no other, at this offset of its hart page: the
  * first entry's reset readback, which step 9 of each restart compares with
  * its own, but for the four words that follow time and the earlier run
- * (sip, hip, hgeip, vsip); and the word that step 8's store-conditional
- * names.
+ * (sip, hip, hgeip, vsip), and hvip but for its VS bits
+ * (%BE_MVP_HVIP_VS_BITS, mvp.h); and the word that step 8's
+ * store-conditional names.
  */
 #define BE_MVP_RESTART_PRIVATE_OFFSET		BE_MVP_C(0x800)
 #define BE_MVP_RESTART_PENDING(word) \
@@ -178,6 +305,8 @@ enum be_mvp_restart_register {
 #define BE_MVP_RESTART_RESET_PENDING \
 	(BE_MVP_RESTART_PENDING(sip) | BE_MVP_RESTART_PENDING(hip) | \
 	 BE_MVP_RESTART_PENDING(hgeip) | BE_MVP_RESTART_PENDING(vsip))
+#define BE_MVP_RESTART_RESET_HVIP \
+	(__builtin_offsetof(struct be_r3_hs_state, hvip) / 8U)
 
 /**
  * struct be_mvp_restart_private - a VS-domain hart's private words
@@ -196,11 +325,67 @@ _Static_assert(sizeof(struct be_r3_hs_state) == BE_MVP_RESTART_RESETS * 8U &&
 	       "the reset's words; the private words inside the block's state "
 	       "page, after the hart page (mvp-hartmain.c asserts it)");
 
-/* The doorbell's route (4.7), in mvp-trap.S, which returns hideleg as read
- * back; and the VS-domain role's copy of be_mvp_sha256() (mvp-sha256.h),
- * which restart's block of mvp/Makefile makes by renaming its functions. */
-be_u64 be_mvp_arch_doorbell_route(void);
+/*
+ * The cut point's dump (4.14), in a test image with the stop alone: at
+ * this offset of the hart page, after the private words. The CSRs are in
+ * be_mvp_arch_restart_dump()'s order (mvp-trap.S): sstatus, sie, stvec,
+ * sscratch, sepc, scause, stval, sip, satp, scounteren, senvcfg, stimecmp,
+ * hstatus, hedeleg, hideleg, hie, hip, hvip, hcounteren, htimedelta,
+ * henvcfg, hgeie, hgeip, hgatp, htval, htinst, vsstatus, vsie, vstvec,
+ * vsscratch, vsepc, vscause, vstval, vsip, vsatp, and vstimecmp; then
+ * hvien, hstateen0, sstateen0, and vsiselect. Each guest interrupt file 1
+ * to 7 gives four words: eidelivery, eithreshold, its eip registers ORed,
+ * and its eie registers ORed. The off copy's machines have neither those
+ * four CSRs nor the files, and its dump holds
+ * BE_MVP_RESTART_DUMP_ABSENT for each. The magic is written last.
+ */
+#define BE_MVP_RESTART_DUMP_OFFSET		BE_MVP_C(0xc00)
+#define BE_MVP_RESTART_DUMP_CSRS		40U
+#define BE_MVP_RESTART_DUMP_FILES		7U
+#define BE_MVP_RESTART_DUMP_FILE_WORDS		4U
+#define BE_MVP_RESTART_DUMP_MAGIC		BE_U64_C(0x7265737461727464)
+#define BE_MVP_RESTART_DUMP_ABSENT		BE_U64_C(0xa5a5a5a5a5a5a5a5)
+
+/**
+ * struct be_mvp_restart_dump - the cut point's dump
+ * @magic: %BE_MVP_RESTART_DUMP_MAGIC, written last
+ * @csr: the CSRs, in the order above
+ * @file: each guest interrupt file's four words
+ */
+struct be_mvp_restart_dump {
+	be_u64 magic;
+	be_u64 csr[BE_MVP_RESTART_DUMP_CSRS];
+	be_u64 file[BE_MVP_RESTART_DUMP_FILES][BE_MVP_RESTART_DUMP_FILE_WORDS];
+};
+
+_Static_assert(__builtin_offsetof(struct be_mvp_restart_dump, csr) == 8U &&
+	       __builtin_offsetof(struct be_mvp_restart_dump, file) == 0x148U &&
+	       sizeof(struct be_mvp_restart_dump) == 0x228U &&
+	       BE_MVP_RESTART_PRIVATE_OFFSET +
+	       sizeof(struct be_mvp_restart_private) <=
+	       BE_MVP_RESTART_DUMP_OFFSET &&
+	       BE_MVP_RESTART_DUMP_OFFSET +
+	       sizeof(struct be_mvp_restart_dump) <= BE_MVP_BLOCK_STATE_BYTES,
+	       "the dump's places, which mvp-trap.S's helper writes and the "
+	       "judge reads by number; after the private words, inside the "
+	       "block's state page");
+
+/* The VS-domain role's copy of be_mvp_sha256() (mvp-sha256.h), which
+ * restart's block of mvp/Makefile makes by renaming its functions. */
 void be_mvp_vs_sha256(const be_u8 *data, be_u64 bytes, be_u8 *digest);
+
+struct be_mvp_hart_page;
+
+/**
+ * be_mvp_restart - a VS domain's own restart (4.2, steps 2 to 19), on its
+ *                  hart, once the hart has taken RESTART (step 1)
+ * @page: the hart's own page
+ *
+ * The record's handoff (mvp-hartmain.c, wait_serve()) calls it, after the
+ * inbound tail's release and the publication, when it finds the hart
+ * restarting. It ends in the accepted tail, or in the hart's failure.
+ */
+void be_mvp_restart(struct be_mvp_hart_page *page) __attribute__((noreturn));
 
 /**
  * be_mvp_restart_pair_valid - a destination range in its VS domain's window
@@ -224,6 +409,100 @@ static inline int be_mvp_restart_pair_valid(be_u64 window_hpa,
 	return bytes != 0U && bytes <= window_bytes && target >= window_hpa &&
 	       target - window_hpa <= window_bytes - bytes &&
 	       gpa >= window_gpa && gpa - window_gpa == target - window_hpa;
+}
+
+/**
+ * be_mvp_restart_digest_word - a digest's first eight bytes, as one number
+ *                              in their order, for a DETAIL (step 6)
+ * @digest: the digest
+ *
+ * Return: the number, its first byte the most significant.
+ */
+static inline be_u64 be_mvp_restart_digest_word(const be_u8 *digest)
+{
+	be_u64 word = 0U;
+	be_u32 index;
+
+	for (index = 0U; index < 8U; ++index)
+		word = (word << 8) | digest[index];
+	return word;
+}
+
+/**
+ * be_mvp_restart_reset_mismatch - step 9's readback against the first
+ *                                 entry's
+ * @first: the first entry's (struct be_mvp_restart_private)
+ * @now: the restart's
+ *
+ * Return: the index, in struct be_r3_hs_state's word order, of the first
+ *         word that differs, the four words of
+ *         %BE_MVP_RESTART_RESET_PENDING set apart and hvip compared in its
+ *         VS bits alone; else %BE_MVP_RESTART_RESETS.
+ */
+static inline be_u32
+be_mvp_restart_reset_mismatch(const struct be_r3_hs_state *first,
+			      const struct be_r3_hs_state *now)
+{
+	const be_u64 *a = (const be_u64 *)(const void *)first;
+	const be_u64 *b = (const be_u64 *)(const void *)now;
+	be_u32 index;
+
+	for (index = 0U; index < BE_MVP_RESTART_RESETS; ++index) {
+		be_u64 mask = index == BE_MVP_RESTART_RESET_HVIP ?
+			      BE_MVP_HVIP_VS_BITS : ~BE_U64_C(0);
+
+		if (((BE_MVP_RESTART_RESET_PENDING >> index) & 1U) == 0U &&
+		    ((a[index] ^ b[index]) & mask) != 0U)
+			return index;
+	}
+	return BE_MVP_RESTART_RESETS;
+}
+
+/**
+ * be_mvp_restart_point_check - step 17's words, by the tail's rules for
+ *                              restart's images (4.7)
+ * @words: the words that be_mvp_exec_restart_point() read, in its order
+ * @record: the saved frame's address, which sscratch must name
+ * @vector: the trap vector's address, stvec's
+ * @hedeleg: the armed hedeleg readback, which the tail requires again
+ * @hgatp: the published hgatp
+ * @wanted: set to what the first failing word's rule wants
+ *
+ * sscratch, satp, stvec, sie, hedeleg, hideleg, hcounteren, htimedelta,
+ * henvcfg, hgeie, and hgatp are compared whole; hstatus under the tail's
+ * resume mask; hie and hvip but for the bits that a resume admits (VSTIE
+ * and VSSIE; VSSIP, the doorbell's); and sstatus's control bits but SPP,
+ * which the tail sets from the frame, must be zero.
+ *
+ * Return: the index of the first word that fails its rule, else
+ *         %BE_MVP_RESTART_POINTS.
+ */
+static inline be_u32 be_mvp_restart_point_check(const be_u64 *words,
+						be_u64 record, be_u64 vector,
+						be_u64 hedeleg, be_u64 hgatp,
+						be_u64 *wanted)
+{
+	const be_u64 all = ~BE_U64_C(0);
+	const be_u64 mask[BE_MVP_RESTART_POINTS] = {
+		all, all, all, all, BE_MVP_HSTATUS_RESUME_MASK, all, all,
+		~(BE_MVP_HIE_VSTIE | BE_MVP_RESTART_VSSI),
+		BE_MVP_HVIP_VS_BITS & ~BE_MVP_RESTART_VSSI, all, all, all, all,
+		all, BE_MVP_SSTATUS_CONTROL_MASK & ~BE_MVP_SSTATUS_SPP,
+	};
+	const be_u64 value[BE_MVP_RESTART_POINTS] = {
+		record, 0U, vector, BE_MVP_SIE_DOMAIN,
+		BE_MVP_HSTATUS_RESUME_CONTROLS, hedeleg, BE_MVP_RESTART_HIDELEG,
+		0U, 0U, BE_MVP_HCOUNTEREN_TM, 0U, BE_MVP_HENVCFG_ARMED, 0U,
+		hgatp, 0U,
+	};
+	be_u32 index;
+
+	for (index = 0U; index < BE_MVP_RESTART_POINTS; ++index)
+		if ((words[index] & mask[index]) != value[index]) {
+			*wanted = value[index];
+			return index;
+		}
+	return BE_MVP_RESTART_POINTS;
 }
 
 #endif

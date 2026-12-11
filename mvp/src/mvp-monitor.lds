@@ -499,6 +499,13 @@ SECTIONS
 		*mvp-hartmain.o(.text .text.*)
 		/* M15: io-service's exits, which its owner's hart alone runs. */
 		*mvp-unit-exit.o(.text .text.*)
+		/*
+		 * M18: restart's VS-domain copy of SHA-256, which a
+		 * restartable VS domain's hart runs on its copy (the
+		 * toolchain's mvp-sha256.o with its sections renamed,
+		 * mvp/Makefile), which restart's images alone link.
+		 */
+		*mvp-sha256-vs.o(.mvp.vs.text .mvp.vs.text.*)
 		/* M11-8: what a VS-domain hart reaches, by exact name. */
 		*mvp-sbi.o(
 			.text.accepts_input .text.accepts_input.*
@@ -568,12 +575,15 @@ SECTIONS
 			.text.be_mvp_exec_breach_translate
 			.text.be_mvp_exec_breach_translate.*
 			.text.be_mvp_exec_dbcn_write .text.be_mvp_exec_dbcn_write.*
+			.text.be_mvp_exec_doorbell_route
+			.text.be_mvp_exec_doorbell_route.*
 			.text.be_mvp_exec_fence_i .text.be_mvp_exec_fence_i.*
 			.text.be_mvp_exec_inject .text.be_mvp_exec_inject.*
 			.text.be_mvp_exec_install_hgatp
 			.text.be_mvp_exec_install_hgatp.*
 			.text.be_mvp_exec_park .text.be_mvp_exec_park.*
 			.text.be_mvp_exec_rearm_tick .text.be_mvp_exec_rearm_tick.*
+			.text.be_mvp_exec_restart_*
 			.text.be_mvp_exec_resume .text.be_mvp_exec_resume.*
 			.text.be_mvp_exec_set_timer .text.be_mvp_exec_set_timer.*
 			.text.be_mvp_exec_switch_hgatp
@@ -603,6 +613,7 @@ SECTIONS
 		__be_mvp_domain_constants_start = .;
 		*mvp-hartmain.o(.rodata .rodata.*)
 		*mvp-unit-exit.o(.rodata .rodata.*)
+		*mvp-sha256-vs.o(.mvp.vs.rodata .mvp.vs.rodata.*)
 		*mvp-breach.o(.rodata .rodata.*)
 		. = ALIGN(4);
 		__be_mvp_domain_constants_end = .;

@@ -916,6 +916,53 @@ EXEC_REMAP_FORM = "be_mvp_exec_remap_install_form"
 REMAP_FORM_CHANGES = {"INSTALL_NOFENCE": (0, 0x68059073),
                       "INSTALL_FENCE_ADDR": (1, 0x02D55293),
                       "INSTALL_NOREADBACK": (1, 0x62A00073)}
+# M18-3b (planning/mvp-m18-design.md, 4.2 to 4.7): a restart image's own
+# rules (check_restart_code(), each by its number in the lane's design,
+# 4.10). The VS-domain hart's restart, its completion point, its record,
+# and its tail (5); the first entry's steps that it makes again, each
+# called once from it (1); the route's helper, step 7's, its
+# store-conditional, and its fence (2, 3); the VS-domain copy of
+# SHA-256, by its object in the link map (8); the grants' words, the
+# vocabulary's (INTERFACES.md, 2); and its tests' switches (9), each bit
+# src/mvp-restart.h's, with the helpers that a switch alone links.
+RESTART = "be_mvp_restart"
+RESTART_POST = "be_mvp_post_restarted"
+RESTART_POINT = "be_mvp_exec_restart_point"
+EXEC_RESUME = "be_mvp_exec_resume"
+RESTART_STEPS = ("be_mvp_exec_reset_hs_state", "be_mvp_exec_arm_controls",
+                 EXEC_STCE, "be_mvp_exec_fence_i", "be_mvp_exec_rearm_tick",
+                 EXEC_INSTALL, EXEC_RESUME)
+# Of them, those that the first entry and the restart alone call (the
+# install by INSTALL_CALLERS' rule); the others serve hart 0 or the
+# dispatch too.
+RESTART_SHARED = ("be_mvp_exec_arm_controls", "be_mvp_exec_fence_i")
+RESTART_ROUTE = "be_mvp_arch_doorbell_route"
+RESTART_HVIP = "be_mvp_arch_restart_hvip"
+RESTART_HVIEN = "be_mvp_arch_restart_hvien"
+RESTART_SSTATEEN0 = "be_mvp_arch_restart_sstateen0"
+RESTART_FILES = "be_mvp_arch_restart_files"
+RESTART_SC = "be_mvp_arch_restart_sc"
+RESTART_FENCE = "be_mvp_arch_restart_fence_vvma"
+RESTART_DUMP = ("be_mvp_exec_restart_dump", "be_mvp_arch_restart_dump")
+RESTART_SEED = ("be_mvp_exec_restart_seed", "be_mvp_arch_restart_seed")
+RESTART_EXTENSION = "restart_extension"
+LOG_EXTEND = "be_mvp_log_extend"
+RESTART_ALWAYS = (RESTART, RESTART_POST, RESTART_POINT, RESTART_ROUTE,
+                  RESTART_HVIP, RESTART_SC, RESTART_FENCE)
+RESTART_BOUNDARY = (RESTART_HVIEN, RESTART_SSTATEEN0, RESTART_FILES)
+RESTART_VS_OBJECT = "mvp-sha256-vs.o"
+RESTART_PERMISSIONS = {"pause": 1, "terminate": 2, "enter": 4, "restart": 8}
+# Step 7's files (src/mvp-trap.S): files 1 to 7, the rows' aia-guests;
+# in each, eidelivery (0x70), eithreshold (0x72), and the 4 eip (from
+# 0x80) and 4 eie (from 0xc0) registers of 256 identities on RV64, the
+# even ones; hstatus.VGEIN (bits 17:12) set to each file's number, and
+# then restored.
+RESTART_FILE_COUNT = 7
+RESTART_SELECTS = (0x70, 0x72) + tuple(
+    first + 2 * index for first in (0x80, 0xC0) for index in range(4))
+RESTART_TEST = {}
+RESTART_H = MVP_DIR / "src" / "mvp-restart.h"
+RESTART_MARKER = "be_mvp_restart_test"
 # The log page's bytes in use (src/mvp-log.h): its header and capacity.
 LOG_USED_BYTES = 128 + 41 * 96
 MVP_LAYOUT_SYMBOL = "be_mvp_payload_layout"
@@ -1093,7 +1140,8 @@ REQUIRED_SYMBOLS = (
 MONITOR, GUEST_FLAVOUR = "riscv", "linux"
 CSR_NAMES = {
     0x100: "sstatus", 0x104: "sie", 0x105: "stvec", 0x106: "scounteren",
-    0x10A: "senvcfg", 0x140: "sscratch", 0x141: "sepc", 0x142: "scause",
+    0x10A: "senvcfg", 0x10C: "sstateen0", 0x140: "sscratch", 0x141: "sepc",
+    0x142: "scause",
     0x143: "stval", 0x144: "sip", 0x14D: "stimecmp", 0x150: "siselect",
     0x151: "sireg", 0x15C: "stopei", 0x180: "satp",
     0x200: "vsstatus", 0x204: "vsie", 0x205: "vstvec", 0x240: "vsscratch",
@@ -1451,7 +1499,7 @@ FLIP_VARIANT = "self-report-flip"
 # image the reference's but for the shim and the monitor; shim-rule is
 # two-guests-off's, and is checked against it.
 OFF_COPIES = {"two-guests-off": "two-guests", "te-poc-off": "te-poc",
-              "anchor-off": "anchor"}
+              "anchor-off": "anchor", "restart-off": "restart"}
 # A monitor variant built without the boundary (ring-full's, D-12): the
 # variant it copies, checked as that variant against its scenario's off
 # copy.
@@ -1463,15 +1511,19 @@ VARIANTS = ("payload",) + DTB_VARIANTS + MONITOR_VARIANTS + ("shim-rule",) + \
 # A v2 or v3 scenario's own DTB pair, named for it (tools/gen-dts.py):
 # te-poc's and anchor's; guest/pins.txt must pin te-poc's, and anchor's
 # once its scenario is checked.
-SCENARIO_DTB_VARIANTS = ("te-poc", "anchor", "io-service", "remap")
+SCENARIO_DTB_VARIANTS = ("te-poc", "anchor", "io-service", "remap",
+                         "restart")
 PINNED_SCENARIO_DTBS = ("te-poc",)
 # A scenario with pages names this expectation schema; a scenario with a
 # unit (M15's io-service: pages with no secret page) the next; remap's
 # (M16: pages with no secret page, and the protocol's declared states,
-# changes, and extents; planning/mvp-m16-design.md, 4.2 to 4.5) the last.
+# changes, and extents; planning/mvp-m16-design.md, 4.2 to 4.5) the next;
+# restart's (M18: pages with no secret page, and its restartable VS
+# domains' copies and its bindings; INTERFACES.md, 4) the last.
 EXPECT_PAGES = "be-mvp-expect-v3"
 EXPECT_UNIT = "be-mvp-expect-v4"
 EXPECT_REMAP = "be-mvp-expect-v5"
+EXPECT_RESTART = "be-mvp-expect-v6"
 # M15 (planning/mvp-m15-design.md, 4.3): the I/O service VS domain's tree's
 # additions (unit_dt()): its ISA list's extension, its interrupt file's
 # identities (Linux takes a count of the form 64k - 1; those above are the
@@ -2368,11 +2420,24 @@ def check_tick_deadline(name, decoded):
             f"{name} does not write time + 0x{LAYOUT['TICK_TICKS']:x}")
 
 
-def check_helpers(elf, flat, base, symbols, profile, unit=False):
+def check_helpers(elf, flat, base, symbols, profile, unit=False,
+                  restart=False, boundary=False):
     """The values the MVP's helpers write, and what they read back; in an
-    io-service image (UNIT; M15, U4), the owner's two helpers too."""
+    io-service image (UNIT; M15, U4), the owner's two helpers too; and in
+    a restart image (RESTART; M18, DESIGN-3B 4.10, 3), the route's helper,
+    which sets VSSI's bit in hideleg, and step 7's, which write hvip, and
+    where the boundary is on hvien and sstateen0, zero, and read each
+    back (the files' helper: check_restart_files())."""
     helper_writes = dict(HELPER_WRITES)
     helper_reads = dict(HELPER_READS)
+    if restart:
+        helper_writes[RESTART_ROUTE] = [("hideleg", "s", ("const", 0x04))]
+        helper_reads[RESTART_ROUTE] = ["hideleg"] * 2
+        for name, csr in ((RESTART_HVIP, "hvip"),) + (
+                ((RESTART_HVIEN, "hvien"), (RESTART_SSTATEEN0, "sstateen0"))
+                if boundary else ()):
+            helper_writes[name] = [(csr, "w", ("const", 0))]
+            helper_reads[name] = [csr]
     if unit:
         helper_writes[UNIT_VGEIN] = [
             ("hstatus", "c", ("const", HSTATUS_VGEIN)),
@@ -2493,7 +2558,8 @@ def check_helpers(elf, flat, base, symbols, profile, unit=False):
 def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
                        inject_sites=0, boundary=False, breach_map=None,
                        scenario_kind=(False, False), breach_role=None,
-                       unit=False, remap=False):
+                       unit=False, remap=False, restart=False, copies=(),
+                       link_map=None):
     """The ecall/sret/fence/CSR rules over the monitor's code: the accepted
     code extent and the MVP region's text, each [start, end); the injection
     helper with inject_sites call sites (1 in an image that accepts
@@ -2507,7 +2573,10 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
     CSRs and writes (U4). In a remap image (REMAP; M16, 4.6), the serve as
     the install's second caller, or, in a test image whose row has a form
     of the install, the form's (check_remap_form()); and the protocol's
-    placement (check_remap_placement())."""
+    placement (check_remap_placement()). In a restart image (RESTART; M18,
+    DESIGN-3B 4.10), its tables (restart_tables()), its steps' callers and
+    its atomic words (check_restart_steps()), and its code's own rules
+    (check_restart_code(), COPIES its pristine copies, LINK_MAP its map)."""
     require(not boundary or profile == "mvp",
             f"a boundary-on image of profile {profile}: only an MVP "
             f"scenario image has the control role whose rules the "
@@ -2520,6 +2589,8 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
     install_extra = tuple(install_extra) + ((REMAP_SERVE,) if remap and
                                             not form and not remap_switched(
                                                 "NO_SERVE") else ())
+    # M18-3b (DESIGN-3B 4.10, 1): the restart, the install's second caller.
+    install_extra += (RESTART,) if restart else ()
     if profile == "mvp":
         require("be_mvp_send_ipi" not in symbols and
                 "be_mvp_exec_send_ipi" not in symbols,
@@ -2566,6 +2637,9 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
         for name, owners in list(IO_TEST_CSR_WRITERS.items()) + [
                 item for _, more in extra for item in more.items()]:
             csr_writers[name] = csr_writers.get(name, set()) | owners
+    if restart:
+        exempt = dict(exempt)
+        restart_tables(csr_writers, exempt, expected_sites, boundary)
     sites = {kind: {} for kind in INSTRUCTION_SITES}
     writers = {}
     kinds = {}
@@ -2610,8 +2684,9 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
         else PROBE_REFERENCE_EXTENTS,
         "VS-domain-hart", nodes)
     if profile == "mvp":
-        control = check_control_reach(elf, functions, decoded_all, symbols,
-                                      nodes, boundary)
+        control = check_control_reach(
+            elf, functions, decoded_all, symbols, nodes, boundary,
+            restart_admitted(functions, found, symbols) if restart else ())
     # M11-7: after the role rules, so that each of their defects is still
     # reported as theirs.
     if boundary:
@@ -2626,6 +2701,12 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
     if breach_map is not None:
         check_breach_code(functions, found, symbols, breach_map,
                           breach_role, boundary)
+    # M18-3b: restart's code's own rules, after the roles' and the
+    # placement's rules.
+    if restart:
+        check_restart_code(elf, flat, functions, decoded_all, found, kinds,
+                           symbols, link_map, boundary, copies,
+                           breach_map is not None)
     check_canary(elf, flat, base, found, symbols)
     by_name = {owner: decoded for owner, decoded in decoded_all}
     # beryllium-cheri: the monitor variant's trap entry and resume tail.
@@ -2639,9 +2720,10 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
                            resume[0] + resume[1], profile)
     else:
         check_resume(by_name[MVP_RESUME], symbols, resume[0],
-                     resume[0] + resume[1], profile, unit)
+                     resume[0] + resume[1], profile, unit, restart)
     check_hart_entry(by_name[MVP_ENTRY], symbols)
-    check_helpers(elf, flat, base, symbols, profile, unit)
+    check_helpers(elf, flat, base, symbols, profile, unit, restart,
+                  boundary)
     if hgatp_extra:
         require([word for _, _, word in by_name[PROBE_SWITCH]] ==
                 list(PROBE_SWITCH_WORDS),
@@ -2915,8 +2997,11 @@ def node_owner(nodes):
 
 
 def check_role_reach(elf, functions, decoded_all, symbols, roots, allowed,
-                     reference_extents, label, nodes=None):
-    """A duplicate-symbol-safe transitive role and data closure."""
+                     reference_extents, label, nodes=None, admitted=()):
+    """A duplicate-symbol-safe transitive role and data closure; the
+    functions that start at an address of ADMITTED (M18-3b: an EXTEND_LOG
+    test image's log extension, restart_admitted()) reached and followed,
+    but their extents and references not held to the role's."""
     if nodes is None:
         nodes = role_nodes(functions, decoded_all)
     owner_at = node_owner(nodes)
@@ -2943,6 +3028,8 @@ def check_role_reach(elf, functions, decoded_all, symbols, roots, allowed,
                 work.append(owner)
     for index in sorted(reached):
         start, end, owner, refs, words = nodes[index]
+        if start in admitted:
+            continue
         path = [index]
         while parent[path[-1]] is not None:
             path.append(parent[path[-1]])
@@ -2990,16 +3077,18 @@ def check_role_reach(elf, functions, decoded_all, symbols, roots, allowed,
 
 
 def check_control_reach(elf, functions, decoded_all, symbols, nodes=None,
-                        confined=False):
+                        confined=False, admitted=()):
     """The post-barrier control loop and synchronous-exception terminal,
     and in a step-2 image (CONFINED; M11-8, rule C4) the control hart's
     confined entry, whose reach must hold the shared trap vector whole;
-    returns the control role's reached nodes."""
+    returns the control role's reached nodes. ADMITTED: check_role_reach()'s
+    (M18-3b)."""
     roots = (CONTROL_LOOP, MVP_TERMINAL) + ((CONTROL_ENTRY,) if confined
                                             else ())
     nodes, reached = check_role_reach(
         elf, functions, decoded_all, symbols, roots,
-        CONTROL_CODE_EXTENTS, CONTROL_REFERENCE_EXTENTS, "control", nodes)
+        CONTROL_CODE_EXTENTS, CONTROL_REFERENCE_EXTENTS, "control", nodes,
+        admitted)
     vector = next(index for index, node in enumerate(nodes)
                   if node[0] == symbols[MVP_VECTOR])
     require(any(target == symbols[MVP_TERMINAL]
@@ -3178,6 +3267,523 @@ def check_remap_lines(remap, header):
         require(end <= header["BREACH_RECORD_OFFSET"], f"remap's "
                 f"{line.lower()} line ends at +0x{end:x}, past the hook's "
                 f"record at +0x{header['BREACH_RECORD_OFFSET']:x}")
+
+
+def restart_switched(name):
+    """Whether the restart test image's row (RESTART_TEST) has switch
+    NAME."""
+    return name in RESTART_TEST.get("row", {}).get("switches", [])
+
+
+def restart_seeded():
+    """Whether the restart test image's row has a seed (a SEED_ switch),
+    whose helper and executor entry it alone links."""
+    return any(switch.startswith("SEED_") for switch in
+               RESTART_TEST.get("row", {}).get("switches", []))
+
+
+def restart_vs_copy():
+    """Whether a restart image links the VS-domain copy of SHA-256 (D2):
+    unless its row leaves out step 6 (SKIP_DIGEST), or steps 3 to 7
+    (SKIP_CLEAR)."""
+    return not restart_switched("SKIP_CLEAR") and \
+        not restart_switched("SKIP_DIGEST")
+
+
+def check_restart_names(elf, flat, symbols, scenario, boundary):
+    """M18-3b (DESIGN-3B 4.10, 9): restart's own functions exactly in its
+    images (RESTART_ALWAYS, and RESTART_BOUNDARY in a boundary-on one
+    alone); the VS-domain copy of SHA-256 where restart_vs_copy() has it;
+    and its tests' marker, helpers, and constant exactly where the image's
+    row (RESTART_TEST) has its switch: the marker in a test image alone,
+    holding its row's mask; the dump's helper and entry under STOP; the
+    seed's under a seed; the log's extension under EXTEND_LOG."""
+    restart, switches = scenario.restart, RESTART_TEST.get(
+        "row", {}).get("switches")
+    for name, linked in [(name, restart) for name in RESTART_ALWAYS] + [
+            (name, restart and boundary) for name in RESTART_BOUNDARY] + [
+            ("be_mvp_vs_sha256", restart and restart_vs_copy()),
+            (RESTART_MARKER, bool(RESTART_TEST)),
+            (RESTART_EXTENSION, restart_switched("EXTEND_LOG"))] + [
+            (name, restart_switched("STOP")) for name in RESTART_DUMP] + [
+            (name, restart_seeded()) for name in RESTART_SEED]:
+        require((name in symbols) == linked,
+                f"{name} is {'missing from' if linked else 'linked in'} "
+                f"the image of scenario {scenario.name}" + (
+                    f", whose row's switches are {switches}"
+                    if switches is not None else ""))
+    if RESTART_TEST:
+        at, mask = symbols[RESTART_MARKER] - BASE, RESTART_TEST["mask"]
+        require(symbol_size(elf, RESTART_MARKER) == 8 and
+                flat[at:at + 8] == struct.pack("<Q", mask),
+                f"{RESTART_MARKER} holds {flat[at:at + 8].hex()}, not its "
+                f"row's mask 0x{mask:x}")
+
+
+def select_restart_test(spec, expect):
+    """RESTART_TEST for --restart-test NAME:SWITCHES
+    (planning/mvp-m18-design.md, 5.3): NAME a restart test row's
+    expectation's image, SWITCHES its row's (src/mvp-restart.h's names,
+    comma-separated, or -), each once. A NAME that ends -off is built with
+    the off copy's monitor, the boundary off, as EXTEND_LOG's must be;
+    any other pairs with restart's descriptor, as remap's test images
+    pair with remap's. Its trees are its expectation's."""
+    name, _, listed = spec.partition(":")
+    switches = [] if listed == "-" else listed.split(",")
+    bits = remap_test_bits(RESTART_H, "RESTART")
+    off = name.endswith("-off")
+    require(expect is not None and expect.get("schema") == EXPECT_RESTART
+            and expect["image"] == name == expect.get(
+                "restart_test", {}).get("row") and
+            set(switches) <= set(bits) and
+            len(set(switches)) == len(switches) and
+            (off or "EXTEND_LOG" not in switches),
+            f"--restart-test {spec}: not a restart test row's "
+            f"expectation's image, its switches src/mvp-restart.h's, each "
+            f"once, and EXTEND_LOG an -off image's alone")
+    if not off:
+        global BOUNDARY_IMAGES
+        require("restart" in BOUNDARY_IMAGES and name not in PAIRING and
+                "restart" in PARTITION_IDENTITIES, f"test image {name} has "
+                f"no boundary-on pair restart (--partition-report)")
+        PAIRING[name] = "restart"
+        BOUNDARY_IMAGES = BOUNDARY_IMAGES | {name}
+    RESTART_TEST.update(
+        row={"name": name, "switches": switches},
+        mask=sum(1 << bits[switch] for switch in switches),
+        trees=[next(item["digest"] for item in expect["log"]["ranges"]
+                    if item["object"] == "device-tree" and
+                    item["domain"] == domain) for domain in (0, 1)])
+
+
+def restart_tables(csr_writers, exempt, expected_sites, boundary):
+    """M18-3b (DESIGN-3B 4.10, 2 and 3): a restart image's CSR writers,
+    its forbidden CSRs' accessors, and its sites, into the tables: the
+    route's helper sets hideleg, and step 7's writes hvip; in a
+    boundary-on image step 7's helpers alone access hvien, sstateen0,
+    vsiselect, and vsireg, and its files' helper writes hstatus too
+    (check_restart_files()); its fence's helper holds the one
+    hfence.vvma; and a test image's dump (STOP) and seed (SEED_*) helpers
+    where their switches put them, the dump reading what it reads."""
+    dump, seed = RESTART_DUMP[1], RESTART_SEED[1]
+    stop = {dump} if restart_switched("STOP") else set()
+    writers = {"hideleg": {RESTART_ROUTE}, "hvip": {RESTART_HVIP} | (
+        {seed} if restart_switched("SEED_VSSIP") or
+        restart_switched("SEED_LOCAL13") else set()),
+        "vstimecmp": {seed} if restart_switched("SEED_VSSIP") else set()}
+    access = {}
+    if boundary:
+        files = {RESTART_FILES} | (
+            {seed} if restart_switched("SEED_FILES") else set())
+        local = {seed} if restart_switched("SEED_LOCAL13") else set()
+        writers.update(
+            hvien={RESTART_HVIEN} | local, sstateen0={RESTART_SSTATEEN0} | (
+                {seed} if restart_switched("SEED_SSTATEEN0") else set()),
+            vsiselect=files | stop, vsireg=files, hstatus=files | stop)
+        access = {"hvien": {RESTART_HVIEN} | local | stop,
+                  "vsiselect": files | stop, "vsireg": files | stop,
+                  "hstateen0": stop}
+    for name, owners in writers.items():
+        csr_writers[name] = csr_writers.get(name, set()) | owners
+    for name, owners in access.items():
+        exempt[name] = exempt.get(name, set()) | owners
+    expected_sites["hfence.vvma"] = {RESTART_FENCE: 1}
+
+
+def restart_admitted(functions, found, symbols):
+    """M18-3b (DESIGN-3B 4.10, 9; 5.3, row 19's control): in an EXTEND_LOG
+    test image, an off copy's alone (src/mvp-restart.h), hart 0 extends a
+    launch register after the barrier by the log module's own extension:
+    the starts of be_mvp_log_extend and of what it reaches, which the
+    control role's reach then admits; in any other image, none."""
+    if not restart_switched("EXTEND_LOG"):
+        return set()
+    extents, reached, _ = reachable_functions(
+        functions, found, symbols, (LOG_EXTEND,), "log extension")
+    return {start for start, _, owner in extents if owner in reached}
+
+
+def call_sites(found, owner, target):
+    """The pcs of OWNER's calls (link 1) to the address TARGET."""
+    return [pc for pc, at, link in found.get(owner, ())
+            if at == target and link == 1]
+
+
+def check_restart_steps(found, symbols, kinds, breach):
+    """M18-3b (DESIGN-3B 4.10, 1 and 2): be_mvp_restart calls each of the
+    first entry's steps that it makes again (RESTART_STEPS) once; of
+    them, RESTART_SHARED have no other caller than the first entry (the
+    install by INSTALL_CALLERS' rule, check_references()); and its
+    store-conditional's helper holds the one SC, and no function an
+    atomic or a cache-block word, where no hook does (a breach image's,
+    check_breach_kinds())."""
+    for name in RESTART_STEPS:
+        sites = call_sites(found, RESTART, symbols[name])
+        require(len(sites) == 1, f"{RESTART} calls {name} at "
+                f"{[hex(pc) for pc in sites]}, not once")
+    for name in RESTART_SHARED:
+        callers = sorted({owner for owner, references_ in found.items()
+                          for _, at, _ in references_
+                          if at == symbols[name]})
+        require(callers == sorted((MVP_HART_MAIN, RESTART)),
+                f"{name} is named by {callers}, not by {MVP_HART_MAIN} "
+                f"and {RESTART} alone")
+    sc = {RESTART_SC: {"sc": 1}}
+    require(kinds.get(RESTART_SC) == sc[RESTART_SC] and
+            (breach or kinds == sc), f"atomic and other words {kinds}, "
+            f"expected {sc}")
+
+
+def returning_functions(functions, decoded_all, found):
+    """The functions that may return to their caller: each with a return
+    (jalr zero, 0(ra), or c.jr ra), an indirect jump that names no
+    function, or a jump to a function that may return."""
+    starts = {value: owner for (value, _, _), (owner, _) in
+              zip(functions, decoded_all)}
+    returning, tails = set(), {}
+    for owner, decoded in decoded_all:
+        named = {pc for pc, _, _ in found[owner]}
+        for pc, width, word in decoded:
+            insn = decode(word, width, pc)
+            if word in (0x00008067, 0x8082) or (
+                    insn.get("indirect") and insn.get("stop") and
+                    pc not in named):
+                returning.add(owner)
+        tails[owner] = {starts[target] for _, target, link in found[owner]
+                        if link == 0 and target in starts and
+                        starts[target] != owner}
+    while True:
+        more = {owner for owner, targets in tails.items()
+                if owner not in returning and targets & returning}
+        if not more:
+            return returning
+        returning |= more
+
+
+def reach_within(decoded, stops, removed=()):
+    """The pcs of one function (DECODED) that its entry reaches: each word
+    falls through, a branch also to its target, a jump to its own target
+    alone, inside the function; a return, an indirect jump, or a call at a
+    pc of STOPS (to a function that never returns) ends a path; and no
+    path passes a pc of REMOVED."""
+    words = {pc: (width, word) for pc, width, word in decoded}
+    seen, work = set(), [decoded[0][0]]
+    while work:
+        pc = work.pop()
+        if pc in seen or pc in removed or pc not in words:
+            continue
+        seen.add(pc)
+        width, word = words[pc]
+        insn = decode(word, width, pc)
+        if insn.get("branch") is not None:
+            work += [insn["branch"], pc + width]
+        elif insn.get("jump") is not None and insn.get("stop"):
+            work.append(insn["jump"])
+        elif not insn.get("stop") and pc not in stops:
+            work.append(pc + width)
+    return seen
+
+
+def check_restart_point(functions, decoded_all, found, symbols):
+    """M18-3b (DESIGN-3B 4.10, 5): be_mvp_restart calls the completion
+    point's helper (step 17), the record's post, and the tail's entry
+    once each; every path from its entry to the post's call passes the
+    point's, and every path to the tail's entry's call the post's, its
+    calls to functions that never return ending their paths; and the
+    tail's entry never returns: its one reference a call of, or a jump
+    to, the resume tail (whose one SRET check_resume() holds), and no
+    return in it."""
+    by_name = dict(decoded_all)
+    entry = next(owner for owner in found if EXEC_RESUME in
+                 owner.split("/"))
+    require([at for _, at, link in found[entry] if link in (0, 1)] ==
+            [symbols[MVP_RESUME]] and len(found[entry]) == 1 and not any(
+                word in (0x00008067, 0x8082)
+                for _, _, word in by_name[entry]),
+            f"{EXEC_RESUME} names {found[entry]}: not one call of, or jump "
+            f"to, {MVP_RESUME}, and no return")
+    starts = {value: owner for (value, _, _), (owner, _) in
+              zip(functions, decoded_all)}
+    returning = returning_functions(functions, decoded_all, found)
+    calls = {pc: at for pc, at, link in found[RESTART] if link == 1}
+    stops = {pc for pc, at in calls.items()
+             if starts.get(at) not in returning}
+    sites = {}
+    for name in (RESTART_POINT, RESTART_POST, EXEC_RESUME):
+        sites[name] = [pc for pc, at in calls.items()
+                       if at == symbols[name]]
+        require(len(sites[name]) == 1, f"{RESTART} calls {name} at "
+                f"{[hex(pc) for pc in sites[name]]}, not once")
+    point, post, resume = (sites[name][0] for name in (
+        RESTART_POINT, RESTART_POST, EXEC_RESUME))
+    decoded = by_name[RESTART]
+    require({point, post, resume} <= reach_within(decoded, stops),
+            f"{RESTART}'s entry does not reach its calls of the point, the "
+            f"post, and the tail")
+    for before, after, label in ((point, post, "the point before the post"),
+                                 (post, resume, "the post before the tail")):
+        require(after not in reach_within(decoded, stops, {before}),
+                f"a path of {RESTART} reaches its call at 0x{after:x} "
+                f"without its call at 0x{before:x}: not {label}")
+
+
+def check_restart_reach(functions, found, symbols):
+    """M18-3b (DESIGN-3B 4.10, 6; the design's 6.3, condition 4):
+    be_mvp_restart reaches neither the boundary's confine nor a firmware
+    call (a function that calls the SBI's) that the first entry
+    (be_mvp_hart_main) does not reach, each reach without the trap
+    vector, whose address each forms for stvec. (No boot-role function:
+    the VS-domain hart's role rule, which reaches be_mvp_restart.)"""
+    reached = {root: reachable_functions(
+        functions, found, symbols, (root,), root,
+        lambda _, target: target == symbols[MVP_VECTOR])[1]
+        for root in (RESTART, MVP_HART_MAIN)}
+    require(not any(EXEC_CONFINE in owner.split("/")
+                    for owner in reached[RESTART]),
+            f"{RESTART} reaches {EXEC_CONFINE}")
+    firmware = {root: {owner for owner in owners if any(
+        at == symbols[R3_SBI] for _, at, _ in found[owner])}
+        for root, owners in reached.items()}
+    require(firmware[RESTART] <= firmware[MVP_HART_MAIN],
+            f"{RESTART} reaches the firmware through "
+            f"{sorted(firmware[RESTART] - firmware[MVP_HART_MAIN])}, which "
+            f"the first entry does not")
+
+
+def formed_values(decoded):
+    """Each (pc, value) that one function forms in a register from
+    constants alone, by lui, auipc, addi, addiw, slli, c.li, c.lui,
+    c.addi, c.addiw, c.slli, and c.mv in straight-line code: every other
+    write drops its register's value, and every jump or call, and every
+    jump's or branch's target, all of them."""
+    joins = set()
+    for pc, width, word in decoded:
+        insn = decode(word, width, pc)
+        joins |= {insn[key] for key in ("jump", "branch")
+                  if insn.get(key) is not None}
+    regs, out = {}, []
+    for pc, width, word in decoded:
+        if pc in joins:
+            regs = {}
+        insn = decode(word, width, pc)
+        rd, value = insn.get("rd"), None
+        if width == 4:
+            opcode, funct3 = word & 0x7F, (word >> 12) & 7
+            rs1, imm = (word >> 15) & 0x1F, signed(word >> 20, 12)
+            source = 0 if rs1 == 0 else regs.get(rs1)
+            if opcode == 0x37:
+                value = signed(word & 0xFFFFF000, 32)
+            elif opcode == 0x17:
+                value = pc + signed(word & 0xFFFFF000, 32)
+            elif opcode in (0x13, 0x1B) and funct3 == 0 and \
+                    source is not None:
+                value = source + imm if opcode == 0x13 else \
+                    signed((source + imm) & 0xFFFFFFFF, 32)
+            elif opcode == 0x13 and funct3 == 1 and word >> 26 == 0 and \
+                    source is not None:
+                value = source << ((word >> 20) & 0x3F)
+        else:
+            kind = (word & 3) << 3 | (word >> 13) & 7
+            low = signed((word >> 12 & 1) << 5 | (word >> 2) & 0x1F, 6)
+            source = regs.get(rd)
+            if kind == 10:
+                value = low
+            elif kind == 11 and rd != 2:
+                value = low << 12
+            elif kind in (8, 9) and source is not None:
+                value = source + low if kind == 8 else \
+                    signed((source + low) & 0xFFFFFFFF, 32)
+            elif kind == 16 and source is not None:
+                value = source << ((word >> 12 & 1) << 5 | (word >> 2) &
+                                   0x1F)
+            elif kind == 20 and not word >> 12 & 1 and insn.get("base"):
+                value = regs.get(insn["base"])
+        if insn.get("jump") is not None or insn.get("indirect") or \
+                insn.get("call") or insn.get("stop"):
+            regs = {}
+            continue
+        if rd:
+            if value is None:
+                regs.pop(rd, None)
+            else:
+                regs[rd] = value & MASK64
+                out.append((pc, value & MASK64))
+    return out
+
+
+def check_restart_formed(functions, decoded_all, copies):
+    """M18-3b (DESIGN-3B 4.10, 7; W2): no function outside the boot text
+    (the monitor's and the MVP's) forms an address inside a restartable
+    VS domain's pristine copy (COPIES, each [low, high)): hart 0's fill,
+    before the barrier, alone; the restart reads its copy's address from
+    its published words."""
+    boot = ((LAYOUT["MONITOR_BOOT_TEXT_HPA"],
+             LAYOUT["MONITOR_BOOT_TEXT_HPA"] +
+             LAYOUT["MONITOR_BOOT_TEXT_BYTES"]),
+            (LAYOUT["MVP_BOOT_TEXT_HPA"],
+             LAYOUT["MVP_BOOT_TEXT_HPA"] + LAYOUT["MVP_BOOT_TEXT_BYTES"]))
+    for (value, _, _), (owner, decoded) in zip(functions, decoded_all):
+        if any(low <= value < high for low, high in boot):
+            continue
+        for pc, formed in formed_values(decoded):
+            require(not any(low <= formed < high for low, high in copies),
+                    f"{owner} forms 0x{formed:x}, inside a pristine copy, "
+                    f"at 0x{pc:x}")
+
+
+def check_restart_copy(flat, functions, found, symbols, map_text):
+    """M18-3b (DESIGN-3B 4.10, 8; D2): the VS-domain copy of SHA-256,
+    each of its input sections hart 0's of the same name less .mvp.vs and
+    of its size: its code word for word hart 0's but for the immediates
+    of its references, each naming what hart 0's names (in the copy; the
+    same outside both copies; or, for a constant that the linker merged
+    outside the map's sections, a doubleword of the same bytes), and its
+    data byte for byte; and its functions reached by the VS-domain hart
+    through be_mvp_restart alone."""
+    entries = map_entries(map_text)
+    hart0 = {section: address for address, _, name, section in entries
+             if name == "mvp-sha256.o"}
+    sizes = {section: size for _, size, name, section in entries
+             if name == "mvp-sha256.o"}
+    pairs = []
+    for address, size, name, section in entries:
+        if name != RESTART_VS_OBJECT:
+            continue
+        own = section.removeprefix(".mvp.vs")
+        require(own != section and sizes.get(own) == size,
+                f"{RESTART_VS_OBJECT}'s {section} at 0x{address:x} has no "
+                f"input section of its size in mvp-sha256.o")
+        pairs.append((hart0[own], address, size, section))
+    require(pairs, f"the link map places no {RESTART_VS_OBJECT}")
+
+    def moved(target):
+        return next((address + target - low for low, address, size, _ in
+                     pairs if low <= target < low + size), target)
+    masks = {0x03: 0xFFFFF, 0x13: 0xFFFFF, 0x1B: 0xFFFFF, 0x67: 0xFFFFF,
+             0x23: 0x1FFF07F}
+    for low, address, size, section in pairs:
+        if ".text" not in section:
+            require(flat[address - BASE:address - BASE + size] ==
+                    flat[low - BASE:low - BASE + size],
+                    f"the VS-domain copy's {section} differs from hart "
+                    f"0's")
+            continue
+        words, named = [], []
+        for start in (low, address):
+            decoded = instructions(flat, start, start + size, BASE)
+            refs = references(decoded, section)
+            pcs = {pc for pc, _, _ in refs}
+            named.append([(pc - start, at, link) for pc, at, link in refs])
+            words.append([(width, word if width == 2 else
+                           word & 0xFFF if word & 0x7F in (0x17, 0x6F) else
+                           word & masks.get(word & 0x7F, MASK64)
+                           if pc in pcs else word)
+                          for pc, width, word in decoded])
+        require(words[0] == words[1], f"the VS-domain copy's {section} "
+                f"differs from hart 0's but for its references")
+        require(len(named[0]) == len(named[1]) and all(
+            offset == other and link == other_link and (
+                at == moved(target) or link is None and
+                moved(target) == target and
+                flat[at - BASE:at - BASE + 8] ==
+                flat[target - BASE:target - BASE + 8])
+            for (offset, target, link), (other, at, other_link) in
+            zip(*named)), f"the VS-domain copy's {section} names what "
+            f"hart 0's does not")
+    text = [(address, address + size) for _, address, size, section in pairs
+            if ".text" in section]
+    extents, outside, _ = reachable_functions(
+        functions, found, symbols, DOMAIN_ROOTS, "VS-domain-hart",
+        lambda _, target: target in (symbols[RESTART],
+                                     symbols[MVP_TERMINAL]))
+    _, inside, _ = reachable_functions(functions, found, symbols,
+                                       (RESTART,), RESTART)
+    copy = {owner for start, _, owner in extents
+            if any(low <= start < high for low, high in text)}
+    require(copy & inside, f"{RESTART} reaches none of the VS-domain "
+            f"copy's functions {sorted(copy)}")
+    require(not copy & outside, f"the VS-domain copy's "
+            f"{sorted(copy & outside)} reached other than through "
+            f"{RESTART}")
+
+
+def check_restart_files(decoded):
+    """M18-3b (DESIGN-3B 4.10, 3; W1): step 7's files' helper writes
+    hstatus only to set VGEIN to each file's number and to restore its
+    saved field, and vsiselect and vsireg only to clear and read each
+    file's registers (RESTART_SELECTS) and restore vsiselect. Its one loop
+    counts t5 from 1, once at its head before it, by one in it, while t5
+    is at most RESTART_FILE_COUNT; VGEIN is set from t5 shifted to its
+    field; hstatus and vsiselect saved in t3 and t4 before the loop and
+    kept to its end."""
+    require(all(width == 4 for _, width, _ in decoded),
+            f"{RESTART_FILES} holds a compressed instruction")
+    words = [word for _, _, word in decoded]
+    writes, reads, _, stores = track(decoded, preserve_at_joins=(28, 29))
+    vgein, field = HSTATUS_VGEIN, ("const", HSTATUS_VGEIN)
+    wanted = [("hstatus", "c", field), ("hstatus", "s", None)] + [
+        write for select in RESTART_SELECTS for write in (
+            ("vsiselect", "w", ("const", select)),
+            ("vsireg", "w", ("const", 0)))] + [
+        ("vsiselect", "w", ("const", select))
+        for select in RESTART_SELECTS] + [
+        ("vsiselect", "w", ("csr", "vsiselect", MASK64)),
+        ("hstatus", "c", field), ("hstatus", "s", ("csr", "hstatus", vgein))]
+    actual = [(csr, operation, value) for _, csr, operation, value in writes]
+    require(actual == wanted and not stores and
+            [csr for _, csr in reads] == ["hstatus", "vsiselect", "hstatus",
+                                          "hstatus"] + ["vsireg"] * len(
+                RESTART_SELECTS) + ["hstatus", "hstatus"],
+            f"{RESTART_FILES} writes {actual}, expected {wanted}")
+
+    def setting(register):
+        return [index for index, word in enumerate(words)
+                if (word >> 7) & 0x1F == register and word & 0x7F in (
+                    0x03, 0x13, 0x17, 0x1B, 0x33, 0x37, 0x3B, 0x67, 0x6F) or
+                (word & 0x7F == 0x73 and (word >> 12) & 7 and
+                 (word >> 7) & 0x1F == register)]
+    branches = [index for index, word in enumerate(words)
+                if word & 0x7F == 0x63]
+    jumps = [index for index, word in enumerate(words)
+             if word & 0x7F in (0x67, 0x6F)]
+    head = decode(words[branches[0]], 4, decoded[branches[0]][0]).get(
+        "branch") if len(branches) == 1 else None
+    first = next((index for index, (pc, _, _) in enumerate(decoded)
+                  if pc == head), None)
+    loop_set = writes[1][0] if len(writes) > 1 else None
+    require(first is not None and branches[0] > first and
+            words[branches[0]] & 0x01FFF07F == 7 << 15 | 30 << 20 | 7 << 12 |
+            0x63 and words[branches[0] - 1] == RESTART_FILE_COUNT << 20 |
+            7 << 7 | 0x13 and
+            [words[index] for index in setting(30)] ==
+            [1 << 20 | 30 << 7 | 0x13, 1 << 20 | 30 << 15 | 30 << 7 | 0x13] and
+            setting(30)[0] < first < setting(30)[1] < branches[0] and
+            first <= loop_set < branches[0] and words[loop_set - 1] ==
+            12 << 20 | 30 << 15 | 1 << 12 | 7 << 7 | 0x13 and
+            setting(28)[0] == 0 and len(setting(28)) == 2 and
+            setting(28)[1] > branches[0] and setting(29) == [1] and
+            jumps == [len(words) - 1] and words[-1] == 0x00008067,
+            f"{RESTART_FILES}'s loop does not set VGEIN to 1 to "
+            f"{RESTART_FILE_COUNT}, from t5, with hstatus and vsiselect kept")
+
+
+def check_restart_code(elf, flat, functions, decoded_all, found, kinds,
+                       symbols, map_text, boundary, copies, breach):
+    """M18-3b's code rules for a restart image, after the role and
+    placement rules (DESIGN-3B 4.10, 1, 2's atomic words, 5 to 8, and 3's
+    W1): check_restart_steps(), check_restart_point(),
+    check_restart_reach(), check_restart_formed(), check_restart_copy()
+    where the image links the copy, and check_restart_files() where the
+    boundary is on."""
+    require(map_text is not None, "a restart image needs its link map")
+    check_restart_steps(found, symbols, kinds, breach)
+    check_restart_point(functions, decoded_all, found, symbols)
+    check_restart_reach(functions, found, symbols)
+    check_restart_formed(functions, decoded_all, copies)
+    if restart_vs_copy():
+        check_restart_copy(flat, functions, found, symbols, map_text)
+    if boundary:
+        check_restart_files(dict(decoded_all)[RESTART_FILES])
 
 
 def object_sections(data):
@@ -3937,8 +4543,12 @@ def check_hart_entry(decoded, symbols, owner=MVP_ENTRY, call=MVP_HART_MAIN):
     check_block_arithmetic(decoded, symbols, owner)
 
 
-def resume_checks(symbols, profile):
-    """Every check the resume tail must make, and nothing else."""
+def resume_checks(symbols, profile, restart=False):
+    """Every check the resume tail must make, and nothing else; in a
+    restart image (M18, planning/mvp-m18-design.md, 4.7), hideleg the
+    doorbell's route beside VSTI, and hie and hvip each also free to hold
+    VSSI's bit."""
+    route = 0x40 | (0x04 if restart else 0)
     return {
         ("eq", "sscratch", MASK64, "arg:a0"),
         ("ne", "sscratch", MASK64,
@@ -3953,9 +4563,9 @@ def resume_checks(symbols, profile):
         ("eq", "sstatus", 0xDE722, f"mem:a0+{EXIT_WORDS[0][1]}&0x100"),
         ("eq", "hstatus", 0x73F380 & ~HSTATUS_SPVP, 0x80),
         ("eq", "hedeleg", MASK64, "arg:a2"),
-        ("eq", "hideleg", MASK64, 0x40),
-        ("eq", "hie", MASK64 & ~0x40, 0),
-        ("eq", "hvip", 0x444, 0),
+        ("eq", "hideleg", MASK64, route),
+        ("eq", "hie", MASK64 & ~route, 0),
+        ("eq", "hvip", 0x444 & ~(route & 0x04), 0),
         ("eq", "hcounteren", MASK64, 0x2),
         ("eq", "htimedelta", MASK64, 0),
         ("eq", "henvcfg", MASK64, ARMED_HENVCFG[MONITOR]),
@@ -3964,7 +4574,8 @@ def resume_checks(symbols, profile):
     }
 
 
-def check_resume(decoded, symbols, start, end, profile, unit=False):
+def check_resume(decoded, symbols, start, end, profile, unit=False,
+                 restart=False):
     """Call free; sepc and the GPRs; one SRET; the plan's checks; in an
     io-service image (UNIT; M15), the accepted checks on the tail's own
     path, and the owner's branch by U3 (check_unit_resume())."""
@@ -4017,7 +4628,7 @@ def check_resume(decoded, symbols, start, end, profile, unit=False):
             "resume tail does not clear SPP, set it from the saved SPVP, "
             f"and then write only sepc from the frame: {actual_writes}")
     found = {check[1:] for check in checks}
-    wanted = resume_checks(symbols, profile)
+    wanted = resume_checks(symbols, profile, restart)
     require(len(checks) == len(found) and found == wanted,
             f"resume checks differ: missing "
             f"{sorted(map(str, wanted - found))}, extra "
@@ -4319,15 +4930,19 @@ def map_entries(map_text):
     return entries
 
 
-def check_placement(symbols, map_text, probe, extra_assembly, unit=False):
+def check_placement(symbols, map_text, probe, extra_assembly, unit=False,
+                    restart=False):
     """M11-3's role layout: MVP inputs lie in the monitor role extents or
     the MVP region, accepted inputs never enter the MVP region, and the
     generated configuration alone occupies .monitor.input; io-service's
     objects (UNIT_OBJECTS and UNIT_DOMAIN_OBJECTS, M15) in its image
-    (UNIT) alone."""
+    (UNIT) alone; and the VS-domain copy of SHA-256 (M18, D2) in the MVP
+    VS-domain-hart extent of a restart image (RESTART) alone, which links
+    it unless its row leaves out the digest (restart_vs_copy())."""
     objects = MVP_C_OBJECTS + (UNIT_OBJECTS + UNIT_DOMAIN_OBJECTS if unit
                                else ()) + (IO_TEST_OBJECTS if IO_TEST
-                                           else ())
+                                           else ()) + (
+        (RESTART_VS_OBJECT,) if restart and restart_vs_copy() else ())
     code = (symbols["__be_monitor_code_start"],
             symbols["__be_monitor_code_end"])
     data = (symbols["__be_monitor_data_start"],
@@ -4361,6 +4976,8 @@ def check_placement(symbols, map_text, probe, extra_assembly, unit=False):
         role, end, allowed = roles[0]
         if IO_TEST and role in IO_TEST_ROLES:
             allowed = allowed | set(IO_TEST_OBJECTS)
+        if restart and role == "MVP VS-domain-hart":
+            allowed = allowed | {RESTART_VS_OBJECT}
         require(address + size <= end,
                 f"{name}'s {section} at 0x{address:x}+0x{size:x} leaves "
                 f"the {role} extent")
@@ -4550,9 +5167,13 @@ class Scenario:
         self.unit = bool(expect) and expect.get("schema") == EXPECT_UNIT
         # M16: remap's (v5) pages too; with its protocol's extents.
         self.remap = bool(expect) and expect.get("schema") == EXPECT_REMAP
+        # M18: restart's (v6) too; with its VS domains' copies.
+        self.restart = bool(expect) and \
+            expect.get("schema") == EXPECT_RESTART
         self.pages = bool(expect) and expect.get("schema") in (
-            EXPECT_PAGES, EXPECT_UNIT, EXPECT_REMAP)
-        self.secret = self.pages and not self.unit and not self.remap
+            EXPECT_PAGES, EXPECT_UNIT, EXPECT_REMAP, EXPECT_RESTART)
+        self.secret = self.pages and not self.unit and not self.remap and \
+            not self.restart
         # A v2 scenario stages its own DTB pair, with its roles' bootargs.
         self.dtb_variant = self.name if self.name in SCENARIO_DTB_VARIANTS \
             else None
@@ -4945,11 +5566,11 @@ def check_canary(elf, flat, base, found, symbols):
                 f"{MVP_LOG_CANARY_SYMBOL}")
 
 
-def report_grants(report):
+def report_grants(report, words=MGMT_PERMISSIONS):
     """The management grants the authority report gives
     (planning/mvp-m2-plan.md, Q3), in its order: each domain grant's
     requester and target as domain indices and its permissions as
-    bits."""
+    bits, WORDS' (M18's vocabulary: RESTART_PERMISSIONS)."""
     subjects = {subject["name"]: subject["domain_index"]
                 for subject in report["subjects"]}
     grants = []
@@ -4957,12 +5578,12 @@ def report_grants(report):
         if grant["class"] != "domain":
             continue
         require(grant["permissions"] and
-                set(grant["permissions"]) <= set(MGMT_PERMISSIONS),
-                f"the report's domain grant {grant} is not pause or "
-                f"terminate")
+                set(grant["permissions"]) <= set(words),
+                f"the report's domain grant {grant} is not "
+                f"{' or '.join(words)}")
         grants.append({"from": subjects[grant["subject"]],
                        "to": subjects[grant["object"]],
-                       "permissions": sum(MGMT_PERMISSIONS[permission]
+                       "permissions": sum(words[permission]
                                           for permission in
                                           grant["permissions"])})
     return grants
@@ -5020,22 +5641,24 @@ def check_mgmt_record(elf, flat, base, scenario):
     grants = [dict(zip(GRANT_WORDS, words[index * len(GRANT_WORDS):
                                           (index + 1) * len(GRANT_WORDS)]))
               for index in range(count)]
+    # M18: restart's grants hold the vocabulary's words (INTERFACES.md, 2).
+    names = RESTART_PERMISSIONS if scenario.restart else MGMT_PERMISSIONS
     for index, grant in enumerate(grants):
         require(grant["from"] in (0, 1) and grant["to"] in (0, 1) and
                 grant["from"] != grant["to"] and
-                grant["permissions"] in (1, 2, 3) and
+                0 < grant["permissions"] <= sum(names.values()) and
                 all((other["from"], other["to"]) !=
                     (grant["from"], grant["to"]) for other in grants[:index]),
                 f"the linked grant {index} {grant} breaks the grants' rules")
     expected = [{"from": grant["from"], "to": grant["to"],
-                 "permissions": sum(MGMT_PERMISSIONS[permission]
+                 "permissions": sum(names[permission]
                                     for permission in grant["permissions"])}
                 for grant in scenario.expect.get("grants", [])]
     require(grants == expected,
             f"the linked grants {grants} are not the expectation's "
             f"{expected}")
     if scenario.report is not None:
-        wanted = report_grants(scenario.report)
+        wanted = report_grants(scenario.report, names)
         require(grants == wanted,
                 f"the linked grants {grants} are not the report's {wanted}")
     return grants
@@ -5138,13 +5761,23 @@ def check_profiles(constants, scenario):
             page_rights[extent["domain"]].append(
                 ("states extent", int(extent["hpa"], 16),
                  int(extent["bytes"], 16), "r"))
+    # M18: a restartable VS domain's pristine copy, read in its own
+    # VS-domain hart's profile alone (planning/mvp-m18-design.md, 4.3).
+    if scenario.restart:
+        for copy in scenario.expect["restart"]["restartable"]:
+            page_rights[copy["domain"]].append(
+                ("pristine copy", int(copy["hpa"], 16),
+                 int(copy["bytes"], 16), "r"))
 
+    name = "restart" if scenario.restart else scenario.name
     expected = {"two-guests": (6, 6), "te-poc": (7, 7),
                 "anchor": (8, 9), "io-service": (8, 9),
-                "remap": (8, 8)}[scenario.name]
-    # The nine-entry profile first: anchor's protected VS domain's, and
-    # io-service's owner's (M15).
-    domains = (1, 0) if scenario.name in ("anchor", "io-service") else (0, 1)
+                "remap": (8, 8), "restart": (8, 9)}[name]
+    # The nine-entry profile first: anchor's protected VS domain's,
+    # io-service's owner's (M15), and restart's restartable VS domain's
+    # (M18).
+    domains = (1, 0) if name in ("anchor", "io-service", "restart") \
+        else (0, 1)
     for domain in domains:
         root = constants[f"G{domain}_ROOT_HPA"]
         entries = [
@@ -5280,7 +5913,7 @@ def check_monitor(toolchain, elf_data, flat, base, layout, map_text=None,
         require(pages or name not in symbols,
                 f"{name} is linked in an image without pages")
     check_placement(symbols, map_text, profile if probe else None,
-                    hgatp_extra, scenario.unit)
+                    hgatp_extra, scenario.unit, scenario.restart)
     code_start = symbols["__be_monitor_code_start"]
     code_end = symbols["__be_monitor_code_end"]
     require(code_end <= MONITOR_TEXT_LIMIT, "monitor text overflow")
@@ -5320,6 +5953,11 @@ def check_monitor(toolchain, elf_data, flat, base, layout, map_text=None,
                 f"{'name' if named else 'do not name'} {exit_name} (U5)")
     check_remap_names(symbols, scenario)
     check_remap_test(elf, flat, symbols)
+    check_restart_names(elf, flat, symbols, scenario, boundary)
+    copies = tuple((int(copy["hpa"], 16), int(copy["hpa"], 16) +
+                    int(copy["bytes"], 16)) for copy in
+                   scenario.expect["restart"]["restartable"]) \
+        if scenario.restart else ()
     functions, words = check_instructions(
         elf, flat, base, ((code_start, code_end),
                           (symbols["__be_mvp_text_start"],
@@ -5328,7 +5966,8 @@ def check_monitor(toolchain, elf_data, flat, base, layout, map_text=None,
         map_text if breach else None,
         (scenario.mgmt, scenario.pages, scenario.remap),
         BREACH[image][1] if breach else None, scenario.unit,
-        remap=scenario.remap)
+        remap=scenario.remap, restart=scenario.restart, copies=copies,
+        link_map=map_text)
     if boundary:
         check_partition_identity(elf, flat, base, symbols, image)
     # M15: io-service's own rules, after the code's (U2, U6).
@@ -5920,7 +6559,7 @@ def check_boot(data, text_offset, flat, pins, kernel_expect, variant=None,
     for guest, dtb in enumerate(dtbs):
         dt_variant, bootargs, name = dtb_plan(guest, variant, scenario)
         check_dt(dtb, guest, dt_variant, bootargs, scenario.unit)
-        trees = (IO_TEST or REMAP_TEST).get("trees")
+        trees = (IO_TEST or REMAP_TEST or RESTART_TEST).get("trees")
         if trees:
             require(sha256(dtb) == trees[guest],
                     f"DTB {guest} differs from its expectation's tree")
@@ -7052,7 +7691,7 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
     resume_hvip, hvip_word = matching_word(
         elf, flat, MVP_RESUME, BASE,
         lambda value: value & 0x707F == 0x7013 and
-        signed(value >> 20, 12) == 0x444)
+        signed(value >> 20, 12) == (0x440 if scenario.restart else 0x444))
     dispatch_slot = word_slots(elf, flat, MVP_DISPATCH, BASE, 2)
     control_slot = word_slots(elf, flat, CONTROL_LOOP, BASE, 2)
     boot_slot = word_slots(elf, flat, "be_mvp_block_fill", BASE, 2)
@@ -7343,7 +7982,9 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
     guest_id_at = dtb1_offset + dtb1.index(b"be.guest=1 ") + 9 \
         if scenario.dtb_variant else \
         dtb1_offset + dtb1.index(b"be.guest=1") + 9
-    on = boundary_image(scenario.name)
+    # A restart test image's boundary is its own (an -off row's is off).
+    on = boundary_image(scenario_image(scenario) if RESTART_TEST
+                        else scenario.name)
     if not on:
         start_rule = shim_ecall(boot_img, SBI_HSM)
         start_fid = start_rule - 4 * next(
@@ -7672,6 +8313,14 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
         elfs += moved
     if REMAP_TEST:
         monitor += remap_test_mutations(elf, flat, symbols)
+    if RESTART_TEST:
+        monitor += restart_test_mutations(symbols)
+    if scenario.restart:
+        placed, mapped = restart_mutations(
+            elf, flat, symbols, map_text, scenario, on, dispatch_slot,
+            control_slot)
+        monitor += placed
+        maps += mapped
     if IO_TEST:
         placed, staged = io_test_mutations(elf, flat, boot_img)
         monitor += placed
@@ -7707,6 +8356,14 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
                             scenario=scenario)
     if scenario.remap:
         results += object_mutations(toolchain) + remap_symbol_cases(symbols)
+    if scenario.restart:
+        results += restart_symbol_cases(scenario)
+    if RESTART_TEST:
+        # M18-3b: restart_test_cases(), each refused.
+        results += under(RESTART_TEST, restart_test_cases(),
+                         lambda: check_image(
+                             toolchain, elf_data, flat, boot_img, pins,
+                             kernel, layout, map_text, scenario=scenario))
     if REMAP_TEST:
         # M16-3d: the test image checked as remap's own (no --remap-test),
         # refused for its marker, or, where its row takes remap_bound away
@@ -7858,7 +8515,8 @@ def refusals(cases):
 
 def under(test, cases, check):
     """refusals() of CHECK, run for each case (label, value, text) with
-    TEST (IO_TEST or REMAP_TEST) set to the value, then restored."""
+    TEST (IO_TEST, REMAP_TEST, or RESTART_TEST) set to the value, then
+    restored."""
     def call(value):
         saved = dict(test)
         test.clear()
@@ -7919,6 +8577,13 @@ def placement_mutations(elf, flat, symbols, dispatch_slot, control_slot):
     shared text, each by its one role call removed (C10)."""
     nops = struct.pack("<II", NOP, NOP)
     rodata = symbols["__be_mvp_rodata_start"] + 0x20
+    # M18-3b: in a restart image the restart is the VS-domain hart's second
+    # call of the STCE helper: both calls removed, in one patch.
+    stce = [call_site_in(elf, flat, caller, EXEC_STCE) for caller in (
+        MVP_HART_MAIN,) + ((RESTART,) if RESTART in symbols else ())]
+    stce_nops = bytearray(flat[min(stce) - BASE:max(stce) + 8 - BASE])
+    for site in stce:
+        stce_nops[site - min(stce):site - min(stce) + 8] = nops
     monitor = [
         ("the control loop reaches boot code", control_slot,
          call_pair(control_slot, symbols["be_mvp_log_append"]),
@@ -7934,8 +8599,7 @@ def placement_mutations(elf, flat, symbols, dispatch_slot, control_slot):
                       "be_mvp_sha256_update"), nops,
          "be_mvp_sha256_update at"),
         ("the VS-domain-hart text keeps a function only boot code reaches",
-         call_site_in(elf, flat, MVP_HART_MAIN, EXEC_STCE), nops,
-         f"{MVP_STCE} at"),
+         min(stce), bytes(stce_nops), f"{MVP_STCE} at"),
         ("the shared text keeps a function only boot code reaches",
          call_site_in(elf, flat, "be_mvp_block_check",
                       "be_mvp_bindings_valid"), nops,
@@ -8231,21 +8895,23 @@ def select_boundary(images, pairing, reports):
 
 def scenario_image(scenario):
     """The image that a check of SCENARIO's image names: its own, or a
-    test image's row (IO_TEST, REMAP_TEST), which runs under its pair's
-    descriptor."""
+    test image's row (IO_TEST, REMAP_TEST, RESTART_TEST), which runs
+    under its pair's descriptor."""
     return test_row().get("name", scenario.name)
 
 
 def test_row():
-    """The row of the test image under check (IO_TEST's or
-    REMAP_TEST's), or {}."""
-    return (IO_TEST or REMAP_TEST).get("row", {})
+    """The row of the test image under check (IO_TEST's, REMAP_TEST's,
+    or RESTART_TEST's), or {}."""
+    return (IO_TEST or REMAP_TEST or RESTART_TEST).get("row", {})
 
 
-def remap_test_bits(path=REMAP_H):
+def remap_test_bits(path=REMAP_H, prefix="REMAP"):
     """A remap test image's switches, each its bit of the mask,
-    src/mvp-remap.h's block of them: {NAME: bit}, bits 0 to n - 1."""
-    found = re.findall(r"\(defined\(BE_MVP_REMAP_TEST_(\w+)\) << (\d+)\)",
+    src/mvp-remap.h's block of them: {NAME: bit}, bits 0 to n - 1; or
+    (M18) a restart test image's, src/mvp-restart.h's (PREFIX RESTART)."""
+    found = re.findall(rf"\(defined\(BE_MVP_{prefix}_TEST_(\w+)\) << "
+                       rf"(\d+)\)",
                        pathlib.Path(path).read_text(encoding="utf-8"))
     bits = {name: int(bit) for name, bit in found}
     require(found and len(bits) == len(found) and
@@ -9172,6 +9838,245 @@ def remap_test_mutations(elf, flat, symbols):
     return mutations
 
 
+def bne_word(pc, target):
+    """bne a0, zero, target from pc."""
+    delta = target - pc
+    require(-0x1000 <= delta < 0x1000 and not delta & 1,
+            f"no branch from 0x{pc:x} reaches 0x{target:x}")
+    return (delta >> 12 & 1) << 31 | (delta >> 5 & 0x3F) << 25 | \
+        10 << 15 | 1 << 12 | (delta >> 1 & 0xF) << 8 | \
+        (delta >> 11 & 1) << 7 | 0x63
+
+
+def restart_mutations(elf, flat, symbols, map_text, scenario, boundary,
+                      dispatch_slot, control_slot):
+    """M18-3b's defects in a restart monitor (DESIGN-3B 4.10), each
+    refused by its rule: in the restart, a second install call site (the
+    install's callers), a second call of a step (1), a second call of the
+    completion point (5), and the post reached by a path that skips the
+    point (5's dominance); a step's executor called from the dispatch
+    (1's callers); its fence's hfence.vvma and its store-conditional
+    gone, and an sc.d in the dispatch (2); hideleg set in the dispatch
+    and the route's value (3); the completion's executor not calling the
+    tail (5) and the tail's route bits (4.7's resume checks); a pristine
+    copy's address formed in the dispatch and in the control loop (7);
+    where the image links it (restart_vs_copy()), the VS-domain copy of
+    SHA-256 reached from the dispatch, a word of it changed, its object
+    renamed in the map (the placement), and a section of it renamed (8);
+    and, with the boundary on, the restart's calls of
+    the confine and of the firmware's call (each refused first by the
+    VS-domain hart's role rules; 6's own arms are
+    restart_symbol_cases()'s), step 7's CSRs accessed or written
+    elsewhere, sstateen0's value, and the files' helper's bound and kept
+    hstatus (3, W1). Returns (monitor, map) mutations."""
+    restart_slot = word_slots(elf, flat, RESTART, BASE, 2)
+    word = lambda value: struct.pack("<II", value, NOP)  # noqa: E731
+    value, size = function_start(elf, RESTART)
+    decoded = instructions(flat, value, value + size, BASE)
+    point = call_site_in(elf, flat, RESTART, RESTART_POINT)
+    post = call_site_in(elf, flat, RESTART, RESTART_POST)
+    # The last plain word before the point's call: a branch from it to
+    # the post's call gives the post a path that skips the point.
+    skip = max(pc for pc, width, insn in decoded
+               if pc < point and width == 4 and
+               insn & 0x7F not in (0x17, 0x63, 0x67, 0x6F, 0x73))
+    resume = matching_word(elf, flat, EXEC_RESUME, BASE,
+                           lambda insn: insn & 0x7F in (0x67, 0x6F) and
+                           (insn >> 7) & 0x1F == 1)[0]
+    route = matching_word(elf, flat, MVP_RESUME, BASE, add_immediate(0x44))
+    vssi = matching_word(elf, flat, RESTART_ROUTE, BASE, add_immediate(4))
+    copy = int(scenario.expect["restart"]["restartable"][0]["hpa"], 16)
+    require(copy & 0x3F == 0 and (copy >> 6) & 0xFFF == 0 and
+            copy >> 18 < 0x80000, f"the copy's 0x{copy:x} is not formed "
+            f"by lui and slli 6")
+    formed = struct.pack("<II", (copy >> 18) << 12 | 15 << 7 | 0x37,
+                         6 << 20 | 15 << 15 | 1 << 12 | 15 << 7 | 0x13)
+    monitor = [
+        ("a second install call site, in the restart", restart_slot,
+         call_pair(restart_slot, symbols[EXEC_INSTALL]),
+         "install call sites"),
+        ("a second call of a step, in the restart", restart_slot,
+         call_pair(restart_slot, symbols["be_mvp_exec_fence_i"]),
+         f"{RESTART} calls be_mvp_exec_fence_i at"),
+        ("a second call of the completion point, in the restart",
+         restart_slot, call_pair(restart_slot, symbols[RESTART_POINT]),
+         f"{RESTART} calls {RESTART_POINT} at"),
+        ("the post reached past the completion point", skip,
+         struct.pack("<I", bne_word(skip, post)), "not the point before "
+         "the post"),
+        ("a step's executor called from the dispatch", dispatch_slot,
+         call_pair(dispatch_slot, symbols["be_mvp_exec_arm_controls"]),
+         "be_mvp_exec_arm_controls is named by"),
+        ("the restart's hfence.vvma a nop", matching_word(
+            elf, flat, RESTART_FENCE, BASE,
+            lambda insn: insn == 0x22000073)[0], struct.pack("<I", NOP),
+         "hfence.vvma sites"),
+        ("the restart's store-conditional a nop", matching_word(
+            elf, flat, RESTART_SC, BASE,
+            lambda insn: insn & 0xF800707F == 0x1800302F)[0],
+         struct.pack("<I", NOP), "atomic and other words"),
+        ("an sc.d in the dispatch", dispatch_slot, word(0x1805352F),
+         "atomic and other words"),
+        ("hideleg set in the dispatch", dispatch_slot, word(0x6032A073),
+         "hideleg written by"),
+        ("the route's value 0x400", vssi[0],
+         struct.pack("<I", with_immediate(vssi[1], 0x400)),
+         f"{RESTART_ROUTE}: hideleg written as"),
+        ("the completion's executor returns without the tail", resume,
+         struct.pack("<I", 0x00008067), f"{EXEC_RESUME} names"),
+        ("the tail's route without VSSI", route[0],
+         struct.pack("<I", with_immediate(route[1], 0x40)),
+         "resume checks differ"),
+        ("a pristine copy's address formed in the dispatch", dispatch_slot,
+         formed, f"forms 0x{copy:x}, inside a pristine copy"),
+        ("a pristine copy's address formed in the control loop",
+         control_slot, formed, f"forms 0x{copy:x}, inside a pristine copy"),
+    ]
+    maps = []
+    if restart_vs_copy():
+        vs_text, vs_section = next(
+            (address, section) for address, _, name, section in
+            map_entries(map_text) if name == RESTART_VS_OBJECT and
+            ".text" in section)
+        vs_value, vs_size = function_start(elf, "be_mvp_vs_sha256")
+        add = next(pc for pc, width, insn in instructions(
+            flat, vs_text, vs_value + vs_size, BASE)
+            if width == 4 and insn & 0xFE00707F == 0x33)
+        add_word = struct.unpack_from("<I", flat, add - BASE)[0]
+        monitor += [
+            ("the VS-domain copy of SHA-256 reached from the dispatch",
+             dispatch_slot, call_pair(dispatch_slot,
+                                      symbols["be_mvp_vs_sha256"]),
+             "reached other than through"),
+            ("a word of the VS-domain copy of SHA-256 changed", add,
+             struct.pack("<I", add_word | 0x40000000),
+             "differs from hart 0's but for its references")]
+        maps += [
+            ("the VS-domain copy's object named as hart 0's", lambda text:
+             text.replace(RESTART_VS_OBJECT, "mvp-sha256.o"),
+             "is not permitted in the MVP VS-domain-hart extent"),
+            (f"the VS-domain copy's {vs_section} with no twin in hart 0's",
+             lambda text: text.replace(vs_section, vs_section + "z"),
+             "has no input section of its size in mvp-sha256.o")]
+    if boundary:
+        bound = RESTART_FILE_COUNT << 20 | 7 << 7 | 0x13
+        kept = 7 << 20 | 28 << 15 | 7 << 12 | 28 << 7 | 0x33
+        monitor += [
+            ("the restart reaches the confine", restart_slot,
+             call_pair(restart_slot, symbols[EXEC_CONFINE]),
+             f"{RESTART} -> {EXEC_CONFINE}"),
+            ("the restart reaches the firmware's call", restart_slot,
+             call_pair(restart_slot, symbols[MVP_FW_CALL]),
+             f"reach {MVP_FW_CALL} in a boundary-on image"),
+            ("hvien written in the dispatch", dispatch_slot,
+             word(0x60801073), "accesses hvien"),
+            ("vsiselect read in the dispatch", dispatch_slot,
+             word(0x250022F3), "accesses vsiselect"),
+            ("sstateen0 written in the dispatch", dispatch_slot,
+             word(0x10C01073), "sstateen0 written by"),
+            ("sstateen0 written from t0", matching_word(
+                elf, flat, RESTART_SSTATEEN0, BASE,
+                lambda insn: insn == 0x10C01073)[0],
+             struct.pack("<I", 0x10C29073),
+             f"{RESTART_SSTATEEN0}: sstateen0 written as"),
+            ("the files' helper's bound 8", matching_word(
+                elf, flat, RESTART_FILES, BASE,
+                lambda insn: insn == bound)[0],
+             struct.pack("<I", with_immediate(bound, 8)),
+             f"{RESTART_FILES}'s loop does not set VGEIN"),
+            ("the files' helper's kept hstatus or'd", matching_word(
+                elf, flat, RESTART_FILES, BASE,
+                lambda insn: insn == kept)[0],
+             struct.pack("<I", kept & ~0x7000 | 6 << 12),
+             f"{RESTART_FILES} writes"),
+        ]
+    return monitor, maps
+
+
+def restart_symbol_cases(scenario):
+    """M18-3b: the defects of restart's that no image mutation reaches
+    first, each refused by its own rule's text. Rule 6
+    (check_restart_reach()) on a call graph of its own: the restart
+    reaching the confine, and a firmware caller that the first entry does
+    not reach, or reaches only through the trap vector (in a boundary-on
+    image the VS-domain hart's role rule refuses each first, and in an
+    off copy the confine links nothing: the mutations' "the restart
+    reaches"), with the first entry's own reach of the caller accepted;
+    and the pristine copy's row left out of the restartable VS domain's
+    profile (check_profiles()). Returns their labels."""
+    names = (RESTART, MVP_HART_MAIN, "caller", R3_SBI, MVP_VECTOR,
+             EXEC_CONFINE)
+    symbols = {name: 0x1000 + 0x10 * index
+               for index, name in enumerate(names)}
+    functions = [(symbols[name], 0x10, [name]) for name in names]
+
+    def reach(*edges):
+        found = {name: [] for name in names}
+        for source, target in (("caller", R3_SBI),) + edges:
+            found[source].append((symbols[source], symbols[target], 1))
+        check_restart_reach(functions, found, symbols)
+    reach((RESTART, "caller"), (MVP_HART_MAIN, "caller"))
+    bare = object.__new__(Scenario)
+    bare.__dict__.update(scenario.__dict__)
+    bare.expect = dict(scenario.expect, restart=dict(
+        scenario.expect["restart"], restartable=[]))
+    return refusals([
+        ("the restart reaches the confine", lambda: reach(
+            (RESTART, EXEC_CONFINE)), f"{RESTART} reaches {EXEC_CONFINE}"),
+        ("the restart reaches a firmware caller that the first entry does "
+         "not", lambda: reach((RESTART, "caller")),
+         "reaches the firmware through ['caller']"),
+        ("the first entry reaches the restart's firmware caller only "
+         "through the trap vector", lambda: reach(
+             (RESTART, "caller"), (MVP_HART_MAIN, MVP_VECTOR),
+             (MVP_VECTOR, "caller")),
+         "reaches the firmware through ['caller']"),
+        ("the pristine copy's row left out of its profile", lambda:
+         check_profiles(LAYOUT, bare), "entries, not 9")])
+
+
+def restart_test_mutations(symbols):
+    """M18-3b's defect in a restart test image (DESIGN-3B 4.10, 9), refused:
+    its marker's word changed. Returns (name, address, bytes, the rule's
+    message)."""
+    return [("the marker's word changed", symbols[RESTART_MARKER],
+             struct.pack("<Q", RESTART_TEST["mask"] ^ 1),
+             f"{RESTART_MARKER} holds")]
+
+
+def restart_test_cases():
+    """The cases of a restart test image under rows other than its own
+    (under()): the image checked as restart's own, refused for its
+    marker, for the VS-domain copy where its row takes the copy away, or,
+    an -off row's, for its boundary; and the image under its row without
+    each switch that alone links its own helpers or constant (STOP, the
+    one seed, EXTEND_LOG), each refused by the presence rule, or alone
+    takes the copy away (SKIP_CLEAR, SKIP_DIGEST), refused by the
+    placement's. Returns (label, the test's value, the refusal's text)."""
+    row = RESTART_TEST["row"]
+    switches = row["switches"]
+    skips = [name for name in ("SKIP_CLEAR", "SKIP_DIGEST")
+             if name in switches]
+    seeds = [name for name in switches if name.startswith("SEED_")]
+    # The copy's object, which such a row's image does not link: the
+    # placement's refusal, before the presence rule's.
+    copy = "in the MVP region, not"
+    texts = {"STOP": f"{RESTART_DUMP[0]} is linked",
+             "EXTEND_LOG": f"{RESTART_EXTENSION} is linked"}
+    if len(seeds) == 1:
+        texts[seeds[0]] = f"{RESTART_SEED[0]} is linked"
+    if len(skips) == 1:
+        texts[skips[0]] = copy
+    own = "is missing from the boundary-on image restart" if row[
+        "name"].endswith("-off") else copy if skips else \
+        f"{RESTART_MARKER} is linked"
+    return [("the test image checked as restart's own", {}, own)] + [
+        (f"the image under its row without {switch}", dict(
+            RESTART_TEST, row=dict(row, switches=[
+                other for other in switches if other != switch])), text)
+        for switch, text in texts.items() if switch in switches]
+
+
 def unit_entry_mutations(elf, flat, symbols):
     """Rules U1's and U4's defects in an io-service monitor, each a monitor
     mutation (name, address, bytes, the rule's message). U1: the owner's
@@ -9924,6 +10829,8 @@ def main(argv):
     parser.add_argument("--remap-test")
     # M16: a remap monitor's objects, TOOLCHAIN:HARTMAIN.o:RUNTIME.o.
     parser.add_argument("--objects", action="append", default=[])
+    # M18-3b: a restart test image, NAME:SWITCHES (select_restart_test()).
+    parser.add_argument("--restart-test")
     args = parser.parse_args(argv[1:])
     if args.unit_state:
         UNIT_STATE_H.append(args.unit_state)
@@ -9966,6 +10873,8 @@ def main(argv):
             select_io_test(args.io_test, expect)
         if args.remap_test:
             select_remap_test(args.remap_test, expect)
+        if args.restart_test:
+            select_restart_test(args.restart_test, expect)
         # The expectation (tools/gen-scenario.py's) declares the boundary
         # exactly where the build put it.
         require(expect is None or ("boundary" in expect) ==
@@ -9977,7 +10886,7 @@ def main(argv):
             check_dt(dtb, guest, scenario.dtb_variant,
                      scenario.bootargs[guest] if scenario.dtb_variant
                      else None, scenario.unit)
-            trees = (IO_TEST or REMAP_TEST).get("trees")
+            trees = (IO_TEST or REMAP_TEST or RESTART_TEST).get("trees")
             if trees:
                 require(sha256(dtb) == trees[guest],
                         f"the --dtb{guest} file is not its expectation's "
