@@ -76,6 +76,7 @@ report-check: reports
 
 proof:
 	tests/run-mapping.sh
+	tests/run-lifecycle.sh
 	tests/run-proofs.sh
 	tests/run-input-ring.sh
 	tests/run-concrete.sh
