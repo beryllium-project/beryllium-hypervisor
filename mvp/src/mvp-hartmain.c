@@ -776,8 +776,16 @@ static void wait_serve(struct be_mvp_hart_page *page,
  * any other record, or any record once terminated, fails the hart as tick;
  * a wake that finds the ring empty waits again.
  */
+#if defined(BE_MVP_RESTART)
+/* restart's images (planning/mvp-m18-design.md, 4.4): a paused hart that
+ * takes a RESUME returns, and its caller resumes the guest from the saved
+ * frame, nothing cleared. */
+static void parked(struct be_mvp_hart_page *page,
+		   const struct be_mvp_exit *record);
+#else
 static void parked(struct be_mvp_hart_page *page,
 		   const struct be_mvp_exit *record) __attribute__((noreturn));
+#endif
 static void parked(struct be_mvp_hart_page *page,
 		   const struct be_mvp_exit *record)
 {
@@ -786,6 +794,10 @@ static void parked(struct be_mvp_hart_page *page,
 
 		wait_tick(page, record, &answered);
 		wait_serve(page, record);
+#if defined(BE_MVP_RESTART)
+		if (page->page.state.phase == BE_MVP_PHASE_RUNNING)
+			return;
+#endif
 	}
 }
 #endif
@@ -1482,6 +1494,17 @@ void be_mvp_dispatch(struct be_mvp_exit *record)
 		exit_fail(page, record, result.failure);
 	}
 	be_mvp_apply_return(&record->frame, &result);
+#if defined(BE_MVP_RESTART)
+	/*
+	 * restart (planning/mvp-m18-design.md, 4.4): a hart that its call's
+	 * wait left paused or terminated (the answer and an order taken in
+	 * one pass) parks with the answer in its frame; a resume returns
+	 * here, and the guest takes the answer then.
+	 */
+	if (page->page.state.phase == BE_MVP_PHASE_PAUSED ||
+	    page->page.state.phase == BE_MVP_PHASE_TERMINATED)
+		parked(page, record);
+#endif
 #if defined(BE_MVP_REMAP)
 	/* remap (4.7): the state in force, read after the action, since the
 	 * tick may have installed another. */

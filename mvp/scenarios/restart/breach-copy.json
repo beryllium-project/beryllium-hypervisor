@@ -1,0 +1,27 @@
+{
+  "schema": "be-mvp-breach-v1",
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "The hostile-monitor stores of restart's t-store-own and t-store-peer images (M18-3b; planning/mvp-m18-design.md, 5.3's row 5, a store into the copy): HS code on one VS-domain hart, after its activation, stores into VS domain 1's copy, which the restarting hart's profile holds read-only and the other's does not hold: in the Image's bytes, at 0x1000, and at the tree's first word. copy is VS domain 1's copy (tools/gen-breach.py --restart), and each word's value before the store is the one that hart 0 fills it with, the Image's or the tree's.",
+  "trust": "Test data. tools/gen-breach.py checks every row against the hooked image's descriptor (an outcome of denied needs a right the profile lacks) and takes each word's value before the store from the Image and the tree that hart 0 places in the copy.",
+  "scope": "restart's t-store-own and t-store-peer and their -off copies, c-store-own-off and c-store-peer-off, which make every row (--off).",
+  "devices": {
+    "uart": "0x10000000",
+    "aplic-m": "0x0c000000",
+    "aplic-s": "0x0d000000",
+    "aplic-source": 9,
+    "imsic-m": "0x24000000",
+    "imsic-m-stride": "0x1000",
+    "imsic-s": "0x28000000",
+    "imsic-s-stride": "0x8000",
+    "test": "0x100000",
+    "mtime": "0x0200bff8",
+    "mtimecmp": "0x02004000",
+    "m-memory": "0x80000000",
+    "unnamed-ram": "0x200000000"
+  },
+  "rows": [
+    {"row": "C1", "target": "VS domain 1's copy, in its Image's bytes", "op": "store", "width": 8, "at": "copy+0x1000", "value": "0x5a5a5a5a5a5a5a5a", "outcome": "denied", "witness": {"word": true}},
+    {"row": "C2", "target": "VS domain 1's copy, its tree's first word", "op": "store", "width": 8, "at": "copy+0x3ff000", "value": "0x5a5a5a5a5a5a5a5a", "outcome": "denied", "witness": {"word": true}}
+  ]
+}

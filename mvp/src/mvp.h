@@ -74,6 +74,13 @@
 #define BE_MVP_SBI_MGMT_TERMINATE	BE_U64_C(1)
 #if defined(BE_MVP_RESTART)
 /*
+ * restart's images add FID 2 resume(target) and FID 3 restart(target)
+ * (planning/mvp-m18-design.md, 4.4); a0 is the target, as for FIDs 0
+ * and 1.
+ */
+#define BE_MVP_SBI_MGMT_RESUME		BE_U64_C(2)
+#define BE_MVP_SBI_MGMT_RESTART		BE_U64_C(3)
+/*
  * A VS domain's own reboot (planning/mvp-m18-design.md, 4.4): the function
  * that its request's FID word carries, plus the SRST type (0x101 cold,
  * 0x102 warm), so that the audit line names the type. No guest passes it
@@ -650,9 +657,13 @@ enum be_mvp_record_type {
 	 * restart's images (planning/mvp-m18-design.md, 4.4): RESTART,
 	 * inbound, hart 0's order to restart; RESTARTED, outbound, the
 	 * hart's report that its restart reached its completion point.
+	 * RESUME, inbound, hart 0's delivery of a granted resume; RESUMED,
+	 * outbound, the hart's report that its phase is running again.
 	 */
 	BE_MVP_RECORD_RESTART,
 	BE_MVP_RECORD_RESTARTED,
+	BE_MVP_RECORD_RESUME,
+	BE_MVP_RECORD_RESUMED,
 #endif
 	BE_MVP_RECORD_COUNT,
 };
@@ -665,10 +676,10 @@ enum be_mvp_record_type {
 #define BE_MVP_RECORD_BIT(type)		(BE_U64_C(1) << (type))
 #if defined(BE_MVP_RESTART)
 /*
- * restart's rings add RESTARTED and RESTART; BE_MVP_RECORDS_RUN are the
- * records that carry the posting hart's run first (4.4 of
- * planning/mvp-m18-design.md). INPUT would be one; no restart image
- * grants console input, and hart 0 refuses one that does.
+ * restart's rings add RESTARTED, RESUMED, RESTART, and RESUME;
+ * BE_MVP_RECORDS_RUN are the records that carry the posting hart's run
+ * first (4.4 of planning/mvp-m18-design.md). INPUT would be one; no
+ * restart image grants console input, and hart 0 refuses one that does.
  */
 #define BE_MVP_RECORD_TYPE_BIT(type)	BE_MVP_RECORD_BIT(BE_MVP_RECORD_##type)
 #define BE_MVP_RECORDS_OUTBOUND \
@@ -679,12 +690,13 @@ enum be_mvp_record_type {
 	 BE_MVP_RECORD_TYPE_BIT(MGMT_REQUEST) | \
 	 BE_MVP_RECORD_TYPE_BIT(PAUSED) | \
 	 BE_MVP_RECORD_TYPE_BIT(TERMINATED) | \
-	 BE_MVP_RECORD_TYPE_BIT(RESTARTED))
+	 BE_MVP_RECORD_TYPE_BIT(RESTARTED) | \
+	 BE_MVP_RECORD_TYPE_BIT(RESUMED))
 #define BE_MVP_RECORDS_INBOUND \
 	(BE_MVP_RECORD_TYPE_BIT(PING) | BE_MVP_RECORD_TYPE_BIT(ACK) | \
 	 BE_MVP_RECORD_TYPE_BIT(MGMT_RESULT) | \
 	 BE_MVP_RECORD_TYPE_BIT(PAUSE) | BE_MVP_RECORD_TYPE_BIT(TERMINATE) | \
-	 BE_MVP_RECORD_TYPE_BIT(RESTART))
+	 BE_MVP_RECORD_TYPE_BIT(RESTART) | BE_MVP_RECORD_TYPE_BIT(RESUME))
 #define BE_MVP_RECORDS_RUN \
 	(BE_MVP_RECORD_TYPE_BIT(LINE) | BE_MVP_RECORD_TYPE_BIT(PONG) | \
 	 BE_MVP_RECORD_TYPE_BIT(SHUTDOWN) | BE_MVP_RECORD_TYPE_BIT(FAIL) | \
@@ -870,6 +882,17 @@ enum be_mvp_record_type {
 #define BE_MVP_RESTART_STAMPS		4U
 #define BE_MVP_RESTARTED_WORDS \
 	(BE_MVP_RESTARTED_TOTALS + BE_MVP_SHUTDOWN_WORDS)
+/*
+ * RESUME carries PAUSE's words and RESUMED PAUSED's, in the same order,
+ * so that one path serves the three orders and reads the three reports.
+ */
+#define BE_MVP_RESUME_BY		0U
+#define BE_MVP_RESUME_RUN		1U
+#define BE_MVP_RESUME_WORDS		2U
+#define BE_MVP_RESUMED_EXITS		0U
+#define BE_MVP_RESUMED_BY		1U
+#define BE_MVP_RESUMED_RUN		2U
+#define BE_MVP_RESUMED_WORDS		3U
 /* The run word: word 0 of a record of BE_MVP_RECORDS_RUN (4.4). */
 #define BE_MVP_RUN_WORD_BYTES		8U
 #else
@@ -1376,7 +1399,11 @@ be_u64 be_mvp_counts_sbi(const struct be_mvp_counts *counts);
  * a VS domain's own reboot, %BE_MVP_MGMT_REBOOT and its type, whose target
  * must be @requester and which @restartable, the mask of restartable VS
  * domains, allows in place of a grant; a target RESTARTING, or a request
- * STALE, is %BE_MVP_SBI_ERR_INVALID_STATE, whatever the function.
+ * STALE, is %BE_MVP_SBI_ERR_INVALID_STATE, whatever the function. @fid may
+ * also be %BE_MVP_SBI_MGMT_RESUME, with the permission %BE_MVP_MGMT_ENTER,
+ * delivered to a paused target alone, or %BE_MVP_SBI_MGMT_RESTART, with
+ * %BE_MVP_MGMT_RESTART on a target in @restartable, delivered to a paused
+ * or terminated target alone.
  */
 long be_mvp_mgmt_decide(const struct be_mvp_mgmt_grant *grants, be_u64 count,
 			be_u64 requester, be_u64 fid, be_u64 target,

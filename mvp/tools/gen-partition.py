@@ -947,9 +947,10 @@ def v5_cases(scenario, layout):
 def v6_cases(scenario, layout):
     """SCENARIO's copies: each in the descriptor, read by its own VS
     domain's hart alone; one for each VS domain, each in its own hart's
-    profile; the interrupts, own-software on each VS-domain hart alone;
-    and each misbehaving copy refused for its own reason. Returns the
-    cases' count."""
+    profile; the interrupts, own-software on each VS-domain hart alone; a
+    copy that ends at the first VS domain's window, in its own hart's
+    profile (the free range's end is inclusive); and each misbehaving copy
+    refused for its own reason. Returns the cases' count."""
     def held(value, names):
         return sorted((profile["hart"], row["extent"], row["rights"])
                       for profile in value["profiles"]
@@ -982,6 +983,13 @@ def v6_cases(scenario, layout):
 
     def copies(*rows_):
         return dict(scenario, restartable=list(rows_))
+    last = dict(first, hpa=hex(layout["G0_HPA"] - PRISTINE_BYTES))
+    own = f"g{first['domain']}-pristine"
+    ended = descriptor(copies(last), layout, scenario["name"])
+    require(held(ended, {own}) == [(hart[first["domain"]], own, ["read"])] and
+            {"name": own, "base": last["hpa"], "size": last["bytes"],
+             "content": "pristine-copy"} in ended["extents"],
+            "v6: a copy that ends at the first window differs")
     unit = {"name": "unit0", "owner": 1, "registers": [
         {"domain": 1, "gpa": "0x40000000", "hpa": "0x40000000",
          "bytes": "0x4000", "rights": ["read", "write"]}],
@@ -1017,7 +1025,7 @@ def v6_cases(scenario, layout):
                     f"v6: {name} is refused otherwise: {error}")
             continue
         raise Refused(f"v6: {name} was accepted")
-    return 3 + len(cases)
+    return 4 + len(cases)
 
 
 def self_test(scenario_path, layout_path, scratch):

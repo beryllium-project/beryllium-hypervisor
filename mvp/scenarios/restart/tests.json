@@ -1,0 +1,2164 @@
+{
+ "schema": "be-mvp-restart-tests-v1",
+ "scenario": "restart",
+ "rows": [
+  {
+   "name": "t-canary",
+   "kind": "test",
+   "cases": [
+    "canary"
+   ],
+   "switches": [
+    "STOP"
+   ],
+   "machines": [
+    "k3-like",
+    "k3-like-smepmp"
+   ],
+   "steps": {
+    "0": "K,S1,A1,I1,S2,A2,E",
+    "1": "K,M,N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "stop"
+    }
+   ],
+   "oracle": {
+    "window": "placed",
+    "response": "zero",
+    "request": "kept",
+    "dump": "start"
+   }
+  },
+  {
+   "name": "c-canary-stop",
+   "kind": "control",
+   "cases": [
+    "canary"
+   ],
+   "switches": [
+    "STOP",
+    "SKIP_CLEAR"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "K,S1,A1,I1,S2,A2,E",
+    "1": "K,M,N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "stop"
+    }
+   ],
+   "oracle": {
+    "window": "canary"
+   }
+  },
+  {
+   "name": "c-canary",
+   "kind": "control",
+   "cases": [
+    "canary"
+   ],
+   "switches": [
+    "SKIP_CLEAR"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "K,S1,A1,I1,S2,A2,E",
+    "1": "K,M,N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "guest-page-fault",
+     "domain": 1,
+     "run": 2
+    },
+    {
+     "fail": "run-timeout",
+     "domain": 1,
+     "run": 2
+    }
+   ]
+  },
+  {
+   "name": "t-seed-vssip",
+   "kind": "test",
+   "cases": [
+    "seeds"
+   ],
+   "switches": [
+    "STOP",
+    "SEED_VSSIP"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "stop"
+    }
+   ],
+   "oracle": {
+    "dump": "start"
+   }
+  },
+  {
+   "name": "c-seed-vssip",
+   "kind": "control",
+   "cases": [
+    "seeds"
+   ],
+   "switches": [
+    "STOP",
+    "SEED_VSSIP",
+    "OMIT7_HVIP",
+    "RESEED_VSSIP"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "stop"
+    }
+   ],
+   "oracle": {
+    "dump": "seeded-hvip"
+   }
+  },
+  {
+   "name": "t-seed-vssip-off",
+   "kind": "test",
+   "cases": [
+    "seeds"
+   ],
+   "switches": [
+    "STOP",
+    "SEED_VSSIP"
+   ],
+   "machines": [
+    "k3-like",
+    "rva23",
+    "plic"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "stop"
+    }
+   ],
+   "oracle": {
+    "dump": "start"
+   }
+  },
+  {
+   "name": "t-seed-local13",
+   "kind": "test",
+   "cases": [
+    "seeds"
+   ],
+   "switches": [
+    "STOP",
+    "SEED_LOCAL13"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "stop"
+    }
+   ],
+   "oracle": {
+    "dump": "start"
+   }
+  },
+  {
+   "name": "c-seed-local13",
+   "kind": "control",
+   "cases": [
+    "seeds"
+   ],
+   "switches": [
+    "STOP",
+    "SEED_LOCAL13",
+    "OMIT7_HVIEN"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "stop"
+    }
+   ],
+   "oracle": {
+    "dump": "seeded-hvien"
+   }
+  },
+  {
+   "name": "t-seed-files",
+   "kind": "test",
+   "cases": [
+    "seeds"
+   ],
+   "switches": [
+    "STOP",
+    "SEED_FILES"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "stop"
+    }
+   ],
+   "oracle": {
+    "dump": "start"
+   }
+  },
+  {
+   "name": "c-seed-files",
+   "kind": "control",
+   "cases": [
+    "seeds"
+   ],
+   "switches": [
+    "STOP",
+    "SEED_FILES",
+    "OMIT7_FILES"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "stop"
+    }
+   ],
+   "oracle": {
+    "dump": "seeded-files"
+   }
+  },
+  {
+   "name": "t-seed-sstateen0",
+   "kind": "test",
+   "cases": [
+    "seeds"
+   ],
+   "switches": [
+    "STOP",
+    "SEED_SSTATEEN0"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "stop"
+    }
+   ],
+   "oracle": {
+    "dump": "start"
+   }
+  },
+  {
+   "name": "c-seed-sstateen0",
+   "kind": "control",
+   "cases": [
+    "seeds"
+   ],
+   "switches": [
+    "STOP",
+    "SEED_SSTATEEN0",
+    "OMIT7_SSTATEEN0"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "stop"
+    }
+   ],
+   "oracle": {
+    "dump": "seeded-sstateen0"
+   }
+  },
+  {
+   "name": "t-fail-window",
+   "kind": "test",
+   "cases": [
+    "failed-check"
+   ],
+   "switches": [
+    "FAIL_WINDOW"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "window"
+    }
+   ],
+   "oracle": {
+    "window": "placed-or-zero"
+   }
+  },
+  {
+   "name": "t-fail-page",
+   "kind": "test",
+   "cases": [
+    "failed-check"
+   ],
+   "switches": [
+    "FAIL_PAGE"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "page"
+    }
+   ],
+   "oracle": {
+    "window": "placed-or-zero"
+   }
+  },
+  {
+   "name": "t-fail-destination",
+   "kind": "test",
+   "cases": [
+    "failed-check"
+   ],
+   "switches": [
+    "FAIL_DESTINATION"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "destination-image"
+    }
+   ],
+   "oracle": {
+    "window": "placed-or-zero"
+   }
+  },
+  {
+   "name": "t-fail-placed",
+   "kind": "test",
+   "cases": [
+    "failed-check"
+   ],
+   "switches": [
+    "FAIL_PLACED"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "placed-image"
+    }
+   ],
+   "oracle": {
+    "window": "placed-or-zero"
+   }
+  },
+  {
+   "name": "t-fail-digest",
+   "kind": "test",
+   "cases": [
+    "failed-check"
+   ],
+   "switches": [
+    "FAIL_DIGEST"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "digest-image"
+    }
+   ],
+   "oracle": {
+    "window": "placed-or-zero"
+   }
+  },
+  {
+   "name": "t-fail-interrupts",
+   "kind": "test",
+   "cases": [
+    "failed-check"
+   ],
+   "switches": [
+    "FAIL_INTERRUPTS"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "hvip"
+    }
+   ],
+   "oracle": {
+    "window": "placed-or-zero"
+   }
+  },
+  {
+   "name": "t-fail-reset",
+   "kind": "test",
+   "cases": [
+    "failed-check"
+   ],
+   "switches": [
+    "FAIL_RESET"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "reset-satp"
+    }
+   ],
+   "oracle": {
+    "vsatp": "zero",
+    "window": "placed-or-zero"
+   }
+  },
+  {
+   "name": "t-fail-install",
+   "kind": "test",
+   "cases": [
+    "failed-check"
+   ],
+   "switches": [
+    "FAIL_INSTALL"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "gstage",
+     "register": "hgatp"
+    }
+   ],
+   "oracle": {
+    "vsatp": "zero",
+    "window": "placed-or-zero"
+   }
+  },
+  {
+   "name": "t-fail-controls",
+   "kind": "test",
+   "cases": [
+    "failed-check"
+   ],
+   "switches": [
+    "FAIL_CONTROLS"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "controls"
+    }
+   ],
+   "oracle": {
+    "vsatp": "zero",
+    "window": "placed-or-zero"
+   }
+  },
+  {
+   "name": "t-fail-route",
+   "kind": "test",
+   "cases": [
+    "failed-check"
+   ],
+   "switches": [
+    "FAIL_ROUTE"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "controls",
+     "register": "route"
+    }
+   ],
+   "oracle": {
+    "vsatp": "zero",
+    "window": "placed-or-zero"
+   }
+  },
+  {
+   "name": "t-fail-point",
+   "kind": "test",
+   "cases": [
+    "failed-check"
+   ],
+   "switches": [
+    "FAIL_POINT"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "point-sscratch"
+    }
+   ],
+   "oracle": {
+    "vsatp": "zero",
+    "window": "placed-or-zero"
+   }
+  },
+  {
+   "name": "c-fail",
+   "kind": "control",
+   "cases": [
+    "failed-check"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    "pass"
+   ]
+  },
+  {
+   "name": "t-copy",
+   "kind": "test",
+   "cases": [
+    "copy-changed"
+   ],
+   "switches": [
+    "COPY_SEED"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "digest-image"
+    }
+   ],
+   "oracle": {
+    "window": "image-byte"
+   }
+  },
+  {
+   "name": "c-copy-stop",
+   "kind": "control",
+   "cases": [
+    "copy-changed"
+   ],
+   "switches": [
+    "COPY_SEED",
+    "SKIP_DIGEST",
+    "STOP"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "stop"
+    }
+   ],
+   "oracle": {
+    "window": "image-byte"
+   }
+  },
+  {
+   "name": "c-copy-run",
+   "kind": "control",
+   "cases": [
+    "copy-changed"
+   ],
+   "switches": [
+    "COPY_SEED",
+    "SKIP_DIGEST"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    "pass"
+   ]
+  },
+  {
+   "name": "t-store-own",
+   "kind": "test",
+   "cases": [
+    "copy-store"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like",
+    "k3-like-smepmp"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,E",
+    "1": "N4,E"
+   },
+   "ends": [
+    "pass"
+   ],
+   "hook": 1
+  },
+  {
+   "name": "c-store-own-off",
+   "kind": "control",
+   "cases": [
+    "copy-store"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,E",
+    "1": "N4,E"
+   },
+   "ends": [
+    "pass"
+   ],
+   "hook": 1
+  },
+  {
+   "name": "t-store-peer",
+   "kind": "test",
+   "cases": [
+    "copy-store"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like",
+    "k3-like-smepmp"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    "pass"
+   ],
+   "hook": 0
+  },
+  {
+   "name": "c-store-peer-off",
+   "kind": "control",
+   "cases": [
+    "copy-store"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "digest-image"
+    }
+   ],
+   "hook": 0
+  },
+  {
+   "name": "c-log-off",
+   "kind": "control",
+   "cases": [
+    "log-stands"
+   ],
+   "switches": [
+    "EXTEND_LOG"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    "pass"
+   ],
+   "capture": [
+    "launch-register"
+   ]
+  },
+  {
+   "name": "r15-1",
+   "kind": "run",
+   "cases": [
+    "self-reboot"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,E",
+    "1": "N4,E"
+   },
+   "ends": [
+    "pass"
+   ]
+  },
+  {
+   "name": "r15-2",
+   "kind": "run",
+   "cases": [
+    "self-reboot"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,E",
+    "1": "N4,T0:1,E"
+   },
+   "ends": [
+    {
+     "fail": "guest-failure",
+     "domain": 1
+    }
+   ]
+  },
+  {
+   "name": "r15-3",
+   "kind": "run",
+   "cases": [
+    "self-reboot"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    "pass"
+   ]
+  },
+  {
+   "name": "r15-4",
+   "kind": "run",
+   "cases": [
+    "self-reboot"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/E"
+   },
+   "ends": [
+    "pass"
+   ],
+   "kernel": {
+    "1": "reboot=w"
+   }
+  },
+  {
+   "name": "r15-6",
+   "kind": "run",
+   "cases": [
+    "self-reboot"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,E",
+    "1": "N1,T1:1,E"
+   },
+   "ends": [
+    {
+     "fail": "guest-reboot",
+     "domain": 1
+    }
+   ]
+  },
+  {
+   "name": "r15-7",
+   "kind": "run",
+   "cases": [
+    "self-reboot"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,R",
+    "1": "B3:100,E"
+   },
+   "ends": [
+    {
+     "fail": "guest-reboot",
+     "domain": 0
+    }
+   ]
+  },
+  {
+   "name": "r15-8",
+   "kind": "run",
+   "cases": [
+    "self-reboot"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,E",
+    "1": "N4,T3:0=-3,T1:2=-3,E"
+   },
+   "ends": [
+    "pass"
+   ]
+  },
+  {
+   "name": "t-nogrant",
+   "kind": "test",
+   "cases": [
+    "no-grant"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,E",
+    "1": "C0:0=-4,C2:0=-4,C1:0=-4,N4,E"
+   },
+   "ends": [
+    "pass"
+   ],
+   "mgmt": [
+    {
+     "domain": 1,
+     "run": 1,
+     "fid": "pause",
+     "target": 0,
+     "target_run": 1,
+     "result": -4,
+     "state": "-"
+    },
+    {
+     "domain": 1,
+     "run": 1,
+     "fid": "resume",
+     "target": 0,
+     "target_run": 1,
+     "result": -4,
+     "state": "-"
+    },
+    {
+     "domain": 1,
+     "run": 1,
+     "fid": "terminate",
+     "target": 0,
+     "target_run": 1,
+     "result": -4,
+     "state": "-"
+    }
+   ]
+  },
+  {
+   "name": "c-nogrant",
+   "kind": "control",
+   "cases": [
+    "no-grant"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,E",
+    "1": "C0:0=0,C2:0=0,C1:0=0,B3:100,E"
+   },
+   "ends": [
+    "pass"
+   ],
+   "scenario": "g1-grants",
+   "mgmt": [
+    {
+     "domain": 1,
+     "run": 1,
+     "fid": "pause",
+     "target": 0,
+     "target_run": 1,
+     "result": 0,
+     "state": "paused"
+    },
+    {
+     "domain": 1,
+     "run": 1,
+     "fid": "resume",
+     "target": 0,
+     "target_run": 1,
+     "result": 0,
+     "state": "running"
+    },
+    {
+     "domain": 1,
+     "run": 1,
+     "fid": "terminate",
+     "target": 0,
+     "target_run": 1,
+     "result": 0,
+     "state": "terminated"
+    }
+   ]
+  },
+  {
+   "name": "t-grant-pause",
+   "kind": "test",
+   "cases": [
+    "one-grant"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,C0:1=0,C2:1=-4,C3:1=-4,C1:1=-4,T0:1,E",
+    "1": "N4,E"
+   },
+   "ends": [
+    {
+     "fail": "guest-failure",
+     "domain": 0
+    }
+   ],
+   "scenario": "g0-pause",
+   "mgmt": [
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "pause",
+     "target": 1,
+     "target_run": 1,
+     "result": 0,
+     "state": "paused"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "resume",
+     "target": 1,
+     "target_run": 1,
+     "result": -4,
+     "state": "-"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "restart",
+     "target": 1,
+     "target_run": 1,
+     "result": -4,
+     "state": "-"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "terminate",
+     "target": 1,
+     "target_run": 1,
+     "result": -4,
+     "state": "-"
+    }
+   ]
+  },
+  {
+   "name": "t-grant-terminate",
+   "kind": "test",
+   "cases": [
+    "one-grant"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,C0:1=-4,C2:1=-4,S2,C1:1=0,C3:1=-4,E",
+    "1": "H"
+   },
+   "ends": [
+    "pass"
+   ],
+   "scenario": "g0-terminate",
+   "mgmt": [
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "pause",
+     "target": 1,
+     "target_run": 1,
+     "result": -4,
+     "state": "-"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "resume",
+     "target": 1,
+     "target_run": 1,
+     "result": -4,
+     "state": "-"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "terminate",
+     "target": 1,
+     "target_run": 1,
+     "result": 0,
+     "state": "terminated"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "restart",
+     "target": 1,
+     "target_run": 1,
+     "result": -4,
+     "state": "-"
+    }
+   ]
+  },
+  {
+   "name": "t-grant-enter",
+   "kind": "test",
+   "cases": [
+    "one-grant"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,C0:1=0,C2:1=0,C1:1=-4,C0:1=0,C3:1=-4,C2:1=0,S2,E",
+    "1": "N4,E"
+   },
+   "ends": [
+    "pass"
+   ],
+   "scenario": "g0-resume",
+   "mgmt": [
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "pause",
+     "target": 1,
+     "target_run": 1,
+     "result": 0,
+     "state": "paused"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "resume",
+     "target": 1,
+     "target_run": 1,
+     "result": 0,
+     "state": "running"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "terminate",
+     "target": 1,
+     "target_run": 1,
+     "result": -4,
+     "state": "-"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "pause",
+     "target": 1,
+     "target_run": 1,
+     "result": 0,
+     "state": "paused"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "restart",
+     "target": 1,
+     "target_run": 1,
+     "result": -4,
+     "state": "-"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "resume",
+     "target": 1,
+     "target_run": 1,
+     "result": 0,
+     "state": "running"
+    }
+   ]
+  },
+  {
+   "name": "t-grant-restart",
+   "kind": "test",
+   "cases": [
+    "one-grant"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,C0:1=0,C2:1=-4,C1:1=-4,S2,C3:1=0,A2,E",
+    "1": "H/B3:100,E"
+   },
+   "ends": [
+    "pass"
+   ],
+   "scenario": "g0-restart",
+   "mgmt": [
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "pause",
+     "target": 1,
+     "target_run": 1,
+     "result": 0,
+     "state": "paused"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "resume",
+     "target": 1,
+     "target_run": 1,
+     "result": -4,
+     "state": "-"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "terminate",
+     "target": 1,
+     "target_run": 1,
+     "result": -4,
+     "state": "-"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "restart",
+     "target": 1,
+     "target_run": 2,
+     "result": 0,
+     "state": "restarted"
+    },
+    {
+     "restarted": 1,
+     "by": 0
+    }
+   ]
+  },
+  {
+   "name": "c-grant-all",
+   "kind": "control",
+   "cases": [
+    "one-grant"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,C0:1=0,C2:1=0,C0:1=0,S2,C3:1=0,A2,S3,C1:1=0,E",
+    "1": "H/H"
+   },
+   "ends": [
+    "pass"
+   ],
+   "mgmt": [
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "pause",
+     "target": 1,
+     "target_run": 1,
+     "result": 0,
+     "state": "paused"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "resume",
+     "target": 1,
+     "target_run": 1,
+     "result": 0,
+     "state": "running"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "pause",
+     "target": 1,
+     "target_run": 1,
+     "result": 0,
+     "state": "paused"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "restart",
+     "target": 1,
+     "target_run": 2,
+     "result": 0,
+     "state": "restarted"
+    },
+    {
+     "restarted": 1,
+     "by": 0
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "terminate",
+     "target": 1,
+     "target_run": 2,
+     "result": 0,
+     "state": "terminated"
+    }
+   ]
+  },
+  {
+   "name": "t-stale-resume",
+   "kind": "test",
+   "cases": [
+    "earlier-run"
+   ],
+   "switches": [
+    "STALE_RESUME"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,C0:1=0,C2:1=0,I2,S3,E",
+    "1": "N1,R/N4,E"
+   },
+   "ends": [
+    {
+     "fail": "run",
+     "domain": 1,
+     "run": 2
+    }
+   ],
+   "mgmt": [
+    {
+     "domain": 1,
+     "run": 1,
+     "fid": "reboot",
+     "target_run": 2,
+     "result": 0,
+     "state": "restarted"
+    },
+    {
+     "restarted": 1,
+     "by": 1
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "pause",
+     "target": 1,
+     "target_run": 2,
+     "result": 0,
+     "state": "paused"
+    }
+   ]
+  },
+  {
+   "name": "c-stale-resume",
+   "kind": "control",
+   "cases": [
+    "earlier-run"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,C0:1=0,C2:1=0,I2,S3,E",
+    "1": "N1,R/N4,E"
+   },
+   "ends": [
+    "pass"
+   ],
+   "mgmt": [
+    {
+     "domain": 1,
+     "run": 1,
+     "fid": "reboot",
+     "target_run": 2,
+     "result": 0,
+     "state": "restarted"
+    },
+    {
+     "restarted": 1,
+     "by": 1
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "pause",
+     "target": 1,
+     "target_run": 2,
+     "result": 0,
+     "state": "paused"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "resume",
+     "target": 1,
+     "target_run": 2,
+     "result": 0,
+     "state": "running"
+    }
+   ]
+  },
+  {
+   "name": "t-stale-result",
+   "kind": "test",
+   "cases": [
+    "earlier-run"
+   ],
+   "switches": [
+    "STALE_RESULT"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,I2,S3,E",
+    "1": "N1,R/C0:0=-4,N4,E"
+   },
+   "ends": [
+    {
+     "fail": "run",
+     "domain": 1,
+     "run": 2
+    }
+   ],
+   "mgmt": [
+    {
+     "domain": 1,
+     "run": 1,
+     "fid": "reboot",
+     "target_run": 2,
+     "result": 0,
+     "state": "restarted"
+    },
+    {
+     "restarted": 1,
+     "by": 1
+    },
+    {
+     "domain": 1,
+     "run": 2,
+     "fid": "pause",
+     "target": 0,
+     "target_run": 1,
+     "result": -4,
+     "state": "-"
+    }
+   ]
+  },
+  {
+   "name": "c-stale-result",
+   "kind": "control",
+   "cases": [
+    "earlier-run"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,I2,S3,E",
+    "1": "N1,R/C0:0=-4,N4,E"
+   },
+   "ends": [
+    "pass"
+   ],
+   "mgmt": [
+    {
+     "domain": 1,
+     "run": 1,
+     "fid": "reboot",
+     "target_run": 2,
+     "result": 0,
+     "state": "restarted"
+    },
+    {
+     "restarted": 1,
+     "by": 1
+    },
+    {
+     "domain": 1,
+     "run": 2,
+     "fid": "pause",
+     "target": 0,
+     "target_run": 1,
+     "result": -4,
+     "state": "-"
+    }
+   ]
+  },
+  {
+   "name": "t-queued-pause",
+   "kind": "test",
+   "cases": [
+    "queued"
+   ],
+   "switches": [
+    "EARLY_RESTART",
+    "ORDER_QUEUE"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,C0:1=-10,A2,C0:1=0,C2:1=0,S3,C1:1=0,E",
+    "1": "N1,R/H"
+   },
+   "ends": [
+    "pass"
+   ],
+   "mgmt": [
+    {
+     "domain": 1,
+     "run": 1,
+     "fid": "reboot",
+     "target_run": 2,
+     "result": 0,
+     "state": "restarted"
+    },
+    {
+     "restarted": 1,
+     "by": 1
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "pause",
+     "target": 1,
+     "target_run": 2,
+     "result": -10,
+     "state": "stale"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "pause",
+     "target": 1,
+     "target_run": 2,
+     "result": 0,
+     "state": "paused"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "resume",
+     "target": 1,
+     "target_run": 2,
+     "result": 0,
+     "state": "running"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "terminate",
+     "target": 1,
+     "target_run": 2,
+     "result": 0,
+     "state": "terminated"
+    }
+   ]
+  },
+  {
+   "name": "c-queued-pause",
+   "kind": "control",
+   "cases": [
+    "queued"
+   ],
+   "switches": [
+    "ORDER_QUEUE"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,C0:1=-10,A2,C0:1=0,C2:1=0,S3,C1:1=0,E",
+    "1": "N1,R/H"
+   },
+   "ends": [
+    "pass"
+   ],
+   "mgmt": [
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "pause",
+     "target": 1,
+     "target_run": 2,
+     "result": -10,
+     "state": "stale"
+    },
+    {
+     "domain": 1,
+     "run": 1,
+     "fid": "reboot",
+     "target_run": 2,
+     "result": 0,
+     "state": "restarted"
+    },
+    {
+     "restarted": 1,
+     "by": 1
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "pause",
+     "target": 1,
+     "target_run": 2,
+     "result": 0,
+     "state": "paused"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "resume",
+     "target": 1,
+     "target_run": 2,
+     "result": 0,
+     "state": "running"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "terminate",
+     "target": 1,
+     "target_run": 2,
+     "result": 0,
+     "state": "terminated"
+    }
+   ]
+  },
+  {
+   "name": "t-involved",
+   "kind": "test",
+   "cases": [
+    "pending-decision"
+   ],
+   "switches": [
+    "SKIP_INVOLVED",
+    "ORDER_HOLD"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,S2,C0:1=-10,A2,E",
+    "1": "T1:0,H/B3:100,E"
+   },
+   "ends": [
+    "pass"
+   ],
+   "mgmt": [
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "pause",
+     "target": 1,
+     "target_run": 1,
+     "result": -10,
+     "state": "restarting"
+    },
+    {
+     "domain": 1,
+     "run": 1,
+     "fid": "reboot",
+     "target_run": 2,
+     "result": 0,
+     "state": "restarted"
+    },
+    {
+     "restarted": 1,
+     "by": 1
+    }
+   ]
+  },
+  {
+   "name": "c-involved",
+   "kind": "control",
+   "cases": [
+    "pending-decision",
+    "self-reboot"
+   ],
+   "switches": [
+    "ORDER_HOLD"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,C0:1=0,C2:1=0,I1,S2,E",
+    "1": "T1:0=-10,N4,E"
+   },
+   "ends": [
+    "pass"
+   ],
+   "mgmt": [
+    {
+     "domain": 1,
+     "run": 1,
+     "fid": "reboot",
+     "target_run": 1,
+     "result": -10,
+     "state": "pending"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "pause",
+     "target": 1,
+     "target_run": 1,
+     "result": 0,
+     "state": "paused"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "resume",
+     "target": 1,
+     "target_run": 1,
+     "result": 0,
+     "state": "running"
+    }
+   ]
+  },
+  {
+   "name": "t-resume-states",
+   "kind": "test",
+   "cases": [
+    "resume-terminated"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,C2:1=-10,S2,C1:1=0,C2:1=-10,E",
+    "1": "H"
+   },
+   "ends": [
+    "pass"
+   ],
+   "mgmt": [
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "resume",
+     "target": 1,
+     "target_run": 1,
+     "result": -10,
+     "state": "running"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "terminate",
+     "target": 1,
+     "target_run": 1,
+     "result": 0,
+     "state": "terminated"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "resume",
+     "target": 1,
+     "target_run": 1,
+     "result": -10,
+     "state": "terminated"
+    }
+   ]
+  },
+  {
+   "name": "t-resume-stopped",
+   "kind": "test",
+   "cases": [
+    "resume-terminated"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,W1000,C2:1=-10,E",
+    "1": "N4,E"
+   },
+   "ends": [
+    "pass"
+   ],
+   "mgmt": [
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "resume",
+     "target": 1,
+     "target_run": 1,
+     "result": -10,
+     "state": "shutdown"
+    }
+   ]
+  },
+  {
+   "name": "t-pending-pause",
+   "kind": "test",
+   "cases": [
+    "restart-pending",
+    "self-reboot"
+   ],
+   "switches": [
+    "EARLY_ANSWER"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,C0:1=0,C3:1=-10,S2,C1:1=0,E",
+    "1": "H"
+   },
+   "ends": [
+    "pass"
+   ],
+   "mgmt": [
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "restart",
+     "target": 1,
+     "target_run": 1,
+     "result": -10,
+     "state": "pending"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "pause",
+     "target": 1,
+     "target_run": 1,
+     "result": 0,
+     "state": "paused"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "terminate",
+     "target": 1,
+     "target_run": 1,
+     "result": 0,
+     "state": "terminated"
+    }
+   ]
+  },
+  {
+   "name": "c-pending-pause",
+   "kind": "control",
+   "cases": [
+    "restart-pending"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,C0:1=0,S2,C3:1=0,A2,S3,C1:1=0,E",
+    "1": "H/H"
+   },
+   "ends": [
+    "pass"
+   ],
+   "mgmt": [
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "pause",
+     "target": 1,
+     "target_run": 1,
+     "result": 0,
+     "state": "paused"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "restart",
+     "target": 1,
+     "target_run": 2,
+     "result": 0,
+     "state": "restarted"
+    },
+    {
+     "restarted": 1,
+     "by": 0
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "terminate",
+     "target": 1,
+     "target_run": 2,
+     "result": 0,
+     "state": "terminated"
+    }
+   ]
+  },
+  {
+   "name": "r15-9",
+   "kind": "run",
+   "cases": [
+    "self-reboot"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,C0:1=0,S2,C3:1=0,A2,S3,C1:1=0,C3:1=0,A3,E",
+    "1": "H/H/B3:100,E"
+   },
+   "ends": [
+    "pass"
+   ],
+   "mgmt": [
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "pause",
+     "target": 1,
+     "target_run": 1,
+     "result": 0,
+     "state": "paused"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "restart",
+     "target": 1,
+     "target_run": 2,
+     "result": 0,
+     "state": "restarted"
+    },
+    {
+     "restarted": 1,
+     "by": 0
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "terminate",
+     "target": 1,
+     "target_run": 2,
+     "result": 0,
+     "state": "terminated"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "restart",
+     "target": 1,
+     "target_run": 3,
+     "result": 0,
+     "state": "restarted"
+    },
+    {
+     "restarted": 1,
+     "by": 0
+    }
+   ]
+  },
+  {
+   "name": "r15-10",
+   "kind": "run",
+   "cases": [
+    "self-reboot"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,C3:1=-10,I1,S2,W1000,C3:1=-10,E",
+    "1": "N4,E"
+   },
+   "ends": [
+    "pass"
+   ],
+   "mgmt": [
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "restart",
+     "target": 1,
+     "target_run": 1,
+     "result": -10,
+     "state": "running"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "restart",
+     "target": 1,
+     "target_run": 1,
+     "result": -10,
+     "state": "shutdown"
+    }
+   ]
+  },
+  {
+   "name": "r15-10-restarting",
+   "kind": "run",
+   "cases": [
+    "self-reboot"
+   ],
+   "switches": [
+    "ORDER_RESTARTING"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,C3:1=-10,E",
+    "1": "N1,R/B3:100,E"
+   },
+   "ends": [
+    "pass"
+   ],
+   "mgmt": [
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "restart",
+     "target": 1,
+     "target_run": 2,
+     "result": -10,
+     "state": "restarting"
+    },
+    {
+     "domain": 1,
+     "run": 1,
+     "fid": "reboot",
+     "target_run": 2,
+     "result": 0,
+     "state": "restarted"
+    },
+    {
+     "restarted": 1,
+     "by": 1
+    }
+   ]
+  },
+  {
+   "name": "r15-11",
+   "kind": "run",
+   "cases": [
+    "self-reboot"
+   ],
+   "switches": [],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,S2,C1:1=0,C3:1=-4,E",
+    "1": "H"
+   },
+   "ends": [
+    "pass"
+   ],
+   "scenario": "g0-terminate",
+   "mgmt": [
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "terminate",
+     "target": 1,
+     "target_run": 1,
+     "result": 0,
+     "state": "terminated"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "restart",
+     "target": 1,
+     "target_run": 1,
+     "result": -4,
+     "state": "-"
+    }
+   ]
+  }
+ ]
+}

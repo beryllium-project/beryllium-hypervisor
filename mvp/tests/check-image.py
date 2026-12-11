@@ -896,6 +896,14 @@ BREACH_HEADER = MVP_DIR / "src" / "mvp-breach.h"
 # of remap's extents (its --remap pair's names) are BREACH_REMAP's.
 REMAP_TEST = {}
 BREACH_REMAP = {}
+# M18-3b (planning/mvp-m18-design.md, 5.3, row 5): a hooked restart test
+# image's hook, a breach image's of its VS domain, with the stores of
+# scenarios/restart/breach-copy.json in VS domain 1's copy; its
+# tools/gen-breach.py facts of the copy (its expectation's place of it,
+# the Image, and VS domain 1's tree) are BREACH_RESTART's.
+RESTART_HOOKS = {"t-store-own": 1, "c-store-own-off": 1, "t-store-peer": 0,
+                 "c-store-peer-off": 0}
+BREACH_RESTART = {}
 REMAP_H = MVP_DIR / "src" / "mvp-remap.h"
 REMAP_MARKER = "be_mvp_remap_test"
 REMAP_HOOKS = {"h-extent-c": BREACH_CONTROL, "h-extent-g0": 0,
@@ -1454,6 +1462,9 @@ INJECT_SLOTS = {index * 8: name for index, name in enumerate(INJECTED)}
 # change each DTB variant makes to it, in which domain's DTB.
 BOOTARGS = "earlycon=sbi console=hvc0 panic=-1 oops=panic panic_on_warn=1"
 GUEST_ID_ARGS = " -- be.guest={}"
+# M18-3b (planning/mvp-m18-design.md, 5.3, row 15): the kernel's word
+# before the "--" that makes a guest's reboot warm (4.4's row 4).
+RESTART_WARM = " reboot=w"
 ISA_EXTENSIONS = ("i", "m", "a", "c", "zicsr", "zifencei", "zihintpause",
                   "zba", "zbb", "zbs", "sstc", "svade")
 # beryllium-cheri: each guest flavour's further extensions, after svade
@@ -2690,7 +2701,7 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
         # that its changed call or stack would also break.
         check_control_entry(dict(decoded_all)[CONTROL_ENTRY], symbols)
     if breach_map is not None:
-        check_breach_kinds(kinds)
+        check_breach_kinds(kinds, restart)
     check_sites(sites, writers, csr_writers, expected_sites)
     found = check_references(functions, decoded_all, symbols, install_extra,
                              install_callers, inject_sites, boundary, unit)
@@ -3342,14 +3353,17 @@ def check_restart_names(elf, flat, symbols, scenario, boundary):
                 f"row's mask 0x{mask:x}")
 
 
-def select_restart_test(spec, expect):
+def select_restart_test(spec, expect, kernel, tree1):
     """RESTART_TEST for --restart-test NAME:SWITCHES
     (planning/mvp-m18-design.md, 5.3): NAME a restart test row's
     expectation's image, SWITCHES its row's (src/mvp-restart.h's names,
     comma-separated, or -), each once. A NAME that ends -off is built with
     the off copy's monitor, the boundary off, as EXTEND_LOG's must be;
     any other pairs with restart's descriptor, as remap's test images
-    pair with remap's. Its trees are its expectation's."""
+    pair with remap's. Its trees are its expectation's. A hooked image's
+    hook (RESTART_HOOKS) is its expectation's breach, which only a hooked
+    image's has; its copy is the expectation's, filled with KERNEL and
+    VS domain 1's tree TREE1."""
     name, _, listed = spec.partition(":")
     switches = [] if listed == "-" else listed.split(",")
     bits = remap_test_bits(RESTART_H, "RESTART")
@@ -3363,6 +3377,20 @@ def select_restart_test(spec, expect):
             f"--restart-test {spec}: not a restart test row's "
             f"expectation's image, its switches src/mvp-restart.h's, each "
             f"once, and EXTEND_LOG an -off image's alone")
+    hook, breach = RESTART_HOOKS.get(name), expect.get("breach")
+    require(breach is None if hook is None else isinstance(breach, dict) and
+            breach.get("domain") == hook, f"--restart-test {spec}: the "
+            f"expectation's breach {breach} is not {name}'s hook's")
+    if hook is not None:
+        copy = next(item for item in expect["restart"]["restartable"]
+                    if item["domain"] == 1)
+        BREACH[name] = (str(MVP_DIR / "scenarios" / "restart" /
+                            "breach-copy.json"), hook)
+        BREACH_RESTART[name] = ({
+            f"SCENARIO_PRISTINE{key}": int(copy[field], 16) for key, field in (
+                ("1_HPA", "hpa"), ("1_BYTES", "bytes"),
+                ("_DTB_OFFSET", "dtb_offset"),
+                ("_IMAGE_MAX", "dtb_offset"))}, kernel, tree1)
     if not off:
         global BOUNDARY_IMAGES
         require("restart" in BOUNDARY_IMAGES and name not in PAIRING and
@@ -3385,8 +3413,9 @@ def restart_tables(csr_writers, exempt, expected_sites, boundary):
     boundary-on image step 7's helpers alone access hvien, sstateen0,
     vsiselect, and vsireg, and its files' helper writes hstatus too
     (check_restart_files()); its fence's helper holds the one
-    hfence.vvma; and a test image's dump (STOP) and seed (SEED_*) helpers
-    where their switches put them, the dump reading what it reads."""
+    hfence.vvma but a hook's; and a test image's dump (STOP) and seed
+    (SEED_*) helpers where their switches put them, the dump reading what
+    it reads."""
     dump, seed = RESTART_DUMP[1], RESTART_SEED[1]
     stop = {dump} if restart_switched("STOP") else set()
     writers = {"hideleg": {RESTART_ROUTE}, "hvip": {RESTART_HVIP} | (
@@ -3409,7 +3438,7 @@ def restart_tables(csr_writers, exempt, expected_sites, boundary):
         csr_writers[name] = csr_writers.get(name, set()) | owners
     for name, owners in access.items():
         exempt[name] = exempt.get(name, set()) | owners
-    expected_sites["hfence.vvma"] = {RESTART_FENCE: 1}
+    expected_sites["hfence.vvma"][RESTART_FENCE] = 1
 
 
 def restart_admitted(functions, found, symbols):
@@ -6286,8 +6315,14 @@ def dt_contract(guest, variant=None, scenario_bootargs=None):
                 f"te-poc's with rdinit=/{CHERI_DTB_VARIANT_INITS[variant]}")
         bootargs = scenario_bootargs
     elif variant in SCENARIO_DTB_VARIANTS:
-        require(scenario_bootargs is not None and
-                scenario_bootargs.startswith(bootargs + " be.role="),
+        # M18-3b: a restart test image's G1 may also carry RESTART_WARM
+        # before the "--"; no other tree, and no other word.
+        heads = [bootargs] + [BOOTARGS + RESTART_WARM + GUEST_ID_ARGS.format(
+            guest)] * (variant == "restart" and bool(RESTART_TEST) and
+                       guest == 1)
+        require(scenario_bootargs is not None and any(
+            scenario_bootargs.startswith(head + " be.role=")
+            for head in heads),
                 f"G{guest}'s {variant} bootargs {scenario_bootargs!r} are not "
                 f"the guest's with its role's arguments")
         bootargs = scenario_bootargs
@@ -9944,7 +9979,8 @@ def restart_mutations(elf, flat, symbols, map_text, scenario, boundary,
             lambda insn: insn & 0xF800707F == 0x1800302F)[0],
          struct.pack("<I", NOP), "atomic and other words"),
         ("an sc.d in the dispatch", dispatch_slot, word(0x1805352F),
-         "atomic and other words"),
+         "the hook's instructions are in" if scenario.expect.get("breach")
+         else "atomic and other words"),
         ("hideleg set in the dispatch", dispatch_slot, word(0x6032A073),
          "hideleg written by"),
         ("the route's value 0x400", vssi[0],
@@ -10084,7 +10120,9 @@ def restart_symbol_cases(scenario):
     the pristine copy's row left out of the restartable VS domain's
     profile (check_profiles()); and condition 5's case, rule 9's names
     applied to an image of anchor's, which links none of restart's
-    functions. Returns their labels."""
+    functions; and the warm reboot's word in a tree that may not carry it,
+    or another word in the one that may (dt_contract()). Returns their
+    labels."""
     names = (RESTART, MVP_HART_MAIN, "caller", R3_SBI, MVP_VECTOR,
              EXEC_CONFINE)
     symbols = {name: 0x1000 + 0x10 * index
@@ -10108,7 +10146,20 @@ def restart_symbol_cases(scenario):
     # schema), so that anchor's own check never meets them.
     anchor = object.__new__(Scenario)
     anchor.__dict__.update(scenario.__dict__, name="anchor")
-    return refusals([
+    # RESTART_WARM refused in restart's own G1 tree and in a test image's
+    # G0 tree, and another word refused in a test image's G1 tree.
+    row = {"row": {"name": "r", "switches": []}}
+
+    def warm(label, guest, word, value):
+        return under(RESTART_TEST, [(label, value, "are not the guest's with "
+                                     "its role's arguments")],
+                     lambda: dt_contract(guest, "restart", BOOTARGS + word +
+                                         GUEST_ID_ARGS.format(guest) +
+                                         " be.role=r"))
+    return warm("reboot=w in restart's own G1 tree", 1, RESTART_WARM, {}) + \
+        warm("reboot=w in a test image's G0 tree", 0, RESTART_WARM, row) + \
+        warm("another word in a test image's G1 tree", 1, " reboot=c",
+             row) + refusals([
         ("the restart reaches the confine", lambda: reach(
             (RESTART, EXEC_CONFINE)), f"{RESTART} reaches {EXEC_CONFINE}"),
         ("the restart reaches a firmware caller that the first entry does "
@@ -10139,12 +10190,13 @@ def restart_test_mutations(symbols):
 def restart_test_cases():
     """The cases of a restart test image under rows other than its own
     (under()): the image checked as restart's own, refused for its
-    marker, for the VS-domain copy where its row takes the copy away, or,
-    an -off row's, for its boundary; and the image under its row without
-    each switch that alone links its own helpers or constant (STOP, the
-    one seed, EXTEND_LOG), each refused by the presence rule, or alone
-    takes the copy away (SKIP_CLEAR, SKIP_DIGEST), refused by the
-    placement's. Returns (label, the test's value, the refusal's text)."""
+    marker, for the VS-domain copy where its row takes the copy away, for
+    its hook where it has one, or, an -off row's, for its boundary; and
+    the image under its row without each switch that alone links its own
+    helpers or constant (STOP, the one seed, EXTEND_LOG), each refused by
+    the presence rule, or alone takes the copy away (SKIP_CLEAR,
+    SKIP_DIGEST), refused by the placement's. Returns (label, the test's
+    value, the refusal's text)."""
     row = RESTART_TEST["row"]
     switches = row["switches"]
     skips = [name for name in ("SKIP_CLEAR", "SKIP_DIGEST")
@@ -10161,6 +10213,7 @@ def restart_test_cases():
         texts[skips[0]] = copy
     own = "is missing from the boundary-on image restart" if row[
         "name"].endswith("-off") else copy if skips else \
+        "not a breach image, links" if row["name"] in BREACH else \
         f"{RESTART_MARKER} is linked"
     return [("the test image checked as restart's own", {}, own)] + [
         (f"the image under its row without {switch}", dict(
@@ -10591,10 +10644,13 @@ def check_control_firmware(nodes, control, symbols):
                 work.append(owner)
 
 
-def check_breach_kinds(kinds):
+def check_breach_kinds(kinds, restart=False):
     """A breach image's hook's own instructions (BREACH_KINDS): each once,
-    in its attempt helper, and none in any other function."""
-    require(kinds == {BREACH_ATTEMPT: BREACH_KINDS},
+    in its attempt helper, and none in any other function but, in a
+    restart image, the restart's store-conditional's helper, whose own SC
+    check_restart_steps() holds."""
+    require({name: found for name, found in kinds.items() if not (
+        restart and name == RESTART_SC)} == {BREACH_ATTEMPT: BREACH_KINDS},
             f"the hook's instructions are in {sorted(kinds.items())}, not "
             f"{BREACH_KINDS} in {BREACH_ATTEMPT} alone, outside which none "
             f"may be")
@@ -10699,7 +10755,9 @@ def breach_rows(name, elf):
                        declaration.get("devices", {}), domain,
                        *BREACH_UNIT.get(name, (None, None)), **(
                            {"remap": BREACH_REMAP[name]}
-                           if name in BREACH_REMAP else {}))
+                           if name in BREACH_REMAP else {}), **(
+                           {"restart": BREACH_RESTART[name]}
+                           if name in BREACH_RESTART else {}))
     symbols = {key: value for key, value in elf.symbols.items()
                if value is not None}
     try:
@@ -10966,7 +11024,8 @@ def main(argv):
         if args.remap_test:
             select_remap_test(args.remap_test, expect)
         if args.restart_test:
-            select_restart_test(args.restart_test, expect)
+            select_restart_test(args.restart_test, expect, kernel,
+                                read(args.dtb1))
         # The expectation (tools/gen-scenario.py's) declares the boundary
         # exactly where the build put it.
         require(expect is None or ("boundary" in expect) ==

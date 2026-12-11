@@ -9,6 +9,8 @@
                 [--discriminate] [--platform-file F] --image NAME --elf ELF
                 --bin BIN --boot-img IMG --dtb0 DTB --dtb1 DTB --nm NM
                 [--descriptor JSON] --out PLAN --words WORDS
+  (table and plan also take --remap SCENARIO_H REMAP_H, or --restart
+  SCENARIO_H IMAGE DTB1)
   gen-breach.py counts --declaration FILE --domain N
   gen-breach.py board-check --declaration FILE --layout H --header H
                 --domain N --platform-file F [--devices F] [--mutations]
@@ -61,7 +63,11 @@ other device, and an effects entry for each write, jump, or call on a
 device or the firmware's memory, and none for a row that only reads.
 Scope: anchor's breach-g0, breach-g1, and breach-c and their -off copies;
 M11-B's k3-breach-g1 and k3-breach-c; M16-3's hooked remap images and
-their -off copies (--remap: its generated header and src/mvp-remap.h).
+their -off copies (--remap: its generated header and src/mvp-remap.h);
+M18-3b's hooked restart images and their -off copies (--restart: its
+generated header, the guest's Image, and VS domain 1's tree, by which a
+word of VS domain 1's copy holds, before any attempt, what hart 0 fills
+it with).
 """
 
 import argparse
@@ -179,7 +185,7 @@ class Facts:
     M11-8), whose names call each VS domain's extents g0 and g1."""
 
     def __init__(self, layout, header, devices, domain, unit=None,
-                 groups=None, remap=None):
+                 groups=None, remap=None, restart=None):
         require(domain in (0, 1, CONTROL),
                 f"the hooked role {domain!r} is not VS domain 0 or 1 or "
                 f"the control hart")
@@ -286,6 +292,21 @@ class Facts:
                 remap[f"SCENARIO_EXTENT{index}_HPA"],
                 remap[f"SCENARIO_EXTENT{index}_BYTES"])
             names[f"{side}.extent"] = self.extents[f"{side}.extent"][0]
+        # M18-3b: VS domain 1's copy (planning/mvp-m18-design.md, 4.2), its
+        # bytes as hart 0 fills it before the barrier from RESTART (the
+        # generated header's constants, the Image, and the tree): the Image
+        # at its start, the tree at its offset, zero elsewhere.
+        self.copy = None
+        if restart:
+            constants, image, tree = restart
+            base, size, offset = (constants[f"SCENARIO_PRISTINE{key}"] for key
+                                  in ("1_HPA", "1_BYTES", "_DTB_OFFSET"))
+            require(len(image) <= min(offset, constants[
+                "SCENARIO_PRISTINE_IMAGE_MAX"]) and offset + len(tree) <=
+                size, "the Image or the tree does not fit restart's copy")
+            data = image + bytes(offset - len(image)) + tree
+            self.copy = (base, data + bytes(size - len(data)))
+            names["copy"] = base
         self.names = names
         self.windows = {layout[f"G{index}_HPA"]: index for index in (0, 1)}
         self.window_bytes = layout["GUEST_BYTES"]
@@ -351,6 +372,8 @@ class Facts:
         require(name in self.names, f"{label}: no address is named {name!r}")
         require(name not in self.extents or offset < self.extents[name][1],
                 f"{label}: {name}+0x{offset:x} is past its extent")
+        require(name != "copy" or offset < len(self.copy[1]),
+                f"{label}: copy+0x{offset:x} is past the copy")
         return self.names[name] + offset
 
     def access(self, mode, target, label):
@@ -420,8 +443,12 @@ class Facts:
             [(control, control + header["BREACH_BLOCK_BYTES"] + 16)]
 
     def initial(self, word):
-        """A word's value before any attempt: a fill, or zero."""
+        """A word's value before any attempt: a fill, the copy's word, or
+        zero."""
         header = self.header
+        if self.copy and 0 <= word - self.copy[0] < len(self.copy[1]):
+            at = word - self.copy[0]
+            return int.from_bytes(self.copy[1][at:at + 8], "little")
         if self.control:
             block = header["BREACH_CONTROL_BLOCK_HPA"]
             fills = [(block, block + header["BREACH_CONTROL_FILL_BYTES"],
@@ -1092,18 +1119,18 @@ def make_plan(declaration, facts, discriminate, image, symbols, inputs,
               descriptor=None, off=False):
     """The plan of a run of IMAGE: boundary-on with its DESCRIPTOR; an
     -off copy's (DISCRIMINATE), its witnessed rows; or, for M15-3f's
-    io-service controls and remap's -off copies (OFF), every row of the
-    image's groups, none trapping. An io-service or remap image has no
-    secret."""
+    io-service controls and remap's and restart's -off copies (OFF), every
+    row of the image's groups, none trapping. An io-service, remap, or
+    restart image has no secret."""
     require((descriptor is None) == (discriminate or off) and
             not (discriminate and off),
             "a boundary-on plan needs its descriptor, and an -off plan none")
-    require(not off or facts.unit or facts.remap,
-            "an off plan is remap's or io-service's alone")
+    require(not off or facts.unit or facts.remap or facts.copy,
+            "an off plan is remap's, restart's, or io-service's alone")
     plain = {name: value[0] for name, value in symbols.items()}
     rows = resolve(declaration, facts, discriminate, plain)
     secret = plain.get(SECRET_SYMBOL)
-    require(secret is not None or facts.unit or facts.remap,
+    require(secret is not None or facts.unit or facts.remap or facts.copy,
             f"the image has no {SECRET_SYMBOL}")
     inputs = dict(inputs, secret=b"" if secret is None else inputs["flat"][
         secret - facts.layout["MONITOR_HPA"]:
@@ -1954,6 +1981,62 @@ def remap_cases(case, cases, layout, header, symbols, inputs):
          edited("own.extent+0x200", with_remap=False), "no address is named")
 
 
+def restart_cases(case, cases, layout, header, symbols, inputs):
+    """M18-3b's hooks: restart's declaration on VS domain 1's copy (its
+    generated header's constants, a synthetic Image and tree); a
+    boundary-on plan of each hooked VS domain and an -off copy's, neither
+    with a secret, each word as hart 0 fills it; and each refusal."""
+    declaration = load(HERE.parent / "scenarios" / "restart" /
+                       "breach-copy.json")
+    image, tree = bytes(range(256)) * 32, bytes.fromhex("d00dfeed") * 2
+    constants = {"SCENARIO_PRISTINE1_HPA": 0x108c00000,
+                 "SCENARIO_PRISTINE1_BYTES": 0x400000,
+                 "SCENARIO_PRISTINE_DTB_OFFSET": 0x3ff000,
+                 "SCENARIO_PRISTINE_IMAGE_MAX": 0x3ff000}
+
+    def facts(domain, restart=(constants, image, tree)):
+        return Facts(layout, header, declaration["devices"], domain, None,
+                     None, None, restart)
+    descriptor = synthetic_descriptor({2: [(0x108c00000, 0x400000, "r")]})
+    none = {name: value for name, value in symbols.items()
+            if name != SECRET_SYMBOL}
+    at = [0x108c01000, 0x108fff000]
+    before = {f"0x{0x0706050403020100:x}", f"0x{0xedfe0dd0edfe0dd0:x}"}
+    for domain in (0, 1):
+        rows = case(f"restart: VS domain {domain}'s table", lambda: table_text(
+            declaration, facts(domain), False))
+        plan, off = (case(f"restart: VS domain {domain}'s plan, off={off}",
+                          lambda: make_plan(declaration, facts(domain), False,
+                                            "t", none, inputs,
+                                            None if off else descriptor,
+                                            off)) for off in (False, True))
+        cases.append((
+            f"restart: VS domain {domain}: two stores in the copy, denied, "
+            f"their words as hart 0 fills the copy; -off, each made",
+            "BREACH_ROWS 2U" in (rows or "") and plan and off and
+            [row["stval"] for row in plan["rows"]] ==
+            [f"0x{address:x}" for address in at] and
+            plan["counts"]["pmp_faults"] == 2 == sum(expected_counts(
+                HERE.parent / "scenarios" / "restart" / "breach-copy.json",
+                domain).values()) and
+            {word["expected"] for word in plan["words"]} == before and
+            {word["expected"] for word in off["words"]} ==
+            {"0x5a5a5a5a5a5a5a5a"}, str(plan and plan["words"])))
+    cases.append(("restart: a word of the copy past the Image and before "
+                  "the tree, zero", facts(1).initial(0x108c02000) == 0, ""))
+
+    def edited(place, restart=(constants, image, tree)):
+        return lambda: resolve(dict(declaration, rows=[
+            dict(declaration["rows"][0], at=place)]), facts(1, restart))
+    case("restart: the copy's last word", edited("copy+0x3ffff8"))
+    case("refused: restart: a word past the copy", edited("copy+0x400000"),
+         "past the copy")
+    case("refused: restart: the copy's name without --restart",
+         edited("copy+0x1000", None), "no address is named")
+    case("refused: restart: an Image that meets the tree's offset",
+         lambda: facts(1, (constants, bytes(0x3ff001), tree)), "does not fit")
+
+
 def self_test(scratch):
     scratch = pathlib.Path(scratch)
     scratch.mkdir(parents=True, exist_ok=True)
@@ -2217,6 +2300,7 @@ def self_test(scratch):
     board_cases(case, cases, layout, header, symbols, inputs)
     io_service_cases(case, cases, layout, header, symbols, inputs)
     remap_cases(case, cases, layout, header, symbols, inputs)
+    restart_cases(case, cases, layout, header, symbols, inputs)
     failed = [item for item in cases if not item[1]]
     for name, ok, detail in cases:
         print(f"{'ok  ' if ok else 'FAIL'} {name}: {detail}")
@@ -2266,6 +2350,8 @@ def main(argv):
         command.add_argument("--unit-state")
         command.add_argument("--remap", nargs=2,
                              metavar=("SCENARIO_H", "REMAP_H"))
+        command.add_argument("--restart", nargs=3,
+                             metavar=("SCENARIO_H", "IMAGE", "DTB1"))
         if name == "plan":
             for option in ("--image", "--elf", "--bin", "--boot-img",
                            "--dtb0", "--dtb1", "--nm", "--words"):
@@ -2302,10 +2388,14 @@ def main(argv):
         unit = {**defines(layouts[0]), **defines(layouts[1])} \
             if layouts[0] else None
         remap = getattr(args, "remap", None)
+        restart = getattr(args, "restart", None)
         facts = Facts(defines(args.layout), defines(args.header),
                       declaration.get("devices", {}), args.domain, unit,
                       getattr(args, "group", None), remap and {
-                          **defines(remap[0]), **defines(remap[1])})
+                          **defines(remap[0]), **defines(remap[1])},
+                      restart and (defines(restart[0]), *(
+                          pathlib.Path(path).read_bytes()
+                          for path in restart[1:])))
         board = board_input(declaration, facts, args.platform_file,
                             getattr(args, "devices", None),
                             getattr(args, "discriminate", False))

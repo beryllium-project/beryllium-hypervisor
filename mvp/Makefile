@@ -449,18 +449,31 @@ $(foreach t,$(TOOLCHAINS),$(BUILD)/host/$(t)/remap-test): \
 # RESTARTED's checks, the stale requests).
 ifneq ($(MVP_MONITOR),cheri)
 ifneq ($(filter restart,$(MVP_SCENARIOS)),)
-HOST_TESTS += restart
+HOST_TESTS += restart restart-involved
 endif
 endif
 HOST_PREFIX_restart := BE_MVP_RESTART_CHECK
-HOST_SCENARIOS_restart := 124
-HOST_ASSERTIONS_restart := 5987
+HOST_SCENARIOS_restart := 170
+HOST_ASSERTIONS_restart := 7224
 HOST_SOURCES_restart := src/mvp-sbi.c src/mvp-ring.c src/mvp-hart.c \
 	src/mvp-gstage.c
 HOST_INPUTS_restart := $(MVP_DIR)/src/mvp-restart.h \
 	$(GEN)/restart/mvp-scenario.h
 $(foreach t,$(TOOLCHAINS),$(BUILD)/host/$(t)/restart-test): \
 	HOST_FLAGS += -DBE_MVP_RESTART
+# The same test with row 10's test switches (planning/mvp-m18-design.md,
+# 5.3): a VS domain's own reboot decided once as if it were not involved,
+# so that hart 0's guard is reached by the protocol's steps.
+HOST_PREFIX_restart-involved := $(HOST_PREFIX_restart)
+HOST_SCENARIOS_restart-involved := 171
+HOST_ASSERTIONS_restart-involved := 7275
+HOST_SOURCES_restart-involved := $(HOST_SOURCES_restart)
+HOST_INPUTS_restart-involved := $(MVP_DIR)/tests/restart-test.c \
+	$(HOST_INPUTS_restart)
+$(foreach t,$(TOOLCHAINS),$(BUILD)/host/$(t)/restart-involved-test): \
+	HOST_FLAGS += -DBE_MVP_RESTART -DBE_MVP_RESTART_TEST \
+	-DBE_MVP_RESTART_TEST_MASK=0x50000000 \
+	-DBE_MVP_RESTART_TEST_SKIP_INVOLVED -DBE_MVP_RESTART_TEST_ORDER_HOLD
 # The config test (M6): the MVP port's widened R1 validator and state
 # machine on each scenario's generated configuration (mvp-config.c, which
 # it includes), and mvp-core.c's identity and G-stage inputs.
@@ -1269,16 +1282,18 @@ RESTART_VS_SHA256 := --prefix-alloc-sections=.mvp.vs $(foreach \
 	f,sha256_init sha256_update sha256_final sha256 hmac_sha256,\
 	--redefine-sym be_mvp_$(f)=be_mvp_vs_$(f))
 # $(1) the monitor's directory, $(2) toolchain, $(3) its identity header
-# when its boundary is on: the VS-domain copy, the monitor, its objects'
-# own header, and its boot image.
+# when its boundary is on, and, for a test row's image, $(4) its flags,
+# $(5) its header, $(6) and $(7) its trees, and $(8) its further objects
+# (a hooked row's hook): the VS-domain copy, the monitor, its objects' own
+# header, and its boot image.
 define restart_monitor
 $(1)/obj/mvp/mvp-sha256-vs.o: $(BUILD)/$(2)/obj/mvp/mvp-sha256.o
 	mkdir -p $$(@D)
 	$$(OBJCOPY) $$(RESTART_VS_SHA256) $$< $$@
-$(call mvp_monitor,$(1),$(2),$(RESTART_FLAGS),$(1)/obj/mvp/mvp-sha256-vs.o,$(RESTART_SCENARIO_H),$(RESTART_SHARED_C),mvp-trap.S,$(3))
+$(call mvp_monitor,$(1),$(2),$(or $(4),$(RESTART_FLAGS)),$(1)/obj/mvp/mvp-sha256-vs.o $(8),$(or $(5),$(RESTART_SCENARIO_H)),$(RESTART_SHARED_C),mvp-trap.S,$(3))
 $(1)/obj/mvp/mvp-runtime.o $(1)/obj/mvp/mvp-hartmain.o: \
 		$(MVP_DIR)/src/mvp-restart.h
-$(call mvp_boot,$(1),$(2),$(BOOT_TEXT_OFFSET),$(1)/be-mvp.bin,$(MVP_GUEST_IMAGE),$(RESTART_DTB0),$(RESTART_DTB1),$(if $(3),$(call boundary_shim,restart,restart)))
+$(call mvp_boot,$(1),$(2),$(BOOT_TEXT_OFFSET),$(1)/be-mvp.bin,$(MVP_GUEST_IMAGE),$(or $(6),$(RESTART_DTB0)),$(or $(7),$(RESTART_DTB1)),$(if $(3),$(call boundary_shim,restart,restart)))
 endef
 $(foreach t,$(TOOLCHAINS),$(eval RESTART_DIR_$(t) := $(BUILD)/$(t)/restart))
 $(foreach t,$(TOOLCHAINS),$(foreach f,ELF:be-mvp.elf BIN:be-mvp.bin \
@@ -2140,6 +2155,239 @@ REMAP_BUDGETS = $(foreach t,$(IMAGE_TOOLCHAINS),--image \
 budgets: remap-tests
 endif
 
+# M18-3b: restart's test rows (planning/mvp-m18-design.md, 5.3), declared
+# in scenarios/restart/tests.json, which tests/check-restart.py reads and
+# holds to the list of 5.3's cases (tests/restart-cases.json). Each row's
+# image is restart's monitor with BE_MVP_RESTART_TEST, a define for each
+# of its switches, and their bits as its mask (src/mvp-restart.h), from
+# the row's own header (each launch register the row's) and trees (each VS
+# domain's script in its bootargs: check-restart.py dtb), with its
+# expectation and its reference; a row whose name ends -off is built as the
+# off copy is, the boundary off; a hooked row's image holds M11-7's hook,
+# with the stores of scenarios/restart/breach-copy.json (tools/gen-breach.py
+# --restart); a row that names a test scenario (M18-3c) takes that
+# scenario's header, configuration, authority report, and expectation in
+# place of restart's, its trees and tables restart's. restart-tests builds
+# them. check builds and runs them (RESTART_TEST_CHECKS, below):
+# restart-test-image-check checks each image, and restart-test-check runs
+# every row under QEMU (tests/run-qemu.sh's restart-test/gcc/NAME runs,
+# and NAME-MACHINE on each further machine of the row).
+ifneq ($(filter restart,$(MVP_SCENARIOS)),)
+RESTART_TESTS := $(MVP_DIR)/scenarios/restart/tests.json
+RESTART_CHECK_PY := $(MVP_DIR)/tests/check-restart.py
+RESTART_CHECK := $(PYTHON) -I -B $(RESTART_CHECK_PY)
+RESTART_H := $(MVP_DIR)/src/mvp-restart.h
+RESTART_ROWS := $(shell $(RESTART_CHECK) rows --tests $(RESTART_TESTS) \
+	--restart $(RESTART_H))
+$(if $(RESTART_ROWS),,$(error $(RESTART_TESTS) gives no rows))
+RESTART_ROW_REFERENCES := $(BUILD)/restart-tests/references/gcc
+# What the judge's build commands read: the declaration, the list of
+# cases, the judge, restart's header, and tests/check-io.py, whose tools
+# the judge loads.
+RESTART_ROW_TOOLS := $(RESTART_TESTS) $(MVP_DIR)/tests/restart-cases.json \
+	$(RESTART_CHECK_PY) $(RESTART_H) $(MVP_DIR)/tests/check-io.py
+RESTART_COMMA := ,
+# A row's token (check-restart.py rows: NAME:KIND:SWITCHES:MASK:MACHINES:
+# HOOK:SCENARIO) and its parts: field $(2)'s items as words (none for -).
+restart_row_field = $(filter-out -,$(subst $(RESTART_COMMA), ,$(word \
+	$(2),$(subst :, ,$(1)))))
+restart_row_name = $(word 1,$(subst :, ,$(1)))
+restart_row_off = $(filter %-off,$(call restart_row_name,$(1)))
+restart_row_dir = $(BUILD)/gcc/restart-tests/$(call restart_row_name,$(1))
+restart_row_gen = $(GEN)/restart/tests/$(call restart_row_name,$(1))
+restart_row_dtb = $(call restart_row_gen,$(1))/mvp-guest-g$(2).dtb
+restart_row_dtbs = $(call restart_row_dtb,$(1),0) $(call \
+	restart_row_dtb,$(1),1)
+restart_row_expect = $(call restart_row_gen,$(1))/expect/$(call \
+	restart_row_name,$(1)).json
+restart_row_reference = $(RESTART_ROW_REFERENCES)/$(call \
+	restart_row_name,$(1)).json
+restart_row_hook = $(call restart_row_field,$(1),6)
+# The row's scenario: a test scenario's directory, or restart's own; the
+# expectation that the row's is made from (its base: restart's, the off
+# copy's for an -off row, or the test scenario's image's).
+restart_row_scenario = $(call restart_row_field,$(1),7)
+restart_row_base = $(if $(call restart_row_scenario,$(1)),$(call \
+	restart_test_scenario_gen,$(call \
+	restart_row_scenario,$(1))),$(RESTART_GEN))
+restart_row_base_expect = $(call restart_row_base,$(1))/expect/restart$(if \
+	$(call restart_row_scenario,$(1)),-$(call restart_row_scenario,$(1)))$(if \
+	$(call restart_row_off,$(1)),-off).json
+restart_row_flags = -iquote $(call restart_row_gen,$(1)) $(RESTART_FLAGS) \
+	-DBE_MVP_RESTART_TEST $(addprefix -DBE_MVP_RESTART_TEST_,$(call \
+	restart_row_field,$(1),3)) -DBE_MVP_RESTART_TEST_MASK=$(word 4,$(subst \
+	:, ,$(1))) $(if $(call restart_row_hook,$(1)),-DBE_MVP_BREACH \
+	-DBE_MVP_BREACH_DOMAIN=$(call restart_row_hook,$(1)))
+restart_row_args = --tests $(RESTART_TESTS) --restart $(RESTART_H) \
+	--row $(call restart_row_name,$(1))
+restart_row_inputs = --kernel $(MVP_GUEST_IMAGE) --pinned0 $(RESTART_DTB0) \
+	--pinned1 $(RESTART_DTB1) $(foreach d,0 1,--dtb$(d) $(call \
+	restart_row_dtb,$(1),$(d)))
+# A row's trees, its header's directory (with restart's mvp-config.c and
+# authority report), its expectation, and its reference: $(1) its token.
+define restart_row_rules
+$(call restart_row_dtbs,$(1)): $(call \
+		restart_row_gen,$(1))/mvp-guest-g%.dtb: \
+		$(dir $(RESTART_DTB0))mvp-guest-g%-restart.dtb $(RESTART_ROW_TOOLS)
+	mkdir -p $$(@D)
+	rm -f -- $$@
+	$$(RESTART_CHECK) dtb $(call restart_row_args,$(1)) --domain $$* \
+		--pinned $$< --dtc $$(MVP_TOOL_dtc_command) --out $$@
+$(addprefix $(call restart_row_gen,$(1))/,mvp-scenario.h mvp-config.c \
+		authority-report.json) &: $(addprefix $(call \
+		restart_row_base,$(1))/,mvp-scenario.h mvp-config.c \
+		authority-report.json) $(MVP_GUEST_IMAGE) $(RESTART_DTB0) \
+		$(RESTART_DTB1) $(call restart_row_dtbs,$(1)) $(RESTART_ROW_TOOLS)
+	rm -f -- $(addprefix $(call restart_row_gen,$(1))/,mvp-scenario.h \
+		mvp-config.c authority-report.json)
+	$$(RESTART_CHECK) header $(call restart_row_args,$(1)) \
+		--scenario-header $(call restart_row_base,$(1))/mvp-scenario.h \
+		--config $(call restart_row_base,$(1))/mvp-config.c \
+		--report $(call restart_row_base,$(1))/authority-report.json \
+		$(call restart_row_inputs,$(1)) --out $(call restart_row_gen,$(1))
+$(call restart_row_expect,$(1)): $(call \
+		restart_row_base,$(1))/expect/SCENARIO.txt $(MVP_GUEST_IMAGE) \
+		$(RESTART_DTB0) $(RESTART_DTB1) $(call restart_row_dtbs,$(1)) \
+		$(RESTART_ROW_TOOLS)
+	mkdir -p $$(@D)
+	rm -f -- $$@
+	$$(RESTART_CHECK) expect $(call restart_row_args,$(1)) \
+		--expect $(call restart_row_base_expect,$(1)) $(call \
+		restart_row_inputs,$(1)) --out $$@
+$(call restart_row_reference,$(1)): $(call restart_row_expect,$(1)) \
+		$(call restart_row_dir,$(1))/be-mvp.elf \
+		$(call restart_row_dir,$(1))/be-mvp-boot.img \
+		$(call restart_row_dtbs,$(1)) \
+		$(call restart_row_gen,$(1))/authority-report.json
+	$$(GEN_REFERENCE) --toolchain gcc --build-root $(BUILD) \
+		--out $(RESTART_ROW_REFERENCES) --image $(call \
+		restart_row_name,$(1)):$(call restart_row_expect,$(1)):$(call \
+		restart_row_dir,$(1))/be-mvp.elf:$(call \
+		restart_row_dir,$(1))/be-mvp-boot.img:$(MVP_GUEST_IMAGE):$(call \
+		restart_row_dtb,$(1),0):$(call restart_row_dtb,$(1),1)
+endef
+# A hooked row's hook: its table, from the row's header and VS domain 1's
+# copied image and tree, beside that header before the link, and its plan
+# and the oracle's words beside its ELF after it, against restart's
+# descriptor's profile, or every row made for an -off row.
+RESTART_BREACH := $(MVP_DIR)/scenarios/restart/breach-copy.json
+restart_row_hook_args = --declaration $(RESTART_BREACH) \
+	--layout $(MVP_DIR)/src/mvp-layout.h --header $(MVP_DIR)/src/mvp-breach.h \
+	--domain $(call restart_row_hook,$(1)) --restart $(call \
+	restart_row_gen,$(1))/mvp-scenario.h $(MVP_GUEST_IMAGE) $(call \
+	restart_row_dtb,$(1),1)
+restart_row_hook_inputs = $(RESTART_BREACH) $(BREACH_GEN) \
+	$(MVP_DIR)/src/mvp-layout.h $(MVP_DIR)/src/mvp-breach.h $(call \
+	restart_row_gen,$(1))/mvp-scenario.h $(MVP_GUEST_IMAGE) $(call \
+	restart_row_dtb,$(1),1)
+define restart_row_hook_rules
+$(call restart_row_gen,$(1))/mvp-breach-table.h: $(call \
+		restart_row_hook_inputs,$(1))
+	mkdir -p $$(@D)
+	$$(PYTHON) -I -B $(BREACH_GEN) table $(call restart_row_hook_args,$(1)) \
+		--out $$@
+$(call restart_row_dir,$(1))/obj/mvp/mvp-breach.o: \
+	$(call restart_row_gen,$(1))/mvp-breach-table.h
+$(eval $(call mvp_monitor_object,$(call restart_row_dir,$(1)),gcc,$(call \
+	restart_row_flags,$(1)),mvp-breach.c,$(call \
+	restart_row_gen,$(1))/mvp-scenario.h))
+$(eval $(call mvp_monitor_asm_object,$(call restart_row_dir,$(1)),gcc,$(call \
+	restart_row_flags,$(1)),mvp-breach-arch.S))
+$(call restart_row_dir,$(1))/breach-plan.json \
+$(call restart_row_dir,$(1))/breach-words.json &: \
+		$(call restart_row_dir,$(1))/be-mvp.elf \
+		$(call restart_row_dir,$(1))/be-mvp.bin \
+		$(call restart_row_dir,$(1))/be-mvp-boot.img \
+		$(call restart_row_dtbs,$(1)) $(call restart_row_hook_inputs,$(1)) \
+		$(call partition_descriptor,restart,restart)
+	$$(PYTHON) -I -B $(BREACH_GEN) plan $(call restart_row_hook_args,$(1)) \
+		$(if $(call restart_row_off,$(1)),--off,--descriptor $(call \
+		partition_descriptor,restart,restart)) \
+		--image $(call restart_row_name,$(1)) \
+		--elf $(call restart_row_dir,$(1))/be-mvp.elf \
+		--bin $(call restart_row_dir,$(1))/be-mvp.bin \
+		--boot-img $(call restart_row_dir,$(1))/be-mvp-boot.img \
+		--dtb0 $(call restart_row_dtb,$(1),0) \
+		--dtb1 $(call restart_row_dtb,$(1),1) \
+		--nm $$(MVP_TOOL_cross_nm_command) \
+		--out $(call restart_row_dir,$(1))/breach-plan.json \
+		--words $(call restart_row_dir,$(1))/breach-words.json
+endef
+$(foreach r,$(RESTART_ROWS),$(eval $(call restart_row_rules,$(r))))
+$(foreach r,$(RESTART_ROWS),$(if $(call restart_row_hook,$(r)),$(eval $(call \
+	restart_row_hook_rules,$(r)))))
+$(foreach r,$(RESTART_ROWS),$(eval $(call restart_monitor,$(call \
+	restart_row_dir,$(r)),gcc,$(if $(call restart_row_off,$(r)),,$(call \
+	boundary_identity,restart,restart)),$(call restart_row_flags,$(r)),$(call \
+	restart_row_gen,$(r))/mvp-scenario.h,$(call \
+	restart_row_dtb,$(r),0),$(call restart_row_dtb,$(r),1),$(if $(call \
+	restart_row_hook,$(r)),$(addprefix $(call restart_row_dir,$(r))/obj/mvp/,\
+	mvp-breach.o mvp-breach-arch.o)))))
+restart_row_files = $(call restart_row_dir,$(1))/be-mvp-boot.elf \
+	$(call restart_row_dir,$(1))/be-mvp-boot.img $(call \
+	restart_row_expect,$(1)) $(call restart_row_reference,$(1)) $(if $(call \
+	restart_row_hook,$(1)),$(call restart_row_dir,$(1))/breach-plan.json)
+.PHONY: restart-tests restart-test-image-check restart-test-check
+restart-tests: $(foreach r,$(RESTART_ROWS),$(call restart_row_files,$(r)))
+# Each test image's check (tests/check-image.py --restart-test: its row's
+# switches against its mask, its hook against its expectation's, its trees
+# as its expectation binds them), and the mutation test (the marker's word
+# changed; the image under its row without each switch whose names that
+# switch alone links; a hook's own defects) on seven rows,
+# each held at the parse to be a row: the first, t-canary; the controls of
+# the most switches, c-canary-stop, c-seed-vssip, and c-copy-stop; a failed
+# check's, t-fail-point; the off copy's EXTEND_LOG, c-log-off; and a hooked
+# image's, t-store-peer. The checker reads every scenario's partition
+# report (IMAGE_CHECK), which partition-descriptors makes.
+restart_row_spec = gcc:$(call restart_row_dir,$(1))/be-mvp.elf:$(call \
+	restart_row_dir,$(1))/be-mvp.bin:$(call \
+	restart_row_dir,$(1))/be-mvp-boot.elf:$(call \
+	restart_row_dir,$(1))/be-mvp-boot.img
+RESTART_ROW_NAMES := $(foreach r,$(RESTART_ROWS),$(call restart_row_name,$(r)))
+RESTART_ROW_MUTATED := t-canary c-canary-stop c-seed-vssip c-copy-stop \
+	t-fail-point c-log-off t-store-peer
+$(if $(filter-out $(RESTART_ROW_NAMES),$(RESTART_ROW_MUTATED)),$(error \
+	$(RESTART_TESTS) has no row $(filter-out \
+	$(RESTART_ROW_NAMES),$(RESTART_ROW_MUTATED))))
+# One recipe line a row, each appending to the record, as remap's.
+define restart_row_image_line
+	set -o pipefail; $(IMAGE_CHECK) --base $(MVP_BASE) \
+		--pins $(MVP_GUEST_PINS) --kernel $(MVP_GUEST_IMAGE) \
+		--dtb0 $(call restart_row_dtb,$(1),0) --dtb1 $(call \
+		restart_row_dtb,$(1),1) --expect $(call restart_row_expect,$(1)) \
+		--report $(call restart_row_gen,$(1))/authority-report.json \
+		--restart-test $(call restart_row_name,$(1)):$(word 3,$(subst \
+		:, ,$(1))) \
+		--image $(call restart_row_spec,$(1)) $(if $(filter $(call \
+		restart_row_name,$(1)),$(RESTART_ROW_MUTATED)),--mutation-test \
+		$(call restart_row_spec,$(1))) 2>&1 | \
+		tee -a $(RECORDS)/image-check-restart-tests.txt
+
+endef
+restart-test-image-check: restart-tests partition-descriptors port-check
+	mkdir -p $(RECORDS)
+	rm -f -- $(RECORDS)/image-check-restart-tests.txt
+	$(foreach r,$(RESTART_ROWS),$(call restart_row_image_line,$(r)))
+# Every row under QEMU, one at a time: restart-test/gcc/NAME on k3-like,
+# and NAME-MACHINE on each further machine that the row names
+# (k3-like-smepmp as NAME-smepmp; an -off row's rva23 and plic), each
+# boundary-on run's gate reading the partition checker's record of
+# restart's tree.
+restart-test-check: restart-tests image firmware $(PARTITION_CHECK_RECORDS)
+	QEMU=$(QEMU) PYTHON=$(PYTHON) $(MVP_DIR)/tests/run-qemu.sh $(BUILD) \
+		$(FIRMWARE_BIN) $(BUILD)/qemu/restart-tests $(foreach \
+		r,$(RESTART_ROWS),$(foreach m,$(call restart_row_field,$(r),5),\
+		restart-test/gcc/$(call restart_row_name,$(r))$(if $(filter-out \
+		k3-like,$(m)),-$(patsubst k3-like-%,%,$(m)))))
+# Both join check, after remap's, before the budgets (whose images
+# include the test images: RESTART_BUDGETS) and the evidence bundle,
+# which follows the runs.
+RESTART_TEST_CHECKS := restart-test-image-check restart-test-check
+ifneq ($(filter check,$(MAKECMDGOALS)),)
+evidence: $(RESTART_TEST_CHECKS)
+endif
+endif
+
 # M11-7: tests/run-qemu.sh, tests/session-typist.py, and
 # tests/uboot-rehearsal.sh admit a boundary-on run's tree only by the
 # checker's record of it (tests/check-boundary.py gate); the board tools'
@@ -2469,10 +2717,14 @@ restart-image-check: image port-check $(RESTART_EXPECT) $(MVP_OFF_IMAGES)
 		$(call off_spec,$(t),restart-off) &&) true; } 2>&1 | \
 		tee -a $(RECORDS)/image-check-restart.txt
 image-check: restart-image-check
-# restart's own images in the budgets, as remap's are (REMAP_BUDGETS);
-# its test images join them with their Make rows.
+# restart's own images and its test rows' in the budgets, as remap's are
+# (REMAP_BUDGETS).
 RESTART_BUDGETS = $(foreach t,$(IMAGE_TOOLCHAINS),--image \
-	$(t)/restart:$(RESTART_ELF_$(t)):$(RESTART_BIN_$(t)):$(RESTART_BOOT_IMG_$(t)))
+	$(t)/restart:$(RESTART_ELF_$(t)):$(RESTART_BIN_$(t)):$(RESTART_BOOT_IMG_$(t))) \
+	$(foreach r,$(RESTART_ROWS),--image gcc/restart-test/$(call \
+	restart_row_name,$(r)):$(call restart_row_dir,$(r))/be-mvp.elf:$(call \
+	restart_row_dir,$(r))/be-mvp.bin:$(call restart_row_dir,$(r))/be-mvp-boot.img)
+budgets: restart-tests
 endif
 
 # Each variant differs from its toolchain's image only in its one change; a
@@ -3052,7 +3304,8 @@ check: tool-lock-check opensbi firmware firmware-test lint layout-source-check \
 	guest-pin-check host-test target-check reference-boot image-check \
 	partition-check \
 	variants probes reference-check $(TOOLS_CHECKS) $(IO_TEST_CHECKS) \
-	$(REMAP_TEST_CHECKS) budgets $(TOOLS_EVIDENCE) claim-ledger-check
+	$(REMAP_TEST_CHECKS) $(RESTART_TEST_CHECKS) budgets $(TOOLS_EVIDENCE) \
+	claim-ledger-check
 	@echo "BE_MVP_CHECK: PASS"
 
 clean:

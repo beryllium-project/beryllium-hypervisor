@@ -2,9 +2,9 @@
   "spdx": "GPL-3.0-only",
   "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
   "schema": "be-mvp-restart-steps-v1",
-  "purpose": "The chain of restart's pinned trees (planning/mvp-m18-design.md, 4.13 and 5.2): each VS domain's be.steps, which tools/gen-dts.py renders last on its tree's command line (guest/mvp-io-args.h holds the grammar; guest/mvp-io.c runs the steps). VS domain 0's one list writes the stages; a run of VS domain 1 that reads stage s runs list s. Here run 4 of the design's 5.2 alone, as three stages: in the first, VS domain 1 beats three times, gives its intent, and reboots itself; in the second, it beats, gives its intent, and panics; in the third, it beats and shuts down. VS domain 0 waits for each stage's acknowledgement and each intent, and shuts down after the third stage's acknowledgement.",
+  "purpose": "The chain of restart's pinned trees (planning/mvp-m18-design.md, 4.13 and 5.2): each VS domain's be.steps, which tools/gen-dts.py renders last on its tree's command line (guest/mvp-io-args.h holds the grammar; guest/mvp-io.c runs the steps). VS domain 0's one list writes the stages; a run of VS domain 1 that reads stage s runs list s, and a run that goes on into a later stage by a sync leaves that stage's list empty. Here runs 1 to 4 of the design's 5.2, as seven stages. Stage 1: VS domain 1 beats every 50 ms, and VS domain 0 pauses it and resumes it. Stage 2: VS domain 1 sleeps 500 ms before each beat, and VS domain 0 pauses it for a second. Stage 3: VS domain 0 pauses it, resumes it, and pauses it again, writes stage 4, terminates it, and restarts it. Stage 4: the new run beats, and goes on into stage 5, where it beats and reboots itself. Stage 6: the run after it beats and panics. Stage 7: the run after that beats and shuts down. VS domain 0 waits for each stage's acknowledgement and each intent, and shuts down after the seventh stage's acknowledgement.",
   "steps": {
-    "0": "S1,A1,I1,S2,A2,I2,S3,A3,E",
-    "1": "B3:100,N1,R/B3:100,N2,X/B3:100,E"
+    "0": "S1,A1,B2:100,C0:1=0,B3:100,C2:1=0,I1,S2,A2,B2:100,C0:1=0,B10:100,C2:1=0,I2,S3,A3,B2:100,C0:1=0,B2:100,C2:1=0,B2:100,C0:1=0,S4,C1:1=0,C3:1=0,A4,I4,S5,A5,I5,S6,A6,I6,S7,A7,E",
+    "1": "B40:50,N5,B6:500,N5,B40:50,H///B4:100,N5,B3:100,N1,R//B3:100,N2,X/B3:100,E"
   }
 }

@@ -73,7 +73,15 @@
 	(defined(BE_MVP_RESTART_TEST_FAIL_ROUTE) << 21) | \
 	(defined(BE_MVP_RESTART_TEST_FAIL_POINT) << 22) | \
 	(defined(BE_MVP_RESTART_TEST_COPY_SEED) << 23) | \
-	(defined(BE_MVP_RESTART_TEST_EXTEND_LOG) << 24))
+	(defined(BE_MVP_RESTART_TEST_EXTEND_LOG) << 24) | \
+	(defined(BE_MVP_RESTART_TEST_STALE_RESUME) << 25) | \
+	(defined(BE_MVP_RESTART_TEST_STALE_RESULT) << 26) | \
+	(defined(BE_MVP_RESTART_TEST_EARLY_RESTART) << 27) | \
+	(defined(BE_MVP_RESTART_TEST_SKIP_INVOLVED) << 28) | \
+	(defined(BE_MVP_RESTART_TEST_ORDER_QUEUE) << 29) | \
+	(defined(BE_MVP_RESTART_TEST_ORDER_HOLD) << 30) | \
+	(defined(BE_MVP_RESTART_TEST_ORDER_RESTARTING) << 31) | \
+	(defined(BE_MVP_RESTART_TEST_EARLY_ANSWER) << 32))
 #error "a restart image's switches are its mask's bits"
 #endif
 
@@ -99,6 +107,25 @@
 #endif
 #if defined(BE_MVP_RESTART_TEST_EXTEND_LOG) && defined(BE_MVP_BOUNDARY)
 #error "the log's extension after the barrier is the off copy's"
+#endif
+/*
+ * The vocabulary's order switches (5.3, rows 9, 10, 14, and 15): each that
+ * holds a ring of hart 0's is alone in its image, and the two that change
+ * an order's outcome each stand with the order whose outcome they change.
+ */
+#if (defined(BE_MVP_RESTART_TEST_ORDER_QUEUE) + \
+     defined(BE_MVP_RESTART_TEST_ORDER_HOLD) + \
+     defined(BE_MVP_RESTART_TEST_ORDER_RESTARTING) + \
+     defined(BE_MVP_RESTART_TEST_EARLY_ANSWER)) > 1
+#error "at most one switch that holds a ring in a restart image"
+#endif
+#if defined(BE_MVP_RESTART_TEST_EARLY_RESTART) && \
+	!defined(BE_MVP_RESTART_TEST_ORDER_QUEUE)
+#error "an early RESTART is the queued request's"
+#endif
+#if defined(BE_MVP_RESTART_TEST_SKIP_INVOLVED) && \
+	!defined(BE_MVP_RESTART_TEST_ORDER_HOLD)
+#error "a reboot decided as not involved is the held order's"
 #endif
 
 /*

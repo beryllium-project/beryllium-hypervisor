@@ -721,22 +721,25 @@ static enum be_mvp_step domain_request(struct be_mvp_control *ctl,
 
 #if defined(BE_MVP_RESTART)
 	be_u64 index;
+	int restart;
 
 	/*
 	 * restart's images (planning/mvp-m18-design.md, 4.4 and 4.8): also a
-	 * VS domain's own reboot, which names itself; the requester's run,
-	 * which its hart writes; its own reboot decided against itself as it
-	 * stood before this request; and a request that names a target and
-	 * that this ring published before that target's restart was decided
-	 * (below its mark) is stale, refused SBI_ERR_INVALID_STATE before
-	 * the grants are read (4.4: check 2, then the staleness of check 4,
-	 * then the decision).
+	 * VS domain's own reboot, which names itself, and resume and restart
+	 * of a peer; the requester's run, which its hart writes; its own
+	 * reboot decided against itself as it stood before this request; and
+	 * a request that names a target and that this ring published before
+	 * that target's restart was decided (below its mark) is stale,
+	 * refused SBI_ERR_INVALID_STATE before the grants are read (4.4:
+	 * check 2, then the staleness of check 4, then the decision).
 	 */
 	if (mgmt == (struct be_mvp_mgmt_state *)0 ||
 	    track->phase != BE_MVP_DOMAIN_ENTERED ||
 	    !words_are(record, BE_MVP_MGMT_REQUEST_WORDS) ||
 	    (fid != BE_MVP_SBI_MGMT_PAUSE &&
 	     fid != BE_MVP_SBI_MGMT_TERMINATE &&
+	     fid != BE_MVP_SBI_MGMT_RESUME &&
+	     fid != BE_MVP_SBI_MGMT_RESTART &&
 	     !BE_MVP_MGMT_IS_REBOOT(fid)) ||
 	    (BE_MVP_MGMT_IS_REBOOT(fid) && target != domain) ||
 	    track->requests == ~BE_U64_C(0) || seq != track->requests + 1U ||
@@ -747,6 +750,15 @@ static enum be_mvp_step domain_request(struct be_mvp_control *ctl,
 		return invalid(ctl, result, BE_MVP_CLASS_RUN);
 	if (BE_MVP_MGMT_IS_REBOOT(fid))
 		state = target_state(ctl, target);
+#if defined(BE_MVP_RESTART_TEST_SKIP_INVOLVED)
+	/* Test code (5.3, row 10): the first own reboot of an involved VS
+	 * domain decided as if it were not, which the guard then meets. */
+	if (BE_MVP_MGMT_IS_REBOOT(fid) && state == BE_MVP_TARGET_PENDING &&
+	    ctl->skipped == 0U) {
+		ctl->skipped = 1U;
+		state = BE_MVP_TARGET_RUNNING;
+	}
+#endif
 	track->requests = seq;
 	mgmt->domain[domain].awaiting = 1U;
 	if (target < BE_MVP_DOMAINS && !BE_MVP_MGMT_IS_REBOOT(fid))
@@ -796,36 +808,54 @@ static enum be_mvp_step domain_request(struct be_mvp_control *ctl,
 		result->result = decision;
 		result->shown = BE_MVP_TARGET_COUNT;
 #if defined(BE_MVP_RESTART)
-		if (state == BE_MVP_TARGET_STALE)
+		/* An invalid state shows the state that refused it. */
+		if (decision == BE_MVP_SBI_ERR_INVALID_STATE)
 			result->shown = state;
 #endif
 		result->step = BE_MVP_STEP_MGMT;
 		return result->step;
 	}
 	pending = &mgmt->domain[target];
+#if defined(BE_MVP_RESTART)
+	/*
+	 * A restart decided while a request that hart 0 delivered to its
+	 * target is unanswered (check 4 keeps an involved target from it, so
+	 * only a test switch reaches this) answers that request invalid
+	 * state, the target restarting, as this step's result, before the
+	 * restart's own request takes its place (4.8: hart 0 still checks).
+	 */
+	restart = BE_MVP_MGMT_IS_REBOOT(fid) || fid == BE_MVP_SBI_MGMT_RESTART;
+	if (restart && pending->pending != 0U)
+		settle(mgmt, target, BE_MVP_SBI_ERR_INVALID_STATE,
+		       BE_MVP_TARGET_RESTARTING, result);
+#endif
 	pending->pending = 1U;
 	pending->by = domain;
 	pending->fid = fid;
 	pending->seq = seq;
 	pending->time = record->time;
 #if defined(BE_MVP_RESTART)
-	pending->run = result->run;
-	pending->target_run = result->target_run;
-	if (BE_MVP_MGMT_IS_REBOOT(fid)) {
+	pending->run = track->run;
+	pending->target_run = ctl->domain[target].run;
+	if (restart) {
 		/*
-		 * Its own restart decided: no run past BE_MVP_RUN_MAX; the
-		 * request bound to the new run, which its audit line names;
-		 * every request below a mark stale until the runtime gives
-		 * the marks, and no RESTART before it does.
+		 * The target's restart decided, its own reboot's or a peer's:
+		 * no run past BE_MVP_RUN_MAX; the request bound to the new
+		 * run, which its audit line names; every request below a mark
+		 * stale until the runtime gives the marks, and no RESTART
+		 * before it does.
 		 */
-		if (track->run >= BE_MVP_RUN_MAX)
+		struct be_mvp_domain_track *restarted = &ctl->domain[target];
+
+		if (restarted->run >= BE_MVP_RUN_MAX)
 			return invalid(ctl, result, BE_MVP_CLASS_RUN);
-		track->run += 1U;
-		track->restarting = 1U;
+		restarted->run += 1U;
+		restarted->restarting = 1U;
 		for (index = 0U; index < BE_MVP_DOMAINS; ++index)
-			track->marks[index] = ~BE_U64_C(0);
-		pending->target_run = track->run;
-		result->target_run = track->run;
+			restarted->marks[index] = ~BE_U64_C(0);
+		pending->target_run = restarted->run;
+		if (result->answer == 0U)
+			result->target_run = restarted->run;
 		result->step = BE_MVP_STEP_RESTART;
 		return result->step;
 	}
@@ -956,6 +986,40 @@ static enum be_mvp_step domain_restarted(struct be_mvp_control *ctl,
 }
 
 /*
+ * RESUMED (planning/mvp-m18-design.md, 4.4): the answer to the resume
+ * pending on the VS domain, which must name its requester and the run
+ * that the decision bound, from a paused VS domain. The VS domain runs
+ * again; its requester is answered 0, the state shown running.
+ */
+static enum be_mvp_step domain_resumed(struct be_mvp_control *ctl,
+				       be_u64 domain,
+				       const struct be_mvp_record *record,
+				       struct be_mvp_step_result *result)
+{
+	struct be_mvp_domain_track *track = &ctl->domain[domain];
+	struct be_mvp_mgmt_state *mgmt = ctl->mgmt;
+	const struct be_mvp_mgmt_domain *pending;
+
+	if (mgmt == (struct be_mvp_mgmt_state *)0 ||
+	    !words_are(record, BE_MVP_RESUMED_WORDS))
+		return invalid(ctl, result, BE_MVP_CLASS_RING);
+	pending = &mgmt->domain[domain];
+	if (pending->pending == 0U || pending->fid != BE_MVP_SBI_MGMT_RESUME ||
+	    be_mvp_record_word(record, BE_MVP_RESUMED_BY) != pending->by ||
+	    track->phase != BE_MVP_DOMAIN_PAUSED)
+		return invalid(ctl, result, BE_MVP_CLASS_RING);
+	if (be_mvp_record_word(record, BE_MVP_RESUMED_RUN) !=
+	    pending->target_run) {
+		result->run = be_mvp_record_word(record, BE_MVP_RESUMED_RUN);
+		return invalid(ctl, result, BE_MVP_CLASS_RUN);
+	}
+	track->phase = BE_MVP_DOMAIN_ENTERED;
+	settle(mgmt, domain, BE_MVP_SBI_SUCCESS, BE_MVP_TARGET_RUNNING, result);
+	result->step = BE_MVP_STEP_RESUMED;
+	return result->step;
+}
+
+/*
  * restart's images (planning/mvp-m18-design.md, 4.4 and 4.8): a record of
  * BE_MVP_RECORDS_RUN carries its hart's run first: the VS domain's run;
  * or, while it restarts, a LINE, a PONG, or a FAIL of the earlier run,
@@ -1068,6 +1132,8 @@ static enum be_mvp_step apply(struct be_mvp_control *ctl, be_u64 domain,
 #if defined(BE_MVP_RESTART)
 	case BE_MVP_RECORD_RESTARTED:
 		return domain_restarted(ctl, domain, record, result);
+	case BE_MVP_RECORD_RESUMED:
+		return domain_resumed(ctl, domain, record, result);
 #endif
 	default:
 		return invalid(ctl, result, BE_MVP_CLASS_RING);

@@ -124,6 +124,16 @@ _Static_assert(BE_MVP_RECORD_RESTART == 17 && BE_MVP_RECORD_RESTARTED == 18 &&
 				      BE_MVP_SRST_TYPE_WARM_REBOOT)) == 0U,
 	       "the records' numbers are fixed, and the reboot's function "
 	       "holds its type");
+_Static_assert(BE_MVP_RECORD_RESUME == 19 && BE_MVP_RECORD_RESUMED == 20 &&
+	       BE_MVP_RESUME_BY == BE_MVP_PAUSE_BY &&
+	       BE_MVP_RESUME_RUN == BE_MVP_PAUSE_RUN &&
+	       BE_MVP_RESUME_WORDS == BE_MVP_PAUSE_WORDS &&
+	       BE_MVP_RESUMED_EXITS == BE_MVP_PAUSED_EXITS &&
+	       BE_MVP_RESUMED_BY == BE_MVP_PAUSED_BY &&
+	       BE_MVP_RESUMED_RUN == BE_MVP_PAUSED_RUN &&
+	       BE_MVP_RESUMED_WORDS == BE_MVP_PAUSED_WORDS,
+	       "RESUME and RESUMED are numbered, and carry PAUSE's and "
+	       "PAUSED's words in their order");
 #else
 _Static_assert(BE_MVP_CONSOLE_LINE_BYTES == BE_MVP_RECORD_PAYLOAD_MAX,
 	       "a full line buffer is one LINE record");
@@ -670,6 +680,15 @@ static void sbi_srst(struct be_mvp_state *state, be_u64 fid,
 static void sbi_mgmt(be_u64 fid, const struct be_r4_frame *frame,
 		     struct be_mvp_result *result)
 {
+#if defined(BE_MVP_RESTART)
+	/* restart's images: resume and restart are requests too (4.4). */
+	if (fid == BE_MVP_SBI_MGMT_RESUME || fid == BE_MVP_SBI_MGMT_RESTART) {
+		result->fid = fid;
+		result->target = frame->gpr[BE_R4_GPR_A0];
+		sbi_return(result, BE_MVP_ACTION_MGMT, BE_MVP_SBI_SUCCESS, 0U);
+		return;
+	}
+#endif
 	if (fid != BE_MVP_SBI_MGMT_PAUSE && fid != BE_MVP_SBI_MGMT_TERMINATE) {
 		sbi_return(result, BE_MVP_ACTION_RETURN,
 			   BE_MVP_SBI_ERR_NOT_SUPPORTED, 0U);
@@ -897,6 +916,12 @@ static be_u64 serve_record(struct be_mvp_state *state,
 						       BE_MVP_RESTART_BY);
 		state->phase = BE_MVP_PHASE_RESTARTING;
 		return flushed;
+	} else if (record->type == BE_MVP_RECORD_RESUME) {
+		/* A resume, of a paused hart alone (4.4): RESUMED. */
+		if (!ordered || state->phase != BE_MVP_PHASE_PAUSED)
+			return refuse(state, BE_MVP_CLASS_TICK);
+		state->phase = BE_MVP_PHASE_RUNNING;
+		type = BE_MVP_RECORD_RESUMED;
 #endif
 	} else {
 		return refuse(state, BE_MVP_CLASS_TICK);
@@ -1059,6 +1084,10 @@ long be_mvp_mgmt_decide(const struct be_mvp_mgmt_grant *grants, be_u64 count,
 	else if (fid == BE_MVP_SBI_MGMT_TERMINATE)
 		permission = BE_MVP_MGMT_TERMINATE;
 #if defined(BE_MVP_RESTART)
+	else if (fid == BE_MVP_SBI_MGMT_RESUME)
+		permission = BE_MVP_MGMT_ENTER;
+	else if (fid == BE_MVP_SBI_MGMT_RESTART)
+		permission = BE_MVP_MGMT_RESTART;
 	else if (BE_MVP_MGMT_IS_REBOOT(fid))
 		permission = 0U;
 #endif
@@ -1079,9 +1108,24 @@ long be_mvp_mgmt_decide(const struct be_mvp_mgmt_grant *grants, be_u64 count,
 	if (permission == 0U && target == requester &&
 	    ((restartable >> target) & 1U) != 0U)
 		granted = 1;
+	/* A restart names a restartable VS domain, as a grant must (4.5). */
+	if (fid == BE_MVP_SBI_MGMT_RESTART &&
+	    ((restartable >> target) & 1U) == 0U)
+		granted = 0;
 #endif
 	if (!granted)
 		return BE_MVP_SBI_ERR_DENIED;
+#if defined(BE_MVP_RESTART)
+	/* Check 4 for a resume or a restart (4.4): a paused target, or a
+	 * terminated one for a restart. */
+	if (fid == BE_MVP_SBI_MGMT_RESUME || fid == BE_MVP_SBI_MGMT_RESTART) {
+		if (state == BE_MVP_TARGET_PAUSED ||
+		    (state == BE_MVP_TARGET_TERMINATED &&
+		     fid == BE_MVP_SBI_MGMT_RESTART))
+			return BE_MVP_MGMT_DELIVER;
+		return BE_MVP_SBI_ERR_INVALID_STATE;
+	}
+#endif
 	if (state != BE_MVP_TARGET_RUNNING &&
 	    !(state == BE_MVP_TARGET_PAUSED &&
 	      fid == BE_MVP_SBI_MGMT_TERMINATE))
@@ -1415,6 +1459,8 @@ int be_mvp_post_mgmt_request(struct be_mvp_state *state,
 	    result->action != BE_MVP_ACTION_MGMT ||
 	    (result->fid != BE_MVP_SBI_MGMT_PAUSE &&
 	     result->fid != BE_MVP_SBI_MGMT_TERMINATE &&
+	     result->fid != BE_MVP_SBI_MGMT_RESUME &&
+	     result->fid != BE_MVP_SBI_MGMT_RESTART &&
 	     !BE_MVP_MGMT_IS_REBOOT(result->fid)))
 		return 0;
 	/* The requester's run; a notification's bits come with FID 4. */

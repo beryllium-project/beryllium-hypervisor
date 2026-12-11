@@ -471,6 +471,12 @@ SECTIONS
 			.rodata.marker_terminated_ticks .rodata.marker_tick
 			.rodata.marker_detail_unit_arming
 			.rodata.mvp.control
+			/*
+			 * M18: step()'s jump table, where a compiler keeps
+			 * step() apart from drain(), in the images of restart's
+			 * order switches, whose test code calls it twice.
+			 */
+			.rodata.step .rodata.step.*
 			.rodata.values_entered .rodata.values_paused
 			.rodata.values_pong .rodata.values_ready
 			.rodata.values_shutdown)

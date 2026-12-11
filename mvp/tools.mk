@@ -174,8 +174,8 @@ K3_ENV = K3_KERNEL=$(MVP_GUEST_IMAGE) K3_PINS=$(MVP_GUEST_PINS) \
 .PHONY: tools-check capture-check platform-probe-check partition-tool-check \
 	evidence-check rc-record-check run-tool-check qemu-test evidence \
 	session-typist-check qemu-oracle-check boundary-check breach-check \
-	io-check remap-check verify-tools-check platform-record-check sessions \
-	verifier-image verify print-k3-plan \
+	io-check remap-check restart-check verify-tools-check \
+	platform-record-check sessions verifier-image verify print-k3-plan \
 	k3-preflight k3-stage k3-env-record k3-env-install k3-env-restore \
 	k3-characterize k3-campaign k3-probe k3-input-characterize board-evidence
 
@@ -184,8 +184,8 @@ K3_ENV = K3_KERNEL=$(MVP_GUEST_IMAGE) K3_PINS=$(MVP_GUEST_PINS) \
 # handoff): its self-test, then every seeded and named mutation, with the
 # three scenarios' expectations, te-poc's and anchor's reports, and
 # anchor's measured inputs; and io-service's expectations and report
-# where the build makes them (M15-3d; the Makefile's IO_SERVICE_*), and
-# remap's (M16; REMAP_*).
+# where the build makes them (M15-3d; the Makefile's IO_SERVICE_*),
+# remap's (M16; REMAP_*), and restart's (M18; RESTART_*).
 capture-check: $(MVP_EXPECT_STAMP) $(TE_POC_EXPECT_STAMP) \
 		$(ANCHOR_EXPECT_STAMP) $(MEASURED_INPUTS) references
 	mkdir -p $(BUILD)/capture
@@ -197,6 +197,8 @@ capture-check: $(MVP_EXPECT_STAMP) $(TE_POC_EXPECT_STAMP) \
 			$(IO_SERVICE_EXPECT_DIR) --report $(IO_SERVICE_REPORT)) \
 			$(if $(REMAP_EXPECT_DIR),--expect-dir $(REMAP_EXPECT_DIR) \
 			--report $(REMAP_REPORT)) \
+			$(if $(RESTART_EXPECT_DIR),--expect-dir \
+			$(RESTART_EXPECT_DIR) --report $(RESTART_REPORT)) \
 			$(MEASURED_ARGS) --build-root $(BUILD) \
 			--pins $(MVP_GUEST_PINS) > $(BUILD)/capture/$$test.txt || \
 			{ grep -v '^ok ' $(BUILD)/capture/$$test.txt; exit 1; }; \
@@ -307,6 +309,15 @@ remap-check:
 	$(PYTHON) -I -B $(MVP_DIR)/tests/check-remap.py --self-test \
 		--scratch $(TMPDIR)/remap-self-test
 
+# restart's judge (tests/check-restart.py; planning/mvp-m18-design.md, 5.3):
+# each rule of the test rows' declaration refuses its case by its own
+# words, and each witness, each line rule, and each part of a row's
+# expectation finds in its cases and in no other, on small inputs made in
+# the test, never from a run; the judge and its words by their commands.
+restart-check:
+	$(PYTHON) -I -B $(MVP_DIR)/tests/check-restart.py --self-test \
+		--scratch $(TMPDIR)
+
 # The M8 verifier's tools (planning/mvp-m8-plan.md, D-5, D-7, D-9, D-10,
 # Q7), each self-test on the host, with no podman and no network: the
 # seeded single-defect mutant generator (verify/tools/mutate.py) on a
@@ -362,8 +373,8 @@ verify-tools-check:
 tools-check: capture-check platform-probe-check partition-tool-check \
 		evidence-check rc-record-check run-tool-check \
 		session-typist-check qemu-oracle-check boundary-check \
-		breach-check io-check remap-check verify-tools-check \
-		platform-record-check
+		breach-check io-check remap-check restart-check \
+		verify-tools-check platform-record-check
 	$(MVP_DIR)/tools/cheri-check.sh --self-test
 	@echo "BE_MVP_TOOLS_CHECK: PASS"
 

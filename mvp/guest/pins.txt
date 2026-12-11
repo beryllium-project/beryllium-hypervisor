@@ -101,8 +101,8 @@ file mvp-guest-g1-io-service.dtb sha256=13bc5dc6e3a6bce111dbdcb8255efd25953c841a
 file mvp-guest-g1-io-raw.dtb sha256=4a3f6dd011e30fbda5a324b65658366a91b87e727adbdead6c4af9c64d4d8165 bytes=4096
 file mvp-guest-g0-remap.dtb sha256=90284ad03f1b69a152506303b8d68da9c1612285b3fe81968d68ab220207bacf bytes=4096
 file mvp-guest-g1-remap.dtb sha256=219892bac80e07634b8779fda6a38442240ca43af456a32e46873f727e0e9587 bytes=4096
-file mvp-guest-g0-restart.dtb sha256=5b46a5f2b66891ea5eaeca8afd0e4b4cc466a93eb5315bde3e3d8c7cd809be1b bytes=4096
-file mvp-guest-g1-restart.dtb sha256=5c8013bd8536c648c0ad6c986b5f33da5e4eeb820ea2a9abde9a9f12368d5ce9 bytes=4096
+file mvp-guest-g0-restart.dtb sha256=634931e4dc52b252f987358e89b144c5190f8ff6c04c8befbb005ad8d3794145 bytes=4096
+file mvp-guest-g1-restart.dtb sha256=113643e081e27ba00a62e1fe4d6ede472cc43865ee591332471551c0c1f5a141 bytes=4096
 kernel image_size=0x29aca0
 kernel text_offset=0x200000
 kernel banner=Linux version 7.2.0 (be@beryllium) (riscv64-linux-gnu-gcc (GCC) 16.2.1 20260819 (Red Hat Cross 16.2.1-1), GNU ld version 2.46.1-1.fc44) #1 PREEMPT Sun Aug 16 21:32:26 UTC 2026

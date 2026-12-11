@@ -476,6 +476,19 @@ guests' lines after their first round's, and an unmet guest's after its
 map line (4.10), are held to the guest program's grammar
 (remap_guest_findings()); RESULT fail is admitted on one line alone, a
 limit's tail's, where the run admits that end.
+M18's restart (planning/mvp-m18-design.md, 4.4 and 4.8): a restarted VS
+domain's runs, its MGMT and DOMAIN_RESTARTED lines out of the walk, each
+restart's totals the run that ended (restart_findings()), each run's
+denials its own (restart_denial_findings()), its shutdown's totals its
+last run's, and the overlap floor over each VS domain's boot from its
+first entry. Where the build makes restart's expectations, the self-test
+and the mutations also judge its run (tests/fixtures/
+qemu-restart-gcc-m18.log, GCC on k3-like, VS domain 1 restarted twice by
+its own reboots), its log rendered for the current image and each
+DOMAIN_RESTARTED's sha256= its VS domain's launch register: it passes,
+its last runs overlapping for less than half the shorter of them, so by
+the floor over the boots; and each of its rules' smallest edits fails for
+its own finding.
 
 The uboot fixtures: until the characterization (M5-6a) and the rehearsal
 (M5-3) record a boot from the Beryllium partition, U-Boot's lines are a
@@ -1107,8 +1120,19 @@ RESTART_MGMT = re.compile(
     rf"BE_MVP:MGMT hart=({DEC}) domain=({DEC}) run=({DEC}) seq=({DEC}) "
     rf"fid=(pause|terminate|resume|restart|notify|reboot)"
     rf"(?: type=(cold|warm))? target=({DEC}) target_run=({DEC}|none)"
-    rf"(?: bits=({HEX}))? result=({SIGNED}) target_state=([a-z]+) "
+    rf"(?: bits=({HEX}))? result=({SIGNED}) target_state=([a-z]+|-) "
     rf"ticks=({HEX}) service=({HEX})")
+# M18-3c (4.4; appendix B): a resume's DOMAIN_RESUMED, in DOMAIN_PAUSED's
+# form, just before the resume's MGMT line; in restart's images each
+# DOMAIN_PAUSED and DOMAIN_RESUMED, and each DOMAIN_TERMINATED that a
+# restart of its VS domain follows, leave the walk (restart_lines()).
+RESUMED = re.compile(rf"BE_MVP:12 DOMAIN_RESUMED hart=({DEC}) domain=({DEC}) "
+                     rf"by=({DEC}) exits=({DEC}) ticks=({HEX})")
+PAUSED_PREFIX = "BE_MVP:12 DOMAIN_PAUSED "
+RESUMED_PREFIX = "BE_MVP:12 DOMAIN_RESUMED "
+TERMINATED_PREFIX = "BE_MVP:12 DOMAIN_TERMINATED "
+RESTART_TRANSITIONS = {PAUSED_PREFIX: PAUSED, RESUMED_PREFIX: RESUMED,
+                       TERMINATED_PREFIX: TERMINATED}
 RESTARTED_PREFIX = "BE_MVP:12 DOMAIN_RESTARTED "
 RESTARTED_COUNTS = ("exits", "sbi", "ipi", "tick", "base", "time",
                     "dbcn_write", "dbcn_read", "dbcn_byte", "srst", "refused",
@@ -1183,6 +1207,11 @@ RESTART_GUEST_FORMS = tuple(re.compile(form) for form in (
 # A run's announced panic (guest/mvp-io.c): the kernel's line after the
 # program's own line, as the run's last.
 RESTART_PANIC = re.compile(rf"MVPINIT 25 RESET how=panic n={R_D}{R_AT}")
+# R3C-3: a run ended at its budget, VS domain 0's wait for its peer's ack
+# ended: its RESULT fail after it, as its last line (check-restart.py,
+# silent_findings(), holds the rest).
+RESTART_STALL_ACK = re.compile(
+    rf"MVPINIT 22 RESTART stall n={R_D} want=ack value={R_H}{R_AT}")
 RESTART_KERNEL_PANIC = re.compile(
     r"\[ *[0-9]+\.[0-9]{6}\] Kernel panic - not syncing: Attempted to kill "
     r"init! exitcode=0x00000000")
@@ -2406,6 +2435,18 @@ def counter_rule(name, rule, value, where):
     return None
 
 
+def domain_counter(name, rule, domain, value, where):
+    """counter_rule() with RULE as it holds VS domain DOMAIN: the rule
+    that it gives for that VS domain where it gives one for each ({"0":
+    rule, ...}; M18-3b), else itself; and a finding where the rule so
+    chosen is neither exact nor min and max, which counter_rule() would
+    pass."""
+    rule = rule[str(domain)] if str(domain) in rule else rule
+    if "exact" not in rule and "min" not in rule:
+        return f"{where}: {name}={value} has no rule that holds it"
+    return counter_rule(name, rule, value, where)
+
+
 def tick_signalling(expect):
     return "tick" in expect.get("exit_classes", ())
 
@@ -2452,10 +2493,13 @@ def sbi_findings(expect, domain, values, where):
 
 
 def terminated_findings(state, domain, binding, match, counters, budget,
-                        findings, facts):
+                        findings, facts, entry=None):
     """A domain another terminated (M2): its DOMAIN_TERMINATED's hart, its
     exits within the counters' range, and its ticks after its entry and
-    within the budget; returns its end, for the run's intervals."""
+    within the budget; returns its end, for the run's intervals. M18-3c:
+    ENTRY, the entry of a restarted VS domain's last run (its
+    DOMAIN_RESTARTED's entered=), in place of its first entry, as hart 0's
+    overlap takes it."""
     where = f"G{domain}'s DOMAIN_TERMINATED"
     values = {"hart": int(match.group(1)), "exits": int(match.group(4)),
               "ticks": int(match.group(6), 16), "entered": 0}
@@ -2471,6 +2515,8 @@ def terminated_findings(state, domain, binding, match, counters, budget,
         else None
     if ticks:
         values["entered"] = int(ticks.group(1), 16)
+    if entry is not None:
+        values["entered"] = entry
     if not values["entered"] < values["ticks"] <= budget:
         findings.append(f"{where}: ticks=0x{values['ticks']:x} is not after "
                         f"its entry and within the budget")
@@ -2494,10 +2540,10 @@ def shutdown_findings(state, capture, expect, budget, findings, facts,
     scenario's sbi holds its printed terms and each unprinted one
     (sbi_terms; mgmt, sbi_derived's exact count), and a domain another
     terminated ends at its DOMAIN_TERMINATED (exits, ticks) instead of a
-    shutdown; returns the parsed ends. M18-3b: LAST, {domain: (lines,
-    entered, denials, requests)}, a restarted VS domain's last run, which
-    its shutdown's totals are of; Q5's overlap floor is then over each
-    VS domain's boot, from its first entry."""
+    shutdown; returns the parsed ends. M18-3b: LAST, by VS domain, (lines,
+    entered, denials, requests), a restarted VS domain's last run, which
+    its shutdown's totals are of; the overlap floor (M0's plan, Q5) is
+    then over each VS domain's boot, from its first entry."""
     denials = denials or {}
     last = last or {}
     counters = dict(expect["counters"])
@@ -2516,7 +2562,7 @@ def shutdown_findings(state, capture, expect, budget, findings, facts,
             if ended:
                 shutdowns[domain] = terminated_findings(
                     state, domain, binding, ended, counters, budget,
-                    findings, facts)
+                    findings, facts, last.get(domain, (None, None))[1])
             continue
         count_end = 2 + len(counter_names)
         values = dict(zip(("hart", "domain") + counter_names,
@@ -2531,7 +2577,10 @@ def shutdown_findings(state, capture, expect, budget, findings, facts,
             findings.append(f"{where}: hart={values['hart']}, but the "
                             f"binding names {binding['hart']}")
         for name, rule in sorted(counters.items()):
-            finding = counter_rule(name, rule, values[name], where)
+            # M18-3b: a counter that its expectation gives for each VS
+            # domain, {"0": rule, ...} (a restart test row's refused); one
+            # that gives none for this VS domain holds nothing: a finding.
+            finding = domain_counter(name, rule, domain, values[name], where)
             if finding:
                 findings.append(finding)
         if tick_signalling(expect):
@@ -3163,6 +3212,32 @@ def judged_under(expect, entry):
     ends: that entry's outcome, and its log's run class and terminal."""
     return dict(expect, outcome=entry["outcome"],
                 log=dict(expect["log"], **entry["log"]))
+
+
+def restart_outcomes(expect):
+    """(a restart test row's two ends, as test_entry() takes a mark's, or
+    None; what refuses the expectation, or None), R3C-3: two entries, each
+    an outcome and its log's run class and terminal, the first a failure
+    and the expectation's own, the second run-timeout's."""
+    outcomes = expect.get("restart_test", {}).get("outcomes")
+    if outcomes is None:
+        return None, None
+    rules = (
+        lambda: type(outcomes) is list and len(outcomes) == 2,
+        lambda: all(set(entry) == {"outcome", "log"} and set(entry[
+            "log"]) == {"run", "terminal"} for entry in outcomes),
+        lambda: expect["outcome"] == outcomes[0]["outcome"] and all(
+            expect["log"][key] == outcomes[0]["log"][key]
+            for key in ("run", "terminal")),
+        lambda: outcomes[0]["outcome"].get("fail") not in (
+            None, "run-timeout") and outcomes[1]["outcome"].get(
+                "fail") == "run-timeout")
+    try:
+        held = all(rule() for rule in rules)
+    except (KeyError, TypeError, AttributeError):
+        held = False
+    return ({"outcomes": outcomes}, None) if held else (
+        None, "the restart test row's expectation: its outcomes")
 
 
 def chosen_reference(given, run):
@@ -4731,15 +4806,28 @@ def restart_constant(name, path=MVP_H):
 RESTART_LINE_BYTES = restart_constant("CONSOLE_LINE_BYTES")
 RESTART_COMMAND_LINE = re.compile(r"\[ *[0-9]+\.[0-9]{6}\] Kernel command "
                                   r"line: ")
+RESTART_STAMP = re.compile(r"\[ *[0-9]+\.[0-9]{6}\] ")
 
 
 def restart_lines(stream):
     """M18-3b: hart 0's lines that leave restart's walk: each
     DOMAIN_RESTARTED, each BE_MVP:RUN, and each VS domain's TICK_PROBE
-    after its first (one at each run's entry)."""
-    out, probed = [], set()
+    after its first (one at each run's entry). M18-3c: each DOMAIN_PAUSED
+    and DOMAIN_RESUMED, and each DOMAIN_TERMINATED that a DOMAIN_RESTARTED
+    of its VS domain follows (restart_transitions() judges them); a VS
+    domain's last DOMAIN_TERMINATED, its last run's end, stays in the walk
+    as its expectation's."""
+    out, probed, restarted, stream = [], set(), {}, list(stream)
     for line in stream:
-        if line.text.startswith((RESTARTED_PREFIX, RUN_PREFIX)):
+        domain = re.search(rf" domain=({DEC}) ", line.text)
+        if line.text.startswith(RESTARTED_PREFIX) and domain:
+            restarted[domain.group(1)] = line.number
+    for line in stream:
+        domain = re.search(rf" domain=({DEC}) ", line.text)
+        ended = line.text.startswith(TERMINATED_PREFIX) and domain and \
+            restarted.get(domain.group(1), 0) > line.number
+        if line.text.startswith((RESTARTED_PREFIX, RUN_PREFIX, PAUSED_PREFIX,
+                                 RESUMED_PREFIX)) or ended:
             out.append(line)
         elif line.text.startswith("BE_MVP:11 "):
             domain = re.search(rf" domain=({DEC}) ", line.text)
@@ -4751,7 +4839,7 @@ def restart_lines(stream):
 
 
 def restart_runs(capture, restarts):
-    """{domain: [(start, lines)]}: each VS domain's runs in order, START
+    """Each VS domain's runs in order, [(start, lines)] by VS domain: START
     None for its first (from its BE_MVP:10) and else the DOMAIN_RESTARTED
     line that began it, LINES its lines after START and before the next
     one's."""
@@ -4775,13 +4863,15 @@ def restart_joined(lines):
     """A run's lines, its kernel command line joined to the pieces that
     the monitor cut it into: a full console line is posted as its own line
     when another byte of it comes (src/mvp-sbi.c), so while each piece so
-    far is RESTART_LINE_BYTES long the line goes on on its domain's next
-    line. (A command line of exactly that length, which ends there, would
-    take the next line too, and fail its template: the safe side.)"""
+    far is RESTART_LINE_BYTES long the line goes on on its VS domain's next
+    line, unless that line is the kernel's next, its stamp first (a
+    command line of exactly that length that ends there; no piece of the
+    arguments begins so)."""
     out = []
     for line in lines:
         if out and RESTART_COMMAND_LINE.match(out[-1].text) and \
-                len(out[-1].text) == RESTART_LINE_BYTES * out[-1].pieces:
+                len(out[-1].text) == RESTART_LINE_BYTES * out[-1].pieces \
+                and not RESTART_STAMP.match(line.text):
             pieces = out[-1].pieces + 1
             out[-1] = Line(out[-1].number, out[-1].text + line.text)
             out[-1].pieces = pieces
@@ -4791,14 +4881,20 @@ def restart_joined(lines):
     return out
 
 
-def restart_guest_findings(domain, runs, expect, pins, sbi_time):
+def restart_guest_findings(domain, runs, expect, pins, sbi_time,
+                           prefix=False):
     """Each run of DOMAIN's guest (B7's rules, run by run): its templates
     in order, its init lines once, its program's lines in their forms
     (guest/mvp-io.c); a rejected word only in the program's own lines and
     in the kernel's panic that its program announced, as the run's last
-    line."""
+    line. PREFIX: a failure ended the VS domain, so its last run's lines need
+    only be a prefix of its required ones (domain_findings()). A run that
+    ends at its budget (R3C-3): VS domain 0's RESULT fail as its last line,
+    after its stall for its peer's ack."""
     findings = []
     own = dict(expect, rejected=[])
+    timed = domain == 0 and expect.get("outcome", {}).get(
+        "fail") == "run-timeout"
     for number, (_, lines) in enumerate(runs, 1):
         where = f"G{domain} run {number}"
         whole = restart_joined(lines)
@@ -4814,22 +4910,28 @@ def restart_guest_findings(domain, runs, expect, pins, sbi_time):
             allowed = ("panic",) if program or "] Kernel command line: " \
                 in line.text else ()
             allowed += ("panic", "Attempted to kill init") if panic else ()
+            allowed += ("RESULT fail",) if timed and number == len(
+                runs) and 0 < at == len(whole) - 1 and line.text == \
+                "MVPINIT 05 RESULT fail" and RESTART_STALL_ACK.fullmatch(
+                    whole[at - 1].text) else ()
             for pattern in expect["rejected"]:
                 if pattern in line.text and pattern not in allowed:
                     findings.append(f"line {line.number}: rejected "
                                     f"{pattern!r} in {where} line "
                                     f"{line.text[:80]!r}")
         findings += [f"{where}: {finding}" for finding in domain_findings(
-            domain, whole, own, pins, sbi_time,
-            optional=RESTART_GUEST_FORMS)]
+            domain, whole, own, pins, sbi_time, prefix and number == len(
+                runs), optional=RESTART_GUEST_FORMS)]
     return findings
 
 
 def restart_denial_findings(capture, state, expect, denies, facts, runs):
     """The denial log against the guests' reports run by run: each run of
     each VS domain, its DENY lines between its entry and its end, its own
-    MVPINIT 08 reports, and its expected denials (a run's seq from 1)."""
+    MVPINIT 08 reports, and its expected denials (a run's seq from 1); a
+    failure's prefix VS domain's last run, a prefix of them."""
     findings, log = [], {}
+    prefix = expect["outcome"].get("prefix_domains", [])
     for domain, domain_runs in runs.items():
         ends = [start for start, _ in domain_runs[1:]] + \
             [stop_line(state, domain)]
@@ -4845,7 +4947,9 @@ def restart_denial_findings(capture, state, expect, denies, facts, runs):
                     int(DENY.fullmatch(line.text).group(2)) == domain and
                     first.number < line.number and
                     (end is None or line.number < end.number)]
-            found, parsed = denial_findings(view, view, own, mine, {})
+            found, parsed = denial_findings(
+                view, view, own, mine, {}, [domain] if domain in prefix and
+                number == len(domain_runs) else ())
             findings += [f"G{domain} run {number}: {finding}"
                          for finding in found]
             log.setdefault(domain, []).extend(parsed.get(domain, []))
@@ -4854,7 +4958,7 @@ def restart_denial_findings(capture, state, expect, denies, facts, runs):
 
 
 def restart_last(runs, denies, mgmts):
-    """{domain: (lines, entered, denials, requests)}: each restarted VS
+    """(lines, entered, denials, requests) by VS domain: each restarted VS
     domain's last run, its lines, its entry (its DOMAIN_RESTARTED's
     entered=), its DENY lines, and its MGMT requests, which its shutdown's
     totals are of."""
@@ -4880,6 +4984,81 @@ def restart_requests(mgmts, domain, run):
                (domain, run))
 
 
+def restart_transitions(capture, expect, runs):
+    """M18-3c (4.4; appendix B): each VS domain's DOMAIN_PAUSED,
+    DOMAIN_RESUMED, and DOMAIN_TERMINATED lines, run by run: each of its
+    form, its VS domain's hart, by another VS domain; in a run, a pause
+    only while it runs, a resume only while it is paused, with the pause's
+    exits (its hart took none while parked) and no earlier ticks, a
+    termination at most once and last, with the pause's exits if paused;
+    and none of its guest's lines while it is paused or after its
+    termination, in the run (a run's last line is before its next run's
+    DOMAIN_RESTARTED). The findings."""
+    findings = []
+    bindings = expect["domains"]
+    for line in capture.monitor:
+        prefix = next((head for head in RESTART_TRANSITIONS
+                       if line.text.startswith(head)), None)
+        match = RESTART_TRANSITIONS[prefix].fullmatch(line.text) \
+            if prefix else None
+        if prefix and (not match or int(match.group(2)) not in runs or
+                       int(match.group(1)) != bindings[int(match.group(2))][
+                           "hart"] or int(match.group(3)) not in runs or
+                       match.group(3) == match.group(2)):
+            findings.append(f"line {line.number}: {line.text[:60]!r} is not "
+                            f"of its form, its VS domain's hart, by another")
+    for domain, domain_runs in sorted(runs.items()):
+        bounds = [start for start, _ in domain_runs[1:]] + [None]
+        for number, ((start, lines), end) in enumerate(zip(domain_runs,
+                                                           bounds), 1):
+            where, state, paused, done = f"G{domain} run {number}", \
+                "running", None, None
+            for line in capture.monitor:
+                prefix = next((head for head in RESTART_TRANSITIONS
+                               if line.text.startswith(head)), None)
+                match = RESTART_TRANSITIONS[prefix].fullmatch(line.text) \
+                    if prefix else None
+                if not match or int(match.group(2)) != domain or \
+                        (start and line.number < start.number) or \
+                        (end and line.number > end.number):
+                    continue
+                kind = prefix.split()[1]
+                exits, ticks = int(match.group(4)), int(match.group(
+                    match.re.groups), 16)
+                if state == "terminated" or (kind == "DOMAIN_PAUSED") != (
+                        state == "running") and kind != "DOMAIN_TERMINATED":
+                    findings.append(f"line {line.number}: {where}'s {kind} "
+                                    f"while it is {state}")
+                elif paused and exits != paused[0]:
+                    findings.append(f"line {line.number}: {where}'s {kind} "
+                                    f"exits={exits} after DOMAIN_PAUSED "
+                                    f"exits={paused[0]}: its hart took an "
+                                    f"exit while parked")
+                elif paused and ticks < paused[1]:
+                    findings.append(f"line {line.number}: {where}'s {kind} "
+                                    f"ticks={ticks:#x} before its "
+                                    f"DOMAIN_PAUSED's ticks={paused[1]:#x}")
+                if kind != "DOMAIN_PAUSED" and paused:
+                    findings += [f"line {guest.number}: {where}'s line while "
+                                 f"it is paused" for guest in lines
+                                 if held.number < guest.number < line.number]
+                if kind == "DOMAIN_PAUSED":
+                    state, paused, held = "paused", (exits, ticks), line
+                elif kind == "DOMAIN_RESUMED":
+                    state, paused = "running", None
+                else:
+                    state, paused, done = "terminated", None, line
+            if state == "paused" and paused:
+                findings += [f"line {guest.number}: {where}'s line while it "
+                             f"is paused" for guest in lines
+                             if guest.number > held.number]
+            if done:
+                findings += [f"line {guest.number}: {where}'s line after its "
+                             f"DOMAIN_TERMINATED" for guest in lines
+                             if guest.number > done.number]
+    return findings
+
+
 class RestartView:
     """One run of one VS domain, as the rules for a boot read a capture and
     a walk: its lines alone, the run's entry line in place of its
@@ -4900,10 +5079,15 @@ def restart_findings(capture, state, expect, mgmts, restarts, runs, facts):
     the MGMT line of its request, its new run the next, its sha256 the VS
     domain's launch register (a restart moves no register), its notices
     none, and its totals the run that ended (lines, exits, the stamps in
-    order, and the counters but srst and refused); each later run's
-    TICK_PROBE after its DOMAIN_RESTARTED; no BE_MVP:RUN in a run that
-    passes."""
-    findings = []
+    order, and the counters, srst 0 and refused the run's own); each later
+    run's TICK_PROBE after its DOMAIN_RESTARTED; no BE_MVP:RUN in a run
+    that passes. A test row that names the capture finding launch-register
+    (restart_test.capture; planning/mvp-m18-design.md, 5.3, row 19's
+    control) has it found, at least once, and no finding of its run."""
+    findings, named = [], 0
+    admitted = "launch-register" in expect.get("restart_test", {}).get(
+        "capture", [])
+    per_run = expect.get("restart_test", {}).get("refused")
     launch = {int(match.group(1)): match.group(3) for match in (
         LAUNCH_LINE.fullmatch(line.text) for line in capture.monitor)
         if match}
@@ -4958,6 +5142,7 @@ def restart_findings(capture, state, expect, mgmts, restarts, runs, facts):
                  f"names no request" for domain in asked
                  if str(domain) not in expect["mgmt"]]
     restartable = {row["domain"] for row in expect["restart"]["restartable"]}
+    prefix = expect["outcome"].get("prefix_domains", [])
     for domain, domain_runs in runs.items():
         binding = expect["domains"][domain]
         first = state.matched.get(("BE_MVP:10", domain))
@@ -4968,7 +5153,10 @@ def restart_findings(capture, state, expect, mgmts, restarts, runs, facts):
         starts = [start for start, _ in domain_runs[1:]]
         if starts and domain not in restartable:
             findings.append(f"G{domain}: restarted, but not restartable")
-        if len(probes) != len(starts):
+        # A failure's prefix VS domain's last run may end before its own.
+        if len(probes) != len(starts) and not (
+                domain in prefix and starts and
+                len(probes) == len(starts) - 1):
             findings.append(f"G{domain}: {len(probes)} TICK_PROBE lines "
                             f"after its first run's, for {len(starts)} "
                             f"restarts")
@@ -5000,7 +5188,9 @@ def restart_findings(capture, state, expect, mgmts, restarts, runs, facts):
                 findings.append(f"{where}: hart={values['hart']} run="
                                 f"{values['run']}, not hart "
                                 f"{binding['hart']}'s run {number}")
-            if values["sha256"] != launch.get(domain):
+            if values["sha256"] != launch.get(domain) and admitted:
+                named += 1
+            elif values["sha256"] != launch.get(domain):
                 findings.append(f"{where}: sha256={values['sha256'][:16]}... "
                                 f"is not its launch register")
             if values["notices"] != "none" or int(values["dropped"], 16):
@@ -5018,9 +5208,24 @@ def restart_findings(capture, state, expect, mgmts, restarts, runs, facts):
             if counts["exits"] != total:
                 findings.append(f"{where}: exits={counts['exits']} is not "
                                 f"{' + '.join(names)} = {total}")
-            for name, rule in sorted(expect["counters"].items()):
-                if name in counts and name not in ("srst", "refused"):
-                    finding = counter_rule(name, rule, counts[name], where)
+            # The counters of the run that ended, each by its rule for
+            # every run of the VS domain, but two. srst is 0: by the
+            # self-reboot's table (planning/mvp-m18-design.md, 4.4), a
+            # call that count_call() (src/mvp-sbi.c) counts as srst stops
+            # its VS domain (row 1), which no request restarts (row 10),
+            # or fails the boot (rows 2, 6, and 7); a reboot that restarts
+            # (rows 3 and 4) is counted as mgmt. refused is the run's own:
+            # a test row's script gives each run's (restart_test.refused,
+            # check-restart.py's); restart's own runs, one for every run.
+            rules = dict(expect["counters"], srst={"exact": 0})
+            if per_run is not None:
+                listed = per_run.get(str(domain), [])
+                rules["refused"] = listed[number - 2] \
+                    if number - 2 < len(listed) else {}
+            for name, rule in sorted(rules.items()):
+                if name in counts:
+                    finding = domain_counter(name, rule, domain,
+                                             counts[name], where)
                     if finding:
                         findings.append(finding)
             taken = stamps[1]
@@ -5040,6 +5245,10 @@ def restart_findings(capture, state, expect, mgmts, restarts, runs, facts):
                                          start.number == number
                                          for domain_runs in runs.values()
                                          for start, _ in domain_runs)]
+    if admitted and not named:
+        findings.append("the row's capture finding launch-register is not "
+                        "in the capture")
+    findings += restart_transitions(capture, expect, runs)
     facts["restarts"] = str(len(restarted))
     return findings
 
@@ -5059,14 +5268,18 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
     # M16's test rows: the mark's form, or the one finding that refuses the
     # expectation; the run judged under the admitted end that it shows.
     mark, wrong = test_mark(expect)
+    # R3C-3: a restart test row of two ends, judged as a test row's mark
+    # is, under the end that its console shows.
+    twofold, wrong = (None, wrong) if wrong else restart_outcomes(expect)
     if wrong:
         return "FAIL", {
             "result": "FAIL", "boot_marker": "FAIL", "terminal": "none",
             "findings": [wrong], "stops": [], "probe_values": {},
             "fields": {"mode": mode, "image": expect["image"]},
             "costs": {}, "markers": [], "lines": {}}
-    entry, ended = test_entry(mark, whole) if mark else (None, None)
-    if mark:
+    entry, ended = test_entry(mark or twofold, whole) if mark or twofold \
+        else (None, None)
+    if mark or twofold:
         expect = judged_under(expect, entry)
     text, recorded = record_block(
         whole, boundary, [hart["hartid"] for hart in
@@ -5171,7 +5384,7 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
                 findings += boot_report_findings(state, parsed)
         findings += absent_findings(capture, outcome)
         # A test row's run budget, as a v3 failure's (required_findings()).
-        if mark and "run_budget_ticks" in outcome:
+        if (mark or twofold) and "run_budget_ticks" in outcome:
             findings += required_findings(capture, outcome)
         # beryllium-cheri: a CHERI variant's faulting domain's last lines.
         findings += cheri_findings(capture, outcome, pins, expect)
@@ -5263,6 +5476,11 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
             # end; request_findings judges each answer.
             server = expect.get("requests", {}).get("server")
             for domain, lines in enumerate(capture.domains):
+                if runs is not None:
+                    findings += restart_guest_findings(
+                        domain, runs[domain], expect, pins, False,
+                        domain in prefix)
+                    continue
                 findings += remap_guest_findings(
                     domain, lines, expect, pins,
                     "prefix" if domain in prefix else "whole", unmet) \
@@ -5637,8 +5855,13 @@ IO_SERVICE_FIXTURE = "qemu-io-service-gcc-m15"
 # M16: remap's run (tests/run-qemu.sh's remap-k3-like, GCC), such a
 # capture, judged where the build made remap's expectation.
 REMAP_FIXTURE = "qemu-remap-gcc-m16"
+# M18-3b: restart's run (tests/run-qemu.sh's restart-k3-like, GCC), such a
+# capture, judged where the build made restart's expectation; since M18-3c
+# its run of 5.2's chain (runs 1 to 3: VS domain 1 paused, resumed, and
+# terminated by VS domain 0, restarted by it, then by its own reboots).
+RESTART_FIXTURE = "qemu-restart-gcc-m18"
 BOUNDARY_ON_CAPTURES = frozenset(PROC_SESSION_FIXTURES.values()) | {
-    IO_SERVICE_FIXTURE, REMAP_FIXTURE}
+    IO_SERVICE_FIXTURE, REMAP_FIXTURE, RESTART_FIXTURE}
 FRESH_SBI_VERSION = "3.0"
 PRE_M9 = FIXTURES / "pre-m9"
 PRE_M9_SHA256 = \
@@ -5976,10 +6199,11 @@ def guest_standin(text, expect, root):
     bytes rendered from the build at ROOT, as the checker takes them: each
     BE_MVP:04 PAYLOAD_CHECKED's and BE_MVP:06 PAYLOAD_PLACED's
     kernel_bytes and image_size from the payload header the monitor is
-    built with (gen/mvp-payload-layout.h), and each BE_MVP:12
+    built with (gen/mvp-payload-layout.h), each BE_MVP:12
     DOMAIN_TERMINATED's sha256= (the domain's launch register) from
-    EXPECT's template of that line. No line the guest printed is
-    changed (item 130)."""
+    EXPECT's template of that line, and each DOMAIN_RESTARTED's (M18) from
+    its VS domain's LAUNCH line, as log_standin() rendered it. No line the
+    guest printed is changed (item 130)."""
     header = (pathlib.Path(root) / "gen" / "mvp-payload-layout.h").read_text(
         encoding="utf-8")
     payload = {}
@@ -6005,6 +6229,8 @@ def guest_standin(text, expect, root):
                 launch.setdefault(found.group(1), found.group(2))
     collect(expect)
     parts = lines(text)
+    launched = {found.group(1): found.group(3) for found in (
+        LAUNCH_LINE.fullmatch(line) for line in parts) if found}
     for index, line in enumerate(parts):
         if line.startswith(("BE_MVP:04 PAYLOAD_CHECKED ",
                             "BE_MVP:06 PAYLOAD_PLACED ")):
@@ -6015,6 +6241,10 @@ def guest_standin(text, expect, root):
         if found and found.group(1) in launch:
             line = line.replace(f" sha256={found.group(2)} ",
                                 f" sha256={launch[found.group(1)]} ")
+        found = RESTARTED.fullmatch(line)
+        if found and found.group(2) in launched:
+            line = re.sub(r" sha256=[0-9a-f]{64} ",
+                          f" sha256={launched[found.group(2)]} ", line)
         parts[index] = line
     return text_of(parts)
 
@@ -6846,13 +7076,32 @@ def current_m9_fixture_cases(expects, reports, root):
                      delayed - 1), options, "FAIL"),
     ]
     for milestone, image, source in (("M15", "io-service", IO_SERVICE_FIXTURE),
-                                     ("M16", "remap", REMAP_FIXTURE)):
+                                     ("M16", "remap", REMAP_FIXTURE),
+                                     ("M18", "restart", RESTART_FIXTURE)):
         if image in expects:
             cases.append((f"{milestone} stand-in {image}", image, "direct",
                           standin(expects, root, image, source), dict(
                               base, sbi_version=FRESH_SBI_VERSION,
                               report=report_for(expects[image], reports)),
                           "PASS"))
+    # M18-3b: restart's run as a build whose guest bytes have since moved
+    # would take it: VS domain 1's launch register another in its LAUNCH
+    # and DOMAIN_RESTARTED lines, each rendered again (guest_standin()).
+    if "restart" in expects:
+        moved = text_of([re.sub(r" (register|sha256)=[0-9a-f]{64} ",
+                                f" \\1={'ab' * 32} ", line)
+                         if line.startswith((
+                             "BE_MVP:06 LAUNCH domain=1 ",
+                             "BE_MVP:12 DOMAIN_RESTARTED hart=2 domain=1 "))
+                         else line for line in lines(fixture(
+                             RESTART_FIXTURE))])
+        cases.append(("M18 stand-in restart, VS domain 1's launch register "
+                      "moved", "restart", "direct", current_log_standin(
+                          moved, expects["restart"], root,
+                          source=RESTART_FIXTURE), dict(
+                              base, sbi_version=FRESH_SBI_VERSION,
+                              report=report_for(expects["restart"],
+                                                reports)), "PASS"))
     return cases
 
 
@@ -7258,7 +7507,7 @@ def restart_expect(restartable=(1,)):
         "counters": {"exits": {"min": 1, "max": 99}, "ipi": {"exact": 0},
                      "time": {"exact": 0}, "srst": {"exact": 1},
                      "refused": {"exact": 0}},
-        "exit_sum": ["sbi", "denials"],
+        "exit_sum": ["sbi", "denials"], "outcome": {"pass": True},
         "mgmt": {"1": [{"line": row(
             f"BE_MVP:MGMT hart=2 domain=1 run={run} seq=1 fid=reboot "
             f"type=cold target=1 target_run={run + 1} result=0 "
@@ -7312,6 +7561,17 @@ def restart_judge(expect, texts):
     """restart_findings() on TEXTS, hart 0's lines and its guests' in
     order, as evaluate() reads them (restart_lines() out of the walk):
     (findings, facts, runs)."""
+    capture, state, restarts, runs = restart_parts(texts)
+    facts = {}
+    findings = restart_findings(capture, state, expect, [
+        line for line in capture.monitor if line.text.startswith(
+            MGMT_PREFIX)], restarts, runs, facts)
+    return findings, facts, runs
+
+
+def restart_parts(texts):
+    """TEXTS read as evaluate() reads a capture: (capture, state, the
+    lines out of the walk, each VS domain's runs)."""
     lines = [Line(number, text) for number, text in enumerate(texts, 1)]
     monitor = [line for line in lines if not line.text.startswith(
         "BE_MVP_G")]
@@ -7325,12 +7585,7 @@ def restart_judge(expect, texts):
         if line.number not in out and re.match(r"BE_MVP:1[02] ",
                                                line.text)])
     state.matched = dict(reversed(state.sequence))
-    runs = restart_runs(capture, restarts)
-    facts = {}
-    findings = restart_findings(capture, state, expect, [
-        line for line in monitor if line.text.startswith(MGMT_PREFIX)],
-        restarts, runs, facts)
-    return findings, facts, runs
+    return capture, state, restarts, restart_runs(capture, restarts)
 
 
 def restart_cases():
@@ -7426,6 +7681,11 @@ def restart_cases():
          "exits=10 is not sbi + denials = 9"),
         ("a restart's counter outside its rule", lambda t: edit(
             t, rs, "time=0 ", "time=1 "), None, "time=1, expected exactly 0"),
+        ("a restart's srst not 0", lambda t: edit(
+            t, rs, "srst=0 ", "srst=1 "), None, "srst=1, expected exactly 0"),
+        ("a restart's refused not its run's", lambda t: edit(
+            t, rs, "refused=0 ", "refused=1 ", 1), None,
+         "refused=1, expected exactly 0"),
         ("a restart's steps out of order", lambda t: edit(
             t, rs, "placed=0x1003", "placed=0x1001"), None,
          "its stamps are not in order"),
@@ -7443,6 +7703,132 @@ def restart_cases():
         found, _, _ = restart_judge(other or expect, change(base))
         cases.append((name, any(wanted in finding for finding in found),
                       found[:3]))
+    # A failure's prefix VS domain (a test row's): its last run may end
+    # before its TICK_PROBE, no earlier one; and a row that names the
+    # finding launch-register has it found, and no finding of it.
+    prefixed = dict(expect, outcome={"fail": "restart",
+                                     "prefix_domains": [0, 1]})
+    named = dict(expect, restart_test={"row": "x", "capture": [
+        "launch-register"]})
+    # A test row's refused counter for each run (restart_test.refused),
+    # not its last run's (counters).
+    scripted = dict(expect, counters=dict(expect["counters"], refused={
+        "exact": 5}), restart_test={"row": "x", "refused": {"1": [{
+            "exact": 0}, {"exact": 2}]}})
+    final = sum(1 for text in base if text.startswith(tp)) - 1
+    for name, other, texts, wanted in (
+            ("a prefix domain's last run without its TICK_PROBE", prefixed,
+             drop(base, tp, final), None),
+            ("a prefix domain's earlier run without its TICK_PROBE",
+             prefixed, drop(base, tp, 2), "run 2's TICK_PROBE is not of"),
+            ("a last run without its TICK_PROBE, no prefix", expect,
+             drop(base, tp, final), "1 TICK_PROBE lines after its first"),
+            ("a prefix domain without two TICK_PROBEs", prefixed, drop(drop(
+                base, tp, final), tp, 2), "0 TICK_PROBE lines after its"),
+            ("the named launch-register finding", named, edit(
+                base, rs, "sha256=b2", "sha256=c3"), None),
+            ("the named launch-register finding absent", named, base,
+             "launch-register is not in the capture"),
+            ("each run's refused, a test row's", scripted, edit(
+                base, rs, "refused=0 ", "refused=2 ", 1), None),
+            ("a run's refused not its own, a test row's", scripted, base,
+             "refused=0, expected exactly 2"),
+            ("a run that the row's script has not", dict(
+                scripted, restart_test={"row": "x", "refused": {"1": [{
+                    "exact": 0}]}}), base,
+             "refused=0 has no rule that holds it"),
+            ("a refused rule that names the VS domain not", dict(
+                expect, counters=dict(expect["counters"], refused={
+                    "0": {"exact": 0}})), base,
+             "refused=0 has no rule that holds it")):
+        found, _, _ = restart_judge(other, texts)
+        cases.append((name, not found if wanted is None else any(
+            wanted in finding for finding in found), found[:3]))
+    # A prefix VS domain's last run's denials (restart_denial_findings()), a
+    # prefix of its expected ones; any other run's, all of them.
+    deny = ("BE_MVP:DENY hart=2 domain=1 seq=1 kind=read-only cause=0x17 "
+            "injected=0x7 gpa=0x84000ff8 htval=0x210003fe htinst=0x3023 "
+            "stval=0x3f8648dff8 sepc=0x16934 vsstatus=0x200000022 "
+            "vstvec=0xffffffff8011ba30 ticks=0x24668e service=0x3f")
+    report = ("MVPINIT 08 DENIED n=1 kind=store gpa=0x84000ff8 "
+              "va=0x3f8648dff8 pc=0x16934 signo=11 code=2 observed=1 "
+              "unchanged=1")
+    denied = dict(expect, denials={"1": [{
+        "access": "store", "cause": 23, "gpa": "0x84000ff8", "htval":
+        "0x210003fe", "injected": 7, "kind": "read-only", "seq": 1, "line": {
+            "template": deny, "regex": "^" + re.escape(deny) + "$"}}]})
+    reported = []
+    for text in base:
+        if text.startswith("BE_MVP_G1: MVPINIT 08 "):
+            text = "BE_MVP_G1: " + report
+            reported.append(deny)
+        reported.append(text)
+    cut = drop(drop(reported, "BE_MVP_G1: MVPINIT 08 ", 2), deny, 2)
+    for name, other, texts, wanted in (
+            ("each run's denials", denied, reported, None),
+            ("a prefix domain's last run without its denial", dict(
+                denied, outcome=prefixed["outcome"]), cut, None),
+            ("a last run without its denial, no prefix", denied, cut,
+             "G1 run 3: "),
+            ("a prefix domain's earlier run without its denial", dict(
+                denied, outcome=prefixed["outcome"]), drop(drop(
+                    reported, "BE_MVP_G1: MVPINIT 08 ", 1), deny, 1),
+             "G1 run 2: ")):
+        capture, state, _, runs = restart_parts(texts)
+        found, _ = restart_denial_findings(capture, state, other, [
+            line for line in capture.monitor if line.text.startswith(
+                DENY_PREFIX)], {}, runs)
+        cases.append((f"the denials: {name}", not found if wanted is None
+                      else any(finding.startswith(wanted) for finding in
+                               found), found[:3]))
+    # A shutdown counter's rule for each VS domain ({"0": rule, ...}, a
+    # test row's refused): each VS domain's line held to its own.
+    shut = argparse.Namespace(sequence=[], matched={("BE_MVP:12", n): Line(
+        n + 1, f"BE_MVP:12 DOMAIN_SHUTDOWN hart={n + 1} domain={n} exits=1 "
+        f"sbi=1 ipi=0 tick=1 base=1 time=0 dbcn_write=0 dbcn_read=0 "
+        f"dbcn_byte=0 srst=1 refused={2 * n} lines=0 take=0 ring_peak=0x10 "
+        f"entered=0x1 ticks=0x2") for n in (0, 1)})
+    for rule, wanted in (({"0": {"exact": 0}, "1": {"exact": 2}}, []),
+                         ({"0": {"exact": 2}, "1": {"exact": 0}},
+                          ["G0", "G1"]), ({"exact": 0}, ["G1"]),
+                         ({"0": {"exact": 0}}, ["G1"])):
+        found = []
+        shutdown_findings(shut, argparse.Namespace(domains=[[], []]), dict(
+            expect, counters=dict(expect["counters"], refused=rule)),
+            1 << 40, found, {})
+        got = sorted(finding[:2] for finding in found
+                     if " refused=" in finding)
+        cases.append((f"the refused counter by {rule}", got == wanted,
+                      found[:3]))
+    # M18-3c: a VS domain terminated in a run that a restart began: its
+    # interval from that run's entry (restart_last()'s), as hart 0's
+    # overlap takes it, not from its first.
+    ended = argparse.Namespace(sequence=[], matched={key: Line(n, text) for
+                                                     n, (key, text) in
+                                                     enumerate((
+        (("BE_MVP:10", 0), "BE_MVP:10 DOMAIN_ENTERED hart=1 domain=0 "
+         "pc=0x80200000 a0=0x0 a1=0x83e00000 ticks=0x100"),
+        (("BE_MVP:10", 1), "BE_MVP:10 DOMAIN_ENTERED hart=2 domain=1 "
+         "pc=0x80200000 a0=0x0 a1=0x83e00000 ticks=0x110"),
+        (("BE_MVP:12", 1), f"BE_MVP:12 DOMAIN_TERMINATED hart=2 domain=1 "
+         f"by=0 exits=3 sha256={RESTART_SELF_LAUNCH[1]} ticks=0x8000"),
+        (("BE_MVP:12", 0), "BE_MVP:12 DOMAIN_SHUTDOWN hart=1 domain=0 "
+         "exits=1 sbi=1 ipi=0 tick=1 base=1 time=0 dbcn_write=0 dbcn_read=0 "
+         "dbcn_byte=0 srst=1 refused=0 lines=0 take=0 ring_peak=0x10 "
+         "entered=0x100 ticks=0x9000"),
+        (("BE_MVP:13", None), "BE_MVP:13 RUN_COMPLETE domains=2 records=0 "
+         "wakes=1 idle_ticks=0x0 overlap_ticks=0x3000 ticks=0x9100")), 1)})
+    for name, last, wanted in (
+            ("its last run's entry", {1: (0, 0x5000, 0, 0)}, False),
+            ("its first entry, not restarted", {}, True)):
+        found = []
+        shutdown_findings(ended, argparse.Namespace(domains=[[], []]), dict(
+            expect, counters=dict(expect["counters"], exits={"min": 1, "max":
+                                                             99})), 1 << 40,
+            found, {}, last=last)
+        cases.append((f"a terminated VS domain's interval: {name}", any(
+            "overlap_ticks=0x3000 is not" in finding for finding in found)
+            == wanted, found[:3]))
     # The walk: a VS domain's first TICK_PROBE stays in it; every later
     # one, each DOMAIN_RESTARTED, and each BE_MVP:RUN leave it.
     walk = restart_lines(Line(at, text) for at, text in enumerate(
@@ -7464,6 +7850,9 @@ def restart_cases():
              [piece + "y" * RESTART_LINE_BYTES + "tail"]),
             ("a piece one byte short", [piece[:-1], "tail"],
              [piece[:-1], "tail"]),
+            ("a full line that ends there, then the kernel's next",
+             [piece, "[    0.000000] next"],
+             [piece, "[    0.000000] next"]),
             ("a full line not the command line", ["z" * RESTART_LINE_BYTES,
                                                   "tail"],
              ["z" * RESTART_LINE_BYTES, "tail"])):
@@ -7496,13 +7885,13 @@ def restart_cases():
     own = {"domain_lines": {"1": [args]}, "rejected": ["panic", "Oops"],
            "domains": [{"bytes": 0x4000000}, {"bytes": 0x4000000}]}
 
-    def judged(runs):
+    def judged(runs, prefix=False):
         number, out = 0, []
         for texts in runs:
             out.append((None, [Line(number + at, text)
                                for at, text in enumerate(texts, 1)]))
             number += len(texts)
-        return restart_guest_findings(1, out, own, {}, False)
+        return restart_guest_findings(1, out, own, {}, False, prefix)
     for name, change, wanted in (
             ("each run passes", lambda r: r, None),
             ("a run without its init line", lambda r: r[:1] + [
@@ -7521,6 +7910,179 @@ def restart_cases():
         cases.append((f"a run's guest lines: {name}", not found if wanted is
                       None else any(wanted in finding for finding in found),
                       found[:3]))
+    # A prefix VS domain's last run cut before its init line: a prefix of its
+    # required lines; an earlier run so cut, or the last without the
+    # prefix, its line lacking.
+    for name, runs, prefix, wanted in (
+            ("the last run cut, a prefix", guest[:2] + [[command]], True,
+             None),
+            ("the last run cut, no prefix", guest[:2] + [[command]], False,
+             "G1 run 3: G1 lacks"),
+            ("an earlier run cut, a prefix", [[command]] + guest[1:], True,
+             "G1 run 1: G1 lacks")):
+        found = judged([list(texts) for texts in runs], prefix)
+        cases.append((f"a run's guest lines: {name}", not found if wanted is
+                      None else any(wanted in finding for finding in found),
+                      found[:3]))
+    # R3C-3: a run ended at its budget, VS domain 0's wait for its peer's ack
+    # ended: its RESULT fail admitted as its last run's last line, after
+    # that stall, under run-timeout's outcome alone.
+    host = args.replace("role=prot", "role=host")
+    stall = ("MVPINIT 22 RESTART stall n=6 want=ack value=0x4245414b00000001 "
+             "count=0 time=247636656")
+    fail = "MVPINIT 05 RESULT fail"
+    timeout = {"fail": "run-timeout", "after": "BE_MVP:10",
+               "prefix_domains": [0, 1], "run_budget_ticks": "0x10000000"}
+    fault = {"fail": "guest-page-fault", "after": "BE_MVP:10",
+             "prefix_domains": [0, 1], "domain": 1}
+
+    def timed(runs, outcome, domain=0):
+        number, out = 0, []
+        for texts in runs:
+            out.append((None, [Line(number + at, text)
+                               for at, text in enumerate(texts, 1)]))
+            number += len(texts)
+        made = dict(own, outcome=outcome, rejected=own["rejected"] + [
+            "RESULT fail"], domain_lines={
+                str(domain): [host if domain == 0 else args]})
+        return restart_guest_findings(domain, out, made, {}, False, True)
+    for name, runs, outcome, domain, wanted in (
+            ("its stall and RESULT fail at the budget", [[
+                command, host, stall, fail]], timeout, 0, None),
+            ("RESULT fail under another end", [[command, host, stall, fail]],
+             fault, 0, "rejected 'RESULT fail'"),
+            ("RESULT fail not its last line", [[
+                command, host, stall, fail, "MVPINIT 06 POWER_OFF"]],
+             timeout, 0, "rejected 'RESULT fail'"),
+            ("RESULT fail without its stall", [[command, host, fail]],
+             timeout, 0, "rejected 'RESULT fail'"),
+            ("RESULT fail after a stall for another word", [[
+                command, host, stall.replace("want=ack", "want=go"), fail]],
+             timeout, 0, "rejected 'RESULT fail'"),
+            ("VS domain 1's RESULT fail", [[command, args, stall, fail]],
+             timeout, 1, "rejected 'RESULT fail'"),
+            ("RESULT fail in an earlier run", [[command, host, stall, fail],
+                                               [command, host]], timeout, 0,
+             "rejected 'RESULT fail' in G0 run 1")):
+        found = timed(runs, outcome, domain)
+        cases.append((f"a run at its budget: {name}", not found if wanted is
+                      None else any(wanted in finding for finding in found),
+                      found[:3]))
+    # Its two ends (restart_outcomes()): the first a failure and the
+    # expectation's own, the second run-timeout's; the end that a console
+    # shows by its first BE_MVP:FAIL line (test_entry()).
+    log = {"run": "post-launch-failure", "terminal": "before-fail"}
+    two = {"outcome": fault, "log": log, "restart_test": {"outcomes": [
+        {"outcome": fault, "log": log}, {"outcome": timeout, "log": log}]}}
+    held = restart_outcomes(two)
+    cases.append(("a restart row's two ends", held == (
+        {"outcomes": two["restart_test"]["outcomes"]}, None) and
+        restart_outcomes({"restart_test": {}}) == (None, None), held))
+    for name, change in (
+            ("one end", lambda e: e["restart_test"]["outcomes"].pop()),
+            ("run-timeout first", lambda e: e["restart_test"][
+                "outcomes"].reverse()),
+            ("the top level not its first end", lambda e: e.update(
+                outcome=timeout)),
+            ("a second end not run-timeout", lambda e: e["restart_test"][
+                "outcomes"][1].update(outcome=fault)),
+            ("an end's further key", lambda e: e["restart_test"]["outcomes"][
+                1].update(run=2)),
+            ("a log without its terminal", lambda e: e["restart_test"][
+                "outcomes"][0].update(log={"run": "post-launch-failure"}))):
+        made = json.loads(json.dumps(two))
+        change(made)
+        found = restart_outcomes(made)
+        cases.append((f"a restart row's two ends: {name}", found == (
+            None, "the restart test row's expectation: its outcomes"), found))
+    shown = [test_entry(held[0], f"BE_MVP:10 x\nBE_MVP:FAIL {kind}\n")
+             for kind in ("run-timeout", "guest-page-fault", "run")]
+    cases.append(("a restart row's console, judged under the end it shows",
+                  shown[0] == (two["restart_test"]["outcomes"][1], None) and
+                  shown[1] == (two["restart_test"]["outcomes"][0], None) and
+                  shown[2][0] == two["restart_test"]["outcomes"][0] and
+                  "which no admitted end of the row is" in shown[2][1],
+                  shown))
+    # M18-3c: the transitions of a VS domain that another requests
+    # (restart_transitions()): VS domain 1 paused, resumed, and terminated
+    # by VS domain 0, then restarted by it into its run 2; and the walk
+    # without them (restart_lines()).
+    paused = "BE_MVP:12 DOMAIN_PAUSED hart=2 domain=1 by=0 exits=5 ticks=0x200"
+    resumed = paused.replace("PAUSED", "RESUMED").replace("0x200", "0x300")
+    ended = (f"BE_MVP:12 DOMAIN_TERMINATED hart=2 domain=1 by=0 exits=7 "
+             f"sha256={RESTART_SELF_LAUNCH[1]} ticks=0x400")
+    beat = "BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count={} time={}"
+    moved = base[:6] + [beat.format(1, 1), paused, resumed, beat.format(
+        2, 2), ended, base[nth(base, rs)].replace("by=1 ", "by=0 "),
+        beat.format(1, 3)]
+    tr = (paused, resumed, ended)
+
+    def transitions(texts):
+        capture, _, _, runs = restart_parts(texts)
+        return restart_transitions(capture, restart_expect(), runs)
+    found = transitions(moved)
+    cases.append(("the transitions pass", not found, found[:3]))
+    for name, change, wanted in (
+            ("a transition of another hart", lambda t: edit(
+                t, paused, "hart=2 ", "hart=1 "), "is not of its form"),
+            ("a transition by its own VS domain", lambda t: edit(
+                t, paused, "by=0 ", "by=1 "), "is not of its form"),
+            ("a transition by no VS domain", lambda t: edit(
+                t, resumed, "by=0 ", "by=7 "), "is not of its form"),
+            ("a transition not of its form", lambda t: edit(
+                t, ended, "sha256=", "sha=", 0), "is not of its form"),
+            ("a resume while it runs", lambda t: drop(t, paused),
+             "DOMAIN_RESUMED while it is running"),
+            ("a pause while it is paused", lambda t: add(
+                t, resumed, paused.replace("0x200", "0x250")),
+             "DOMAIN_PAUSED while it is paused"),
+            ("a resume with an exit more", lambda t: edit(
+                t, resumed, "exits=5 ", "exits=6 "),
+             "took an exit while parked"),
+            ("a resume before its pause", lambda t: edit(
+                t, resumed, "ticks=0x300", "ticks=0x100"),
+             "before its DOMAIN_PAUSED's ticks=0x200"),
+            ("a guest line while it is paused", lambda t: add(
+                t, resumed, beat.format(2, 2)), "line while it is paused"),
+            ("a guest line between its pause and its termination",
+             lambda t: edit(drop(t, resumed), ended, "exits=7 ", "exits=5 "),
+             "line while it is paused"),
+            ("a guest line while paused at its run's end", lambda t: drop(
+                drop(t, resumed), ended), "line while it is paused"),
+            ("a guest line after its termination", lambda t: add(
+                t, rs, beat.format(3, 3)), "line after its DOMAIN_TERMINATED"),
+            ("a transition after its termination", lambda t: add(
+                t, rs, resumed.replace("0x300", "0x500")),
+             "DOMAIN_RESUMED while it is terminated")):
+        found = transitions(change(moved))
+        cases.append((f"the transitions: {name}", any(
+            wanted in finding for finding in found), found[:3]))
+    found, _, _ = restart_judge(expect, add(moved, resumed, beat.format(2, 2)))
+    cases.append(("the transitions: restart_findings() judges them", any(
+        "line while it is paused" in finding for finding in found),
+        found[:3]))
+    found, _, _ = restart_judge(expect, edit(
+        base, mg, "result=0 target_state=restarted", "result=-4 "
+        "target_state=-"))
+    cases.append(("a request's line without a state (-), of its form", found
+                  and not any("malformed BE_MVP:MGMT" in finding
+                              for finding in found), found[:3]))
+    found = transitions(moved[:-2] + [beat.format(1, 4)])
+    cases.append(("the transitions: a line of its next run, not this one's",
+                  any("after its DOMAIN_TERMINATED" in finding
+                      for finding in found) and not transitions(moved),
+                  found[:3]))
+
+    def walked(texts):
+        return [next((kind for kind in tr + (rs, tp) if line.text.startswith(
+            kind.split(" hart=")[0])), line.text)[:22] for line in
+            restart_lines(Line(at, text) for at, text in enumerate(texts, 1))]
+    kinds = walked(moved)
+    cases.append(("the walk: each transition and the restart out", kinds == [
+        tr[0][:22], tr[1][:22], tr[2][:22], rs[:22]], kinds))
+    kinds = walked(moved[:-2])
+    cases.append(("the walk: a last DOMAIN_TERMINATED stays", kinds == [
+        tr[0][:22], tr[1][:22]], kinds))
     return cases
 
 
@@ -7529,6 +8091,71 @@ def standin(expects, root, image, source):
     its log rendered for the current image."""
     return current_log_standin(fixture(source), expects[image], root,
                                source=source)
+
+
+def restart_mutations(text, report):
+    """M18-3b's restart rules on its run (its stand-in TEXT), each one's
+    smallest edit: [(name, text, report, wanted finding)]: a restarted VS
+    domain's earlier run's denial, its shutdown's totals of its last run,
+    the overlap floor over each VS domain's boot, and a restart's srst
+    and refused."""
+    parts = lines(text)
+    shut = "BE_MVP:12 DOMAIN_SHUTDOWN hart=2 domain=1 "
+    entered = "BE_MVP:10 DOMAIN_ENTERED hart=2 domain=1 "
+    restarted = "BE_MVP:12 DOMAIN_RESTARTED hart=2 domain=1 run=2 "
+    value = dict(re.findall(r" ([a-z_0-9]+)=(\S+)", parts[where(parts,
+                                                                 shut)]))
+    first = re.search(rf" ticks=({HEX})$", parts[where(parts, entered)])[1]
+    end = re.search(rf" ticks=({HEX})$", parts[where(
+        parts, "BE_MVP:12 DOMAIN_SHUTDOWN hart=1 domain=0 ")])[1]
+    lines_, exits, sbi = (int(value[name]) for name in ("lines", "exits",
+                                                        "sbi"))
+    return [
+        ("VS domain 1's run 2 without its DENY line", delete(
+            text, "BE_MVP:DENY hart=2 domain=1 ", 1), report, "G1 run 2: "),
+        ("VS domain 1's shutdown with its run 2's lines", replace_in(
+            text, shut, f" lines={lines_} ", f" lines={lines_ + 2} "),
+         report, f"lines={lines_ + 2} is not the {lines_} lines printed"),
+        ("VS domain 1's shutdown entered at its run 1's entry", replace_in(
+            text, shut, f" entered={value['entered']} ", f" entered={first} "),
+         report, "is not its last run's entry"),
+        ("VS domain 1's shutdown exits, one more", replace_in(
+            text, shut, f" exits={exits} ", f" exits={exits + 1} "), report,
+         f"exits={exits + 1} is not sbi + denials"),
+        ("VS domain 1's shutdown sbi with its boot's two requests",
+         replace_in(replace_in(text, shut, f" sbi={sbi} ", f" sbi={sbi + 2} "),
+                    shut, f" exits={exits} ", f" exits={exits + 2} "), report,
+         "not mgmt=0"),
+        ("VS domain 1's first entry just before VS domain 0's end",
+         replace_in(text, entered, f" ticks={first}",
+                    f" ticks={int(end, 16) - 1:#x}"), report,
+         "(the overlap floor, Q5)"),
+        ("a restart's srst not 0", replace_in(text, restarted, " srst=0 ",
+                                              " srst=1 "), report,
+         "srst=1, expected exactly 0"),
+        ("a restart's refused not its run's", replace_in(
+            text, restarted, " refused=0 ", " refused=1 "), report,
+         "refused=1, expected exactly 0")] + restart_moved(text, report)
+
+
+def restart_moved(text, report):
+    """M18-3c's transitions on restart's run (its stand-in TEXT), each
+    one's smallest edit: VS domain 1's first DOMAIN_RESUMED with an exit
+    more, and VS domain 1's first line after it moved before it (a line
+    while it is paused)."""
+    parts = lines(text)
+    resumed = "BE_MVP:12 DOMAIN_RESUMED hart=2 domain=1 "
+    at = where(parts, resumed)
+    exits = re.search(r" exits=([0-9]+) ", parts[at])[1]
+    guest = next(index for index in range(at, len(parts))
+                 if parts[index].startswith("BE_MVP_G1: "))
+    moved = parts[:at] + [parts[guest]] + parts[at:guest] + parts[guest + 1:]
+    return [
+        ("VS domain 1's DOMAIN_RESUMED with an exit more", replace_in(
+            text, resumed, f" exits={exits} ", f" exits={int(exits) + 1} "),
+         report, "took an exit while parked"),
+        ("VS domain 1's line before its DOMAIN_RESUMED", text_of(moved),
+         report, "line while it is paused")]
 
 
 def remap_mutations(text, report):
@@ -9707,11 +10334,12 @@ def mutation_test(expects, pins, reports, measured, current, prior, latest,
             failed += not ok
             print(f"{'ok  ' if ok else 'FAIL'} [boundary] {image}: {name}: "
                   f"{verdict} {named[:1] if ok else record['findings'][:3]}")
-    # M15-3d: io-service's rules, and M16's remap's, where the build made
-    # each one's expectation.
+    # M15-3d: io-service's rules, M16's remap's, and M18-3b's restart's,
+    # where the build made each one's expectation.
     for image, source, mutations in (
             ("io-service", IO_SERVICE_FIXTURE, io_service_mutations),
-            ("remap", REMAP_FIXTURE, remap_mutations)):
+            ("remap", REMAP_FIXTURE, remap_mutations),
+            ("restart", RESTART_FIXTURE, restart_mutations)):
         if image not in latest:
             continue
         text = standin(latest, root, image, source)

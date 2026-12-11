@@ -2381,16 +2381,17 @@ def v5_cases(value, identity, scenario, layout):
 
 def v6_cases(value, identity, scenario, layout):
     """A v6 scenario and its descriptor VALUE (planning/mvp-m18-design.md,
-    4.3 and 4.7): they pass; for each copy, g<d>-pristine, each changed
-    copy is refused by its own rule: in another hart's profile, writable,
-    absent from its own hart's profile or from the extents, of another
-    content, or, in the scenario and the descriptor alike, off its
-    alignment, over the staging reserve's end, at the first VS domain's
-    window, or over another copy; each changed scenario by
-    pristine_view()'s rules; own-software on hart 0, absent from a
-    VS-domain hart, or before own-timer, and a v4 unit's route that names
-    it; and the authority report's restartable rows of another place or
-    absent. Returns the cases' count."""
+    4.3 and 4.7): they pass; for each copy, g<d>-pristine, the copy moved
+    in both to end at the first VS domain's window passes (that end is
+    inclusive), and each changed copy is refused by its own rule: in
+    another hart's profile, writable, absent from its own hart's profile
+    or from the extents, of another content, or, in the scenario and the
+    descriptor alike, off its alignment, over the staging reserve's end,
+    at the first VS domain's window, or over another copy; each changed
+    scenario by pristine_view()'s rules; own-software on hart 0, absent
+    from a VS-domain hart, or before own-timer, and a v4 unit's route
+    that names it; and the authority report's restartable rows of another
+    place or absent. Returns the cases' count."""
 
     def check(edit=None):
         good, got = copy.deepcopy(scenario), copy.deepcopy(value)
@@ -2449,6 +2450,7 @@ def v6_cases(value, identity, scenario, layout):
         index, base = row["domain"], num(row["hpa"], "copy hpa")
         name, hart = f"g{index}-pristine", layout[f"DOMAIN{index}_HART"]
         other = layout[f"DOMAIN{1 - index}_HART"]
+        check(placed(name, at, layout["G0_HPA"] - PRISTINE_BYTES))
         cases = [
             ("in the other VS domain's profile", f"copy {name} is in hart "
              f"{other}'s profile", held(name, other, ["read"])),
@@ -2476,7 +2478,7 @@ def v6_cases(value, identity, scenario, layout):
         for case, prefix, edit in cases:
             expected_refusal(f"v6: {name} {case}", prefix,
                              lambda: check(edit))
-        count += len(cases)
+        count += 1 + len(cases)
     first, harts = scenario["restartable"][0], [
         layout["DOMAIN0_HART"], layout["DOMAIN1_HART"]]
     cases = [

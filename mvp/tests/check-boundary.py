@@ -65,7 +65,8 @@ and must be FAILED with the class ring. `words` writes that oracle words
 file (with --extra's words and device registers added). M15-3f: each
 --extra in order, a v2 one's ranges, CSR reads, and events with them,
 every name once; with no --expect, the extras alone (a boundary-off
-io-service run's words). A run that
+io-service run's words). M18-3b: a v3 one's saves too, the file then v3.
+A run that
 cannot be judged (an input missing, malformed, or refused) still has its
 record: the one line `BE_MVP_BOUNDARY: FAIL <reason>`.
 
@@ -1028,7 +1029,9 @@ def words_document(expect, layout, header, extras=()):
     """The oracle's --words file for one run: the declared phase words
     (none with no EXPECT), then each of EXTRAS's words and devices, in
     order; and (M15-3f) each v2 extra's ranges, CSR reads, and events,
-    which make the file v2. A name held twice is refused."""
+    which make the file v2; (M18-3b) a v3 extra's too, and its saves,
+    which make it v3, each CSR read of a v2 extra then declared readable.
+    A name held twice is refused."""
     words, devices = [], []
     if expect is not None:
         for domain in declaration(expect).get("phase", ()):
@@ -1037,19 +1040,25 @@ def words_document(expect, layout, header, extras=()):
                           "address": f"0x{address:x}", "expected": None})
     document = {"schema": qemu_oracle.WORDS_SCHEMA, "words": words,
                 "devices": devices}
-    reads = {"ranges": [], "csrs": [], "events": []}
+    reads = {"ranges": [], "csrs": [], "events": [], "saves": []}
+    order = (qemu_oracle.WORDS_SCHEMA, qemu_oracle.WORDS_SCHEMA_V2,
+             qemu_oracle.WORDS_SCHEMA_V3)
     for extra in extras:
-        if extra.get("schema") not in (qemu_oracle.WORDS_SCHEMA,
-                                       qemu_oracle.WORDS_SCHEMA_V2):
+        if extra.get("schema") not in order:
             raise Refused("the extra words are not of their schema")
         words += extra["words"]
         devices += extra["devices"]
-        if extra["schema"] == qemu_oracle.WORDS_SCHEMA_V2:
-            document["schema"] = extra["schema"]
-            for key, items in reads.items():
-                items += extra[key]
-    if document["schema"] == qemu_oracle.WORDS_SCHEMA_V2:
-        document.update(reads)
+        document["schema"] = order[max(order.index(document["schema"]),
+                                       order.index(extra["schema"]))]
+        for key, items in reads.items():
+            items += extra.get(key, [])
+    version = order.index(document["schema"])
+    if version == 2:
+        reads["csrs"] = [dict({"class": "readable"}, **item)
+                         for item in reads["csrs"]]
+    if version:
+        document.update({key: items for key, items in reads.items()
+                         if key != "saves" or version == 2})
     names = [item["name"] for key in ("words", "devices", *reads)
              for item in document.get(key, ())]
     repeated = sorted({name for name in names if names.count(name) > 1})
@@ -2121,6 +2130,29 @@ def self_test(scratch):
     except Refused as error:
         ok, detail = "breach-word more than once" in str(error), str(error)
     cases.append(("words: a name held twice refused", ok, detail))
+    # M18-3b: a v3 extra (restart's judge's) makes the file v3, with its
+    # saves, a v2 extra's CSR read declared readable; the oracle reads it.
+    v3_words = {"schema": qemu_oracle.WORDS_SCHEMA_V3, "words": [],
+                "devices": [], "ranges": [], "events": [], "csrs": [{
+                    "name": "h2-vsatp", "hart": 2, "csr": "vsatp",
+                    "class": "readable"}], "saves": [{
+                        "name": "window", "address": "0x114000000",
+                        "bytes": 4096}]}
+    try:
+        document = words_document(expectation(phase=[0]), LAYOUT, HEADER,
+                                  [io_words, v3_words])
+        (scratch / "v3.words.json").write_text(json.dumps(document),
+                                               encoding="utf-8")
+        read = qemu_oracle.words_from_file(scratch / "v3.words.json")
+        ok = document["schema"] == qemu_oracle.WORDS_SCHEMA_V3 and \
+            document["csrs"] == [dict(io_reads["csrs"][0], **{
+                "class": "readable"}), v3_words["csrs"][0]] and \
+            document["saves"] == v3_words["saves"] and read.version == 3
+        detail = json.dumps(document)
+    except (Refused, qemu_oracle.OracleError, KeyError) as error:
+        ok, detail = False, str(error)
+    cases.append(("words: a v3 extra makes the file v3, its saves kept",
+                  ok, detail))
 
     def unjudged_case(name, expect):
         out = scratch / f"{name}.boundary.txt"

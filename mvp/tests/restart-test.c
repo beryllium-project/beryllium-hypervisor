@@ -591,8 +591,13 @@ static void test_constants(void)
 	      !BE_MVP_MGMT_IS_REBOOT(ALL_ONES));
 	CHECK(BE_MVP_MGMT_PAUSE == 1U && BE_MVP_MGMT_TERMINATE == 2U &&
 	      BE_MVP_MGMT_ENTER == 4U && BE_MVP_MGMT_RESTART == 8U);
+	CHECK(BE_MVP_SBI_MGMT_PAUSE == 0U && BE_MVP_SBI_MGMT_TERMINATE == 1U &&
+	      BE_MVP_SBI_MGMT_RESUME == 2U && BE_MVP_SBI_MGMT_RESTART == 3U &&
+	      !BE_MVP_MGMT_IS_REBOOT(BE_MVP_SBI_MGMT_RESUME) &&
+	      !BE_MVP_MGMT_IS_REBOOT(BE_MVP_SBI_MGMT_RESTART));
 	CHECK(BE_MVP_RECORD_RESTART == 17 && BE_MVP_RECORD_RESTARTED == 18 &&
-	      BE_MVP_RECORD_COUNT == 19);
+	      BE_MVP_RECORD_RESUME == 19 && BE_MVP_RECORD_RESUMED == 20 &&
+	      BE_MVP_RECORD_COUNT == 21);
 	CHECK((BE_MVP_RECORDS_OUTBOUND &
 	       BE_MVP_RECORD_BIT(BE_MVP_RECORD_RESTARTED)) != 0U &&
 	      (BE_MVP_RECORDS_OUTBOUND &
@@ -602,6 +607,17 @@ static void test_constants(void)
 	      (BE_MVP_RECORDS_INBOUND &
 	       BE_MVP_RECORD_BIT(BE_MVP_RECORD_RESTARTED)) == 0U &&
 	      (BE_MVP_RECORDS_INBOUND & BE_MVP_RECORDS_OUTBOUND) == 0U);
+	CHECK((BE_MVP_RECORDS_OUTBOUND &
+	       BE_MVP_RECORD_BIT(BE_MVP_RECORD_RESUMED)) != 0U &&
+	      (BE_MVP_RECORDS_OUTBOUND &
+	       BE_MVP_RECORD_BIT(BE_MVP_RECORD_RESUME)) == 0U &&
+	      (BE_MVP_RECORDS_INBOUND &
+	       BE_MVP_RECORD_BIT(BE_MVP_RECORD_RESUME)) != 0U &&
+	      (BE_MVP_RECORDS_INBOUND &
+	       BE_MVP_RECORD_BIT(BE_MVP_RECORD_RESUMED)) == 0U &&
+	      (BE_MVP_RECORDS_INPUT &
+	       (BE_MVP_RECORD_BIT(BE_MVP_RECORD_RESUME) |
+		BE_MVP_RECORD_BIT(BE_MVP_RECORD_RESUMED))) == 0U);
 	CHECK(BE_MVP_RECORDS_RUN ==
 	      (BE_MVP_RECORD_BIT(BE_MVP_RECORD_LINE) |
 	       BE_MVP_RECORD_BIT(BE_MVP_RECORD_PONG) |
@@ -629,6 +645,10 @@ static void test_constants(void)
 	      BE_MVP_TERMINATED_RUN == 2U && BE_MVP_TERMINATED_WORDS == 3U);
 	CHECK(BE_MVP_RESTART_BY == 0U && BE_MVP_RESTART_RUN == 1U &&
 	      BE_MVP_RESTART_WORDS == 2U);
+	CHECK(BE_MVP_RESUME_BY == 0U && BE_MVP_RESUME_RUN == 1U &&
+	      BE_MVP_RESUME_WORDS == 2U && BE_MVP_RESUMED_EXITS == 0U &&
+	      BE_MVP_RESUMED_BY == 1U && BE_MVP_RESUMED_RUN == 2U &&
+	      BE_MVP_RESUMED_WORDS == 3U);
 	CHECK(BE_MVP_RESTARTED_RUN == 0U && BE_MVP_RESTARTED_BY == 1U &&
 	      BE_MVP_RESTARTED_ENTERED == 2U &&
 	      BE_MVP_RESTARTED_DROPPED == 3U &&
@@ -1629,8 +1649,64 @@ static void test_request(void)
 	CHECK(ask(0U, PAUSE, 1U) == BE_MVP_STEP_DELIVER);
 	CHECK(result.run == 1U && result.target_run == 1U &&
 	      mgmt.domain[1].run == 1U && mgmt.domain[1].target_run == 1U);
-	decided(1U, COLD, 1U, INVALID_STATE, BE_MVP_TARGET_COUNT);
+#if defined(BE_MVP_RESTART_TEST_SKIP_INVOLVED)
+	/*
+	 * Row 10's test switch (5.3): that reboot decided once as if VS
+	 * domain 1 were not involved. The guard answers the pause invalid
+	 * state, its target restarting, with its own runs; the reboot takes
+	 * its place and runs to RESTARTED. Its next reboot, with another
+	 * order pending, finds it pending.
+	 */
+	CHECK(ask(1U, COLD, 1U) == BE_MVP_STEP_RESTART);
+	CHECK(ctl.skipped == 1U && result.answer == 1U &&
+	      result.requester == 0U && result.seq == requests[0] &&
+	      result.fid == PAUSE && result.target == 1U &&
+	      result.result == INVALID_STATE &&
+	      result.shown == BE_MVP_TARGET_RESTARTING &&
+	      result.run == 1U && result.target_run == 1U &&
+	      result.failure == CLASS_NONE && ctl.failed == 0U);
+	CHECK(mgmt.domain[0].awaiting == 0U && mgmt.domain[1].pending == 1U &&
+	      mgmt.domain[1].by == 1U && mgmt.domain[1].fid == COLD &&
+	      mgmt.domain[1].seq == requests[1] &&
+	      mgmt.domain[1].target_run == 2U &&
+	      mgmt.domain[1].awaiting == 1U);
+	CHECK(ctl.domain[1].run == 2U && ctl.domain[1].restarting == 1U);
+	runs[1] = 2U;
+	restart_sent(0U, 0U);
+	restarted_next();
+	expect(1U, BE_MVP_STEP_RESTARTED);
+	CHECK(result.requester == 1U && result.fid == COLD &&
+	      result.result == BE_MVP_SBI_SUCCESS &&
+	      result.shown == BE_MVP_TARGET_RESTARTED &&
+	      result.target_run == 2U && ctl.domain[1].restarting == 0U);
+	entered[1] = record.time;
+	lines[1] = 0U;
+	requests[1] = 0U;
+	CHECK(ask(0U, PAUSE, 1U) == BE_MVP_STEP_DELIVER);
+	CHECK(result.target_run == 2U);
+	decided(1U, COLD, 1U, INVALID_STATE, BE_MVP_TARGET_PENDING);
+	CHECK(ctl.skipped == 1U && ctl.domain[1].restarting == 0U &&
+	      ctl.domain[1].run == 2U);
+	/* A reboot that is not involved leaves the switch unspent. */
+	both();
+	restart_decided(COLD);
+	CHECK(ctl.skipped == 0U);
+	restart_sent(0U, 0U);
+	restarted_next();
+	expect(1U, BE_MVP_STEP_RESTARTED);
+	entered[1] = record.time;
+	lines[1] = 0U;
+	requests[1] = 0U;
+	CHECK(ask(0U, PAUSE, 1U) == BE_MVP_STEP_DELIVER);
+	CHECK(ask(1U, COLD, 1U) == BE_MVP_STEP_RESTART);
+	CHECK(ctl.skipped == 1U && result.answer == 1U &&
+	      result.requester == 0U && result.result == INVALID_STATE &&
+	      result.shown == BE_MVP_TARGET_RESTARTING &&
+	      result.target_run == 2U && ctl.domain[1].run == 3U);
+#else
+	decided(1U, COLD, 1U, INVALID_STATE, BE_MVP_TARGET_PENDING);
 	CHECK(ctl.domain[1].restarting == 0U && ctl.domain[1].run == 1U);
+#endif
 	/* A second reboot while its first awaits: a broken ring. */
 	both();
 	restart_decided(COLD);
@@ -1657,7 +1733,7 @@ static void test_request(void)
 	ctl.place = 0x1f8U;
 	decided(0U, TERMINATE, 1U, INVALID_STATE, BE_MVP_TARGET_STALE);
 	ctl.place = 0x200U;
-	decided(0U, TERMINATE, 1U, INVALID_STATE, BE_MVP_TARGET_COUNT);
+	decided(0U, TERMINATE, 1U, INVALID_STATE, BE_MVP_TARGET_RESTARTING);
 	CHECK(result.target_run == 2U);
 	/* A request that names itself, or VS domain 0, is never stale. */
 	ctl.place = 0U;
@@ -2199,6 +2275,650 @@ static void test_end_to_end(void)
 	CHECK(be_mvp_ring_acquire(&drain[1]) == 0U);
 }
 
+/* ------------------------------------------------------ the vocabulary */
+
+#define RESUME			BE_MVP_SBI_MGMT_RESUME
+#define RESTART			BE_MVP_SBI_MGMT_RESTART
+
+/* FIDs 2 and 3 at the VS-domain hart (4.4): requests, as FIDs 0 and 1,
+ * with their target and no bits; FIDs 4 on, no request. */
+static void test_vocabulary_calls(void)
+{
+	static const be_u64 fids[2] = { RESUME, RESTART };
+	be_u64 index;
+
+	for (index = 0U; index < 2U; ++index) {
+		SCENARIO();
+		open_hart();
+		CHECK(call(BE_MVP_SBI_EID_MGMT, fids[index], 0U, 0x99U) ==
+		      BE_MVP_ACTION_MGMT);
+		CHECK(outcome.fid == fids[index] && outcome.target == 0U &&
+		      outcome.error == BE_MVP_SBI_SUCCESS &&
+		      hart.counts.mgmt == 1U && hart.counts.refused == 0U);
+		CHECK(be_mvp_post_mgmt_request(&hart, &out[1], &outcome,
+					       0x500U) == 1);
+		CHECK(hart.awaiting == 1U && hart.awaiting_fid == fids[index]);
+		next(1U, BE_MVP_RECORD_MGMT_REQUEST,
+		     BE_MVP_MGMT_REQUEST_WORDS * WORD);
+		CHECK(word(BE_MVP_MGMT_REQUEST_FID) == fids[index] &&
+		      word(BE_MVP_MGMT_REQUEST_TARGET) == 0U &&
+		      word(BE_MVP_MGMT_REQUEST_SEQ) == 1U &&
+		      word(BE_MVP_MGMT_REQUEST_RUN) == 1U &&
+		      word(BE_MVP_MGMT_REQUEST_BITS) == 0U);
+	}
+	for (index = 4U; index < 8U; ++index) {
+		SCENARIO();
+		open_hart();
+		CHECK(call(BE_MVP_SBI_EID_MGMT, index, 0U, 0U) ==
+		      BE_MVP_ACTION_RETURN);
+		CHECK(outcome.error == BE_MVP_SBI_ERR_NOT_SUPPORTED &&
+		      hart.counts.refused == 1U && hart.counts.mgmt == 0U);
+		CHECK(be_mvp_post_mgmt_request(&hart, &out[1], &outcome,
+					       0x500U) == 0);
+		none_left(1U);
+	}
+}
+
+/* The decision on FIDs 2 and 3 (4.4): enter for a resume, restart on a
+ * restartable target for a restart; check 4 by the target's state; the
+ * checks in their order, the first that fails answering. */
+static void test_vocabulary_decide(void)
+{
+	static const struct be_mvp_mgmt_grant no_enter[1] = {
+		{ 0U, 1U, BE_MVP_MGMT_PAUSE | BE_MVP_MGMT_TERMINATE |
+			  BE_MVP_MGMT_RESTART },
+	};
+	static const struct be_mvp_mgmt_grant no_restart[1] = {
+		{ 0U, 1U, BE_MVP_MGMT_PAUSE | BE_MVP_MGMT_TERMINATE |
+			  BE_MVP_MGMT_ENTER },
+	};
+	static const struct be_mvp_mgmt_grant enter_only[1] = {
+		{ 0U, 1U, BE_MVP_MGMT_ENTER },
+	};
+	static const struct be_mvp_mgmt_grant restart_only[1] = {
+		{ 0U, 1U, BE_MVP_MGMT_RESTART },
+	};
+	static const struct be_mvp_mgmt_grant everything[2] = {
+		{ 0U, 1U, ALL_ONES }, { 1U, 0U, ALL_ONES },
+	};
+	be_u32 state;
+
+	/* Resume: a paused target alone; restart: a paused or a terminated
+	 * one. */
+	SCENARIO();
+	for (state = 0U; state < (be_u32)BE_MVP_TARGET_COUNT; ++state) {
+		enum be_mvp_target_state shown =
+			(enum be_mvp_target_state)state;
+		int paused = state == (be_u32)BE_MVP_TARGET_PAUSED;
+		int ended = state == (be_u32)BE_MVP_TARGET_TERMINATED;
+
+		CHECK(decide(grants, 1U, 0U, RESUME, 1U, shown, 0x2U) ==
+		      (paused ? DELIVER : INVALID_STATE));
+		CHECK(decide(grants, 1U, 0U, RESTART, 1U, shown, 0x2U) ==
+		      (paused || ended ? DELIVER : INVALID_STATE));
+	}
+	/* Each function its own word: enter grants no restart, restart no
+	 * resume, and pause and terminate grant neither. */
+	SCENARIO();
+	CHECK(decide(enter_only, 1U, 0U, RESUME, 1U, BE_MVP_TARGET_PAUSED,
+		     0U) == DELIVER);
+	CHECK(decide(enter_only, 1U, 0U, RESTART, 1U, BE_MVP_TARGET_PAUSED,
+		     0x2U) == DENIED);
+	CHECK(decide(restart_only, 1U, 0U, RESTART, 1U,
+		     BE_MVP_TARGET_TERMINATED, 0x2U) == DELIVER);
+	CHECK(decide(restart_only, 1U, 0U, RESUME, 1U, BE_MVP_TARGET_PAUSED,
+		     0x2U) == DENIED);
+	CHECK(decide(no_enter, 1U, 0U, RESUME, 1U, BE_MVP_TARGET_PAUSED,
+		     0x2U) == DENIED);
+	CHECK(decide(no_restart, 1U, 0U, RESTART, 1U, BE_MVP_TARGET_PAUSED,
+		     0x2U) == DENIED);
+	CHECK(decide((const struct be_mvp_mgmt_grant *)0, 0U, 0U, RESUME, 1U,
+		     BE_MVP_TARGET_PAUSED, 0x3U) == DENIED);
+	CHECK(decide((const struct be_mvp_mgmt_grant *)0, 0U, 0U, RESTART, 1U,
+		     BE_MVP_TARGET_PAUSED, 0x3U) == DENIED);
+	/* A restart's target restartable too, whatever is granted; a
+	 * resume's need not be. */
+	SCENARIO();
+	CHECK(decide(grants, 1U, 0U, RESTART, 1U, BE_MVP_TARGET_PAUSED, 0U) ==
+	      DENIED);
+	CHECK(decide(grants, 1U, 0U, RESTART, 1U, BE_MVP_TARGET_TERMINATED,
+		     0x1U) == DENIED);
+	CHECK(decide(everything, 2U, 1U, RESTART, 0U, BE_MVP_TARGET_PAUSED,
+		     0x2U) == DENIED);
+	CHECK(decide(everything, 2U, 1U, RESTART, 0U, BE_MVP_TARGET_PAUSED,
+		     0x1U) == DELIVER);
+	CHECK(decide(grants, 1U, 0U, RESUME, 1U, BE_MVP_TARGET_PAUSED, 0U) ==
+	      DELIVER);
+	/* The caller itself, never granted; another's grant, not its own. */
+	CHECK(decide(everything, 2U, 1U, RESTART, 1U, BE_MVP_TARGET_PAUSED,
+		     0x3U) == DENIED);
+	CHECK(decide(everything, 2U, 0U, RESUME, 0U, BE_MVP_TARGET_PAUSED,
+		     0x3U) == DENIED);
+	CHECK(decide(grants, 1U, 1U, RESUME, 0U, BE_MVP_TARGET_PAUSED,
+		     0x3U) == DENIED);
+	/* The order: a target that is no VS domain, then the grant, then
+	 * the state. */
+	SCENARIO();
+	CHECK(decide(grants, 1U, 0U, RESUME, 2U, BE_MVP_TARGET_RUNNING,
+		     0x2U) == BE_MVP_SBI_ERR_INVALID_PARAM);
+	CHECK(decide(no_restart, 1U, 0U, RESTART, BE_MVP_DOMAINS,
+		     BE_MVP_TARGET_RUNNING, 0U) ==
+	      BE_MVP_SBI_ERR_INVALID_PARAM);
+	CHECK(decide(no_enter, 1U, 0U, RESUME, 1U, BE_MVP_TARGET_RUNNING,
+		     0x2U) == DENIED);
+	CHECK(decide(grants, 1U, 0U, RESTART, 1U, BE_MVP_TARGET_RUNNING, 0U) ==
+	      DENIED);
+	CHECK(decide(grants, 1U, 0U, RESTART, 1U, BE_MVP_TARGET_STALE, 0U) ==
+	      DENIED);
+	/* FIDs 4 on are not a request of the vocabulary's here. */
+	for (state = 4U; state < 8U; ++state)
+		CHECK(decide(everything, 2U, 0U, state, 1U,
+			     BE_MVP_TARGET_PAUSED, 0x3U) ==
+		      BE_MVP_SBI_ERR_NOT_SUPPORTED);
+}
+
+/* RESUME at the hart (4.4): a paused hart's alone, answered RESUMED with
+ * PAUSED's words, the hart running again; any other phase, the wrong
+ * words, or another run, the hart failed. */
+static void test_resume_order(void)
+{
+	be_u64 posted;
+
+	SCENARIO();
+	open_hart();
+	order(BE_MVP_RECORD_PAUSE, 0U, 1U);
+	CHECK(tick_once(&posted) == 1 && posted == 1U &&
+	      hart.phase == BE_MVP_PHASE_PAUSED);
+	hart.counts.exits = 0x44U;
+	order(BE_MVP_RECORD_RESUME, 0U, 1U);
+	CHECK(wait_once(&posted) == 1 && posted == 1U);
+	CHECK(hart.phase == BE_MVP_PHASE_RUNNING && hart.by == 0U &&
+	      hart.awaiting == 0U && hart.run == 1U);
+	next(1U, BE_MVP_RECORD_PAUSED, BE_MVP_PAUSED_WORDS * WORD);
+	next(1U, BE_MVP_RECORD_RESUMED, BE_MVP_RESUMED_WORDS * WORD);
+	CHECK(word(BE_MVP_RESUMED_EXITS) == 0x44U &&
+	      word(BE_MVP_RESUMED_BY) == 0U && word(BE_MVP_RESUMED_RUN) == 1U &&
+	      taken.time == 0x3000U);
+	none_left(1U);
+	/* Running again: a PING at its tick, then a pause and a resume
+	 * again, and a resume and a pause in one pass. */
+	CHECK(be_mvp_ring_post(&in_writer, BE_MVP_RECORD_PING, 0x2100U,
+			       (const be_u8 *)0, 0U) == 1);
+	CHECK(be_mvp_ring_publish(&in_writer) == 1);
+	(void)be_mvp_ring_acquire(&in);
+	CHECK(tick_once(&posted) == 1 && posted == 1U);
+	next(1U, BE_MVP_RECORD_PONG, WORD + BE_MVP_PONG_WORDS * WORD);
+	order(BE_MVP_RECORD_PAUSE, 0U, 1U);
+	CHECK(tick_once(&posted) == 1 && hart.phase == BE_MVP_PHASE_PAUSED);
+	order(BE_MVP_RECORD_RESUME, 0U, 1U);
+	order(BE_MVP_RECORD_PAUSE, 0U, 1U);
+	CHECK(wait_once(&posted) == 1 && posted == 2U &&
+	      hart.phase == BE_MVP_PHASE_PAUSED);
+	next(1U, BE_MVP_RECORD_PAUSED, BE_MVP_PAUSED_WORDS * WORD);
+	next(1U, BE_MVP_RECORD_RESUMED, BE_MVP_RESUMED_WORDS * WORD);
+	next(1U, BE_MVP_RECORD_PAUSED, BE_MVP_PAUSED_WORDS * WORD);
+	order(BE_MVP_RECORD_RESUME, 0U, 1U);
+	CHECK(wait_once(&posted) == 1 && hart.phase == BE_MVP_PHASE_RUNNING);
+
+	/* Running, waiting for an answer, or terminated: refused. */
+	SCENARIO();
+	open_hart();
+	order(BE_MVP_RECORD_RESUME, 0U, 1U);
+	CHECK(tick_once(&posted) == 0);
+	failed(CLASS_TICK);
+	open_hart();
+	CHECK(call(BE_MVP_SBI_EID_MGMT, PAUSE, 0U, 0U) == BE_MVP_ACTION_MGMT);
+	CHECK(be_mvp_post_mgmt_request(&hart, &out[1], &outcome, 0x500U) == 1);
+	order(BE_MVP_RECORD_RESUME, 0U, 1U);
+	CHECK(wait_once(&posted) == 0);
+	failed(CLASS_TICK);
+	open_hart();
+	order(BE_MVP_RECORD_TERMINATE, 0U, 1U);
+	CHECK(tick_once(&posted) == 1 && hart.phase == BE_MVP_PHASE_TERMINATED);
+	order(BE_MVP_RECORD_RESUME, 0U, 1U);
+	CHECK(wait_once(&posted) == 0);
+	failed(CLASS_TICK);
+	/* Resumed twice in one pass: the second finds it running. */
+	open_hart();
+	order(BE_MVP_RECORD_PAUSE, 0U, 1U);
+	CHECK(tick_once(&posted) == 1);
+	order(BE_MVP_RECORD_RESUME, 0U, 1U);
+	order(BE_MVP_RECORD_RESUME, 0U, 1U);
+	CHECK(wait_once(&posted) == 0);
+	failed(CLASS_TICK);
+	/* No management extension: no order at all. */
+	open_hart();
+	order(BE_MVP_RECORD_PAUSE, 0U, 1U);
+	CHECK(tick_once(&posted) == 1);
+	hart.accept_mgmt = 0U;
+	order(BE_MVP_RECORD_RESUME, 0U, 1U);
+	CHECK(wait_once(&posted) == 0);
+	failed(CLASS_TICK);
+
+	/* Its words: two, the requester a VS domain, the run its own. */
+	SCENARIO();
+	open_hart();
+	order(BE_MVP_RECORD_PAUSE, 0U, 1U);
+	CHECK(tick_once(&posted) == 1);
+	{
+		be_u64 words[3] = { 0U, 1U, 0U };
+
+		to_hart(BE_MVP_RECORD_RESUME, words, 3U);
+	}
+	CHECK(wait_once(&posted) == 0);
+	failed(CLASS_TICK);
+	open_hart();
+	order(BE_MVP_RECORD_PAUSE, 0U, 1U);
+	CHECK(tick_once(&posted) == 1);
+	{
+		be_u64 words[1] = { 0U };
+
+		to_hart(BE_MVP_RECORD_RESUME, words, 1U);
+	}
+	CHECK(wait_once(&posted) == 0);
+	failed(CLASS_TICK);
+	open_hart();
+	order(BE_MVP_RECORD_PAUSE, 0U, 1U);
+	CHECK(tick_once(&posted) == 1);
+	order(BE_MVP_RECORD_RESUME, BE_MVP_DOMAINS, 1U);
+	CHECK(wait_once(&posted) == 0);
+	failed(CLASS_TICK);
+	open_hart();
+	order(BE_MVP_RECORD_PAUSE, 0U, 1U);
+	CHECK(tick_once(&posted) == 1);
+	order(BE_MVP_RECORD_RESUME, 0U, 2U);
+	CHECK(wait_once(&posted) == 0);
+	failed(CLASS_RUN);
+	open_hart();
+	order(BE_MVP_RECORD_PAUSE, 0U, 1U);
+	CHECK(tick_once(&posted) == 1);
+	order(BE_MVP_RECORD_RESUME, 0U, 0U);
+	CHECK(wait_once(&posted) == 0);
+	failed(CLASS_RUN);
+}
+
+/* VS domain 1 paused, or terminated, at VS domain 0's request. */
+static void stopped_by_0(be_u32 type)
+{
+	int paused = type == (be_u32)BE_MVP_RECORD_PAUSED;
+
+	CHECK(ask(0U, paused ? PAUSE : TERMINATE, 1U) == BE_MVP_STEP_DELIVER);
+	make_transition(type, 1U, 0U, runs[1]);
+	expect(1U, paused ? BE_MVP_STEP_PAUSED : BE_MVP_STEP_TERMINATED);
+}
+
+/* A paused VS domain with VS domain 0's resume delivered to it. */
+static void resume_delivered(void)
+{
+	both();
+	stopped_by_0(BE_MVP_RECORD_PAUSED);
+	CHECK(ask(0U, RESUME, 1U) == BE_MVP_STEP_DELIVER);
+}
+
+/* Hart 0's resume (4.4): delivered to a paused VS domain alone, bound to
+ * its run; RESUMED answers it, the VS domain running again. */
+static void test_resume(void)
+{
+	be_u64 asked;
+
+	resume_delivered();
+	asked = times[0];
+	CHECK(result.answer == 0U && result.requester == 0U &&
+	      result.seq == requests[0] && result.fid == RESUME &&
+	      result.target == 1U && result.run == 1U &&
+	      result.target_run == 1U);
+	CHECK(mgmt.domain[1].pending == 1U && mgmt.domain[1].by == 0U &&
+	      mgmt.domain[1].fid == RESUME &&
+	      mgmt.domain[1].seq == requests[0] && mgmt.domain[1].run == 1U &&
+	      mgmt.domain[1].target_run == 1U &&
+	      mgmt.domain[0].awaiting == 1U &&
+	      ctl.domain[1].phase == BE_MVP_DOMAIN_PAUSED);
+	make_transition(BE_MVP_RECORD_RESUMED, 1U, 0U, 1U);
+	expect(1U, BE_MVP_STEP_RESUMED);
+	CHECK(result.answer == 1U && result.requester == 0U &&
+	      result.seq == requests[0] && result.fid == RESUME &&
+	      result.target == 1U && result.result == BE_MVP_SBI_SUCCESS &&
+	      result.shown == BE_MVP_TARGET_RUNNING && result.run == 1U &&
+	      result.target_run == 1U && result.requested == asked &&
+	      result.done == 0U);
+	CHECK(ctl.domain[1].phase == BE_MVP_DOMAIN_ENTERED &&
+	      mgmt.domain[1].pending == 0U && mgmt.domain[0].awaiting == 0U &&
+	      ctl.domain[1].run == 1U && ctl.domain[1].restarting == 0U);
+	/* Its records again, a pause and a resume again, and its end. */
+	make_line(1U, tick(1U), "on");
+	expect(1U, BE_MVP_STEP_LINE);
+	CHECK(result.ping == 0U);
+	++lines[1];
+	stopped_by_0(BE_MVP_RECORD_PAUSED);
+	CHECK(ask(0U, RESUME, 1U) == BE_MVP_STEP_DELIVER);
+	make_transition(BE_MVP_RECORD_RESUMED, 1U, 0U, 1U);
+	expect(1U, BE_MVP_STEP_RESUMED);
+	make_shutdown(1U, tick(1U));
+	expect(1U, BE_MVP_STEP_SHUTDOWN);
+	CHECK(result.answer == 0U);
+
+	/* RESUMED's checks: a resume pending, its requester named, a
+	 * paused VS domain, the run bound, its words. */
+	SCENARIO();
+	both();
+	make_transition(BE_MVP_RECORD_RESUMED, 1U, 0U, 1U);
+	refused(1U, CLASS_RING);
+	both();
+	CHECK(ask(0U, PAUSE, 1U) == BE_MVP_STEP_DELIVER);
+	make_transition(BE_MVP_RECORD_RESUMED, 1U, 0U, 1U);
+	refused(1U, CLASS_RING);
+	both();
+	stopped_by_0(BE_MVP_RECORD_PAUSED);
+	CHECK(ask(0U, TERMINATE, 1U) == BE_MVP_STEP_DELIVER);
+	make_transition(BE_MVP_RECORD_RESUMED, 1U, 0U, 1U);
+	refused(1U, CLASS_RING);
+	resume_delivered();
+	make_transition(BE_MVP_RECORD_RESUMED, 1U, 1U, 1U);
+	refused(1U, CLASS_RING);
+	resume_delivered();
+	make_transition(BE_MVP_RECORD_PAUSED, 1U, 0U, 1U);
+	refused(1U, CLASS_RING);
+	resume_delivered();
+	ctl.domain[1].phase = BE_MVP_DOMAIN_ENTERED;
+	make_transition(BE_MVP_RECORD_RESUMED, 1U, 0U, 1U);
+	refused(1U, CLASS_RING);
+	resume_delivered();
+	make_transition(BE_MVP_RECORD_RESUMED, 1U, 0U, 2U);
+	refused(1U, CLASS_RUN);
+	CHECK(result.run == 2U);
+	resume_delivered();
+	make(BE_MVP_RECORD_RESUMED, 1U, tick(1U), 2U);
+	set_body(BE_MVP_RESUMED_BY, 0U);
+	refused(1U, CLASS_RING);
+	resume_delivered();
+	make_transition(BE_MVP_RECORD_RESUMED, 1U, 0U, 1U);
+	record.length += WORD;
+	refused(1U, CLASS_RING);
+	/* A record that still names a resume but is not pending (no path
+	 * leaves one: every answer clears the record, set here by hand). */
+	resume_delivered();
+	mgmt.domain[1].pending = 0U;
+	make_transition(BE_MVP_RECORD_RESUMED, 1U, 0U, 1U);
+	refused(1U, CLASS_RING);
+}
+
+/* Refusals at once (4.4), each with the state that refused it, and the
+ * requests that hart 0 never decides. */
+static void test_vocabulary_refused(void)
+{
+	be_u64 heads[BE_MVP_DOMAINS] = { 0x100U, 0U };
+
+	/* Running, not granted, itself, or no VS domain. */
+	SCENARIO();
+	both();
+	decided(0U, RESUME, 1U, INVALID_STATE, BE_MVP_TARGET_RUNNING);
+	CHECK(result.target_run == 1U);
+	decided(0U, RESTART, 1U, INVALID_STATE, BE_MVP_TARGET_RUNNING);
+	decided(1U, RESUME, 0U, DENIED, BE_MVP_TARGET_COUNT);
+	decided(1U, RESTART, 1U, DENIED, BE_MVP_TARGET_COUNT);
+	decided(0U, RESUME, 0U, DENIED, BE_MVP_TARGET_COUNT);
+	decided(0U, RESTART, 2U, BE_MVP_SBI_ERR_INVALID_PARAM,
+		BE_MVP_TARGET_COUNT);
+	CHECK(result.target_run == 0U);
+	/* Paused: a pause again; terminated: a resume, a pause, a
+	 * terminate; not restartable: a restart, denied. */
+	stopped_by_0(BE_MVP_RECORD_PAUSED);
+	decided(0U, PAUSE, 1U, INVALID_STATE, BE_MVP_TARGET_PAUSED);
+	stopped_by_0(BE_MVP_RECORD_TERMINATED);
+	decided(0U, RESUME, 1U, INVALID_STATE, BE_MVP_TARGET_TERMINATED);
+	decided(0U, PAUSE, 1U, INVALID_STATE, BE_MVP_TARGET_TERMINATED);
+	decided(0U, TERMINATE, 1U, INVALID_STATE, BE_MVP_TARGET_TERMINATED);
+	SCENARIO();
+	fresh_with(grants, BE_MVP_SCENARIO_GRANTS, 0U);
+	drive(0U);
+	drive(1U);
+	stopped_by_0(BE_MVP_RECORD_PAUSED);
+	decided(0U, RESTART, 1U, DENIED, BE_MVP_TARGET_COUNT);
+	CHECK(ctl.domain[1].restarting == 0U && ctl.domain[1].run == 1U);
+	/* Shut down. */
+	both();
+	make_shutdown(1U, tick(1U));
+	expect(1U, BE_MVP_STEP_SHUTDOWN);
+	decided(0U, RESUME, 1U, INVALID_STATE, BE_MVP_TARGET_SHUTDOWN);
+	decided(0U, RESTART, 1U, INVALID_STATE, BE_MVP_TARGET_SHUTDOWN);
+	/* Involved: VS domain 0's pause answered before its target took
+	 * it (a test switch does that; here, by hand), the order still
+	 * pending on VS domain 1. */
+	SCENARIO();
+	both();
+	CHECK(ask(0U, PAUSE, 1U) == BE_MVP_STEP_DELIVER);
+	mgmt.domain[0].awaiting = 0U;
+	decided(0U, RESTART, 1U, INVALID_STATE, BE_MVP_TARGET_PENDING);
+	decided(0U, RESUME, 1U, INVALID_STATE, BE_MVP_TARGET_PENDING);
+	CHECK(mgmt.domain[1].pending == 1U && mgmt.domain[1].fid == PAUSE &&
+	      ctl.domain[1].restarting == 0U && ctl.domain[1].run == 1U);
+	/* Restarting, at or above its mark. */
+	both();
+	restart_decided(COLD);
+	CHECK(be_mvp_control_marks(&ctl, 1U, heads) == 1);
+	ctl.place = 0x100U;
+	decided(0U, RESTART, 1U, INVALID_STATE, BE_MVP_TARGET_RESTARTING);
+	decided(0U, RESUME, 1U, INVALID_STATE, BE_MVP_TARGET_RESTARTING);
+	CHECK(result.target_run == 2U);
+	/* Stale and without authority: invalid state while stale, before
+	 * the grants are read; denied after. */
+	SCENARIO();
+	fresh_with((const struct be_mvp_mgmt_grant *)0, 0U, 0x2U);
+	drive(0U);
+	drive(1U);
+	restart_decided(COLD);
+	ctl.place = 0U;
+	decided(0U, RESUME, 1U, INVALID_STATE, BE_MVP_TARGET_STALE);
+	decided(0U, RESTART, 1U, INVALID_STATE, BE_MVP_TARGET_STALE);
+	CHECK(be_mvp_control_marks(&ctl, 1U, heads) == 1);
+	ctl.place = 0xf8U;
+	decided(0U, RESUME, 1U, INVALID_STATE, BE_MVP_TARGET_STALE);
+	decided(0U, RESTART, 1U, INVALID_STATE, BE_MVP_TARGET_STALE);
+	ctl.place = 0x100U;
+	decided(0U, RESUME, 1U, DENIED, BE_MVP_TARGET_COUNT);
+	decided(0U, RESTART, 1U, DENIED, BE_MVP_TARGET_COUNT);
+	/* A second request while its first is outstanding: never decided,
+	 * the ring broken (4.8); a restart while a pause is unanswered,
+	 * or while a resume is. */
+	SCENARIO();
+	both();
+	CHECK(ask(0U, PAUSE, 1U) == BE_MVP_STEP_DELIVER);
+	make_request(0U, RESTART, 1U);
+	refused(0U, CLASS_RING);
+	resume_delivered();
+	make_request(0U, RESTART, 1U);
+	refused(0U, CLASS_RING);
+}
+
+/* A peer's restart (4.4 and 4.8): delivered to a paused or a terminated
+ * restartable VS domain; the target's run advanced and its marks set;
+ * RESTART naming the requester; RESTARTED answering it. */
+static void test_peer_restart(void)
+{
+	static const be_u32 types[2] = {
+		BE_MVP_RECORD_PAUSED, BE_MVP_RECORD_TERMINATED,
+	};
+	be_u64 heads[BE_MVP_DOMAINS] = { 0x200U, ALL_ONES };
+	be_u64 places[BE_MVP_DOMAINS] = { 0x1f8U, 0U };
+	be_u64 words[BE_MVP_RESTART_WORDS];
+	be_u32 index;
+	be_u64 asked;
+	be_u64 at;
+
+	for (index = 0U; index < 2U; ++index) {
+		SCENARIO();
+		both();
+		stopped_by_0(types[index]);
+		CHECK(ask(0U, RESTART, 1U) == BE_MVP_STEP_RESTART);
+		asked = times[0];
+		CHECK(result.answer == 0U && result.requester == 0U &&
+		      result.seq == requests[0] && result.fid == RESTART &&
+		      result.target == 1U && result.run == 1U &&
+		      result.target_run == 2U &&
+		      result.failure == CLASS_NONE && ctl.failed == 0U);
+		CHECK(ctl.domain[1].run == 2U &&
+		      ctl.domain[1].restarting == 1U &&
+		      ctl.domain[1].restart_posted == 0U &&
+		      ctl.domain[1].marks[0] == ALL_ONES &&
+		      ctl.domain[1].marks[1] == ALL_ONES &&
+		      ctl.domain[0].run == 1U &&
+		      ctl.domain[0].restarting == 0U);
+		CHECK(mgmt.domain[1].pending == 1U && mgmt.domain[1].by == 0U &&
+		      mgmt.domain[1].fid == RESTART &&
+		      mgmt.domain[1].seq == requests[0] &&
+		      mgmt.domain[1].run == 1U &&
+		      mgmt.domain[1].target_run == 2U &&
+		      mgmt.domain[0].awaiting == 1U &&
+		      mgmt.domain[1].awaiting == 0U);
+		/* The marks: VS domain 0's ring; RESTART due once it is
+		 * taken to its mark, naming VS domain 0. */
+		places[0] = 0x1f8U;
+		CHECK(be_mvp_control_restart_due(&ctl, 1U, places, words) ==
+		      0);
+		CHECK(be_mvp_control_marks(&ctl, 1U, heads) == 1);
+		CHECK(ctl.domain[1].marks[0] == 0x200U &&
+		      ctl.domain[1].marks[1] == ALL_ONES);
+		CHECK(be_mvp_control_restart_due(&ctl, 1U, places, words) ==
+		      0);
+		places[0] = 0x200U;
+		CHECK(be_mvp_control_restart_due(&ctl, 1U, places, words) ==
+		      1);
+		CHECK(words[BE_MVP_RESTART_BY] == 0U &&
+		      words[BE_MVP_RESTART_RUN] == 2U &&
+		      ctl.domain[1].restart_posted == 1U);
+		/* RESTARTED names VS domain 0, which it answers. */
+		runs[1] = 2U;
+		at = tick(1U);
+		make_restarted(1U, at + 0x10U, at - 0x8U, at);
+		set_body(BE_MVP_RESTARTED_BY, 0U);
+		expect(1U, BE_MVP_STEP_RESTARTED);
+		CHECK(result.answer == 1U && result.requester == 0U &&
+		      result.seq == requests[0] && result.fid == RESTART &&
+		      result.target == 1U &&
+		      result.result == BE_MVP_SBI_SUCCESS &&
+		      result.shown == BE_MVP_TARGET_RESTARTED &&
+		      result.run == 1U && result.target_run == 2U &&
+		      result.requested == asked && result.done == 0U);
+		CHECK(ctl.domain[1].phase == BE_MVP_DOMAIN_ENTERED &&
+		      ctl.domain[1].run == 2U &&
+		      ctl.domain[1].restarting == 0U &&
+		      ctl.domain[1].entered == at &&
+		      mgmt.domain[0].awaiting == 0U &&
+		      mgmt.domain[1].pending == 0U);
+		/* The new run's records; VS domain 0's next request. */
+		entered[1] = at;
+		lines[1] = 0U;
+		requests[1] = 0U;
+		make_line(1U, tick(1U), "new");
+		expect(1U, BE_MVP_STEP_LINE);
+		CHECK(result.ping == 1U);
+		ctl.place = 0x200U;
+		CHECK(ask(0U, PAUSE, 1U) == BE_MVP_STEP_DELIVER);
+		CHECK(result.target_run == 2U);
+		/* The new run terminated, and its peer shut down: the end, a
+		 * terminated VS domain holding nothing back (4.4). */
+		make_transition(BE_MVP_RECORD_PAUSED, 1U, 0U, 2U);
+		expect(1U, BE_MVP_STEP_PAUSED);
+		CHECK(ask(0U, TERMINATE, 1U) == BE_MVP_STEP_DELIVER);
+		make_transition(BE_MVP_RECORD_TERMINATED, 1U, 0U, 2U);
+		expect(1U, BE_MVP_STEP_TERMINATED);
+		CHECK(result.done == 0U);
+		make_shutdown(0U, tick(0U));
+		expect(0U, BE_MVP_STEP_SHUTDOWN);
+		CHECK(result.done == 1U && ctl.done == 1U);
+	}
+	/* RESTARTED that names another requester. */
+	SCENARIO();
+	both();
+	stopped_by_0(BE_MVP_RECORD_PAUSED);
+	CHECK(ask(0U, RESTART, 1U) == BE_MVP_STEP_RESTART);
+	places[0] = 0x200U;
+	CHECK(be_mvp_control_marks(&ctl, 1U, heads) == 1);
+	CHECK(be_mvp_control_restart_due(&ctl, 1U, places, words) == 1);
+	runs[1] = 2U;
+	at = tick(1U);
+	make_restarted(1U, at + 0x10U, at - 0x8U, at);
+	refused(1U, CLASS_RING);
+}
+
+/*
+ * The guard (4.8, "hart 0 still checks"): a restart decided while a
+ * request delivered to its target is unanswered answers that request
+ * invalid state, the target restarting, before the restart's own request
+ * takes its place. Check 4 keeps an involved target from a restart, so
+ * no run reaches it without a test switch; the record is set by hand on
+ * a terminated target, which shows terminated whatever is pending.
+ */
+static void test_guard(void)
+{
+	SCENARIO();
+	both();
+	stopped_by_0(BE_MVP_RECORD_TERMINATED);
+	mgmt.domain[1].pending = 1U;
+	mgmt.domain[1].by = 1U;
+	mgmt.domain[1].fid = COLD;
+	mgmt.domain[1].seq = 7U;
+	mgmt.domain[1].time = 0x777U;
+	mgmt.domain[1].run = 5U;
+	mgmt.domain[1].target_run = 6U;
+	mgmt.domain[1].awaiting = 1U;
+	CHECK(ask(0U, RESTART, 1U) == BE_MVP_STEP_RESTART);
+	CHECK(result.answer == 1U && result.requester == 1U &&
+	      result.seq == 7U && result.fid == COLD && result.target == 1U &&
+	      result.result == INVALID_STATE &&
+	      result.shown == BE_MVP_TARGET_RESTARTING &&
+	      result.requested == 0x777U && result.run == 5U &&
+	      result.target_run == 6U && result.failure == CLASS_NONE &&
+	      ctl.failed == 0U);
+	CHECK(mgmt.domain[1].awaiting == 0U && mgmt.domain[1].pending == 1U &&
+	      mgmt.domain[1].by == 0U && mgmt.domain[1].fid == RESTART &&
+	      mgmt.domain[1].seq == requests[0] && mgmt.domain[1].run == 1U &&
+	      mgmt.domain[1].target_run == 2U &&
+	      mgmt.domain[0].awaiting == 1U);
+	CHECK(ctl.domain[1].run == 2U && ctl.domain[1].restarting == 1U);
+	/* Nothing pending: nothing answered at the decision. */
+	both();
+	stopped_by_0(BE_MVP_RECORD_TERMINATED);
+	CHECK(ask(0U, RESTART, 1U) == BE_MVP_STEP_RESTART);
+	CHECK(result.answer == 0U && result.requester == 0U &&
+	      result.result == 0 && result.target_run == 2U);
+}
+
+/* One resume end to end: VS domain 1's hart and hart 0, through the
+ * rings. */
+static void test_resume_end_to_end(void)
+{
+	be_u64 posted;
+
+	SCENARIO();
+	open_hart();
+	fresh_with(grants, BE_MVP_SCENARIO_GRANTS, BE_MVP_SCENARIO_RESTARTABLE);
+	drive(0U);
+	CHECK(be_mvp_control_started(&ctl, 1U, harts[1]) == 1);
+	make(BE_MVP_RECORD_READY, 1U, 0x100U, BE_MVP_READY_WORDS);
+	expect(1U, BE_MVP_STEP_READY);
+	make(BE_MVP_RECORD_ENTERED, 1U, 0x110U, BE_MVP_ENTERED_WORDS);
+	expect(1U, BE_MVP_STEP_ENTERED);
+	CHECK(ask(0U, PAUSE, 1U) == BE_MVP_STEP_DELIVER);
+	order(BE_MVP_RECORD_PAUSE, 0U, result.target_run);
+	CHECK(tick_once(&posted) == 1 && posted == 1U &&
+	      hart.phase == BE_MVP_PHASE_PAUSED);
+	CHECK(take_apply() == BE_MVP_STEP_PAUSED && result.answer == 1U);
+	CHECK(ask(0U, RESUME, 1U) == BE_MVP_STEP_DELIVER);
+	order(BE_MVP_RECORD_RESUME, 0U, result.target_run);
+	CHECK(wait_once(&posted) == 1 && posted == 1U &&
+	      hart.phase == BE_MVP_PHASE_RUNNING);
+	CHECK(take_apply() == BE_MVP_STEP_RESUMED);
+	CHECK(result.answer == 1U && result.requester == 0U &&
+	      result.result == BE_MVP_SBI_SUCCESS &&
+	      result.shown == BE_MVP_TARGET_RUNNING &&
+	      ctl.domain[1].phase == BE_MVP_DOMAIN_ENTERED);
+	CHECK(be_mvp_console_feed(&hart, &out[1], (const be_u8 *)"again\n", 6U,
+				  0x3100U) == 1U);
+	CHECK(take_apply() == BE_MVP_STEP_LINE && result.ping == 1U &&
+	      ctl.failed == 0U);
+}
+
 int main(void)
 {
 	test_constants();
@@ -2224,6 +2944,14 @@ int main(void)
 	test_wrap();
 	test_paused_run();
 	test_end_to_end();
+	test_vocabulary_calls();
+	test_vocabulary_decide();
+	test_resume_order();
+	test_resume();
+	test_vocabulary_refused();
+	test_peer_restart();
+	test_guard();
+	test_resume_end_to_end();
 	printf("BE_MVP_RESTART_CHECK: PASS\n");
 	printf("BE_MVP_RESTART_CHECK: scenarios=%lu\n", scenarios);
 	printf("BE_MVP_RESTART_CHECK: assertions=%lu\n", assertions);

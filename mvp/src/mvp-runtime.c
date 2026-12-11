@@ -513,6 +513,41 @@ const be_u64 be_mvp_restart_test MVP_CONTROL_RODATA = BE_MVP_RESTART_TEST_MASK;
 static const be_u8 restart_extension[BE_MVP_LOG_DIGEST_BYTES]
 	MVP_CONTROL_RODATA = { 0x42U };
 #endif
+#if defined(BE_MVP_RESTART_TEST_ORDER_QUEUE) || \
+	defined(BE_MVP_RESTART_TEST_ORDER_HOLD) || \
+	defined(BE_MVP_RESTART_TEST_ORDER_RESTARTING) || \
+	defined(BE_MVP_RESTART_TEST_EARLY_ANSWER)
+/* The vocabulary's switches that hold a ring of hart 0's (mvp-restart.h). */
+#define RESTART_ORDER
+#endif
+#if defined(BE_MVP_RESTART_TEST_STALE_RESUME) || \
+	defined(BE_MVP_RESTART_TEST_STALE_RESULT) || \
+	defined(BE_MVP_RESTART_TEST_EARLY_RESTART) || defined(RESTART_ORDER)
+/*
+ * The vocabulary's test switches (planning/mvp-m18-design.md, 5.3, rows 8
+ * to 10, 14, and 15), hart 0's, each acting once: a request that hart 0
+ * took and keeps unstepped, the VS domain whose ring it was in, and its
+ * place; an order kept unposted; a pause answered at its post, by its
+ * requester and sequence number, and its target; and each switch's
+ * progress.
+ */
+static struct {
+	struct be_mvp_record record;
+	struct be_mvp_step_result order;
+	be_u64 place;
+	be_u64 seq;
+	be_u32 domain;
+	be_u32 kept;
+	be_u32 ordered;
+	be_u32 batch;
+	be_u32 stage;
+	be_u32 requester;
+	be_u32 target;
+	be_u32 stale_resume;
+	be_u32 stale_result;
+	be_u32 early;
+} restart_test MVP_CONTROL_BSS;
+#endif
 #endif
 /*
  * The page and the registers (2.1, 2.6): hart 0's own, in the MVP
@@ -1009,6 +1044,9 @@ static const char marker_restarted_tail[] MVP_CONTROL_RODATA =
 	"hashed=%x sha256=";
 static const char marker_run[] MVP_CONTROL_RODATA =
 	"BE_MVP:RUN hart=%d domain=%d record=%d run=%d held=%d";
+/* DOMAIN_RESUMED (4.4), DOMAIN_PAUSED's form, before its MGMT line. */
+static const char marker_domain_resumed[] MVP_CONTROL_RODATA =
+	"BE_MVP:12 DOMAIN_RESUMED hart=%d domain=%d by=%d exits=%d ticks=%x";
 #else
 static const char marker_mgmt[] =
 	"BE_MVP:MGMT hart=%d domain=%d seq=%d fid=";
@@ -3682,6 +3720,15 @@ static void post_inbound(be_u32 domain, enum be_mvp_record_type type,
 
 	if (!be_mvp_ring_post_words(inbound, type, now, words, count))
 		fail_domain(BE_MVP_CLASS_RING, domain, type);
+#if defined(BE_MVP_RESTART)
+#if defined(BE_MVP_RESTART_TEST_ORDER_HOLD)
+	/* Test code (5.3, row 10's control): a record to VS domain 1 while its
+	 * own reboot request is stepped is published with the order that
+	 * restart_hold() kept for it. */
+	if (restart_test.batch != 0U && domain == 1U)
+		return;
+#endif
+#endif
 	/* Writer: the record's bytes before the head that admits them. */
 	be_mvp_exec_fence_w_w();
 	if (!be_mvp_ring_publish(inbound))
@@ -3909,6 +3956,15 @@ static void answer(const struct be_mvp_step_result *result)
 	words[BE_MVP_MGMT_RESULT_SEQ] = result->seq;
 	words[BE_MVP_MGMT_RESULT_RUN] = result->run;
 	words[BE_MVP_MGMT_RESULT_TARGET_RUN] = result->target_run;
+#if defined(BE_MVP_RESTART_TEST_STALE_RESULT)
+	/* Test code (5.3, row 8): the first answer to a run after the first
+	 * names the run before it; the line names the run held. */
+	if (result->answer != 0U && result->run > 1U &&
+	    restart_test.stale_result == 0U) {
+		restart_test.stale_result = 1U;
+		words[BE_MVP_MGMT_RESULT_RUN] -= 1U;
+	}
+#endif
 	if (result->answer != 0U)
 		post_inbound(requester, BE_MVP_RECORD_MGMT_RESULT, now, words,
 			     BE_MVP_MGMT_RESULT_WORDS);
@@ -3958,16 +4014,66 @@ static void deliver(const struct be_mvp_step_result *result)
 {
 	be_u64 by = result->requester;
 #if defined(BE_MVP_RESTART)
-	/* restart's (4.8): with the target's run that the decision bound. */
+	/* restart's (4.8): with the target's run that the decision bound; a
+	 * resume's order is RESUME (4.4). */
 	be_u64 words[BE_MVP_PAUSE_WORDS] = { by, result->target_run };
+	enum be_mvp_record_type type = BE_MVP_RECORD_TERMINATE;
+
+#if defined(BE_MVP_RESTART_TEST_ORDER_HOLD)
+	/* Test code (5.3, row 10): VS domain 0's first order kept until VS
+	 * domain 1's own reboot request is stepped (restart_hold()). */
+	if (restart_test.stage == 0U && by == 0U) {
+		restart_test.order = *result;
+		restart_test.ordered = 1U;
+		return;
+	}
 #endif
+	if (result->fid == BE_MVP_SBI_MGMT_PAUSE)
+		type = BE_MVP_RECORD_PAUSE;
+	else if (result->fid == BE_MVP_SBI_MGMT_RESUME)
+		type = BE_MVP_RECORD_RESUME;
+#if defined(BE_MVP_RESTART_TEST_STALE_RESUME)
+	/* Test code (5.3, row 8): the first RESUME to a run after the first
+	 * names the run before it. */
+	if (type == BE_MVP_RECORD_RESUME && words[1] > 1U &&
+	    restart_test.stale_resume == 0U) {
+		restart_test.stale_resume = 1U;
+		words[1] -= 1U;
+	}
+#endif
+	post_inbound((be_u32)result->target, type, be_mvp_exec_read_time(),
+		     words, BE_MVP_PAUSE_WORDS);
+#if defined(BE_MVP_RESTART_TEST_EARLY_ANSWER)
+	/*
+	 * Test code (5.3, row 14): the first PAUSE's requester answered at its
+	 * post, success, its runs, and awaiting no more; the pause pending on
+	 * its target, whose ring restart_held() holds, and its line written
+	 * at its PAUSED (step()).
+	 */
+	if (type == BE_MVP_RECORD_PAUSE && restart_test.stage == 0U) {
+		be_u64 early[BE_MVP_MGMT_RESULT_WORDS] = {
+			[BE_MVP_MGMT_RESULT_CODE] =
+				(be_u64)BE_MVP_SBI_SUCCESS,
+			[BE_MVP_MGMT_RESULT_SEQ] = result->seq,
+			[BE_MVP_MGMT_RESULT_RUN] = result->run,
+			[BE_MVP_MGMT_RESULT_TARGET_RUN] = result->target_run,
+		};
+
+		post_inbound((be_u32)by, BE_MVP_RECORD_MGMT_RESULT,
+			     be_mvp_exec_read_time(), early,
+			     BE_MVP_MGMT_RESULT_WORDS);
+		be_mvp_mgmt_state.domain[by].awaiting = 0U;
+		restart_test.requester = (be_u32)by;
+		restart_test.target = (be_u32)result->target;
+		restart_test.seq = result->seq;
+		restart_test.stage = 1U;
+	}
+#endif
+#else
 
 	post_inbound((be_u32)result->target,
 		     result->fid == BE_MVP_SBI_MGMT_PAUSE ?
 		     BE_MVP_RECORD_PAUSE : BE_MVP_RECORD_TERMINATE,
-#if defined(BE_MVP_RESTART)
-		     be_mvp_exec_read_time(), words, BE_MVP_PAUSE_WORDS);
-#else
 		     be_mvp_exec_read_time(), &by, BE_MVP_PAUSE_WORDS);
 #endif
 }
@@ -4106,6 +4212,23 @@ static void restart_due(void)
 
 	for (domain = 0U; domain < BE_MVP_DOMAINS; ++domain)
 		places[domain] = be_mvp_outbound[domain].cursor;
+#if defined(RESTART_ORDER)
+	/* Test code (5.3): a ring whose request a switch keeps is taken to
+	 * that request's place, until it is stepped. */
+	if (restart_test.kept != 0U)
+		places[restart_test.domain] = restart_test.place;
+#endif
+#if defined(BE_MVP_RESTART_TEST_EARLY_RESTART)
+	/* Test code (5.3, row 9): the first RESTART decided is posted at
+	 * once, whatever the marks. */
+	if (restart_test.early == 0U &&
+	    (be_mvp_ctl.domain[0].restarting |
+	     be_mvp_ctl.domain[1].restarting) != 0U) {
+		restart_test.early = 1U;
+		for (domain = 0U; domain < BE_MVP_DOMAINS; ++domain)
+			places[domain] = ~BE_U64_C(0);
+	}
+#endif
 	for (domain = 0U; domain < BE_MVP_DOMAINS; ++domain)
 		if (be_mvp_control_restart_due(&be_mvp_ctl, domain, places,
 					       words))
@@ -4321,6 +4444,16 @@ static void step(be_u32 domain, const struct be_mvp_record *record)
 	case BE_MVP_STEP_PAUSED:
 		emit_record(marker_domain_paused, values_paused, domain,
 			    record);
+#if defined(BE_MVP_RESTART)
+#if defined(BE_MVP_RESTART_TEST_EARLY_ANSWER)
+		/* Test code (5.3, row 14): the pause answered at its post
+		 * (deliver()) has its line here, and no second answer. */
+		if (restart_test.stage != 0U &&
+		    result.requester == restart_test.requester &&
+		    result.seq == restart_test.seq)
+			result.answer = 0U;
+#endif
+#endif
 		answer(&result);
 		return;
 	case BE_MVP_STEP_TERMINATED:
@@ -4337,7 +4470,17 @@ static void step(be_u32 domain, const struct be_mvp_record *record)
 		return;
 #if defined(BE_MVP_RESTART)
 	case BE_MVP_STEP_RESTART:
-		restart_marks(domain);
+		/* A request delivered to the target and unanswered at the
+		 * decision is answered first (4.8); the marks are the
+		 * target's, the requester's own for its reboot. */
+		if (result.answer != 0U)
+			answer(&result);
+		restart_marks((be_u32)result.target);
+		return;
+	case BE_MVP_STEP_RESUMED:
+		emit_record(marker_domain_resumed, values_paused, domain,
+			    record);
+		answer(&result);
 		return;
 	case BE_MVP_STEP_RESTARTED:
 		answer(&result);
@@ -4669,6 +4812,203 @@ static void remap_bound(void)
 }
 #endif
 
+#if defined(BE_MVP_RESTART)
+#if defined(RESTART_ORDER)
+#if !defined(BE_MVP_RESTART_TEST_EARLY_ANSWER)
+/*
+ * The order switches (planning/mvp-m18-design.md, 5.3; test code): whether
+ * @record, which hart 0 took from @domain's ring, is a management request
+ * that a switch names: any of VS domain 0's, VS domain 1's own reboot.
+ */
+RESTART_CONTROL(restart_asked)
+static int restart_asked(be_u32 domain, const struct be_mvp_record *record)
+{
+	be_u64 fid = be_mvp_record_word(record, BE_MVP_MGMT_REQUEST_FID);
+
+	return record->type == (be_u32)BE_MVP_RECORD_MGMT_REQUEST &&
+	       (domain == 0U || BE_MVP_MGMT_IS_REBOOT(fid));
+}
+#endif
+
+#if defined(BE_MVP_RESTART_TEST_ORDER_QUEUE) || \
+	defined(BE_MVP_RESTART_TEST_ORDER_HOLD)
+/* @record, which hart 0 took from @domain's ring at @place, stepped. */
+RESTART_CONTROL(restart_step)
+static void restart_step(be_u32 domain, const struct be_mvp_record *record,
+			 be_u64 place)
+{
+	be_mvp_ctl.place = place;
+	step(domain, record);
+}
+
+/* The request that hart 0 has just taken from @domain's ring at @place,
+ * kept unstepped; the ring is held until it is stepped. */
+RESTART_CONTROL(restart_kept)
+static void restart_kept(be_u32 domain, be_u64 place)
+{
+	restart_test.record = be_mvp_record;
+	restart_test.place = place;
+	restart_test.domain = domain;
+	restart_test.kept = 1U;
+}
+#endif
+
+#if defined(BE_MVP_RESTART_TEST_ORDER_HOLD)
+/*
+ * Row 10: VS domain 1's own reboot @record, taken at @place, stepped once
+ * VS domain 0's first request has been; then VS domain 0's order kept for
+ * it, if that request is still pending on VS domain 1, posted after the
+ * reboot's answer and published with it; else dropped, where the reboot's
+ * decision settled that request, and what the step posted published.
+ */
+RESTART_CONTROL(restart_hold)
+static void restart_hold(const struct be_mvp_record *record, be_u64 place)
+{
+	const struct be_mvp_mgmt_domain *pending = &be_mvp_mgmt_state.domain[1];
+
+	restart_test.kept = 0U;
+	restart_test.stage = 2U;
+	restart_test.batch = restart_test.ordered;
+	restart_step(1U, record, place);
+	restart_test.batch = 0U;
+	if (restart_test.ordered != 0U && pending->pending != 0U &&
+	    pending->by == restart_test.order.requester &&
+	    pending->fid == restart_test.order.fid &&
+	    pending->seq == restart_test.order.seq) {
+		deliver(&restart_test.order);
+		return;
+	}
+	be_mvp_exec_fence_w_w();
+	if (!be_mvp_ring_publish(&be_mvp_inbound[1]))
+		fail_domain(BE_MVP_CLASS_RING, 1U, BE_MVP_RECORD_MGMT_RESULT);
+}
+#endif
+
+/*
+ * Whether a switch holds @domain's ring: 0 for no; 1 when it holds it, and
+ * the visit takes nothing; 2 when the visit stepped a request kept from it.
+ */
+RESTART_CONTROL(restart_held)
+static int restart_held(be_u32 domain)
+{
+#if defined(BE_MVP_RESTART_TEST_ORDER_RESTARTING)
+	/* Row 15, path 10: VS domain 1's ring from RESTART's post until VS
+	 * domain 0's next request is stepped; then VS domain 0's, until
+	 * RESTARTED is taken. */
+	if (restart_test.stage == 0U &&
+	    be_mvp_ctl.domain[1].restart_posted != 0U)
+		restart_test.stage = 1U;
+	if (restart_test.stage == 2U && be_mvp_ctl.domain[1].restarting == 0U)
+		restart_test.stage = 3U;
+	return (restart_test.stage == 1U && domain == 1U) ||
+	       (restart_test.stage == 2U && domain == 0U);
+#elif defined(BE_MVP_RESTART_TEST_EARLY_ANSWER)
+	/* Row 14: the pause's target's ring from its post until its
+	 * requester's next request is stepped; then the requester's, until
+	 * PAUSED is taken. */
+	if (restart_test.stage == 3U &&
+	    be_mvp_mgmt_state.domain[restart_test.target].pending == 0U)
+		restart_test.stage = 4U;
+	return ((restart_test.stage == 1U || restart_test.stage == 2U) &&
+		domain == restart_test.target) ||
+	       (restart_test.stage == 3U && domain == restart_test.requester);
+#else
+	/* Rows 9 and 10: a kept request's ring; row 9's test steps VS domain
+	 * 0's kept request once RESTARTED is taken. */
+	if (restart_test.kept == 0U || domain != restart_test.domain)
+		return 0;
+#if defined(BE_MVP_RESTART_TEST_EARLY_RESTART)
+	if (restart_test.stage == 2U && be_mvp_ctl.domain[1].restarting == 0U) {
+		restart_test.kept = 0U;
+		restart_test.stage = 3U;
+		restart_step(domain, &restart_test.record, restart_test.place);
+		return 2;
+	}
+#endif
+	return 1;
+#endif
+}
+
+/* Whether a switch keeps the request that hart 0 has just taken from
+ * @domain's ring, or steps it itself. */
+RESTART_CONTROL(restart_keep)
+static int restart_keep(be_u32 domain)
+{
+#if defined(BE_MVP_RESTART_TEST_ORDER_QUEUE)
+	/* Row 9: VS domain 1's own reboot request and VS domain 0's first
+	 * request, whichever is taken first, kept until both are; then the
+	 * reboot decided, and VS domain 0's request stepped at once in the
+	 * control, kept until RESTARTED in the test. */
+	be_u64 place = be_mvp_ctl.place;
+
+	if (restart_test.stage > 1U || !restart_asked(domain, &be_mvp_record))
+		return 0;
+	if (restart_test.stage == 0U) {
+		restart_kept(domain, place);
+		restart_test.stage = 1U;
+		return 1;
+	}
+	if (domain == 1U) {
+		step(1U, &be_mvp_record);
+	} else {
+		restart_step(1U, &restart_test.record, restart_test.place);
+		restart_kept(0U, place);
+	}
+	restart_test.stage = 2U;
+#if !defined(BE_MVP_RESTART_TEST_EARLY_RESTART)
+	restart_test.kept = 0U;
+	restart_test.stage = 3U;
+	restart_step(0U, &restart_test.record, restart_test.place);
+#endif
+	return 1;
+#elif defined(BE_MVP_RESTART_TEST_ORDER_HOLD)
+	/* Row 10: VS domain 1's own reboot request kept until VS domain 0's
+	 * first request has been stepped; stepped at once once it has. */
+	if (restart_test.stage > 1U || domain != 1U ||
+	    !restart_asked(domain, &be_mvp_record))
+		return 0;
+	if (restart_test.stage == 0U)
+		restart_kept(1U, be_mvp_ctl.place);
+	else
+		restart_hold(&be_mvp_record, be_mvp_ctl.place);
+	return 1;
+#else
+	(void)domain;
+	return 0;
+#endif
+}
+
+/* After hart 0 stepped the request that it took from @domain's ring. */
+RESTART_CONTROL(restart_stepped)
+static void restart_stepped(be_u32 domain)
+{
+#if defined(BE_MVP_RESTART_TEST_ORDER_HOLD)
+	/* Row 10: VS domain 0's first request stepped; a kept reboot request
+	 * now. */
+	if (restart_test.stage == 0U && domain == 0U &&
+	    restart_asked(0U, &be_mvp_record)) {
+		restart_test.stage = 1U;
+		if (restart_test.kept != 0U)
+			restart_hold(&restart_test.record, restart_test.place);
+	}
+#elif defined(BE_MVP_RESTART_TEST_ORDER_RESTARTING)
+	if (restart_test.stage == 1U && domain == 0U &&
+	    restart_asked(0U, &be_mvp_record))
+		restart_test.stage = 2U;
+#elif defined(BE_MVP_RESTART_TEST_EARLY_ANSWER)
+	/* Row 14: the pause's own request, which deliver() answered while
+	 * hart 0 stepped it (stage 1), then its requester's next. */
+	if ((restart_test.stage == 1U || restart_test.stage == 2U) &&
+	    domain == restart_test.requester &&
+	    be_mvp_record.type == (be_u32)BE_MVP_RECORD_MGMT_REQUEST)
+		restart_test.stage += 1U;
+#else
+	(void)domain;
+#endif
+}
+#endif
+#endif
+
 /*
  * One visit to a domain's outbound ring (Plan revision M0-C.1): acquire
  * its head, take at most one record, release the tail, then step the
@@ -4693,6 +5033,15 @@ static int visit(be_u32 domain)
 	/* restart's (4.8): a RESTART due, once each other VS domain's ring is
 	 * taken to its mark, posted first. */
 	restart_due();
+#if defined(RESTART_ORDER)
+	{
+		/* Test code (5.3): a ring that an order switch holds. */
+		int held = restart_held(domain);
+
+		if (held != 0)
+			return held - 1;
+	}
+#endif
 #endif
 	if (be_mvp_ring_acquire(ring) == 0U) {
 		if (ring->failed != 0U)
@@ -4720,7 +5069,19 @@ static int visit(be_u32 domain)
 		fail_domain(BE_MVP_CLASS_RING, domain, 0U);
 	if (status != BE_MVP_RING_RECORD)
 		return 0;
+#if defined(BE_MVP_RESTART)
+#if defined(RESTART_ORDER)
+	/* Test code (5.3): a request that an order switch keeps or steps. */
+	if (restart_keep(domain))
+		return 1;
+#endif
+#endif
 	step(domain, &be_mvp_record);
+#if defined(BE_MVP_RESTART)
+#if defined(RESTART_ORDER)
+	restart_stepped(domain);
+#endif
+#endif
 	return 1;
 }
 

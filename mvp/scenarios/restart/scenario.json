@@ -98,7 +98,7 @@
       },
       "kernel": "Image",
       "dtb": "mvp-guest-g0-restart.dtb",
-      "bootargs": "earlycon=sbi console=hvc0 panic=-1 oops=panic panic_on_warn=1 -- be.guest=0 be.role=restart-host be.pages=0x84000000,0x84001000 be.deny=store@0x84001ff8,load@0x114000000,load@0x102064000 be.steps=S1,A1,I1,S2,A2,I2,S3,A3,E",
+      "bootargs": "earlycon=sbi console=hvc0 panic=-1 oops=panic panic_on_warn=1 -- be.guest=0 be.role=restart-host be.pages=0x84000000,0x84001000 be.deny=store@0x84001ff8,load@0x114000000,load@0x102064000 be.steps=S1,A1,B2:100,C0:1=0,B3:100,C2:1=0,I1,S2,A2,B2:100,C0:1=0,B10:100,C2:1=0,I2,S3,A3,B2:100,C0:1=0,B2:100,C2:1=0,B2:100,C0:1=0,S4,C1:1=0,C3:1=0,A4,I4,S5,A5,I5,S6,A6,I6,S7,A7,E",
       "program": "/init",
       "console_input": false,
       "role": "restart-host",
@@ -124,7 +124,7 @@
       },
       "kernel": "Image",
       "dtb": "mvp-guest-g1-restart.dtb",
-      "bootargs": "earlycon=sbi console=hvc0 panic=-1 oops=panic panic_on_warn=1 -- be.guest=1 be.role=restart-prot be.pages=0x84000000,0x84001000 be.deny=store@0x84000ff8 be.steps=B3:100,N1,R/B3:100,N2,X/B3:100,E",
+      "bootargs": "earlycon=sbi console=hvc0 panic=-1 oops=panic panic_on_warn=1 -- be.guest=1 be.role=restart-prot be.pages=0x84000000,0x84001000 be.deny=store@0x84000ff8 be.steps=B40:50,N5,B6:500,N5,B40:50,H///B4:100,N5,B3:100,N1,R//B3:100,N2,X/B3:100,E",
       "program": "/init",
       "console_input": false,
       "role": "restart-prot",
@@ -183,7 +183,7 @@
       "time": {"exact": 0},
       "dbcn_byte": {"exact": 0},
       "srst": {"exact": 1},
-      "refused": {"exact": 1},
+      "refused": {"exact": 0},
       "exits": {"min": 1, "max": 1048576},
       "ring_peak": {"min": 16, "max": 16384}
     },
@@ -203,6 +203,15 @@
       ]
     },
     "mgmt": [
+      {"domain": 0, "fid": 0, "target": 1, "result": 0},
+      {"domain": 0, "fid": 2, "target": 1, "result": 0},
+      {"domain": 0, "fid": 0, "target": 1, "result": 0},
+      {"domain": 0, "fid": 2, "target": 1, "result": 0},
+      {"domain": 0, "fid": 0, "target": 1, "result": 0},
+      {"domain": 0, "fid": 2, "target": 1, "result": 0},
+      {"domain": 0, "fid": 0, "target": 1, "result": 0},
+      {"domain": 0, "fid": 1, "target": 1, "result": 0},
+      {"domain": 0, "fid": 3, "target": 1, "result": 0},
       {"domain": 1, "reboot": "cold", "result": 0},
       {"domain": 1, "reboot": "cold", "result": 0}
     ],

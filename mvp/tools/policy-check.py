@@ -3167,7 +3167,8 @@ def restart_self_test(layout, check):
     the design's lines, passes A1 to A8 with its grants, flows, and
     details; its report holds its bindings and its pristine copy; the
     configuration identity binds each grant, binding, restart bit, and
-    copy, and the core identity none of them; each malformed record is
+    copy, and the core identity none of them; a copy that ends at G0's
+    window passes, the free range's end included; each malformed record is
     refused, not reported; a policy whose classes are not v6's fails A1,
     and v6's classes are no v1 scenario's; each negative fails as it
     declares; and each test scenario passes with its grants and bindings,
@@ -3247,6 +3248,17 @@ def restart_self_test(layout, check):
                   "identity"]["configuration_identity"] != base["identity"][
                   "configuration_identity"] and other["identity"][
                   "core_identity"] == base["identity"]["core_identity"])
+    # The free range ends where G0's window starts, and that end is
+    # included: the last copy, at G0_HPA less COPY_BYTES, passes (4.3).
+    last = f"{layout['G0_HPA'] - COPY_BYTES:#x}"
+    try:
+        ended = analyze(*edit(scenario, policy, [
+            ("set", ("restartable", 0, "hpa"), last)]), layout)
+        check("restart: a copy that ends at G0's window passes", not problems(
+            ended) and ended["restartable"][0]["hpa"] == last)
+    except Refused as error:
+        check(f"restart: a copy that ends at G0's window passes: {error}",
+              False)
     for case, change, reason in RESTART_REFUSALS:
         try:
             analyze(*edit(scenario, policy, [change]), layout)

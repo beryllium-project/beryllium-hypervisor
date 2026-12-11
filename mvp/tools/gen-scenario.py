@@ -2835,17 +2835,26 @@ def management_v6(sealed, calls):
     local, another FID not supported, neither with a row; a target that is
     no VS domain, or a notification without bits, an invalid parameter;
     the caller itself, no grant, or a bit that no binding gives, denied; a
-    phase that the function does not allow, an invalid state. A VS
-    domain's own reboot restarts it where it is restartable (rows 3 and 4;
-    else the boot fails, row 7). Each VS domain's run is 1 at boot, one
-    more at each restart. The model is sequential: a request that another
-    involves, or a stale one, is the judge's. Returns hart 0's rows."""
+    phase that the function does not allow, an invalid state, whose row
+    names the state that refused it, the target's phase at the request
+    (running, paused, or terminated: the sequential model's), where a
+    denial or an invalid parameter names none (-). A VS domain's own
+    reboot restarts it where it is restartable (rows 3 and 4; else the
+    boot fails, row 7). Each VS domain's run is 1 at boot, one more at
+    each restart, and its rows' seq counts from 1 in each of its runs
+    (4.8: its counts.mgmt is zero at step 2 and at RESTARTED). The model
+    is sequential: a request that another involves, or a stale one, is
+    the judge's. Returns hart 0's rows, and for each VS domain, by run,
+    its calls that its own hart answers not supported or an invalid
+    parameter, which src/mvp-sbi.c's count_call() counts as refused and a
+    restart zeroes (4.8)."""
     grants = {(g["from"], g["to"]): g["permissions"] for g in sealed[
         "grants"]}
     binds = {(b["from"], b["to"]): b["bits"] for b in sealed["restart"][
         "bindings"]}
     copies = [c["domain"] for c in sealed["restart"]["restartable"]]
     phase, run = ["running"] * DOMAINS, [1] * DOMAINS
+    local = [[0] for _ in range(DOMAINS)]
     out = {str(index): [] for index in range(DOMAINS)}
     require(isinstance(calls, list), "expect.mgmt is not one list of the "
             "boot's management calls")
@@ -2882,21 +2891,28 @@ def management_v6(sealed, calls):
                 f"{name or fid} of {target} gets {result} from hart 0's "
                 f"decision (4.4), not {call['result']}")
         if name is None:
+            # Answered on the caller's own hart, with no row: FID 5, and
+            # every other FID not supported, which count_call() counts.
+            local[caller][-1] += result in (SBI_NOT_SUPPORTED,
+                                            SBI_INVALID_PARAM)
             continue
         before = run[caller]
         if result == SBI_SUCCESS:
             word = word or phase[target]
             phase[target] = "running" if word == "restarted" else word
             run[target] += word == "restarted"
+            local[target] += [0] * (word == "restarted")
         rows = out[str(caller)]
-        rows.append(dict({"seq": len(rows) + 1, "fid": fid, "fid_name": name,
+        rows.append(dict({"seq": 1 + sum(row["run"] == before for row in
+                                         rows), "fid": fid, "fid_name": name,
                           "target": target, "run": before, "target_run":
                           None if result == SBI_INVALID_PARAM else
                           run[target], "result": result, "target_state":
-                          word if result == SBI_SUCCESS else "-"},
+                          word if result == SBI_SUCCESS else phase[target]
+                          if result == SBI_INVALID_STATE else "-"},
                          **({"type": reboot} if reboot else {}),
                          **({"bits": hex(bits)} if fid == 4 else {})))
-    return out
+    return out, local
 
 
 def check_v6(scenario, layout, dts, binding, report, policy, base=None):
@@ -2905,9 +2921,10 @@ def check_v6(scenario, layout, dts, binding, report, policy, base=None):
     which the trees' bootargs carry (a test scenario's, its scenario
     BASE's), for restart-host and restart-prot under the plain guest
     (4.18); no console input; the measured VS domain over its Image and
-    tree; M2's accepted exits; the management calls (management_v6());
-    the report, with its notification grants; and no variant but an off
-    copy. Returns what the header and the expectations take."""
+    tree; M2's accepted exits; the management calls (management_v6()) and
+    the counters' refused; the report, with its notification grants; and
+    no variant but an off copy. Returns what the header and the
+    expectations take."""
     expect, domains = scenario["expect"], scenario["domains"]
     roles = [domain.get("role") for domain in domains]
     require(roles == ["restart-host", "restart-prot"] and dts.FLAVOUR ==
@@ -2956,7 +2973,20 @@ def check_v6(scenario, layout, dts, binding, report, policy, base=None):
                       "domain": c["domain"], "hart": binding[c["domain"]][
                           "hart"], "hpa": int(c["hpa"], 16), "bytes": int(
                           c["bytes"], 16)} for c in scenario["restartable"]]}}
-    sealed["mgmt"] = management_v6(sealed, expect.get("mgmt"))
+    sealed["mgmt"], local = management_v6(sealed, expect.get("mgmt"))
+    # The counters' refused, count_call()'s: the calls that a VS domain's
+    # own hart answers not supported or an invalid parameter, as many in
+    # every run of each VS domain, since one value serves each one's
+    # BE_MVP:12 lines: DOMAIN_SHUTDOWN's, and each DOMAIN_RESTARTED's,
+    # which holds the earlier run's counts (4.8).
+    counts = {count for runs in local for count in runs}
+    require(len(counts) == 1, f"the VS domains' runs have {local} calls "
+            "answered on their own harts, not supported or an invalid "
+            "parameter, where one expect.counters.refused serves each VS "
+            "domain's BE_MVP:12 lines")
+    require(expect["counters"].get("refused") == {"exact": min(counts)},
+            f"expect.counters.refused is not exactly the {min(counts)} calls "
+            "answered on each VS domain's own hart in each of its runs")
     return sealed
 
 
@@ -4020,7 +4050,8 @@ def mgmt_lines(binding, mgmt):
     prints for each (planning/mvp-m2-plan.md, Markers): the requester's
     hart and domain, its sequence number, the function, the target, the
     signed result, and the target's state after a granted call (- for a
-    refused one); a v6 row's run, type, target run, and bits too, each
+    refused one, but for a v6 refusal for that state, which names it:
+    management_v6()); a v6 row's run, type, target run, and bits too, each
     after its field (planning/mvp-m18-design.md, 4.4)."""
     def v6(entry, key):
         return f"{key}={'none' if entry[key] is None else entry[key]} " \
@@ -7325,12 +7356,14 @@ def self_test_v6(scenario_path, scenario, layout, dts, policy, files,
                  scratch, argv):
     """A v6 scenario: each mutation refused for its own reason, each
     build-time negative image among them; management_v6()'s answers and
-    rows over the vocabulary's phases, and a call on the caller itself;
-    the Image's bound; the header's part and the expectation against
-    planning/mvp-m18-design.md's 4.3, 4.4, and 4.13 and the monitor's
-    line forms; a test scenario (--test, 5.3) and what --test refuses, and
-    one made through main() into SCRATCH with ARGV, the generation's other
-    arguments; and M9's log in its image (log_self_test())."""
+    rows over the vocabulary's phases, a call on the caller itself, the
+    request sequence in each of the caller's runs, and the counters'
+    refused in each run; the Image's bound; the header's part and the
+    expectation against planning/mvp-m18-design.md's 4.3, 4.4, 4.8, and
+    4.13 and the monitor's line forms; a test scenario (--test, 5.3) and
+    what --test refuses, and one made through main() into SCRATCH with
+    ARGV, the generation's other arguments; and M9's log in its image
+    (log_self_test())."""
     _, policy_bytes = policy_input(scenario_path, scenario, policy)
     binding, sealed = seal(scenario, policy_bytes, layout, dts, policy)
 
@@ -7395,6 +7428,16 @@ def self_test_v6(scenario_path, scenario, layout, dts, policy, files,
          "gets -4"),
         ("a resume of a running VS domain", mgmt((0, 2, 1, 0)), "gets -10"),
         ("a restart of a running VS domain", mgmt((0, 3, 1, 0)), "gets -10"),
+        ("the counters' refused at anchor's 1", at(("expect", "counters",
+                                                     "refused"), {"exact": 1}),
+         "is not exactly the 0 calls answered on each VS domain's own hart"),
+        ("a call refused in VS domain 0's run alone", mgmt((0, 6, 1, -2)),
+         "where one expect.counters.refused serves each VS domain's"),
+        ("a call refused in VS domain 1's first run alone", at((
+            "expect", "mgmt"), [{"domain": 1, "fid": 6, "target": 0,
+                                 "result": -2}, {"domain": 1, "reboot":
+                                                 "cold", "result": 0}]),
+         "where one expect.counters.refused serves each VS domain's"),
     ]
     negatives = sorted(path.stem for path in (pathlib.Path(
         scenario_path).parent / "negatives").glob("*.json"))
@@ -7421,7 +7464,7 @@ def self_test_v6(scenario_path, scenario, layout, dts, policy, files,
     script = [(0, 4, 1, 0, "0x3"), (0, 0, 1, 0), (0, 0, 1, -10),
               (0, 4, 1, 0, "0x1"), (0, 2, 1, 0), (0, 1, 1, 0), (0, 1, 1, -10),
               (0, 4, 1, -10, "0x1"), (0, 3, 1, 0), (0, 0, 1, 0), (0, 3, 1, 0)]
-    rows = management_v6(sealed, [dict(zip((
+    rows, _ = management_v6(sealed, [dict(zip((
         "domain", "fid", "target", "result", "bits"), row)) for row in
         script] + [{"domain": 1, "reboot": "warm", "result": 0},
                    {"domain": 0, "fid": 0, "target": 9, "result": -3}])
@@ -7431,12 +7474,12 @@ def self_test_v6(scenario_path, scenario, layout, dts, policy, files,
             "target_run"], r["result"], r["target_state"]) for r in rows[
             "0"]] == [("notify", 1, 1, 0, "running"), ("pause", 1, 1, 0,
                                                        "paused"),
-                      ("pause", 1, 1, -10, "-"), ("notify", 1, 1, 0,
-                                                   "paused"),
+                      ("pause", 1, 1, -10, "paused"), ("notify", 1, 1, 0,
+                                                        "paused"),
                       ("resume", 1, 1, 0, "running"), ("terminate", 1, 1, 0,
                                                        "terminated"),
-                      ("terminate", 1, 1, -10, "-"), ("notify", 1, 1, -10,
-                                                      "-"),
+                      ("terminate", 1, 1, -10, "terminated"), (
+                          "notify", 1, 1, -10, "terminated"),
                       ("restart", 1, 2, 0, "restarted"), ("pause", 1, 2, 0,
                                                           "paused"),
                       ("restart", 1, 3, 0, "restarted"), ("pause", 1, None,
@@ -7476,10 +7519,54 @@ def self_test_v6(scenario_path, scenario, layout, dts, policy, files,
         checks.append(("a call on itself, granted and bound", True))
     except ScenarioError:
         checks.append(("a call on itself, granted and bound", False))
+    # A refusal for the target's state names that state, its phase at the
+    # request, and a denial names none (4.4): a resume of a running VS
+    # domain, and VS domain 1's pause of VS domain 0, which no grant gives.
+    refusals, _ = management_v6(sealed, [
+        {"domain": 0, "fid": 2, "target": 1, "result": -10},
+        {"domain": 1, "fid": 0, "target": 0, "result": -4}])
+    checks.append(("a refusal's state, and a denial's", [
+        (r["fid_name"], r["result"], r["target_state"]) for r in refusals[
+            "0"] + refusals["1"]] == [("resume", -10, "running"),
+                                      ("pause", -4, "-")]))
+    # The request sequence counts from 1 in each of the caller's runs
+    # (4.8): after the caller's own reboot, and after a peer's restart of
+    # it, its next request's seq is 1 again.
+    notify, reboot = ({"domain": 1, "fid": 4, "target": 0, "bits": "0x1",
+                       "result": 0}, {"domain": 1, "reboot": "cold",
+                                      "result": 0})
+    for name, calls, seqs in (
+            ("the sequence after the caller's own reboot",
+             [notify, reboot, notify], [(1, 1), (1, 2), (2, 1)]),
+            ("the sequence after a peer's restart of the caller", [
+                notify, {"domain": 0, "fid": 0, "target": 1, "result": 0},
+                {"domain": 0, "fid": 3, "target": 1, "result": 0}, notify],
+             [(1, 1), (2, 1)])):
+        checks.append((name, [(r["run"], r["seq"]) for r in management_v6(
+            sealed, calls)[0]["1"]] == seqs))
+    # The counters' refused: one call answered on its VS domain's own hart
+    # in every run of each, VS domain 1's three among them (a count over
+    # the boot would give it 3); not FID 5, local and a success, nor an
+    # invalid target, which hart 0 answers as a request.
+    fid6 = {"domain": 1, "fid": 6, "target": 0, "result": -2}
+    data = copy.deepcopy(scenario)
+    data["expect"]["mgmt"] = [
+        dict(fid6, domain=0, target=1), {"domain": 0, "fid": 5, "target": 0,
+                                         "result": 0},
+        {"domain": 0, "fid": 0, "target": 9, "result": -3},
+        fid6, reboot, fid6, reboot, fid6]
+    data["expect"]["counters"]["refused"] = {"exact": 1}
+    try:
+        seal(data, policy_bytes, layout, dts, policy)
+        checks.append(("a call refused in each run of each VS domain", True))
+    except ScenarioError:
+        checks.append(("a call refused in each run of each VS domain", False))
     # The header's part (restart_header()), by the names that the monitor
     # reads, and its whole text, pinned by its SHA-256; the expectation's
     # copy line, its shutdown lines' take, its restart section, and its
-    # MGMT rows (the chain's two reboots of VS domain 1).
+    # MGMT rows: the chain's, VS domain 0's nine calls in its run 1, the
+    # restart moving VS domain 1 to its run 2, then VS domain 1's two own
+    # reboots, each the first request of its run.
     part = "\n".join(sum(restart_header(sealed), []))
     images = expectations_v6(scenario, binding, layout, "0" * 64, sealed,
                              "0" * 64)
@@ -7514,9 +7601,17 @@ def self_test_v6(scenario_path, scenario, layout, dts, policy, files,
                           "restart": "0x0"},
                          {"from": 1, "to": 0, "bits": "0xffffffff",
                           "restart": "0x8000000000000000"}]}),
-        ("the chain's reboots", [(r["run"], r["target_run"], r["type"]) for r
-                                 in mine["mgmt"]["1"]] == [
-            (1, 2, "cold"), (2, 3, "cold")] and mine["mgmt"]["0"] == []),
+        ("the chain's calls", [
+            (r["run"], r["seq"], r["fid_name"], r["target_run"],
+             r["target_state"]) for r in mine["mgmt"]["0"]] == [
+            (1, seq, name, run, state) for seq, (name, run, state) in
+            enumerate((("pause", 1, "paused"), ("resume", 1, "running")) * 3
+                      + (("pause", 1, "paused"),
+                         ("terminate", 1, "terminated"),
+                         ("restart", 2, "restarted")), 1)] and [
+            (r["run"], r["seq"], r["target_run"], r["type"])
+            for r in mine["mgmt"]["1"]] == [(2, 1, 3, "cold"),
+                                            (3, 1, 4, "cold")]),
     ]
     # A test scenario (--test; 5.3): a configuration of its own under the
     # scenario's trees, its expectation naming the scenario's file and its

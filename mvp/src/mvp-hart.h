@@ -373,6 +373,11 @@ struct be_mvp_control {
 	 */
 	be_u64 place;
 	struct be_mvp_record body;
+#if defined(BE_MVP_RESTART_TEST_SKIP_INVOLVED)
+	/* Test code (5.3, row 10): set once the first own reboot of an
+	 * involved VS domain was decided as if it were not. */
+	be_u32 skipped;
+#endif
 #endif
 };
 
@@ -419,14 +424,19 @@ enum be_mvp_step {
 	BE_MVP_STEP_TERMINATED,
 #if defined(BE_MVP_RESTART)
 	/*
-	 * RESTART: a restart decided: give the loop the marks
-	 * (be_mvp_control_marks()), then post RESTART when
-	 * be_mvp_control_restart_due() says so. RESTARTED: print the
-	 * request's BE_MVP:MGMT line, posting its answer when the result's
-	 * @answer is set, then BE_MVP:12 DOMAIN_RESTARTED.
+	 * RESTART: a restart decided: answer the request that the decision
+	 * found delivered to its target and unanswered, when the result's
+	 * @answer is set (the result then is that request's); give the loop
+	 * the marks of the result's @target (be_mvp_control_marks()), then
+	 * post RESTART when be_mvp_control_restart_due() says so.
+	 * RESTARTED: print the request's BE_MVP:MGMT line, posting its
+	 * answer when the result's @answer is set, then BE_MVP:12
+	 * DOMAIN_RESTARTED. RESUMED: print BE_MVP:12 DOMAIN_RESUMED, then
+	 * answer the request that resumed the VS domain.
 	 */
 	BE_MVP_STEP_RESTART,
 	BE_MVP_STEP_RESTARTED,
+	BE_MVP_STEP_RESUMED,
 #endif
 };
 

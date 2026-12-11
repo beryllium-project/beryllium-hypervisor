@@ -1,0 +1,724 @@
+
+OpenSBI v1.9
+   ____                    _____ ____ _____
+  / __ \                  / ____|  _ \_   _|
+ | |  | |_ __   ___ _ __ | (___ | |_) || |
+ | |  | | '_ \ / _ \ '_ \ \___ \|  _ < | |
+ | |__| | |_) |  __/ | | |____) | |_) || |_
+  \____/| .__/ \___|_| |_|_____/|____/_____|
+        | |
+        |_|
+
+Domain commit digest        : c0c185cb24a0404575f1edcdbf08acc907d8f2086328a505af731c72947c00ee
+Platform Name               : riscv-virtio,qemu
+Platform Features           : medeleg
+Platform HART Count         : 8
+Platform HART Protection    : pmp
+Platform IPI Device         : aia-imsic
+Platform Timer Device       : aclint-mtimer @ 10000000Hz
+Platform Console Device     : uart8250
+Platform HSM Device         : ---
+Platform PMU Device         : ---
+Platform Reboot Device      : syscon-reboot
+Platform Shutdown Device    : syscon-poweroff
+Platform Suspend Device     : ---
+Platform CPPC Device        : ---
+Firmware Base               : 0x80000000
+Firmware Size               : 414 KB
+Firmware RW Offset          : 0x40000
+Firmware RW Size            : 158 KB
+Firmware Heap Offset        : 0x57000
+Firmware Heap Size          : 66 KB (total), 2 KB (reserved), 44 KB (used), 19 KB (free)
+Firmware Scratch Size       : 4096 B (total), 1600 B (used), 2496 B (free)
+Runtime SBI Version         : 3.0
+Standard SBI Extensions     : ipi,base,hsm,srst,dbcn
+Experimental SBI Extensions : dcommit
+
+Domain0 Name                : root
+Domain0 Init Order          : 0xffffffff
+Domain0 Boot HART           : 0
+Domain0 HARTs               : 0x0,0x1,0x2,0x3,0x4,0x5,0x6,0x7
+Domain0 Region00            : 0x0000000080000000-0x000000008003ffff M: (F,R,X) S/U: ()
+Domain0 Region01            : 0x0000000080040000-0x000000008007ffff M: (F,R,W) S/U: ()
+Domain0 Region02            : 0x0000000000100000-0x0000000000100fff M: (I,R,W) S/U: (R,W)
+Domain0 Region03            : 0x0000000010000000-0x0000000010000fff M: (I,R,W) S/U: (R,W)
+Domain0 Region04            : 0x000000000c000000-0x000000000c007fff M: (I,R,W) S/U: ()
+Domain0 Region05            : 0x0000000024000000-0x0000000024007fff M: (I,R,W) S/U: ()
+Domain0 Region06            : 0x0000000002000000-0x000000000200ffff M: (I,R,W) S/U: ()
+Domain0 Region07            : 0x0000000000000000-0xffffffffffffffff M: () S/U: (R,W,X)
+Domain0 Next Address        : 0x0000000108000000
+Domain0 Next Arg1           : 0x000000027fe00000
+Domain0 Next Mode           : S-mode
+Domain0 SysReset            : yes
+Domain0 SysSuspend          : yes
+
+Domain1 Name                : be_boot
+Domain1 Init Order          : 0x1
+Domain1 Boot HART           : 0
+Domain1 HARTs               : 0x0*,0x1*,0x2*
+Domain1 Region00            : 0x0000000080000000-0x000000008003ffff M: (F,R,X) S/U: ()
+Domain1 Region01            : 0x0000000080040000-0x000000008007ffff M: (F,R,W) S/U: ()
+Domain1 Region02            : 0x0000000000100000-0x0000000000100fff M: (I,R,W) S/U: (R,W)
+Domain1 Region03            : 0x0000000010000000-0x0000000010000fff M: (I,R,W) S/U: (R,W)
+Domain1 Region04            : 0x000000000c000000-0x000000000c007fff M: (I,R,W) S/U: ()
+Domain1 Region05            : 0x0000000024000000-0x0000000024007fff M: (I,R,W) S/U: ()
+Domain1 Region06            : 0x0000000002000000-0x000000000200ffff M: (I,R,W) S/U: ()
+Domain1 Region07            : 0x0000000000000000-0xffffffffffffffff M: () S/U: (R,W,X)
+Domain1 Next Address        : 0x0000000108000000
+Domain1 Next Arg1           : 0x000000027fe00000
+Domain1 Next Mode           : S-mode
+Domain1 SysReset            : yes
+Domain1 SysSuspend          : no
+
+Domain2 Name                : be_control
+Domain2 Init Order          : 0xa
+Domain2 Boot HART           : 0
+Domain2 HARTs               : 0x0
+Domain2 Region00            : 0x0000000080000000-0x000000008003ffff M: (F,R,X) S/U: ()
+Domain2 Region01            : 0x0000000080040000-0x000000008007ffff M: (F,R,W) S/U: ()
+Domain2 Region02            : 0x0000000102004000-0x0000000102005fff M: () S/U: (R,X)
+Domain2 Region03            : 0x0000000102008000-0x0000000102009fff M: () S/U: (R,X)
+Domain2 Region04            : 0x000000010202c000-0x000000010202ffff M: () S/U: (R,W)
+Domain2 Region05            : 0x000000010203c000-0x000000010203ffff M: () S/U: (R,W)
+Domain2 Region06            : 0x0000000102084000-0x0000000102087fff M: () S/U: (R)
+Domain2 Region07            : 0x000000000c000000-0x000000000c007fff M: (I,R,W) S/U: ()
+Domain2 Region08            : 0x0000000024000000-0x0000000024007fff M: (I,R,W) S/U: ()
+Domain2 Region09            : 0x0000000102010000-0x0000000102017fff M: () S/U: (R,W)
+Domain2 Region10            : 0x0000000102068000-0x000000010206ffff M: () S/U: (R,X)
+Domain2 Region11            : 0x0000000002000000-0x000000000200ffff M: (I,R,W) S/U: ()
+Domain2 Region12            : 0x0000000102040000-0x000000010205ffff M: () S/U: (R)
+Domain2 Next Address        : 0x0000000102068000
+Domain2 Next Arg1           : 0x0000000000000000
+Domain2 Next Mode           : S-mode
+Domain2 SysReset            : yes
+Domain2 SysSuspend          : no
+
+Domain3 Name                : be_g0
+Domain3 Init Order          : 0xb
+Domain3 Boot HART           : 1
+Domain3 HARTs               : 0x1
+Domain3 Region00            : 0x0000000080000000-0x000000008003ffff M: (F,R,X) S/U: ()
+Domain3 Region01            : 0x0000000080040000-0x000000008007ffff M: (F,R,W) S/U: ()
+Domain3 Region02            : 0x0000000118000000-0x0000000118000fff M: () S/U: (R,W)
+Domain3 Region03            : 0x0000000118001000-0x0000000118001fff M: () S/U: (R)
+Domain3 Region04            : 0x0000000102008000-0x000000010200bfff M: () S/U: (R,X)
+Domain3 Region05            : 0x0000000102060000-0x0000000102063fff M: () S/U: (R,W)
+Domain3 Region06            : 0x000000000c000000-0x000000000c007fff M: (I,R,W) S/U: ()
+Domain3 Region07            : 0x0000000024000000-0x0000000024007fff M: (I,R,W) S/U: ()
+Domain3 Region08            : 0x0000000102070000-0x0000000102077fff M: () S/U: (R,X)
+Domain3 Region09            : 0x0000000002000000-0x000000000200ffff M: (I,R,W) S/U: ()
+Domain3 Region10            : 0x0000000102020000-0x000000010202ffff M: () S/U: (R)
+Domain3 Region11            : 0x0000000102040000-0x000000010204ffff M: () S/U: (R,W)
+Domain3 Region12            : 0x0000000110000000-0x0000000113ffffff M: () S/U: (R,W,X)
+Domain3 Next Address        : 0x0000000102070000
+Domain3 Next Arg1           : 0x0000000102060000
+Domain3 Next Mode           : S-mode
+Domain3 SysReset            : no
+Domain3 SysSuspend          : no
+
+Domain4 Name                : be_g1
+Domain4 Init Order          : 0xc
+Domain4 Boot HART           : 2
+Domain4 HARTs               : 0x2
+Domain4 Region00            : 0x0000000080000000-0x000000008003ffff M: (F,R,X) S/U: ()
+Domain4 Region01            : 0x0000000080040000-0x000000008007ffff M: (F,R,W) S/U: ()
+Domain4 Region02            : 0x0000000118000000-0x0000000118000fff M: () S/U: (R)
+Domain4 Region03            : 0x0000000118001000-0x0000000118001fff M: () S/U: (R,W)
+Domain4 Region04            : 0x0000000102008000-0x000000010200bfff M: () S/U: (R,X)
+Domain4 Region05            : 0x0000000102064000-0x0000000102067fff M: () S/U: (R,W)
+Domain4 Region06            : 0x000000000c000000-0x000000000c007fff M: (I,R,W) S/U: ()
+Domain4 Region07            : 0x0000000024000000-0x0000000024007fff M: (I,R,W) S/U: ()
+Domain4 Region08            : 0x0000000102070000-0x0000000102077fff M: () S/U: (R,X)
+Domain4 Region09            : 0x0000000002000000-0x000000000200ffff M: (I,R,W) S/U: ()
+Domain4 Region10            : 0x0000000102030000-0x000000010203ffff M: () S/U: (R)
+Domain4 Region11            : 0x0000000102050000-0x000000010205ffff M: () S/U: (R,W)
+Domain4 Region12            : 0x0000000108c00000-0x0000000108ffffff M: () S/U: (R)
+Domain4 Region13            : 0x0000000114000000-0x0000000117ffffff M: () S/U: (R,W,X)
+Domain4 Next Address        : 0x0000000102070000
+Domain4 Next Arg1           : 0x0000000102064000
+Domain4 Next Mode           : S-mode
+Domain4 SysReset            : no
+Domain4 SysSuspend          : no
+
+Domain5 Name                : be_park
+Domain5 Init Order          : 0x64
+Domain5 Boot HART           : 0
+Domain5 HARTs               : 0x3*,0x4*,0x5*,0x6*,0x7*
+Domain5 Region00            : 0x0000000080000000-0x000000008003ffff M: (F,R,X) S/U: ()
+Domain5 Region01            : 0x0000000080040000-0x000000008007ffff M: (F,R,W) S/U: ()
+Domain5 Region02            : 0x0000000102078000-0x0000000102078fff M: () S/U: (X)
+Domain5 Region03            : 0x000000000c000000-0x000000000c007fff M: (I,R,W) S/U: ()
+Domain5 Region04            : 0x0000000024000000-0x0000000024007fff M: (I,R,W) S/U: ()
+Domain5 Region05            : 0x0000000002000000-0x000000000200ffff M: (I,R,W) S/U: ()
+Domain5 Next Address        : 0x0000000102078000
+Domain5 Next Arg1           : 0x0000000000000000
+Domain5 Next Mode           : S-mode
+Domain5 SysReset            : no
+Domain5 SysSuspend          : no
+
+Boot HART ID                : 0
+Boot HART Domain            : be_boot
+Boot HART Priv Version      : v1.12
+Boot HART Base ISA          : rv64imafdch
+Boot HART ISA Extensions    : smaia,smstateen,sstc,zicntr,zihpm,zicboz,zicbom,sdtrig,svade,ssstateen,f,d
+Boot HART PMP Count         : 16
+Boot HART PMP Granularity   : 2 bits
+Boot HART PMP Address Bits  : 54
+Boot HART MHPM Info         : 16 (0x0007fff8)
+Boot HART Debug Triggers    : 2 triggers
+Boot HART MIDELEG           : 0x0000000000001666
+Boot HART MEDELEG           : 0x0000000000f4b509
+BE_K3_B3: SHIM hart=0x0000000000000000 shim=0x0000000108000000 fdt=0x000000027fe00000 dest=0x0000000102000000 bytes=0x00000000000a4000
+BE_MVP:00 BOOT_VALIDATED
+BE_MVP:00 CONFIG_SEALED inventory=20 authorities=6 roots=2 harts=0,1,2 identity=8bfa099fbe98dd50
+BE_MVP:01 SCENARIO name=restart domains=2 harts=0,1,2 of=8 ring_bytes=0x8000 mvp_region=0x102068000 mvp_bytes=0x3c000 image_bytes=0xa4000
+BE_MVP:02 FIRMWARE_PROBED hsm=1 ipi=1 boundary=1 status=1:1,2:1 started=none identity=c0c185cb24a0404575f1edcdbf08acc907d8f2086328a505af731c72947c00ee
+BE_MVP:03 GSTAGE_BUILT_REWALKED domain=0 hart=1 gpa=0x80000000 hpa=0x110000000 size=0x4000000 leaves=32 root=0x102020000 vmid=1
+BE_MVP:03 GSTAGE_BUILT_REWALKED domain=1 hart=2 gpa=0x80000000 hpa=0x114000000 size=0x4000000 leaves=32 root=0x102030000 vmid=2
+BE_MVP:03 PAGE_CHECKED page=0 kind=channel writer=0 reader=1 gpa=0x84000000 hpa=0x118000000 bytes=0x1000 level0=0x102025000,0x102035000 writer_pte=0x460000d7 reader_pte=0x46000053 config=e8921b76d9e8e73d0d4dd7eb7779372f319d31270caf8d6b7f4411ae529583e3
+BE_MVP:03 PAGE_CHECKED page=1 kind=channel writer=1 reader=0 gpa=0x84001000 hpa=0x118001000 bytes=0x1000 level0=0x102025000,0x102035000 writer_pte=0x460004d7 reader_pte=0x46000453 config=e8921b76d9e8e73d0d4dd7eb7779372f319d31270caf8d6b7f4411ae529583e3
+BE_MVP:04 PAYLOAD_CHECKED kernel_bytes=0x2653a4 image_size=0x29aca0
+BE_MVP:05 DOMAIN_RAM_CLEARED domain=0 gpa=0x80000000 size=0x4000000 ticks=0x1363ec
+BE_MVP:05 DOMAIN_RAM_CLEARED domain=1 gpa=0x80000000 size=0x4000000 ticks=0x351ebc
+BE_MVP:05 PAGE_CLEARED page=0 hpa=0x118000000 bytes=0x1000 ticks=0xc724
+BE_MVP:05 PAGE_CLEARED page=1 hpa=0x118001000 bytes=0x1000 ticks=0x3da
+BE_MVP:06 PAYLOAD_PLACED domain=0 kernel=0x80200000 kernel_bytes=0x2653a4 image_size=0x29aca0 dtb=0x83e00000 dtb_bytes=0x1000 ticks=0x16c91
+BE_MVP:06 PAYLOAD_PLACED domain=1 kernel=0x80200000 kernel_bytes=0x2653a4 image_size=0x29aca0 dtb=0x83e00000 dtb_bytes=0x1000 ticks=0x158b9
+BE_MVP:06 COPY_FILLED domain=1 copy=0x108c00000 image_bytes=0x2653a4 dtb_bytes=0x1000 ticks=0x46ff8f
+BE_MVP:06 LAUNCH domain=0 hart=1 register=1328dc6387f803e52441e4fe98704d2f7369d78f0c778ac99f3946ef88149477 expected=match ticks=0x101c7f
+BE_MVP:06 LAUNCH domain=1 hart=2 register=c6abdf2f19025433ec666f7f5a8f70713731387442132bcadbe4ac9b39fca51e expected=match ticks=0x70b02
+BE_MVP:19 LOG header magic=BEMVPLOG version=1 hlen=128 rlen=96 capacity=41 count=14 state=closed alg=0x000b scenario=98765c137d8d5ab9ea6535b63d4a048fdaee8f141d389828a35e68f0bbcc135b config=e8921b76d9e8e73d0d4dd7eb7779372f319d31270caf8d6b7f4411ae529583e3
+BE_MVP:19 LOG record seq=0 producer=0 type=measured stream=0 object=monitor-text repr=as-placed outcome=recorded base=0x0000000102000000 length=0x000000000000c000 dlen=32 srec=0 expected=0 digest=fda5db9fbefc5da291443aed373278872db30a2e3b46f95a43864af688ae8fa6
+BE_MVP:19 LOG record seq=1 producer=0 type=measured stream=0 object=monitor-rodata repr=as-placed outcome=recorded base=0x000000010200c000 length=0x0000000000003000 dlen=32 srec=1 expected=0 digest=7fb859a45d2fa2c7bbcca662b2fe99958fee9edf217b1a7bd7469eb3b4cc47fa
+BE_MVP:19 LOG record seq=2 producer=0 type=measured stream=0 object=monitor-input repr=as-placed outcome=recorded base=0x000000010200f000 length=0x0000000000001000 dlen=32 srec=2 expected=0 digest=708fc93f4a0d74cbddfe266566c6ca79c1c918480c26e946b71d35e58fd2be11
+BE_MVP:19 LOG record seq=3 producer=0 type=measured stream=0 object=mvp-text repr=as-placed outcome=recorded base=0x0000000102068000 length=0x0000000000018000 dlen=32 srec=3 expected=0 digest=44a64f495a3e93c3afab2bd9648f20468bd00e49bce44b9f9d4b08672188c446
+BE_MVP:19 LOG record seq=4 producer=0 type=measured stream=0 object=mvp-rodata repr=as-placed outcome=recorded base=0x0000000102080000 length=0x0000000000002000 dlen=32 srec=4 expected=0 digest=f8273f80f4f66be3b29babe858d87b15f1e4b34ff085c769ced676a852172afc
+BE_MVP:19 LOG record seq=5 producer=0 type=measured stream=1 object=core-identity repr=as-computed outcome=recorded base=0x0000000000000000 length=0x0000000000000000 dlen=32 srec=0 expected=0 digest=8bfa099fbe98dd50f6641680a779b1f85e916a38a11b81f180966339d7217102
+BE_MVP:19 LOG record seq=6 producer=0 type=measured stream=1 object=console-grants repr=as-computed outcome=recorded base=0x0000000000000000 length=0x0000000000000000 dlen=32 srec=1 expected=0 digest=96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7
+BE_MVP:19 LOG record seq=7 producer=0 type=informational stream=1 object=configuration-identity repr=build-recorded outcome=recorded base=0x0000000000000000 length=0x0000000000000000 dlen=32 srec=2 expected=0 digest=e8921b76d9e8e73d0d4dd7eb7779372f319d31270caf8d6b7f4411ae529583e3
+BE_MVP:19 LOG record seq=8 producer=0 type=informational stream=1 object=policy-identity repr=build-recorded outcome=recorded base=0x0000000000000000 length=0x0000000000000000 dlen=32 srec=3 expected=0 digest=efcbbc7bef4d9ae54890a3091a25a4be698abdbea2227ebd452d00e54d8c79a5
+BE_MVP:19 LOG record seq=9 producer=0 type=measured stream=2 object=kernel-image repr=as-placed outcome=recorded base=0x0000000110200000 length=0x00000000002653a4 dlen=32 srec=0 expected=0 digest=3dfea99778cd6c4d89e10eb3fa979dcfdf6a9d147683f80cabc11a549a5c360e
+BE_MVP:19 LOG record seq=10 producer=0 type=measured stream=2 object=device-tree repr=as-placed outcome=gated-pass base=0x0000000113e00000 length=0x0000000000001000 dlen=32 srec=1 expected=0 digest=634931e4dc52b252f987358e89b144c5190f8ff6c04c8befbb005ad8d3794145
+BE_MVP:19 LOG record seq=11 producer=0 type=measured stream=3 object=kernel-image repr=as-placed outcome=recorded base=0x0000000114200000 length=0x00000000002653a4 dlen=32 srec=0 expected=0 digest=3dfea99778cd6c4d89e10eb3fa979dcfdf6a9d147683f80cabc11a549a5c360e
+BE_MVP:19 LOG record seq=12 producer=0 type=measured stream=3 object=device-tree repr=as-placed outcome=gated-pass base=0x0000000117e00000 length=0x0000000000001000 dlen=32 srec=1 expected=0 digest=113643e081e27ba00a62e1fe4d6ede472cc43865ee591332471551c0c1f5a141
+BE_MVP:19 LOG record seq=13 producer=0 type=close stream=255 object=close repr=none outcome=none base=0x0000000000000000 length=0x0000000000000000 dlen=32 srec=0 expected=14 digest=0000000000000000000000000000000000000000000000000000000000000000
+BE_MVP:20 REGISTERS at=barrier r0=f48dade8974cd1dca13caa89d2e8194baa5f602e979260241428668a47664d1f r1=4012bad2107e429df5faba21e8093f71c159e052c014dbb169b58ad55ab4b06e r2=1328dc6387f803e52441e4fe98704d2f7369d78f0c778ac99f3946ef88149477 r3=c6abdf2f19025433ec666f7f5a8f70713731387442132bcadbe4ac9b39fca51e ticks=0x1b0e64
+BE_MVP:07 BLOCKS_PUBLISHED region=0x102040000 bytes=0x28000 generation=1 budget_ticks=0x100000000
+BE_MVP:08 HART_STARTED hart=1 domain=0 result=0 ticks=0x9f0
+BE_MVP:08 HART_STARTED hart=2 domain=1 result=0 ticks=0x58
+BE_MVP:09 HART_READY hart=1 domain=0 hgatp=0x8000100000102020 hstatus_controls=0x180 hedeleg=0xb15d hideleg=0x40 hcounteren=0x2 sie=0x22 henvcfg=0x8000000000000000 vstimecmp=0xffffffffffffffff
+BE_MVP:09 HART_READY hart=2 domain=1 hgatp=0x8000200000102030 hstatus_controls=0x180 hedeleg=0xb15d hideleg=0x40 hcounteren=0x2 sie=0x22 henvcfg=0x8000000000000000 vstimecmp=0xffffffffffffffff
+BE_MVP:10 DOMAIN_ENTERED hart=1 domain=0 pc=0x80200000 a0=0x0 a1=0x83e00000 ticks=0x78c6
+BE_MVP:10 DOMAIN_ENTERED hart=2 domain=1 pc=0x80200000 a0=0x0 a1=0x83e00000 ticks=0x78d8
+BE_MVP_G0: [    0.000000] Linux version 7.2.0 (be@beryllium) (riscv64-linux-gnu-gcc (GCC) 16.2.1 20260819 (Red Hat Cross 16.2.1-1), GNU ld version 2.46.1-1.fc44) #1 PREEMPT Sun Aug 16 21:32:26 UTC 2026
+BE_MVP_G1: [    0.000000] Linux version 7.2.0 (be@beryllium) (riscv64-linux-gnu-gcc (GCC) 16.2.1 20260819 (Red Hat Cross 16.2.1-1), GNU ld version 2.46.1-1.fc44) #1 PREEMPT Sun Aug 16 21:32:26 UTC 2026
+BE_MVP_G0: [    0.000000] Machine model: Beryllium MVP guest
+BE_MVP_G1: [    0.000000] Machine model: Beryllium MVP guest
+BE_MVP_G0: [    0.000000] SBI specification v2.0 detected
+BE_MVP_G1: [    0.000000] SBI specification v2.0 detected
+BE_MVP_G0: [    0.000000] SBI implementation ID=0x4245 Version=0x7
+BE_MVP_G1: [    0.000000] SBI implementation ID=0x4245 Version=0x7
+BE_MVP_G0: [    0.000000] SBI TIME extension detected
+BE_MVP_G1: [    0.000000] SBI TIME extension detected
+BE_MVP_G0: [    0.000000] SBI SRST extension detected
+BE_MVP_G1: [    0.000000] SBI SRST extension detected
+BE_MVP_G0: [    0.000000] SBI DBCN extension detected
+BE_MVP_G1: [    0.000000] SBI DBCN extension detected
+BE_MVP_G0: [    0.000000] earlycon: sbi0 at I/O port 0x0 (options '')
+BE_MVP_G1: [    0.000000] earlycon: sbi0 at I/O port 0x0 (options '')
+BE_MVP_G0: [    0.000000] printk: legacy bootconsole [sbi0] enabled
+BE_MVP_G1: [    0.000000] printk: legacy bootconsole [sbi0] enabled
+BE_MVP_G0: [    0.000000] OF: reserved mem: Reserved memory: No reserved-memory node in the DT
+BE_MVP_G1: [    0.000000] OF: reserved mem: Reserved memory: No reserved-memory node in the DT
+BE_MVP_G0: [    0.000000] riscv: base ISA extensions acim
+BE_MVP_G1: [    0.000000] riscv: base ISA extensions acim
+BE_MVP_G0: [    0.000000] riscv: ELF capabilities acim
+BE_MVP_G1: [    0.000000] riscv: ELF capabilities acim
+BE_MVP_G0: [    0.000000] Ticket spinlock: enabled
+BE_MVP_G1: [    0.000000] Ticket spinlock: enabled
+BE_MVP_G0: [    0.000000] Zone ranges:
+BE_MVP_G1: [    0.000000] Zone ranges:
+BE_MVP_G0: [    0.000000]   DMA32    [mem 0x0000000080000000-0x0000000083ffffff]
+BE_MVP_G1: [    0.000000]   DMA32    [mem 0x0000000080000000-0x0000000083ffffff]
+BE_MVP_G0: [    0.000000]   Normal   empty
+BE_MVP_G1: [    0.000000]   Normal   empty
+BE_MVP_G0: [    0.000000] Movable zone start for each node
+BE_MVP_G1: [    0.000000] Movable zone start for each node
+BE_MVP_G0: [    0.000000] Early memory node ranges
+BE_MVP_G1: [    0.000000] Early memory node ranges
+BE_MVP_G0: [    0.000000]   node   0: [mem 0x0000000080000000-0x0000000083ffffff]
+BE_MVP_G1: [    0.000000]   node   0: [mem 0x0000000080000000-0x0000000083ffffff]
+BE_MVP_G0: [    0.000000] Initmem setup node 0 [mem 0x0000000080000000-0x0000000083ffffff]
+BE_MVP_G1: [    0.000000] Initmem setup node 0 [mem 0x0000000080000000-0x0000000083ffffff]
+BE_MVP_G0: [    0.000000] Kernel command line: earlycon=sbi console=hvc0 panic=-1 oops=panic panic_on_warn=1 -- be.guest=0 be.role=restart-host be.pages=0x84000000,0x84001000 be.deny=store@0x84001ff8,load@0x114000000,load@0x102064000 be.steps=S1,A1,B2:100,C0:
+BE_MVP_G1: [    0.000000] Kernel command line: earlycon=sbi console=hvc0 panic=-1 oops=panic panic_on_warn=1 -- be.guest=1 be.role=restart-prot be.pages=0x84000000,0x84001000 be.deny=store@0x84000ff8 be.steps=B40:50,N5,B6:500,N5,B40:50,H///B4:100,N5,B3:100,N1
+BE_MVP_G0: 1=0,B3:100,C2:1=0,I1,S2,A2,B2:100,C0:1=0,B10:100,C2:1=0,I2,S3,A3,B2:100,C0:1=0,B2:100,C2:1=0,B2:100,C0:1=0,S4,C1:1=0,C3:1=0,A4,I4,S5,A5,I5,S6,A6,I6,S7,A7,E
+BE_MVP_G1: ,R//B3:100,N2,X/B3:100,E
+BE_MVP_G0: [    0.000000] printk: log buffer data + meta data: 131072 + 458752 = 589824 bytes
+BE_MVP_G1: [    0.000000] printk: log buffer data + meta data: 131072 + 458752 = 589824 bytes
+BE_MVP_G0: [    0.000000] Dentry cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+BE_MVP_G1: [    0.000000] Dentry cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+BE_MVP_G0: [    0.000000] Inode-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+BE_MVP_G1: [    0.000000] Inode-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+BE_MVP_G0: [    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 16384
+BE_MVP_G1: [    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 16384
+BE_MVP_G0: [    0.000000] mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+BE_MVP_G1: [    0.000000] mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+BE_MVP_G0: [    0.000000] SLUB: HWalign=64, Order=0-1, MinObjects=0, CPUs=1, Nodes=1
+BE_MVP_G1: [    0.000000] SLUB: HWalign=64, Order=0-1, MinObjects=0, CPUs=1, Nodes=1
+BE_MVP_G0: [    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+BE_MVP_G1: [    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+BE_MVP_G0: [    0.000000] riscv-intc: 64 local interrupts mapped
+BE_MVP_G1: [    0.000000] riscv-intc: 64 local interrupts mapped
+BE_MVP_G0: [    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+BE_MVP_G1: [    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+BE_MVP_G0: [    0.000000] clocksource: riscv_clocksource: mask: 0xffffffffffffffff max_cycles: 0x588fe9dc0, max_idle_ns: 440795202592 ns
+BE_MVP_G1: [    0.000000] clocksource: riscv_clocksource: mask: 0xffffffffffffffff max_cycles: 0x588fe9dc0, max_idle_ns: 440795202592 ns
+BE_MVP_G0: [    0.000023] sched_clock: 64 bits at 24MHz, resolution 41ns, wraps every 4398046511097ns
+BE_MVP_G1: [    0.000022] sched_clock: 64 bits at 24MHz, resolution 41ns, wraps every 4398046511097ns
+BE_MVP_G0: [    0.000299] riscv-timer: Timer interrupt in S-mode is available via sstc extension
+BE_MVP_G1: [    0.000243] riscv-timer: Timer interrupt in S-mode is available via sstc extension
+BE_MVP_G0: [    0.000909] Calibrating delay loop (skipped), value calculated using timer frequency.. 48.00 BogoMIPS (lpj=96000)
+BE_MVP_G1: [    0.000840] Calibrating delay loop (skipped), value calculated using timer frequency.. 48.00 BogoMIPS (lpj=96000)
+BE_MVP_G0: [    0.000950] pid_max: default: 32768 minimum: 301
+BE_MVP_G1: [    0.000882] pid_max: default: 32768 minimum: 301
+BE_MVP_G0: [    0.001446] Mount-cache hash table entries: 512 (order: 0, 4096 bytes, linear)
+BE_MVP_G1: [    0.001383] Mount-cache hash table entries: 512 (order: 0, 4096 bytes, linear)
+BE_MVP_G0: [    0.001481] Mountpoint-cache hash table entries: 512 (order: 0, 4096 bytes, linear)
+BE_MVP_G1: [    0.001430] Mountpoint-cache hash table entries: 512 (order: 0, 4096 bytes, linear)
+BE_MVP:11 TICK_PROBE hart=1 domain=0 sent=0x49305 received=0x87e80 answered=0x87e80 spv=1
+BE_MVP:11 TICK_PROBE hart=2 domain=1 sent=0x49ccd received=0x87efd answered=0x87efd spv=1
+BE_MVP_G0: [    0.003102] VFS: Finished mounting rootfs on nullfs
+BE_MVP_G0: [    0.008716] ASID allocator using 16 bits (65536 entries)
+BE_MVP_G1: [    0.003611] VFS: Finished mounting rootfs on nullfs
+BE_MVP_G0: [    0.009733] Memory: 61072K/65536K available (1131K kernel code, 568K rwdata, 372K rodata, 376K init, 211K bss, 3840K reserved, 0K cma-reserved)
+BE_MVP_G1: [    0.008522] ASID allocator using 16 bits (65536 entries)
+BE_MVP_G1: [    0.010020] Memory: 61048K/65536K available (1131K kernel code, 568K rwdata, 372K rodata, 376K init, 211K bss, 3840K reserved, 0K cma-reserved)
+BE_MVP_G1: [    0.012634] clocksource: Switched to clocksource riscv_clocksource
+BE_MVP_G0: [    0.012772] clocksource: Switched to clocksource riscv_clocksource
+BE_MVP_G0: [    0.029748] cpu0: scalar unaligned word access speed is 7.85x byte access speed (fast)
+BE_MVP_G1: [    0.029386] cpu0: scalar unaligned word access speed is 7.85x byte access speed (fast)
+BE_MVP_G0: [    0.032718] workingset: timestamp_bits=62 (anon: 57) max_order=14 bucket_order=0 (anon: 0)
+BE_MVP_G1: [    0.032634] workingset: timestamp_bits=62 (anon: 57) max_order=14 bucket_order=0 (anon: 0)
+BE_MVP_G0: [    0.033404] printk: legacy console [hvc0] enabled
+BE_MVP_G1: [    0.033338] printk: legacy console [hvc0] enabled
+BE_MVP_G0: [    0.033404] printk: legacy console [hvc0] enabled
+BE_MVP_G1: [    0.033338] printk: legacy console [hvc0] enabled
+BE_MVP_G0: [    0.033513] printk: legacy bootconsole [sbi0] disabled
+BE_MVP_G1: [    0.033431] printk: legacy bootconsole [sbi0] disabled
+BE_MVP_G0: [    0.033513] printk: legacy bootconsole [sbi0] disabled
+BE_MVP_G1: [    0.033431] printk: legacy bootconsole [sbi0] disabled
+BE_MVP_G0: [    0.037224] clk: Disabling unused clocks
+BE_MVP_G1: [    0.037185] clk: Disabling unused clocks
+BE_MVP_G0: [    0.057964] Freeing unused kernel image (initmem) memory: 376K
+BE_MVP_G1: [    0.057968] Freeing unused kernel image (initmem) memory: 376K
+BE_MVP_G0: [    0.058008] Kernel memory protection not selected by kernel config.
+BE_MVP_G1: [    0.058011] Kernel memory protection not selected by kernel config.
+BE_MVP_G0: [    0.058046] Run /init as init process
+BE_MVP_G1: [    0.058048] Run /init as init process
+BE_MVP_G0: MVPINIT 01 START guest=0 pid=1
+BE_MVP_G1: MVPINIT 01 START guest=1 pid=1
+BE_MVP_G0: MVPINIT 02 UNAME release=7.2.0 machine=riscv64
+BE_MVP_G1: MVPINIT 02 UNAME release=7.2.0 machine=riscv64
+BE_MVP_G0: MVPINIT 22 RESTART args role=host request=0x84000000 response=0x84001000 denials=3
+BE_MVP_G1: MVPINIT 22 RESTART args role=prot request=0x84000000 response=0x84001000 denials=1
+BE_MVP_G0: MVPINIT 22 RESTART script lists=1 steps=36 sha256=bdc939e4115a7ba4
+BE_MVP_G1: MVPINIT 22 RESTART script lists=7 steps=16 sha256=bd2d4e8fcb0dc065
+BE_MVP_G0: [    0.065101] be_mgmt: loading out-of-tree module taints kernel.
+BE_MVP_G1: [    0.065126] be_mgmt: loading out-of-tree module taints kernel.
+BE_MVP:DENY hart=1 domain=0 seq=1 kind=read-only cause=0x17 injected=0x7 gpa=0x84001ff8 htval=0x210007fe htinst=0x3023 stval=0x3f99d4dff8 sepc=0x16934 vsstatus=0x200000022 vstvec=0xffffffff8011ba30 ticks=0x20f6be service=0x6d5
+BE_MVP_G1: MVPINIT 22 RESTART stage read=1 word=0x4245535400000001 count=0 time=14586041
+BE_MVP_G0: MVPINIT 08 DENIED n=1 kind=store gpa=0x84001ff8 va=0x3f99d4dff8 pc=0x16934 signo=11 code=2 observed=1 unchanged=1
+BE_MVP:DENY hart=2 domain=1 seq=1 kind=read-only cause=0x17 injected=0x7 gpa=0x84000ff8 htval=0x210003fe htinst=0x3023 stval=0x3fb318bff8 sepc=0x16934 vsstatus=0x200000022 vstvec=0xffffffff8011ba30 ticks=0x233625 service=0x37
+BE_MVP:DENY hart=1 domain=0 seq=2 kind=unmapped cause=0x15 injected=0x5 gpa=0x114000000 htval=0x45000000 htinst=0x3303 stval=0x3f99d4c000 sepc=0x16928 vsstatus=0x200000022 vstvec=0xffffffff8011ba30 ticks=0x214f14 service=0x55
+BE_MVP_G1: MVPINIT 08 DENIED n=1 kind=store gpa=0x84000ff8 va=0x3fb318bff8 pc=0x16934 signo=11 code=2 observed=1 unchanged=1
+BE_MVP_G0: MVPINIT 08 DENIED n=2 kind=load gpa=0x114000000 va=0x3f99d4c000 pc=0x16928 signo=11 code=2 observed=1
+BE_MVP_G1: MVPINIT 22 RESTART ack write=1 count=0 time=14677051
+BE_MVP:DENY hart=1 domain=0 seq=3 kind=unmapped cause=0x15 injected=0x5 gpa=0x102064000 htval=0x40819000 htinst=0x3303 stval=0x3f99d4b000 sepc=0x16928 vsstatus=0x200000022 vstvec=0xffffffff8011ba30 ticks=0x215a97 service=0x1f
+BE_MVP_G0: MVPINIT 08 DENIED n=3 kind=load gpa=0x102064000 va=0x3f99d4b000 pc=0x16928 signo=11 code=2 observed=1
+BE_MVP_G0: MVPINIT 22 RESTART stage write=1 n=1 count=0 time=14543066
+BE_MVP_G0: MVPINIT 22 RESTART ack seen=1 n=2 count=0 time=14681177
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=1 time=15929196
+BE_MVP_G0: MVPINIT 22 RESTART beat n=3 count=1 time=17178019
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=2 time=17177970
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=3 time=18425647
+BE_MVP_G0: MVPINIT 22 RESTART beat n=3 count=2 time=19672806
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=4 time=19672790
+BE_MVP_G0: MVPINIT 23 CALL n=4 fid=0 target=1 bits=0x0 count=2 time=19675028
+BE_MVP:12 DOMAIN_PAUSED hart=2 domain=1 by=0 exits=129 ticks=0x74e4fe
+BE_MVP:MGMT hart=1 domain=0 run=1 seq=1 fid=pause target=1 target_run=1 result=0 target_state=paused ticks=0x702bc3 service=0x8c6d6
+BE_MVP_G0: MVPINIT 23 DONE n=4 fid=0 error=0 value=0x0 expect=0 ok=1 count=2 time=20470856
+BE_MVP_G0: MVPINIT 22 RESTART beat n=5 count=3 time=22938104
+BE_MVP_G0: MVPINIT 22 RESTART beat n=5 count=4 time=25434600
+BE_MVP_G0: MVPINIT 22 RESTART beat n=5 count=5 time=27930313
+BE_MVP_G0: MVPINIT 23 CALL n=6 fid=2 target=1 bits=0x0 count=5 time=27933422
+BE_MVP:12 DOMAIN_RESUMED hart=2 domain=1 by=0 exits=129 ticks=0xf56623
+BE_MVP:MGMT hart=1 domain=0 run=1 seq=2 fid=resume target=1 target_run=1 result=0 target_state=running ticks=0xee3113 service=0xb4270
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=5 time=28414960
+BE_MVP_G0: MVPINIT 23 DONE n=6 fid=2 error=0 value=0x0 expect=0 ok=1 count=5 time=28726670
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=6 time=29658755
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=7 time=30906124
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=8 time=32154395
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=9 time=33402393
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=10 time=34650625
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=11 time=35895830
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=12 time=37148689
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=13 time=38394360
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=14 time=39639461
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=15 time=40890812
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=16 time=42137771
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=17 time=43386152
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=18 time=44630944
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=19 time=45880113
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=20 time=47127671
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=21 time=48375843
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=22 time=49624003
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=23 time=50875760
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=24 time=52121887
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=25 time=53367986
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=26 time=54618147
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=27 time=55865990
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=28 time=57113874
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=29 time=58362248
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=30 time=59607882
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=31 time=60857181
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=32 time=62104630
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=33 time=63353535
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=34 time=64599845
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=35 time=65848923
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=36 time=67095044
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=37 time=68342669
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=38 time=69591023
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=39 time=70839584
+BE_MVP_G0: MVPINIT 22 RESTART intent seen=1 kind=sync n=7 count=5 time=72186342
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=40 time=72087870
+BE_MVP_G0: MVPINIT 22 RESTART stage write=2 n=8 count=5 time=72188066
+BE_MVP_G1: MVPINIT 22 RESTART intent write=1 kind=sync n=2 count=40 time=72089806
+BE_MVP_G0: MVPINIT 22 RESTART ack seen=2 n=9 count=5 time=72281943
+BE_MVP_G1: MVPINIT 22 RESTART go stage=2 word=0x4245535400000002 n=2 count=40 time=72278635
+BE_MVP_G1: MVPINIT 22 RESTART ack write=2 n=2 count=40 time=72280029
+BE_MVP_G0: MVPINIT 22 RESTART beat n=10 count=6 time=74777604
+BE_MVP_G0: MVPINIT 22 RESTART beat n=10 count=7 time=77179638
+BE_MVP_G0: MVPINIT 23 CALL n=11 fid=0 target=1 bits=0x0 count=7 time=77181314
+BE_MVP:12 DOMAIN_PAUSED hart=2 domain=1 by=0 exits=257 ticks=0x3e2b394
+BE_MVP:MGMT hart=1 domain=0 run=1 seq=3 fid=pause target=1 target_run=1 result=0 target_state=paused ticks=0x3dda272 service=0x919b4
+BE_MVP_G0: MVPINIT 23 DONE n=11 fid=0 error=0 value=0x0 expect=0 ok=1 count=7 time=77976687
+BE_MVP_G0: MVPINIT 22 RESTART beat n=12 count=8 time=80441778
+BE_MVP_G0: MVPINIT 22 RESTART beat n=12 count=9 time=82938064
+BE_MVP_G0: MVPINIT 22 RESTART beat n=12 count=10 time=85434456
+BE_MVP_G0: MVPINIT 22 RESTART beat n=12 count=11 time=87930529
+BE_MVP_G0: MVPINIT 22 RESTART beat n=12 count=12 time=90426655
+BE_MVP_G0: MVPINIT 22 RESTART beat n=12 count=13 time=92829695
+BE_MVP_G0: MVPINIT 22 RESTART beat n=12 count=14 time=95326483
+BE_MVP_G0: MVPINIT 22 RESTART beat n=12 count=15 time=97824107
+BE_MVP_G0: MVPINIT 22 RESTART beat n=12 count=16 time=100318879
+BE_MVP_G0: MVPINIT 22 RESTART beat n=12 count=17 time=102809324
+BE_MVP_G0: MVPINIT 23 CALL n=13 fid=2 target=1 bits=0x0 count=17 time=102810824
+BE_MVP:12 DOMAIN_RESUMED hart=2 domain=1 by=0 exits=257 ticks=0x56c9413
+BE_MVP:MGMT hart=1 domain=0 run=1 seq=4 fid=resume target=1 target_run=1 result=0 target_state=running ticks=0x564b5d7 service=0xbe9e8
+BE_MVP_G1: MVPINIT 22 RESTART beat n=3 count=41 time=103334592
+BE_MVP_G0: MVPINIT 23 DONE n=13 fid=2 error=0 value=0x0 expect=0 ok=1 count=17 time=103600262
+BE_MVP_G1: MVPINIT 22 RESTART beat n=3 count=42 time=115386404
+BE_MVP_G1: MVPINIT 22 RESTART beat n=3 count=43 time=127481037
+BE_MVP_G1: MVPINIT 22 RESTART beat n=3 count=44 time=139579156
+BE_MVP_G1: MVPINIT 22 RESTART beat n=3 count=45 time=151674304
+BE_MVP_G1: MVPINIT 22 RESTART beat n=3 count=46 time=163767920
+BE_MVP_G0: MVPINIT 22 RESTART intent seen=2 kind=sync n=14 count=17 time=163864939
+BE_MVP_G1: MVPINIT 22 RESTART intent write=2 kind=sync n=4 count=46 time=163771135
+BE_MVP_G0: MVPINIT 22 RESTART stage write=3 n=15 count=17 time=163866591
+BE_MVP_G1: MVPINIT 22 RESTART go stage=3 word=0x4245535400000003 n=4 count=46 time=163961019
+BE_MVP_G1: MVPINIT 22 RESTART ack write=3 n=4 count=46 time=163962570
+BE_MVP_G0: MVPINIT 22 RESTART ack seen=3 n=16 count=17 time=164057084
+BE_MVP_G1: MVPINIT 22 RESTART beat n=5 count=47 time=165207511
+BE_MVP_G0: MVPINIT 22 RESTART beat n=17 count=18 time=166552843
+BE_MVP_G1: MVPINIT 22 RESTART beat n=5 count=48 time=166457241
+BE_MVP_G1: MVPINIT 22 RESTART beat n=5 count=49 time=167703982
+BE_MVP_G1: MVPINIT 22 RESTART beat n=5 count=50 time=168953014
+BE_MVP_G0: MVPINIT 22 RESTART beat n=17 count=19 time=169049011
+BE_MVP_G0: MVPINIT 23 CALL n=18 fid=0 target=1 bits=0x0 count=19 time=169050817
+BE_MVP:12 DOMAIN_PAUSED hart=2 domain=1 by=0 exits=315 ticks=0x95f3d6c
+BE_MVP:MGMT hart=1 domain=0 run=1 seq=5 fid=pause target=1 target_run=1 result=0 target_state=paused ticks=0x95773c6 service=0xbd14f
+BE_MVP_G0: MVPINIT 23 DONE n=18 fid=0 error=0 value=0x0 expect=0 ok=1 count=19 time=169840615
+BE_MVP_G0: MVPINIT 22 RESTART beat n=19 count=20 time=172314469
+BE_MVP_G0: MVPINIT 22 RESTART beat n=19 count=21 time=174810304
+BE_MVP_G0: MVPINIT 23 CALL n=20 fid=2 target=1 bits=0x0 count=21 time=174812740
+BE_MVP:12 DOMAIN_RESUMED hart=2 domain=1 by=0 exits=315 ticks=0x9b38c6d
+BE_MVP:MGMT hart=1 domain=0 run=1 seq=6 fid=resume target=1 target_run=1 result=0 target_state=running ticks=0x9af639d service=0x82e0b
+BE_MVP_G1: MVPINIT 22 RESTART beat n=5 count=51 time=175090310
+BE_MVP_G0: MVPINIT 23 DONE n=20 fid=2 error=0 value=0x0 expect=0 ok=1 count=21 time=175605689
+BE_MVP_G1: MVPINIT 22 RESTART beat n=5 count=52 time=176345295
+BE_MVP_G1: MVPINIT 22 RESTART beat n=5 count=53 time=177593188
+BE_MVP_G0: MVPINIT 22 RESTART beat n=21 count=22 time=178074400
+BE_MVP_G1: MVPINIT 22 RESTART beat n=5 count=54 time=178843048
+BE_MVP_G1: MVPINIT 22 RESTART beat n=5 count=55 time=180091048
+BE_MVP_G0: MVPINIT 22 RESTART beat n=21 count=23 time=180570469
+BE_MVP_G0: MVPINIT 23 CALL n=22 fid=0 target=1 bits=0x0 count=23 time=180572293
+BE_MVP:12 DOMAIN_PAUSED hart=2 domain=1 by=0 exits=331 ticks=0xa0bf6e3
+BE_MVP:MGMT hart=1 domain=0 run=1 seq=7 fid=pause target=1 target_run=1 result=0 target_state=paused ticks=0xa0741b1 service=0x8bb1b
+BE_MVP_G0: MVPINIT 23 DONE n=22 fid=0 error=0 value=0x0 expect=0 ok=1 count=23 time=181367672
+BE_MVP_G0: MVPINIT 22 RESTART stage write=4 n=23 count=23 time=181371010
+BE_MVP_G0: MVPINIT 23 CALL n=24 fid=1 target=1 bits=0x0 count=23 time=181373289
+BE_MVP:12 DOMAIN_TERMINATED hart=2 domain=1 by=0 exits=331 sha256=c6abdf2f19025433ec666f7f5a8f70713731387442132bcadbe4ac9b39fca51e ticks=0xa17fbc2
+BE_MVP:MGMT hart=1 domain=0 run=1 seq=8 fid=terminate target=1 target_run=1 result=0 target_state=terminated ticks=0xa137eaf service=0x88dd4
+BE_MVP_G0: MVPINIT 23 DONE n=24 fid=1 error=0 value=0x0 expect=0 ok=1 count=23 time=182166985
+BE_MVP_G0: MVPINIT 23 CALL n=25 fid=3 target=1 bits=0x0 count=23 time=182168488
+BE_MVP:MGMT hart=1 domain=0 run=1 seq=9 fid=restart target=1 target_run=2 result=0 target_state=restarted ticks=0xa1f9cb8 service=0x347157
+BE_MVP:12 DOMAIN_RESTARTED hart=2 domain=1 run=2 by=0 exits=331 sbi=330 ipi=0 tick=491 base=14 time=0 dbcn_write=211 dbcn_read=105 dbcn_byte=0 srst=0 refused=0 lines=121 take=0 ring_peak=0x858 entered=0xa52fef8 dropped=0x0 notices=none taken=0xa2401b4 cleared=0xa3f6e71 placed=0xa4a0634 hashed=0xa52f0d5 sha256=c6abdf2f19025433ec666f7f5a8f70713731387442132bcadbe4ac9b39fca51e ticks=0xa5301dd
+BE_MVP_G1: [    0.000000] Linux version 7.2.0 (be@beryllium) (riscv64-linux-gnu-gcc (GCC) 16.2.1 20260819 (Red Hat Cross 16.2.1-1), GNU ld version 2.46.1-1.fc44) #1 PREEMPT Sun Aug 16 21:32:26 UTC 2026
+BE_MVP_G1: [    0.000000] Machine model: Beryllium MVP guest
+BE_MVP_G1: [    0.000000] SBI specification v2.0 detected
+BE_MVP_G1: [    0.000000] SBI implementation ID=0x4245 Version=0x7
+BE_MVP_G1: [    0.000000] SBI TIME extension detected
+BE_MVP_G1: [    0.000000] SBI SRST extension detected
+BE_MVP_G1: [    0.000000] SBI DBCN extension detected
+BE_MVP_G1: [    0.000000] earlycon: sbi0 at I/O port 0x0 (options '')
+BE_MVP_G1: [    0.000000] printk: legacy bootconsole [sbi0] enabled
+BE_MVP_G0: MVPINIT 23 DONE n=25 fid=3 error=0 value=0x0 expect=0 ok=1 count=23 time=185859980
+BE_MVP_G1: [    0.000000] OF: reserved mem: Reserved memory: No reserved-memory node in the DT
+BE_MVP_G1: [    0.000000] riscv: base ISA extensions acim
+BE_MVP_G1: [    0.000000] riscv: ELF capabilities acim
+BE_MVP_G1: [    0.000000] Ticket spinlock: enabled
+BE_MVP_G1: [    0.000000] Zone ranges:
+BE_MVP_G1: [    0.000000]   DMA32    [mem 0x0000000080000000-0x0000000083ffffff]
+BE_MVP_G1: [    0.000000]   Normal   empty
+BE_MVP_G1: [    0.000000] Movable zone start for each node
+BE_MVP_G1: [    0.000000] Early memory node ranges
+BE_MVP_G1: [    0.000000]   node   0: [mem 0x0000000080000000-0x0000000083ffffff]
+BE_MVP_G1: [    0.000000] Initmem setup node 0 [mem 0x0000000080000000-0x0000000083ffffff]
+BE_MVP_G1: [    0.000000] Kernel command line: earlycon=sbi console=hvc0 panic=-1 oops=panic panic_on_warn=1 -- be.guest=1 be.role=restart-prot be.pages=0x84000000,0x84001000 be.deny=store@0x84000ff8 be.steps=B40:50,N5,B6:500,N5,B40:50,H///B4:100,N5,B3:100,N1
+BE_MVP_G1: ,R//B3:100,N2,X/B3:100,E
+BE_MVP_G1: [    0.000000] printk: log buffer data + meta data: 131072 + 458752 = 589824 bytes
+BE_MVP_G1: [    0.000000] Dentry cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+BE_MVP_G1: [    0.000000] Inode-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+BE_MVP_G1: [    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 16384
+BE_MVP_G1: [    0.000000] mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+BE_MVP_G1: [    0.000000] SLUB: HWalign=64, Order=0-1, MinObjects=0, CPUs=1, Nodes=1
+BE_MVP:11 TICK_PROBE hart=2 domain=1 sent=0xa5456ed received=0xa570381 answered=0xa570381 spv=1
+BE_MVP_G1: [    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+BE_MVP_G1: [    0.000000] riscv-intc: 64 local interrupts mapped
+BE_MVP_G1: [    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+BE_MVP_G1: [    0.000000] clocksource: riscv_clocksource: mask: 0xffffffffffffffff max_cycles: 0x588fe9dc0, max_idle_ns: 440795202592 ns
+BE_MVP_G1: [    0.000023] sched_clock: 64 bits at 24MHz, resolution 41ns, wraps every 4398046511097ns
+BE_MVP_G1: [    0.000342] riscv-timer: Timer interrupt in S-mode is available via sstc extension
+BE_MVP_G1: [    0.001354] Calibrating delay loop (skipped), value calculated using timer frequency.. 48.00 BogoMIPS (lpj=96000)
+BE_MVP_G1: [    0.001438] pid_max: default: 32768 minimum: 301
+BE_MVP_G1: [    0.002196] Mount-cache hash table entries: 512 (order: 0, 4096 bytes, linear)
+BE_MVP_G1: [    0.002224] Mountpoint-cache hash table entries: 512 (order: 0, 4096 bytes, linear)
+BE_MVP_G1: [    0.003658] VFS: Finished mounting rootfs on nullfs
+BE_MVP_G1: [    0.008167] ASID allocator using 16 bits (65536 entries)
+BE_MVP_G1: [    0.010532] Memory: 61048K/65536K available (1131K kernel code, 568K rwdata, 372K rodata, 376K init, 211K bss, 3840K reserved, 0K cma-reserved)
+BE_MVP_G1: [    0.013223] clocksource: Switched to clocksource riscv_clocksource
+BE_MVP_G1: [    0.029877] cpu0: scalar unaligned word access speed is 7.85x byte access speed (fast)
+BE_MVP_G1: [    0.033305] workingset: timestamp_bits=62 (anon: 57) max_order=14 bucket_order=0 (anon: 0)
+BE_MVP_G1: [    0.034053] printk: legacy console [hvc0] enabled
+BE_MVP_G1: [    0.034053] printk: legacy console [hvc0] enabled
+BE_MVP_G1: [    0.034145] printk: legacy bootconsole [sbi0] disabled
+BE_MVP_G1: [    0.034145] printk: legacy bootconsole [sbi0] disabled
+BE_MVP_G1: [    0.038578] clk: Disabling unused clocks
+BE_MVP_G1: [    0.050291] Freeing unused kernel image (initmem) memory: 376K
+BE_MVP_G1: [    0.050339] Kernel memory protection not selected by kernel config.
+BE_MVP_G1: [    0.050376] Run /init as init process
+BE_MVP_G0: MVPINIT 22 RESTART ack seen=4 n=26 count=23 time=187385217
+BE_MVP_G1: MVPINIT 01 START guest=1 pid=1
+BE_MVP_G1: MVPINIT 02 UNAME release=7.2.0 machine=riscv64
+BE_MVP_G1: MVPINIT 22 RESTART args role=prot request=0x84000000 response=0x84001000 denials=1
+BE_MVP_G1: MVPINIT 22 RESTART script lists=7 steps=16 sha256=bd2d4e8fcb0dc065
+BE_MVP_G1: [    0.057132] be_mgmt: loading out-of-tree module taints kernel.
+BE_MVP_G1: MVPINIT 22 RESTART stage read=4 word=0x4245535400000004 count=0 time=187288335
+BE_MVP:DENY hart=2 domain=1 seq=1 kind=read-only cause=0x17 injected=0x7 gpa=0x84000ff8 htval=0x210003fe htinst=0x3023 stval=0x3f9193aff8 sepc=0x16934 vsstatus=0x200000022 vstvec=0xffffffff8011ba30 ticks=0xa6e1c75 service=0x3b
+BE_MVP_G1: MVPINIT 08 DENIED n=1 kind=store gpa=0x84000ff8 va=0x3f9193aff8 pc=0x16934 signo=11 code=2 observed=1 unchanged=1
+BE_MVP_G1: MVPINIT 22 RESTART ack write=4 count=0 time=187358339
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=1 time=189837567
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=2 time=192332741
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=3 time=194828168
+BE_MVP_G0: MVPINIT 22 RESTART intent seen=4 kind=sync n=27 count=23 time=197370802
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=4 time=197324328
+BE_MVP_G0: MVPINIT 22 RESTART stage write=5 n=28 count=23 time=197372762
+BE_MVP_G1: MVPINIT 22 RESTART intent write=4 kind=sync n=2 count=4 time=197326831
+BE_MVP_G1: MVPINIT 22 RESTART go stage=5 word=0x4245535400000005 n=2 count=4 time=197420806
+BE_MVP_G1: MVPINIT 22 RESTART ack write=5 n=2 count=4 time=197422345
+BE_MVP_G0: MVPINIT 22 RESTART ack seen=5 n=29 count=23 time=197466616
+BE_MVP_G1: MVPINIT 22 RESTART beat n=3 count=5 time=199915885
+BE_MVP_G1: MVPINIT 22 RESTART beat n=3 count=6 time=202411329
+BE_MVP_G0: MVPINIT 22 RESTART intent seen=5 kind=reboot n=30 count=23 time=204955764
+BE_MVP_G1: MVPINIT 22 RESTART beat n=3 count=7 time=204907782
+BE_MVP_G0: MVPINIT 22 RESTART stage write=6 n=31 count=23 time=204957755
+BE_MVP_G1: MVPINIT 22 RESTART intent write=5 kind=reboot n=4 count=7 time=204909390
+BE_MVP_G1: MVPINIT 22 RESTART go stage=6 word=0x4245535400000006 n=4 count=7 time=205004678
+BE_MVP_G1: MVPINIT 05 RESULT pass
+BE_MVP_G1: MVPINIT 25 RESET how=reboot n=5 count=7 time=205007158
+BE_MVP_G1: [    0.797534] reboot: Restarting system
+BE_MVP:MGMT hart=2 domain=1 run=2 seq=1 fid=reboot type=cold target=1 target_run=3 result=0 target_state=restarted ticks=0xb7c2c2d service=0x34dcac
+BE_MVP:12 DOMAIN_RESTARTED hart=2 domain=1 run=3 by=1 exits=174 sbi=173 ipi=0 tick=74 base=14 time=0 dbcn_write=120 dbcn_read=38 dbcn_byte=0 srst=0 refused=0 lines=75 take=0 ring_peak=0x920 entered=0xbaef94e dropped=0x0 notices=none taken=0xb802e0f cleared=0xb9b9916 placed=0xba6157d hashed=0xbaef5ef sha256=c6abdf2f19025433ec666f7f5a8f70713731387442132bcadbe4ac9b39fca51e ticks=0xbaef983
+BE_MVP_G1: [    0.000000] Linux version 7.2.0 (be@beryllium) (riscv64-linux-gnu-gcc (GCC) 16.2.1 20260819 (Red Hat Cross 16.2.1-1), GNU ld version 2.46.1-1.fc44) #1 PREEMPT Sun Aug 16 21:32:26 UTC 2026
+BE_MVP_G1: [    0.000000] Machine model: Beryllium MVP guest
+BE_MVP_G1: [    0.000000] SBI specification v2.0 detected
+BE_MVP_G1: [    0.000000] SBI implementation ID=0x4245 Version=0x7
+BE_MVP_G1: [    0.000000] SBI TIME extension detected
+BE_MVP_G1: [    0.000000] SBI SRST extension detected
+BE_MVP_G1: [    0.000000] SBI DBCN extension detected
+BE_MVP_G1: [    0.000000] earlycon: sbi0 at I/O port 0x0 (options '')
+BE_MVP_G1: [    0.000000] printk: legacy bootconsole [sbi0] enabled
+BE_MVP_G1: [    0.000000] OF: reserved mem: Reserved memory: No reserved-memory node in the DT
+BE_MVP_G1: [    0.000000] riscv: base ISA extensions acim
+BE_MVP_G1: [    0.000000] riscv: ELF capabilities acim
+BE_MVP_G1: [    0.000000] Ticket spinlock: enabled
+BE_MVP_G1: [    0.000000] Zone ranges:
+BE_MVP_G1: [    0.000000]   DMA32    [mem 0x0000000080000000-0x0000000083ffffff]
+BE_MVP_G1: [    0.000000]   Normal   empty
+BE_MVP_G1: [    0.000000] Movable zone start for each node
+BE_MVP_G1: [    0.000000] Early memory node ranges
+BE_MVP_G1: [    0.000000]   node   0: [mem 0x0000000080000000-0x0000000083ffffff]
+BE_MVP_G1: [    0.000000] Initmem setup node 0 [mem 0x0000000080000000-0x0000000083ffffff]
+BE_MVP_G1: [    0.000000] Kernel command line: earlycon=sbi console=hvc0 panic=-1 oops=panic panic_on_warn=1 -- be.guest=1 be.role=restart-prot be.pages=0x84000000,0x84001000 be.deny=store@0x84000ff8 be.steps=B40:50,N5,B6:500,N5,B40:50,H///B4:100,N5,B3:100,N1
+BE_MVP_G1: ,R//B3:100,N2,X/B3:100,E
+BE_MVP_G1: [    0.000000] printk: log buffer data + meta data: 131072 + 458752 = 589824 bytes
+BE_MVP_G1: [    0.000000] Dentry cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+BE_MVP_G1: [    0.000000] Inode-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+BE_MVP_G1: [    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 16384
+BE_MVP_G1: [    0.000000] mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+BE_MVP_G1: [    0.000000] SLUB: HWalign=64, Order=0-1, MinObjects=0, CPUs=1, Nodes=1
+BE_MVP:11 TICK_PROBE hart=2 domain=1 sent=0xbb133a1 received=0xbb2fa1d answered=0xbb2fa1d spv=1
+BE_MVP_G1: [    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+BE_MVP_G1: [    0.000000] riscv-intc: 64 local interrupts mapped
+BE_MVP_G1: [    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+BE_MVP_G1: [    0.000000] clocksource: riscv_clocksource: mask: 0xffffffffffffffff max_cycles: 0x588fe9dc0, max_idle_ns: 440795202592 ns
+BE_MVP_G1: [    0.000014] sched_clock: 64 bits at 24MHz, resolution 41ns, wraps every 4398046511097ns
+BE_MVP_G1: [    0.000174] riscv-timer: Timer interrupt in S-mode is available via sstc extension
+BE_MVP_G1: [    0.000756] Calibrating delay loop (skipped), value calculated using timer frequency.. 48.00 BogoMIPS (lpj=96000)
+BE_MVP_G1: [    0.000797] pid_max: default: 32768 minimum: 301
+BE_MVP_G1: [    0.001298] Mount-cache hash table entries: 512 (order: 0, 4096 bytes, linear)
+BE_MVP_G1: [    0.001324] Mountpoint-cache hash table entries: 512 (order: 0, 4096 bytes, linear)
+BE_MVP_G1: [    0.002707] VFS: Finished mounting rootfs on nullfs
+BE_MVP_G1: [    0.007382] ASID allocator using 16 bits (65536 entries)
+BE_MVP_G1: [    0.008414] Memory: 61072K/65536K available (1131K kernel code, 568K rwdata, 372K rodata, 376K init, 211K bss, 3840K reserved, 0K cma-reserved)
+BE_MVP_G1: [    0.011363] clocksource: Switched to clocksource riscv_clocksource
+BE_MVP_G1: [    0.027963] cpu0: scalar unaligned word access speed is 7.85x byte access speed (fast)
+BE_MVP_G1: [    0.031404] workingset: timestamp_bits=62 (anon: 57) max_order=14 bucket_order=0 (anon: 0)
+BE_MVP_G1: [    0.032068] printk: legacy console [hvc0] enabled
+BE_MVP_G1: [    0.032068] printk: legacy console [hvc0] enabled
+BE_MVP_G1: [    0.032159] printk: legacy bootconsole [sbi0] disabled
+BE_MVP_G1: [    0.032159] printk: legacy bootconsole [sbi0] disabled
+BE_MVP_G1: [    0.035975] clk: Disabling unused clocks
+BE_MVP_G1: [    0.047589] Freeing unused kernel image (initmem) memory: 376K
+BE_MVP_G1: [    0.047631] Kernel memory protection not selected by kernel config.
+BE_MVP_G1: [    0.047666] Run /init as init process
+BE_MVP_G1: MVPINIT 01 START guest=1 pid=1
+BE_MVP_G1: MVPINIT 02 UNAME release=7.2.0 machine=riscv64
+BE_MVP_G1: MVPINIT 22 RESTART args role=prot request=0x84000000 response=0x84001000 denials=1
+BE_MVP_G1: MVPINIT 22 RESTART script lists=7 steps=16 sha256=bd2d4e8fcb0dc065
+BE_MVP_G1: [    0.053596] be_mgmt: loading out-of-tree module taints kernel.
+BE_MVP_G1: MVPINIT 22 RESTART stage read=6 word=0x4245535400000006 count=0 time=209998670
+BE_MVP:DENY hart=2 domain=1 seq=1 kind=read-only cause=0x17 injected=0x7 gpa=0x84000ff8 htval=0x210003fe htinst=0x3023 stval=0x3fb2220ff8 sepc=0x16934 vsstatus=0x200000022 vstvec=0xffffffff8011ba30 ticks=0xbc8a37f service=0x47
+BE_MVP_G1: MVPINIT 08 DENIED n=1 kind=store gpa=0x84000ff8 va=0x3fb2220ff8 pc=0x16934 signo=11 code=2 observed=1 unchanged=1
+BE_MVP_G0: MVPINIT 22 RESTART ack seen=6 n=32 count=23 time=210140588
+BE_MVP_G1: MVPINIT 22 RESTART ack write=6 count=0 time=210093591
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=1 time=212589199
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=2 time=215083139
+BE_MVP_G0: MVPINIT 22 RESTART intent seen=6 kind=panic n=33 count=23 time=217625994
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=3 time=217576868
+BE_MVP_G0: MVPINIT 22 RESTART stage write=7 n=34 count=23 time=217627648
+BE_MVP_G1: MVPINIT 22 RESTART intent write=6 kind=panic n=2 count=3 time=217579041
+BE_MVP_G1: MVPINIT 22 RESTART go stage=7 word=0x4245535400000007 n=2 count=3 time=217674892
+BE_MVP_G1: MVPINIT 05 RESULT pass
+BE_MVP_G1: MVPINIT 25 RESET how=panic n=3 count=3 time=217677516
+BE_MVP_G1: [    0.375624] Kernel panic - not syncing: Attempted to kill init! exitcode=0x00000000
+BE_MVP:MGMT hart=2 domain=1 run=3 seq=1 fid=reboot type=cold target=1 target_run=4 result=0 target_state=restarted ticks=0xc3d810b service=0x34dd93
+BE_MVP:12 DOMAIN_RESTARTED hart=2 domain=1 run=4 by=1 exits=148 sbi=147 ipi=0 tick=35 base=14 time=0 dbcn_write=109 dbcn_read=23 dbcn_byte=0 srst=0 refused=0 lines=68 take=0 ring_peak=0xba8 entered=0xc705e41 dropped=0x0 notices=none taken=0xc418330 cleared=0xc5d0182 placed=0xc677cfb hashed=0xc705b68 sha256=c6abdf2f19025433ec666f7f5a8f70713731387442132bcadbe4ac9b39fca51e ticks=0xc705e6c
+BE_MVP_G1: [    0.000000] Linux version 7.2.0 (be@beryllium) (riscv64-linux-gnu-gcc (GCC) 16.2.1 20260819 (Red Hat Cross 16.2.1-1), GNU ld version 2.46.1-1.fc44) #1 PREEMPT Sun Aug 16 21:32:26 UTC 2026
+BE_MVP_G1: [    0.000000] Machine model: Beryllium MVP guest
+BE_MVP_G1: [    0.000000] SBI specification v2.0 detected
+BE_MVP_G1: [    0.000000] SBI implementation ID=0x4245 Version=0x7
+BE_MVP_G1: [    0.000000] SBI TIME extension detected
+BE_MVP_G1: [    0.000000] SBI SRST extension detected
+BE_MVP_G1: [    0.000000] SBI DBCN extension detected
+BE_MVP_G1: [    0.000000] earlycon: sbi0 at I/O port 0x0 (options '')
+BE_MVP_G1: [    0.000000] printk: legacy bootconsole [sbi0] enabled
+BE_MVP_G1: [    0.000000] OF: reserved mem: Reserved memory: No reserved-memory node in the DT
+BE_MVP_G1: [    0.000000] riscv: base ISA extensions acim
+BE_MVP_G1: [    0.000000] riscv: ELF capabilities acim
+BE_MVP_G1: [    0.000000] Ticket spinlock: enabled
+BE_MVP_G1: [    0.000000] Zone ranges:
+BE_MVP_G1: [    0.000000]   DMA32    [mem 0x0000000080000000-0x0000000083ffffff]
+BE_MVP_G1: [    0.000000]   Normal   empty
+BE_MVP_G1: [    0.000000] Movable zone start for each node
+BE_MVP_G1: [    0.000000] Early memory node ranges
+BE_MVP_G1: [    0.000000]   node   0: [mem 0x0000000080000000-0x0000000083ffffff]
+BE_MVP_G1: [    0.000000] Initmem setup node 0 [mem 0x0000000080000000-0x0000000083ffffff]
+BE_MVP_G1: [    0.000000] Kernel command line: earlycon=sbi console=hvc0 panic=-1 oops=panic panic_on_warn=1 -- be.guest=1 be.role=restart-prot be.pages=0x84000000,0x84001000 be.deny=store@0x84000ff8 be.steps=B40:50,N5,B6:500,N5,B40:50,H///B4:100,N5,B3:100,N1
+BE_MVP_G1: ,R//B3:100,N2,X/B3:100,E
+BE_MVP_G1: [    0.000000] printk: log buffer data + meta data: 131072 + 458752 = 589824 bytes
+BE_MVP_G1: [    0.000000] Dentry cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+BE_MVP_G1: [    0.000000] Inode-cache hash table entries: 4096 (order: 3, 32768 bytes, linear)
+BE_MVP_G1: [    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 16384
+BE_MVP_G1: [    0.000000] mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+BE_MVP_G1: [    0.000000] SLUB: HWalign=64, Order=0-1, MinObjects=0, CPUs=1, Nodes=1
+BE_MVP_G1: [    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+BE_MVP_G1: [    0.000000] riscv-intc: 64 local interrupts mapped
+BE_MVP:11 TICK_PROBE hart=2 domain=1 sent=0xc72804c received=0xc745f11 answered=0xc745f11 spv=1
+BE_MVP_G1: [    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+BE_MVP_G1: [    0.000000] clocksource: riscv_clocksource: mask: 0xffffffffffffffff max_cycles: 0x588fe9dc0, max_idle_ns: 440795202592 ns
+BE_MVP_G1: [    0.000014] sched_clock: 64 bits at 24MHz, resolution 41ns, wraps every 4398046511097ns
+BE_MVP_G1: [    0.000174] riscv-timer: Timer interrupt in S-mode is available via sstc extension
+BE_MVP_G1: [    0.000740] Calibrating delay loop (skipped), value calculated using timer frequency.. 48.00 BogoMIPS (lpj=96000)
+BE_MVP_G1: [    0.000780] pid_max: default: 32768 minimum: 301
+BE_MVP_G1: [    0.001252] Mount-cache hash table entries: 512 (order: 0, 4096 bytes, linear)
+BE_MVP_G1: [    0.001277] Mountpoint-cache hash table entries: 512 (order: 0, 4096 bytes, linear)
+BE_MVP_G1: [    0.002596] VFS: Finished mounting rootfs on nullfs
+BE_MVP_G1: [    0.007169] ASID allocator using 16 bits (65536 entries)
+BE_MVP_G1: [    0.008178] Memory: 61072K/65536K available (1131K kernel code, 568K rwdata, 372K rodata, 376K init, 211K bss, 3840K reserved, 0K cma-reserved)
+BE_MVP_G1: [    0.012105] clocksource: Switched to clocksource riscv_clocksource
+BE_MVP_G1: [    0.028908] cpu0: scalar unaligned word access speed is 56.71x byte access speed (fast)
+BE_MVP_G1: [    0.036612] workingset: timestamp_bits=62 (anon: 57) max_order=14 bucket_order=0 (anon: 0)
+BE_MVP_G1: [    0.042359] printk: legacy console [hvc0] enabled
+BE_MVP_G1: [    0.042359] printk: legacy console [hvc0] enabled
+BE_MVP_G1: [    0.043045] printk: legacy bootconsole [sbi0] disabled
+BE_MVP_G1: [    0.043045] printk: legacy bootconsole [sbi0] disabled
+BE_MVP_G1: [    0.064922] clk: Disabling unused clocks
+BE_MVP_G1: [    0.159072] Freeing unused kernel image (initmem) memory: 376K
+BE_MVP_G1: [    0.159372] Kernel memory protection not selected by kernel config.
+BE_MVP_G1: [    0.159629] Run /init as init process
+BE_MVP_G1: MVPINIT 01 START guest=1 pid=1
+BE_MVP_G1: MVPINIT 02 UNAME release=7.2.0 machine=riscv64
+BE_MVP_G1: MVPINIT 22 RESTART args role=prot request=0x84000000 response=0x84001000 denials=1
+BE_MVP_G1: MVPINIT 22 RESTART script lists=7 steps=16 sha256=bd2d4e8fcb0dc065
+BE_MVP_G1: [    0.204355] be_mgmt: loading out-of-tree module taints kernel.
+BE_MVP_G1: MVPINIT 22 RESTART stage read=7 word=0x4245535400000007 count=0 time=226605089
+BE_MVP:DENY hart=2 domain=1 seq=1 kind=read-only cause=0x17 injected=0x7 gpa=0x84000ff8 htval=0x210003fe htinst=0x3023 stval=0x3f8c41bff8 sepc=0x16934 vsstatus=0x200000022 vstvec=0xffffffff8011ba30 ticks=0xcc8921f service=0x18c
+BE_MVP_G1: MVPINIT 08 DENIED n=1 kind=store gpa=0x84000ff8 va=0x3f8c41bff8 pc=0x16934 signo=11 code=2 observed=1 unchanged=1
+BE_MVP_G0: MVPINIT 22 RESTART ack seen=7 n=35 count=23 time=227134076
+BE_MVP_G1: MVPINIT 22 RESTART ack write=7 count=0 time=227131887
+BE_MVP_G0: MVPINIT 05 RESULT pass
+BE_MVP_G0: MVPINIT 06 POWER_OFF
+BE_MVP_G0: [    8.931153] reboot: Power down
+BE_MVP:12 DOMAIN_SHUTDOWN hart=1 domain=0 exits=377 sbi=374 ipi=0 tick=781 base=14 time=0 dbcn_write=216 dbcn_read=134 dbcn_byte=0 srst=1 refused=0 lines=123 take=0 ring_peak=0x8e0 entered=0x78c6 ticks=0xcceba10
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=1 time=229660790
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=2 time=232151540
+BE_MVP_G1: MVPINIT 22 RESTART beat n=1 count=3 time=234646355
+BE_MVP_G1: MVPINIT 05 RESULT pass
+BE_MVP_G1: MVPINIT 06 POWER_OFF
+BE_MVP_G1: [    0.556386] reboot: Power down
+BE_MVP:12 DOMAIN_SHUTDOWN hart=2 domain=1 exits=142 sbi=141 ipi=0 tick=51 base=14 time=0 dbcn_write=102 dbcn_read=24 dbcn_byte=0 srst=1 refused=0 lines=66 take=0 ring_peak=0xba8 entered=0xc705e41 ticks=0xd407b23
+BE_MVP:13 RUN_COMPLETE domains=2 records=493 wakes=844 idle_ticks=0xd32cb89 overlap_ticks=0x5e5bcf ticks=0xd440eac
+BE_MVP:20 REGISTERS at=terminal r0=f48dade8974cd1dca13caa89d2e8194baa5f602e979260241428668a47664d1f r1=4012bad2107e429df5faba21e8093f71c159e052c014dbb169b58ad55ab4b06e r2=1328dc6387f803e52441e4fe98704d2f7369d78f0c778ac99f3946ef88149477 r3=c6abdf2f19025433ec666f7f5a8f70713731387442132bcadbe4ac9b39fca51e
+BE_MVP:14 SHUTDOWN type=0 reason=0
+Domain commit hart0: committed=1 pmp_faults=0 blocked_calls=0 failed_calls=0
+Domain commit hart0: menvcfg=0x80000000000000c0 mseccfg=0x0000000000000000
+Domain commit hart0: pmpcfg=18181d1d1b1b1918181b1d1819000000
+Domain commit hart0: pmpaddr0=0x0000000020007fff,0x0000000020017fff,0x00000000408013ff,0x00000000408023ff,0x000000004080b7ff,0x000000004080f7ff,0x00000000408217ff,0x0000000003000fff
+Domain commit hart0: pmpaddr8=0x0000000009000fff,0x0000000040804fff,0x000000004081afff,0x0000000000801fff,0x0000000040813fff,0x0000000000000000,0x0000000000000000,0x0000000000000000
+Domain commit hart1: committed=1 pmp_faults=0 blocked_calls=0 failed_calls=0
+Domain commit hart1: menvcfg=0x80000000000000c0 mseccfg=0x0000000000000000
+Domain commit hart1: pmpcfg=18181b191d1b18181d18191b1f000000
+Domain commit hart1: pmpaddr0=0x0000000020007fff,0x0000000020017fff,0x00000000460001ff,0x00000000460005ff,0x00000000408027ff,0x00000000408187ff,0x0000000003000fff,0x0000000009000fff
+Domain commit hart1: pmpaddr8=0x000000004081cfff,0x0000000000801fff,0x0000000040809fff,0x0000000040811fff,0x00000000447fffff,0x0000000000000000,0x0000000000000000,0x0000000000000000
+Domain commit hart2: committed=1 pmp_faults=0 blocked_calls=0 failed_calls=0
+Domain commit hart2: menvcfg=0x80000000000000c0 mseccfg=0x0000000000000000
+Domain commit hart2: pmpcfg=1818191b1d1b18181d18191b191f0000
+Domain commit hart2: pmpaddr0=0x0000000020007fff,0x0000000020017fff,0x00000000460001ff,0x00000000460005ff,0x00000000408027ff,0x00000000408197ff,0x0000000003000fff,0x0000000009000fff
+Domain commit hart2: pmpaddr8=0x000000004081cfff,0x0000000000801fff,0x000000004080dfff,0x0000000040815fff,0x000000004237ffff,0x00000000457fffff,0x0000000000000000,0x0000000000000000
+Domain commit hart3: committed=0 pmp_faults=0 blocked_calls=0 failed_calls=0
+Domain commit hart4: committed=0 pmp_faults=0 blocked_calls=0 failed_calls=0
+Domain commit hart5: committed=0 pmp_faults=0 blocked_calls=0 failed_calls=0
+Domain commit hart6: committed=0 pmp_faults=0 blocked_calls=0 failed_calls=0
+Domain commit hart7: committed=0 pmp_faults=0 blocked_calls=0 failed_calls=0

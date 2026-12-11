@@ -237,8 +237,9 @@ REMAP_ROLES = {0: ("remap-writer", 0x4), 1: ("remap-reader", 0x2)}
 REMAP_PACE, REMAP_LIMIT = 0x14, 0x3c
 # restart (planning/mvp-m18-design.md, 4.13): its variant, the plain
 # guest's alone; each VS domain's role and denied accesses, anchor's
-# without the secret page; and the chain, whose form the M18 interfaces
-# fix (5.2, 5.3): each VS domain's be.steps, VS domain 0's one list.
+# without the secret page; and the chain, scenarios/restart/steps.json
+# (be-mvp-restart-steps-v1), whose form restart_steps() checks: each VS
+# domain's be.steps, VS domain 0's one list.
 RESTART_VARIANTS, RESTART_PAGES = ("restart",), 2
 RESTART_ROLES = {
     0: ("restart-host", (("store", 1, 0xff8), ("load", "G1_HPA", 0),
