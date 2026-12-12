@@ -165,6 +165,11 @@ the last step of `check`) holds:
   references/       M9's post-link reference manifests, every one, with
                     their pins (BUILD/references/TOOLCHAIN/IMAGE.json and
                     IMAGE.sha256; mvp/docs/log-profile.md, 5.3)
+  restart-tests/    M18: references/gcc/NAME.json and NAME.sha256, the log
+                    reference of each restart row that an n line of
+                    records/restart-counts.txt names, with its pin, from
+                    BUILD/restart-tests/references/gcc/: each the file
+                    whose SHA-256 the line's reference_sha256= gives
   refusals.tsv      each QEMU run's, session's, and U-Boot rehearsal
                     case's attempts, refused attempts, and boot harts
   costs.tsv         the costs the capture checker derives from each passing
@@ -273,7 +278,10 @@ SHA-256 the run recorded, as
 must a v2 or v3 run's authority report, and a v3 run's measured inputs,
 looked up by their checked file names in BUILD/guest; its image is looked
 up by its SHA-256 among BUILD's images. A reference is looked up by the
-record's toolchain and image among BUILD/references' files, never by path.
+record's toolchain and image among BUILD/references' files, never by path;
+a restart counts' n line's log reference (M18) is read at
+BUILD/restart-tests/references/gcc/NAME.json alone, NAME the row of the
+test attempt that the line names, by that attempt's image's checked form.
 The tools the bundler runs are at fixed paths: the lock tool, B0's
 retention tool, the capture checker, the platform record's generator, and
 git (read-only, with GIT_OPTIONAL_LOCKS=0).
@@ -282,7 +290,8 @@ files, no time stamps, and the repository root and HOME rewritten to
 <repo> and <home>, then the code names. Missing or stale inputs refuse the
 bundle: a missing record, an incomplete suite, a QEMU attempt whose image
 or reference changed, a missing reference or export, a test suite whose
-runs are not its declaration's.
+runs are not its declaration's, a log reference that restart's counts name
+and BUILD does not hold as named.
 Code names (Plan revision M4-A.1, planning/mvp-m4-plan.md): in the
 development bundle and a board record, after the prefixes, an ssh target's
 user@host becomes <board-ssh> and an IPv4 literal <ip>, which stand for the
@@ -1170,6 +1179,72 @@ def restart_counts(path, tests, cases, expect, attempts):
     return last
 
 
+def restart_references(build, path, attempts, rewrite):
+    """M18-4: the log references that the restart counts' record at PATH
+    names, one for each n line (tests/check-restart.py's n_fields()): its
+    row's BUILD/restart-tests/references/gcc/NAME.json, NAME the row whose
+    test image the line's attempt ran among ATTEMPTS (restart's test
+    suite's), held as references() holds a reference (its schema, its
+    image NAME, its toolchain gcc, its run class), with its pin
+    NAME.sha256, it and its pin as the bundle's REWRITE leaves them, and
+    its SHA-256 the line's reference_sha256=, so that the bundle's copy is
+    the file that the line names, and the one that judged the attempt (the
+    log reference's SHA-256 in its capture check's record, STEM.result.json
+    of restart's test suite, which the bundle holds). {NAME: its path}."""
+    rows = {item["stem"]: RESTART_TEST_ELF_FORM.match(item["elf"]).group(1)
+            for item in attempts}
+    found = {}
+    for words in map(str.split, path.read_text(
+            encoding="utf-8", errors="replace").splitlines()):
+        if words[:1] != ["n"]:
+            continue
+        stem = "".join(words[1:2])
+        if stem not in rows:
+            raise Refused(f"the restart counts' n line names "
+                          f"{stem or 'no attempt'}, which is no attempt of "
+                          "restart's test suite")
+        name = rows[stem]
+        reference = build / "restart-tests" / "references" / "gcc" / \
+            f"{name}.json"
+        if not reference.is_file():
+            raise Refused(f"{stem}'s n line names {name}'s log reference, "
+                          f"which BUILD lacks ({reference}); run make -C mvp "
+                          "restart-test-check")
+        data, pin = reference.read_bytes(), reference.with_suffix(".sha256")
+        try:
+            value = json.loads(data)
+            form = (value["schema"], value["image"], value["toolchain"],
+                    value["contract"]["run"] in RUN_CLASSES) == (
+                        REFERENCE_SCHEMA, name, "gcc", True)
+        except (ValueError, KeyError, TypeError):
+            form = False
+        if not form:
+            raise Refused(f"{reference} is not gcc/{name}'s log reference "
+                          f"({REFERENCE_SCHEMA})")
+        if not pin.is_file() or pin.read_bytes() != \
+                f"{sha(data)}  {reference.name}\n".encode("ascii"):
+            raise Refused(f"{pin} is not the pin of {reference.name}; run "
+                          "make -C mvp restart-test-check")
+        if any(rewrite(item) != item for item in (data, pin.read_bytes())):
+            raise Refused(f"the log reference {reference.name} is not as the "
+                          "bundle holds it: its rewrite changes it")
+        if f"reference_sha256={sha(data)}" not in words:
+            raise Refused(f"BUILD's {reference.name} is not the log reference "
+                          f"that {stem}'s n line names (reference_sha256=); "
+                          "run make -C mvp restart-test-check")
+        result = build / "qemu" / RESTART_TEST_SUITE[0] / f"{stem}.result.json"
+        try:
+            judged = json.loads(result.read_bytes())["log"]["reference"]
+        except (OSError, ValueError, KeyError, TypeError):
+            judged = None
+        if judged != sha(data):
+            raise Refused(f"BUILD's {reference.name} is not the log reference "
+                          f"that judged {stem} ({result.name}: {judged}); run "
+                          "make -C mvp restart-test-check")
+        found[name] = reference
+    return found
+
+
 def qemu_attempts(build, runs=None, images=(), facts=None):
     """The suite's attempts, each bound to its image now; with RUNS
     (test_runs(), remap_test_runs(), restart_test_runs()) and FACTS
@@ -1708,6 +1783,11 @@ def development(build, out, home, tests=IO_TESTS, cases=IO_CASES,
         restart_cases, build / "gen" / "restart" / "expect" /
         "restart.json", attempts + restart_attempts) \
         if restarted is not None else ""
+    # M18-4: the log references that its n lines name, bundled under
+    # restart-tests/ (restart_references()).
+    restart_named = restart_references(
+        build, build / "records" / "restart-counts.txt", restart_attempts,
+        rewrite) if restarted is not None else {}
     sessions_root, sessions_summary, sessions = session_attempts(build)
     boundary_trees(sessions, images)
     made = rehearsal_cases(build, images)
@@ -1807,6 +1887,9 @@ def development(build, out, home, tests=IO_TESTS, cases=IO_CASES,
         writer.copy(f"references/{toolchain}/{path.name}", path)
         writer.copy(f"references/{toolchain}/{image}.sha256",
                     path.with_suffix(".sha256"))
+    for path in sorted(restart_named.values()):
+        for item in (path, path.with_suffix(".sha256")):
+            writer.copy(f"restart-tests/references/gcc/{item.name}", item)
     refusals = ["\t".join(("kind", "toolchain", "run", "attempts", "refused",
                            "boot_harts", "verdict"))]
     for kind, table in (("qemu", runs), ("session", qemu_runs(sessions))):
@@ -4802,15 +4885,17 @@ def restart_bundle_cases(scratch, plain, case, refused):
     """M18: a synthetic build with restart's expectation, its boot ELF, its
     own attempt (GCC's k3-like, passing), its declaration (tests.json: a
     test on k3-like and k3-like-smepmp, t-a; an off copy's control on
-    k3-like, rva23, and plic, c-a-off), its test suite, and its test
-    images' check: refused without restart's image check's record, and
-    with it bundled, each of those among the bundle's files; each rule's
+    k3-like, rva23, and plic, c-a-off), its test suite, its test images'
+    check, and its rows' log references, t-a's named by the counts' n
+    lines: refused without restart's image check's record, and with it
+    bundled, each of those among the bundle's files; each rule's
     misbehaving input refused; then restart_row(), each way. PLAIN, a
     bundle of a build without restart, holds none of it."""
     text = (plain / "bundle.txt").read_text(encoding="ascii")
-    case("a build without restart bundles no restart test suite, and is "
-         "asked for none of its records", not (
-             plain / "qemu" / "restart-tests").exists() and not any(
+    case("a build without restart bundles no restart test suite and no log "
+         "reference of its rows, and is asked for none of its records",
+         not any((plain / name).exists() for name in (
+             "qemu/restart-tests", "restart-tests")) and not any(
                  word in text for word in (
                      "restart_test", *RESTART_RECORDS,
                      *RESTART_TEST_RECORDS)))
@@ -4828,6 +4913,10 @@ def restart_bundle_cases(scratch, plain, case, refused):
             (expect / "restart.json", "{}\n"), (elf, "restart\n")):
         path.write_text(body, encoding="ascii")
     reference_file(build, "gcc", "restart", "complete")
+    for name in ("t-a", "c-a-off"):
+        reference_file(build, "gcc", name, "post-launch-failure",
+                       base="restart-tests/references")
+    logged = build / "restart-tests" / "references" / "gcc" / "t-a.json"
     for suffix, body in (("console.log", "x\n"), ("check.txt", "x\n"),
                          ("oracle.json", "{}\n"),
                          ("boundary.txt", NOT_APPLICABLE),
@@ -4884,6 +4973,9 @@ def restart_bundle_cases(scratch, plain, case, refused):
             file_sha(directory / "be-mvp-boot.elf"), *(
                 ("on", mode, file_sha(tree), "confined") if on else
                 ("off", "-", "-", "-"))))
+    for run in ("t-a", "t-a-smepmp"):
+        (runs / f"gcc-{run}.1.result.json").write_text(json.dumps({
+            "log": {"reference": file_sha(logged)}}) + "\n", encoding="ascii")
     table = runs / "attempts.tsv"
     table.write_text("\n".join(("\t".join(ATTEMPT_COLUMNS), *rows.values()))
                      + "\n", encoding="ascii")
@@ -4905,7 +4997,8 @@ def restart_bundle_cases(scratch, plain, case, refused):
                     f"apart gcc/{run} reason=switch,boundary-off "
                     f"switches=EXTEND_LOG" for run in (
                         "c-a-off", "c-a-off-rva23", "c-a-off-plic")] + [
-                    f"n gcc-{run}.1 {'0' * 64} domain=1 run=2" for run in (
+                    f"n gcc-{run}.1 {'0' * 64} domain=1 run=2 "
+                    f"reference_sha256={file_sha(logged)}" for run in (
                         "t-a", "t-a-smepmp")] + [
                     f"p {stem} {'0' * 64} domain=1 run=2 restarted=1 "
                     f"entry=2", counted]) + "\n", encoding="utf-8")
@@ -4938,6 +5031,15 @@ def restart_bundle_cases(scratch, plain, case, refused):
          held == sorted(["summary.txt", "attempts.tsv"] + [
              f"{name}.{suffix}" for name in rows
              for suffix in (*ATTEMPT_FILES, "restart.txt")]))
+    pinned = (logged, logged.with_suffix(".sha256"))
+    placed = sorted(path.relative_to(out).as_posix() for path in (
+        out / "restart-tests").rglob("*") if path.is_file())
+    case("the log reference that the counts' n lines name joins the bundle "
+         "with its pin, byte for byte, under restart-tests/references/gcc/, "
+         "and no other row's", failed is None and placed == [
+             f"restart-tests/references/gcc/{item.name}" for item in pinned]
+         and all((out / name).read_bytes() == item.read_bytes()
+                 for name, item in zip(placed, pinned)))
     text, listed = ((out / name).read_text(encoding="ascii") if failed is None
                     else "" for name in ("bundle.txt", "images.sha256"))
     case("bundle.txt names restart's records and has its test suite's "
@@ -5025,9 +5127,71 @@ def restart_bundle_cases(scratch, plain, case, refused):
              "no unit of a bundled attempt"),
             ("an unfinished counts' record", counts,
              "BE_MVP_RESTART_COUNTS:", "BE_MVP_RESTART_COUNTZ:",
-             "did not finish")):
+             "did not finish"),
+            ("an n line of an attempt outside its test suite", counts,
+             "\nn gcc-t-a.1 ", f"\nn {stem} ",
+             f"names {stem}, which is no attempt of restart's test suite"),
+            ("an n line whose log reference BUILD lacks", logged, None, "",
+             "names t-a's log reference, which BUILD lacks"),
+            ("an n line's log reference whose pin is not its digest",
+             pinned[1], "  ", "0  ", "is not the pin of t-a.json"),
+            ("an n line that names a log reference other than BUILD's",
+             counts, "reference_sha256=", "reference_sha256=0",
+             "BUILD's t-a.json is not the log reference that gcc-t-a.1's")):
         case(f"restart's test suite: {name} refuses the bundle",
              wanted in edited(path, old, new))
+
+    def named(data, judged=True):
+        """The bundle's refusal with t-a's log reference made DATA, its pin
+        and the counts' n lines made to name it, and, where JUDGED, the
+        capture checks' records of the attempts that the n lines name, so
+        that only a rule on the file itself refuses it; all restored
+        after."""
+        results = tuple(runs / f"gcc-{run}.1.result.json"
+                        for run in ("t-a", "t-a-smepmp"))
+        files = (logged, pinned[1], counts, *results)
+        originals = [path.read_bytes() for path in files]
+        logged.write_bytes(data)
+        pinned[1].write_text(f"{sha(data)}  {logged.name}\n",
+                             encoding="ascii")
+        counts.write_bytes(originals[2].replace(
+            f"reference_sha256={sha(originals[0])}".encode("ascii"),
+            f"reference_sha256={sha(data)}".encode("ascii")))
+        for path in results if judged else ():
+            path.write_text(json.dumps({"log": {"reference": sha(data)}}) +
+                            "\n", encoding="ascii")
+        try:
+            return bundled()
+        finally:
+            for path, original in zip(files, originals):
+                path.write_bytes(original)
+    case("restart's test suite: a log reference made anew of its row and "
+         "form, pinned and named, is bundled (the control of the five "
+         "cases below and the rewrite's)", named(logged.read_bytes().replace(
+             b'"note": null', b'"note": "x"')) == "")
+    case("restart's test suite: an n line's log reference made anew, pinned "
+         "and named, not the one that judged its attempt, refuses the "
+         "bundle", "BUILD's t-a.json is not the log reference that judged "
+         "gcc-t-a.1 (gcc-t-a.1.result.json: " in named(
+             logged.read_bytes().replace(b'"note": null', b'"note": "x"'),
+             judged=False))
+    for what, old, new in (
+            ("image", '"image": "t-a"', '"image": "t-b"'),
+            ("schema", REFERENCE_SCHEMA, "x"),
+            ("toolchain", '"toolchain": "gcc"', '"toolchain": "clang"'),
+            ("run class", "post-launch-failure", "x")):
+        case(f"restart's test suite: an n line's log reference of another "
+             f"{what}, pinned and named, refuses the bundle",
+             "is not gcc/t-a's log reference" in named(
+                 logged.read_bytes().replace(old.encode(), new.encode(), 1)))
+    # A log reference that the bundle's rewrite changes (HOME in it),
+    # pinned and named: the copy that the bundle would hold is not the
+    # file that the n lines name.
+    case("restart's test suite: an n line's log reference that the bundle's "
+         "rewrite changes, pinned and named, refuses the bundle",
+         "the log reference t-a.json is not as the bundle holds it: its "
+         "rewrite changes it" in named(logged.read_bytes().replace(
+             b'"note": null', f'"note": {json.dumps(home)}'.encode())))
     for stale in ("gcc/restart-tests/old", "clang/restart-tests/t-a"):
         (build / stale).mkdir(parents=True)
         case(f"restart's test suite: a directory {stale}, no row's, refuses "
