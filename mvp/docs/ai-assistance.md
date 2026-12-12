@@ -2506,3 +2506,161 @@ project.
 
 No AI system accepted a result, re-set a limit, added a
 `Signed-off-by`, reset the board, or pushed.
+
+## 37. After the release: M18-4, the words and the gates
+
+This section covers M18-4, the claim's words and the gates (from
+2026-12-11), on the workstation: the claim ledger tool's restart form
+for M18's set, the CHERI check's guard for restart's test rows, the
+restart runs' log references in the evidence bundle, the claim's page
+and the ledger's set, the guide's and the README's words, the smaller
+pages, and the verifier's records derived at the candidate. One owner
+session made it, on `claude-opus-5.5`: the second session that section
+34 names. Every sub-agent that read for it, wrote code, a test, a tool,
+or a draft ran on `claude-opus-5.5`, in scratch outside the project's
+repositories or in a clone of its own whose pushes were disabled, under
+a brief that named what it might read; the reviewer, which read the
+range before the candidate was cut, ran on `gpt-6.2-sol` at `max`, with
+its long-context tier, read-only. None had the board, and nothing ran
+on one. This section is written in two parts: what stands at the
+candidate, below; and the gates, their records, and the evidence, which
+are added with the result.
+
+- **The inventory.** One sub-agent read the tree, the design, and the
+  plan read-only, and listed every place that M18-4 changes and every
+  step that it must take, with what each statement rests on, and two
+  drafted briefs. The owner session read it, decided each question that
+  it raised (among them how strictly the ledger holds the restart
+  counts' record, that the bundle carries the log references that the
+  counted `n` lines of stopped test attempts name, and the page's
+  name), and wrote the briefs' final texts.
+- **The tools.** One sub-agent wrote the claim ledger tool's changes and
+  the two others: a design first, which the owner session answered with
+  thirteen choices; then three parts (the restart form of the ledger's
+  check, whose reader derives the restart counts' record again from the
+  gates' record line for line; that form in every state of the
+  self-test, with the CHERI check's guard for restart's test rows; the
+  log references that restart's counted lines name, in the evidence
+  bundle); then a fourth, its heavy checks: one whole `./mvp/mvp check`,
+  the self-test's last state on that check's own bundle, and a CHERI
+  check of a scratch commit holding that bundle as a stand-in gates'
+  record. The owner session read every line of each part against the
+  restart judge's code, decided each reading that the sub-agent put,
+  and accepted the part; it asked for nothing to be changed.
+- **The words.** A second sub-agent drafted the claim's page, the
+  ledger's set with its notes, the guide's section, the README's lines
+  and open items, and the glossary's, the roadmap's, and the planning
+  index's lines, in the two states that the plan names, and listed the
+  place in the tree behind each statement, with nineteen questions. The
+  owner session compared the page's clause and limit with the design's
+  5.5 word for word, read each note against the code and the design,
+  and answered each question. Once the tools were accepted, the drafter
+  brought the words over the responsible human's signed tip, wrote the
+  sentences that rested on the tools' final code, and made the words'
+  commits, which the owner session read line by line. On that reading
+  it corrected one phrase of the page, which named one row of the
+  design's 5.3 where two apply, and made the commits again.
+- **The evidence record's section.** A third sub-agent drafted this
+  range's section of M18's evidence record, with a slot for each fact
+  of the gates, listed the source behind each statement, and put
+  twenty-five questions. The owner session read the draft whole,
+  answered each question, and fills the slots from the gates' own
+  logs. The drafter read some files outside its brief's list and ran
+  some commands outside its resource cap, as its own record lists
+  them; no statement of the draft rests on them but one, on how the
+  checks' clones are seeded, which the owner session checked in its
+  own script.
+- **The result's tool.** A fourth sub-agent wrote the owner's scratch
+  tool that brings the ledger's set, the page, the guide, and the
+  README to the result once the gates have run, from the tool that
+  did so for M16's set, and tried it on a made-up gates' record. The
+  owner session read it line by line before its use.
+- **The records.** The owner session derived the litmus record and the
+  target digests at the candidate, from the responsible human's last
+  signed commit, after a rehearsal of that derivation at the same
+  commit. In the rehearsal one function's compiled sequence moved, as
+  the inventory had predicted: GCC folds the guest Image's size into
+  it, and M18-3 changed the guest. The target digests moved in their
+  target line and in two files' digests, leaf A's `mvp-sbi.c` and the
+  header `mvp.h` that both leaves include, which M18-3 changed.
+- **The review.** Before the candidate was cut, one review round read
+  the range: a further sub-agent on `gpt-6.2-sol` at `max`, with its
+  long-context tier, read-only, given the range's last commit and the
+  evidence record's draft, and none of the owner session's reviews or
+  the writers' reports. It reported nineteen findings, twelve of them
+  blockers, and advised that the candidate not be cut from the commit
+  that it read. The owner session checked each against the code or the
+  text, and took all nineteen. Five were in the tools: the reader of
+  restart's counted lines tied no line's log reference to the one that
+  judged its attempt, nor an attempt's boundary to that attempt's own
+  record; an absent field compared equal to another; any line that began
+  with the judge's passing word passed; a set with no slot was not held
+  to its five counts; and the restart judge's counter took an attempt's
+  verdict from its suite's summary alone. The tools' sub-agent fixed
+  them. The others were sentences, of the words, of the evidence
+  record's draft, of two commit messages, and of this section's draft,
+  that said more than the code or the records, or named a place
+  inexactly; the words' sub-agent, the drafter, and the owner session
+  made them. With the fixes, the counter's self-test has sixteen more
+  cases, the ledger tool's fifteen more restart cases and three more
+  variants, and the bundle's one more; a whole check at the fixes' last
+  commit gave the same restart counts as the checks before them.
+- **The landing and the candidate.** The owner session put the work on
+  the public line's working branch as eleven commits, each a step: the
+  restart judge's counter, which the review changed; the tools' three,
+  with the review's fixes folded into the commits that they correct; the
+  words in two, those under `mvp/` and the three planning pages folded
+  into one; this section's first part; the candidate; and, after the
+  gates, the records, the candidate named, and the result. It wrote each
+  commit's message, and the ledger's note on each pin that a commit
+  moves.
+- **The checks.** The owner session ran them, from clean clones at
+  scratch commits of the same trees: a whole check and the model's check
+  at each of the range's first five commits. Two of them failed on the
+  restart rule's time margin, each while another commit's check ran
+  beside it; from then on every check ran alone. A third failed by a
+  race in one test row's own script, whose fix is below; that commit's
+  check, and each after it, ran on the series moved onto the fix. Whole
+  checks of earlier forms of the second and third commits, before the
+  review round, also ran on a second host, as development checks: each
+  failed on the restart rule's time margin alone, read as that host's
+  speed, and no record rests on them.
+- **The row fix.** When a check of record failed by a race in one test
+  row's own script, the owner session read the failed run's lines and
+  the passing runs kept since M18-3d, measured the race in them, wrote
+  the one-line fix of the row's data and its message, and ran five
+  single runs of the changed row and the whole check of record at the
+  fix. One review round, by a further sub-agent on `gpt-6.2-sol` at
+  `max`, with its long-context tier, read-only, read the fix and its
+  message: five findings, all taken; for the first, the owner session
+  measured the race's times again, and for the third it scanned the
+  kept runs again. The fix is not in this range: the responsible human
+  signed it apart, before the range, so that the verifier's records
+  name it. The words' sub-agent added the README's item on the fix's
+  residual and the ledger set's pins of the test rows' file; the owner
+  session made one of the item's sentences exact.
+- **The limit.** The test tools' limit was 14,000 counted lines when
+  M18-4 began. Before the tools were written, their sub-agent's estimate
+  was put to the responsible human, who re-set the limit to 15,000. The
+  kind passes 14,000 at the range's second commit, whose message states
+  the limit.
+- **The held results.** Nothing of them is in this range, and no
+  sub-agent had them.
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| The inventory of M18-4's places and steps | A sub-agent, read-only; read by the owner session | M18-4 |
+| The claim ledger tool's restart form, the CHERI check's guard, and the bundle's log references | One sub-agent, design first and then in parts; every part read by the owner session | M18-4 |
+| The claim's page, the ledger's set, the guide's section, the README's lines and items, the smaller pages | A sub-agent's drafts and commits, read against the code by the owner session | M18-4 |
+| This range's section of M18's evidence record, in draft | A sub-agent, with a slot for each fact of the gates; read whole by the owner session, which answered its questions and fills the slots | M18-4 |
+| The owner's scratch tool that brings the set, the page, the guide, and the README to the result | A sub-agent, from M16's; read line by line by the owner session | M18-4 |
+| The verifier's records derived at the candidate, and their rehearsal | The owner session | M18-4 |
+| The review round | A further sub-agent on `gpt-6.2-sol` at `max`, with its long-context tier, read-only, one round | The project's rule of one review round |
+| The review's fixes to the tools, the restart judge's counter among them | The tools' sub-agent; every line read by the owner session | The review round's answers |
+| The review's fixes to the words and to the evidence record's draft | The words' sub-agent and the drafter; read by the owner session | The review round's answers |
+| The fix of one test row's script, signed apart before the range, and its measurements | The owner session; its one review round by a further sub-agent on `gpt-6.2-sol`, read-only | M18-4 |
+| The range's composition, the commit messages, the ledger's notes, the candidate, and this section | The owner session | M18-4 |
+| Every sign-off, every re-set limit, and every push to the public repository | The responsible human alone | Each his own act |
+
+No AI system accepted a result, re-set a limit, changed the claim's
+words, added a `Signed-off-by`, or pushed.
