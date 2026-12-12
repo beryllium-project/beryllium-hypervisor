@@ -2122,6 +2122,23 @@ public push now.
   nothing over USB, no kexec, and no change to the release, its tag, an
   image, or the claim. Proposed 2026-12-09, and accepted on 2026-12-09
   at `9eb466fe`.
+- `k3-pico-itx-board.md`: milestone M19's result: the facts of the
+  project's second K3 board, a K3 Pico-ITX, each beside the K3
+  COM260's where the project has that board's value, under the M19
+  plan's questions A to E: its processors, firmware, boot chain,
+  environment, reset and shutdown, memory, interrupt controllers,
+  devices, storage, and Linux; the probes' facts; the MVP 1.0 release
+  on this board; and what is not established. From the vendor's
+  documents and sources; the look and the read session of the board's
+  own Linux, 2026-12-09 (M19-1); the board's console log; the
+  characterization at U-Boot, 2026-12-11 (M19-3); and the campaign of
+  the same day (M19-5), whose record is
+  `mvp/results/20261211-pico-itx-m19/`: the release's images, as tagged
+  `mvp-1.0`, from system reset under the board's resident firmware, 13
+  runs in one session, each as declared, with 31 resets, each the
+  responsible human's. Diagnostic: neither the page nor the record is
+  hardware validation, and neither changes claim text. Proposed
+  2026-12-12.
 - `mvp-m20-plan.md`: the bounded plan of milestone M20, MVP 2.0's step
   (6) in the MVP plan (S3-C.2): the first VS domain that does not run
   Linux, chosen by a bake-off of four of the runtime sidebar's
@@ -2167,7 +2184,8 @@ public push now.
   the soft limits; what its sign-off decides by name; and ten
   questions. Its acceptance would authorize M20-3, the build, and
   M20-4, the words and the gates for each result, under emulation, and
-  nothing on the board. Proposed 2026-12-11.
+  nothing on the board. Proposed 2026-12-11, and accepted on
+  2026-12-11 at `cf202895`.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its

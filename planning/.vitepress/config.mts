@@ -724,6 +724,10 @@ export default defineConfig({
             link: '/mvp-m19-plan'
           },
           {
+            text: 'M19 result: the K3 Pico-ITX board\'s page (proposed 2026-12-12)',
+            link: '/k3-pico-itx-board'
+          },
+          {
             text: 'MVP M20 plan: the first non-Linux VS domain (proposed 2026-12-10)',
             link: '/mvp-m20-plan'
           },
@@ -1512,6 +1516,10 @@ export default defineConfig({
             link: '/mvp-m19-plan'
           },
           {
+            text: 'M19 result: the K3 Pico-ITX board\'s page (proposed 2026-12-12)',
+            link: '/k3-pico-itx-board'
+          },
+          {
             text: 'MVP M20 plan: the first non-Linux VS domain (proposed 2026-12-10)',
             link: '/mvp-m20-plan'
           },
@@ -2183,6 +2191,10 @@ export default defineConfig({
           {
             text: 'MVP M19 plan: the second board\'s platform record (proposed 2026-12-09)',
             link: '/mvp-m19-plan'
+          },
+          {
+            text: 'M19 result: the K3 Pico-ITX board\'s page (proposed 2026-12-12)',
+            link: '/k3-pico-itx-board'
           },
           {
             text: 'MVP M20 plan: the first non-Linux VS domain (proposed 2026-12-10)',
