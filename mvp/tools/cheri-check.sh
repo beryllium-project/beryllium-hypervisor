@@ -71,9 +71,9 @@
 #    (every path but planning/, .github/, mvp/results/, mvp/docs/, and
 #    Markdown equal), the reference must also equal that record's
 #    host/images.sha256, but for the test rows' images, under
-#    gcc/io-tests/NAME/ and gcc/remap-tests/NAME/, which `image variants
-#    probes qemu-images` does not build: those are set aside, and the
-#    summary says how many.
+#    gcc/io-tests/NAME/, gcc/remap-tests/NAME/, and
+#    gcc/restart-tests/NAME/, which `image variants probes qemu-images`
+#    does not build: those are set aside, and the summary says how many.
 # 3. The regression independent of CHERI Linux. The CHERI-aware monitor
 #    with the Linux guests (MVP_MONITOR=cheri MVP_GUEST_FLAVOUR=linux, in
 #    build/mvp.cheri.linux) is built and image-checked, then runs part 1's
@@ -124,10 +124,10 @@ same_images() {
 }
 # A record's lines of the compared images; and of those, a test row's
 # image, which the plain build does not make: exactly under
-# gcc/io-tests/NAME/ or gcc/remap-tests/NAME/, NAME of a row name's
-# characters, and nothing wider.
+# gcc/io-tests/NAME/, gcc/remap-tests/NAME/, or gcc/restart-tests/NAME/,
+# NAME of a row name's characters, and nothing wider.
 record_kinds='  (gcc|clang|variants|probes)/(.*/)?(be-mvp\.bin|be-mvp-boot\.img|be-mvp-boot-pic\.img|be-mvp-boot-qemu\.img)$'
-test_image='^[0-9a-f]{64}  gcc/(io|remap)-tests/[a-z0-9][a-z0-9-]*/[^/]*$'
+test_image='^[0-9a-f]{64}  gcc/(io|remap|restart)-tests/[a-z0-9][a-z0-9-]*/[^/]*$'
 # record_images LIST OUT: LIST's compared images but the test rows' to
 # OUT, and the number of the test rows' images set aside.
 record_images() {
@@ -179,9 +179,10 @@ self_test() {
 	trap 'rm -rf -- "$self_dir"' EXIT
 	self_list "${ref[@]}" >"$self_dir/reference"
 	: >"$self_dir/none"
-	self_case 0 2 "" reference "test rows' images set aside" \
+	self_case 0 3 "" reference "test rows' images set aside" \
 		"${ref[@]}" gcc/io-tests/t-x/be-mvp.bin \
-		gcc/remap-tests/c-y/be-mvp-boot-pic.img
+		gcc/remap-tests/c-y/be-mvp-boot-pic.img \
+		gcc/restart-tests/t-z/be-mvp-boot.img
 	self_case 0 1 "" reference "ELF files neither compared nor counted" \
 		"${ref[@]}" gcc/be-mvp.elf gcc/io-tests/t-x/be-mvp-boot.elf \
 		gcc/io-tests/t-x/be-mvp-boot.img
@@ -197,7 +198,10 @@ self_test() {
 		variants/io-tests/t-x/be-mvp.bin clang/io-tests/t-x/be-mvp.bin \
 		gcc/io-tests/be-mvp.bin gcc/io-tests/t-x/y/be-mvp.bin \
 		gcc/remap-tests/T-X/be-mvp.bin \
-		probes/gcc/remap-tests/c-y/be-mvp.bin; do
+		probes/gcc/remap-tests/c-y/be-mvp.bin \
+		gcc/restart-tests-x/t-x/be-mvp.bin \
+		gcc/restart-tests/T-X/be-mvp.bin \
+		probes/gcc/restart-tests/c-y/be-mvp.bin; do
 		self_case 1 0 "missing $path" reference "a look-alike, $path" \
 			"${ref[@]}" "$path"
 	done
@@ -530,7 +534,7 @@ if [ "$plain_ok" = 1 ] && [ -n "$reference" ] &&
 		aside=$(record_images "$record/host/images.sha256" \
 			"$out/record-images.sha256")
 		compared=$(wc -l <"$out/record-images.sha256")
-		echo "plain record $(basename -- "$record"): compared=$compared set_aside=$aside (the test rows' images under gcc/io-tests/ and gcc/remap-tests/, which the plain build does not make)" >>"$summary"
+		echo "plain record $(basename -- "$record"): compared=$compared set_aside=$aside (the test rows' images under gcc/io-tests/, gcc/remap-tests/, and gcc/restart-tests/, which the plain build does not make)" >>"$summary"
 		if same_images "$out/record-images.sha256" \
 			"$cache/$reference/images.sha256" "$out/record-differences.txt"; then
 			records="${records#none} $(basename -- "$record"):$compared"

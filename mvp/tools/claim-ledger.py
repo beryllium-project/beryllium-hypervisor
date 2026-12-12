@@ -96,8 +96,8 @@ the set has board rows; else the docs with two made-up board rows, their
 paragraph, "Under emulation," in the limit, and its diagnostic sentence, so
 that every case holds before the board's rows exist and after. Each
 further set's cases run likewise on a base of their own: the docs where
-the ledger has a set from M16's on, else the docs with a made-up one (M99)
-after the ledger's further sets, so that every case of a set from M16's on
+the ledger has a set from M18's on, else the docs with a made-up one (M99)
+after the ledger's further sets, so that every case of a set from M18's on
 holds before its set exists and after.
 """
 
@@ -1886,12 +1886,16 @@ def restart_read(context, record, text, where):
 # on the record; M16's and M18's, what its record's lines are derived from.
 # Where a count's span starts, how far it runs, what makes it a span that
 # must be a count, each kind's placeholder, a count's figures, their name
-# in a finding, and a total written as a count: [n] and bare digits before
-# M18's set, from it each kind's letter and groups of three digits.
+# in a finding, a total written as a count, and a count's span written from
+# its count and its kind (the self-test's edits of a clause): [n], bare
+# digits, and "each of N tested KIND" before M18's set; from it each kind's
+# letter, groups of three digits, "each of N KIND" (each such KIND holds
+# "tested"), and "none of the N canary words".
 EACH_OF = {"start": r"\beach of\b", "span": r"[^.,;:]*",
            "qualifier": r"\btested\b", "placeholder": lambda kind: "[n]",
            "figures": re.compile(r"[1-9][0-9]*"), "number": "a number",
-           "figure": str}
+           "figure": str,
+           "write": lambda count, kind: f"each of {count} tested {kind}"}
 IO_FORM = {
     **EACH_OF, "slot": COUNT_SLOT, "kinds": COUNT_KINDS, "record": COUNTS,
     "read": io_read, "paragraph": [
@@ -1937,6 +1941,9 @@ RESTART_FORM = {
     "figures": re.compile(r"[1-9][0-9]{0,2}(?:,[0-9]{3})*"),
     "number": "a figure in groups of three",
     "figure": lambda total: f"{int(total):,}",
+    "write": lambda count, kind: (
+        f"none of the {count} {kind}" if RESTART_KINDS[kind] == "m" else
+        f"each of {count} {kind}"),
     # As M16's: the declaration and the list of cases by the candidate's
     # tree; the expectation, the two suites, and the rows' log references
     # as the gates' record holds them; and, frozen with the form, so that a
@@ -2578,19 +2585,35 @@ def candidate_cases(head_tree, claims, base, place):
         return (parts[first]["id"], "both", edit)
 
     def bumped(match):
-        """A count's slot with its count not the record's: [n] made 7, and
-        a number made the next."""
-        return "each of {} tested {}".format(7 if match.group(1) == "[n]" else
-                                             int(match.group(1)) + 1,
-                                             match.group(2))
+        """A count's slot with its count not the record's, in the form's
+        words: its placeholder made 7, and a figure made the next, in the
+        form's figures."""
+        token, kind = match.groups()
+        return form["write"]("7" if token == form["placeholder"](kind) else
+                             form["figure"](int(token.replace(",", "")) + 1),
+                             kind)
+
+    def gone(data, work):
+        """Every count of the clause rows left out (each slot its kind's
+        words alone), the page's clause written again from them."""
+        for number in clause:
+            row_ = get(data)["claims"][number]
+            row_["claim"] = form["slot"].sub(lambda match: match.group(2),
+                                             row_["claim"])
+        requote(work / page, 0, " ".join(
+            get(data)["claims"][number]["claim"] for number in clause))
     cases += [
         ("a count that is not the record's", "candidate counts",
          count(bumped)),
         ("a count [m]", "candidate counts", count(
-            lambda match: f"each of [m] tested {match.group(2)}")),
+            lambda match: form["write"]("[m]", match.group(2)))),
         ("a kind of count named twice", "candidate counts", count(
-            lambda match: f"each of {match.group(1)} tested " + (
-                kinds[-1] if match.group(2) != kinds[-1] else kinds[0]))),
+            lambda match: form["write"](match.group(1), kinds[-1] if
+                                        match.group(2) != kinds[-1] else
+                                        kinds[0]))),
+        ("the clause's counts all gone, the page's with them",
+         "candidate counts" if form.get("required") else None,
+         (parts[first]["id"], "both", gone)),
         ("a row without evidence whose count is not the record's",
          "candidate methods", count(bumped, True))
     ] if first is not None else []
@@ -2638,29 +2661,31 @@ def requote(path, index, text):
 
 def further_base(base):
     """The further sets' cases' base, the copy of the docs BASE: as it is
-    where the ledger has a set from M16's on; else with one made-up set
-    from M16's on, M99, after the ledger's further sets, on a page of its
+    where the ledger has a set from M18's on; else with one made-up set
+    from M18's on, M99, after the ledger's further sets, on a page of its
     own, claim-example.md: three rows of a clause, the first two holding
-    the two counts of M16's form and the third the proof about the
+    the five counts of M18's form and the third the proof about the
     abstract model, two sentences of a limit, rows citing three files of
     the tree, and its table rendered."""
     further = json.loads((base / "claim-ledger.json").read_text(
         "utf-8")).get(FURTHER, [])
     if not isinstance(further, list) or any(
-            milestone(set_) >= FROM_M16 for set_ in further):
+            milestone(set_) >= FROM_M18 for set_ in further):
         return
 
     def cites(path, note):
         return [{"path": path, "sha256": file_sha(REPO / path), "note": note}]
-    judge = ("mvp/tests/check-remap.py", "The judge of the example's runs.")
-    declaration = ("mvp/scenarios/remap/tests.json",
+    judge = ("mvp/tests/check-restart.py", "The judge of the example's runs.")
+    declaration = ("mvp/scenarios/restart/tests.json",
                    "The declaration of the example's runs.")
-    model = ("model/proof/MappingClaims.v", "The example's rule, stated "
+    model = ("model/proof/LifecycleClaims.v", "The example's rule, stated "
              "about an abstract model.")
-    parts = (("In the self-test's example, in each of [n] tested changes, "
-              "no guest kept a right that the change withdrew,",
-              ["adversarial test", "emulation"], judge),
-             ("in each of [n] tested failures of a step, the run ended,",
+    parts = (("In the self-test's example, each of [n] tested restarts "
+              "placed again its VS domain's Image, with none of the [m] "
+              "canary words left;", ["adversarial test", "emulation"], judge),
+             ("each of [p] other tested restarts reached its init; each of "
+              "[k] tested requests outside its grant was refused; and each "
+              "of [j] tested notifications was made pending,",
               ["adversarial test"], declaration),
              ("and a rule of the example is stated about an abstract model "
               "of it.", [PROOF], model))
@@ -3741,10 +3766,11 @@ def candidate_direct_cases(scratch, record, further):
     runs and where it cannot (the counts check alone); M16's own runs, the
     judge's at this tree; M18's, restart_cases(); and, of the further sets'
     base FURTHER, the first further set's page the second set's (the schema
-    check alone), its sets (a set from M16's on among them, M99 only where
+    check alone), its sets (a set from M18's on among them, M99 only where
     the ledger has none), the first further set's table, which names its
-    place, render on it, and each form's paragraph in the tables of that set
-    and of it named M16 candidate.
+    place, render on it, and each form's paragraph, and no other's, in that
+    set's table with it named M15 candidate, M16 candidate, and M18
+    candidate.
     [(name, the outcome wanted, the outcome, findings, detail, the detail
     wanted or None)], a skip's detail its reason in parentheses, as check
     prints it; a FAIL wanted is a FAIL by the one finding wanted."""
@@ -4297,15 +4323,15 @@ def candidate_direct_cases(scratch, record, further):
                         check_candidate_schema, {"set": candidate,
                                                  "earlier": [second]}),
                         finding), None))
-    # The further sets' base holds a set from M16's on in every state: the
+    # The further sets' base holds a set from M18's on in every state: the
     # ledger's own where it has one, else M99 after the ledger's further
     # sets.
     own = [set_["name"] for _, _, set_, _ in candidate_sets(json.loads((
         DOCS / "claim-ledger.json").read_text("utf-8")))[1:]]
     names = [set_["name"] for _, _, set_, _ in sets[1:]]
     wanted = own + ["M99 candidate"] * all(
-        milestone({"name": name}) < FROM_M16 for name in own)
-    out.append(("the further sets' base, with a set from M16's on", "PASS",
+        milestone({"name": name}) < FROM_M18 for name in own)
+    out.append(("the further sets' base, with a set from M18's on", "PASS",
                 "PASS" if names == wanted else "FAIL", [] if names == wanted
                 else [f"its further sets are {', '.join(names)}, not "
                       f"{', '.join(wanted)}"], "further=" + ",".join(
@@ -4342,18 +4368,21 @@ def candidate_direct_cases(scratch, record, further):
             "FAIL" if status else "PASS") if written == tables else
                     "tables not the renderers'", [], f"status={status} "
                     f"tables={len(written)}", None))
-    # Each form's paragraph in a set's table, and not the other's: the
-    # first further set named M15 candidate and M16 candidate, each with one
-    # clause row, of its form's counts.
-    missing = [name for name, own, other, clause in (
-        ("M15 candidate", IO_FORM, REMAP_FORM, "In each of [n] tested "
-         "requests,"),
-        ("M16 candidate", REMAP_FORM, IO_FORM, "In each of [n] tested "
-         "changes, and each of [n] tested failures of a step,"))
-        for table in [render_candidate(dict(later, name=name, claims=[dict(
-            later["claims"][0], claim=clause, methods=["emulation"])]), 4)]
-        if "\n".join(own["paragraph"]) not in table or
-        other["paragraph"][0] in table]
+    # Each form's paragraph in a set's table, and no other's: the first
+    # further set named M15 candidate, M16 candidate, and M18 candidate, each
+    # with one clause row, of its form's counts.
+    forms = (("M15 candidate", IO_FORM, "In each of [n] tested requests,"),
+             ("M16 candidate", REMAP_FORM, "In each of [n] tested changes, "
+              "and each of [n] tested failures of a step,"),
+             ("M18 candidate", RESTART_FORM, "In each of [n] tested restarts, "
+              "with none of the [m] canary words left,"))
+    missing = [name for name, own, clause in forms
+               for table in [render_candidate(dict(later, name=name, claims=[
+                   dict(later["claims"][0], claim=clause,
+                        methods=["emulation"])]), 4)]
+               if "\n".join(own["paragraph"]) not in table or any(
+                   other["paragraph"][0] in table
+                   for _, other, _ in forms if other is not own)]
     out.append(("each set's table, with its form's paragraph on its counts' "
                 "record", "PASS", "FAIL" if missing else "PASS",
                 [f"{name}: not its form's paragraph" for name in missing], "",
