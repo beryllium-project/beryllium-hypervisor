@@ -39,7 +39,7 @@ RISCV L1
    Digests (mvp/verify/litmus/sequences.txt):
    be_mvp_block_fill@gcc sha256=f4f18bfe246bc51e94086bb507f94ae9a07df628e59ee73d4ab3699793930501
    be_mvp_block_fill@clang sha256=61ea9d52606ea7fbdcd2d2f44c3e398f8da623d19d71864fe9df9d903f9be41d
-   be_mvp_runtime_main@gcc sha256=1a36c5436a85ec979e58f5b9ccef250d467528b05c9918b85ab0cd58d9fbd4a1
+   be_mvp_runtime_main@gcc sha256=6f36a38add46ab6de6c458180d1e55fd4aac4972b7160ba3767084204e17ff7b
    publish_blocks@clang sha256=8e44d4a05cc28b59a8f149ae111f90e354ca584689996f4b2d74214fa39a6eb0
    be_mvp_exec_fence_w_w@gcc sha256=83f556fa11cc4fae8a5b1581ed6ac85215f02d7193a5cdf504964df09b095f70
    be_mvp_exec_fence_w_w@clang sha256=f585b80756c15c91b6694a02b8c5d0099bf06c62645bfda0d67f46a1c7f07d1b
