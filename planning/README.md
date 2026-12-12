@@ -2097,6 +2097,8 @@ public push now.
   against their margin, the counts, the review round, and the
   departures and readings for review. Nothing in it ran on a board.
   Proposed 2026-12-11, and accepted on 2026-12-11 at `09ff2432`.
+  M18-4, the claim and the gates, adds its own section with M18's
+  result.
 - `mvp-m19-plan.md`: the bounded plan of milestone M19, the second
   board's platform record, which the MVP plan lists among MVP 2.0's
   contents apart from its seven steps (S3-C.2: "the K3 Mini-ITX as a
@@ -2138,7 +2140,7 @@ public push now.
   runs in one session, each as declared, with 31 resets, each the
   responsible human's. Diagnostic: neither the page nor the record is
   hardware validation, and neither changes claim text. Proposed
-  2026-12-12.
+  2026-12-12, and accepted on 2026-12-12 at `d3e774c5`.
 - `mvp-m20-plan.md`: the bounded plan of milestone M20, MVP 2.0's step
   (6) in the MVP plan (S3-C.2): the first VS domain that does not run
   Linux, chosen by a bake-off of four of the runtime sidebar's
