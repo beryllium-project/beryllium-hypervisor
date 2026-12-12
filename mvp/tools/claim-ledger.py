@@ -68,9 +68,17 @@ from M16's set on, for changes and failures of a step, its total in that
 record's host/records/remap-counts.txt, which must be the lines that the
 ledger derives again, from the candidate's tree and from the runs and
 judge's records that the gates' record holds (where git cannot run, those
-that the record alone gives); skipped where the set's methods or evidence
-fail). A further candidate's set (a later milestone's claim on a page of
-its own) goes in the list "candidates", which is absent or not empty:
+that the record alone gives); from M18's set on, for tested restarts,
+canary words (each "none of the N canary words"), other tested restarts,
+tested requests outside its grant, and tested notifications, each N its
+kind's letter ([n], [m], [p], [k], [j]) until then, and then its total in
+groups of three digits, in that record's host/records/restart-counts.txt,
+which must be the lines that the ledger derives again as the restart
+judge's counter makes them, from the tree and from the runs, judges'
+records, consoles, and log references that the gates' record holds;
+skipped where the set's methods or evidence fail). A further candidate's
+set (a later milestone's claim on a page of its own) goes in the list
+"candidates", which is absent or not empty:
 each set is held to the second set's rules, its checks named with its
 prefix (candidate M15 schema); neither its name nor its page is an
 earlier set's, and no text of it names another set's row. A cited
@@ -97,6 +105,7 @@ import argparse
 import ast
 import contextlib
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -231,7 +240,6 @@ COUNT_SLOT = re.compile(r"each of (\S+) tested (requests|messages|boots|"
 COUNT_KINDS = {"requests": "requests", "messages": "messages",
                "boots": "boots", "pauses and terminations": "stops",
                "attacks": "attacks"}
-COUNT_TOKEN = re.compile(r"\[n\]|[1-9][0-9]*")
 COUNTS = "host/records/io-counts.txt"
 COUNTS_HEAD = "schema=be-mvp-io-counts-v1"
 COUNTS_LAST = re.compile(r"BE_MVP_IO_COUNTS: PASS requests=([0-9]+) "
@@ -248,6 +256,63 @@ REMAP_KINDS = {"changes": "changes", "failures of a step": "failures"}
 REMAP_COUNTS = "host/records/remap-counts.txt"
 # A run's name, as tools/evidence.py's NAME_FORM has it.
 RUN_NAME = r"[a-z0-9][a-z0-9.-]{0,63}"
+# From M18's set on (planning/mvp-m18-design.md, 5.5), the clause counts
+# tested restarts, the canary words of which none was left, other tested
+# restarts, tested requests outside a grant, and tested notifications, once
+# each, in this order, each count its kind's letter until the clause rows
+# cite a gates' record, then the total that bears that letter in the counts'
+# record that tests/check-restart.py counts writes, in groups of three
+# digits where it has more than three. The ledger derives that record's
+# lines again (restart_lines()) and holds the record to them, line by line
+# (restart_read()).
+FROM_M18 = 18
+RESTART_SLOT = re.compile(
+    r"(?:each of(?= \S+ (?:other )?tested )|none of the(?= \S+ canary "
+    r"words\b)) (\S+) (tested restarts|canary words|other tested restarts|"
+    r"tested requests outside its grant|tested notifications)\b")
+RESTART_KINDS = {"tested restarts": "n", "canary words": "m",
+                 "other tested restarts": "p",
+                 "tested requests outside its grant": "k",
+                 "tested notifications": "j"}
+RESTART_COUNTS = "host/records/restart-counts.txt"
+# The judge's forms that restart_lines() mirrors (tests/check-restart.py's
+# COUNTED_MGMT, STOPPED_AT, ENTRY, FILLED, MONITOR_LINES' restarted and
+# notice, GUEST_LINES' done and take, and ON_RECORD; tests/check-io.py's
+# SUITE_LINE), frozen with the form, which the self-test holds to the
+# judge's at this tree.
+RESTART_HEX = r"0x(?:0|[1-9a-f][0-9a-f]{0,15})"
+RESTART_LINES = {
+    "mgmt": re.compile(
+        rf"BE_MVP:MGMT hart=\d+ domain=(\d+) run=(\d+) seq=(\d+) "
+        rf"fid=([a-z]+)(?: type=[a-z]+)? target=(\d+) target_run=(\d+|none)"
+        rf"(?: bits=({RESTART_HEX}))? result=(0|-\d+) target_state=(?:[a-z]+"
+        rf"|-) ticks={RESTART_HEX} service={RESTART_HEX}"),
+    "stop": re.compile(r"BE_MVP:DETAIL domain=(\d+) hart=\d+ register=stop "
+                       r".*"),
+    "entry": re.compile(r"MVPINIT 01 START guest=\d+ pid=1"),
+    "fill": re.compile(r"MVPINIT 22 RESTART fill (memory|page=0x[0-9a-f]+) "
+                       r"words=(\d+) .*"),
+    "restarted": re.compile(r"BE_MVP:12 DOMAIN_RESTARTED hart=\d+ "
+                            r"domain=(\d+) run=(\d+) by=(\d+)"
+                            r"(?: .* dropped=(0x[0-9a-f]+) "
+                            r"notices=(none|g[0-9]+(?:,g[0-9]+)*))? .*"),
+    "notice": re.compile(rf"BE_MVP:NOTICE hart=\d+ domain=(\d+) "
+                         rf"run=(\d+) from=(\d+) from_run=(\d+) "
+                         rf"bits=({RESTART_HEX}) result=(pending|"
+                         rf"not-delivered) ticks=({RESTART_HEX}) "
+                         rf"service=({RESTART_HEX})"),
+    "done": re.compile(r"MVPINIT 23 DONE n=([0-9]+) fid=([0-9]+) "
+                       r"error=(-?[0-9]+) value=(0x[0-9a-f]+) "
+                       r"expect=(?:-?[0-9]+|any) ok=([01]) count=[0-9]+ "
+                       r"time=([0-9]+)"),
+    "take": re.compile(r"MVPINIT 24 TAKE seq=([0-9]+) time=([0-9]+) "
+                       r"sip=(0x[0-9a-f]+) error=(-?[0-9]+) "
+                       r"bits=(0x[0-9a-f]+)"),
+    "boundary": re.compile(r"BE_MVP_BOUNDARY: (?:PASS|FAIL) image=\S+ "
+                           r"pair=\S+ pmp_mode=(plain|smepmp) control_hart="
+                           r"(?:boot|confined) .*"),
+    "suite": re.compile(r"^BE_MVP_QEMU\[([a-z]+)/([a-z0-9-]+)\]: ([A-Z]+) "
+                        r"attempts=([0-9]+)", re.M)}
 
 
 class Skip(Exception):
@@ -1336,12 +1401,499 @@ def remap_read(context, record, text, where):
         " inputs=unchecked (no git)" if context.get("git") else ""
 
 
+def restart_units(console, prefixes, stopped):
+    """M18's units in one attempt's CONSOLE (its text, read as the judge
+    reads it), found again as tests/check-restart.py's counted_units()
+    finds them: (units, findings), each unit (word, VS domain, run, fields),
+    each VS domain's lines told by its prefix in PREFIXES, its run counted
+    by hart 0's DOMAIN_RESTARTED lines, each line numbered as the judge
+    numbers it. p, a restart whose new run's guest printed its init's first
+    line, and none, one whose new run printed none; k, an audit line
+    answered DENIED, paired in its requester's run with that guest's DONE
+    lines answered DENIED, of the same FID; j, a notification made
+    pending, the audit line of a notify that succeeded or a notice's
+    receipt, taken where its receiver's run's FID 5 then returned each of
+    its bits; where STOPPED, n, the one stop, and m, the restarting VS
+    domain's fill lines in its earlier run, and no p or none."""
+    form, lines = RESTART_FORM, RESTART_LINES
+    run, units, findings, stops, fills = {}, [], [], [], []
+    waiting, refused, answers, pending = {}, {}, {}, {}
+
+    def took(key, bits, number):
+        for unit in pending.get(key, []):
+            unit["left"] &= ~bits
+            if not unit["left"] and unit["taken"] == "-":
+                unit["taken"] = str(number)
+    for number, raw in enumerate(console.split("\n"), 1):
+        line = raw.rstrip("\r")
+        restarted = lines["restarted"].fullmatch(line)
+        mgmt = lines["mgmt"].fullmatch(line)
+        notice = lines["notice"].fullmatch(line)
+        stop = lines["stop"].fullmatch(line)
+        if restarted:
+            domain = int(restarted[1])
+            if domain in waiting:
+                units.append(("none", domain, *waiting[domain]))
+            run[domain] = int(restarted[2])
+            waiting[domain] = (run[domain], f"restarted={number}")
+        elif mgmt and int(mgmt[8]) == form["denied"]:
+            refused.setdefault((int(mgmt[1]), int(mgmt[2])), []).append(
+                (mgmt[3], mgmt[4], mgmt[5], number))
+        elif mgmt and mgmt[4] == "notify" and mgmt[8] == "0":
+            unit = {"from": mgmt[1], "run": mgmt[2], "to": mgmt[5],
+                    "at": mgmt[6], "bits": int(mgmt[7], 16), "how":
+                    "notify", "audit": number, "taken": "-"}
+            unit["left"] = unit["bits"]
+            pending.setdefault((int(mgmt[5]), int(mgmt[6])), []).append(unit)
+        elif notice and notice[6] == "pending":
+            unit = {"from": notice[3], "run": notice[4], "to": notice[1],
+                    "at": notice[2], "bits": int(notice[5], 16), "how":
+                    "notice", "audit": number, "taken": "-"}
+            unit["left"] = unit["bits"]
+            pending.setdefault((int(notice[1]), int(notice[2])), []).append(
+                unit)
+        elif stop:
+            stops.append(int(stop[1]))
+        for domain, prefix in enumerate(prefixes):
+            if not line.startswith(prefix):
+                continue
+            text, now = line[len(prefix):], run.get(domain, 1)
+            done = lines["done"].fullmatch(text)
+            take = lines["take"].fullmatch(text)
+            filled = lines["fill"].fullmatch(text)
+            if lines["entry"].fullmatch(text) and domain in waiting:
+                new, restarted_at = waiting.pop(domain)
+                units.append(("p", domain, new,
+                              f"{restarted_at} entry={number}"))
+            elif filled:
+                fills.append((domain, now, filled[1].replace("=", ":"),
+                              int(filled[2]), number))
+            elif done and int(done[3]) == form["denied"]:
+                answers.setdefault((domain, now), []).append(
+                    (int(done[2]), number))
+            elif done and done[2] == "5" and done[3] == "0":
+                took((domain, now), int(done[4], 16), number)
+            elif take and take[4] == "0":
+                took((domain, now), int(take[5], 16), number)
+    units += [("none", domain, new, at) for domain, (new, at) in
+              waiting.items()]
+    for key in sorted(set(refused) | set(answers)):
+        audits, accounts = refused.get(key, []), answers.get(key, [])
+        for (seq, fid, target, audit), (number, account) in zip(audits,
+                                                                accounts):
+            if form["functions"].get(fid) != number:
+                findings.append(f"k: VS domain {key[0]}'s run {key[1]}: "
+                                f"the audit line {audit} ({fid}) and its "
+                                f"account {account} (FID {number}) differ")
+            units.append(("k", key[0], key[1], f"seq={seq} fid={fid} "
+                          f"target={target} audit={audit} "
+                          f"account={account}"))
+        if len(audits) != len(accounts):
+            findings.append(f"k: VS domain {key[0]}'s run {key[1]} has "
+                            f"{len(audits)} refused audit lines and "
+                            f"{len(accounts)} DENIED accounts")
+    units += [("j", int(unit["from"]), int(unit["run"]),
+               f"to={unit['to']} target_run={unit['at']} bits=0x"
+               f"{unit['bits']:x} how={unit['how']} audit={unit['audit']} "
+               f"taken={unit['taken']}") for unit in sorted((
+                   unit for key in pending for unit in pending[key]),
+                   key=lambda unit: unit["audit"])]
+    if not stopped:
+        return units, findings + ["a stop's DETAIL line in a row "
+                                  "without STOP"] * bool(stops)
+    if len(stops) != 1:
+        return units, findings + [f"{len(stops)} stops' DETAIL lines"]
+    domain = stops[0]
+    earlier = run.get(domain, 1)
+    words = [(where, count, number) for owner, at, where, count, number
+             in fills if (owner, at) == (domain, earlier)]
+    return [unit for unit in units if unit[0] not in ("p", "none")] + [
+        ("n", domain, earlier + 1, "")] + [
+            ("m", domain, earlier, f"words={count} where={where} "
+             f"line={number}") for where, count, number in words], \
+        findings + ["m: no fill line of the earlier run"] * (not words)
+
+
+def restart_lines(context, record, given):
+    """M18's counts' record as tests/check-restart.py counts writes it for
+    the set's candidate tree and the runs that the gates' record RECORD
+    holds (its rules, counts_record(), counted_units(), and n_fields(),
+    mirrored here, that file not imported); else Underived. Its head: the
+    schema, the SHA-256 of the test declaration and of the list of cases as
+    the candidate's tree holds them (read by git), and of the record's
+    expectation, then the counter's rule. Then the plan of runs: restart's
+    own runs, the form's, which the ordinary suite's summary must name
+    alone among its runs named restart-, then each declared row's run on
+    each of its machines, rows in the declaration's order (each run that
+    the test suite's summary names must be one); each run that the rule
+    leaves out an apart line, with its reasons (case-16, a switch other
+    than STOP, and its attempt's boundary off) and its switches; every
+    other run's unit lines (restart_units()), each naming the run's attempt
+    that its suite's summary names, which must have passed there and in
+    its attempts.tsv, its console being its capture, and the SHA-256 of
+    its judge's record, listed with it in the record's MANIFEST.sha256 and
+    ending in the form's passing line; an n line also with its image, the
+    attempt's and the record's images.sha256's (a digest there), and its
+    row's log reference in the record, its pin beside it, the reference
+    that judged the attempt (its result.json's), made of that image's
+    build by images.sha256, its VS domain's ranges its Image and its tree,
+    its row's window witness the placed one. Before a run is set apart or
+    counted, its attempt's boundary in attempts.tsv (boundary and
+    pmp_mode), its boundary record, and the run's declared boundary (an own
+    run's by the form; a row's, off where its name ends -off) agree. Last,
+    the totals. Where git cannot run, the lines that the record alone
+    gives, from GIVEN (the record's lines): the tree's two digests held to
+    their form; the rows' runs, each that an apart line of the record
+    names, apart where its line's reasons and switches and its attempt bear
+    it out, and each other one that the test suite's summary names, in the
+    order of the record's lines, a STOP row where its console holds a
+    stop's DETAIL line, its row's name its run's less a machine's suffix
+    where the record holds that name's reference; the window and a row's
+    declared boundary not held."""
+    form, repo = RESTART_FORM, context["repo"].resolve()
+    tree, root, tables = context["set"].get("candidate_tree"), \
+        record.resolve(), {}
+    columns = ("toolchain", "run", "attempt", "verdict", "capture_sha256",
+               "elf", "elf_sha256", "boundary", "pmp_mode")
+
+    def held(name):
+        path = record / name
+        return path.read_bytes() if path.is_file() and \
+            not path.is_symlink() and path.resolve().is_relative_to(root) \
+            else None
+
+    def text(name, errors="strict"):
+        """NAME's text, read as the judge reads it (universal newlines)."""
+        data = held(name)
+        if data is None:
+            raise Underived(f"{name} is missing")
+        try:
+            return data.decode("utf-8", errors).replace(
+                "\r\n", "\n").replace("\r", "\n")
+        except UnicodeDecodeError as error:
+            raise Underived(f"{name} is not UTF-8 ({error})") from None
+
+    def digests(name):
+        return {match.group(2): match.group(1) for match in (
+            re.fullmatch(r"([0-9a-f]{64})  (\S.*)", line)
+            for line in text(name, "replace").splitlines()) if match}
+
+    def summary(suite):
+        """{(toolchain, run): (verdict, attempts)} of SUITE's summary.txt,
+        as tests/check-io.py's suite_runs() reads it."""
+        said = text(f"{suite}/summary.txt")
+        found = RESTART_LINES["suite"].findall(said)
+        runs = {(chain, run): (verdict, attempts)
+                for chain, run, verdict, attempts in found}
+        if len(runs) != len(found) or not re.fullmatch(
+                rf"BE_MVP_QEMU: PASS runs={len(found)} attempts=\d+ "
+                rf"refused=\d+", (said.splitlines() or [""])[-1]):
+            raise Underived(f"{suite}/summary.txt names a run twice, or does "
+                            f"not end in its PASS line over its {len(found)} "
+                            "runs")
+        return runs
+
+    def attempt(suite, chain, name, number):
+        """The one row of SUITE's attempts.tsv of CHAIN/NAME's attempt
+        NUMBER, else {}."""
+        if suite not in tables:
+            rows = text(f"{suite}/attempts.tsv").splitlines()
+            head = rows[0].split("\t") if rows else []
+            if not set(columns) <= set(head):
+                raise Underived(f"{suite}/attempts.tsv is missing a column "
+                                f"of {', '.join(columns)}")
+            tables[suite] = [dict(zip(head, row.split("\t")))
+                             for row in rows[1:]]
+        found = [row for row in tables[suite] if (
+            row.get("toolchain"), row.get("run"), row.get("attempt")) == (
+                chain, name, number)]
+        return found[0] if len(found) == 1 else {}
+
+    def n_fields(row, domain, elf, now, judged):
+        """An n line's fields: the attempt's image, and its row's log
+        reference, the one that judged it (its capture check's JUDGED
+        result.json), with VS DOMAIN's ranges."""
+        place = f"{form['references']}/{row['name']}"
+        data = held(f"{place}.json")
+        if data is None:
+            raise Underived(f"{place}.json is missing")
+        digest = hashlib.sha256(data).hexdigest()
+        if held(f"{place}.sha256") != \
+                f"{digest}  {row['name']}.json\n".encode():
+            raise Underived(f"{place}.sha256 is not the pin of {place}.json")
+        try:
+            reference = strict_json(held(judged) or b"")["log"]["reference"]
+        except (AttributeError, KeyError, TypeError, ValueError,
+                RecursionError):
+            reference = None
+        if reference != digest:
+            raise Underived(f"{judged}: its log reference ({reference}) is "
+                            f"not {place}.json's")
+        if inputs and row.get("oracle", {}).get("window") != "placed":
+            raise Underived(f"{row['name']}: a stopped row whose window "
+                            "witness is not the placed one")
+        beside = pathlib.PurePosixPath(elf).parent
+        made = [images.get(str(beside / name)) for name in (
+            "be-mvp.elf", "be-mvp-boot.img")]
+        try:
+            reference = json.loads(data)
+            ranges = sorted((item for item in reference["ranges"]
+                             if item["domain"] == domain),
+                            key=lambda item: item["object"], reverse=True)
+            if [item["object"] for item in ranges] != ["kernel-image",
+                                                         "device-tree"]:
+                raise ValueError(f"VS domain {domain}'s ranges are not its "
+                                 "Image and its tree")
+            if None in made or [reference.get("elf_sha256"), reference.get(
+                    "boot_image_sha256")] != made:
+                raise ValueError("made of another image than "
+                                 "host/images.sha256 lists beside "
+                                 f"{elf}")
+            return f"elf_sha256={now} reference_sha256={digest} " + \
+                " ".join(f"{item['object']}={item['base']}:"
+                         f"{item['length']}:{item['digest']}"
+                         for item in ranges)
+        except (AttributeError, KeyError, TypeError, ValueError,
+                RecursionError) as error:
+            raise Underived(f"{place}.json: {error}") from None
+
+    def counted(suite, table, chain, name, entry, switches, row):
+        """CHAIN/NAME's unit lines: its attempt that passed in SUITE."""
+        verdict, number = table.get((chain, name), ("absent", "0"))
+        stem = f"{chain}-{name}.{number}"
+        judge = held(f"{suite}/{stem}.restart.txt")
+        console = held(f"{suite}/{stem}.console.log")
+        judge = b"" if judge is None or console is None else judge
+        if verdict != "PASS" or entry.get("verdict") != "PASS" or \
+                not judge.endswith(b"\n") or judge.splitlines()[-1] != \
+                form["passed"].encode():
+            raise Underived(f"{chain}/{name} {verdict}: no attempt that "
+                            "passed, its judge's record too")
+        sha = hashlib.sha256(judge).hexdigest()
+        if listed.get(f"{suite}/{stem}.restart.txt") != sha:
+            raise Underived(f"{suite}/{stem}.restart.txt is not listed with "
+                            "its SHA-256 in the record's MANIFEST.sha256")
+        if entry.get("capture_sha256") != hashlib.sha256(
+                console).hexdigest():
+            raise Underived(f"{suite}/{stem}.console.log is not its "
+                            "attempt's capture")
+        # A digest that images.sha256 lists is a SHA-256 (digests()).
+        elf = entry.get("elf", "")
+        now = images.get(elf) if elf else None
+        if now is None or entry.get("elf_sha256") != now:
+            raise Underived(f"{stem} ran {elf or 'no image'} "
+                            f"{entry.get('elf_sha256')}, not its image as "
+                            "host/images.sha256 lists it "
+                            f"({now or 'missing'})")
+        console = console.decode("utf-8", "replace").replace(
+            "\r\n", "\n").replace("\r", "\n")
+        try:
+            found, findings = restart_units(console, prefixes, (
+                switches == ["STOP"]) if switches is not None else any(
+                    RESTART_LINES["stop"].fullmatch(line)
+                    for line in console.split("\n")))
+        except (TypeError, ValueError) as error:
+            raise Underived(f"{stem}: {error}") from None
+        if findings:
+            raise Underived(f"{stem}: {findings[0]}")
+        return [(f"{word} {stem} {sha} domain={domain} run={at} " + (
+            n_fields(row, domain, elf, now, f"{suite}/{stem}.result.json")
+            if word == "n" else fields))
+            .rstrip() for word, domain, at, fields in found
+            if row is None or word not in ("p", "none")]
+    expect = held(form["expect"])
+    if expect is None:
+        raise Underived(f"{form['expect']} is missing")
+    try:
+        prefixes = [domain["prefix"] for domain in strict_json(expect)[
+            "domains"]]
+        if not all(isinstance(prefix, str) for prefix in prefixes):
+            raise TypeError("a prefix that is no string")
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        raise Underived(f"{form['expect']} is no expectation that lists its "
+                        f"VS domains' prefixes ({error!r})") from None
+    listed, images = digests("MANIFEST.sha256"), digests(
+        "host/images.sha256")
+    if tree is None:
+        raise Underived("the set names no candidate tree, from which the "
+                        "record's lines are derived")
+    inputs = None
+    if not context.get("git"):
+        if git(repo, "cat-file", "-t", tree).stdout.strip() != "tree":
+            # Skipped in a shallow clone, as the tree check is.
+            raise Underived(not_found(repo, f"candidate_tree {tree[:8]} is "
+                                      "not a tree in the repository")[0][0])
+        inputs = {name: git_blob(repo, tree, path)
+                  for name, path in form["inputs"]}
+        for name, path in form["inputs"]:
+            if inputs[name] is None:
+                raise Underived(f"the candidate's tree {tree[:8]} has no "
+                                f"{path}")
+    lines = [f"schema={form['schema']}"]
+    for name, path in form["inputs"]:
+        said = (given[len(lines):] or [""])[0]
+        lines.append(
+            f"{name}_sha256={hashlib.sha256(inputs[name]).hexdigest()}"
+            if inputs else said if re.fullmatch(
+                rf"{name}_sha256=[0-9a-f]{{64}}", said) else
+            f"{name}_sha256=<the SHA-256 of {path} in the candidate's tree>")
+    lines += [f"expect_sha256={hashlib.sha256(expect).hexdigest()}",
+              form["rule"]]
+    own_suite, test_suite = form["suites"]
+    mine, theirs = summary(own_suite), summary(test_suite)
+    own = sorted(key for key in mine if key[1].startswith("restart-"))
+    if own != list(form["own"]):
+        raise Underived(f"{own_suite}/summary.txt names restart's own runs "
+                        f"{' '.join(map('/'.join, own)) or 'none'}, not the "
+                        f"form's {' '.join(map('/'.join, form['own']))}")
+    plan = [(own_suite, mine, key, [], [], None) for key in own]
+    if inputs:
+        try:
+            rows = {}
+            for row in strict_json(inputs["tests"])["rows"]:
+                words = (row["switches"], row["machines"],
+                         row.get("cases", []))
+                if not isinstance(row["name"], str) or row["name"] in rows \
+                        or not all(type(items) is list and all(isinstance(
+                            word, str) for word in items) for items in words) \
+                        or not set(row["machines"]) <= set(form["suffix"]) \
+                        or not isinstance(row.get("oracle", {}), dict):
+                    raise ValueError(f"a row named twice, or not of its "
+                                     f"form: {row['name']!r}")
+                rows[row["name"]] = row
+        except (AttributeError, KeyError, TypeError, ValueError) as error:
+            raise Underived(f"the candidate's tree's {form['inputs'][0][1]} "
+                            f"is no declaration of restart's rows "
+                            f"({error!r})") from None
+        declared = {("gcc", name + form["suffix"][machine]): row
+                    for name, row in rows.items()
+                    for machine in row["machines"]}
+        for chain, name in theirs:
+            if (chain, name) not in declared:
+                raise Underived(f"{chain}/{name} is not a row's run")
+        plan += [(test_suite, theirs, key, row["switches"], row.get(
+            "cases", []), row) for key, row in declared.items()]
+    else:
+        def row_name(name):
+            for suffix in sorted(set(form["suffix"].values()) - {""},
+                                 key=len, reverse=True):
+                if name.endswith(suffix) and held(
+                        f"{form['references']}/{name[:-len(suffix)]}"
+                        ".json") is not None:
+                    return name[:-len(suffix)]
+            return name
+        order = {}
+        for line in given:
+            apart = re.fullmatch(
+                rf"apart ([a-z]+)/({RUN_NAME}) reason=((?:case-16|switch|"
+                rf"boundary-off)(?:,(?:case-16|switch|boundary-off))*) "
+                rf"switches=(-|[A-Z0-9_]+(?:,[A-Z0-9_]+)*)", line)
+            unit = re.match(rf"(?:n|m|p|none|k|j) ([a-z]+)-({RUN_NAME})\."
+                            rf"[0-9]+ ", line)
+            key = (apart or unit) and ((apart or unit)[1], (apart or unit)[2])
+            if key and key not in order and key not in own:
+                order[key] = (apart[4].split(",") * (apart[4] != "-"), [
+                    "attackers"] * ("case-16" in apart[3])) if apart else (
+                        None, [])
+        order.update({key: (None, []) for key in sorted(theirs)
+                      if key not in order})
+        plan += [(test_suite, theirs, key, switches, cases, {
+            "name": row_name(key[1])}) for key, (switches, cases) in
+            order.items() if key in theirs or switches is not None]
+    apart, units = [], []
+
+    def boundary(suite, stem, entry):
+        """SUITE's attempt STEM's boundary, on or off, where its
+        attempts.tsv row ENTRY (boundary and pmp_mode) and its boundary
+        record (the form's off record, or the judge's last line of one that
+        is on, in that PMP mode) agree on it; else None."""
+        data = held(f"{suite}/{stem}.boundary.txt") or b""
+        try:
+            last = (data.decode("utf-8").splitlines() or [""])[-1]
+        except UnicodeDecodeError:
+            return None
+        match, mode = RESTART_LINES["boundary"].fullmatch(last), \
+            entry.get("boundary")
+        if mode == "off":
+            return mode if data == form["off_record"].encode() and \
+                entry.get("pmp_mode") == "-" else None
+        return mode if mode == "on" and match and \
+            match[1] == entry.get("pmp_mode") else None
+    for suite, table, (chain, name), switches, cases, row in plan:
+        verdict, number = table.get((chain, name), ("absent", "0"))
+        entry = attempt(suite, chain, name, number)
+        mode = boundary(suite, f"{chain}-{name}.{number}", entry)
+        if row is None:
+            side = "off" if name[len("restart-"):] in form["off"] else "on"
+        else:
+            side = ("off" if row["name"].endswith("-off") else "on") if \
+                inputs else None
+        if mode is None or side not in (None, mode):
+            raise Underived(f"{chain}/{name} {verdict}: no attempt whose "
+                            "attempts.tsv row, boundary record, and declared "
+                            f"boundary ({side or 'unread'}) agree")
+        why = ["case-16"] * ("attackers" in cases) + ["switch"] * bool(
+            set(switches or []) - {"STOP"}) + ["boundary-off"] * (
+                mode == "off")
+        if why:
+            apart.append(f"apart {chain}/{name} reason={','.join(why)} "
+                         f"switches={','.join(switches or []) or '-'}")
+        else:
+            units += counted(suite, table, chain, name, entry, switches, row)
+
+    def tally(word):
+        return sum(line.startswith(word + " ") for line in units)
+    words = sum(int(line.split(" words=")[1].split()[0]) for line in units
+                if line.startswith("m "))
+    taken = sum(line.startswith("j ") and not line.endswith(" taken=-")
+                for line in units)
+    return lines + apart + units + [
+        f"BE_MVP_RESTART_COUNTS: n={tally('n')} m={words} p={tally('p')} "
+        f"k={tally('k')} j={tally('j')} taken={taken} apart={len(apart)}"]
+
+
+def restart_read(context, record, text, where):
+    """From M18's set on: the counts' record TEXT at WHERE held to the
+    lines that restart_lines() derives, one by one, the first that differs
+    named, and to the newline after its last; its totals, the derived last
+    line's. (Its totals or None, the findings, the detail's words.)"""
+    given = text.split("\n")
+    ended = given[-1] == ""
+    given = given[:-1] if ended else given
+    try:
+        lines = restart_lines(context, record, given)
+    except Underived as why:
+        return None, [f"{where}: {why}"], ""
+    source = "the gates' record gives" if context.get("git") else \
+        "the candidate's tree and the gates' record give"
+    for number, (got, want) in enumerate(zip(
+            given + [None] * (len(lines) - len(given)),
+            lines + [None] * (len(given) - len(lines))), 1):
+        if got != want:
+            return None, [f"{where}: its line {number} is "
+                          f"{'no line' if got is None else repr(got)}, where "
+                          f"{source} "
+                          f"{'no line' if want is None else repr(want)}"], ""
+    if not ended:
+        return None, [f"{where}: its last line has no newline at its end"], ""
+    return dict(re.findall(r"(\w+)=([0-9]+)", lines[-1])), [], \
+        " inputs=unchecked (no git)" if context.get("git") else ""
+
+
 # The clause's counts by the set's form (counts_form()): its slot, its
 # kinds, its counts' record in a gates' record, the function that reads
 # that record (its totals, or the findings), and the rendering's paragraph
-# on the record; M16's, what its record's lines are derived from.
+# on the record; M16's and M18's, what its record's lines are derived from.
+# Where a count's span starts, how far it runs, what makes it a span that
+# must be a count, each kind's placeholder, a count's figures, their name
+# in a finding, and a total written as a count: [n] and bare digits before
+# M18's set, from it each kind's letter and groups of three digits.
+EACH_OF = {"start": r"\beach of\b", "span": r"[^.,;:]*",
+           "qualifier": r"\btested\b", "placeholder": lambda kind: "[n]",
+           "figures": re.compile(r"[1-9][0-9]*"), "number": "a number",
+           "figure": str}
 IO_FORM = {
-    "slot": COUNT_SLOT, "kinds": COUNT_KINDS, "record": COUNTS,
+    **EACH_OF, "slot": COUNT_SLOT, "kinds": COUNT_KINDS, "record": COUNTS,
     "read": io_read, "paragraph": [
         "Each count of the clause (each of N tested requests, messages,",
         "boots, pauses and terminations, or attacks) is `[n]` until the",
@@ -1350,8 +1902,9 @@ IO_FORM = {
         "`host/records/io-counts.txt`, which `tests/check-io.py counts`",
         "writes: the ledger's check holds each count to that record."]}
 REMAP_FORM = {
-    "slot": REMAP_SLOT, "kinds": REMAP_KINDS, "record": REMAP_COUNTS,
-    "read": remap_read, "schema": "be-mvp-remap-counts-v1",
+    **EACH_OF, "slot": REMAP_SLOT, "kinds": REMAP_KINDS,
+    "record": REMAP_COUNTS, "read": remap_read,
+    "schema": "be-mvp-remap-counts-v1",
     # The test declaration and the list of cases, as the candidate's tree
     # holds them; the expectation and the two suites, as the gates' record
     # (its bundle, under host/) holds them; and remap's own runs, frozen
@@ -1374,47 +1927,121 @@ REMAP_FORM = {
         "the candidate's tree and from the runs and judge's records that the",
         "gates' record holds, requires the record to be those lines, and",
         "holds each count to its total there."]}
+RESTART_FORM = {
+    "slot": RESTART_SLOT, "kinds": RESTART_KINDS, "record": RESTART_COUNTS,
+    "read": restart_read, "schema": "be-mvp-restart-counts-v1",
+    "start": r"\b(?:each of|none of the)\b",
+    "span": r"(?:[^.,;:]|(?<=[0-9]),(?=[0-9]))*",
+    "qualifier": r"\b(?:tested|canary words)\b",
+    "placeholder": lambda kind: f"[{RESTART_KINDS[kind]}]",
+    "figures": re.compile(r"[1-9][0-9]{0,2}(?:,[0-9]{3})*"),
+    "number": "a figure in groups of three",
+    "figure": lambda total: f"{int(total):,}",
+    # As M16's: the declaration and the list of cases by the candidate's
+    # tree; the expectation, the two suites, and the rows' log references
+    # as the gates' record holds them; and, frozen with the form, so that a
+    # later change of the judge's or of the suite's does not move M18's set
+    # (the self-test holds each of the judge's to it at this tree), its
+    # rule, the numbers of its functions, its answer DENIED, its record's
+    # passing last line, its machines' suffixes, restart's own runs (the
+    # ordinary suite's runs whose name begins restart-, as
+    # tests/run-qemu.sh makes them), the machines of those that boot its
+    # off copy, and a boundary-off attempt's boundary record. Its clause
+    # counts its five kinds (required).
+    "inputs": (("tests", "mvp/scenarios/restart/tests.json"),
+               ("cases", "mvp/tests/restart-cases.json")),
+    "expect": "host/scenario/restart/expect/restart.json",
+    "suites": ("host/qemu", "host/qemu/restart-tests"),
+    "references": "host/restart-tests/references/gcc",
+    "rule": "rule 5.5's \"with honest HS code\", read: no row of case 16 "
+            "(the hostile-monitor images), no boundary-off copy (an attempt "
+            "whose boundary is off), and no test switch but STOP (the cut "
+            "point's, which changes nothing before the completion point); "
+            "each run left out is an apart line, with its reasons and its "
+            "switches",
+    "functions": {"pause": 0, "terminate": 1, "resume": 2, "restart": 3,
+                  "notify": 4, "reboot": None},
+    "denied": -4,
+    "passed": "BE_MVP_RESTART: PASS findings=0",
+    "suffix": {"k3-like": "", "k3-like-smepmp": "-smepmp",
+               "rva23": "-rva23", "plic": "-plic"},
+    "own": (("clang", "restart-k3-like"), ("clang", "restart-plic"),
+            ("clang", "restart-rva23"), ("gcc", "restart-k3-like"),
+            ("gcc", "restart-k3-like-smepmp"), ("gcc", "restart-plic"),
+            ("gcc", "restart-rva23")),
+    "off": ("plic", "rva23"),
+    "off_record": "BE_MVP_BOUNDARY: NOT-APPLICABLE boundary=off\n",
+    "required": True,
+    "paragraph": [
+        "Each count of the clause (each of N tested restarts, none of the N",
+        "canary words, each of N other tested restarts, each of N tested",
+        "requests outside its grant, and each of N tested notifications) is",
+        "its own letter, `[n]`, `[m]`, `[p]`, `[k]`, or `[j]`, until the",
+        "clause rows cite the candidate's gates' record, one of them by its",
+        "`MANIFEST.sha256`, and then the total of its kind in that record's",
+        "`host/records/restart-counts.txt`, which",
+        "`tests/check-restart.py counts` writes, in groups of three digits",
+        "where it has more than three: the ledger's check derives that",
+        "record's lines again, from the candidate's tree and from the runs,",
+        "the judges' records, the consoles, and the log references that the",
+        "gates' record holds, requires the record to be those lines, and",
+        "holds each count to its total there."]}
 
 
 def counts_form(candidate):
-    """The form of a set's counts: 4.18's (REMAP_FORM) from M16's set on,
-    and before it the device path's (IO_FORM, planning/mvp-m15-design.md,
-    4.17). A later set that counts other things fails until its form is
-    added."""
-    return REMAP_FORM if milestone(candidate) >= FROM_M16 else IO_FORM
+    """The form of a set's counts: 5.5's (RESTART_FORM,
+    planning/mvp-m18-design.md) from M18's set on, 4.18's (REMAP_FORM) from
+    M16's, and before it the device path's (IO_FORM,
+    planning/mvp-m15-design.md, 4.17). A later set that counts other things
+    fails until its form is added."""
+    number = milestone(candidate)
+    return RESTART_FORM if number >= FROM_M18 else REMAP_FORM if \
+        number >= FROM_M16 else IO_FORM
 
 
 def check_candidate_counts(context):
     """The clause's counts, in the set's form (counts_form()): each "each
     of N tested KIND" of the clause rows' parts, joined by one space, whose
-    every "each of" with "tested" before the next . , ; or : is one; the
-    form's kinds, once each, in that order; each N "[n]" while no clause
-    row cites a file of a gates' record, and, once one does, its kind's
-    total in that one record's counts' record (the form's), which the
-    form's reader holds (before M16's set: its head, a last line that ends
-    PASS, and as many unit lines of each kind as its total, io_read();
-    from it: the lines that remap_lines() derives again, remap_read()),
-    and one row cites the record's MANIFEST.sha256, which a digest of the
-    ledger binds. A clause with no count passes."""
+    every "each of" with "tested" before the next . , ; or : is one (from
+    M18's set on, also each "none of the N canary words", every "none of
+    the" with "canary words" before them being one, and a comma between
+    two digits not ending a span); the form's kinds, once each, in that
+    order; each N its kind's placeholder ("[n]", and from M18's set on the
+    kind's letter) while no clause row cites a file of a gates' record,
+    and, once one does, its kind's total in that one record's counts'
+    record (the form's; from M18's set on written in groups of three
+    digits where it has more than three), which the form's reader holds
+    (before M16's set: its head, a last line that ends PASS, and as many
+    unit lines of each kind as its total, io_read(); from it: the lines
+    that remap_lines() derives again, remap_read(); from M18's: those that
+    restart_lines() derives again, restart_read()), and one row cites the
+    record's MANIFEST.sha256, which a digest of the ledger binds. A clause
+    with no count passes before M18's set; from it, the form requires its
+    kinds (its required)."""
     repo, form = context["repo"].resolve(), counts_form(context["set"])
-    kinds = form["kinds"]
+    kinds, mark = form["kinds"], form["placeholder"]
     rows = [row for row in context["set"]["claims"]
             if BOARD_RUN not in row["methods"]]
     clause = " ".join(row["claim"] for row in rows)
     found = form["slot"].findall(clause)
     out = [f"{span!r} is no count of the clause" for span in (
-        re.match(r"[^.,;:]*", clause[match.start():]).group(0)
-        for match in re.finditer(r"\beach of\b", clause))
-        if re.search(r"\btested\b", span) and not form["slot"].match(span)]
+        re.match(form["span"], clause[match.start():]).group(0)
+        for match in re.finditer(form["start"], clause))
+        if re.search(form["qualifier"], span) and
+        not form["slot"].match(span)]
+    if not found and form.get("required"):
+        return out + [f"the clause counts none, not {', '.join(kinds)} once "
+                      "each, in that order"], ""
     if not found:
         return out, "slots=0"
     if [kind for _, kind in found] != list(kinds):
         out.append(f"the clause counts {', '.join(kind for _, kind in found)}"
                    f", not {', '.join(kinds)} once each, in that order")
-    out += [f"the count {token} of {kind} is neither [n] nor a number"
-            for token, kind in found if not COUNT_TOKEN.fullmatch(token)]
     slots = [(token, kind) for token, kind in found
-             if COUNT_TOKEN.fullmatch(token)]
+             if token == mark(kind) or form["figures"].fullmatch(token)]
+    out += [f"the count {token} of {kind} is neither {mark(kind)} nor "
+            f"{form['number']}" for token, kind in found
+            if (token, kind) not in slots]
     records = {gates_record(repo, path) for row in rows
                for entry in row["evidence"]
                for path in [repository_file(repo, entry["path"])]
@@ -1425,7 +2052,8 @@ def check_candidate_counts(context):
     if not records:
         return out + [f"the count {token} of {kind} is given while no clause "
                       "row cites a gates' record" for token, kind in slots
-                      if token != "[n]"], f"slots={len(found)} record=none"
+                      if token != mark(kind)], f"slots={len(found)} " \
+            "record=none"
     record = records.pop()
     manifest = f"{record.relative_to(repo)}/MANIFEST.sha256"
     if manifest not in {entry["path"] for row in rows
@@ -1440,8 +2068,8 @@ def check_candidate_counts(context):
         return out + findings, ""
     out += findings + [
         f"the count {token} of {kind} is not the record's total "
-        f"{totals[kinds[kind]]}" for token, kind in slots
-        if token != totals[kinds[kind]]]
+        f"{form['figure'](totals[kinds[kind]])}" for token, kind in slots
+        if token.replace(",", "") != totals[kinds[kind]]]
     return out, f"slots={len(found)} record={record.relative_to(repo)}{said}"
 
 
@@ -2278,6 +2906,827 @@ def remap_base(scratch):
             "lines": lines, "sha": sha, "judge": judge, "row": row}
 
 
+def restart_judge():
+    """tests/check-restart.py at this tree, loaded by path once, for the
+    self-test alone: its counter writes restart_base()'s counts' record,
+    and its forms are those that the restart form freezes."""
+    name = "be_mvp_check_restart"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(
+            name, REPO / "mvp" / "tests" / "check-restart.py")
+        sys.modules[name] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sys.modules[name])
+    return sys.modules[name]
+
+
+def restart_base(scratch):
+    """M18's counts' record as tests/check-restart.py counts writes it,
+    written by that counter itself (restart_judge()'s counts_record(), its
+    images not bound) on runs made up here, in a gates' record of its own,
+    restart, in a scratch repository, restartline, whose index's tree
+    holds a made-up declaration (t-stop, STOP alone, on two machines, its
+    window the placed one; t-call, no switch; c-x, STOP and another
+    switch; h-x, of case 16) and list of cases. The record: rc.txt naming
+    that tree; under host/, the expectation, images.sha256, each suite's
+    summary.txt and attempts.tsv, and the log references, as
+    tools/evidence.py bundles them (restart's seven own runs, three of
+    them counted, gcc/restart-k3-like at its second attempt after a
+    MARGIN one, sharing a console with p, none, k, and j units, a lone CR
+    among its line ends, and the four on rva23 and plic boundary-off; the
+    rows' runs: t-stop's n and m units, t-call's k and j, a j not taken,
+    and a p that no test row counts); each counted attempt's console and
+    judge's record; each attempt's boundary record (an on run's in its PMP
+    mode, as its attempts.tsv row says); t-stop's reference, its pin, and
+    its attempts' result.json naming it; the counts' record; and
+    MANIFEST.sha256. {the repository, the tree, a tree of it without
+    the declaration, the record, its lines, the counter's findings, the
+    rows, and the bytes of the declaration}."""
+    form, judge, repo = RESTART_FORM, restart_judge(), scratch / "restartline"
+    columns, record, build = evidence_tool().ATTEMPT_COLUMNS, \
+        repo / "restart", repo / "build"
+    rows = [{"name": "t-stop", "switches": ["STOP"], "machines": [
+        "k3-like", "k3-like-smepmp"], "cases": ["c1"],
+             "oracle": {"window": "placed"}},
+            {"name": "t-call", "switches": [], "machines": ["k3-like"],
+             "cases": ["c2"]},
+            {"name": "c-x", "switches": ["STOP", "SEED"],
+             "machines": ["k3-like"], "cases": ["c1"]},
+            {"name": "h-x", "switches": [], "machines": ["k3-like"],
+             "cases": ["attackers"]}]
+    g0, g1 = prefixes = ["BE_MVP_G0: ", "BE_MVP_G1: "]
+    data = {"tests": json.dumps({"schema": "a made-up declaration",
+                                 "rows": rows}, indent=1).encode() + b"\n",
+            "cases": b'{"cases": "a made-up list"}\n',
+            "expect": json.dumps({"domains": [{"prefix": prefix} for prefix
+                                              in prefixes]}).encode() + b"\n"}
+    for name, path in form["inputs"]:
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_bytes(data[name])
+    git(repo, "-c", "init.defaultBranch=main", "init", "-q")
+    git(repo, "add", "mvp")
+    tree = git(repo, "write-tree").stdout.strip()
+    git(repo, "rm", "-q", "--cached", form["inputs"][0][1])
+    bare = git(repo, "write-tree").stdout.strip()
+    mgmt = "BE_MVP:MGMT hart=0 domain={} run={} seq={} fid={} target={} " \
+        "target_run={}{} result={} target_state={} ticks=0x10 service=0x20"
+    start = [f"{g0}MVPINIT 01 START guest=0 pid=1",
+             f"{g1}MVPINIT 01 START guest=1 pid=1"]
+    restarted = "BE_MVP:12 DOMAIN_RESTARTED hart=2 domain=1 run={} by={} " \
+        "refused=0"
+    consoles = {"own": start[:1] + [
+        f"{g1}a line of its guest's\rand its next, after a lone CR",
+        start[1], restarted.format(2, 0), start[1],
+        mgmt.format(0, 1, 1, "restart", 1, 2, "", -4, "-"),
+        f"{g0}MVPINIT 23 DONE n=1 fid=3 error=-4 value=0x0 expect=-4 ok=1 "
+        "count=1 time=1",
+        mgmt.format(0, 1, 2, "notify", 1, 2, " bits=0x5", 0, "running"),
+        "BE_MVP:NOTICE hart=2 domain=1 run=2 from=0 from_run=1 bits=0x2 "
+        "result=pending ticks=0x10 service=0x20",
+        f"{g1}MVPINIT 24 TAKE seq=1 time=2 sip=0x2 error=0 bits=0x5",
+        f"{g1}MVPINIT 23 DONE n=2 fid=5 error=0 value=0x2 expect=0 ok=1 "
+        "count=2 time=3", restarted.format(3, 0), "BE_MVP:14 SHUTDOWN"],
+        "t-stop": start + [
+            f"{g1}MVPINIT 22 RESTART fill memory words=4096 time=1",
+            f"{g1}MVPINIT 22 RESTART fill page=0x84000000 words=512 time=2",
+            "BE_MVP:DETAIL domain=1 hart=2 register=stop point=completion"],
+        "t-call": start + [
+            restarted.format(2, 1), start[1],
+            mgmt.format(1, 2, 1, "pause", 0, 1, "", -4, "-"),
+            f"{g1}MVPINIT 23 DONE n=1 fid=0 error=-4 value=0x0 expect=-4 "
+            "ok=1 count=1 time=1",
+            mgmt.format(1, 2, 2, "notify", 0, 1, " bits=0x1", 0, "running"),
+            "BE_MVP:14 SHUTDOWN"]}
+    consoles = {name: ("\r\n".join(text) + "\r\n").encode()
+                for name, text in consoles.items()}
+    images = {}
+    for path, text in (("clang/restart/be-mvp-boot.elf", "clang's"),
+                       ("gcc/restart/be-mvp-boot.elf", "gcc's"),
+                       ("gcc/restart-tests/t-stop/be-mvp-boot.elf", "t-stop"),
+                       ("gcc/restart-tests/t-stop/be-mvp.elf", "its monitor"),
+                       ("gcc/restart-tests/t-stop/be-mvp-boot.img", "its img"),
+                       ("gcc/restart-tests/t-call/be-mvp-boot.elf", "t-call")):
+        (build / path).parent.mkdir(parents=True, exist_ok=True)
+        (build / path).write_text(f"{text}\n", encoding="utf-8")
+        images[path] = file_sha(build / path)
+    reference = {"elf_sha256": images["gcc/restart-tests/t-stop/be-mvp.elf"],
+                 "boot_image_sha256": images[
+                     "gcc/restart-tests/t-stop/be-mvp-boot.img"],
+                 "ranges": [{"domain": None, "object": "monitor-text",
+                             "base": "0x0000000102000000", "length":
+                             "0x000000000000c000", "digest": "a" * 64}] + [
+                     {"domain": domain, "object": item, "base": base,
+                      "length": "0x0000000000001000", "digest": digit * 64}
+                     for domain, item, base, digit in (
+                         (1, "device-tree", "0x0000000117e00000", "d"),
+                         (1, "kernel-image", "0x0000000114200000", "e"),
+                         (0, "kernel-image", "0x0000000104200000", "f"))]}
+    references = build / "restart-tests" / "references" / "gcc"
+    references.mkdir(parents=True)
+    (references / "t-stop.json").write_text(json.dumps(reference, indent=1)
+                                            + "\n", encoding="utf-8")
+    (references / "t-stop.sha256").write_text(
+        f"{file_sha(references / 't-stop.json')}  t-stop.json\n",
+        encoding="utf-8")
+    suites = {"own": build / "qemu" / "suite",
+              "tests": build / "qemu" / "restart-tests"}
+    for suite, attempts in (("own", (
+            "clang restart-k3-like 1 PASS on own clang/restart",
+            "clang restart-plic 1 PASS off - variants/clang/restart-off",
+            "clang restart-rva23 1 PASS off - variants/clang/restart-off",
+            "gcc restart-k3-like 1 MARGIN on own gcc/restart",
+            "gcc restart-k3-like 2 PASS on own gcc/restart",
+            "gcc restart-k3-like-smepmp 1 PASS on own gcc/restart",
+            "gcc restart-plic 1 PASS off - variants/gcc/restart-off",
+            "gcc restart-rva23 1 PASS off - variants/gcc/restart-off",
+            "gcc two-guests 1 PASS on - gcc/two-guests")), ("tests", (
+                "gcc t-stop 1 PASS on t-stop gcc/restart-tests/t-stop",
+                "gcc t-stop-smepmp 1 PASS on t-stop gcc/restart-tests/t-stop",
+                "gcc t-call 1 PASS on t-call gcc/restart-tests/t-call",
+                "gcc c-x 1 PASS on - gcc/restart-tests/c-x",
+                "gcc h-x 1 PASS on - gcc/restart-tests/h-x"))):
+        directory, table, said = suites[suite], [], {}
+        directory.mkdir(parents=True)
+        for chain, run, attempt, verdict, boundary, console, image in map(
+                str.split, attempts):
+            stem = f"{chain}-{run}.{attempt}"
+            elf = f"{image}/be-mvp-boot.elf"
+            pmp = "-" if boundary == "off" else "smepmp" if run.endswith(
+                "-smepmp") else "plain"
+            (directory / f"{stem}.boundary.txt").write_text(
+                judge.OFF_RECORD if boundary == "off" else
+                f"BE_MVP_BOUNDARY: PASS image={run} pair=restart "
+                f"pmp_mode={pmp} control_hart=confined harts=0:confined\n",
+                encoding="utf-8")
+            if console != "-":
+                (directory / f"{stem}.console.log").write_bytes(
+                    consoles[console])
+                (directory / f"{stem}.restart.txt").write_text(
+                    f"fact run: {stem}\nBE_MVP_RESTART: {verdict} "
+                    "findings=0\n", encoding="utf-8")
+            if console == "t-stop":
+                (directory / f"{stem}.result.json").write_text(json.dumps(
+                    {"log": {"reference": file_sha(references /
+                                                   "t-stop.json")}}) + "\n",
+                    encoding="utf-8")
+            values = {"toolchain": chain, "run": run, "attempt": attempt,
+                      "verdict": verdict, "boundary": boundary, "elf": elf,
+                      "pmp_mode": pmp,
+                      "elf_sha256": images.get(elf, "0" * 64),
+                      "capture_sha256": hashlib.sha256(consoles.get(
+                          console, b"")).hexdigest()}
+            table.append("\t".join(values.get(column, "-")
+                                   for column in columns))
+            said[(chain, run)] = (verdict, attempt)
+        (directory / "attempts.tsv").write_text("\n".join(
+            ["\t".join(columns)] + table) + "\n", encoding="utf-8")
+        (directory / "summary.txt").write_text("".join(
+            f"BE_MVP_QEMU[{chain}/{run}]: {verdict} attempts={attempt} "
+            "refused=0\n" for (chain, run), (verdict, attempt) in
+            said.items()) + f"BE_MVP_QEMU: PASS runs={len(said)} "
+            f"attempts={len(table)} refused=0\n", encoding="utf-8")
+    lines, wrong = judge.counts_record(
+        {row["name"]: row for row in rows}, suites["tests"], suites["own"],
+        references, prefixes, bind=False)
+    lines = [f"schema={judge.COUNTS_SCHEMA}"] + [
+        f"{name}_sha256={hashlib.sha256(data[name]).hexdigest()}"
+        for name in ("tests", "cases", "expect")] + [
+            judge.COUNTS_RULE] + lines
+    for source, target in (
+            (suites["own"], "qemu"), (suites["tests"], "qemu/restart-tests"),
+            (references, "restart-tests/references/gcc")):
+        shutil.copytree(source, record / "host" / target)
+    (record / form["expect"]).parent.mkdir(parents=True)
+    (record / form["expect"]).write_bytes(data["expect"])
+    (record / "host" / "images.sha256").write_text("".join(
+        f"{digest}  {path}\n" for path, digest in sorted(images.items())),
+        encoding="utf-8")
+    (record / RESTART_COUNTS).parent.mkdir(parents=True)
+    (record / RESTART_COUNTS).write_text("\n".join(lines) + "\n",
+                                         encoding="utf-8")
+    (record / "rc.txt").write_text(f"candidate_tree={tree}\n",
+                                   encoding="utf-8")
+    evidence_tool().write_manifest(record)
+    return {"repo": repo, "tree": tree, "bare": bare, "record": record,
+            "lines": lines, "wrong": wrong, "rows": rows,
+            "tests": data["tests"]}
+
+
+def restart_cases(scratch, shallow, run, only):
+    """M18's counts' cases (the counts check alone), cases of
+    candidate_direct_cases(), whose RUN and ONLY they use: 5.5's clause in
+    a set named M18 candidate, each count its letter or a figure in groups
+    of three, its spans and kinds held; M18's counts in the other forms'
+    clauses, and held to their records (SCRATCH's, which that function
+    made); restart_base()'s record, which the judge's counter wrote, and
+    copies of it, each with one thing changed, where git runs and where it
+    cannot; its tree absent from SHALLOW; and the form's frozen values, the
+    judge's at this tree."""
+    restart, form, judge = restart_base(scratch), RESTART_FORM, \
+        restart_judge()
+    lines, tree, repo = restart["lines"], restart["tree"], restart["repo"]
+    out = [("M18's counts' record: restart_base()'s runs, which the judge's "
+            "counter takes", "PASS", "FAIL" if restart["wrong"] else "PASS",
+            restart["wrong"], f"lines={len(lines)}", "lines=35")]
+    said = ("In the `restart` scenario, in the tested runs under emulation "
+            "and with honest HS code, each of {} tested restarts, stopped at "
+            "its completion point, had placed again its VS domain's kernel "
+            "Image and device tree as measured at launch, read there by a "
+            "witness outside the monitor, with none of the {} canary words "
+            "that its earlier run wrote in its window and its response page "
+            "left; each of {} other tested restarts reached its new run's "
+            "init; each of {} tested requests outside its grant was "
+            "refused; and each of {} tested notifications was made pending "
+            "only at the receiver that the sealed configuration binds.")
+    others, init = "each of {} other tested restarts reached its new " \
+        "run's init", "each of {} tested requests outside its grant was " \
+        "refused"
+    swapped = said.replace(others, "@").replace(init, others).replace(
+        "@", init)
+    kinds, give = ", ".join(RESTART_KINDS), \
+        "the candidate's tree and the gates' record give"
+
+    def clause(tokens, record_=None, text=said):
+        """A clause row of TEXT, its counts TOKENS, citing RECORD_."""
+        return {"id": "M18-C01", "methods": ["emulation"],
+                "claim": text.format(*tokens.split()), "evidence": [
+                    {"path": f"{record_}/MANIFEST.sha256"}] * bool(record_)}
+
+    def neither(token, kind):
+        return f"the count {token} of {kind} is neither " \
+            f"{form['placeholder'](kind)} nor {form['number']}"
+
+    def counted(*places):
+        """The finding that the clause counts the kinds at PLACES of the
+        form's order, and not the form's."""
+        return "the clause counts " + ", ".join(list(RESTART_KINDS)[place]
+                                                for place in places) + \
+            f", not {kinds} once each, in that order"
+    letters, totals = "[n] [m] [p] [k] [j]", "2 9,216 3 4 7"
+    for name, tokens, record_, text, wanted, *named in (
+            ("each its letter while no row cites a gates' record", letters,
+             None, said, "slots=5 record=none"),
+            ("a figure while no row cites a gates' record",
+             "2 [m] [p] [k] [j]", None, said, "the count 2 of tested "
+             "restarts is given while no clause row cites a gates' record"),
+            ("a figure in groups of three while no row cites one",
+             "[n] 9,216 [p] [k] [j]", None, said, "the count 9,216 of canary "
+             "words is given while no clause row cites a gates' record"),
+            ("another kind's letter", "[n] [n] [p] [k] [j]", None, said,
+             neither("[n]", "canary words")),
+            ("a figure without its groups", "[n] 9216 [p] [k] [j]", None,
+             said, neither("9216", "canary words")),
+            ("a figure whose groups are not of three", "[n] 92,16 [p] [k] "
+             "[j]", None, said, neither("92,16", "canary words")),
+            ("a count 0", "0 [m] [p] [k] [j]", None, said,
+             neither("0", "tested restarts")),
+            ("no count at all", "", None, "In the `restart` scenario, the "
+             "tested runs passed.", f"the clause counts none, not {kinds} "
+             "once each, in that order"),
+            ("no count at all in M16's clause", "", None, "The tested runs "
+             "passed.", "slots=0", "M16 candidate"),
+            ("the kinds out of order", "[n] [m] [k] [p] [j]", None, swapped,
+             counted(0, 1, 3, 2, 4)),
+            ("the none-of span gone", "[n] [p] [k] [j]", None, said.replace(
+                "none of the {} canary words", "the canary words"),
+             counted(0, 2, 3, 4)),
+            ("an each of ... canary words that is no count", letters, None,
+             said[:-1] + "; and each of [m] canary words was read.",
+             "'each of [m] canary words was read' is no count of the "
+             "clause"),
+            ("a none-of span that is no count", letters, None, said[:-1] +
+             "; and none of the [m] other canary words was read.", "'none "
+             "of the [m] other canary words was read' is no count of the "
+             "clause"),
+            ("a span with a figure in groups of three that is no count",
+             letters, None, said[:-1] + "; and each of 1,234 tested pages "
+             "was read.", "'each of 1,234 tested pages was read' is no count "
+             "of the clause"),
+            ("M16's count in M18's clause", letters, None, said[:-1] +
+             "; and each of [n] tested changes was made.", "'each of [n] "
+             "tested changes was made' is no count of the clause"),
+            ("M15's count in M18's clause", letters, None, said[:-1] +
+             "; and each of [n] tested requests was made.", "'each of [n] "
+             "tested requests was made' is no count of the clause"),
+            ("M18's count in M16's clause", "[n]", None, "each of {} tested "
+             "restarts,", "'each of [n] tested restarts' is no count of the "
+             "clause", "M16 candidate"),
+            ("M18's count in M15's clause", "[n]", None, "each of {} tested "
+             "restarts,", "'each of [n] tested restarts' is no count of the "
+             "clause", "M15 candidate"),
+            ("M18's counts held to the device path's record", totals,
+             "counts", said, f"counts/{RESTART_COUNTS}: {form['expect']} is "
+             "missing"),
+            ("M18's counts held to a remap counts' record", totals,
+             "remapline/remap", said, f"remapline/remap/{RESTART_COUNTS}: "
+             f"{form['expect']} is missing")):
+        passes = wanted.startswith("slots=")
+        out.append((f"M18's clause: {name} (the counts check alone)",
+                    "PASS" if passes else "FAIL", *only(run(
+                        check_candidate_counts, {"repo": scratch, "set": {
+                            "name": (named or ["M18 candidate"])[0],
+                            "claims": [clause(tokens, record_, text)]}}),
+                        None if passes else wanted), wanted if passes else
+                    None))
+    # M18's counts' record, derived again (the counts check alone), on
+    # restart_base()'s record and on copies of it, each with one thing
+    # changed: taken where it is the derived lines, where git runs and where
+    # it cannot (then the lines that the record alone gives); else refused,
+    # by its first line that is not the derived one, or by why a line
+    # cannot be derived.
+    own, tests = form["suites"]
+    other, elf = hashlib.sha256(b"another file\n").hexdigest(), \
+        "gcc/restart-tests/t-stop/be-mvp-boot.elf"
+    images = dict(line_.split("  ", 1)[::-1] for line_ in (
+        restart["record"] / "host/images.sha256").read_text(
+            "utf-8").splitlines())
+    judged, declared = f"{tests}/gcc-t-call.1.restart.txt", \
+        restart["tests"].decode()
+    moved = "fact run: another\nBE_MVP_RESTART: PASS findings=0\n"
+
+    def again(name, given=None, change=None, late=None):
+        """restart's record as NAME: its counts' record's lines GIVEN, CHANGE
+        (of its directory) made, its manifest written again, then LATE
+        made."""
+        directory = repo / name
+        shutil.copytree(restart["record"], directory)
+        if given is not None:
+            (directory / RESTART_COUNTS).write_text("\n".join(given) + "\n",
+                                                    encoding="utf-8")
+        for step in (change, evidence_tool().write_manifest, late):
+            if step:
+                step(directory)
+        return name
+
+    def put(path, text=None):
+        """A change: the file PATH removed, or written as TEXT."""
+        def change(directory):
+            if text is None:
+                (directory / path).unlink()
+            else:
+                (directory / path).write_text(text, encoding="utf-8")
+        return change
+
+    def rewrite(path, *pairs):
+        """A change: in the file PATH, each OLD of PAIRS made NEW."""
+        def change(directory):
+            text = (directory / path).read_text("utf-8")
+            for old, new in pairs:
+                text = text.replace(old, new)
+            (directory / path).write_text(text, encoding="utf-8")
+        return change
+
+    def console(suite, old, new):
+        """A change: OLD made NEW in each console of SUITE that holds it
+        (the own runs' share one text), each attempt's capture digest in
+        attempts.tsv made its console's again."""
+        def change(directory):
+            table = directory / suite / "attempts.tsv"
+            text = table.read_text("utf-8")
+            for path in sorted((directory / suite).glob("*.console.log")):
+                was = path.read_bytes()
+                path.write_bytes(was.replace(old.encode(), new.encode()))
+                text = text.replace(hashlib.sha256(was).hexdigest(),
+                                    file_sha(path))
+            table.write_text(text, encoding="utf-8")
+        return change
+
+    def cell(suite, stem, column, value):
+        """A change: SUITE's attempts.tsv, STEM's row (chain-run.attempt),
+        its COLUMN VALUE."""
+        def change(directory):
+            table = directory / suite / "attempts.tsv"
+            head, *rows = table.read_text("utf-8").splitlines()
+            keys, fixed = head.split("\t"), [head]
+            for row in rows:
+                values = dict(zip(keys, row.split("\t")))
+                if "{toolchain}-{run}.{attempt}".format(**values) == stem:
+                    values[column] = value
+                fixed.append("\t".join(values[key] for key in keys))
+            table.write_text("\n".join(fixed) + "\n", encoding="utf-8")
+        return change
+
+    def refer(edit, judged=True):
+        """A change: t-stop's log reference EDIT(ed), its pin made again,
+        and (JUDGED) its attempts' result.json naming it."""
+        def change(directory):
+            place = directory / form["references"]
+            reference = json.loads((place / "t-stop.json").read_text("utf-8"))
+            edit(reference)
+            (place / "t-stop.json").write_text(json.dumps(reference) + "\n",
+                                               encoding="utf-8")
+            digest = file_sha(place / "t-stop.json")
+            (place / "t-stop.sha256").write_text(f"{digest}  t-stop.json\n",
+                                                 encoding="utf-8")
+            for stem in ("gcc-t-stop.1", "gcc-t-stop-smepmp.1") * judged:
+                (directory / tests / f"{stem}.result.json").write_text(
+                    json.dumps({"log": {"reference": digest}}) + "\n",
+                    encoding="utf-8")
+        return change
+
+    def steps(*changes):
+        """A change: each of CHANGES, in turn."""
+        def change(directory):
+            for step in changes:
+                step(directory)
+        return change
+
+    def relist(path, sha=None):
+        """A late change: the manifest's line of PATH left out, or (SHA)
+        listing another SHA-256."""
+        def late(directory):
+            listed = directory / "MANIFEST.sha256"
+            listed.write_text("".join(
+                line_ if not line_.endswith(f"  {path}\n") else
+                f"{sha}  {path}\n" * bool(sha) for line_ in listed.read_text(
+                    "utf-8").splitlines(True)), encoding="utf-8")
+        return late
+
+    def linked(within):
+        """A change: t-call's judge's record a symbolic link to a copy of
+        it, WITHIN the record or beside it."""
+        def change(directory):
+            path = directory / judged
+            target = path.with_name(f"{path.name}.copy") if within else \
+                directory.with_name(f"{directory.name}.copy")
+            shutil.copyfile(path, target)
+            path.unlink()
+            path.symlink_to(target.resolve())
+        return change
+
+    def outside(directory):
+        """The rows' log references a symbolic link to a copy of them
+        beside the record."""
+        place, target = directory / form["references"], directory.with_name(
+            f"{directory.name}.references")
+        shutil.copytree(place, target)
+        shutil.rmtree(place)
+        place.symlink_to(target.resolve())
+
+    def tree_with(text):
+        """A tree of restart's repository: TEXT its declaration (its index
+        then as it was)."""
+        was, blob = git(repo, "write-tree").stdout.strip(), git(
+            repo, "hash-object", "-w", "--stdin", stdin=text).stdout.strip()
+        git(repo, "update-index", "--add", "--cacheinfo",
+            f"100644,{blob},{form['inputs'][0][1]}")
+        made = git(repo, "write-tree").stdout.strip()
+        git(repo, "read-tree", was)
+        return made
+
+    def edited(number, line_):
+        return lines[:number - 1] + [line_] + lines[number:]
+
+    def at(number, got, source=give, want=None):
+        """The finding that the record's line NUMBER is GOT, where SOURCE
+        gives WANT (the record's own line NUMBER, unless given)."""
+        return (f"its line {number} is {got!r}, where {source} "
+                f"{lines[number - 1] if want is None else want!r}")
+
+    def names(keys):
+        return " ".join(map("/".join, keys))
+    unpassed, gates = "PASS: no attempt that passed, its judge's record " \
+        "too", "the gates' record gives"
+    apart_on = "apart gcc/t-call reason=boundary-off switches=-"
+    stop_line = "BE_MVP:DETAIL domain=1 hart=2 register=stop " \
+        "point=completion"
+    summary = f"{own}/summary.txt"
+    agree = "no attempt whose attempts.tsv row, boundary record, and " \
+        "declared boundary ({}) agree"
+    on_record, plic, called = (restart["record"] / tests /
+                               "gcc-t-call.1.boundary.txt").read_text(
+        "utf-8"), "clang-restart-plic.1", \
+        "gcc/restart-tests/t-call/be-mvp-boot.elf"
+    forged = steps(cell(tests, "gcc-t-call.1", "boundary", "off"),
+                   cell(tests, "gcc-t-call.1", "pmp_mode", "-"),
+                   put(f"{tests}/gcc-t-call.1.boundary.txt",
+                       judge.OFF_RECORD))
+    made_on = (cell(own, plic, "boundary", "on"),
+               cell(own, plic, "pmp_mode", "plain"))
+    cases = [
+        ("the record as the counter writes it", "restart", None, tree,
+         "slots=5 record=restart"),
+        ("where git cannot run, the record as the counter writes it",
+         "restart", "no repository", tree,
+         "slots=5 record=restart inputs=unchecked (no git)"),
+        ("a count that is not its total", "restart", None, tree, "the count "
+         "4 of other tested restarts is not the record's total 3",
+         "2 9,216 4 4 7"),
+        ("a letter once a row cites the record", "restart", None, tree,
+         "the count [p] of other tested restarts is not the record's total "
+         "3", "2 9,216 [p] 4 7"),
+        ("its total, without its groups", "restart", None, tree, neither(
+            "9216", "canary words"), "2 9216 3 4 7"),
+        *((f"its {kind} line {name}", again(f"restart-{kind}-{name}", (
+            lines[:number - 1] + lines[number:], lines[:number] + lines[
+                number - 1:])[name == "twice"]), None, tree, at(
+                    number + (name == "twice"), lines[number - (
+                        name == "twice")])) for number, kind in (
+            (27, "n"), (28, "m"), (12, "p"), (13, "none"), (14, "k"),
+            (15, "j")) for name in ("missing", "twice")),
+        *((f"its line {number}, {old.strip()[:16]} made {new.strip()[:16]}",
+           again(f"restart-line-{number}-{index}", edited(
+               number, lines[number - 1].replace(old, new))), None, tree,
+           at(number, lines[number - 1].replace(old, new)))
+          for index, (number, old, new) in enumerate((
+              (1, "restart", "remap"), (2, lines[1][13:], other),
+              (3, lines[2][13:], other), (4, lines[3][14:], other),
+              (5, "case 16", "case 17"),
+              (6, "boundary-off", "case-16"), (11, "case-16", "switch"),
+              (12, " entry=6", " entry=7"),
+              (13, " restarted=13", " restarted=12"),
+              (14, " account=8", " account=9"),
+              (14, " fid=restart", " fid=pause"),
+              (15, " taken=11", " taken=12"), (16, "how=notice",
+                                               "how=notify"),
+              (27, " run=2", " run=3"), (27, "e" * 64, "f" * 64),
+              (28, " line=3", " line=4"), (34, " taken=-", " taken=8"),
+              (35, " p=3", " p=4"), (35, "m=9216", "m=9217"),
+              (35, "taken=6", "taken=5"), (35, "apart=6", "apart=7")))),
+        ("its last line left out", again("restart-unfinished", lines[:34]),
+         None, tree, f"its line 35 is no line, where {give} {lines[34]!r}"),
+        ("a line after its last line", again("restart-after", lines + [
+            lines[34]]), None, tree,
+         f"its line 36 is {lines[34]!r}, where {give} no line"),
+        ("two lines exchanged", again("restart-exchanged", lines[:14] + [
+            lines[15], lines[14]] + lines[16:]), None, tree,
+         at(15, lines[15])),
+        ("no newline after its last line", again("restart-unended", change=put(
+            RESTART_COUNTS, "\n".join(lines))), None, tree,
+         "its last line has no newline at its end"),
+        ("where git cannot run, a head digest not of its form", again(
+            "restart-head", edited(2, "tests_sha256=0")), "no repository",
+         tree, at(2, "tests_sha256=0", gates, "tests_sha256=<the SHA-256 "
+                  f"of {form['inputs'][0][1]} in the candidate's tree>")),
+        ("where git cannot run, a line left out", "restart-none-missing",
+         "no repository", tree, at(13, lines[13], gates)),
+        ("where git cannot run, an apart line left out", again(
+            "restart-c-x", lines[:9] + lines[10:]), "no repository", tree,
+         f"gcc/c-x {unpassed}"),
+        ("where git cannot run, a run put apart as boundary-off whose "
+         "attempt's boundary is on", again("restart-on", lines[:11] + [
+             apart_on] + lines[11:32] + [lines[34]]), "no repository", tree,
+         at(12, apart_on, gates)),
+        ("a row's run made off, its attempts.tsv row and its boundary "
+         "record both", again("restart-off", change=forged), None, tree,
+         f"gcc/t-call PASS: {agree.format('on')}"),
+        ("where git cannot run, a row's run made off, its attempts.tsv row "
+         "and its boundary record both", "restart-off", "no repository",
+         tree, at(12, lines[11], gates, apart_on)),
+        ("an off own run's boundary record, its attempts.tsv row saying on",
+         again("restart-plic-on", change=steps(*made_on)), None, tree,
+         f"clang/restart-plic PASS: {agree.format('off')}"),
+        ("an own run of the off copy made on, its attempts.tsv row and its "
+         "boundary record both", again("restart-plic-made", change=steps(
+             *made_on, put(f"{own}/{plic}.boundary.txt", on_record))), None,
+         tree, f"clang/restart-plic PASS: {agree.format('off')}"),
+        ("an off own run whose boundary record is an on run's", again(
+            "restart-plic-record", change=put(f"{own}/{plic}.boundary.txt",
+                                              on_record)), None, tree,
+         f"clang/restart-plic PASS: {agree.format('off')}"),
+        ("an on row's run whose boundary record is an off run's", again(
+            "restart-t-call-record", change=put(
+                f"{tests}/gcc-t-call.1.boundary.txt", judge.OFF_RECORD)),
+         None, tree, f"gcc/t-call PASS: {agree.format('on')}"),
+        ("an off own run's attempts.tsv row with a PMP mode", again(
+            "restart-plic-pmp", change=cell(own, plic, "pmp_mode", "plain")),
+         None, tree, f"clang/restart-plic PASS: {agree.format('off')}"),
+        ("where git cannot run, an attempts.tsv boundary neither on nor off",
+         again("restart-maybe", change=cell(tests, "gcc-t-call.1",
+                                            "boundary", "maybe")),
+         "no repository", tree, f"gcc/t-call PASS: {agree.format('unread')}"),
+        ("a boundary record in another PMP mode than its attempts.tsv row's",
+         again("restart-pmp", change=put(
+             f"{tests}/gcc-t-call.1.boundary.txt", on_record.replace(
+                 "pmp_mode=plain", "pmp_mode=smepmp"))), None, tree,
+         f"gcc/t-call PASS: {agree.format('on')}"),
+        ("an own run missing", again("restart-own-missing", change=rewrite(
+            summary, ("BE_MVP_QEMU[clang/restart-k3-like]: PASS attempts=1 "
+                      "refused=0\n", ""), ("runs=8", "runs=7"))), None, tree,
+         f"{summary} names restart's own runs {names(form['own'][1:])}, "
+         f"not the form's {names(form['own'])}"),
+        ("an own run more", again("restart-own-more", change=rewrite(
+            summary, ("BE_MVP_QEMU: PASS runs=8", "BE_MVP_QEMU[gcc/restart-x"
+                      "]: PASS attempts=1 refused=0\nBE_MVP_QEMU: PASS "
+                      "runs=9"))), None, tree,
+         f"{summary} names restart's own runs "
+         f"{names(form['own'] + (('gcc', 'restart-x'),))}, not the form's "
+         f"{names(form['own'])}"),
+        ("a summary naming a run twice", again(
+            "restart-own-twice", change=rewrite(summary, (
+                "BE_MVP_QEMU: PASS runs=8", "BE_MVP_QEMU[gcc/two-guests]: "
+                "PASS attempts=1 refused=0\nBE_MVP_QEMU: PASS runs=9"))),
+         None, tree, f"{summary} names a run twice, or does not end in its "
+         "PASS line over its 9 runs"),
+        ("a summary naming an attempt that did not pass", again(
+            "restart-margin", change=rewrite(summary, (
+                "restart-k3-like]: PASS attempts=2", "restart-k3-like]: PASS "
+                "attempts=1"))), None, tree,
+         f"gcc/restart-k3-like {unpassed}"),
+        ("a run that no row declares", again(
+            "restart-undeclared", change=rewrite(f"{tests}/summary.txt", (
+                "BE_MVP_QEMU: PASS runs=5", "BE_MVP_QEMU[gcc/t-other]: PASS "
+                "attempts=1 refused=0\nBE_MVP_QEMU: PASS runs=6"))), None,
+         tree, "gcc/t-other is not a row's run"),
+        ("a row's run that the suite lacks", again(
+            "restart-absent", change=rewrite(f"{tests}/summary.txt", (
+                "BE_MVP_QEMU[gcc/t-call]: PASS attempts=1 refused=0\n", ""),
+                ("runs=5", "runs=4"))), None, tree,
+         f"gcc/t-call absent: {agree.format('on')}"),
+        ("an attempt that did not pass", again("restart-failed", change=cell(
+            tests, "gcc-t-call.1", "verdict", "FAIL")), None, tree,
+         f"gcc/t-call {unpassed}"),
+        ("an attempts.tsv without its boundary column", again(
+            "restart-columns", change=rewrite(f"{tests}/attempts.tsv", (
+                "\tboundary", "\tbounds"))), None, tree,
+         f"{tests}/attempts.tsv is missing a column of toolchain, run, "
+         "attempt, verdict, capture_sha256, elf, elf_sha256, boundary, "
+         "pmp_mode"),
+        *((f"a judge's record {name}", again(
+            f"restart-judge-{index}", change=change), None, tree,
+           f"gcc/t-call {unpassed}") for index, (name, change) in enumerate((
+               ("missing", put(judged)),
+               ("that is a symbolic link to a copy beside the record",
+                linked(False)),
+               ("that is a symbolic link to a copy within the record",
+                linked(True)),
+               ("that does not pass", put(judged, "fact run: gcc-t-call.1\n"
+                                          "BE_MVP_RESTART: FAIL findings=1\n")
+                ), ("that passes with a finding", put(
+                    judged, "fact run: gcc-t-call.1\nBE_MVP_RESTART: PASS "
+                    "findings=1\n")), ("with no newline after its last line",
+                                       put(judged, moved[:-1]))))),
+        ("a judge's record that the manifest does not list", again(
+            "restart-unlisted", late=relist(judged)), None, tree,
+         f"{judged} is not listed with its SHA-256 in the record's "
+         "MANIFEST.sha256"),
+        ("a judge's record listed with another SHA-256", again(
+            "restart-relisted", late=relist(judged, other)), None, tree,
+         f"{judged} is not listed with its SHA-256 in the record's "
+         "MANIFEST.sha256"),
+        ("a judge's record whose SHA-256 is not its lines'", again(
+            "restart-moved", change=put(judged, moved)), None, tree, at(
+                33, lines[32], want=lines[32].replace(
+                    lines[32].split()[2], hashlib.sha256(
+                        moved.encode()).hexdigest()))),
+        ("a console that is not its attempt's capture", again(
+            "restart-capture", change=rewrite(
+                f"{tests}/gcc-t-call.1.console.log", ("SHUTDOWN", "ENDED"))),
+         None, tree, f"{tests}/gcc-t-call.1.console.log is not its "
+         "attempt's capture"),
+        ("an account of another FID", again("restart-fid", change=console(
+            own, "DONE n=1 fid=3", "DONE n=1 fid=0")), None, tree,
+         "clang-restart-k3-like.1: k: VS domain 0's run 1: the audit line 7 "
+         "(restart) and its account 8 (FID 0) differ"),
+        ("a refused audit line without its account", again(
+            "restart-account", change=console(own, "fid=3 error=-4",
+                                              "fid=3 error=0")), None, tree,
+         "clang-restart-k3-like.1: k: VS domain 0's run 1 has 1 refused "
+         "audit lines and 0 DENIED accounts"),
+        ("a stop in a row without STOP", again("restart-unstopped",
+                                               change=console(
+            tests, "BE_MVP:14 SHUTDOWN", stop_line)), None, tree,
+         "gcc-t-call.1: a stop's DETAIL line in a row without STOP"),
+        ("two stops", again("restart-stops", change=console(
+            tests, stop_line, f"{stop_line}\r\n{stop_line}")), None, tree,
+         "gcc-t-stop.1: 2 stops' DETAIL lines"),
+        ("a stop with no fill line", again("restart-unfilled", change=console(
+            tests, "RESTART fill", "RESTART kept")), None, tree,
+         "gcc-t-stop.1: m: no fill line of the earlier run"),
+        ("n's image not its attempt's", again("restart-elf", change=cell(
+            tests, "gcc-t-stop.1", "elf_sha256", other)), None, tree,
+         f"gcc-t-stop.1 ran {elf} {other}, not its image as "
+         f"host/images.sha256 lists it ({images[elf]})"),
+        ("n's image that host/images.sha256 does not list", again(
+            "restart-unimaged", change=rewrite("host/images.sha256", (
+                f"{images[elf]}  {elf}\n", ""))), None, tree,
+         f"gcc-t-stop.1 ran {elf} {images[elf]}, not its image as "
+         "host/images.sha256 lists it (missing)"),
+        ("an absent image, its attempts.tsv digest missing too", again(
+            "restart-image-gone", change=steps(
+                rewrite("host/images.sha256", (
+                    f"{images[called]}  {called}\n", "")),
+                cell(tests, "gcc-t-call.1", "elf_sha256", "missing"))),
+         None, tree, f"gcc-t-call.1 ran {called} missing, not its image as "
+         "host/images.sha256 lists it (missing)"),
+        ("n's log reference without its images' digests, host/images.sha256 "
+         "without those images", again("restart-made-none", change=steps(
+             refer(lambda reference: [reference.pop("elf_sha256"),
+                                      reference.pop("boot_image_sha256")]),
+             rewrite("host/images.sha256", *(
+                 (f"{images[path]}  {path}\n", "") for path in (
+                     elf.replace("-boot.elf", ".elf"),
+                     elf.replace(".elf", ".img")))))), None, tree,
+         f"{form['references']}/t-stop.json: made of another image than "
+         f"host/images.sha256 lists beside {elf}"),
+        ("n's log reference re-pinned, not the one that judged its attempt",
+         again("restart-repinned", change=refer(
+             lambda reference: reference["ranges"][1].update(
+                 digest="0" * 64), judged=False)), None, tree,
+         f"{tests}/gcc-t-stop.1.result.json: its log reference "
+         f"({file_sha(restart['record'] / form['references'] / 't-stop.json')}"
+         f") is not {form['references']}/t-stop.json's"),
+        ("n's log references through a symbolic link out of the record",
+         again("restart-outside", change=outside), None, tree,
+         f"{form['references']}/t-stop.json is missing"),
+        ("n's log reference missing", again("restart-unreferenced",
+                                            change=put(
+            f"{form['references']}/t-stop.json")), None, tree,
+         f"{form['references']}/t-stop.json is missing"),
+        ("n's log reference not its pin's", again("restart-pin", change=put(
+            f"{form['references']}/t-stop.sha256", f"{other}  t-stop.json\n")),
+         None, tree, f"{form['references']}/t-stop.sha256 is not the pin of "
+         f"{form['references']}/t-stop.json"),
+        ("n's ranges not its Image and its tree", again(
+            "restart-ranges", change=refer(lambda reference: reference[
+                "ranges"][1].update(object="initrd"))), None, tree,
+         f"{form['references']}/t-stop.json: VS domain 1's ranges are not "
+         "its Image and its tree"),
+        ("n's log reference made of another image", again(
+            "restart-made", change=refer(lambda reference: reference.update(
+                elf_sha256=other))), None, tree,
+         f"{form['references']}/t-stop.json: made of another image than "
+         f"host/images.sha256 lists beside {elf}"),
+        ("its expectation missing", again("restart-unexpected", change=put(
+            form["expect"])), None, tree, f"{form['expect']} is missing"),
+        ("its expectation with a key twice", again("restart-expect-twice",
+                                                   change=put(
+            form["expect"], '{"domains": [], "domains": []}\n')), None, tree,
+         f"{form['expect']} is no expectation that lists its VS domains' "
+         "prefixes (ValueError('a key twice in an object'))"),
+        ("a set that names no tree", "restart", None, None, "the set names "
+         "no candidate tree, from which the record's lines are derived"),
+        ("a tree that the repository lacks", "restart", None, "0123456789"
+         * 4, "candidate_tree 01234567 is not a tree in the repository"),
+        ("a tree without the declaration", "restart", None, restart["bare"],
+         f"the candidate's tree {restart['bare'][:8]} has no "
+         f"{form['inputs'][0][1]}"),
+        ("a declaration with a key twice", "restart", None, tree_with(
+            declared.replace('"schema": ', '"rows": [], "schema": ', 1)),
+         f"the candidate's tree's {form['inputs'][0][1]} is no declaration "
+         "of restart's rows (ValueError('a key twice in an object'))"),
+        ("a declaration naming a row twice", "restart", None, tree_with(
+            json.dumps({"rows": restart["rows"] + restart["rows"][1:2]})),
+         f"the candidate's tree's {form['inputs'][0][1]} is no declaration "
+         "of restart's rows (ValueError(\"a row named twice, or not of its "
+         "form: 't-call'\"))"),
+        ("a declared off row's run that the suite lacks", "restart", None,
+         tree_with(json.dumps({"rows": restart["rows"] + [dict(
+             restart["rows"][2], name="c-x-off")]})),
+         f"gcc/c-x-off absent: {agree.format('off')}"),
+        ("a stopped row whose window is not the placed one", "restart", None,
+         tree_with(declared.replace('"placed"', '"seen"')),
+         "t-stop: a stopped row whose window witness is not the placed one")]
+    for name, record_, reason, tree_, wanted, *tokens in cases:
+        passes = wanted.startswith("slots=")
+        finding = wanted if passes or wanted.startswith("the count ") else \
+            f"{record_}/{RESTART_COUNTS}: {wanted}"
+        out.append((f"M18's counts' record: {name} (the counts check "
+                    "alone)", "PASS" if passes else "FAIL", *only(run(
+                        check_candidate_counts, {
+                            "repo": repo, "git": reason, "set": {
+                                "name": "M18 candidate", "candidate_tree":
+                                tree_, "claims": [clause(
+                                    (tokens or [totals])[0], record_)]}}),
+                        None if passes else finding), wanted if passes else
+                    None))
+    # Its tree absent from a shallow clone, the record copied into one:
+    # skipped, as the tree check is (not_found()).
+    shutil.copytree(restart["record"], shallow / "restart")
+    out.append(("M18's counts' record: its tree absent from a shallow clone "
+                "(the counts check alone)", "skipped", *run(
+                    check_candidate_counts, {
+                        "repo": shallow, "git": None, "set": {
+                            "name": "M18 candidate", "candidate_tree": tree,
+                            "claims": [clause(totals, "restart")]}}),
+                f"({SHALLOW})"))
+    # The form's frozen values are the judge's at this tree (its patterns
+    # with their flags; tests/check-io.py's SUITE_LINE as the judge loads
+    # it, which its counter did in restart_base()).
+    theirs = {"mgmt": judge.COUNTED_MGMT, "stop": judge.STOPPED_AT,
+              "entry": judge.ENTRY, "fill": judge.FILLED,
+              "restarted": judge.MONITOR_LINES["restarted"],
+              "notice": judge.MONITOR_LINES["notice"],
+              "done": judge.GUEST_LINES["done"],
+              "take": judge.GUEST_LINES["take"],
+              "suite": judge.IO_TOOLS[0].SUITE_LINE,
+              "boundary": judge.ON_RECORD}
+    differ = [f"its {key} pattern is not the judge's" for key, pattern in
+              RESTART_LINES.items() if (pattern.pattern, pattern.flags) != (
+                  theirs[key].pattern, theirs[key].flags)] + [
+        f"its {key} is not the judge's" for key, mine, judge_s in (
+            ("schema", form["schema"], judge.COUNTS_SCHEMA),
+            ("rule", form["rule"], judge.COUNTS_RULE),
+            ("functions", form["functions"], judge.FUNCTIONS),
+            ("suffixes", form["suffix"], judge.RUN_SUFFIX),
+            ("DENIED", form["denied"], judge.DENIED),
+            ("passed", form["passed"], judge.PASSED),
+            ("off record", form["off_record"], judge.OFF_RECORD),
+            ("off machines", form["off"], judge.OWN_OFF)) if mine != judge_s]
+    out.append(("M18's form, the judge's at this tree", "PASS", "FAIL" if
+                differ else "PASS", differ, f"patterns={len(theirs)}", None))
+    return out
+
+
 def candidate_direct_cases(scratch, record, further):
     """The candidate sets' cases that call one check alone: the tree's, in a
     scratch repository whose line is a first commit and its child (HEAD), with
@@ -2290,11 +3739,12 @@ def candidate_direct_cases(scratch, record, further):
     in a set named M15 candidate or M16 candidate, and M16's in remap_base()'s
     repository, its record and copies of it with one thing changed, where git
     runs and where it cannot (the counts check alone); M16's own runs, the
-    judge's at this tree; and, of the further sets' base FURTHER, the first
-    further set's page the second set's (the schema check alone), its sets (a
-    set from M16's on among them, M99 only where the ledger has none), the
-    first further set's table, which names its place, render on it, and each
-    form's paragraph in the tables of that set and of it named M16 candidate.
+    judge's at this tree; M18's, restart_cases(); and, of the further sets'
+    base FURTHER, the first further set's page the second set's (the schema
+    check alone), its sets (a set from M16's on among them, M99 only where
+    the ledger has none), the first further set's table, which names its
+    place, render on it, and each form's paragraph in the tables of that set
+    and of it named M16 candidate.
     [(name, the outcome wanted, the outcome, findings, detail, the detail
     wanted or None)], a skip's detail its reason in parentheses, as check
     prints it; a FAIL wanted is a FAIL by the one finding wanted."""
@@ -2833,6 +4283,7 @@ def candidate_direct_cases(scratch, record, further):
                                              f"{judges!r}, not the form's "
                                              f"{REMAP_FORM['own']!r}"],
                 f"runs={len(REMAP_FORM['own'])}", None))
+    out += restart_cases(scratch, shallow, run, only)
     sets = candidate_sets(json.loads((further / "claim-ledger.json"
                                       ).read_text("utf-8")))
     second, later = sets[0][2], sets[1][2]
