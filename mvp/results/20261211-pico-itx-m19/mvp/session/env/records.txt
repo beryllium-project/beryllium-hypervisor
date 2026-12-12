@@ -1,0 +1,11 @@
+attempt_utc=2026-12-11T21:55:08Z
+be_part=4
+env_k3=AT-UBOOT
+fedora_shutdown=clean-halt
+record1_sha256=0555be76f2191224bcfbbda2a536997bdc8f31ac95e97e0b95085c5f2e2b2272
+record2_sha256=0555be76f2191224bcfbbda2a536997bdc8f31ac95e97e0b95085c5f2e2b2272
+variance=none
+variance_accepted=none
+bootcmd_sha256=8d6ef6460ab6947c989fd4f5b74fd48ea5bfe331179f73d9d009889d46cdd76f bootdelay=2 preboot=absent
+precondition_check=PASS
+verdict=PASS

@@ -1,0 +1,41 @@
+schema=be-mvp-evidence-v1
+kind=board
+campaign=20261211-pico-itx-m19
+launcher=uboot-autoboot-nvme
+source_commit=02bc0eedd346106b59e17ad3ba77c62f7907ebae
+source_tree=clean
+images_tag=mvp-1.0 0b2a4367363ab871bf5e84b00a80d38bb3d97221
+images_manifest=mvp/results/20261108-release/host/images.sha256 0f774dbd9d0f88db031be2b9b025acc79c364c5f29b0b7cfd3102f2c9e567203
+images_staged=13 in_manifest=13
+lock_sha256=4a66647fd469697661b86904f8caf138e2db0e42bf840c92c29a504ba167bf20
+lock_check_status=1
+closure_sha256=2875ddd675b49c390159d55ac2847a9eb1990061bfe972693bd8260b2d123009
+scenario=two-guests scenario_sha256=87c6f18b6a18f99cad8604c796f88b9cab63c9c86f307f338a395894d9d3cc34
+scenario=te-poc scenario_sha256=d40c11c10b397ab6e60b675a9c5c1e303f0b2c329a50cd8dd653752a5c208c77 authority-report.json=a7b2a39acdcc1b078951ab8bbe4726ffc41415208f9e03cbbb8ee097ea826963 policy.te=4a1fac2bdea04cbcf4f3248c21cb41cf2823625b46d284c45d9c69b6a25b8b2d
+scenario=anchor scenario_sha256=0a97a110dbfc44a5edf9591386f1a8ce788567693838037c4cc3839dcca293a9 authority-report.json=9a1645ab67b98260e7731184086b1c023bf8c8ad17a5edc4c2dcfd8130feffdb policy.te=bfecfa923eaa64782cca2f662091de1329eba2c969408a59f04a8c0234fc79aa
+policy_check=BE_MVP_POLICY: PASS scenario=te-poc grants=6 flows=1 checks=8 config=5c9678f15a7e9906b5822b7e1fe4642c7b16d53970a3e82a18f6f167af7ac551
+policy_check_anchor=BE_MVP_POLICY: PASS scenario=anchor grants=12 flows=2 checks=8 config=769c374673a977e477e42d164274102052c2006ba0d4a6a1b03c40d932c610f4
+images=341
+references=13
+log_exports=12
+staging=PASS
+env_install=PASS
+env_records=PASS
+env_resets=none
+env_restore=PASS
+env_select_01=PASS
+env_select_02=PASS
+env_select_03=PASS
+env_select_04=PASS
+env_select_05=PASS
+env_select_06=PASS
+env_select_07=PASS
+env_select_08=PASS
+env_select_09=PASS
+env_select_10=PASS
+env_select_11=PASS
+env_select_12=PASS
+unplanned_boots=0
+runs=13 pass=13 fail=0 refused=0 stop=0
+attribution=PASS=13 FAIL=0
+resets=human=13 k3ctl=0

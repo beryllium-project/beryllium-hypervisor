@@ -2392,3 +2392,117 @@ nothing ran on one, and nothing was sent to another project.
 
 No AI system accepted a result, re-set a limit, added a
 `Signed-off-by`, or pushed.
+
+## 36. After the release: M19, the second board's platform record
+
+This section covers M19, the platform record of the project's second
+K3 board, a K3 Pico-ITX, from its plan of 2026-12-09 to its result: the
+plan, the reading, the board tools' changes for that board and the
+partition tool's online form, the characterization and the campaign on
+the board, and the board's page. Two owner sessions made it, one after
+the other, both on `claude-opus-5.5`: the two that section 34 names.
+Every sub-agent that read for it, drafted a text, or wrote code, a
+test, or a tool ran on `claude-opus-5.5`, under a brief that named what
+it might read, in scratch outside the project's repositories or in a
+clone of its own whose pushes were disabled. The plan's and the page's
+reviewers ran on `gpt-6.2-sol`; the tools' changes' and the online
+form's reviewers on an unlisted model. No sub-agent had the board; what
+the owner session did there is told below. Nothing was sent to another
+project.
+
+- **The plan.** Before it, the owner session looked at the board once,
+  read-only, from its own Linux over SSH, and wrote nothing there. It
+  wrote the plan's first candidate. A sub-agent, which had written none
+  of it, reviewed that candidate once, read-only: 22 findings, four of
+  them blockers and thirteen major. The owner session checked each
+  against its source, took 21, and wrote the second candidate itself;
+  the one not taken was a minor finding on the roadmap's words for
+  M18's build, the owner session's statement of status. The
+  responsible human signed off the second candidate.
+- **The reading (M19-1).** The owner session read the board from its
+  own Linux with M13's read tool. A sub-agent
+  read the vendor's published sources and documents for the board,
+  read-only, wrote the facts that the tools' changes would need, and
+  drafted the board's page; the owner session read both whole and
+  accepted them as drafts.
+- **The tools' changes (M19-2).** A coding sub-agent designed the
+  changes of the release's board tools for this board and wrote them in
+  three parts, on a branch from the release's tag. The owner session
+  read every line of each part, ran its own checks, and asked for
+  changes before the next. A further sub-agent, which had written none
+  of it, reviewed the range once, read-only: 15 findings, three of them
+  blockers. The owner session checked each and took all 15, three in a
+  smaller form; the coding sub-agent made the fixes, which the owner
+  session read line by line. The coding sub-agent drafted the commits'
+  messages, which the owner session checked and edited; the owner
+  session folded one commit into the three before it, and changed one
+  word of a comment in the twenty commits that held it. The responsible
+  human signed off the 21 commits.
+- **The partition tool's online form.** On the responsible human's
+  choice that the board's root be shrunk while its own system runs, a
+  coding sub-agent designed the partition tool's online form and wrote
+  it, with its cases, on the same branch; the owner session read every
+  line. A further sub-agent reviewed it once, read-only: 8 findings,
+  all taken, fixed by the coding sub-agent and read by the owner
+  session. The coding sub-agent rehearsed the form, with the guide's
+  commands as written, in an emulated machine shaped like the board on
+  a second host; the rehearsal of record ran at the final bytes. The
+  owner session made one sentence of the words exact. The responsible
+  human signed off the four commits.
+- **The partition.** On the responsible human's word, and with the
+  superuser access on the board that he gave it, the owner session made
+  the Beryllium partition by the signed guide's steps, through a script
+  of its own that ran the guide's commands in order: the root's backup
+  to the workstation, the tool's dry run, compared with the rehearsal's,
+  and the run. It made the check after the board's next boot with him
+  at the board. His own U-Boot boot command, saved before the first
+  session at U-Boot, was his.
+- **The board (M19-3 and M19-5).** The owner session staged the
+  release's images on the board's Beryllium partition from its Linux,
+  and ran the characterization at U-Boot with the responsible human at
+  the board, its one typed test boot included; on his `campaign: go` it
+  ran the campaign, 13 runs in one session. The tools typed only the
+  accepted U-Boot templates, and the shell run's accepted session file.
+  Every reset of the board was his: it has no reset dongle. The tools
+  prompted for each, five in the characterization and 31 in the
+  campaign. The board record is the tools' own output; the owner session
+  read it, and changed none of it.
+- **The page (M19-6).** A sub-agent drafted the page from the first
+  draft, the records, and the sources, with the hardware roadmap's and
+  the glossary's lines, and put fifteen questions. The owner session
+  decided them, took the alternative of two, read every line of the
+  page against its sources, and edited it.
+- **The limits.** The plan set the tools' changes' limit at 600 lines
+  and the page's at 500. Before the range was written, the responsible
+  human re-set the tools' limit to 1,200 and then to 1,600, and, for
+  the online form, to 2,400; each landing commit that passed a limit
+  stated it in its message. The page has 383 lines.
+- **The review.** A further sub-agent, which had written none of it,
+  reviewed the page once, read-only: 14 findings, one of them a blocker
+  and five major. The owner session checked each against the sources
+  and decided its fix, and took all 14; for one it compared, by a
+  script of its own, the monitor's markers of each of the 13 runs with
+  release candidate 4's runs of the same image. The drafting sub-agent
+  applied the fixes from those decisions; the owner session read every
+  changed line against the sources. The fixed page was not reviewed
+  again.
+- **The held results.** Nothing of them is in these pages, and no
+  sub-agent was given them.
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| The M19 plan | The owner session, after one read-only look at the board; reviewed once by a sub-agent, read-only; the second candidate written by the owner session from its answers | S3-C.2, and the responsible human's word for the plan |
+| The reading | The owner session's read session on the board's Linux; the sources read, and the page's first draft written, by a sub-agent; read by the owner session | M19-1 |
+| The board tools' changes for this board | A coding sub-agent, design first and then in parts, each read line by line by the owner session; reviewed once by a further sub-agent, read-only | M19-2 |
+| The partition tool's online form | The same coding sub-agent, design first; read line by line by the owner session; reviewed once by a further sub-agent; rehearsed by the coding sub-agent on a second host | M19-2, and the responsible human's choice of the online form |
+| The partition | The owner session, by the signed guide's steps through a script of its own, on the responsible human's word and with the access that he gave it | M19-3 |
+| The saved boot command | The responsible human, on the board | M19-3 |
+| The staging, the characterization, and the campaign | The owner session, through the tools; every reset the responsible human's | M19-3 and M19-5 |
+| The board's page, and the lines of two pages | Drafted by a sub-agent; its questions decided by the owner session, which read every line against the sources and edited it | M19-6 |
+| The review of the page | A further sub-agent, read-only, in one round | M19-6 |
+| The answers to the review, and the fixes | The owner session's decisions, each finding checked against the sources; applied by the drafting sub-agent; read line by line by the owner session | M19-6 |
+| This section | The owner session | M19-6 |
+| Every sign-off, every re-set limit, every reset of the board, and every push to the public repository | The responsible human alone | Each his own act |
+
+No AI system accepted a result, re-set a limit, added a
+`Signed-off-by`, reset the board, or pushed.

@@ -1,0 +1,10 @@
+method=human
+reason=idle-prompt
+reset_seq=4
+offset_before=3942926
+reset_utc=2026-12-11T22:07:23.330Z
+reset_reply=asked-the-human
+spl_banner_offset=3943033
+uboot_banner_offset=3943195
+banner_utc=2026-12-11T22:13:19.178Z
+outcome=reset

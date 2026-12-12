@@ -1,0 +1,7 @@
+attempt_utc=2026-12-11T22:15:05Z
+be_image=be-mvp-probe-console-input-gcc.img
+printenv_be_image=be_image=be-mvp-probe-console-input-gcc.img
+select-03-check_sha256=8d942e6f2ef514fec4fca09603866e423b71695de4a2425e9fc7a15a50587015
+select_check=PASS
+saveenv=OK
+verdict=PASS

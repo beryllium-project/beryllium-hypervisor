@@ -1,0 +1,1 @@
+# Raw serial captures' digests: in the session's private store (planning/mvp-m19-plan.md, rule 7).

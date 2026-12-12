@@ -1,0 +1,7 @@
+attempt_utc=2026-12-11T22:22:58Z
+be_image=be-mvp-two-guests-shell-gcc.img
+printenv_be_image=be_image=be-mvp-two-guests-shell-gcc.img
+select-12-check_sha256=6966446a7b95b8e4612a32a6307fdea17d0204b4962fb0a537c60980318ff3f8
+select_check=PASS
+saveenv=OK
+verdict=PASS

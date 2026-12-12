@@ -1,0 +1,7 @@
+attempt_utc=2026-12-11T22:18:33Z
+be_image=be-mvp-te-poc-gcc.img
+printenv_be_image=be_image=be-mvp-te-poc-gcc.img
+select-06-check_sha256=febbea8511a2f8b6952712c1210f2c53574882946d4a337a3b4fecc048bf33d8
+select_check=PASS
+saveenv=OK
+verdict=PASS

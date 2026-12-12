@@ -1,0 +1,7 @@
+attempt_utc=2026-12-11T22:19:16Z
+be_image=be-mvp-te-poc-clang.img
+printenv_be_image=be_image=be-mvp-te-poc-clang.img
+select-07-check_sha256=df655eadfa91366d79615486cb0c1e52b82a655ac7a065e6d2d03da9a431cf55
+select_check=PASS
+saveenv=OK
+verdict=PASS

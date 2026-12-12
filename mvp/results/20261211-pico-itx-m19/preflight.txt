@@ -1,0 +1,170 @@
+captured_utc=2026-12-11T21:54:55Z
+kernel=7.3.8-300.0.riscv64.omni.fc45.riscv64
+online_cpus=0-7
+timebase_frequency=24000000
+dt_cpu node=cpu@0 reg=0 status=absent compatible=spacemit,x100,riscv sstc=yes h=yes
+dt_cpu_extensions node=cpu@0 i m a f d c b v h sha shcounterenw shgatpa shtvala shvsatpa shvstvala shvstvecd smaia smstateen ssaia ssccptr sscofpmf sscounterenw ssnpm ssstateen sstc sstvala sstvecd ssu64xl svade svinval svnapot svpbmt za64rs zawrs zba zbb zbc zbs zca zcb zcd zcmop zfa zfbfmin zfh zfhmin zic64b zicbom zicbop zicboz ziccamoa ziccif zicclsm ziccrse zicntr zicond zicsr zifencei zihintntl zihintpause zihpm zimop zkt zvbb zvbc zvfbfmin zvfbfwma zvfh zvfhmin zvkb zvkg zvkn zvknc zvkned zvkng zvknha zvknhb zvks zvksc zvksed zvksg zvksh zvkt
+dt_cpu_links node=cpu@0 phandle=3 next_level_cache=1
+dt_cpu node=cpu@1 reg=1 status=absent compatible=spacemit,x100,riscv sstc=yes h=yes
+dt_cpu_extensions node=cpu@1 i m a f d c b v h sha shcounterenw shgatpa shtvala shvsatpa shvstvala shvstvecd smaia smstateen ssaia ssccptr sscofpmf sscounterenw ssnpm ssstateen sstc sstvala sstvecd ssu64xl svade svinval svnapot svpbmt za64rs zawrs zba zbb zbc zbs zca zcb zcd zcmop zfa zfbfmin zfh zfhmin zic64b zicbom zicbop zicboz ziccamoa ziccif zicclsm ziccrse zicntr zicond zicsr zifencei zihintntl zihintpause zihpm zimop zkt zvbb zvbc zvfbfmin zvfbfwma zvfh zvfhmin zvkb zvkg zvkn zvknc zvkned zvkng zvknha zvknhb zvks zvksc zvksed zvksg zvksh zvkt
+dt_cpu_links node=cpu@1 phandle=4 next_level_cache=1
+dt_cpu node=cpu@2 reg=2 status=absent compatible=spacemit,x100,riscv sstc=yes h=yes
+dt_cpu_extensions node=cpu@2 i m a f d c b v h sha shcounterenw shgatpa shtvala shvsatpa shvstvala shvstvecd smaia smstateen ssaia ssccptr sscofpmf sscounterenw ssnpm ssstateen sstc sstvala sstvecd ssu64xl svade svinval svnapot svpbmt za64rs zawrs zba zbb zbc zbs zca zcb zcd zcmop zfa zfbfmin zfh zfhmin zic64b zicbom zicbop zicboz ziccamoa ziccif zicclsm ziccrse zicntr zicond zicsr zifencei zihintntl zihintpause zihpm zimop zkt zvbb zvbc zvfbfmin zvfbfwma zvfh zvfhmin zvkb zvkg zvkn zvknc zvkned zvkng zvknha zvknhb zvks zvksc zvksed zvksg zvksh zvkt
+dt_cpu_links node=cpu@2 phandle=5 next_level_cache=1
+dt_cpu node=cpu@3 reg=3 status=absent compatible=spacemit,x100,riscv sstc=yes h=yes
+dt_cpu_extensions node=cpu@3 i m a f d c b v h sha shcounterenw shgatpa shtvala shvsatpa shvstvala shvstvecd smaia smstateen ssaia ssccptr sscofpmf sscounterenw ssnpm ssstateen sstc sstvala sstvecd ssu64xl svade svinval svnapot svpbmt za64rs zawrs zba zbb zbc zbs zca zcb zcd zcmop zfa zfbfmin zfh zfhmin zic64b zicbom zicbop zicboz ziccamoa ziccif zicclsm ziccrse zicntr zicond zicsr zifencei zihintntl zihintpause zihpm zimop zkt zvbb zvbc zvfbfmin zvfbfwma zvfh zvfhmin zvkb zvkg zvkn zvknc zvkned zvkng zvknha zvknhb zvks zvksc zvksed zvksg zvksh zvkt
+dt_cpu_links node=cpu@3 phandle=6 next_level_cache=1
+dt_cpu node=cpu@4 reg=4 status=absent compatible=spacemit,x100,riscv sstc=yes h=yes
+dt_cpu_extensions node=cpu@4 i m a f d c b v h sha shcounterenw shgatpa shtvala shvsatpa shvstvala shvstvecd smaia smstateen ssaia ssccptr sscofpmf sscounterenw ssnpm ssstateen sstc sstvala sstvecd ssu64xl svade svinval svnapot svpbmt za64rs zawrs zba zbb zbc zbs zca zcb zcd zcmop zfa zfbfmin zfh zfhmin zic64b zicbom zicbop zicboz ziccamoa ziccif zicclsm ziccrse zicntr zicond zicsr zifencei zihintntl zihintpause zihpm zimop zkt zvbb zvbc zvfbfmin zvfbfwma zvfh zvfhmin zvkb zvkg zvkn zvknc zvkned zvkng zvknha zvknhb zvks zvksc zvksed zvksg zvksh zvkt
+dt_cpu_links node=cpu@4 phandle=7 next_level_cache=2
+dt_cpu node=cpu@5 reg=5 status=absent compatible=spacemit,x100,riscv sstc=yes h=yes
+dt_cpu_extensions node=cpu@5 i m a f d c b v h sha shcounterenw shgatpa shtvala shvsatpa shvstvala shvstvecd smaia smstateen ssaia ssccptr sscofpmf sscounterenw ssnpm ssstateen sstc sstvala sstvecd ssu64xl svade svinval svnapot svpbmt za64rs zawrs zba zbb zbc zbs zca zcb zcd zcmop zfa zfbfmin zfh zfhmin zic64b zicbom zicbop zicboz ziccamoa ziccif zicclsm ziccrse zicntr zicond zicsr zifencei zihintntl zihintpause zihpm zimop zkt zvbb zvbc zvfbfmin zvfbfwma zvfh zvfhmin zvkb zvkg zvkn zvknc zvkned zvkng zvknha zvknhb zvks zvksc zvksed zvksg zvksh zvkt
+dt_cpu_links node=cpu@5 phandle=8 next_level_cache=2
+dt_cpu node=cpu@6 reg=6 status=absent compatible=spacemit,x100,riscv sstc=yes h=yes
+dt_cpu_extensions node=cpu@6 i m a f d c b v h sha shcounterenw shgatpa shtvala shvsatpa shvstvala shvstvecd smaia smstateen ssaia ssccptr sscofpmf sscounterenw ssnpm ssstateen sstc sstvala sstvecd ssu64xl svade svinval svnapot svpbmt za64rs zawrs zba zbb zbc zbs zca zcb zcd zcmop zfa zfbfmin zfh zfhmin zic64b zicbom zicbop zicboz ziccamoa ziccif zicclsm ziccrse zicntr zicond zicsr zifencei zihintntl zihintpause zihpm zimop zkt zvbb zvbc zvfbfmin zvfbfwma zvfh zvfhmin zvkb zvkg zvkn zvknc zvkned zvkng zvknha zvknhb zvks zvksc zvksed zvksg zvksh zvkt
+dt_cpu_links node=cpu@6 phandle=9 next_level_cache=2
+dt_cpu node=cpu@7 reg=7 status=absent compatible=spacemit,x100,riscv sstc=yes h=yes
+dt_cpu_extensions node=cpu@7 i m a f d c b v h sha shcounterenw shgatpa shtvala shvsatpa shvstvala shvstvecd smaia smstateen ssaia ssccptr sscofpmf sscounterenw ssnpm ssstateen sstc sstvala sstvecd ssu64xl svade svinval svnapot svpbmt za64rs zawrs zba zbb zbc zbs zca zcb zcd zcmop zfa zfbfmin zfh zfhmin zic64b zicbom zicbop zicboz ziccamoa ziccif zicclsm ziccrse zicntr zicond zicsr zifencei zihintntl zihintpause zihpm zimop zkt zvbb zvbc zvfbfmin zvfbfwma zvfh zvfhmin zvkb zvkg zvkn zvknc zvkned zvkng zvknha zvknhb zvks zvksc zvksed zvksg zvksh zvkt
+dt_cpu_links node=cpu@7 phandle=10 next_level_cache=2
+dt_cpu_map path=cluster0/core0/cpu cpu_phandle=3
+dt_cpu_map path=cluster0/core1/cpu cpu_phandle=4
+dt_cpu_map path=cluster0/core2/cpu cpu_phandle=5
+dt_cpu_map path=cluster0/core3/cpu cpu_phandle=6
+dt_cpu_map path=cluster1/core0/cpu cpu_phandle=7
+dt_cpu_map path=cluster1/core1/cpu cpu_phandle=8
+dt_cpu_map path=cluster1/core2/cpu cpu_phandle=9
+dt_cpu_map path=cluster1/core3/cpu cpu_phandle=10
+cpu_topology cpu=0 physical_package_id=0 cluster_id=0 core_id=0 cluster_cpus_list=0-3 core_cpus_list=0 package_cpus_list=0-7
+cpu_topology cpu=1 physical_package_id=0 cluster_id=0 core_id=1 cluster_cpus_list=0-3 core_cpus_list=1 package_cpus_list=0-7
+cpu_topology cpu=2 physical_package_id=0 cluster_id=0 core_id=2 cluster_cpus_list=0-3 core_cpus_list=2 package_cpus_list=0-7
+cpu_topology cpu=3 physical_package_id=0 cluster_id=0 core_id=3 cluster_cpus_list=0-3 core_cpus_list=3 package_cpus_list=0-7
+cpu_topology cpu=4 physical_package_id=0 cluster_id=1 core_id=0 cluster_cpus_list=4-7 core_cpus_list=4 package_cpus_list=0-7
+cpu_topology cpu=5 physical_package_id=0 cluster_id=1 core_id=1 cluster_cpus_list=4-7 core_cpus_list=5 package_cpus_list=0-7
+cpu_topology cpu=6 physical_package_id=0 cluster_id=1 core_id=2 cluster_cpus_list=4-7 core_cpus_list=6 package_cpus_list=0-7
+cpu_topology cpu=7 physical_package_id=0 cluster_id=1 core_id=3 cluster_cpus_list=4-7 core_cpus_list=7 package_cpus_list=0-7
+cpuinfo processor=0 hart=0 sstc=yes h=yes isa=rv64imafdcvh_zicbom_zicbop_zicboz_ziccamoa_ziccif_zicclsm_ziccrse_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zimop_za64rs_zaamo_zalrsc_zawrs_zfa_zfbfmin_zfh_zfhmin_zca_zcb_zcd_zcmop_zba_zbb_zbc_zbs_zkt_zvbb_zvbc_zve32f_zve32x_zve64d_zve64f_zve64x_zvfbfmin_zvfbfwma_zvfh_zvfhmin_zvkb_zvkg_zvkned_zvknha_zvknhb_zvksed_zvksh_zvkt_smaia_smstateen_ssaia_sscofpmf_ssnpm_sstc_svade_svinval_svnapot_svpbmt
+cpuinfo processor=0 mmu		=sv39
+cpuinfo processor=0 uarch		=spacemit,x100
+cpuinfo processor=0 mvendorid	=0x710
+cpuinfo processor=0 marchid		=0x8000000058000002
+cpuinfo processor=0 mimpid		=0x33d8a600
+cpuinfo processor=1 hart=1 sstc=yes h=yes isa=rv64imafdcvh_zicbom_zicbop_zicboz_ziccamoa_ziccif_zicclsm_ziccrse_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zimop_za64rs_zaamo_zalrsc_zawrs_zfa_zfbfmin_zfh_zfhmin_zca_zcb_zcd_zcmop_zba_zbb_zbc_zbs_zkt_zvbb_zvbc_zve32f_zve32x_zve64d_zve64f_zve64x_zvfbfmin_zvfbfwma_zvfh_zvfhmin_zvkb_zvkg_zvkned_zvknha_zvknhb_zvksed_zvksh_zvkt_smaia_smstateen_ssaia_sscofpmf_ssnpm_sstc_svade_svinval_svnapot_svpbmt
+cpuinfo processor=1 mmu		=sv39
+cpuinfo processor=1 uarch		=spacemit,x100
+cpuinfo processor=1 mvendorid	=0x710
+cpuinfo processor=1 marchid		=0x8000000058000002
+cpuinfo processor=1 mimpid		=0x33d8a600
+cpuinfo processor=2 hart=2 sstc=yes h=yes isa=rv64imafdcvh_zicbom_zicbop_zicboz_ziccamoa_ziccif_zicclsm_ziccrse_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zimop_za64rs_zaamo_zalrsc_zawrs_zfa_zfbfmin_zfh_zfhmin_zca_zcb_zcd_zcmop_zba_zbb_zbc_zbs_zkt_zvbb_zvbc_zve32f_zve32x_zve64d_zve64f_zve64x_zvfbfmin_zvfbfwma_zvfh_zvfhmin_zvkb_zvkg_zvkned_zvknha_zvknhb_zvksed_zvksh_zvkt_smaia_smstateen_ssaia_sscofpmf_ssnpm_sstc_svade_svinval_svnapot_svpbmt
+cpuinfo processor=2 mmu		=sv39
+cpuinfo processor=2 uarch		=spacemit,x100
+cpuinfo processor=2 mvendorid	=0x710
+cpuinfo processor=2 marchid		=0x8000000058000002
+cpuinfo processor=2 mimpid		=0x33d8a600
+cpuinfo processor=3 hart=3 sstc=yes h=yes isa=rv64imafdcvh_zicbom_zicbop_zicboz_ziccamoa_ziccif_zicclsm_ziccrse_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zimop_za64rs_zaamo_zalrsc_zawrs_zfa_zfbfmin_zfh_zfhmin_zca_zcb_zcd_zcmop_zba_zbb_zbc_zbs_zkt_zvbb_zvbc_zve32f_zve32x_zve64d_zve64f_zve64x_zvfbfmin_zvfbfwma_zvfh_zvfhmin_zvkb_zvkg_zvkned_zvknha_zvknhb_zvksed_zvksh_zvkt_smaia_smstateen_ssaia_sscofpmf_ssnpm_sstc_svade_svinval_svnapot_svpbmt
+cpuinfo processor=3 mmu		=sv39
+cpuinfo processor=3 uarch		=spacemit,x100
+cpuinfo processor=3 mvendorid	=0x710
+cpuinfo processor=3 marchid		=0x8000000058000002
+cpuinfo processor=3 mimpid		=0x33d8a600
+cpuinfo processor=4 hart=4 sstc=yes h=yes isa=rv64imafdcvh_zicbom_zicbop_zicboz_ziccamoa_ziccif_zicclsm_ziccrse_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zimop_za64rs_zaamo_zalrsc_zawrs_zfa_zfbfmin_zfh_zfhmin_zca_zcb_zcd_zcmop_zba_zbb_zbc_zbs_zkt_zvbb_zvbc_zve32f_zve32x_zve64d_zve64f_zve64x_zvfbfmin_zvfbfwma_zvfh_zvfhmin_zvkb_zvkg_zvkned_zvknha_zvknhb_zvksed_zvksh_zvkt_smaia_smstateen_ssaia_sscofpmf_ssnpm_sstc_svade_svinval_svnapot_svpbmt
+cpuinfo processor=4 mmu		=sv39
+cpuinfo processor=4 uarch		=spacemit,x100
+cpuinfo processor=4 mvendorid	=0x710
+cpuinfo processor=4 marchid		=0x8000000058000002
+cpuinfo processor=4 mimpid		=0x33d8a600
+cpuinfo processor=5 hart=5 sstc=yes h=yes isa=rv64imafdcvh_zicbom_zicbop_zicboz_ziccamoa_ziccif_zicclsm_ziccrse_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zimop_za64rs_zaamo_zalrsc_zawrs_zfa_zfbfmin_zfh_zfhmin_zca_zcb_zcd_zcmop_zba_zbb_zbc_zbs_zkt_zvbb_zvbc_zve32f_zve32x_zve64d_zve64f_zve64x_zvfbfmin_zvfbfwma_zvfh_zvfhmin_zvkb_zvkg_zvkned_zvknha_zvknhb_zvksed_zvksh_zvkt_smaia_smstateen_ssaia_sscofpmf_ssnpm_sstc_svade_svinval_svnapot_svpbmt
+cpuinfo processor=5 mmu		=sv39
+cpuinfo processor=5 uarch		=spacemit,x100
+cpuinfo processor=5 mvendorid	=0x710
+cpuinfo processor=5 marchid		=0x8000000058000002
+cpuinfo processor=5 mimpid		=0x33d8a600
+cpuinfo processor=6 hart=6 sstc=yes h=yes isa=rv64imafdcvh_zicbom_zicbop_zicboz_ziccamoa_ziccif_zicclsm_ziccrse_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zimop_za64rs_zaamo_zalrsc_zawrs_zfa_zfbfmin_zfh_zfhmin_zca_zcb_zcd_zcmop_zba_zbb_zbc_zbs_zkt_zvbb_zvbc_zve32f_zve32x_zve64d_zve64f_zve64x_zvfbfmin_zvfbfwma_zvfh_zvfhmin_zvkb_zvkg_zvkned_zvknha_zvknhb_zvksed_zvksh_zvkt_smaia_smstateen_ssaia_sscofpmf_ssnpm_sstc_svade_svinval_svnapot_svpbmt
+cpuinfo processor=6 mmu		=sv39
+cpuinfo processor=6 uarch		=spacemit,x100
+cpuinfo processor=6 mvendorid	=0x710
+cpuinfo processor=6 marchid		=0x8000000058000002
+cpuinfo processor=6 mimpid		=0x33d8a600
+cpuinfo processor=7 hart=7 sstc=yes h=yes isa=rv64imafdcvh_zicbom_zicbop_zicboz_ziccamoa_ziccif_zicclsm_ziccrse_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zimop_za64rs_zaamo_zalrsc_zawrs_zfa_zfbfmin_zfh_zfhmin_zca_zcb_zcd_zcmop_zba_zbb_zbc_zbs_zkt_zvbb_zvbc_zve32f_zve32x_zve64d_zve64f_zve64x_zvfbfmin_zvfbfwma_zvfh_zvfhmin_zvkb_zvkg_zvkned_zvknha_zvknhb_zvksed_zvksh_zvkt_smaia_smstateen_ssaia_sscofpmf_ssnpm_sstc_svade_svinval_svnapot_svpbmt
+cpuinfo processor=7 mmu		=sv39
+cpuinfo processor=7 uarch		=spacemit,x100
+cpuinfo processor=7 mvendorid	=0x710
+cpuinfo processor=7 marchid		=0x8000000058000002
+cpuinfo processor=7 mimpid		=0x33d8a600
+machine=riscv64
+lockdown=[none] integrity confidentiality
+python3=/usr/bin/python3
+sudo_noninteractive=yes
+CONFIG_RISCV_SBI=y
+CONFIG_HOTPLUG_CPU=y
+CONFIG_SECURITY_LOCKDOWN_LSM=y
+partition_label=beryllium
+partition_device=/dev/nvme0n1p4
+partition_number=4
+partition_fstype=ext4
+partition_bytes=1073749504
+partition_mounted=no
+env_k3_device=absent
+env_k3_source=at-uboot
+memory=private
+hsm_detected=1
+[    0.000000] Booting Linux on hartid 0
+[    0.000000] Linux version 7.3.8-300.0.riscv64.omni.fc45.riscv64 (mockbuild@db9b9aeb6e2e42469c5bad757b2b30b5) (gcc (GCC) 16.2.1 20260819 (Red Hat 16.2.1-2), GNU ld version 2.47.20260726) #1 SMP PREEMPT_DYNAMIC Sun Dec  6 20:59:09 UTC 2026
+[    0.000000] SBI specification v2.0 detected
+[    0.000000] SBI implementation ID=0x1 Version=0x10006
+[    0.000000] SBI TIME extension detected
+[    0.000000] SBI IPI extension detected
+[    0.000000] SBI RFENCE extension detected
+[    0.000000] SBI SRST extension detected
+[    0.000000] SBI DBCN extension detected
+[    0.000000] SBI HSM extension detected
+[    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1911260446275000 ns
+[    0.000000] clocksource: riscv_clocksource: mask: 0xffffffffffffffff max_cycles: 0x588fe9dc0, max_idle_ns: 440795202592 ns
+[    0.008008] riscv-timer: Timer interrupt in S-mode is available via sstc extension
+[    0.054637] smp: Bringing up secondary CPUs ...
+[    0.058353] smp: Brought up 1 node, 8 CPUs
+[    0.106592] suspend: SBI SUSP extension detected
+[    0.128768] clocksource: Switched to clocksource riscv_clocksource
+[    0.163191] cpu0: scalar unaligned word access speed is 2.06x byte access speed (fast)
+[    0.163193] cpu4: scalar unaligned word access speed is 2.06x byte access speed (fast)
+[    0.163193] cpu5: scalar unaligned word access speed is 1.78x byte access speed (fast)
+[    0.163193] cpu7: scalar unaligned word access speed is 1.71x byte access speed (fast)
+[    0.163193] cpu6: scalar unaligned word access speed is 1.85x byte access speed (fast)
+[    0.163193] cpu3: scalar unaligned word access speed is 1.64x byte access speed (fast)
+[    0.163194] cpu1: scalar unaligned word access speed is 1.97x byte access speed (fast)
+[    0.163194] cpu2: scalar unaligned word access speed is 2.28x byte access speed (fast)
+[    0.180837] cpu0: vector unaligned word access speed is 4.14x byte access speed (fast)
+[    0.180847] cpu1: vector unaligned word access speed is 4.15x byte access speed (fast)
+[    0.180851] cpu6: vector unaligned word access speed is 4.15x byte access speed (fast)
+[    0.180852] cpu3: vector unaligned word access speed is 4.15x byte access speed (fast)
+[    0.180855] cpu4: vector unaligned word access speed is 4.14x byte access speed (fast)
+[    0.180857] cpu7: vector unaligned word access speed is 4.15x byte access speed (fast)
+[    0.180859] cpu5: vector unaligned word access speed is 4.15x byte access speed (fast)
+[    0.181801] cpu2: vector unaligned word access speed is 4.11x byte access speed (fast)
+[    0.182615] kvm [1]: hypervisor extension available
+[    0.182627] kvm [1]: highest G-stage page table mode is Sv39x4
+[    0.182635] kvm [1]: VMID 14 bits available
+[    0.185249] kvm [1]: AIA available with 7 guest external interrupts
+[    0.294267] riscv-pmu-sbi: SBI PMU extension is available
+[    0.294314] riscv-pmu-sbi: 16 firmware and 18 hardware counters
+[   15.115622] spacemit-dwmac cac80000.ethernet: Enable RX Mitigation via HW Watchdog Timer
+[   15.196215] 0x0000001b0000-0x000000210000 : "opensbi"
+partition_uuid_sha256=private
+firmware_identity=ID=0x1 Version=0x10006
+firmware_expected=ID=0x1 Version=0x10006
+workstation_k3_reset=human
+workstation_k3ctl_pin_sha256=7ca3d78a47de404becc6ee8450617dfad4382b7e316e37370f203be6e7eea3ec
+workstation_k3ctl_client_sha256=none
+workstation_k3ctl_client=unset
+workstation_k3_board=k3-pico-itx
+env_k3_check=AT-UBOOT
+private_copy=20261211T215456Z-bWENzh-preflight.txt
+region core=0x102000000-0x102034000 result=free
+region pool=0x102034000-0x102044000 result=free
+region hart-region=0x102044000-0x102064000 result=free
+region mvp-region=0x102064000-0x1020a4000 result=free
+region staging=0x108000000-0x108600000 result=free
+region g0-window=0x110000000-0x114000000 result=free
+region g1-window=0x114000000-0x118000000 result=free
+region shared-pages=0x118000000-0x118003000 result=free
+system_ram_children=21 fdt_reservations=8
+region_check=PASS

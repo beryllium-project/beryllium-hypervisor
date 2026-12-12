@@ -1,0 +1,6588 @@
+{
+ "anchor": {
+  "budgets": [
+   "`ring_peak` 0x1728 against half the 0x8000-byte outbound ring, 0x4000 (BE_MVP:12, BE_MVP:01)",
+   "run ticks 0x59b4fb4..0x59b507c, the longest 3.919 s at 24000000 Hz, against the budget 0x100000000 (178.957 s) (BE_MVP:13 `ticks`, BE_MVP:07 `budget_ticks`)"
+  ],
+  "costs": {
+   "20261211T222020Z": [
+    [
+     "g0_denial1_service_ticks",
+     "33"
+    ],
+    [
+     "g0_denial2_service_ticks",
+     "20"
+    ],
+    [
+     "g0_denial3_service_ticks",
+     "15"
+    ],
+    [
+     "g0_denial4_service_ticks",
+     "15"
+    ],
+    [
+     "g0_mgmt10_service_ticks",
+     "239445"
+    ],
+    [
+     "g0_mgmt11_service_ticks",
+     "241544"
+    ],
+    [
+     "g0_mgmt12_service_ticks",
+     "541263"
+    ],
+    [
+     "g0_mgmt13_service_ticks",
+     "331374"
+    ],
+    [
+     "g0_mgmt1_service_ticks",
+     "2714086"
+    ],
+    [
+     "g0_mgmt2_service_ticks",
+     "351417"
+    ],
+    [
+     "g0_mgmt3_service_ticks",
+     "366258"
+    ],
+    [
+     "g0_mgmt4_service_ticks",
+     "459833"
+    ],
+    [
+     "g0_mgmt5_service_ticks",
+     "239441"
+    ],
+    [
+     "g0_mgmt6_service_ticks",
+     "239422"
+    ],
+    [
+     "g0_mgmt7_service_ticks",
+     "239448"
+    ],
+    [
+     "g0_mgmt8_service_ticks",
+     "239455"
+    ],
+    [
+     "g0_mgmt9_service_ticks",
+     "239378"
+    ],
+    [
+     "g0_ping_to_receipt_ticks",
+     "87"
+    ],
+    [
+     "g0_receipt_to_pong_ticks",
+     "12"
+    ],
+    [
+     "g0_run_ticks",
+     "93348568"
+    ],
+    [
+     "g0_run_ticks_per_exit",
+     "377929"
+    ],
+    [
+     "g1_denial1_service_ticks",
+     "23"
+    ],
+    [
+     "g1_mgmt1_service_ticks",
+     "21620415"
+    ],
+    [
+     "g1_mgmt2_service_ticks",
+     "1499091"
+    ],
+    [
+     "g1_ping_in_mgmt_wait",
+     "1"
+    ],
+    [
+     "g1_ping_mgmt_seq",
+     "1"
+    ],
+    [
+     "g1_ping_to_receipt_ticks",
+     "51"
+    ],
+    [
+     "g1_receipt_to_pong_ticks",
+     "0"
+    ],
+    [
+     "g1_run_ticks",
+     "54153751"
+    ],
+    [
+     "g1_run_ticks_per_exit",
+     "410255"
+    ],
+    [
+     "hart0_idle_permille",
+     "655"
+    ],
+    [
+     "hart0_idle_ticks",
+     "61660686"
+    ],
+    [
+     "hart0_records",
+     "174"
+    ],
+    [
+     "hart0_run_ticks",
+     "94064564"
+    ],
+    [
+     "hart0_wakes",
+     "16"
+    ]
+   ],
+   "20261211T222112Z": [
+    [
+     "g0_denial1_service_ticks",
+     "41"
+    ],
+    [
+     "g0_denial2_service_ticks",
+     "19"
+    ],
+    [
+     "g0_denial3_service_ticks",
+     "15"
+    ],
+    [
+     "g0_denial4_service_ticks",
+     "15"
+    ],
+    [
+     "g0_mgmt10_service_ticks",
+     "239456"
+    ],
+    [
+     "g0_mgmt11_service_ticks",
+     "241551"
+    ],
+    [
+     "g0_mgmt12_service_ticks",
+     "541272"
+    ],
+    [
+     "g0_mgmt13_service_ticks",
+     "331292"
+    ],
+    [
+     "g0_mgmt1_service_ticks",
+     "2713798"
+    ],
+    [
+     "g0_mgmt2_service_ticks",
+     "351400"
+    ],
+    [
+     "g0_mgmt3_service_ticks",
+     "366269"
+    ],
+    [
+     "g0_mgmt4_service_ticks",
+     "459847"
+    ],
+    [
+     "g0_mgmt5_service_ticks",
+     "239453"
+    ],
+    [
+     "g0_mgmt6_service_ticks",
+     "239428"
+    ],
+    [
+     "g0_mgmt7_service_ticks",
+     "239464"
+    ],
+    [
+     "g0_mgmt8_service_ticks",
+     "239462"
+    ],
+    [
+     "g0_mgmt9_service_ticks",
+     "239379"
+    ],
+    [
+     "g0_ping_to_receipt_ticks",
+     "85"
+    ],
+    [
+     "g0_receipt_to_pong_ticks",
+     "14"
+    ],
+    [
+     "g0_run_ticks",
+     "93348846"
+    ],
+    [
+     "g0_run_ticks_per_exit",
+     "377930"
+    ],
+    [
+     "g1_denial1_service_ticks",
+     "28"
+    ],
+    [
+     "g1_mgmt1_service_ticks",
+     "21619720"
+    ],
+    [
+     "g1_mgmt2_service_ticks",
+     "1499100"
+    ],
+    [
+     "g1_ping_in_mgmt_wait",
+     "1"
+    ],
+    [
+     "g1_ping_mgmt_seq",
+     "1"
+    ],
+    [
+     "g1_ping_to_receipt_ticks",
+     "58"
+    ],
+    [
+     "g1_receipt_to_pong_ticks",
+     "0"
+    ],
+    [
+     "g1_run_ticks",
+     "54153950"
+    ],
+    [
+     "g1_run_ticks_per_exit",
+     "410257"
+    ],
+    [
+     "hart0_idle_permille",
+     "655"
+    ],
+    [
+     "hart0_idle_ticks",
+     "61660983"
+    ],
+    [
+     "hart0_records",
+     "174"
+    ],
+    [
+     "hart0_run_ticks",
+     "94064764"
+    ],
+    [
+     "hart0_wakes",
+     "16"
+    ]
+   ]
+  },
+  "domains": [
+   [
+    "20261211T222020Z",
+    "1",
+    "0",
+    "247",
+    "242",
+    "1",
+    "14",
+    "0",
+    "137",
+    "76",
+    "0",
+    "1",
+    "1",
+    "83",
+    "0x1728",
+    "0x6c3",
+    "0x590699b",
+    "1003",
+    "0x1ce55d, 0x1ce5b4, 0x1ce5c0"
+   ],
+   [
+    "20261211T222112Z",
+    "1",
+    "0",
+    "247",
+    "242",
+    "1",
+    "14",
+    "0",
+    "137",
+    "76",
+    "0",
+    "1",
+    "1",
+    "83",
+    "0x1728",
+    "0x6d8",
+    "0x5906ac6",
+    "1003",
+    "0x1ce55c, 0x1ce5b1, 0x1ce5bf"
+   ]
+  ],
+  "identical": {
+   "alternations": "122",
+   "complete_domains": "2",
+   "complete_records": "174",
+   "complete_wakes": "16",
+   "denials_g0": "4",
+   "denials_g1": "1",
+   "exits_g0": "247",
+   "exits_g1": "132",
+   "g0": "83",
+   "g0_base": "14",
+   "g0_dbcn_byte": "0",
+   "g0_dbcn_read": "76",
+   "g0_dbcn_write": "137",
+   "g0_denial3_service_ticks": "15",
+   "g0_denial4_service_ticks": "15",
+   "g0_domain": "0",
+   "g0_elapsed_ms": "1003",
+   "g0_exits": "247",
+   "g0_hart": "1",
+   "g0_ipi": "1",
+   "g0_lines": "83",
+   "g0_refused": "1",
+   "g0_ring_peak": "0x1728",
+   "g0_sbi": "242",
+   "g0_srst": "1",
+   "g0_time": "0",
+   "g1": "62",
+   "g1_ping_in_mgmt_wait": "1",
+   "g1_ping_mgmt_seq": "1",
+   "g1_receipt_to_pong_ticks": "0",
+   "hart0_idle_permille": "655",
+   "hart0_records": "174",
+   "hart0_wakes": "16",
+   "mgmt_g0": "13",
+   "mgmt_g1": "2",
+   "records": "174",
+   "started": "none",
+   "wakes": "16"
+  },
+  "passing": 2,
+  "runs": [
+   [
+    "20261211T222020Z",
+    "gcc",
+    "PASS",
+    "0",
+    "174",
+    "16",
+    "122",
+    "0x33a5217",
+    "0x33a5217",
+    "4",
+    "1",
+    "13",
+    "2",
+    "0x59b4fb4",
+    "0x3acde0e"
+   ],
+   [
+    "20261211T222112Z",
+    "clang",
+    "PASS",
+    "0",
+    "174",
+    "16",
+    "122",
+    "0x33a52de",
+    "0x33a52de",
+    "4",
+    "1",
+    "13",
+    "2",
+    "0x59b507c",
+    "0x3acdf37"
+   ]
+  ],
+  "varied": {
+   "complete_idle_ticks": "0x3acde0e..0x3acdf37",
+   "complete_overlap_ticks": "0x33a5217..0x33a52de",
+   "complete_ticks": "0x59b4fb4..0x59b507c",
+   "g0_denial1_service_ticks": "33..41",
+   "g0_denial2_service_ticks": "19..20",
+   "g0_entered": "0x6c3..0x6d8",
+   "g0_mgmt10_service_ticks": "239445..239456",
+   "g0_mgmt11_service_ticks": "241544..241551",
+   "g0_mgmt12_service_ticks": "541263..541272",
+   "g0_mgmt13_service_ticks": "331292..331374",
+   "g0_mgmt1_service_ticks": "2713798..2714086",
+   "g0_mgmt2_service_ticks": "351400..351417",
+   "g0_mgmt3_service_ticks": "366258..366269",
+   "g0_mgmt4_service_ticks": "459833..459847",
+   "g0_mgmt5_service_ticks": "239441..239453",
+   "g0_mgmt6_service_ticks": "239422..239428",
+   "g0_mgmt7_service_ticks": "239448..239464",
+   "g0_mgmt8_service_ticks": "239455..239462",
+   "g0_mgmt9_service_ticks": "239378..239379",
+   "g0_ping_to_receipt_ticks": "85..87",
+   "g0_receipt_to_pong_ticks": "12..14",
+   "g0_run_ticks": "93348568..93348846",
+   "g0_run_ticks_per_exit": "377929..377930",
+   "g0_ticks": "0x590699b..0x5906ac6",
+   "g1_denial1_service_ticks": "23..28",
+   "g1_mgmt1_service_ticks": "21619720..21620415",
+   "g1_mgmt2_service_ticks": "1499091..1499100",
+   "g1_ping_to_receipt_ticks": "51..58",
+   "g1_run_ticks": "54153751..54153950",
+   "g1_run_ticks_per_exit": "410255..410257",
+   "hart0_idle_ticks": "61660686..61660983",
+   "hart0_run_ticks": "94064564..94064764",
+   "overlap_ticks": "0x33a5217..0x33a52de",
+   "shorter_ticks": "0x33a5217..0x33a52de"
+  }
+ },
+ "campaign": "20261211-pico-itx-m19",
+ "channel": {
+  "checked": [
+   {
+    "differ": [],
+    "image": "te-poc",
+    "line": {
+     "bytes": "0x1000",
+     "channel": "0",
+     "config": "5c9678f15a7e9906b5822b7e1fe4642c7b16d53970a3e82a18f6f167af7ac551",
+     "gpa": "0x84000000",
+     "hpa": "0x118000000",
+     "level0": "0x102039000,0x102041000",
+     "reader": "1",
+     "reader_pte": "0x46000053",
+     "writer": "0",
+     "writer_pte": "0x460000d7"
+    },
+    "report": "mvp/scenario/te-poc/authority-report.json",
+    "run": "20261211T221855Z"
+   },
+   {
+    "differ": [],
+    "image": "te-poc",
+    "line": {
+     "bytes": "0x1000",
+     "channel": "0",
+     "config": "5c9678f15a7e9906b5822b7e1fe4642c7b16d53970a3e82a18f6f167af7ac551",
+     "gpa": "0x84000000",
+     "hpa": "0x118000000",
+     "level0": "0x102039000,0x102041000",
+     "reader": "1",
+     "reader_pte": "0x46000053",
+     "writer": "0",
+     "writer_pte": "0x460000d7"
+    },
+    "report": "mvp/scenario/te-poc/authority-report.json",
+    "run": "20261211T221939Z"
+   },
+   {
+    "differ": null,
+    "image": "reader-write",
+    "line": null,
+    "report": "mvp/scenario/te-poc/authority-report.json",
+    "run": "20261211T222200Z"
+   },
+   {
+    "differ": [],
+    "image": "no-inject",
+    "line": {
+     "bytes": "0x1000",
+     "channel": "0",
+     "config": "5c9678f15a7e9906b5822b7e1fe4642c7b16d53970a3e82a18f6f167af7ac551",
+     "gpa": "0x84000000",
+     "hpa": "0x118000000",
+     "level0": "0x102039000,0x102041000",
+     "reader": "1",
+     "reader_pte": "0x46000053",
+     "writer": "0",
+     "writer_pte": "0x460000d7"
+    },
+    "report": "mvp/scenario/te-poc/authority-report.json",
+    "run": "20261211T222239Z"
+   }
+  ],
+  "cleared": [
+   [
+    "20261211T221855Z",
+    "te-poc",
+    "0",
+    "0x118000000",
+    "0x1000",
+    "0x1d"
+   ],
+   [
+    "20261211T221939Z",
+    "te-poc",
+    "0",
+    "0x118000000",
+    "0x1000",
+    "0x17"
+   ],
+   [
+    "20261211T222200Z",
+    "reader-write",
+    null,
+    null,
+    null,
+    null
+   ],
+   [
+    "20261211T222239Z",
+    "no-inject",
+    "0",
+    "0x118000000",
+    "0x1000",
+    "0x2c"
+   ]
+  ],
+  "guests": [
+   [
+    "20261211T221855Z",
+    0,
+    "writer",
+    "0x84000000",
+    "4088",
+    "0xeacaea8433f5c641",
+    "0x42454d314348414e",
+    null,
+    null,
+    "equal"
+   ],
+   [
+    "20261211T221855Z",
+    1,
+    "reader",
+    "0x84000000",
+    "4088",
+    "0xeacaea8433f5c641",
+    null,
+    "1",
+    "1",
+    "equal"
+   ],
+   [
+    "20261211T221939Z",
+    0,
+    "writer",
+    "0x84000000",
+    "4088",
+    "0xeacaea8433f5c641",
+    "0x42454d314348414e",
+    null,
+    null,
+    "equal"
+   ],
+   [
+    "20261211T221939Z",
+    1,
+    "reader",
+    "0x84000000",
+    "4088",
+    "0xeacaea8433f5c641",
+    null,
+    "1",
+    "1",
+    "equal"
+   ],
+   [
+    "20261211T222200Z",
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   [
+    "20261211T222239Z",
+    0,
+    "writer",
+    "0x84000000",
+    "4088",
+    "0xeacaea8433f5c641",
+    "0x42454d314348414e",
+    null,
+    null,
+    "equal"
+   ],
+   [
+    "20261211T222239Z",
+    1,
+    "reader",
+    "0x84000000",
+    "4088",
+    "0xeacaea8433f5c641",
+    null,
+    "1",
+    "1",
+    "equal"
+   ]
+  ],
+  "reports": [
+   {
+    "bytes": "0x1000",
+    "channel": "channel0",
+    "config": "5c9678f15a7e9906b5822b7e1fe4642c7b16d53970a3e82a18f6f167af7ac551",
+    "gpa": "0x84000000",
+    "hpa": "0x118000000",
+    "reader": "1",
+    "reader_pte": "0x46000053",
+    "report": "mvp/scenario/te-poc/authority-report.json",
+    "writer": "0",
+    "writer_pte": "0x460000d7"
+   }
+  ]
+ },
+ "console": {
+  "characterizations": [],
+  "repetitions": [],
+  "runs": 13,
+  "sessions": [
+   [
+    "20261211T222320Z",
+    "two-guests-shell",
+    "gcc",
+    "PASS",
+    "shell.json",
+    "06ccc1f53a0e",
+    "16",
+    100,
+    "g0,g1",
+    5,
+    "bad-sequence",
+    "100",
+    "g0=43,g1=46",
+    "bad-sequence:1",
+    "equal"
+   ]
+  ]
+ },
+ "denials": [
+  {
+   "denials": [
+    {
+     "deny": {
+      "cause": "0x15",
+      "domain": "0",
+      "gpa": "0x84001000",
+      "hart": "1",
+      "htinst": "0x3303",
+      "htval": "0x21000400",
+      "injected": "0x5",
+      "kind": "unmapped",
+      "sepc": "0x127ec",
+      "seq": "1",
+      "service": "0x25",
+      "stval": "0x3f7f90a000",
+      "ticks": "0x80c53",
+      "vsstatus": "0x200000022",
+      "vstvec": "0xffffffff800da8fc"
+     },
+     "differ": [],
+     "domain": 0,
+     "equal": [
+      "gpa",
+      "htval",
+      "stval=va",
+      "sepc=pc"
+     ],
+     "expected": {
+      "access": "load",
+      "gpa": "0x84001000",
+      "kind": "unmapped"
+     },
+     "report": {
+      "code": "2",
+      "gpa": "0x84001000",
+      "kind": "load",
+      "n": "1",
+      "observed": "1",
+      "pc": "0x127ec",
+      "signo": "11",
+      "va": "0x3f7f90a000"
+     }
+    },
+    {
+     "deny": {
+      "cause": "0x17",
+      "domain": "1",
+      "gpa": "0x84000ff8",
+      "hart": "2",
+      "htinst": "0x3023",
+      "htval": "0x210003fe",
+      "injected": "0x7",
+      "kind": "read-only",
+      "sepc": "0x127f8",
+      "seq": "1",
+      "service": "0x15",
+      "stval": "0x3fb69d1ff8",
+      "ticks": "0xa5749",
+      "vsstatus": "0x200000022",
+      "vstvec": "0xffffffff800da8fc"
+     },
+     "differ": [],
+     "domain": 1,
+     "equal": [
+      "gpa",
+      "htval",
+      "stval=va",
+      "sepc=pc"
+     ],
+     "expected": {
+      "access": "store",
+      "gpa": "0x84000ff8",
+      "kind": "read-only"
+     },
+     "report": {
+      "code": "2",
+      "gpa": "0x84000ff8",
+      "kind": "store",
+      "n": "1",
+      "observed": "1",
+      "pc": "0x127f8",
+      "signo": "11",
+      "unchanged": "1",
+      "va": "0x3fb69d1ff8"
+     }
+    },
+    {
+     "deny": {
+      "cause": "0x15",
+      "domain": "1",
+      "gpa": "0x90000000",
+      "hart": "2",
+      "htinst": "0x3303",
+      "htval": "0x24000000",
+      "injected": "0x5",
+      "kind": "unmapped",
+      "sepc": "0x127ec",
+      "seq": "2",
+      "service": "0x15",
+      "stval": "0x3fb69d0000",
+      "ticks": "0xa5b50",
+      "vsstatus": "0x200000022",
+      "vstvec": "0xffffffff800da8fc"
+     },
+     "differ": [],
+     "domain": 1,
+     "equal": [
+      "gpa",
+      "htval",
+      "stval=va",
+      "sepc=pc"
+     ],
+     "expected": {
+      "access": "load",
+      "gpa": "0x90000000",
+      "kind": "unmapped"
+     },
+     "report": {
+      "code": "2",
+      "gpa": "0x90000000",
+      "kind": "load",
+      "n": "2",
+      "observed": "1",
+      "pc": "0x127ec",
+      "signo": "11",
+      "va": "0x3fb69d0000"
+     }
+    }
+   ],
+   "expect": "mvp/scenario/te-poc/expect/te-poc.json",
+   "run": "20261211T221855Z",
+   "toolchain": "gcc",
+   "verdict": "PASS"
+  },
+  {
+   "denials": [
+    {
+     "deny": {
+      "cause": "0x15",
+      "domain": "0",
+      "gpa": "0x84001000",
+      "hart": "1",
+      "htinst": "0x3303",
+      "htval": "0x21000400",
+      "injected": "0x5",
+      "kind": "unmapped",
+      "sepc": "0x127ec",
+      "seq": "1",
+      "service": "0x27",
+      "stval": "0x3f9b2e5000",
+      "ticks": "0x80bb9",
+      "vsstatus": "0x200000022",
+      "vstvec": "0xffffffff800da8fc"
+     },
+     "differ": [],
+     "domain": 0,
+     "equal": [
+      "gpa",
+      "htval",
+      "stval=va",
+      "sepc=pc"
+     ],
+     "expected": {
+      "access": "load",
+      "gpa": "0x84001000",
+      "kind": "unmapped"
+     },
+     "report": {
+      "code": "2",
+      "gpa": "0x84001000",
+      "kind": "load",
+      "n": "1",
+      "observed": "1",
+      "pc": "0x127ec",
+      "signo": "11",
+      "va": "0x3f9b2e5000"
+     }
+    },
+    {
+     "deny": {
+      "cause": "0x17",
+      "domain": "1",
+      "gpa": "0x84000ff8",
+      "hart": "2",
+      "htinst": "0x3023",
+      "htval": "0x210003fe",
+      "injected": "0x7",
+      "kind": "read-only",
+      "sepc": "0x127f8",
+      "seq": "1",
+      "service": "0x13",
+      "stval": "0x3fbf5c2ff8",
+      "ticks": "0xa5584",
+      "vsstatus": "0x200000022",
+      "vstvec": "0xffffffff800da8fc"
+     },
+     "differ": [],
+     "domain": 1,
+     "equal": [
+      "gpa",
+      "htval",
+      "stval=va",
+      "sepc=pc"
+     ],
+     "expected": {
+      "access": "store",
+      "gpa": "0x84000ff8",
+      "kind": "read-only"
+     },
+     "report": {
+      "code": "2",
+      "gpa": "0x84000ff8",
+      "kind": "store",
+      "n": "1",
+      "observed": "1",
+      "pc": "0x127f8",
+      "signo": "11",
+      "unchanged": "1",
+      "va": "0x3fbf5c2ff8"
+     }
+    },
+    {
+     "deny": {
+      "cause": "0x15",
+      "domain": "1",
+      "gpa": "0x90000000",
+      "hart": "2",
+      "htinst": "0x3303",
+      "htval": "0x24000000",
+      "injected": "0x5",
+      "kind": "unmapped",
+      "sepc": "0x127ec",
+      "seq": "2",
+      "service": "0x15",
+      "stval": "0x3fbf5c1000",
+      "ticks": "0xa5977",
+      "vsstatus": "0x200000022",
+      "vstvec": "0xffffffff800da8fc"
+     },
+     "differ": [],
+     "domain": 1,
+     "equal": [
+      "gpa",
+      "htval",
+      "stval=va",
+      "sepc=pc"
+     ],
+     "expected": {
+      "access": "load",
+      "gpa": "0x90000000",
+      "kind": "unmapped"
+     },
+     "report": {
+      "code": "2",
+      "gpa": "0x90000000",
+      "kind": "load",
+      "n": "2",
+      "observed": "1",
+      "pc": "0x127ec",
+      "signo": "11",
+      "va": "0x3fbf5c1000"
+     }
+    }
+   ],
+   "expect": "mvp/scenario/te-poc/expect/te-poc.json",
+   "run": "20261211T221939Z",
+   "toolchain": "clang",
+   "verdict": "PASS"
+  }
+ ],
+ "failures": [
+  [
+   "20261211T221556Z",
+   "probe-console-input",
+   0,
+   0,
+   null,
+   null,
+   "0",
+   "0",
+   null
+  ],
+  [
+   "20261211T222200Z",
+   "reader-write",
+   1,
+   1,
+   "BE_MVP:FAIL gstage",
+   "BE_MVP:DETAIL channel=0 domain=1 hart=2 walked=0x460000d7 declared=0x46000053",
+   "0",
+   "0",
+   0
+  ],
+  [
+   "20261211T222239Z",
+   "no-inject",
+   1,
+   1,
+   "BE_MVP:FAIL guest-page-fault",
+   "BE_MVP:DETAIL domain=0 hart=1 cause=0x15 pc=0x127ec tval=0x3f82fe5000 htval=0x21000400 htinst=0x3303 spvp=0 vsatp=0x8000200000080922 exits=94",
+   "54",
+   "54",
+   0
+  ],
+  [
+   "20261211T222320Z",
+   "two-guests-shell",
+   0,
+   0,
+   null,
+   null,
+   "63",
+   "63",
+   null
+  ]
+ ],
+ "log": {
+  "images": [
+   [
+    "anchor",
+    "clang",
+    1,
+    "one: 8cf8e86b0f167c09",
+    "one: cc91394b7550f609",
+    "one: 5e09164474def54f",
+    "one: 3d803ea2a1fd16ee"
+   ],
+   [
+    "anchor",
+    "gcc",
+    1,
+    "one: 4c839143e2998af0",
+    "one: cc91394b7550f609",
+    "one: 5e09164474def54f",
+    "one: 3d803ea2a1fd16ee"
+   ],
+   [
+    "no-inject",
+    "gcc",
+    1,
+    "one: 313e776bf1f3d0c6",
+    "one: c1dbf437c16c772a",
+    "one: d4a20b058b9a0f17",
+    "one: 050a0c56f991e333"
+   ],
+   [
+    "probe-console-input",
+    "gcc",
+    1,
+    "one: 5d8b1f71fdaaf29c",
+    "one: d8a23ef65f85d1c1",
+    "zero",
+    "zero"
+   ],
+   [
+    "probe-platform",
+    "gcc",
+    1,
+    "one: 06fe468627ecaf1a",
+    "one: d8a23ef65f85d1c1",
+    "zero",
+    "zero"
+   ],
+   [
+    "probe-vmid-distinct",
+    "gcc",
+    1,
+    "one: 1c9f767c6b9991df",
+    "one: d8a23ef65f85d1c1",
+    "zero",
+    "zero"
+   ],
+   [
+    "probe-vmid-shared",
+    "gcc",
+    1,
+    "one: 969f7ed1a46a8de6",
+    "one: d8a23ef65f85d1c1",
+    "zero",
+    "zero"
+   ],
+   [
+    "reader-write",
+    "gcc",
+    1,
+    "zero",
+    "zero",
+    "zero",
+    "zero"
+   ],
+   [
+    "te-poc",
+    "clang",
+    1,
+    "one: c327046ec076bea8",
+    "one: c1dbf437c16c772a",
+    "one: d4a20b058b9a0f17",
+    "one: 050a0c56f991e333"
+   ],
+   [
+    "te-poc",
+    "gcc",
+    1,
+    "one: 8c7121c0fc73a989",
+    "one: c1dbf437c16c772a",
+    "one: d4a20b058b9a0f17",
+    "one: 050a0c56f991e333"
+   ],
+   [
+    "two-guests",
+    "clang",
+    1,
+    "one: 636da00669904fb1",
+    "one: d8a23ef65f85d1c1",
+    "one: 1819c2afaa5cacd6",
+    "one: f73d6a4020b5b717"
+   ],
+   [
+    "two-guests",
+    "gcc",
+    1,
+    "one: e17460cb55eb9c2c",
+    "one: d8a23ef65f85d1c1",
+    "one: 1819c2afaa5cacd6",
+    "one: f73d6a4020b5b717"
+   ],
+   [
+    "two-guests-shell",
+    "gcc",
+    1,
+    "one: 772735d183c28c2f",
+    "one: f29a12343b3c94d3",
+    "one: eb5ee7c1dde0a246",
+    "one: ffd1c4ee5600a158"
+   ]
+  ],
+  "launch": [
+   [
+    "20261211T221718Z",
+    "two-guests",
+    "gcc",
+    0,
+    "1819c2afaa5cacd63e8034802ff4f8cbce4a6458ebbe8c436b00d7dba434fec7",
+    "1819c2afaa5cacd63e8034802ff4f8cbce4a6458ebbe8c436b00d7dba434fec7",
+    "1819c2afaa5cacd63e8034802ff4f8cbce4a6458ebbe8c436b00d7dba434fec7",
+    "1819c2afaa5cacd63e8034802ff4f8cbce4a6458ebbe8c436b00d7dba434fec7",
+    null
+   ],
+   [
+    "20261211T221718Z",
+    "two-guests",
+    "gcc",
+    1,
+    "f73d6a4020b5b71757f7491af1dc91b01c438916ec5d070a3e9748161f2c353b",
+    "f73d6a4020b5b71757f7491af1dc91b01c438916ec5d070a3e9748161f2c353b",
+    "f73d6a4020b5b71757f7491af1dc91b01c438916ec5d070a3e9748161f2c353b",
+    "f73d6a4020b5b71757f7491af1dc91b01c438916ec5d070a3e9748161f2c353b",
+    null
+   ],
+   [
+    "20261211T221759Z",
+    "two-guests",
+    "clang",
+    0,
+    "1819c2afaa5cacd63e8034802ff4f8cbce4a6458ebbe8c436b00d7dba434fec7",
+    "1819c2afaa5cacd63e8034802ff4f8cbce4a6458ebbe8c436b00d7dba434fec7",
+    "1819c2afaa5cacd63e8034802ff4f8cbce4a6458ebbe8c436b00d7dba434fec7",
+    "1819c2afaa5cacd63e8034802ff4f8cbce4a6458ebbe8c436b00d7dba434fec7",
+    null
+   ],
+   [
+    "20261211T221759Z",
+    "two-guests",
+    "clang",
+    1,
+    "f73d6a4020b5b71757f7491af1dc91b01c438916ec5d070a3e9748161f2c353b",
+    "f73d6a4020b5b71757f7491af1dc91b01c438916ec5d070a3e9748161f2c353b",
+    "f73d6a4020b5b71757f7491af1dc91b01c438916ec5d070a3e9748161f2c353b",
+    "f73d6a4020b5b71757f7491af1dc91b01c438916ec5d070a3e9748161f2c353b",
+    null
+   ],
+   [
+    "20261211T221855Z",
+    "te-poc",
+    "gcc",
+    0,
+    "d4a20b058b9a0f17a1ab30bb152c5bd6906204293a593713d3b6fe2e6a99d35e",
+    "d4a20b058b9a0f17a1ab30bb152c5bd6906204293a593713d3b6fe2e6a99d35e",
+    "d4a20b058b9a0f17a1ab30bb152c5bd6906204293a593713d3b6fe2e6a99d35e",
+    "d4a20b058b9a0f17a1ab30bb152c5bd6906204293a593713d3b6fe2e6a99d35e",
+    null
+   ],
+   [
+    "20261211T221855Z",
+    "te-poc",
+    "gcc",
+    1,
+    "050a0c56f991e333a6797785c607657dcba8baa494a0139fd5173919135db580",
+    "050a0c56f991e333a6797785c607657dcba8baa494a0139fd5173919135db580",
+    "050a0c56f991e333a6797785c607657dcba8baa494a0139fd5173919135db580",
+    "050a0c56f991e333a6797785c607657dcba8baa494a0139fd5173919135db580",
+    null
+   ],
+   [
+    "20261211T221939Z",
+    "te-poc",
+    "clang",
+    0,
+    "d4a20b058b9a0f17a1ab30bb152c5bd6906204293a593713d3b6fe2e6a99d35e",
+    "d4a20b058b9a0f17a1ab30bb152c5bd6906204293a593713d3b6fe2e6a99d35e",
+    "d4a20b058b9a0f17a1ab30bb152c5bd6906204293a593713d3b6fe2e6a99d35e",
+    "d4a20b058b9a0f17a1ab30bb152c5bd6906204293a593713d3b6fe2e6a99d35e",
+    null
+   ],
+   [
+    "20261211T221939Z",
+    "te-poc",
+    "clang",
+    1,
+    "050a0c56f991e333a6797785c607657dcba8baa494a0139fd5173919135db580",
+    "050a0c56f991e333a6797785c607657dcba8baa494a0139fd5173919135db580",
+    "050a0c56f991e333a6797785c607657dcba8baa494a0139fd5173919135db580",
+    "050a0c56f991e333a6797785c607657dcba8baa494a0139fd5173919135db580",
+    null
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "gcc",
+    0,
+    "5e09164474def54f7644a55485c3a1860d71473bd2860e2481789877330429d8",
+    "5e09164474def54f7644a55485c3a1860d71473bd2860e2481789877330429d8",
+    "5e09164474def54f7644a55485c3a1860d71473bd2860e2481789877330429d8",
+    "5e09164474def54f7644a55485c3a1860d71473bd2860e2481789877330429d8",
+    null
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "gcc",
+    1,
+    "3d803ea2a1fd16ee84aaae561885b7fb25fbe9242e7efab4df6053133ba61185",
+    "3d803ea2a1fd16ee84aaae561885b7fb25fbe9242e7efab4df6053133ba61185",
+    "3d803ea2a1fd16ee84aaae561885b7fb25fbe9242e7efab4df6053133ba61185",
+    "3d803ea2a1fd16ee84aaae561885b7fb25fbe9242e7efab4df6053133ba61185",
+    "3d803ea2a1fd16ee84aaae561885b7fb25fbe9242e7efab4df6053133ba61185"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "clang",
+    0,
+    "5e09164474def54f7644a55485c3a1860d71473bd2860e2481789877330429d8",
+    "5e09164474def54f7644a55485c3a1860d71473bd2860e2481789877330429d8",
+    "5e09164474def54f7644a55485c3a1860d71473bd2860e2481789877330429d8",
+    "5e09164474def54f7644a55485c3a1860d71473bd2860e2481789877330429d8",
+    null
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "clang",
+    1,
+    "3d803ea2a1fd16ee84aaae561885b7fb25fbe9242e7efab4df6053133ba61185",
+    "3d803ea2a1fd16ee84aaae561885b7fb25fbe9242e7efab4df6053133ba61185",
+    "3d803ea2a1fd16ee84aaae561885b7fb25fbe9242e7efab4df6053133ba61185",
+    "3d803ea2a1fd16ee84aaae561885b7fb25fbe9242e7efab4df6053133ba61185",
+    "3d803ea2a1fd16ee84aaae561885b7fb25fbe9242e7efab4df6053133ba61185"
+   ],
+   [
+    "20261211T222200Z",
+    "reader-write",
+    "gcc",
+    0,
+    null,
+    null,
+    null,
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    null
+   ],
+   [
+    "20261211T222200Z",
+    "reader-write",
+    "gcc",
+    1,
+    null,
+    null,
+    null,
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    null
+   ],
+   [
+    "20261211T222239Z",
+    "no-inject",
+    "gcc",
+    0,
+    "d4a20b058b9a0f17a1ab30bb152c5bd6906204293a593713d3b6fe2e6a99d35e",
+    "d4a20b058b9a0f17a1ab30bb152c5bd6906204293a593713d3b6fe2e6a99d35e",
+    "d4a20b058b9a0f17a1ab30bb152c5bd6906204293a593713d3b6fe2e6a99d35e",
+    "d4a20b058b9a0f17a1ab30bb152c5bd6906204293a593713d3b6fe2e6a99d35e",
+    null
+   ],
+   [
+    "20261211T222239Z",
+    "no-inject",
+    "gcc",
+    1,
+    "050a0c56f991e333a6797785c607657dcba8baa494a0139fd5173919135db580",
+    "050a0c56f991e333a6797785c607657dcba8baa494a0139fd5173919135db580",
+    "050a0c56f991e333a6797785c607657dcba8baa494a0139fd5173919135db580",
+    "050a0c56f991e333a6797785c607657dcba8baa494a0139fd5173919135db580",
+    null
+   ],
+   [
+    "20261211T222320Z",
+    "two-guests-shell",
+    "gcc",
+    0,
+    "eb5ee7c1dde0a2466e6f3b87dad919e56e5e4955fe3457a977245dc200550778",
+    "eb5ee7c1dde0a2466e6f3b87dad919e56e5e4955fe3457a977245dc200550778",
+    "eb5ee7c1dde0a2466e6f3b87dad919e56e5e4955fe3457a977245dc200550778",
+    "eb5ee7c1dde0a2466e6f3b87dad919e56e5e4955fe3457a977245dc200550778",
+    null
+   ],
+   [
+    "20261211T222320Z",
+    "two-guests-shell",
+    "gcc",
+    1,
+    "ffd1c4ee5600a158c56fec049e083aa159a8356c1c7c5ab50a04ffdfe1a88976",
+    "ffd1c4ee5600a158c56fec049e083aa159a8356c1c7c5ab50a04ffdfe1a88976",
+    "ffd1c4ee5600a158c56fec049e083aa159a8356c1c7c5ab50a04ffdfe1a88976",
+    "ffd1c4ee5600a158c56fec049e083aa159a8356c1c7c5ab50a04ffdfe1a88976",
+    null
+   ]
+  ],
+  "loader": [
+   [
+    "20261211T220722Z",
+    "probe-platform",
+    "gcc",
+    "md5",
+    "d8575d9cf49129fbff65c6519cf4bca1",
+    "PASS",
+    "nominal"
+   ],
+   [
+    "20261211T221405Z",
+    "probe-vmid-distinct",
+    "gcc",
+    "md5",
+    "8a99a21be06b6ee514cfadf1b26ce8f5",
+    "PASS",
+    "nominal"
+   ],
+   [
+    "20261211T221446Z",
+    "probe-vmid-shared",
+    "gcc",
+    "md5",
+    "d310ba544e43070cb678110a2218d5a8",
+    "PASS",
+    "nominal"
+   ],
+   [
+    "20261211T221556Z",
+    "probe-console-input",
+    "gcc",
+    "md5",
+    "80135cab15fe9ba3f1712b2eb83cd1e8",
+    "PASS",
+    "nominal"
+   ],
+   [
+    "20261211T221718Z",
+    "two-guests",
+    "gcc",
+    "md5",
+    "df05ba5588d94c402ed97a6d977c5bf8",
+    "PASS",
+    "nominal"
+   ],
+   [
+    "20261211T221759Z",
+    "two-guests",
+    "clang",
+    "md5",
+    "2adcbb449a58804bceeb86fae9fcd1e5",
+    "PASS",
+    "nominal"
+   ],
+   [
+    "20261211T221855Z",
+    "te-poc",
+    "gcc",
+    "md5",
+    "1d2a0fc2fe52142d705a76aeccfcb50f",
+    "PASS",
+    "nominal"
+   ],
+   [
+    "20261211T221939Z",
+    "te-poc",
+    "clang",
+    "md5",
+    "68bceb46c39e90f103e7da3557176447",
+    "PASS",
+    "nominal"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "gcc",
+    "md5",
+    "df5ac74cc54c1cb81241c457d9077322",
+    "PASS",
+    "nominal"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "clang",
+    "md5",
+    "7f1f5662349fceb8c05100083eb2317c",
+    "PASS",
+    "nominal"
+   ],
+   [
+    "20261211T222200Z",
+    "reader-write",
+    "gcc",
+    "md5",
+    "cbefbd4524ce4ca4cdec2c4f56f69288",
+    "PASS",
+    "nominal"
+   ],
+   [
+    "20261211T222239Z",
+    "no-inject",
+    "gcc",
+    "md5",
+    "0bb1aab96d23fff7d47f80defe9ad3f5",
+    "PASS",
+    "nominal"
+   ],
+   [
+    "20261211T222320Z",
+    "two-guests-shell",
+    "gcc",
+    "md5",
+    "fa834878590a484dfcc850490bda69f9",
+    "PASS",
+    "nominal"
+   ]
+  ],
+  "logged": [
+   "20261211T220722Z",
+   "20261211T221405Z",
+   "20261211T221446Z",
+   "20261211T221556Z",
+   "20261211T221718Z",
+   "20261211T221759Z",
+   "20261211T221855Z",
+   "20261211T221939Z",
+   "20261211T222020Z",
+   "20261211T222112Z",
+   "20261211T222200Z",
+   "20261211T222239Z",
+   "20261211T222320Z"
+  ],
+  "runs": 13,
+  "streams": {
+   "0": [
+    [
+     "20261211T220722Z",
+     "probe-platform",
+     "gcc",
+     "kept",
+     "06fe468627ecaf1a26070435f68c65bc3080e0fd144202a4d9672c2ff7a9ee9f",
+     "06fe468627ecaf1a26070435f68c65bc3080e0fd144202a4d9672c2ff7a9ee9f",
+     "06fe468627ecaf1a26070435f68c65bc3080e0fd144202a4d9672c2ff7a9ee9f",
+     "equal"
+    ],
+    [
+     "20261211T221405Z",
+     "probe-vmid-distinct",
+     "gcc",
+     "kept",
+     "1c9f767c6b9991df9b39b1d850525d9541bfd694e737806ca7692b5b7cb72d8e",
+     "1c9f767c6b9991df9b39b1d850525d9541bfd694e737806ca7692b5b7cb72d8e",
+     "1c9f767c6b9991df9b39b1d850525d9541bfd694e737806ca7692b5b7cb72d8e",
+     "equal"
+    ],
+    [
+     "20261211T221446Z",
+     "probe-vmid-shared",
+     "gcc",
+     "kept",
+     "969f7ed1a46a8de672144c378bef3183f1c7d7f9f6923b67417bc54931ae08a4",
+     "969f7ed1a46a8de672144c378bef3183f1c7d7f9f6923b67417bc54931ae08a4",
+     "969f7ed1a46a8de672144c378bef3183f1c7d7f9f6923b67417bc54931ae08a4",
+     "equal"
+    ],
+    [
+     "20261211T221556Z",
+     "probe-console-input",
+     "gcc",
+     "kept",
+     "5d8b1f71fdaaf29c74034d9eb9a19a46ebf6ccec1c9647f6c04e00ee4e127dee",
+     "5d8b1f71fdaaf29c74034d9eb9a19a46ebf6ccec1c9647f6c04e00ee4e127dee",
+     "5d8b1f71fdaaf29c74034d9eb9a19a46ebf6ccec1c9647f6c04e00ee4e127dee",
+     "equal"
+    ],
+    [
+     "20261211T221718Z",
+     "two-guests",
+     "gcc",
+     "kept",
+     "e17460cb55eb9c2c73074c8a0de516ba62abe5687ae1ac314718697193bf3628",
+     "e17460cb55eb9c2c73074c8a0de516ba62abe5687ae1ac314718697193bf3628",
+     "e17460cb55eb9c2c73074c8a0de516ba62abe5687ae1ac314718697193bf3628",
+     "equal"
+    ],
+    [
+     "20261211T221759Z",
+     "two-guests",
+     "clang",
+     "kept",
+     "636da00669904fb1a85ce55a8e1b844589e07af70a4b4f7b16d1c66e99f32882",
+     "636da00669904fb1a85ce55a8e1b844589e07af70a4b4f7b16d1c66e99f32882",
+     "636da00669904fb1a85ce55a8e1b844589e07af70a4b4f7b16d1c66e99f32882",
+     "equal"
+    ],
+    [
+     "20261211T221855Z",
+     "te-poc",
+     "gcc",
+     "kept",
+     "8c7121c0fc73a989a1764cb51225612f9637a51ef37cd60052ccc11547c3603f",
+     "8c7121c0fc73a989a1764cb51225612f9637a51ef37cd60052ccc11547c3603f",
+     "8c7121c0fc73a989a1764cb51225612f9637a51ef37cd60052ccc11547c3603f",
+     "equal"
+    ],
+    [
+     "20261211T221939Z",
+     "te-poc",
+     "clang",
+     "kept",
+     "c327046ec076bea865b6d4d3301d446fae821e1f64de2d238179f7b7774d658f",
+     "c327046ec076bea865b6d4d3301d446fae821e1f64de2d238179f7b7774d658f",
+     "c327046ec076bea865b6d4d3301d446fae821e1f64de2d238179f7b7774d658f",
+     "equal"
+    ],
+    [
+     "20261211T222020Z",
+     "anchor",
+     "gcc",
+     "kept",
+     "4c839143e2998af047fc2c48653f4e847334adb2606b12441eb0f7bad30cc43f",
+     "4c839143e2998af047fc2c48653f4e847334adb2606b12441eb0f7bad30cc43f",
+     "4c839143e2998af047fc2c48653f4e847334adb2606b12441eb0f7bad30cc43f",
+     "equal"
+    ],
+    [
+     "20261211T222112Z",
+     "anchor",
+     "clang",
+     "kept",
+     "8cf8e86b0f167c09dfdfde45ce55b4e39b7d2f066bb2ac9a4e4d3977f45c120a",
+     "8cf8e86b0f167c09dfdfde45ce55b4e39b7d2f066bb2ac9a4e4d3977f45c120a",
+     "8cf8e86b0f167c09dfdfde45ce55b4e39b7d2f066bb2ac9a4e4d3977f45c120a",
+     "equal"
+    ],
+    [
+     "20261211T222200Z",
+     "reader-write",
+     "gcc",
+     "kept",
+     null,
+     null,
+     "0000000000000000000000000000000000000000000000000000000000000000",
+     "equal"
+    ],
+    [
+     "20261211T222239Z",
+     "no-inject",
+     "gcc",
+     "kept",
+     "313e776bf1f3d0c6a76cfc4fd9d49e4cc559f71e248c3f3cfdf101b13895d2b6",
+     "313e776bf1f3d0c6a76cfc4fd9d49e4cc559f71e248c3f3cfdf101b13895d2b6",
+     "313e776bf1f3d0c6a76cfc4fd9d49e4cc559f71e248c3f3cfdf101b13895d2b6",
+     "equal"
+    ],
+    [
+     "20261211T222320Z",
+     "two-guests-shell",
+     "gcc",
+     "kept",
+     "772735d183c28c2fdec2f41587ca70250bbf82ef2ee7cbe6681c9238edfef996",
+     "772735d183c28c2fdec2f41587ca70250bbf82ef2ee7cbe6681c9238edfef996",
+     "772735d183c28c2fdec2f41587ca70250bbf82ef2ee7cbe6681c9238edfef996",
+     "equal"
+    ]
+   ],
+   "1": [
+    [
+     "20261211T220722Z",
+     "probe-platform",
+     "gcc",
+     "d8a23ef65f85d1c1c5071e53d01c555c94d96848dfdff096cb9d09c6c3e7eb87",
+     "d8a23ef65f85d1c1c5071e53d01c555c94d96848dfdff096cb9d09c6c3e7eb87",
+     "d8a23ef65f85d1c1c5071e53d01c555c94d96848dfdff096cb9d09c6c3e7eb87"
+    ],
+    [
+     "20261211T221405Z",
+     "probe-vmid-distinct",
+     "gcc",
+     "d8a23ef65f85d1c1c5071e53d01c555c94d96848dfdff096cb9d09c6c3e7eb87",
+     "d8a23ef65f85d1c1c5071e53d01c555c94d96848dfdff096cb9d09c6c3e7eb87",
+     "d8a23ef65f85d1c1c5071e53d01c555c94d96848dfdff096cb9d09c6c3e7eb87"
+    ],
+    [
+     "20261211T221446Z",
+     "probe-vmid-shared",
+     "gcc",
+     "d8a23ef65f85d1c1c5071e53d01c555c94d96848dfdff096cb9d09c6c3e7eb87",
+     "d8a23ef65f85d1c1c5071e53d01c555c94d96848dfdff096cb9d09c6c3e7eb87",
+     "d8a23ef65f85d1c1c5071e53d01c555c94d96848dfdff096cb9d09c6c3e7eb87"
+    ],
+    [
+     "20261211T221556Z",
+     "probe-console-input",
+     "gcc",
+     "d8a23ef65f85d1c1c5071e53d01c555c94d96848dfdff096cb9d09c6c3e7eb87",
+     "d8a23ef65f85d1c1c5071e53d01c555c94d96848dfdff096cb9d09c6c3e7eb87",
+     "d8a23ef65f85d1c1c5071e53d01c555c94d96848dfdff096cb9d09c6c3e7eb87"
+    ],
+    [
+     "20261211T221718Z",
+     "two-guests",
+     "gcc",
+     "d8a23ef65f85d1c1c5071e53d01c555c94d96848dfdff096cb9d09c6c3e7eb87",
+     "d8a23ef65f85d1c1c5071e53d01c555c94d96848dfdff096cb9d09c6c3e7eb87",
+     "d8a23ef65f85d1c1c5071e53d01c555c94d96848dfdff096cb9d09c6c3e7eb87"
+    ],
+    [
+     "20261211T221759Z",
+     "two-guests",
+     "clang",
+     "d8a23ef65f85d1c1c5071e53d01c555c94d96848dfdff096cb9d09c6c3e7eb87",
+     "d8a23ef65f85d1c1c5071e53d01c555c94d96848dfdff096cb9d09c6c3e7eb87",
+     "d8a23ef65f85d1c1c5071e53d01c555c94d96848dfdff096cb9d09c6c3e7eb87"
+    ],
+    [
+     "20261211T221855Z",
+     "te-poc",
+     "gcc",
+     "c1dbf437c16c772a5c261c3c22c023d7548fe1fe01646b297937bec516e46525",
+     "c1dbf437c16c772a5c261c3c22c023d7548fe1fe01646b297937bec516e46525",
+     "c1dbf437c16c772a5c261c3c22c023d7548fe1fe01646b297937bec516e46525"
+    ],
+    [
+     "20261211T221939Z",
+     "te-poc",
+     "clang",
+     "c1dbf437c16c772a5c261c3c22c023d7548fe1fe01646b297937bec516e46525",
+     "c1dbf437c16c772a5c261c3c22c023d7548fe1fe01646b297937bec516e46525",
+     "c1dbf437c16c772a5c261c3c22c023d7548fe1fe01646b297937bec516e46525"
+    ],
+    [
+     "20261211T222020Z",
+     "anchor",
+     "gcc",
+     "cc91394b7550f609b0efa684f1c7d480d808e553baf88e30a89e9c0646c97743",
+     "cc91394b7550f609b0efa684f1c7d480d808e553baf88e30a89e9c0646c97743",
+     "cc91394b7550f609b0efa684f1c7d480d808e553baf88e30a89e9c0646c97743"
+    ],
+    [
+     "20261211T222112Z",
+     "anchor",
+     "clang",
+     "cc91394b7550f609b0efa684f1c7d480d808e553baf88e30a89e9c0646c97743",
+     "cc91394b7550f609b0efa684f1c7d480d808e553baf88e30a89e9c0646c97743",
+     "cc91394b7550f609b0efa684f1c7d480d808e553baf88e30a89e9c0646c97743"
+    ],
+    [
+     "20261211T222200Z",
+     "reader-write",
+     "gcc",
+     null,
+     null,
+     "0000000000000000000000000000000000000000000000000000000000000000"
+    ],
+    [
+     "20261211T222239Z",
+     "no-inject",
+     "gcc",
+     "c1dbf437c16c772a5c261c3c22c023d7548fe1fe01646b297937bec516e46525",
+     "c1dbf437c16c772a5c261c3c22c023d7548fe1fe01646b297937bec516e46525",
+     "c1dbf437c16c772a5c261c3c22c023d7548fe1fe01646b297937bec516e46525"
+    ],
+    [
+     "20261211T222320Z",
+     "two-guests-shell",
+     "gcc",
+     "f29a12343b3c94d3d40681a301da73b917691179618903351ac2cfa86f9a22a7",
+     "f29a12343b3c94d3d40681a301da73b917691179618903351ac2cfa86f9a22a7",
+     "f29a12343b3c94d3d40681a301da73b917691179618903351ac2cfa86f9a22a7"
+    ]
+   ]
+  },
+  "ticks": [
+   [
+    "20261211T220722Z",
+    "probe-platform",
+    "gcc",
+    "0x4ba8",
+    "0.807",
+    null,
+    null,
+    null,
+    null,
+    12,
+    3220
+   ],
+   [
+    "20261211T221405Z",
+    "probe-vmid-distinct",
+    "gcc",
+    "0x43ff",
+    "0.725",
+    null,
+    null,
+    null,
+    null,
+    12,
+    3220
+   ],
+   [
+    "20261211T221446Z",
+    "probe-vmid-shared",
+    "gcc",
+    "0x43e3",
+    "0.724",
+    null,
+    null,
+    null,
+    null,
+    12,
+    3220
+   ],
+   [
+    "20261211T221556Z",
+    "probe-console-input",
+    "gcc",
+    "0x488f",
+    "0.774",
+    null,
+    null,
+    null,
+    null,
+    12,
+    3220
+   ],
+   [
+    "20261211T221718Z",
+    "two-guests",
+    "gcc",
+    "0x1b7179",
+    "74.938",
+    "0xd89bd",
+    "36.968",
+    "0xd93b7",
+    "37.074",
+    16,
+    4273
+   ],
+   [
+    "20261211T221759Z",
+    "two-guests",
+    "clang",
+    "0x1ba358",
+    "75.470",
+    "0xda58c",
+    "37.264",
+    "0xda592",
+    "37.265",
+    16,
+    4273
+   ],
+   [
+    "20261211T221855Z",
+    "te-poc",
+    "gcc",
+    "0x1bc3d2",
+    "75.817",
+    "0xdb3df",
+    "37.417",
+    "0xdb7eb",
+    "37.460",
+    17,
+    4557
+   ],
+   [
+    "20261211T221939Z",
+    "te-poc",
+    "clang",
+    "0x1a2dbe",
+    "71.485",
+    "0xcebae",
+    "35.282",
+    "0xcebad",
+    "35.282",
+    17,
+    4557
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "gcc",
+    "0x1aba6f",
+    "72.986",
+    "0xd2cd3",
+    "35.977",
+    "0xd3402",
+    "36.053",
+    18,
+    4818
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "clang",
+    "0x1bec83",
+    "76.251",
+    "0xdc268",
+    "37.572",
+    "0xdc9bf",
+    "37.651",
+    18,
+    4818
+   ],
+   [
+    "20261211T222200Z",
+    "reader-write",
+    "gcc",
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    0,
+    0
+   ],
+   [
+    "20261211T222239Z",
+    "no-inject",
+    "gcc",
+    "0x1b21f5",
+    "74.090",
+    "0xd66c4",
+    "36.595",
+    "0xd6790",
+    "36.603",
+    17,
+    4557
+   ],
+   [
+    "20261211T222320Z",
+    "two-guests-shell",
+    "gcc",
+    "0x1b64e4",
+    "74.804",
+    "0xd857e",
+    "36.923",
+    "0xd8b98",
+    "36.988",
+    16,
+    4273
+   ]
+  ]
+ },
+ "m2": {
+  "digests": [
+   [
+    "20261211T222020Z",
+    "anchor",
+    "1",
+    "cfa178e1a716ea360e7828e40d6d23fb0df925efc7d64693424ddfe8a0770251",
+    "cfa178e1a716ea360e7828e40d6d23fb0df925efc7d64693424ddfe8a0770251",
+    "cfa178e1a716ea360e7828e40d6d23fb0df925efc7d64693424ddfe8a0770251",
+    "equal"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "2",
+    "42c71c0db59009c19a93706addf15eff8c69c4452ed73c3abfea90b761b0aafc",
+    "42c71c0db59009c19a93706addf15eff8c69c4452ed73c3abfea90b761b0aafc",
+    "42c71c0db59009c19a93706addf15eff8c69c4452ed73c3abfea90b761b0aafc",
+    "equal"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "3",
+    "6c3197da22d3a0797ae901b5b72d996e562b6a96bad43cd0173efa1e4767ea97",
+    "6c3197da22d3a0797ae901b5b72d996e562b6a96bad43cd0173efa1e4767ea97",
+    "6c3197da22d3a0797ae901b5b72d996e562b6a96bad43cd0173efa1e4767ea97",
+    "equal"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "4",
+    "7ab0b990238029fe6b09d19e7d2c60090327da81450136ac0a11caf89b34e12b",
+    "7ab0b990238029fe6b09d19e7d2c60090327da81450136ac0a11caf89b34e12b",
+    "7ab0b990238029fe6b09d19e7d2c60090327da81450136ac0a11caf89b34e12b",
+    "equal"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "5",
+    "timeout=1",
+    null,
+    "unanswered",
+    "-"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "1",
+    "cfa178e1a716ea360e7828e40d6d23fb0df925efc7d64693424ddfe8a0770251",
+    "cfa178e1a716ea360e7828e40d6d23fb0df925efc7d64693424ddfe8a0770251",
+    "cfa178e1a716ea360e7828e40d6d23fb0df925efc7d64693424ddfe8a0770251",
+    "equal"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "2",
+    "42c71c0db59009c19a93706addf15eff8c69c4452ed73c3abfea90b761b0aafc",
+    "42c71c0db59009c19a93706addf15eff8c69c4452ed73c3abfea90b761b0aafc",
+    "42c71c0db59009c19a93706addf15eff8c69c4452ed73c3abfea90b761b0aafc",
+    "equal"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "3",
+    "6c3197da22d3a0797ae901b5b72d996e562b6a96bad43cd0173efa1e4767ea97",
+    "6c3197da22d3a0797ae901b5b72d996e562b6a96bad43cd0173efa1e4767ea97",
+    "6c3197da22d3a0797ae901b5b72d996e562b6a96bad43cd0173efa1e4767ea97",
+    "equal"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "4",
+    "7ab0b990238029fe6b09d19e7d2c60090327da81450136ac0a11caf89b34e12b",
+    "7ab0b990238029fe6b09d19e7d2c60090327da81450136ac0a11caf89b34e12b",
+    "7ab0b990238029fe6b09d19e7d2c60090327da81450136ac0a11caf89b34e12b",
+    "equal"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "5",
+    "timeout=1",
+    null,
+    "unanswered",
+    "-"
+   ]
+  ],
+  "ipi_probes": [
+   [
+    "20261211T222020Z",
+    "gcc",
+    "G1 (hart 2)",
+    "0x23596e",
+    "0x2359a1",
+    "0x2359a1",
+    "0",
+    "1",
+    "1",
+    "terminate",
+    "0xa66c5",
+    "0x149e6bf",
+    "0x18f2dc",
+    "96.529",
+    "28.403..929.254"
+   ],
+   [
+    "20261211T222020Z",
+    "gcc",
+    "G0 (hart 1)",
+    "0x1ce55d",
+    "0x1ce5b4",
+    "0x1ce5c0",
+    "1",
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    "78.909",
+    null
+   ],
+   [
+    "20261211T222112Z",
+    "clang",
+    "G1 (hart 2)",
+    "0x23596e",
+    "0x2359a8",
+    "0x2359a8",
+    "0",
+    "1",
+    "1",
+    "terminate",
+    "0xa6978",
+    "0x149e408",
+    "0x18f030",
+    "96.530",
+    "28.432..929.253"
+   ],
+   [
+    "20261211T222112Z",
+    "clang",
+    "G0 (hart 1)",
+    "0x1ce55c",
+    "0x1ce5b1",
+    "0x1ce5bf",
+    "1",
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    "78.909",
+    null
+   ]
+  ],
+  "ipi_runs": [
+   "20261211T222020Z",
+   "20261211T222112Z"
+  ],
+  "measurement": [
+   [
+    "20261211T222020Z",
+    "anchor",
+    "gcc",
+    "PASS",
+    null,
+    null,
+    null,
+    null,
+    null,
+    "3d803ea2a1fd16ee84aaae561885b7fb25fbe9242e7efab4df6053133ba61185",
+    null
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "clang",
+    "PASS",
+    null,
+    null,
+    null,
+    null,
+    null,
+    "3d803ea2a1fd16ee84aaae561885b7fb25fbe9242e7efab4df6053133ba61185",
+    null
+   ]
+  ],
+  "pages": [
+   {
+    "differ": [],
+    "image": "anchor",
+    "line": {
+     "bytes": "0x1000",
+     "config": "769c374673a977e477e42d164274102052c2006ba0d4a6a1b03c40d932c610f4",
+     "gpa": "0x84000000",
+     "hpa": "0x118000000",
+     "kind": "channel",
+     "level0": "0x102039000,0x102041000",
+     "page": "0",
+     "reader": "1",
+     "reader_pte": "0x46000053",
+     "writer": "0",
+     "writer_pte": "0x460000d7"
+    },
+    "page": "0",
+    "run": "20261211T222020Z"
+   },
+   {
+    "differ": [],
+    "image": "anchor",
+    "line": {
+     "bytes": "0x1000",
+     "config": "769c374673a977e477e42d164274102052c2006ba0d4a6a1b03c40d932c610f4",
+     "gpa": "0x84001000",
+     "hpa": "0x118001000",
+     "kind": "channel",
+     "level0": "0x102039000,0x102041000",
+     "page": "1",
+     "reader": "0",
+     "reader_pte": "0x46000453",
+     "writer": "1",
+     "writer_pte": "0x460004d7"
+    },
+    "page": "1",
+    "run": "20261211T222020Z"
+   },
+   {
+    "differ": [],
+    "image": "anchor",
+    "line": {
+     "bytes": "0x1000",
+     "config": "769c374673a977e477e42d164274102052c2006ba0d4a6a1b03c40d932c610f4",
+     "gpa": "0x84002000",
+     "hpa": "0x118002000",
+     "kind": "secret",
+     "level0": "0x102039000,0x102041000",
+     "page": "2",
+     "reader": "1",
+     "reader_pte": "0x46000853"
+    },
+    "page": "2",
+    "run": "20261211T222020Z"
+   },
+   {
+    "differ": [],
+    "image": "anchor",
+    "line": {
+     "bytes": "0x1000",
+     "config": "769c374673a977e477e42d164274102052c2006ba0d4a6a1b03c40d932c610f4",
+     "gpa": "0x84000000",
+     "hpa": "0x118000000",
+     "kind": "channel",
+     "level0": "0x102039000,0x102041000",
+     "page": "0",
+     "reader": "1",
+     "reader_pte": "0x46000053",
+     "writer": "0",
+     "writer_pte": "0x460000d7"
+    },
+    "page": "0",
+    "run": "20261211T222112Z"
+   },
+   {
+    "differ": [],
+    "image": "anchor",
+    "line": {
+     "bytes": "0x1000",
+     "config": "769c374673a977e477e42d164274102052c2006ba0d4a6a1b03c40d932c610f4",
+     "gpa": "0x84001000",
+     "hpa": "0x118001000",
+     "kind": "channel",
+     "level0": "0x102039000,0x102041000",
+     "page": "1",
+     "reader": "0",
+     "reader_pte": "0x46000453",
+     "writer": "1",
+     "writer_pte": "0x460004d7"
+    },
+    "page": "1",
+    "run": "20261211T222112Z"
+   },
+   {
+    "differ": [],
+    "image": "anchor",
+    "line": {
+     "bytes": "0x1000",
+     "config": "769c374673a977e477e42d164274102052c2006ba0d4a6a1b03c40d932c610f4",
+     "gpa": "0x84002000",
+     "hpa": "0x118002000",
+     "kind": "secret",
+     "level0": "0x102039000,0x102041000",
+     "page": "2",
+     "reader": "1",
+     "reader_pte": "0x46000853"
+    },
+    "page": "2",
+    "run": "20261211T222112Z"
+   }
+  ],
+  "placed": [
+   [
+    "20261211T222020Z",
+    "anchor",
+    "PAGE_CLEARED",
+    "0",
+    "0x118000000",
+    "0x1000",
+    "0x16e"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "PAGE_CLEARED",
+    "1",
+    "0x118001000",
+    "0x1000",
+    "0x167"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "SECRET_PLACED",
+    "2",
+    "0x118002000",
+    "0x20",
+    "0x16c"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "PAGE_CLEARED",
+    "0",
+    "0x118000000",
+    "0x1000",
+    "0x111"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "PAGE_CLEARED",
+    "1",
+    "0x118001000",
+    "0x1000",
+    "0x10d"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "SECRET_PLACED",
+    "2",
+    "0x118002000",
+    "0x20",
+    "0x10e"
+   ]
+  ],
+  "reports": [
+   {
+    "measurement_hex": null,
+    "pages": [
+     {
+      "bytes": "0x1000",
+      "config": "769c374673a977e477e42d164274102052c2006ba0d4a6a1b03c40d932c610f4",
+      "gpa": "0x84000000",
+      "hpa": "0x118000000",
+      "kind": "channel",
+      "name": "request_page",
+      "page": "0",
+      "reader": "1",
+      "reader_pte": "0x46000053",
+      "writer": "0",
+      "writer_pte": "0x460000d7"
+     },
+     {
+      "bytes": "0x1000",
+      "config": "769c374673a977e477e42d164274102052c2006ba0d4a6a1b03c40d932c610f4",
+      "gpa": "0x84001000",
+      "hpa": "0x118001000",
+      "kind": "channel",
+      "name": "response_page",
+      "page": "1",
+      "reader": "0",
+      "reader_pte": "0x46000453",
+      "writer": "1",
+      "writer_pte": "0x460004d7"
+     },
+     {
+      "bytes": "0x1000",
+      "config": "769c374673a977e477e42d164274102052c2006ba0d4a6a1b03c40d932c610f4",
+      "gpa": "0x84002000",
+      "hpa": "0x118002000",
+      "kind": "secret",
+      "name": "secret_page",
+      "page": "2",
+      "reader": "1",
+      "reader_pte": "0x46000853",
+      "writer": null,
+      "writer_pte": null
+     }
+    ],
+    "report": "mvp/scenario/anchor/authority-report.json"
+   }
+  ],
+  "requests": [
+   [
+    "20261211T222020Z",
+    "anchor",
+    "G1 (hart 2)",
+    "running",
+    "1",
+    "terminate",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0xa66c5",
+    "0x149e6bf",
+    "900.851",
+    "MVPINIT 10 MGMT fid=terminate target=0 result=-4"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "G1 (hart 2)",
+    "running",
+    "2",
+    "pause",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x154592a",
+    "0x16dfd3",
+    "62.462",
+    "MVPINIT 10 MGMT fid=pause target=0 result=-4"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "1",
+    "pause",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x17040c0",
+    "0x2969e6",
+    "113.087",
+    "MVPINIT 10 MGMT fid=pause target=0 result=-4"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "2",
+    "terminate",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x199ad41",
+    "0x55cb9",
+    "14.642",
+    "MVPINIT 10 MGMT fid=terminate target=0 result=-4"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "3",
+    "pause",
+    "2",
+    "-3",
+    "SBI_ERR_INVALID_PARAM",
+    "-",
+    "0x19f0b94",
+    "0x596b2",
+    "15.261",
+    "MVPINIT 10 MGMT fid=pause target=2 result=-3"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "4",
+    "terminate",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x1a4a48a",
+    "0x70439",
+    "19.160",
+    "MVPINIT 10 MGMT burst=8 fid=terminate target=0 results=-4x8"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "5",
+    "terminate",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x1aba965",
+    "0x3a751",
+    "9.977",
+    "MVPINIT 10 MGMT burst=8 fid=terminate target=0 results=-4x8"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "6",
+    "terminate",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x1af5157",
+    "0x3a73e",
+    "9.976",
+    "MVPINIT 10 MGMT burst=8 fid=terminate target=0 results=-4x8"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "7",
+    "terminate",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x1b2f91a",
+    "0x3a758",
+    "9.977",
+    "MVPINIT 10 MGMT burst=8 fid=terminate target=0 results=-4x8"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "8",
+    "terminate",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x1b6a0f4",
+    "0x3a75f",
+    "9.977",
+    "MVPINIT 10 MGMT burst=8 fid=terminate target=0 results=-4x8"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "9",
+    "terminate",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x1ba4920",
+    "0x3a712",
+    "9.974",
+    "MVPINIT 10 MGMT burst=8 fid=terminate target=0 results=-4x8"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "10",
+    "terminate",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x1bdf0ba",
+    "0x3a755",
+    "9.977",
+    "MVPINIT 10 MGMT burst=8 fid=terminate target=0 results=-4x8"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "11",
+    "terminate",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x1c19891",
+    "0x3af88",
+    "10.064",
+    "MVPINIT 10 MGMT burst=8 fid=terminate target=0 results=-4x8"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "12",
+    "pause",
+    "1",
+    "0",
+    "SBI_SUCCESS",
+    "paused",
+    "0x1c54985",
+    "0x8424f",
+    "22.553",
+    "MVPINIT 10 MGMT fid=pause target=1 result=0"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "13",
+    "terminate",
+    "1",
+    "0",
+    "SBI_SUCCESS",
+    "terminated",
+    "0x33c368a",
+    "0x50e6e",
+    "13.807",
+    "MVPINIT 10 MGMT fid=terminate target=1 result=0"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "G0",
+    "running",
+    "-",
+    "7",
+    "1",
+    "-2",
+    "SBI_ERR_NOT_SUPPORTED",
+    "-",
+    "-",
+    "-",
+    "-",
+    "MVPINIT 10 MGMT fid=7 target=1 result=-2"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "G1 (hart 2)",
+    "running",
+    "1",
+    "terminate",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0xa6978",
+    "0x149e408",
+    "900.822",
+    "MVPINIT 10 MGMT fid=terminate target=0 result=-4"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "G1 (hart 2)",
+    "running",
+    "2",
+    "pause",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x154591e",
+    "0x16dfdc",
+    "62.462",
+    "MVPINIT 10 MGMT fid=pause target=0 result=-4"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "1",
+    "pause",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x17041db",
+    "0x2968c6",
+    "113.075",
+    "MVPINIT 10 MGMT fid=pause target=0 result=-4"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "2",
+    "terminate",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x199ad4e",
+    "0x55ca8",
+    "14.642",
+    "MVPINIT 10 MGMT fid=terminate target=0 result=-4"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "3",
+    "pause",
+    "2",
+    "-3",
+    "SBI_ERR_INVALID_PARAM",
+    "-",
+    "0x19f0b82",
+    "0x596bd",
+    "15.261",
+    "MVPINIT 10 MGMT fid=pause target=2 result=-3"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "4",
+    "terminate",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x1a4a479",
+    "0x70447",
+    "19.160",
+    "MVPINIT 10 MGMT burst=8 fid=terminate target=0 results=-4x8"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "5",
+    "terminate",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x1aba958",
+    "0x3a75d",
+    "9.977",
+    "MVPINIT 10 MGMT burst=8 fid=terminate target=0 results=-4x8"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "6",
+    "terminate",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x1af514d",
+    "0x3a744",
+    "9.976",
+    "MVPINIT 10 MGMT burst=8 fid=terminate target=0 results=-4x8"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "7",
+    "terminate",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x1b2f905",
+    "0x3a768",
+    "9.978",
+    "MVPINIT 10 MGMT burst=8 fid=terminate target=0 results=-4x8"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "8",
+    "terminate",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x1b6a0eb",
+    "0x3a766",
+    "9.978",
+    "MVPINIT 10 MGMT burst=8 fid=terminate target=0 results=-4x8"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "9",
+    "terminate",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x1ba491a",
+    "0x3a713",
+    "9.974",
+    "MVPINIT 10 MGMT burst=8 fid=terminate target=0 results=-4x8"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "10",
+    "terminate",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x1bdf0ad",
+    "0x3a760",
+    "9.977",
+    "MVPINIT 10 MGMT burst=8 fid=terminate target=0 results=-4x8"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "11",
+    "terminate",
+    "0",
+    "-4",
+    "SBI_ERR_DENIED",
+    "-",
+    "0x1c19883",
+    "0x3af8f",
+    "10.065",
+    "MVPINIT 10 MGMT burst=8 fid=terminate target=0 results=-4x8"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "12",
+    "pause",
+    "1",
+    "0",
+    "SBI_SUCCESS",
+    "paused",
+    "0x1c5497d",
+    "0x84258",
+    "22.553",
+    "MVPINIT 10 MGMT fid=pause target=1 result=0"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "G0 (hart 1)",
+    "running",
+    "13",
+    "terminate",
+    "1",
+    "0",
+    "SBI_SUCCESS",
+    "terminated",
+    "0x33c37a9",
+    "0x50e1c",
+    "13.804",
+    "MVPINIT 10 MGMT fid=terminate target=1 result=0"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "G0",
+    "running",
+    "-",
+    "7",
+    "1",
+    "-2",
+    "SBI_ERR_NOT_SUPPORTED",
+    "-",
+    "-",
+    "-",
+    "-",
+    "MVPINIT 10 MGMT fid=7 target=1 result=-2"
+   ]
+  ],
+  "transitions": [
+   [
+    "20261211T222020Z",
+    "anchor",
+    "DOMAIN_PAUSED",
+    "2",
+    "1",
+    "0",
+    "132",
+    "-",
+    "0x1cb4231",
+    "1254.082"
+   ],
+   [
+    "20261211T222020Z",
+    "anchor",
+    "DOMAIN_TERMINATED",
+    "2",
+    "1",
+    "0",
+    "132",
+    "3d803ea2a1fd16ee84aaae561885b7fb25fbe9242e7efab4df6053133ba61185",
+    "0x33c90da",
+    "2262.537"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "DOMAIN_PAUSED",
+    "2",
+    "1",
+    "0",
+    "132",
+    "-",
+    "0x1cb4228",
+    "1254.082"
+   ],
+   [
+    "20261211T222112Z",
+    "anchor",
+    "DOMAIN_TERMINATED",
+    "2",
+    "1",
+    "0",
+    "132",
+    "3d803ea2a1fd16ee84aaae561885b7fb25fbe9242e7efab4df6053133ba61185",
+    "0x33c91a4",
+    "2262.546"
+   ]
+  ]
+ },
+ "other_runs": [
+  [
+   "20261211T221556Z",
+   "probe-console-input",
+   "gcc",
+   "f612a43845a4",
+   "PASS",
+   "none",
+   "PASS terminal=shutdown-requested",
+   "BE_MVP:20 REGISTERS at=terminal r0=5d8b1f71fdaaf29c74034d9eb9a19a46ebf6ccec1c9647f6c04e00ee4e127dee r1=d8a23ef65f85d1c1c5071e53d01c555c94d96848dfdff096cb9d09c6c3e7eb87 r2=0000000000000000000000000000000000000000000000000000000000000000 r3=0000000000000000000000000000000000000000000000000000000000000000 / BE_MVP:14 SHUTDOWN type=0 reason=0"
+  ],
+  [
+   "20261211T222200Z",
+   "reader-write",
+   "gcc",
+   "bc68e3486c26",
+   "PASS",
+   "none",
+   "PASS terminal=fail-marker",
+   "BE_MVP:FAIL gstage / BE_MVP:DETAIL channel=0 domain=1 hart=2 walked=0x460000d7 declared=0x46000053"
+  ],
+  [
+   "20261211T222239Z",
+   "no-inject",
+   "gcc",
+   "9a2b747c0cd1",
+   "PASS",
+   "none",
+   "PASS terminal=fail-marker",
+   "BE_MVP:FAIL guest-page-fault / BE_MVP:DETAIL domain=0 hart=1 cause=0x15 pc=0x127ec tval=0x3f82fe5000 htval=0x21000400 htinst=0x3303 spvp=0 vsatp=0x8000200000080922 exits=94"
+  ],
+  [
+   "20261211T222320Z",
+   "two-guests-shell",
+   "gcc",
+   "7ba49d981dc8",
+   "PASS",
+   "none",
+   "PASS terminal=shutdown-requested",
+   "BE_MVP:20 REGISTERS at=terminal r0=772735d183c28c2fdec2f41587ca70250bbf82ef2ee7cbe6681c9238edfef996 r1=f29a12343b3c94d3d40681a301da73b917691179618903351ac2cfa86f9a22a7 r2=eb5ee7c1dde0a2466e6f3b87dad919e56e5e4955fe3457a977245dc200550778 r3=ffd1c4ee5600a158c56fec049e083aa159a8356c1c7c5ab50a04ffdfe1a88976 / BE_MVP:14 SHUTDOWN type=0 reason=0"
+  ]
+ ],
+ "preflight": {
+  "baseline": {
+   "firmware_lines": [
+    [
+     "firmware_identity",
+     "ID=0x1 Version=0x10006"
+    ],
+    [
+     "firmware_expected",
+     "ID=0x1 Version=0x10006"
+    ]
+   ],
+   "m0": "<repo>/mvp/results/20261025-com260/preflight.txt",
+   "rows": [
+    [
+     "SBI implementation",
+     "ID=0x1 Version=0x10006",
+     "ID=0x1 Version=0x10006",
+     "equal"
+    ],
+    [
+     "SBI specification",
+     "v2.0",
+     "v2.0",
+     "equal"
+    ],
+    [
+     "Fedora kernel release",
+     "7.3.8-300.0.riscv64.omni.fc45.riscv64",
+     "7.3.0-65.1.riscv64.omni.fc45.riscv64",
+     "differs"
+    ]
+   ],
+   "uboot_banners": [
+    [
+     "U-Boot 2022.10 (Jul 15 2026 - 08:17:41 +0000), Build: jenkins-BSP-build-bsp-deb-463",
+     13
+    ]
+   ]
+  },
+  "caches": [],
+  "cpu_map": {
+   "10": "cluster1/core3/cpu",
+   "3": "cluster0/core0/cpu",
+   "4": "cluster0/core1/cpu",
+   "5": "cluster0/core2/cpu",
+   "6": "cluster0/core3/cpu",
+   "7": "cluster1/core0/cpu",
+   "8": "cluster1/core1/cpu",
+   "9": "cluster1/core2/cpu"
+  },
+  "cpuinfo": {
+   "0": {
+    "h": "yes",
+    "hart": "0",
+    "isa": "rv64imafdcvh_zicbom_zicbop_zicboz_ziccamoa_ziccif_zicclsm_ziccrse_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zimop_za64rs_zaamo_zalrsc_zawrs_zfa_zfbfmin_zfh_zfhmin_zca_zcb_zcd_zcmop_zba_zbb_zbc_zbs_zkt_zvbb_zvbc_zve32f_zve32x_zve64d_zve64f_zve64x_zvfbfmin_zvfbfwma_zvfh_zvfhmin_zvkb_zvkg_zvkned_zvknha_zvknhb_zvksed_zvksh_zvkt_smaia_smstateen_ssaia_sscofpmf_ssnpm_sstc_svade_svinval_svnapot_svpbmt",
+    "marchid": "0x8000000058000002",
+    "mimpid": "0x33d8a600",
+    "mmu": "sv39",
+    "mvendorid": "0x710",
+    "sstc": "yes",
+    "uarch": "spacemit,x100"
+   },
+   "1": {
+    "h": "yes",
+    "hart": "1",
+    "isa": "rv64imafdcvh_zicbom_zicbop_zicboz_ziccamoa_ziccif_zicclsm_ziccrse_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zimop_za64rs_zaamo_zalrsc_zawrs_zfa_zfbfmin_zfh_zfhmin_zca_zcb_zcd_zcmop_zba_zbb_zbc_zbs_zkt_zvbb_zvbc_zve32f_zve32x_zve64d_zve64f_zve64x_zvfbfmin_zvfbfwma_zvfh_zvfhmin_zvkb_zvkg_zvkned_zvknha_zvknhb_zvksed_zvksh_zvkt_smaia_smstateen_ssaia_sscofpmf_ssnpm_sstc_svade_svinval_svnapot_svpbmt",
+    "marchid": "0x8000000058000002",
+    "mimpid": "0x33d8a600",
+    "mmu": "sv39",
+    "mvendorid": "0x710",
+    "sstc": "yes",
+    "uarch": "spacemit,x100"
+   },
+   "2": {
+    "h": "yes",
+    "hart": "2",
+    "isa": "rv64imafdcvh_zicbom_zicbop_zicboz_ziccamoa_ziccif_zicclsm_ziccrse_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zimop_za64rs_zaamo_zalrsc_zawrs_zfa_zfbfmin_zfh_zfhmin_zca_zcb_zcd_zcmop_zba_zbb_zbc_zbs_zkt_zvbb_zvbc_zve32f_zve32x_zve64d_zve64f_zve64x_zvfbfmin_zvfbfwma_zvfh_zvfhmin_zvkb_zvkg_zvkned_zvknha_zvknhb_zvksed_zvksh_zvkt_smaia_smstateen_ssaia_sscofpmf_ssnpm_sstc_svade_svinval_svnapot_svpbmt",
+    "marchid": "0x8000000058000002",
+    "mimpid": "0x33d8a600",
+    "mmu": "sv39",
+    "mvendorid": "0x710",
+    "sstc": "yes",
+    "uarch": "spacemit,x100"
+   },
+   "3": {
+    "h": "yes",
+    "hart": "3",
+    "isa": "rv64imafdcvh_zicbom_zicbop_zicboz_ziccamoa_ziccif_zicclsm_ziccrse_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zimop_za64rs_zaamo_zalrsc_zawrs_zfa_zfbfmin_zfh_zfhmin_zca_zcb_zcd_zcmop_zba_zbb_zbc_zbs_zkt_zvbb_zvbc_zve32f_zve32x_zve64d_zve64f_zve64x_zvfbfmin_zvfbfwma_zvfh_zvfhmin_zvkb_zvkg_zvkned_zvknha_zvknhb_zvksed_zvksh_zvkt_smaia_smstateen_ssaia_sscofpmf_ssnpm_sstc_svade_svinval_svnapot_svpbmt",
+    "marchid": "0x8000000058000002",
+    "mimpid": "0x33d8a600",
+    "mmu": "sv39",
+    "mvendorid": "0x710",
+    "sstc": "yes",
+    "uarch": "spacemit,x100"
+   },
+   "4": {
+    "h": "yes",
+    "hart": "4",
+    "isa": "rv64imafdcvh_zicbom_zicbop_zicboz_ziccamoa_ziccif_zicclsm_ziccrse_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zimop_za64rs_zaamo_zalrsc_zawrs_zfa_zfbfmin_zfh_zfhmin_zca_zcb_zcd_zcmop_zba_zbb_zbc_zbs_zkt_zvbb_zvbc_zve32f_zve32x_zve64d_zve64f_zve64x_zvfbfmin_zvfbfwma_zvfh_zvfhmin_zvkb_zvkg_zvkned_zvknha_zvknhb_zvksed_zvksh_zvkt_smaia_smstateen_ssaia_sscofpmf_ssnpm_sstc_svade_svinval_svnapot_svpbmt",
+    "marchid": "0x8000000058000002",
+    "mimpid": "0x33d8a600",
+    "mmu": "sv39",
+    "mvendorid": "0x710",
+    "sstc": "yes",
+    "uarch": "spacemit,x100"
+   },
+   "5": {
+    "h": "yes",
+    "hart": "5",
+    "isa": "rv64imafdcvh_zicbom_zicbop_zicboz_ziccamoa_ziccif_zicclsm_ziccrse_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zimop_za64rs_zaamo_zalrsc_zawrs_zfa_zfbfmin_zfh_zfhmin_zca_zcb_zcd_zcmop_zba_zbb_zbc_zbs_zkt_zvbb_zvbc_zve32f_zve32x_zve64d_zve64f_zve64x_zvfbfmin_zvfbfwma_zvfh_zvfhmin_zvkb_zvkg_zvkned_zvknha_zvknhb_zvksed_zvksh_zvkt_smaia_smstateen_ssaia_sscofpmf_ssnpm_sstc_svade_svinval_svnapot_svpbmt",
+    "marchid": "0x8000000058000002",
+    "mimpid": "0x33d8a600",
+    "mmu": "sv39",
+    "mvendorid": "0x710",
+    "sstc": "yes",
+    "uarch": "spacemit,x100"
+   },
+   "6": {
+    "h": "yes",
+    "hart": "6",
+    "isa": "rv64imafdcvh_zicbom_zicbop_zicboz_ziccamoa_ziccif_zicclsm_ziccrse_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zimop_za64rs_zaamo_zalrsc_zawrs_zfa_zfbfmin_zfh_zfhmin_zca_zcb_zcd_zcmop_zba_zbb_zbc_zbs_zkt_zvbb_zvbc_zve32f_zve32x_zve64d_zve64f_zve64x_zvfbfmin_zvfbfwma_zvfh_zvfhmin_zvkb_zvkg_zvkned_zvknha_zvknhb_zvksed_zvksh_zvkt_smaia_smstateen_ssaia_sscofpmf_ssnpm_sstc_svade_svinval_svnapot_svpbmt",
+    "marchid": "0x8000000058000002",
+    "mimpid": "0x33d8a600",
+    "mmu": "sv39",
+    "mvendorid": "0x710",
+    "sstc": "yes",
+    "uarch": "spacemit,x100"
+   },
+   "7": {
+    "h": "yes",
+    "hart": "7",
+    "isa": "rv64imafdcvh_zicbom_zicbop_zicboz_ziccamoa_ziccif_zicclsm_ziccrse_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zimop_za64rs_zaamo_zalrsc_zawrs_zfa_zfbfmin_zfh_zfhmin_zca_zcb_zcd_zcmop_zba_zbb_zbc_zbs_zkt_zvbb_zvbc_zve32f_zve32x_zve64d_zve64f_zve64x_zvfbfmin_zvfbfwma_zvfh_zvfhmin_zvkb_zvkg_zvkned_zvknha_zvknhb_zvksed_zvksh_zvkt_smaia_smstateen_ssaia_sscofpmf_ssnpm_sstc_svade_svinval_svnapot_svpbmt",
+    "marchid": "0x8000000058000002",
+    "mimpid": "0x33d8a600",
+    "mmu": "sv39",
+    "mvendorid": "0x710",
+    "sstc": "yes",
+    "uarch": "spacemit,x100"
+   }
+  },
+  "dt_cpus": [
+   {
+    "compatible": "spacemit,x100,riscv",
+    "h": "yes",
+    "node": "cpu@0",
+    "reg": "0",
+    "sstc": "yes",
+    "status": "absent"
+   },
+   {
+    "compatible": "spacemit,x100,riscv",
+    "h": "yes",
+    "node": "cpu@1",
+    "reg": "1",
+    "sstc": "yes",
+    "status": "absent"
+   },
+   {
+    "compatible": "spacemit,x100,riscv",
+    "h": "yes",
+    "node": "cpu@2",
+    "reg": "2",
+    "sstc": "yes",
+    "status": "absent"
+   },
+   {
+    "compatible": "spacemit,x100,riscv",
+    "h": "yes",
+    "node": "cpu@3",
+    "reg": "3",
+    "sstc": "yes",
+    "status": "absent"
+   },
+   {
+    "compatible": "spacemit,x100,riscv",
+    "h": "yes",
+    "node": "cpu@4",
+    "reg": "4",
+    "sstc": "yes",
+    "status": "absent"
+   },
+   {
+    "compatible": "spacemit,x100,riscv",
+    "h": "yes",
+    "node": "cpu@5",
+    "reg": "5",
+    "sstc": "yes",
+    "status": "absent"
+   },
+   {
+    "compatible": "spacemit,x100,riscv",
+    "h": "yes",
+    "node": "cpu@6",
+    "reg": "6",
+    "sstc": "yes",
+    "status": "absent"
+   },
+   {
+    "compatible": "spacemit,x100,riscv",
+    "h": "yes",
+    "node": "cpu@7",
+    "reg": "7",
+    "sstc": "yes",
+    "status": "absent"
+   }
+  ],
+  "extensions": {
+   "cpu@0": "i m a f d c b v h sha shcounterenw shgatpa shtvala shvsatpa shvstvala shvstvecd smaia smstateen ssaia ssccptr sscofpmf sscounterenw ssnpm ssstateen sstc sstvala sstvecd ssu64xl svade svinval svnapot svpbmt za64rs zawrs zba zbb zbc zbs zca zcb zcd zcmop zfa zfbfmin zfh zfhmin zic64b zicbom zicbop zicboz ziccamoa ziccif zicclsm ziccrse zicntr zicond zicsr zifencei zihintntl zihintpause zihpm zimop zkt zvbb zvbc zvfbfmin zvfbfwma zvfh zvfhmin zvkb zvkg zvkn zvknc zvkned zvkng zvknha zvknhb zvks zvksc zvksed zvksg zvksh zvkt",
+   "cpu@1": "i m a f d c b v h sha shcounterenw shgatpa shtvala shvsatpa shvstvala shvstvecd smaia smstateen ssaia ssccptr sscofpmf sscounterenw ssnpm ssstateen sstc sstvala sstvecd ssu64xl svade svinval svnapot svpbmt za64rs zawrs zba zbb zbc zbs zca zcb zcd zcmop zfa zfbfmin zfh zfhmin zic64b zicbom zicbop zicboz ziccamoa ziccif zicclsm ziccrse zicntr zicond zicsr zifencei zihintntl zihintpause zihpm zimop zkt zvbb zvbc zvfbfmin zvfbfwma zvfh zvfhmin zvkb zvkg zvkn zvknc zvkned zvkng zvknha zvknhb zvks zvksc zvksed zvksg zvksh zvkt",
+   "cpu@2": "i m a f d c b v h sha shcounterenw shgatpa shtvala shvsatpa shvstvala shvstvecd smaia smstateen ssaia ssccptr sscofpmf sscounterenw ssnpm ssstateen sstc sstvala sstvecd ssu64xl svade svinval svnapot svpbmt za64rs zawrs zba zbb zbc zbs zca zcb zcd zcmop zfa zfbfmin zfh zfhmin zic64b zicbom zicbop zicboz ziccamoa ziccif zicclsm ziccrse zicntr zicond zicsr zifencei zihintntl zihintpause zihpm zimop zkt zvbb zvbc zvfbfmin zvfbfwma zvfh zvfhmin zvkb zvkg zvkn zvknc zvkned zvkng zvknha zvknhb zvks zvksc zvksed zvksg zvksh zvkt",
+   "cpu@3": "i m a f d c b v h sha shcounterenw shgatpa shtvala shvsatpa shvstvala shvstvecd smaia smstateen ssaia ssccptr sscofpmf sscounterenw ssnpm ssstateen sstc sstvala sstvecd ssu64xl svade svinval svnapot svpbmt za64rs zawrs zba zbb zbc zbs zca zcb zcd zcmop zfa zfbfmin zfh zfhmin zic64b zicbom zicbop zicboz ziccamoa ziccif zicclsm ziccrse zicntr zicond zicsr zifencei zihintntl zihintpause zihpm zimop zkt zvbb zvbc zvfbfmin zvfbfwma zvfh zvfhmin zvkb zvkg zvkn zvknc zvkned zvkng zvknha zvknhb zvks zvksc zvksed zvksg zvksh zvkt",
+   "cpu@4": "i m a f d c b v h sha shcounterenw shgatpa shtvala shvsatpa shvstvala shvstvecd smaia smstateen ssaia ssccptr sscofpmf sscounterenw ssnpm ssstateen sstc sstvala sstvecd ssu64xl svade svinval svnapot svpbmt za64rs zawrs zba zbb zbc zbs zca zcb zcd zcmop zfa zfbfmin zfh zfhmin zic64b zicbom zicbop zicboz ziccamoa ziccif zicclsm ziccrse zicntr zicond zicsr zifencei zihintntl zihintpause zihpm zimop zkt zvbb zvbc zvfbfmin zvfbfwma zvfh zvfhmin zvkb zvkg zvkn zvknc zvkned zvkng zvknha zvknhb zvks zvksc zvksed zvksg zvksh zvkt",
+   "cpu@5": "i m a f d c b v h sha shcounterenw shgatpa shtvala shvsatpa shvstvala shvstvecd smaia smstateen ssaia ssccptr sscofpmf sscounterenw ssnpm ssstateen sstc sstvala sstvecd ssu64xl svade svinval svnapot svpbmt za64rs zawrs zba zbb zbc zbs zca zcb zcd zcmop zfa zfbfmin zfh zfhmin zic64b zicbom zicbop zicboz ziccamoa ziccif zicclsm ziccrse zicntr zicond zicsr zifencei zihintntl zihintpause zihpm zimop zkt zvbb zvbc zvfbfmin zvfbfwma zvfh zvfhmin zvkb zvkg zvkn zvknc zvkned zvkng zvknha zvknhb zvks zvksc zvksed zvksg zvksh zvkt",
+   "cpu@6": "i m a f d c b v h sha shcounterenw shgatpa shtvala shvsatpa shvstvala shvstvecd smaia smstateen ssaia ssccptr sscofpmf sscounterenw ssnpm ssstateen sstc sstvala sstvecd ssu64xl svade svinval svnapot svpbmt za64rs zawrs zba zbb zbc zbs zca zcb zcd zcmop zfa zfbfmin zfh zfhmin zic64b zicbom zicbop zicboz ziccamoa ziccif zicclsm ziccrse zicntr zicond zicsr zifencei zihintntl zihintpause zihpm zimop zkt zvbb zvbc zvfbfmin zvfbfwma zvfh zvfhmin zvkb zvkg zvkn zvknc zvkned zvkng zvknha zvknhb zvks zvksc zvksed zvksg zvksh zvkt",
+   "cpu@7": "i m a f d c b v h sha shcounterenw shgatpa shtvala shvsatpa shvstvala shvstvecd smaia smstateen ssaia ssccptr sscofpmf sscounterenw ssnpm ssstateen sstc sstvala sstvecd ssu64xl svade svinval svnapot svpbmt za64rs zawrs zba zbb zbc zbs zca zcb zcd zcmop zfa zfbfmin zfh zfhmin zic64b zicbom zicbop zicboz ziccamoa ziccif zicclsm ziccrse zicntr zicond zicsr zifencei zihintntl zihintpause zihpm zimop zkt zvbb zvbc zvfbfmin zvfbfwma zvfh zvfhmin zvkb zvkg zvkn zvknc zvkned zvkng zvknha zvknhb zvks zvksc zvksed zvksg zvksh zvkt"
+  },
+  "facts": [
+   [
+    "captured_utc",
+    "2026-12-11T21:54:55Z"
+   ],
+   [
+    "kernel",
+    "7.3.8-300.0.riscv64.omni.fc45.riscv64"
+   ],
+   [
+    "online_cpus",
+    "0-7"
+   ],
+   [
+    "timebase_frequency",
+    "24000000"
+   ],
+   [
+    "machine",
+    "riscv64"
+   ],
+   [
+    "lockdown",
+    "[none] integrity confidentiality"
+   ],
+   [
+    "python3",
+    "/usr/bin/python3"
+   ],
+   [
+    "sudo_noninteractive",
+    "yes"
+   ],
+   [
+    "CONFIG_RISCV_SBI",
+    "y"
+   ],
+   [
+    "CONFIG_HOTPLUG_CPU",
+    "y"
+   ],
+   [
+    "CONFIG_SECURITY_LOCKDOWN_LSM",
+    "y"
+   ],
+   [
+    "partition_label",
+    "beryllium"
+   ],
+   [
+    "partition_device",
+    "/dev/nvme0n1p4"
+   ],
+   [
+    "partition_number",
+    "4"
+   ],
+   [
+    "partition_fstype",
+    "ext4"
+   ],
+   [
+    "partition_bytes",
+    "1073749504"
+   ],
+   [
+    "partition_mounted",
+    "no"
+   ],
+   [
+    "env_k3_device",
+    "absent"
+   ],
+   [
+    "env_k3_source",
+    "at-uboot"
+   ],
+   [
+    "memory",
+    "private"
+   ],
+   [
+    "hsm_detected",
+    "1"
+   ],
+   [
+    "partition_uuid_sha256",
+    "private"
+   ],
+   [
+    "firmware_identity",
+    "ID=0x1 Version=0x10006"
+   ],
+   [
+    "firmware_expected",
+    "ID=0x1 Version=0x10006"
+   ],
+   [
+    "workstation_k3_reset",
+    "human"
+   ],
+   [
+    "workstation_k3ctl_pin_sha256",
+    "7ca3d78a47de404becc6ee8450617dfad4382b7e316e37370f203be6e7eea3ec"
+   ],
+   [
+    "workstation_k3ctl_client_sha256",
+    "none"
+   ],
+   [
+    "workstation_k3ctl_client",
+    "unset"
+   ],
+   [
+    "workstation_k3_board",
+    "k3-pico-itx"
+   ],
+   [
+    "env_k3_check",
+    "AT-UBOOT"
+   ],
+   [
+    "private_copy",
+    "20261211T215456Z-bWENzh-preflight.txt"
+   ],
+   [
+    "system_ram_children",
+    "21 fdt_reservations=8"
+   ],
+   [
+    "region_check",
+    "PASS"
+   ]
+  ],
+  "iomem": [],
+  "links": {
+   "cpu@0": {
+    "next_level_cache": "1",
+    "node": "cpu@0",
+    "phandle": "3"
+   },
+   "cpu@1": {
+    "next_level_cache": "1",
+    "node": "cpu@1",
+    "phandle": "4"
+   },
+   "cpu@2": {
+    "next_level_cache": "1",
+    "node": "cpu@2",
+    "phandle": "5"
+   },
+   "cpu@3": {
+    "next_level_cache": "1",
+    "node": "cpu@3",
+    "phandle": "6"
+   },
+   "cpu@4": {
+    "next_level_cache": "2",
+    "node": "cpu@4",
+    "phandle": "7"
+   },
+   "cpu@5": {
+    "next_level_cache": "2",
+    "node": "cpu@5",
+    "phandle": "8"
+   },
+   "cpu@6": {
+    "next_level_cache": "2",
+    "node": "cpu@6",
+    "phandle": "9"
+   },
+   "cpu@7": {
+    "next_level_cache": "2",
+    "node": "cpu@7",
+    "phandle": "10"
+   }
+  },
+  "log": [
+   "[    0.000000] Booting Linux on hartid 0",
+   "[    0.000000] Linux version 7.3.8-300.0.riscv64.omni.fc45.riscv64 (mockbuild@db9b9aeb6e2e42469c5bad757b2b30b5) (gcc (GCC) 16.2.1 20260819 (Red Hat 16.2.1-2), GNU ld version 2.47.20260726) #1 SMP PREEMPT_DYNAMIC Sun Dec  6 20:59:09 UTC 2026",
+   "[    0.000000] SBI specification v2.0 detected",
+   "[    0.000000] SBI implementation ID=0x1 Version=0x10006",
+   "[    0.000000] SBI TIME extension detected",
+   "[    0.000000] SBI IPI extension detected",
+   "[    0.000000] SBI RFENCE extension detected",
+   "[    0.000000] SBI SRST extension detected",
+   "[    0.000000] SBI DBCN extension detected",
+   "[    0.000000] SBI HSM extension detected",
+   "[    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1911260446275000 ns",
+   "[    0.000000] clocksource: riscv_clocksource: mask: 0xffffffffffffffff max_cycles: 0x588fe9dc0, max_idle_ns: 440795202592 ns",
+   "[    0.008008] riscv-timer: Timer interrupt in S-mode is available via sstc extension",
+   "[    0.054637] smp: Bringing up secondary CPUs ...",
+   "[    0.058353] smp: Brought up 1 node, 8 CPUs",
+   "[    0.106592] suspend: SBI SUSP extension detected",
+   "[    0.128768] clocksource: Switched to clocksource riscv_clocksource",
+   "[    0.163191] cpu0: scalar unaligned word access speed is 2.06x byte access speed (fast)",
+   "[    0.163193] cpu4: scalar unaligned word access speed is 2.06x byte access speed (fast)",
+   "[    0.163193] cpu5: scalar unaligned word access speed is 1.78x byte access speed (fast)",
+   "[    0.163193] cpu7: scalar unaligned word access speed is 1.71x byte access speed (fast)",
+   "[    0.163193] cpu6: scalar unaligned word access speed is 1.85x byte access speed (fast)",
+   "[    0.163193] cpu3: scalar unaligned word access speed is 1.64x byte access speed (fast)",
+   "[    0.163194] cpu1: scalar unaligned word access speed is 1.97x byte access speed (fast)",
+   "[    0.163194] cpu2: scalar unaligned word access speed is 2.28x byte access speed (fast)",
+   "[    0.180837] cpu0: vector unaligned word access speed is 4.14x byte access speed (fast)",
+   "[    0.180847] cpu1: vector unaligned word access speed is 4.15x byte access speed (fast)",
+   "[    0.180851] cpu6: vector unaligned word access speed is 4.15x byte access speed (fast)",
+   "[    0.180852] cpu3: vector unaligned word access speed is 4.15x byte access speed (fast)",
+   "[    0.180855] cpu4: vector unaligned word access speed is 4.14x byte access speed (fast)",
+   "[    0.180857] cpu7: vector unaligned word access speed is 4.15x byte access speed (fast)",
+   "[    0.180859] cpu5: vector unaligned word access speed is 4.15x byte access speed (fast)",
+   "[    0.181801] cpu2: vector unaligned word access speed is 4.11x byte access speed (fast)",
+   "[    0.182615] kvm [1]: hypervisor extension available",
+   "[    0.182627] kvm [1]: highest G-stage page table mode is Sv39x4",
+   "[    0.182635] kvm [1]: VMID 14 bits available",
+   "[    0.185249] kvm [1]: AIA available with 7 guest external interrupts",
+   "[    0.294267] riscv-pmu-sbi: SBI PMU extension is available",
+   "[    0.294314] riscv-pmu-sbi: 16 firmware and 18 hardware counters",
+   "[   15.115622] spacemit-dwmac cac80000.ethernet: Enable RX Mitigation via HW Watchdog Timer",
+   "[   15.196215] 0x0000001b0000-0x000000210000 : \"opensbi\""
+  ],
+  "pair": [
+   [
+    "CONFIG_HOTPLUG_CPU",
+    "y",
+    "y",
+    "equal"
+   ],
+   [
+    "CONFIG_RISCV_SBI",
+    "y",
+    "y",
+    "equal"
+   ],
+   [
+    "CONFIG_SECURITY_LOCKDOWN_LSM",
+    "y",
+    "y",
+    "equal"
+   ],
+   [
+    "env_k3_check",
+    "AT-UBOOT",
+    "AT-UBOOT",
+    "equal"
+   ],
+   [
+    "env_k3_device",
+    "absent",
+    "absent",
+    "equal"
+   ],
+   [
+    "env_k3_source",
+    "at-uboot",
+    "at-uboot",
+    "equal"
+   ],
+   [
+    "firmware_expected",
+    "ID=0x1 Version=0x10006",
+    "ID=0x1 Version=0x10006",
+    "equal"
+   ],
+   [
+    "firmware_identity",
+    "ID=0x1 Version=0x10006",
+    "ID=0x1 Version=0x10006",
+    "equal"
+   ],
+   [
+    "hsm_detected",
+    "1",
+    "1",
+    "equal"
+   ],
+   [
+    "kernel",
+    "7.3.8-300.0.riscv64.omni.fc45.riscv64",
+    "7.3.8-300.0.riscv64.omni.fc45.riscv64",
+    "equal"
+   ],
+   [
+    "lockdown",
+    "[none] integrity confidentiality",
+    "[none] integrity confidentiality",
+    "equal"
+   ],
+   [
+    "machine",
+    "riscv64",
+    "riscv64",
+    "equal"
+   ],
+   [
+    "memory",
+    "private",
+    "private",
+    "equal"
+   ],
+   [
+    "online_cpus",
+    "0-7",
+    "0-7",
+    "equal"
+   ],
+   [
+    "partition_bytes",
+    "1073749504",
+    "1073749504",
+    "equal"
+   ],
+   [
+    "partition_device",
+    "/dev/nvme0n1p4",
+    "/dev/nvme0n1p4",
+    "equal"
+   ],
+   [
+    "partition_fstype",
+    "ext4",
+    "ext4",
+    "equal"
+   ],
+   [
+    "partition_label",
+    "beryllium",
+    "beryllium",
+    "equal"
+   ],
+   [
+    "partition_mounted",
+    "no",
+    "no",
+    "equal"
+   ],
+   [
+    "partition_number",
+    "4",
+    "4",
+    "equal"
+   ],
+   [
+    "partition_uuid_sha256",
+    "private",
+    "private",
+    "equal"
+   ],
+   [
+    "private_copy",
+    "20261211T215456Z-bWENzh-preflight.txt",
+    "20261211T222548Z-3lpwso-preflight.txt",
+    "differs"
+   ],
+   [
+    "python3",
+    "/usr/bin/python3",
+    "/usr/bin/python3",
+    "equal"
+   ],
+   [
+    "region_check",
+    "PASS",
+    "PASS",
+    "equal"
+   ],
+   [
+    "sudo_noninteractive",
+    "yes",
+    "yes",
+    "equal"
+   ],
+   [
+    "system_ram_children",
+    "21 fdt_reservations=8",
+    "21 fdt_reservations=8",
+    "equal"
+   ],
+   [
+    "timebase_frequency",
+    "24000000",
+    "24000000",
+    "equal"
+   ],
+   [
+    "workstation_k3_board",
+    "k3-pico-itx",
+    "k3-pico-itx",
+    "equal"
+   ],
+   [
+    "workstation_k3_reset",
+    "human",
+    "human",
+    "equal"
+   ],
+   [
+    "workstation_k3ctl_client",
+    "unset",
+    "unset",
+    "equal"
+   ],
+   [
+    "workstation_k3ctl_client_sha256",
+    "none",
+    "none",
+    "equal"
+   ],
+   [
+    "workstation_k3ctl_pin_sha256",
+    "7ca3d78a47de404becc6ee8450617dfad4382b7e316e37370f203be6e7eea3ec",
+    "7ca3d78a47de404becc6ee8450617dfad4382b7e316e37370f203be6e7eea3ec",
+    "equal"
+   ],
+   [
+    "the hart, topology, cache, and /proc/iomem lines",
+    "96 lines",
+    "96 lines",
+    "equal"
+   ]
+  ],
+  "region_check": [
+   "region core=0x102000000-0x102034000 result=free",
+   "region pool=0x102034000-0x102044000 result=free",
+   "region hart-region=0x102044000-0x102064000 result=free",
+   "region mvp-region=0x102064000-0x1020a4000 result=free",
+   "region staging=0x108000000-0x108600000 result=free",
+   "region g0-window=0x110000000-0x114000000 result=free",
+   "region g1-window=0x114000000-0x118000000 result=free",
+   "region shared-pages=0x118000000-0x118003000 result=free",
+   "system_ram_children=21 fdt_reservations=8",
+   "region_check=PASS"
+  ],
+  "reservations": [],
+  "shared_pages": "region shared-pages=0x118000000-0x118003000 result=free",
+  "topology": [
+   {
+    "cluster_cpus_list": "0-3",
+    "cluster_id": "0",
+    "core_cpus_list": "0",
+    "core_id": "0",
+    "cpu": "0",
+    "package_cpus_list": "0-7",
+    "physical_package_id": "0"
+   },
+   {
+    "cluster_cpus_list": "0-3",
+    "cluster_id": "0",
+    "core_cpus_list": "1",
+    "core_id": "1",
+    "cpu": "1",
+    "package_cpus_list": "0-7",
+    "physical_package_id": "0"
+   },
+   {
+    "cluster_cpus_list": "0-3",
+    "cluster_id": "0",
+    "core_cpus_list": "2",
+    "core_id": "2",
+    "cpu": "2",
+    "package_cpus_list": "0-7",
+    "physical_package_id": "0"
+   },
+   {
+    "cluster_cpus_list": "0-3",
+    "cluster_id": "0",
+    "core_cpus_list": "3",
+    "core_id": "3",
+    "cpu": "3",
+    "package_cpus_list": "0-7",
+    "physical_package_id": "0"
+   },
+   {
+    "cluster_cpus_list": "4-7",
+    "cluster_id": "1",
+    "core_cpus_list": "4",
+    "core_id": "0",
+    "cpu": "4",
+    "package_cpus_list": "0-7",
+    "physical_package_id": "0"
+   },
+   {
+    "cluster_cpus_list": "4-7",
+    "cluster_id": "1",
+    "core_cpus_list": "5",
+    "core_id": "1",
+    "cpu": "5",
+    "package_cpus_list": "0-7",
+    "physical_package_id": "0"
+   },
+   {
+    "cluster_cpus_list": "4-7",
+    "cluster_id": "1",
+    "core_cpus_list": "6",
+    "core_id": "2",
+    "cpu": "6",
+    "package_cpus_list": "0-7",
+    "physical_package_id": "0"
+   },
+   {
+    "cluster_cpus_list": "4-7",
+    "cluster_id": "1",
+    "core_cpus_list": "7",
+    "core_id": "3",
+    "cpu": "7",
+    "package_cpus_list": "0-7",
+    "physical_package_id": "0"
+   }
+  ]
+ },
+ "probe_runs": [
+  [
+   "20261211T220722Z",
+   "probe-platform",
+   "PASS terminal=shutdown-requested",
+   [
+    "BE_MVP:02 FIRMWARE_PROBED hsm=1 ipi=1 status=1:1,2:1,3:1,4:1,5:1,6:1,7:1 started=none",
+    "BE_MVP:08 HART_STARTED hart=1 domain=0 result=0 status=0 ticks=0x5a9",
+    "BE_MVP:09 HART_READY hart=1 domain=0 hgatp=0x8000100000102034 hstatus_controls=0x180 hedeleg=0xb15c hideleg=0x40 hcounteren=0x2 sie=0x2 henvcfg=0x8000000000000000 vstimecmp=0xffffffffffffffff",
+    "BE_MVP:10 DOMAIN_ENTERED hart=1 domain=0 pc=0x80200000 a0=0x0 a1=0x0 ticks=0x686"
+   ]
+  ],
+  [
+   "20261211T221405Z",
+   "probe-vmid-distinct",
+   "PASS terminal=shutdown-requested",
+   [
+    "BE_MVP:02 FIRMWARE_PROBED hsm=1 ipi=1 status=1:1,2:1,3:1,4:1,5:1,6:1,7:1 started=none",
+    "BE_MVP:08 HART_STARTED hart=1 domain=0 result=0 status=0 ticks=0x5c2",
+    "BE_MVP:09 HART_READY hart=1 domain=0 hgatp=0x8000100000102034 hstatus_controls=0x180 hedeleg=0xb15c hideleg=0x40 hcounteren=0x2 sie=0x2 henvcfg=0x8000000000000000 vstimecmp=0xffffffffffffffff",
+    "BE_MVP:10 DOMAIN_ENTERED hart=1 domain=0 pc=0x80200000 a0=0x0 a1=0x0 ticks=0x69c"
+   ]
+  ],
+  [
+   "20261211T221446Z",
+   "probe-vmid-shared",
+   "PASS terminal=shutdown-requested",
+   [
+    "BE_MVP:02 FIRMWARE_PROBED hsm=1 ipi=1 status=1:1,2:1,3:1,4:1,5:1,6:1,7:1 started=none",
+    "BE_MVP:08 HART_STARTED hart=1 domain=0 result=0 status=0 ticks=0x5b4",
+    "BE_MVP:09 HART_READY hart=1 domain=0 hgatp=0x8000100000102034 hstatus_controls=0x180 hedeleg=0xb15c hideleg=0x40 hcounteren=0x2 sie=0x2 henvcfg=0x8000000000000000 vstimecmp=0xffffffffffffffff",
+    "BE_MVP:10 DOMAIN_ENTERED hart=1 domain=0 pc=0x80200000 a0=0x0 a1=0x0 ticks=0x694"
+   ]
+  ]
+ ],
+ "probes": [
+  {
+   "expected": "All `STOPPED` (1); otherwise stop 6",
+   "label": "hsm",
+   "m0": [
+    "20261025T035453Z",
+    "matched"
+   ],
+   "probe": "probe-platform",
+   "qemu": [
+    [
+     "<repo>/mvp/tests/fixtures/qemu-probe-platform-gcc.log",
+     "FAIL terminal=shutdown-requested"
+    ],
+    [
+     "<repo>/build/mvp/qemu/suite/clang-probe-platform.2.check.txt",
+     "PASS terminal=shutdown-requested"
+    ]
+   ],
+   "reading": "matched",
+   "run": "20261211T220722Z",
+   "values": [
+    [
+     [
+      "status",
+      "1:1,2:1,3:1,4:1,5:1,6:1,7:1"
+     ]
+    ],
+    [
+     [
+      "status",
+      "1:1,2:1,3:1,4:1,5:1,6:1,7:1"
+     ]
+    ],
+    [
+     [
+      "status",
+      "1:1,2:1,3:1,4:1,5:1,6:1,7:1"
+     ]
+    ],
+    [
+     [
+      "status",
+      "1:1,2:1,3:1,4:1,5:1,6:0,7:1"
+     ]
+    ]
+   ]
+  },
+  {
+   "expected": "Sv39x4 with 14 VMID bits (B7 records); other modes recorded as facts",
+   "label": "hgatp",
+   "m0": [
+    "20261025T035453Z",
+    "matched; the readbacks decode as sv39x4 Sv39x4 VMID 0x3fff PPN 0x102014, sv48x4 Sv39x4 VMID 0x3fff PPN 0x102014, sv57x4 Sv39x4 VMID 0x3fff PPN 0x102014, restored Sv39x4 VMID 0x0 PPN 0x102014"
+   ],
+   "probe": "probe-platform",
+   "qemu": [
+    [
+     "<repo>/mvp/tests/fixtures/qemu-probe-platform-gcc.log",
+     "FAIL terminal=shutdown-requested"
+    ],
+    [
+     "<repo>/build/mvp/qemu/suite/clang-probe-platform.2.check.txt",
+     "PASS terminal=shutdown-requested"
+    ]
+   ],
+   "reading": "matched; the readbacks decode as sv39x4 Sv39x4 VMID 0x3fff PPN 0x102014, sv48x4 Bare VMID 0x3fff PPN 0x102014, sv57x4 Bare VMID 0x3fff PPN 0x102014, restored Sv39x4 VMID 0x0 PPN 0x102014",
+   "run": "20261211T220722Z",
+   "values": [
+    [
+     [
+      "vmid",
+      "0x3fff"
+     ],
+     [
+      "sv48x4",
+      "0x3fff00000102014"
+     ],
+     [
+      "sv57x4",
+      "0x3fff00000102014"
+     ],
+     [
+      "sv39x4",
+      "0x83fff00000102014"
+     ],
+     [
+      "vmid_bits",
+      "14"
+     ],
+     [
+      "restored",
+      "0x8000000000102014"
+     ]
+    ],
+    [
+     [
+      "vmid",
+      "0x3fff"
+     ],
+     [
+      "sv48x4",
+      "0x83fff00000102014"
+     ],
+     [
+      "sv57x4",
+      "0x83fff00000102014"
+     ],
+     [
+      "sv39x4",
+      "0x83fff00000102014"
+     ],
+     [
+      "vmid_bits",
+      "14"
+     ],
+     [
+      "restored",
+      "0x8000000000102014"
+     ]
+    ],
+    [
+     [
+      "vmid",
+      "0x3fff"
+     ],
+     [
+      "sv48x4",
+      "0x8000000000102014"
+     ],
+     [
+      "sv57x4",
+      "0x8000000000102014"
+     ],
+     [
+      "sv39x4",
+      "0x83fff00000102014"
+     ],
+     [
+      "vmid_bits",
+      "14"
+     ],
+     [
+      "restored",
+      "0x8000000000102014"
+     ]
+    ],
+    [
+     [
+      "vmid",
+      "0x3fff"
+     ],
+     [
+      "sv48x4",
+      "0x0"
+     ],
+     [
+      "sv57x4",
+      "0x0"
+     ],
+     [
+      "sv39x4",
+      "0x83fff00000102014"
+     ],
+     [
+      "vmid_bits",
+      "14"
+     ],
+     [
+      "restored",
+      "0x8000000000102014"
+     ]
+    ]
+   ]
+  },
+  {
+   "expected": "`htval` = GPA >> 2 for each (S1 H16); `htinst` recorded; a different `htval` is stop 6",
+   "label": "gpf-load",
+   "m0": [
+    "20261025T035453Z",
+    "matched; `htinst` 0x3303"
+   ],
+   "probe": "probe-platform",
+   "qemu": [
+    [
+     "<repo>/mvp/tests/fixtures/qemu-probe-platform-gcc.log",
+     "FAIL terminal=shutdown-requested"
+    ],
+    [
+     "<repo>/build/mvp/qemu/suite/clang-probe-platform.2.check.txt",
+     "PASS terminal=shutdown-requested"
+    ]
+   ],
+   "reading": "matched; `htinst` 0x3303",
+   "run": "20261211T220722Z",
+   "values": [
+    [
+     [
+      "access",
+      "load"
+     ],
+     [
+      "gpa",
+      "0x90000000"
+     ],
+     [
+      "scause",
+      "0x15"
+     ],
+     [
+      "stval",
+      "0x90000000"
+     ],
+     [
+      "htval",
+      "0x24000000"
+     ],
+     [
+      "htinst",
+      "0x3303"
+     ],
+     [
+      "sepc",
+      "0x80200040"
+     ],
+     [
+      "gva",
+      "1"
+     ]
+    ],
+    [
+     [
+      "access",
+      "load"
+     ],
+     [
+      "gpa",
+      "0x90000000"
+     ],
+     [
+      "scause",
+      "0x15"
+     ],
+     [
+      "stval",
+      "0x90000000"
+     ],
+     [
+      "htval",
+      "0x24000000"
+     ],
+     [
+      "htinst",
+      "0x3303"
+     ],
+     [
+      "sepc",
+      "0x80200040"
+     ],
+     [
+      "gva",
+      "1"
+     ]
+    ],
+    [
+     [
+      "access",
+      "load"
+     ],
+     [
+      "gpa",
+      "0x90000000"
+     ],
+     [
+      "scause",
+      "0x15"
+     ],
+     [
+      "stval",
+      "0x90000000"
+     ],
+     [
+      "htval",
+      "0x24000000"
+     ],
+     [
+      "htinst",
+      "0x3303"
+     ],
+     [
+      "sepc",
+      "0x80200040"
+     ],
+     [
+      "gva",
+      "1"
+     ]
+    ],
+    [
+     [
+      "access",
+      "load"
+     ],
+     [
+      "gpa",
+      "0x90000000"
+     ],
+     [
+      "scause",
+      "0x15"
+     ],
+     [
+      "stval",
+      "0x90000000"
+     ],
+     [
+      "htval",
+      "0x24000000"
+     ],
+     [
+      "htinst",
+      "0x3303"
+     ],
+     [
+      "sepc",
+      "0x80200040"
+     ],
+     [
+      "gva",
+      "1"
+     ]
+    ]
+   ]
+  },
+  {
+   "expected": "`htval` = GPA >> 2 for each (S1 H16); `htinst` recorded; a different `htval` is stop 6",
+   "label": "gpf-store",
+   "m0": [
+    "20261025T035453Z",
+    "matched; `htinst` 0x3023"
+   ],
+   "probe": "probe-platform",
+   "qemu": [
+    [
+     "<repo>/mvp/tests/fixtures/qemu-probe-platform-gcc.log",
+     "FAIL terminal=shutdown-requested"
+    ],
+    [
+     "<repo>/build/mvp/qemu/suite/clang-probe-platform.2.check.txt",
+     "PASS terminal=shutdown-requested"
+    ]
+   ],
+   "reading": "matched; `htinst` 0x3023",
+   "run": "20261211T220722Z",
+   "values": [
+    [
+     [
+      "access",
+      "store"
+     ],
+     [
+      "gpa",
+      "0x90000000"
+     ],
+     [
+      "scause",
+      "0x17"
+     ],
+     [
+      "stval",
+      "0x90000000"
+     ],
+     [
+      "htval",
+      "0x24000000"
+     ],
+     [
+      "htinst",
+      "0x3023"
+     ],
+     [
+      "sepc",
+      "0x80200054"
+     ],
+     [
+      "gva",
+      "1"
+     ]
+    ],
+    [
+     [
+      "access",
+      "store"
+     ],
+     [
+      "gpa",
+      "0x90000000"
+     ],
+     [
+      "scause",
+      "0x17"
+     ],
+     [
+      "stval",
+      "0x90000000"
+     ],
+     [
+      "htval",
+      "0x24000000"
+     ],
+     [
+      "htinst",
+      "0x3023"
+     ],
+     [
+      "sepc",
+      "0x80200054"
+     ],
+     [
+      "gva",
+      "1"
+     ]
+    ],
+    [
+     [
+      "access",
+      "store"
+     ],
+     [
+      "gpa",
+      "0x90000000"
+     ],
+     [
+      "scause",
+      "0x17"
+     ],
+     [
+      "stval",
+      "0x90000000"
+     ],
+     [
+      "htval",
+      "0x24000000"
+     ],
+     [
+      "htinst",
+      "0x3023"
+     ],
+     [
+      "sepc",
+      "0x80200054"
+     ],
+     [
+      "gva",
+      "1"
+     ]
+    ],
+    [
+     [
+      "access",
+      "store"
+     ],
+     [
+      "gpa",
+      "0x90000000"
+     ],
+     [
+      "scause",
+      "0x17"
+     ],
+     [
+      "stval",
+      "0x90000000"
+     ],
+     [
+      "htval",
+      "0x24000000"
+     ],
+     [
+      "htinst",
+      "0x3023"
+     ],
+     [
+      "sepc",
+      "0x80200052"
+     ],
+     [
+      "gva",
+      "1"
+     ]
+    ]
+   ]
+  },
+  {
+   "expected": "`htval` = GPA >> 2 for each (S1 H16); `htinst` recorded; a different `htval` is stop 6",
+   "label": "gpf-fetch",
+   "m0": [
+    "20261025T035453Z",
+    "matched; `htinst` 0x0"
+   ],
+   "probe": "probe-platform",
+   "qemu": [
+    [
+     "<repo>/mvp/tests/fixtures/qemu-probe-platform-gcc.log",
+     "FAIL terminal=shutdown-requested"
+    ],
+    [
+     "<repo>/build/mvp/qemu/suite/clang-probe-platform.2.check.txt",
+     "PASS terminal=shutdown-requested"
+    ]
+   ],
+   "reading": "matched; `htinst` 0x0",
+   "run": "20261211T220722Z",
+   "values": [
+    [
+     [
+      "access",
+      "fetch"
+     ],
+     [
+      "gpa",
+      "0x90000000"
+     ],
+     [
+      "scause",
+      "0x14"
+     ],
+     [
+      "stval",
+      "0x90000000"
+     ],
+     [
+      "htval",
+      "0x24000000"
+     ],
+     [
+      "htinst",
+      "0x0"
+     ],
+     [
+      "sepc",
+      "0x90000000"
+     ],
+     [
+      "gva",
+      "1"
+     ]
+    ],
+    [
+     [
+      "access",
+      "fetch"
+     ],
+     [
+      "gpa",
+      "0x90000000"
+     ],
+     [
+      "scause",
+      "0x14"
+     ],
+     [
+      "stval",
+      "0x90000000"
+     ],
+     [
+      "htval",
+      "0x24000000"
+     ],
+     [
+      "htinst",
+      "0x0"
+     ],
+     [
+      "sepc",
+      "0x90000000"
+     ],
+     [
+      "gva",
+      "1"
+     ]
+    ],
+    [
+     [
+      "access",
+      "fetch"
+     ],
+     [
+      "gpa",
+      "0x90000000"
+     ],
+     [
+      "scause",
+      "0x14"
+     ],
+     [
+      "stval",
+      "0x90000000"
+     ],
+     [
+      "htval",
+      "0x24000000"
+     ],
+     [
+      "htinst",
+      "0x0"
+     ],
+     [
+      "sepc",
+      "0x90000000"
+     ],
+     [
+      "gva",
+      "1"
+     ]
+    ],
+    [
+     [
+      "access",
+      "fetch"
+     ],
+     [
+      "gpa",
+      "0x90000000"
+     ],
+     [
+      "scause",
+      "0x14"
+     ],
+     [
+      "stval",
+      "0x90000000"
+     ],
+     [
+      "htval",
+      "0x24000000"
+     ],
+     [
+      "htinst",
+      "0x0"
+     ],
+     [
+      "sepc",
+      "0x90000000"
+     ],
+     [
+      "gva",
+      "1"
+     ]
+    ]
+   ]
+  },
+  {
+   "expected": "100 and 100; a miss is stop 6",
+   "label": "ipi-hs",
+   "m0": [
+    "20261025T035453Z",
+    "matched"
+   ],
+   "probe": "probe-platform",
+   "qemu": [
+    [
+     "<repo>/mvp/tests/fixtures/qemu-probe-platform-gcc.log",
+     "FAIL terminal=shutdown-requested"
+    ],
+    [
+     "<repo>/build/mvp/qemu/suite/clang-probe-platform.2.check.txt",
+     "PASS terminal=shutdown-requested"
+    ]
+   ],
+   "reading": "matched",
+   "run": "20261211T220722Z",
+   "values": [
+    [
+     [
+      "mode",
+      "hs"
+     ],
+     [
+      "sent",
+      "100"
+     ],
+     [
+      "delivered",
+      "100"
+     ],
+     [
+      "min",
+      "0x1e"
+     ],
+     [
+      "median",
+      "0x1f"
+     ],
+     [
+      "max",
+      "0x37"
+     ],
+     [
+      "spv",
+      "100"
+     ]
+    ],
+    [
+     [
+      "mode",
+      "hs"
+     ],
+     [
+      "sent",
+      "100"
+     ],
+     [
+      "delivered",
+      "100"
+     ],
+     [
+      "min",
+      "0x1e"
+     ],
+     [
+      "median",
+      "0x1f"
+     ],
+     [
+      "max",
+      "0x38"
+     ],
+     [
+      "spv",
+      "100"
+     ]
+    ],
+    [
+     [
+      "mode",
+      "hs"
+     ],
+     [
+      "sent",
+      "100"
+     ],
+     [
+      "delivered",
+      "100"
+     ],
+     [
+      "min",
+      "0x71"
+     ],
+     [
+      "median",
+      "0x82"
+     ],
+     [
+      "max",
+      "0x4b9"
+     ],
+     [
+      "spv",
+      "100"
+     ]
+    ],
+    [
+     [
+      "mode",
+      "hs"
+     ],
+     [
+      "sent",
+      "100"
+     ],
+     [
+      "delivered",
+      "100"
+     ],
+     [
+      "min",
+      "0x51"
+     ],
+     [
+      "median",
+      "0x5d"
+     ],
+     [
+      "max",
+      "0x5ba"
+     ],
+     [
+      "spv",
+      "100"
+     ]
+    ]
+   ]
+  },
+  {
+   "expected": "100 and 100; a miss is stop 6",
+   "label": "ipi-vs",
+   "m0": [
+    "20261025T035453Z",
+    "matched"
+   ],
+   "probe": "probe-platform",
+   "qemu": [
+    [
+     "<repo>/mvp/tests/fixtures/qemu-probe-platform-gcc.log",
+     "FAIL terminal=shutdown-requested"
+    ],
+    [
+     "<repo>/build/mvp/qemu/suite/clang-probe-platform.2.check.txt",
+     "PASS terminal=shutdown-requested"
+    ]
+   ],
+   "reading": "matched",
+   "run": "20261211T220722Z",
+   "values": [
+    [
+     [
+      "mode",
+      "vs"
+     ],
+     [
+      "sent",
+      "100"
+     ],
+     [
+      "delivered",
+      "100"
+     ],
+     [
+      "min",
+      "0x21"
+     ],
+     [
+      "median",
+      "0x21"
+     ],
+     [
+      "max",
+      "0x25"
+     ],
+     [
+      "spv",
+      "100"
+     ]
+    ],
+    [
+     [
+      "mode",
+      "vs"
+     ],
+     [
+      "sent",
+      "100"
+     ],
+     [
+      "delivered",
+      "100"
+     ],
+     [
+      "min",
+      "0x20"
+     ],
+     [
+      "median",
+      "0x21"
+     ],
+     [
+      "max",
+      "0x23"
+     ],
+     [
+      "spv",
+      "100"
+     ]
+    ],
+    [
+     [
+      "mode",
+      "vs"
+     ],
+     [
+      "sent",
+      "100"
+     ],
+     [
+      "delivered",
+      "100"
+     ],
+     [
+      "min",
+      "0xed"
+     ],
+     [
+      "median",
+      "0xfa"
+     ],
+     [
+      "max",
+      "0x277"
+     ],
+     [
+      "spv",
+      "100"
+     ]
+    ],
+    [
+     [
+      "mode",
+      "vs"
+     ],
+     [
+      "sent",
+      "100"
+     ],
+     [
+      "delivered",
+      "100"
+     ],
+     [
+      "min",
+      "0xa8"
+     ],
+     [
+      "median",
+      "0xbc"
+     ],
+     [
+      "max",
+      "0x13c"
+     ],
+     [
+      "spv",
+      "100"
+     ]
+    ]
+   ]
+  },
+  {
+   "expected": "0 with fences (otherwise stop 6); the unfenced count is a fact",
+   "label": "order-unfenced",
+   "m0": [
+    "20261025T035453Z",
+    "fact"
+   ],
+   "probe": "probe-platform",
+   "qemu": [
+    [
+     "<repo>/mvp/tests/fixtures/qemu-probe-platform-gcc.log",
+     "FAIL terminal=shutdown-requested"
+    ],
+    [
+     "<repo>/build/mvp/qemu/suite/clang-probe-platform.2.check.txt",
+     "PASS terminal=shutdown-requested"
+    ]
+   ],
+   "reading": "fact",
+   "run": "20261211T220722Z",
+   "values": [
+    [
+     [
+      "mode",
+      "unfenced"
+     ],
+     [
+      "iterations",
+      "10000"
+     ],
+     [
+      "stale",
+      "0"
+     ]
+    ],
+    [
+     [
+      "mode",
+      "unfenced"
+     ],
+     [
+      "iterations",
+      "10000"
+     ],
+     [
+      "stale",
+      "0"
+     ]
+    ],
+    [
+     [
+      "mode",
+      "unfenced"
+     ],
+     [
+      "iterations",
+      "10000"
+     ],
+     [
+      "stale",
+      "0"
+     ]
+    ],
+    [
+     [
+      "mode",
+      "unfenced"
+     ],
+     [
+      "iterations",
+      "10000"
+     ],
+     [
+      "stale",
+      "0"
+     ]
+    ]
+   ]
+  },
+  {
+   "expected": "0 with fences (otherwise stop 6); the unfenced count is a fact",
+   "label": "order-fenced",
+   "m0": [
+    "20261025T035453Z",
+    "matched"
+   ],
+   "probe": "probe-platform",
+   "qemu": [
+    [
+     "<repo>/mvp/tests/fixtures/qemu-probe-platform-gcc.log",
+     "FAIL terminal=shutdown-requested"
+    ],
+    [
+     "<repo>/build/mvp/qemu/suite/clang-probe-platform.2.check.txt",
+     "PASS terminal=shutdown-requested"
+    ]
+   ],
+   "reading": "matched",
+   "run": "20261211T220722Z",
+   "values": [
+    [
+     [
+      "mode",
+      "fenced"
+     ],
+     [
+      "iterations",
+      "10000"
+     ],
+     [
+      "stale",
+      "0"
+     ]
+    ],
+    [
+     [
+      "mode",
+      "fenced"
+     ],
+     [
+      "iterations",
+      "10000"
+     ],
+     [
+      "stale",
+      "0"
+     ]
+    ],
+    [
+     [
+      "mode",
+      "fenced"
+     ],
+     [
+      "iterations",
+      "10000"
+     ],
+     [
+      "stale",
+      "0"
+     ]
+    ],
+    [
+     [
+      "mode",
+      "fenced"
+     ],
+     [
+      "iterations",
+      "10000"
+     ],
+     [
+      "stale",
+      "0"
+     ]
+    ]
+   ]
+  },
+  {
+   "expected": "B's value (tagging by VMID); A's value is stop 6",
+   "label": "vmid-distinct",
+   "m0": [
+    "20261025T072239Z",
+    "matched; B's value after the switch"
+   ],
+   "probe": "probe-vmid-distinct",
+   "qemu": [
+    [
+     "<repo>/mvp/tests/fixtures/qemu-probe-vmid-distinct-gcc.log",
+     "FAIL terminal=shutdown-requested"
+    ],
+    [
+     "<repo>/build/mvp/qemu/suite/clang-probe-vmid-distinct.1.check.txt",
+     "PASS terminal=shutdown-requested"
+    ]
+   ],
+   "reading": "matched; B's value after the switch",
+   "run": "20261211T221405Z",
+   "values": [
+    [
+     [
+      "mode",
+      "distinct"
+     ],
+     [
+      "gpa",
+      "0x80100000"
+     ],
+     [
+      "hgatp_a",
+      "0x8000100000102034"
+     ],
+     [
+      "hgatp_b",
+      "0x800020000010203c"
+     ],
+     [
+      "value_a",
+      "0xa5a5a5a5a5a5a5a5"
+     ],
+     [
+      "value_b",
+      "0x5a5a5a5a5a5a5a5a"
+     ],
+     [
+      "reads",
+      "10"
+     ],
+     [
+      "before",
+      "0xa5a5a5a5a5a5a5a5"
+     ],
+     [
+      "after",
+      "0x5a5a5a5a5a5a5a5a"
+     ]
+    ],
+    [
+     [
+      "mode",
+      "distinct"
+     ],
+     [
+      "gpa",
+      "0x80100000"
+     ],
+     [
+      "hgatp_a",
+      "0x8000100000102034"
+     ],
+     [
+      "hgatp_b",
+      "0x800020000010203c"
+     ],
+     [
+      "value_a",
+      "0xa5a5a5a5a5a5a5a5"
+     ],
+     [
+      "value_b",
+      "0x5a5a5a5a5a5a5a5a"
+     ],
+     [
+      "reads",
+      "10"
+     ],
+     [
+      "before",
+      "0xa5a5a5a5a5a5a5a5"
+     ],
+     [
+      "after",
+      "0x5a5a5a5a5a5a5a5a"
+     ]
+    ],
+    [
+     [
+      "mode",
+      "distinct"
+     ],
+     [
+      "gpa",
+      "0x80100000"
+     ],
+     [
+      "hgatp_a",
+      "0x8000100000102034"
+     ],
+     [
+      "hgatp_b",
+      "0x800020000010203c"
+     ],
+     [
+      "value_a",
+      "0xa5a5a5a5a5a5a5a5"
+     ],
+     [
+      "value_b",
+      "0x5a5a5a5a5a5a5a5a"
+     ],
+     [
+      "reads",
+      "10"
+     ],
+     [
+      "before",
+      "0xa5a5a5a5a5a5a5a5"
+     ],
+     [
+      "after",
+      "0x5a5a5a5a5a5a5a5a"
+     ]
+    ],
+    [
+     [
+      "mode",
+      "distinct"
+     ],
+     [
+      "gpa",
+      "0x80100000"
+     ],
+     [
+      "hgatp_a",
+      "0x8000100000102034"
+     ],
+     [
+      "hgatp_b",
+      "0x800020000010203c"
+     ],
+     [
+      "value_a",
+      "0xa5a5a5a5a5a5a5a5"
+     ],
+     [
+      "value_b",
+      "0x5a5a5a5a5a5a5a5a"
+     ],
+     [
+      "reads",
+      "10"
+     ],
+     [
+      "before",
+      "0xa5a5a5a5a5a5a5a5"
+     ],
+     [
+      "after",
+      "0x5a5a5a5a5a5a5a5a"
+     ]
+    ]
+   ]
+  },
+  {
+   "expected": "A fact either way: A's value shows a cached translation that needs the fence; B's shows none was cached",
+   "label": "vmid-shared",
+   "m0": [
+    "20261025T073053Z",
+    "fact; A's value after the switch, a translation cached under the shared VMID"
+   ],
+   "probe": "probe-vmid-shared",
+   "qemu": [
+    [
+     "<repo>/mvp/tests/fixtures/qemu-probe-vmid-shared-gcc.log",
+     "FAIL terminal=shutdown-requested"
+    ],
+    [
+     "<repo>/build/mvp/qemu/suite/clang-probe-vmid-shared.1.check.txt",
+     "PASS terminal=shutdown-requested"
+    ]
+   ],
+   "reading": "fact; A's value after the switch, a translation cached under the shared VMID",
+   "run": "20261211T221446Z",
+   "values": [
+    [
+     [
+      "mode",
+      "shared"
+     ],
+     [
+      "gpa",
+      "0x80100000"
+     ],
+     [
+      "hgatp_a",
+      "0x8000100000102034"
+     ],
+     [
+      "hgatp_b",
+      "0x800010000010203c"
+     ],
+     [
+      "value_a",
+      "0xa5a5a5a5a5a5a5a5"
+     ],
+     [
+      "value_b",
+      "0x5a5a5a5a5a5a5a5a"
+     ],
+     [
+      "reads",
+      "10"
+     ],
+     [
+      "before",
+      "0xa5a5a5a5a5a5a5a5"
+     ],
+     [
+      "after",
+      "0xa5a5a5a5a5a5a5a5"
+     ]
+    ],
+    [
+     [
+      "mode",
+      "shared"
+     ],
+     [
+      "gpa",
+      "0x80100000"
+     ],
+     [
+      "hgatp_a",
+      "0x8000100000102034"
+     ],
+     [
+      "hgatp_b",
+      "0x800010000010203c"
+     ],
+     [
+      "value_a",
+      "0xa5a5a5a5a5a5a5a5"
+     ],
+     [
+      "value_b",
+      "0x5a5a5a5a5a5a5a5a"
+     ],
+     [
+      "reads",
+      "10"
+     ],
+     [
+      "before",
+      "0xa5a5a5a5a5a5a5a5"
+     ],
+     [
+      "after",
+      "0xa5a5a5a5a5a5a5a5"
+     ]
+    ],
+    [
+     [
+      "mode",
+      "shared"
+     ],
+     [
+      "gpa",
+      "0x80100000"
+     ],
+     [
+      "hgatp_a",
+      "0x8000100000102034"
+     ],
+     [
+      "hgatp_b",
+      "0x800010000010203c"
+     ],
+     [
+      "value_a",
+      "0xa5a5a5a5a5a5a5a5"
+     ],
+     [
+      "value_b",
+      "0x5a5a5a5a5a5a5a5a"
+     ],
+     [
+      "reads",
+      "10"
+     ],
+     [
+      "before",
+      "0xa5a5a5a5a5a5a5a5"
+     ],
+     [
+      "after",
+      "0x5a5a5a5a5a5a5a5a"
+     ]
+    ],
+    [
+     [
+      "mode",
+      "shared"
+     ],
+     [
+      "gpa",
+      "0x80100000"
+     ],
+     [
+      "hgatp_a",
+      "0x8000100000102034"
+     ],
+     [
+      "hgatp_b",
+      "0x800010000010203c"
+     ],
+     [
+      "value_a",
+      "0xa5a5a5a5a5a5a5a5"
+     ],
+     [
+      "value_b",
+      "0x5a5a5a5a5a5a5a5a"
+     ],
+     [
+      "reads",
+      "10"
+     ],
+     [
+      "before",
+      "0xa5a5a5a5a5a5a5a5"
+     ],
+     [
+      "after",
+      "0x5a5a5a5a5a5a5a5a"
+     ]
+    ]
+   ]
+  }
+ ],
+ "resets": {
+  "records": {
+   "20261211T220722Z": {
+    "banner_utc": "2026-12-11T22:13:19.178Z",
+    "method": "human",
+    "offset_before": "3942926",
+    "outcome": "reset",
+    "reason": "idle-prompt",
+    "reset_reply": "asked-the-human",
+    "reset_seq": "4",
+    "reset_utc": "2026-12-11T22:07:23.330Z",
+    "spl_banner_offset": "3943033",
+    "status_after_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "status_before_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "uboot_banner_offset": "3943195"
+   },
+   "20261211T221405Z": {
+    "banner_utc": "2026-12-11T22:14:11.117Z",
+    "method": "human",
+    "offset_before": "3969797",
+    "outcome": "reset",
+    "reason": "idle-prompt",
+    "reset_reply": "asked-the-human",
+    "reset_seq": "6",
+    "reset_utc": "2026-12-11T22:14:06.808Z",
+    "spl_banner_offset": "3969904",
+    "status_after_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "status_before_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "uboot_banner_offset": "3970066"
+   },
+   "20261211T221446Z": {
+    "banner_utc": "2026-12-11T22:14:52.250Z",
+    "method": "human",
+    "offset_before": "3996009",
+    "outcome": "reset",
+    "reason": "idle-prompt",
+    "reset_reply": "asked-the-human",
+    "reset_seq": "8",
+    "reset_utc": "2026-12-11T22:14:48.245Z",
+    "spl_banner_offset": "3996116",
+    "status_after_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "status_before_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "uboot_banner_offset": "3996278"
+   },
+   "20261211T221556Z": {
+    "banner_utc": "2026-12-11T22:16:02.088Z",
+    "method": "human",
+    "offset_before": "4022211",
+    "outcome": "reset",
+    "reason": "idle-prompt",
+    "reset_reply": "asked-the-human",
+    "reset_seq": "10",
+    "reset_utc": "2026-12-11T22:15:58.153Z",
+    "spl_banner_offset": "4022318",
+    "status_after_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "status_before_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "uboot_banner_offset": "4022480"
+   },
+   "20261211T221718Z": {
+    "banner_utc": "2026-12-11T22:17:23.476Z",
+    "method": "human",
+    "offset_before": "4048349",
+    "outcome": "reset",
+    "reason": "idle-prompt",
+    "reset_reply": "asked-the-human",
+    "reset_seq": "12",
+    "reset_utc": "2026-12-11T22:17:19.626Z",
+    "spl_banner_offset": "4048456",
+    "status_after_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "status_before_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "uboot_banner_offset": "4048618"
+   },
+   "20261211T221759Z": {
+    "banner_utc": "2026-12-11T22:18:19.027Z",
+    "method": "human",
+    "offset_before": "4086909",
+    "outcome": "reset",
+    "reason": "idle-prompt",
+    "reset_reply": "asked-the-human",
+    "reset_seq": "14",
+    "reset_utc": "2026-12-11T22:18:00.957Z",
+    "spl_banner_offset": "4087016",
+    "status_after_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "status_before_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "uboot_banner_offset": "4087178"
+   },
+   "20261211T221855Z": {
+    "banner_utc": "2026-12-11T22:19:01.347Z",
+    "method": "human",
+    "offset_before": "4125437",
+    "outcome": "reset",
+    "reason": "idle-prompt",
+    "reset_reply": "asked-the-human",
+    "reset_seq": "16",
+    "reset_utc": "2026-12-11T22:18:57.189Z",
+    "spl_banner_offset": "4125544",
+    "status_after_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "status_before_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "uboot_banner_offset": "4125706"
+   },
+   "20261211T221939Z": {
+    "banner_utc": "2026-12-11T22:19:44.234Z",
+    "method": "human",
+    "offset_before": "4165971",
+    "outcome": "reset",
+    "reason": "idle-prompt",
+    "reset_reply": "asked-the-human",
+    "reset_seq": "18",
+    "reset_utc": "2026-12-11T22:19:40.429Z",
+    "spl_banner_offset": "4166078",
+    "status_after_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "status_before_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "uboot_banner_offset": "4166240"
+   },
+   "20261211T222020Z": {
+    "banner_utc": "2026-12-11T22:20:30.066Z",
+    "method": "human",
+    "offset_before": "4206515",
+    "outcome": "reset",
+    "reason": "idle-prompt",
+    "reset_reply": "asked-the-human",
+    "reset_seq": "20",
+    "reset_utc": "2026-12-11T22:20:21.789Z",
+    "spl_banner_offset": "4206622",
+    "status_after_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "status_before_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "uboot_banner_offset": "4206784"
+   },
+   "20261211T222112Z": {
+    "banner_utc": "2026-12-11T22:21:19.008Z",
+    "method": "human",
+    "offset_before": "4251292",
+    "outcome": "reset",
+    "reason": "idle-prompt",
+    "reset_reply": "asked-the-human",
+    "reset_seq": "22",
+    "reset_utc": "2026-12-11T22:21:13.744Z",
+    "spl_banner_offset": "4251399",
+    "status_after_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "status_before_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "uboot_banner_offset": "4251561"
+   },
+   "20261211T222200Z": {
+    "banner_utc": "2026-12-11T22:22:05.439Z",
+    "method": "human",
+    "offset_before": "4296104",
+    "outcome": "reset",
+    "reason": "idle-prompt",
+    "reset_reply": "asked-the-human",
+    "reset_seq": "24",
+    "reset_utc": "2026-12-11T22:22:01.790Z",
+    "spl_banner_offset": "4296211",
+    "status_after_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "status_before_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "uboot_banner_offset": "4296373"
+   },
+   "20261211T222239Z": {
+    "banner_utc": "2026-12-11T22:22:44.825Z",
+    "method": "human",
+    "offset_before": "4318307",
+    "outcome": "reset",
+    "reason": "idle-prompt",
+    "reset_reply": "asked-the-human",
+    "reset_seq": "26",
+    "reset_utc": "2026-12-11T22:22:40.721Z",
+    "spl_banner_offset": "4318414",
+    "status_after_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "status_before_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "uboot_banner_offset": "4318576"
+   },
+   "20261211T222320Z": {
+    "banner_utc": "2026-12-11T22:23:26.268Z",
+    "method": "human",
+    "offset_before": "4356056",
+    "outcome": "reset",
+    "reason": "idle-prompt",
+    "reset_reply": "asked-the-human",
+    "reset_seq": "28",
+    "reset_utc": "2026-12-11T22:23:22.318Z",
+    "spl_banner_offset": "4356163",
+    "status_after_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "status_before_fields": {
+     "fcrec": null,
+     "k3": null,
+     "pwr": null,
+     "rst": null,
+     "up": null,
+     "ver": null
+    },
+    "uboot_banner_offset": "4356325"
+   }
+  },
+  "rows": [
+   [
+    "20261211T220722Z",
+    "human",
+    "idle-prompt",
+    "reset",
+    null,
+    null,
+    "asked-the-human",
+    null,
+    "2026-12-11T22:07:23.330Z",
+    "2026-12-11T22:13:19.178Z",
+    "3942926",
+    "3943033",
+    "3943195"
+   ],
+   [
+    "20261211T221405Z",
+    "human",
+    "idle-prompt",
+    "reset",
+    null,
+    null,
+    "asked-the-human",
+    null,
+    "2026-12-11T22:14:06.808Z",
+    "2026-12-11T22:14:11.117Z",
+    "3969797",
+    "3969904",
+    "3970066"
+   ],
+   [
+    "20261211T221446Z",
+    "human",
+    "idle-prompt",
+    "reset",
+    null,
+    null,
+    "asked-the-human",
+    null,
+    "2026-12-11T22:14:48.245Z",
+    "2026-12-11T22:14:52.250Z",
+    "3996009",
+    "3996116",
+    "3996278"
+   ],
+   [
+    "20261211T221556Z",
+    "human",
+    "idle-prompt",
+    "reset",
+    null,
+    null,
+    "asked-the-human",
+    null,
+    "2026-12-11T22:15:58.153Z",
+    "2026-12-11T22:16:02.088Z",
+    "4022211",
+    "4022318",
+    "4022480"
+   ],
+   [
+    "20261211T221718Z",
+    "human",
+    "idle-prompt",
+    "reset",
+    null,
+    null,
+    "asked-the-human",
+    null,
+    "2026-12-11T22:17:19.626Z",
+    "2026-12-11T22:17:23.476Z",
+    "4048349",
+    "4048456",
+    "4048618"
+   ],
+   [
+    "20261211T221759Z",
+    "human",
+    "idle-prompt",
+    "reset",
+    null,
+    null,
+    "asked-the-human",
+    null,
+    "2026-12-11T22:18:00.957Z",
+    "2026-12-11T22:18:19.027Z",
+    "4086909",
+    "4087016",
+    "4087178"
+   ],
+   [
+    "20261211T221855Z",
+    "human",
+    "idle-prompt",
+    "reset",
+    null,
+    null,
+    "asked-the-human",
+    null,
+    "2026-12-11T22:18:57.189Z",
+    "2026-12-11T22:19:01.347Z",
+    "4125437",
+    "4125544",
+    "4125706"
+   ],
+   [
+    "20261211T221939Z",
+    "human",
+    "idle-prompt",
+    "reset",
+    null,
+    null,
+    "asked-the-human",
+    null,
+    "2026-12-11T22:19:40.429Z",
+    "2026-12-11T22:19:44.234Z",
+    "4165971",
+    "4166078",
+    "4166240"
+   ],
+   [
+    "20261211T222020Z",
+    "human",
+    "idle-prompt",
+    "reset",
+    null,
+    null,
+    "asked-the-human",
+    null,
+    "2026-12-11T22:20:21.789Z",
+    "2026-12-11T22:20:30.066Z",
+    "4206515",
+    "4206622",
+    "4206784"
+   ],
+   [
+    "20261211T222112Z",
+    "human",
+    "idle-prompt",
+    "reset",
+    null,
+    null,
+    "asked-the-human",
+    null,
+    "2026-12-11T22:21:13.744Z",
+    "2026-12-11T22:21:19.008Z",
+    "4251292",
+    "4251399",
+    "4251561"
+   ],
+   [
+    "20261211T222200Z",
+    "human",
+    "idle-prompt",
+    "reset",
+    null,
+    null,
+    "asked-the-human",
+    null,
+    "2026-12-11T22:22:01.790Z",
+    "2026-12-11T22:22:05.439Z",
+    "4296104",
+    "4296211",
+    "4296373"
+   ],
+   [
+    "20261211T222239Z",
+    "human",
+    "idle-prompt",
+    "reset",
+    null,
+    null,
+    "asked-the-human",
+    null,
+    "2026-12-11T22:22:40.721Z",
+    "2026-12-11T22:22:44.825Z",
+    "4318307",
+    "4318414",
+    "4318576"
+   ],
+   [
+    "20261211T222320Z",
+    "human",
+    "idle-prompt",
+    "reset",
+    null,
+    null,
+    "asked-the-human",
+    null,
+    "2026-12-11T22:23:22.318Z",
+    "2026-12-11T22:23:26.268Z",
+    "4356056",
+    "4356163",
+    "4356325"
+   ]
+  ],
+  "versions": []
+ },
+ "runs": [
+  [
+   "20261211T220722Z",
+   "probe-platform",
+   "gcc",
+   "b803f7a38336",
+   "PASS",
+   "none",
+   "uboot-autoboot-nvme",
+   "be-mvp-probe-platform-gcc.img",
+   "3942926-3953778",
+   "2026-12-11T22:07:23.330Z",
+   "2026-12-11T22:13:31Z",
+   "PASS",
+   "0"
+  ],
+  [
+   "20261211T221405Z",
+   "probe-vmid-distinct",
+   "gcc",
+   "513424fbb368",
+   "PASS",
+   "none",
+   "uboot-autoboot-nvme",
+   "be-mvp-probe-vmid-distinct-gcc.img",
+   "3969797-3979996",
+   "2026-12-11T22:14:06.808Z",
+   "2026-12-11T22:14:23Z",
+   "PASS",
+   "0"
+  ],
+  [
+   "20261211T221446Z",
+   "probe-vmid-shared",
+   "gcc",
+   "96c07651cefa",
+   "PASS",
+   "none",
+   "uboot-autoboot-nvme",
+   "be-mvp-probe-vmid-shared-gcc.img",
+   "3996009-4006206",
+   "2026-12-11T22:14:48.245Z",
+   "2026-12-11T22:15:05Z",
+   "PASS",
+   "0"
+  ],
+  [
+   "20261211T221556Z",
+   "probe-console-input",
+   "gcc",
+   "f612a43845a4",
+   "PASS",
+   "none",
+   "uboot-autoboot-nvme",
+   "be-mvp-probe-console-input-gcc.img",
+   "4022211-4032371",
+   "2026-12-11T22:15:58.153Z",
+   "2026-12-11T22:16:37Z",
+   "PASS",
+   "0"
+  ],
+  [
+   "20261211T221718Z",
+   "two-guests",
+   "gcc",
+   "3c836649f66e",
+   "PASS",
+   "none",
+   "uboot-autoboot-nvme",
+   "be-mvp-two-guests-gcc.img",
+   "4048349-4070911",
+   "2026-12-11T22:17:19.626Z",
+   "2026-12-11T22:17:38Z",
+   "PASS",
+   "0"
+  ],
+  [
+   "20261211T221759Z",
+   "two-guests",
+   "clang",
+   "c5a9a4b9c9e7",
+   "PASS",
+   "none",
+   "uboot-autoboot-nvme",
+   "be-mvp-two-guests-clang.img",
+   "4086909-4109471",
+   "2026-12-11T22:18:00.957Z",
+   "2026-12-11T22:18:33Z",
+   "PASS",
+   "0"
+  ],
+  [
+   "20261211T221855Z",
+   "te-poc",
+   "gcc",
+   "d1550afacc99",
+   "PASS",
+   "none",
+   "uboot-autoboot-nvme",
+   "be-mvp-te-poc-gcc.img",
+   "4125437-4149999",
+   "2026-12-11T22:18:57.189Z",
+   "2026-12-11T22:19:16Z",
+   "PASS",
+   "0"
+  ],
+  [
+   "20261211T221939Z",
+   "te-poc",
+   "clang",
+   "f1e41aec0b9b",
+   "PASS",
+   "none",
+   "uboot-autoboot-nvme",
+   "be-mvp-te-poc-clang.img",
+   "4165971-4190535",
+   "2026-12-11T22:19:40.429Z",
+   "2026-12-11T22:19:58Z",
+   "PASS",
+   "0"
+  ],
+  [
+   "20261211T222020Z",
+   "anchor",
+   "gcc",
+   "35e44b00dcdd",
+   "PASS",
+   "none",
+   "uboot-autoboot-nvme",
+   "be-mvp-anchor-gcc.img",
+   "4206515-4235320",
+   "2026-12-11T22:20:21.789Z",
+   "2026-12-11T22:20:47Z",
+   "PASS",
+   "0"
+  ],
+  [
+   "20261211T222112Z",
+   "anchor",
+   "clang",
+   "42d466e9451e",
+   "PASS",
+   "none",
+   "uboot-autoboot-nvme",
+   "be-mvp-anchor-clang.img",
+   "4251292-4280085",
+   "2026-12-11T22:21:13.744Z",
+   "2026-12-11T22:21:35Z",
+   "PASS",
+   "0"
+  ],
+  [
+   "20261211T222200Z",
+   "reader-write",
+   "gcc",
+   "bc68e3486c26",
+   "PASS",
+   "none",
+   "uboot-autoboot-nvme",
+   "be-mvp-te-poc-reader-write-gcc.img",
+   "4296104-4302297",
+   "2026-12-11T22:22:01.790Z",
+   "2026-12-11T22:22:17Z",
+   "PASS",
+   "0"
+  ],
+  [
+   "20261211T222239Z",
+   "no-inject",
+   "gcc",
+   "9a2b747c0cd1",
+   "PASS",
+   "none",
+   "uboot-autoboot-nvme",
+   "be-mvp-te-poc-no-inject-gcc.img",
+   "4318307-4340046",
+   "2026-12-11T22:22:40.721Z",
+   "2026-12-11T22:22:58Z",
+   "PASS",
+   "0"
+  ],
+  [
+   "20261211T222320Z",
+   "two-guests-shell",
+   "gcc",
+   "7ba49d981dc8",
+   "PASS",
+   "none",
+   "uboot-autoboot-nvme",
+   "be-mvp-two-guests-shell-gcc.img",
+   "4356056-4378380",
+   "2026-12-11T22:23:22.318Z",
+   "2026-12-11T22:23:47Z",
+   "PASS",
+   "0"
+  ]
+ ],
+ "scenario": {
+  "budgets": [
+   "`ring_peak` 0x1278..0x12b0 against half the 0x8000-byte outbound ring, 0x4000 (BE_MVP:12, BE_MVP:01)",
+   "run ticks 0x26d1d6d..0x26d1f10, the longest 1.696 s at 24000000 Hz, against the budget 0x100000000 (178.957 s) (BE_MVP:13 `ticks`, BE_MVP:07 `budget_ticks`)"
+  ],
+  "costs": {
+   "20261211T221718Z": [
+    [
+     "g0_ping_to_receipt_ticks",
+     "79"
+    ],
+    [
+     "g0_receipt_to_pong_ticks",
+     "18"
+    ],
+    [
+     "g0_run_ticks",
+     "39204481"
+    ],
+    [
+     "g0_run_ticks_per_exit",
+     "249710"
+    ],
+    [
+     "g1_ping_to_receipt_ticks",
+     "57"
+    ],
+    [
+     "g1_receipt_to_pong_ticks",
+     "11"
+    ],
+    [
+     "g1_run_ticks",
+     "39209163"
+    ],
+    [
+     "g1_run_ticks_per_exit",
+     "249739"
+    ],
+    [
+     "hart0_idle_permille",
+     "431"
+    ],
+    [
+     "hart0_idle_ticks",
+     "17580620"
+    ],
+    [
+     "hart0_records",
+     "138"
+    ],
+    [
+     "hart0_run_ticks",
+     "40705808"
+    ],
+    [
+     "hart0_wakes",
+     "2"
+    ]
+   ],
+   "20261211T221759Z": [
+    [
+     "g0_ping_to_receipt_ticks",
+     "76"
+    ],
+    [
+     "g0_receipt_to_pong_ticks",
+     "13"
+    ],
+    [
+     "g0_run_ticks",
+     "39204128"
+    ],
+    [
+     "g0_run_ticks_per_exit",
+     "249707"
+    ],
+    [
+     "g1_ping_to_receipt_ticks",
+     "50"
+    ],
+    [
+     "g1_receipt_to_pong_ticks",
+     "10"
+    ],
+    [
+     "g1_run_ticks",
+     "39209497"
+    ],
+    [
+     "g1_run_ticks_per_exit",
+     "249742"
+    ],
+    [
+     "hart0_idle_permille",
+     "431"
+    ],
+    [
+     "hart0_idle_ticks",
+     "17580272"
+    ],
+    [
+     "hart0_records",
+     "138"
+    ],
+    [
+     "hart0_run_ticks",
+     "40705389"
+    ],
+    [
+     "hart0_wakes",
+     "2"
+    ]
+   ]
+  },
+  "domains": [
+   [
+    "20261211T221718Z",
+    "1",
+    "0",
+    "157",
+    "156",
+    "1",
+    "14",
+    "0",
+    "98",
+    "43",
+    "0",
+    "1",
+    "0",
+    "65",
+    "0x1278",
+    "0x6c0",
+    "0x2563d41",
+    "1004",
+    "0x1ce561, 0x1ce5b0, 0x1ce5c2"
+   ],
+   [
+    "20261211T221718Z",
+    "2",
+    "1",
+    "157",
+    "156",
+    "1",
+    "14",
+    "0",
+    "98",
+    "43",
+    "0",
+    "1",
+    "0",
+    "65",
+    "0x12b0",
+    "0x23edb",
+    "0x25887a6",
+    "1004",
+    "0x235971, 0x2359aa, 0x2359b5"
+   ],
+   [
+    "20261211T221759Z",
+    "1",
+    "0",
+    "157",
+    "156",
+    "1",
+    "14",
+    "0",
+    "98",
+    "43",
+    "0",
+    "1",
+    "0",
+    "65",
+    "0x1278",
+    "0x6bb",
+    "0x2563bdb",
+    "1004",
+    "0x1ce55a, 0x1ce5a6, 0x1ce5b3"
+   ],
+   [
+    "20261211T221759Z",
+    "2",
+    "1",
+    "157",
+    "156",
+    "1",
+    "14",
+    "0",
+    "98",
+    "43",
+    "0",
+    "1",
+    "0",
+    "65",
+    "0x12b0",
+    "0x23ec8",
+    "0x25888e1",
+    "1004",
+    "0x23596b, 0x23599d, 0x2359a7"
+   ]
+  ],
+  "identical": {
+   "alternations": "125",
+   "complete_domains": "2",
+   "complete_records": "138",
+   "complete_wakes": "2",
+   "exits_g0": "157",
+   "exits_g1": "157",
+   "g0": "65",
+   "g0_base": "14",
+   "g0_dbcn_byte": "0",
+   "g0_dbcn_read": "43",
+   "g0_dbcn_write": "98",
+   "g0_domain": "0",
+   "g0_elapsed_ms": "1004",
+   "g0_exits": "157",
+   "g0_hart": "1",
+   "g0_ipi": "1",
+   "g0_lines": "65",
+   "g0_refused": "0",
+   "g0_ring_peak": "0x1278",
+   "g0_sbi": "156",
+   "g0_srst": "1",
+   "g0_time": "0",
+   "g1": "65",
+   "g1_base": "14",
+   "g1_dbcn_byte": "0",
+   "g1_dbcn_read": "43",
+   "g1_dbcn_write": "98",
+   "g1_domain": "1",
+   "g1_elapsed_ms": "1004",
+   "g1_exits": "157",
+   "g1_hart": "2",
+   "g1_ipi": "1",
+   "g1_lines": "65",
+   "g1_refused": "0",
+   "g1_ring_peak": "0x12b0",
+   "g1_sbi": "156",
+   "g1_srst": "1",
+   "g1_time": "0",
+   "hart0_idle_permille": "431",
+   "hart0_records": "138",
+   "hart0_wakes": "2",
+   "records": "138",
+   "started": "none",
+   "wakes": "2"
+  },
+  "passing": 2,
+  "runs": [
+   [
+    "20261211T221718Z",
+    "gcc",
+    "PASS",
+    "0",
+    "138",
+    "2",
+    "125",
+    "0x253fe66",
+    "0x2563681",
+    "0x26d1f10",
+    "0x10c424c"
+   ],
+   [
+    "20261211T221759Z",
+    "clang",
+    "PASS",
+    "0",
+    "138",
+    "2",
+    "125",
+    "0x253fd13",
+    "0x2563520",
+    "0x26d1d6d",
+    "0x10c40f0"
+   ]
+  ],
+  "varied": {
+   "complete_idle_ticks": "0x10c40f0..0x10c424c",
+   "complete_overlap_ticks": "0x253fd13..0x253fe66",
+   "complete_ticks": "0x26d1d6d..0x26d1f10",
+   "g0_entered": "0x6bb..0x6c0",
+   "g0_ping_to_receipt_ticks": "76..79",
+   "g0_receipt_to_pong_ticks": "13..18",
+   "g0_run_ticks": "39204128..39204481",
+   "g0_run_ticks_per_exit": "249707..249710",
+   "g0_ticks": "0x2563bdb..0x2563d41",
+   "g1_entered": "0x23ec8..0x23edb",
+   "g1_ping_to_receipt_ticks": "50..57",
+   "g1_receipt_to_pong_ticks": "10..11",
+   "g1_run_ticks": "39209163..39209497",
+   "g1_run_ticks_per_exit": "249739..249742",
+   "g1_ticks": "0x25887a6..0x25888e1",
+   "hart0_idle_ticks": "17580272..17580620",
+   "hart0_run_ticks": "40705389..40705808",
+   "overlap_ticks": "0x253fd13..0x253fe66",
+   "shorter_ticks": "0x2563520..0x2563681"
+  }
+ },
+ "schema": "be-mvp-platform-record-v3",
+ "serial_log": "Serial-log note: M19-5, MVP 1.0's images on one K3 Pico-ITX The human's picocom remained the only serial reader and wrote k3p-boot.log. The session's recorded serial range begins with reset 1 at byte offset 3895567 (2026-12-11T21:55:30.024Z) and ends after reset 31 at byte offset 4421124 (2026-12-11T22:24:44.726Z). The tools recorded 31 resets and the corresponding banners, with no finding. The console tool's audit record was last written by the restore at 22:24:43Z, before the 31st reset; its audit, run once more after the restore, counts 31 banners and 31 resets with no finding. Every reset was the human's, at the tool's prompt (this board has no reset dongle): the first by the power button after Fedora's halt, the other thirty by the reset button. Two prompts waited about six minutes for the press (the install's, and the first run's launch), within the tool's limit of ten minutes; nothing was retried. The campaign ran once (13 runs in 13 groups, one shell session). The tool typed only the accepted U-Boot templates and, for the shell run, its accepted session file under item 8. The install, the twelve selections, and the restore each completed their saveenv (fourteen); the environment's three records are equal byte for byte (no variable varied between them), and after the restore Fedora autobooted on the human's own boot command. Before the session, the board ran another project's test kernel from a one-shot boot entry, with an out-of-tree module loaded. Before the preflight, Fedora was rebooted over ssh (systemctl reboot, which halted at \"reboot: Restarting system\", as that kernel's reboots had that day), and the human pressed the reset button once; Fedora came up on its default kernel, untainted. That reset lies before the recorded range and outside the tools. Both preflights read the same kernel, and their verdict lines are equal. Private U-Boot environment text and board identifiers remain in the session's private records and are not repeated here.",
+ "sources": {
+  "console input": {
+   "20261211T222320Z/session.txt": "45fa65f746a22034626b32cd957990d6d84bf0cc72c0d6f485d96bae44e15516",
+   "20261211T222320Z/typed.txt": "7dae07118f154da48d4cc8a71926f7ceddb3baefd3428450c5183eae6a14bf24"
+  },
+  "preflight": {
+   "<repo>/mvp/results/20261025-com260/preflight.txt": "6f6eb0b850d658e7859e662eae24dc6a6fc9e36162db583a2bfe1625377c639f",
+   "mvp/preflight-after.txt": "de07ddccaad19c26131093012bc2c2a18ffd66d87b3facef1ba572c533c21cbc",
+   "preflight.txt": "ff11d5ec3ff1d8f924b40985ea1436061306e792ac7e2890882cd6ea9f91c352"
+  },
+  "probes": {
+   "<repo>/mvp/results/20261025-com260/platform-record.json": "064b0af4abf543612c78c637c917733b5d80b6da9436ea64237e31777200e1aa"
+  },
+  "qemu": {
+   "<repo>/build/mvp/qemu/suite/attempts.tsv": "907e6ff451b26c8a3e271b45956bf120adfeef90d4f8c099791f0180653a76f4",
+   "<repo>/build/mvp/qemu/suite/clang-probe-platform.2.check.txt": "335a43f03a3adeaa2d39045271c1b8c9b29ccd829ba96941383f4ed79566804c",
+   "<repo>/build/mvp/qemu/suite/clang-probe-vmid-distinct.1.check.txt": "9221fdf16f0c28bbe3c957a507f64ab00393248487ab8d2ee390e1f567007687",
+   "<repo>/build/mvp/qemu/suite/clang-probe-vmid-shared.1.check.txt": "d9ebcc852d7bace711435aef9e8407449f3244994669a28f56b2f6f4efae4406",
+   "<repo>/mvp/tests/fixtures/qemu-probe-platform-gcc.log": "b94ca4b7cefc0dfcf4f04d25331d692c753b20255590742a15ad023b76cd10b7",
+   "<repo>/mvp/tests/fixtures/qemu-probe-vmid-distinct-gcc.log": "b4524be4110549a38d0e26325057d4dd509434c7b1479d60a9f58e4da138d8f8",
+   "<repo>/mvp/tests/fixtures/qemu-probe-vmid-shared-gcc.log": "f2f24a7ff2c2bddc663eb714b4ba6a80b79dcff36ff85b1c38d1a801e7c7784d",
+   "mvp/scenario/expect/probe-platform.json": "94f1577b07918c14abb9f3face7e8f458dbf6f6e7fa11b480a6700e79a7c0ee4",
+   "mvp/scenario/expect/probe-vmid-distinct.json": "d7c411785466bf974d3363f175020251743fdf7dc142fd789141238ad071b670",
+   "mvp/scenario/expect/probe-vmid-shared.json": "2b78788cedf0d19ff912233c69cde88d7c95ffdb61bf7264b720279458453ed8"
+  },
+  "resets": {
+   "mvp/resets/20261211T220722Z.txt": "0b665f3c54492422ea658c7ab369a8fad2f8b5db44b33fb9102b40009ca1cf1c",
+   "mvp/resets/20261211T221405Z.txt": "f3eda85d4a70e4ad9bb191cfc779a794e47b9d32dbf89db0ba8861f019df30c2",
+   "mvp/resets/20261211T221446Z.txt": "a38215d2a43f76ca816bbe88d51f72e978c83cf3e43e2aa3063cc16e11f757e6",
+   "mvp/resets/20261211T221556Z.txt": "ce1e64e0171fde8aae297307ff970c672216eb8413a92cb3b6f20318969abe6d",
+   "mvp/resets/20261211T221718Z.txt": "dbbd17f3e9fbbb98b554c78cca5c74ff2972d5ec401cde100d5f5667304372b2",
+   "mvp/resets/20261211T221759Z.txt": "bd4492dd283cb047fa31f91fea0fcb5b14ad1a79ff31ef1c104d369ae669f0a2",
+   "mvp/resets/20261211T221855Z.txt": "398b39bd2bd2008c1892f086614ef3559637d813010e460c78ab7e2072ee3fd5",
+   "mvp/resets/20261211T221939Z.txt": "348264f74895aec457bad4ffaa0bc836cdde06c312f357be5ce8a9a20c6bd0ed",
+   "mvp/resets/20261211T222020Z.txt": "19d7cfae39726d062a6544e363b86db695fa9b596d7592954c112f71d10e21fa",
+   "mvp/resets/20261211T222112Z.txt": "34a38ffa35eac67eaa935212258dee3ff3b4befb619813be31ef89101c23f182",
+   "mvp/resets/20261211T222200Z.txt": "c261c0deee986c119be65309bc21b7a7c05415e90db47ea62b258a938a76ef71",
+   "mvp/resets/20261211T222239Z.txt": "1b5649eef56acdc56ca59d53f4e57427fd205d0f4b70fb9b45085333d107be14",
+   "mvp/resets/20261211T222320Z.txt": "38d9d4bff0c361db05c275ad5ce05a9f518de6dc7ae9bea06a3411559d280f40"
+  },
+  "runs": {
+   "20261211T220722Z/check.txt": "e363e852d0fd47f9b16df2459a40e8a53fbf452eb9993b8be1557d3264541ac2",
+   "20261211T220722Z/handoff-excerpt.log": "eeb03e5ff83c3234b61c2784abd6a5a702cd89309277c567a3bc3315da59dc53",
+   "20261211T220722Z/result.json": "11f5dbb891f28c8128766c06ae57c8762d2848c5c2d0030fccac10a6385b8e5b",
+   "20261211T220722Z/run.txt": "d76dbf2706e5c2ba38add85123fed556d711dc5590b4013833066f3b7a595f61",
+   "20261211T221405Z/check.txt": "55ea7554fddef4c8662a0d49a88066e25ddf1da2d4b9c11f85a3aa8364ccf6b3",
+   "20261211T221405Z/handoff-excerpt.log": "a8129ae0bf6e4186746becfee4a87f3e5d91ff9ea4e7bbfd73e54e50434e8ede",
+   "20261211T221405Z/result.json": "f43a6026dedb258fa08b69bc2a11a9b25376ba2625790fa6ae181953105f89b7",
+   "20261211T221405Z/run.txt": "d64ea6d31fcdb3cba750e7d3c14f1a7a2c24bc3229cd54be4f42a8b9fcaa445c",
+   "20261211T221446Z/check.txt": "623a2b1b32e08414905138d3916e27b60d894adab23b7feedd56209d2cbcea27",
+   "20261211T221446Z/handoff-excerpt.log": "a2d3d76767c263b1e92ca23d22235f8ca103b7b0930172ca5c0e4450d599a6da",
+   "20261211T221446Z/result.json": "b871ea29bb24845d74c4b7cdcd79f1179e7eebf928e8bfd98f0fc362be2ef020",
+   "20261211T221446Z/run.txt": "4523e24c8da39d63816ab8f15461ece14e7d140dcbd41d8d0eea2f654ea449d2",
+   "20261211T221556Z/check.txt": "44f19da6de5624e6135d90051d7b5252b1e2997d193bdde2f0c5b65d0307496c",
+   "20261211T221556Z/handoff-excerpt.log": "928fdff4a2c5f6b4e82fc20654edd5fae5be6d52face49c0e78fbc0b19ca40a1",
+   "20261211T221556Z/result.json": "b1c434528f91b619d719965428e241da6fbf72ed6303a8a53ee7e73eb5ac595a",
+   "20261211T221556Z/run.txt": "3a5577edac8ec2caae79cf5a2f1ca64a43ab28ea86004cb0be47ee585682a448",
+   "20261211T221718Z/check.txt": "71ea02ccc2736e7a989548146f5c8caaff463d729ea460eb40c22f3725d38f17",
+   "20261211T221718Z/handoff-excerpt.log": "91f73fc0efb9e42fec6d2515c2986e621a801b28516a38c6a4b0f73367ac29af",
+   "20261211T221718Z/result.json": "6a4309196699cd7331d048fb66b0f95d4b8c4e16675c65e736b2ecc236dc9dc1",
+   "20261211T221718Z/run.txt": "6aeb3ae2476581b96bfd913422d37e208bfb854f463f803b7896b03ebde43c33",
+   "20261211T221759Z/check.txt": "7b53a4362b36e9629a5f024924f1b8982f016692bc2f8e6880fac66fbddc2888",
+   "20261211T221759Z/handoff-excerpt.log": "4b97bdeacdeca84b1ed269b33c50b0e0181a31bcfacf6a33f5840f4babed28b6",
+   "20261211T221759Z/result.json": "2742c72fcdd9f4e7cf2a892010a4d8ac5518b71ec0fcc81261a4bae27bf1c849",
+   "20261211T221759Z/run.txt": "7ff5b5f427270cb847e4861ffeb5b18ddfdad2469b96070d54d4e70593596d24",
+   "20261211T221855Z/check.txt": "4abdf9b366567b6ec2f699bd64148faf463df95c77002fd1d517598842852cc2",
+   "20261211T221855Z/handoff-excerpt.log": "f09c87af108bafe0f85a6e7f538353417b630af5077bd60e5db69c75d8a80704",
+   "20261211T221855Z/result.json": "b617d00c1f5dfb95764b37f6cf37414e59875bc985531922db6e87ba9969e255",
+   "20261211T221855Z/run.txt": "b13a299f489794b45c8032ac586e3443ad95aca681ee5d4cd9abe9b87f1e4219",
+   "20261211T221939Z/check.txt": "545877c7314bafcb0d4f81a3bf3f8c3ca24bf71009f3ad042214778a1e55d8e6",
+   "20261211T221939Z/handoff-excerpt.log": "cf90fdde5dfe24bb863dd598233a3aa05ebbd8574d050bee762636ae43b332c9",
+   "20261211T221939Z/result.json": "0c27a88ed3e99a2eb775ba5031b38433947b97e7d1287618e2d312fc085d4a1b",
+   "20261211T221939Z/run.txt": "fdb764f7cacc5e9d30d6ed5e3aa5aae316c42a439f2443845ec51798de752bb5",
+   "20261211T222020Z/check.txt": "a9dd8d9d033df5d63c132971752a78d3c50848d1baa9711a6aa05a05e984ce36",
+   "20261211T222020Z/handoff-excerpt.log": "cfd630769a72000944c1dc47441b0d1ee0077cc5d9dc0523c336f50e139aaaa6",
+   "20261211T222020Z/result.json": "576ae8152b5001086e06018cf2b59058572eaef01b668694a516e7679b776172",
+   "20261211T222020Z/run.txt": "82b501ca37cbd9fc556d1f664967447a56d050b3624cb149c5060cf985c88cb5",
+   "20261211T222112Z/check.txt": "1c29f5a8825216598dc7e54c299cdf08fa3148670eaa89cb69d53d76a01afc10",
+   "20261211T222112Z/handoff-excerpt.log": "aac690d836582b3fab7d92d81a34e6703d341412b32fafe19e24d1d98fcd47bd",
+   "20261211T222112Z/result.json": "00813ca84a8a0c4668f278cdffdb4e72f6cc05579e98b10139eb5fa177f214a3",
+   "20261211T222112Z/run.txt": "8790abb5c7f2e9be1c28482320aa26861ffe2489eb1d2ffbc376d2e055515301",
+   "20261211T222200Z/check.txt": "f1d5e478a6009368c01b54e78a055f7b892a635d98ea0fce5573e7afe3903fa5",
+   "20261211T222200Z/handoff-excerpt.log": "cd6aa69477b53e75a16b06ecca91628afddf3429bdd7d259f24fec0cbfbc4c90",
+   "20261211T222200Z/result.json": "5cf2b1b9959b5d86652d54224bb394560f05445a24ff46add96b59df0ddebb1b",
+   "20261211T222200Z/run.txt": "fd0be36b25cebb3ca8e7002dd9c05f283a735a21937de1287a40f31881468089",
+   "20261211T222239Z/check.txt": "1d18277cdbb2425a8bfc3bf7cb8e36fbe4e8243acb2a0324047bba3a880aa191",
+   "20261211T222239Z/handoff-excerpt.log": "549b63089f5f5e52e37fe35b908e74da430af6e24ceb01fb74b8bbb70b18a40b",
+   "20261211T222239Z/result.json": "92c2c6706a6dc3bc42e918a8c74e5126110a5adbce9b915872ed70b1c117ee41",
+   "20261211T222239Z/run.txt": "bf4aa7190e4580a7d695cf7ee4cb46e8c141e71333da603358d75d10f050d152",
+   "20261211T222320Z/check.txt": "f1f93f997ef97d8d2050a80008c9c1cad2c5abdd24fe8b3cbb7bbb1d5736b7c8",
+   "20261211T222320Z/handoff-excerpt.log": "3f4849dc5098a78efb2c1172ad582d756abbf37baf60dd850ac0a2e61763db00",
+   "20261211T222320Z/result.json": "095260bbc8ad2c65b3685870143d06873ed363dc3ae5834060146e6a57d01c79",
+   "20261211T222320Z/run.txt": "dbdf99e3b9a182f8c82509ffea2a2f6fc267001f7d5713887328f990d9ee83b5",
+   "mvp/bundle.txt": "f985c95ea1e0b2db5d5649e145ac967655012d9988f086bda1cc42ae2f750bbc",
+   "mvp/images.sha256": "47dafe71d3b2f74e5ba81f3062df683bead9cfc651b349cfd919d2e64fd07914",
+   "mvp/runs.tsv": "166dbe60a329ba7bc27a8b6c203cd14b1fecb55bb45baa86cdb90a7fd74b3a1f"
+  },
+  "scenario": {
+   "mvp/scenario/anchor/authority-report.json": "9a1645ab67b98260e7731184086b1c023bf8c8ad17a5edc4c2dcfd8130feffdb",
+   "mvp/scenario/anchor/expect/anchor.json": "94f89bcb2d7a3ae17f2919086ba078ee74cf08c36b4ae81379adaf56e06c6569",
+   "mvp/scenario/te-poc/authority-report.json": "a7b2a39acdcc1b078951ab8bbe4726ffc41415208f9e03cbbb8ee097ea826963",
+   "mvp/scenario/te-poc/expect/no-inject.json": "6224df6ec8830758bae894ae29644dc558ffdc09f002b4264ef5eaffa411a31b",
+   "mvp/scenario/te-poc/expect/reader-write.json": "233b282957c8033cb8e6b94a26552e3c36f707ff7e8c65a672a8a4f305d6b804",
+   "mvp/scenario/te-poc/expect/te-poc.json": "e9671176b1d0ea6b442946780bc003b3d8143dbf553d5cc128d56b72583c3654"
+  },
+  "serial": {
+   "mvp/serial-log-note.txt": "d5756895e369f4382ecc71a2d48bd3baa07bbfaedff291f50134cd4905296a49"
+  }
+ },
+ "te_poc": {
+  "budgets": [
+   "`ring_peak` 0x1420..0x1558 against half the 0x8000-byte outbound ring, 0x4000 (BE_MVP:12, BE_MVP:01)",
+   "run ticks 0x26d2e85..0x26d2f5a, the longest 1.696 s at 24000000 Hz, against the budget 0x100000000 (178.957 s) (BE_MVP:13 `ticks`, BE_MVP:07 `budget_ticks`)"
+  ],
+  "costs": {
+   "20261211T221855Z": [
+    [
+     "g0_denial1_service_ticks",
+     "37"
+    ],
+    [
+     "g0_ping_to_receipt_ticks",
+     "79"
+    ],
+    [
+     "g0_receipt_to_pong_ticks",
+     "18"
+    ],
+    [
+     "g0_run_ticks",
+     "39204524"
+    ],
+    [
+     "g0_run_ticks_per_exit",
+     "242003"
+    ],
+    [
+     "g1_denial1_service_ticks",
+     "21"
+    ],
+    [
+     "g1_denial2_service_ticks",
+     "21"
+    ],
+    [
+     "g1_ping_to_receipt_ticks",
+     "50"
+    ],
+    [
+     "g1_receipt_to_pong_ticks",
+     "11"
+    ],
+    [
+     "g1_run_ticks",
+     "39210168"
+    ],
+    [
+     "g1_run_ticks_per_exit",
+     "237637"
+    ],
+    [
+     "hart0_idle_permille",
+     "360"
+    ],
+    [
+     "hart0_idle_ticks",
+     "14670278"
+    ],
+    [
+     "hart0_records",
+     "146"
+    ],
+    [
+     "hart0_run_ticks",
+     "40709978"
+    ],
+    [
+     "hart0_wakes",
+     "2"
+    ]
+   ],
+   "20261211T221939Z": [
+    [
+     "g0_denial1_service_ticks",
+     "39"
+    ],
+    [
+     "g0_ping_to_receipt_ticks",
+     "81"
+    ],
+    [
+     "g0_receipt_to_pong_ticks",
+     "13"
+    ],
+    [
+     "g0_run_ticks",
+     "39204279"
+    ],
+    [
+     "g0_run_ticks_per_exit",
+     "242001"
+    ],
+    [
+     "g1_denial1_service_ticks",
+     "19"
+    ],
+    [
+     "g1_denial2_service_ticks",
+     "21"
+    ],
+    [
+     "g1_ping_to_receipt_ticks",
+     "54"
+    ],
+    [
+     "g1_receipt_to_pong_ticks",
+     "10"
+    ],
+    [
+     "g1_run_ticks",
+     "39209765"
+    ],
+    [
+     "g1_run_ticks_per_exit",
+     "237634"
+    ],
+    [
+     "hart0_idle_permille",
+     "360"
+    ],
+    [
+     "hart0_idle_ticks",
+     "14669990"
+    ],
+    [
+     "hart0_records",
+     "146"
+    ],
+    [
+     "hart0_run_ticks",
+     "40709765"
+    ],
+    [
+     "hart0_wakes",
+     "2"
+    ]
+   ]
+  },
+  "domains": [
+   [
+    "20261211T221855Z",
+    "1",
+    "0",
+    "162",
+    "160",
+    "1",
+    "14",
+    "0",
+    "102",
+    "43",
+    "0",
+    "1",
+    "0",
+    "67",
+    "0x1420",
+    "0x6e7",
+    "0x2563d93",
+    "1004",
+    "0x1ce561, 0x1ce5b0, 0x1ce5c2"
+   ],
+   [
+    "20261211T221855Z",
+    "2",
+    "1",
+    "165",
+    "162",
+    "1",
+    "14",
+    "0",
+    "104",
+    "43",
+    "0",
+    "1",
+    "0",
+    "68",
+    "0x1558",
+    "0x23ed7",
+    "0x2588b8f",
+    "1004",
+    "0x23596f, 0x2359a1, 0x2359ac"
+   ],
+   [
+    "20261211T221939Z",
+    "1",
+    "0",
+    "162",
+    "160",
+    "1",
+    "14",
+    "0",
+    "102",
+    "43",
+    "0",
+    "1",
+    "0",
+    "67",
+    "0x1420",
+    "0x6b7",
+    "0x2563c6e",
+    "1004",
+    "0x1ce55b, 0x1ce5ac, 0x1ce5b9"
+   ],
+   [
+    "20261211T221939Z",
+    "2",
+    "1",
+    "165",
+    "162",
+    "1",
+    "14",
+    "0",
+    "104",
+    "43",
+    "0",
+    "1",
+    "0",
+    "68",
+    "0x1558",
+    "0x23eba",
+    "0x25889df",
+    "1004",
+    "0x23596c, 0x2359a2, 0x2359ac"
+   ]
+  ],
+  "identical": {
+   "alternations": "127",
+   "complete_domains": "2",
+   "complete_records": "146",
+   "complete_wakes": "2",
+   "denials_g0": "1",
+   "denials_g1": "2",
+   "exits_g0": "162",
+   "exits_g1": "165",
+   "g0": "67",
+   "g0_base": "14",
+   "g0_dbcn_byte": "0",
+   "g0_dbcn_read": "43",
+   "g0_dbcn_write": "102",
+   "g0_domain": "0",
+   "g0_elapsed_ms": "1004",
+   "g0_exits": "162",
+   "g0_hart": "1",
+   "g0_ipi": "1",
+   "g0_lines": "67",
+   "g0_refused": "0",
+   "g0_ring_peak": "0x1420",
+   "g0_sbi": "160",
+   "g0_srst": "1",
+   "g0_time": "0",
+   "g1": "68",
+   "g1_base": "14",
+   "g1_dbcn_byte": "0",
+   "g1_dbcn_read": "43",
+   "g1_dbcn_write": "104",
+   "g1_denial2_service_ticks": "21",
+   "g1_domain": "1",
+   "g1_elapsed_ms": "1004",
+   "g1_exits": "165",
+   "g1_hart": "2",
+   "g1_ipi": "1",
+   "g1_lines": "68",
+   "g1_refused": "0",
+   "g1_ring_peak": "0x1558",
+   "g1_sbi": "162",
+   "g1_srst": "1",
+   "g1_time": "0",
+   "hart0_idle_permille": "360",
+   "hart0_records": "146",
+   "hart0_wakes": "2",
+   "records": "146",
+   "started": "none",
+   "wakes": "2"
+  },
+  "passing": 2,
+  "runs": [
+   [
+    "20261211T221855Z",
+    "gcc",
+    "PASS",
+    "0",
+    "146",
+    "2",
+    "127",
+    "0x253febc",
+    "0x25636ac",
+    "1",
+    "2",
+    "0x26d2f5a",
+    "0xdfd9c6"
+   ],
+   [
+    "20261211T221939Z",
+    "clang",
+    "PASS",
+    "0",
+    "146",
+    "2",
+    "127",
+    "0x253fdb4",
+    "0x25635b7",
+    "1",
+    "2",
+    "0x26d2e85",
+    "0xdfd8a6"
+   ]
+  ],
+  "varied": {
+   "complete_idle_ticks": "0xdfd8a6..0xdfd9c6",
+   "complete_overlap_ticks": "0x253fdb4..0x253febc",
+   "complete_ticks": "0x26d2e85..0x26d2f5a",
+   "g0_denial1_service_ticks": "37..39",
+   "g0_entered": "0x6b7..0x6e7",
+   "g0_ping_to_receipt_ticks": "79..81",
+   "g0_receipt_to_pong_ticks": "13..18",
+   "g0_run_ticks": "39204279..39204524",
+   "g0_run_ticks_per_exit": "242001..242003",
+   "g0_ticks": "0x2563c6e..0x2563d93",
+   "g1_denial1_service_ticks": "19..21",
+   "g1_entered": "0x23eba..0x23ed7",
+   "g1_ping_to_receipt_ticks": "50..54",
+   "g1_receipt_to_pong_ticks": "10..11",
+   "g1_run_ticks": "39209765..39210168",
+   "g1_run_ticks_per_exit": "237634..237637",
+   "g1_ticks": "0x25889df..0x2588b8f",
+   "hart0_idle_ticks": "14669990..14670278",
+   "hart0_run_ticks": "40709765..40709978",
+   "overlap_ticks": "0x253fdb4..0x253febc",
+   "shorter_ticks": "0x25635b7..0x25636ac"
+  }
+ }
+}

@@ -1,0 +1,12 @@
+attempt_utc=2026-12-11T22:00:44Z
+install-check_sha256=0b946f0aa6cf1e490e5c65ab8f27d9870ee9f1bd66dbbe2f047ae28ea603b8ba
+be_part=4
+be_image=be-mvp-probe-platform-gcc.img
+be_ld=load nvme 0:${be_part} 0x140000000 /${be_image} && md5sum 0x140000000 ${filesize}
+be_go=booti 0x140000000 - ${fdtcontroladdr}
+be_boot=nvme scan; if run be_ld; then run be_go; fi
+bootcmd=run be_boot; run be_orig_bootcmd
+be_orig_bootcmd_sha256=8d6ef6460ab6947c989fd4f5b74fd48ea5bfe331179f73d9d009889d46cdd76f
+install_check=PASS
+saveenv=OK
+verdict=PASS

@@ -1,0 +1,7 @@
+attempt_utc=2026-12-11T22:20:47Z
+be_image=be-mvp-anchor-clang.img
+printenv_be_image=be_image=be-mvp-anchor-clang.img
+select-09-check_sha256=9ad1f5efd8a9e19e2114e2022034c72fab68875409e50bbf4a595c9084aa3ffb
+select_check=PASS
+saveenv=OK
+verdict=PASS

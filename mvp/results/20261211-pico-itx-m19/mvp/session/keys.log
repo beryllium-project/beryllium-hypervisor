@@ -1,0 +1,649 @@
+2026-12-11T21:55:08.594Z	start	session=20261211-pico-itx-m19 offset=3875902
+2026-12-11T21:55:30.026Z	reset	seq=1 method=human reason=fedora-down offset=3895567
+2026-12-11T21:55:53.859Z	banner	seq=1 spl=3895674 uboot=3895836
+2026-12-11T21:55:53.908Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T21:55:58.304Z	key	s offset=3899926
+2026-12-11T21:55:58.638Z	prompt	fresh offset=3899930
+2026-12-11T21:55:58.728Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T21:55:59.761Z	line	first template=printenv
+2026-12-11T21:55:59.767Z	send	piece=1/1 offset=3899930 text=printenv
+2026-12-11T21:55:59.799Z	echo	ok offset=3899930-3899949
+2026-12-11T21:55:59.802Z	key	Enter template=printenv
+2026-12-11T21:56:01.092Z	prompt	template=printenv output_bytes=11158 output_sha256=4a9589ae3fe29bd785c53203a7b771f2f8f4e65a0f38dbf73306de544b4f7097
+2026-12-11T21:56:02.207Z	reset	seq=2 method=human reason=idle-prompt offset=3911112
+2026-12-11T21:57:05.443Z	banner	seq=2 spl=3911219 uboot=3911381
+2026-12-11T21:57:05.492Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T21:57:09.932Z	key	s offset=3915471
+2026-12-11T21:57:10.266Z	prompt	fresh offset=3915475
+2026-12-11T21:57:10.351Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T21:57:11.387Z	line	first template=printenv
+2026-12-11T21:57:11.393Z	send	piece=1/1 offset=3915475 text=printenv
+2026-12-11T21:57:11.426Z	echo	ok offset=3915475-3915494
+2026-12-11T21:57:11.428Z	key	Enter template=printenv
+2026-12-11T21:57:12.718Z	prompt	template=printenv output_bytes=11158 output_sha256=4a9589ae3fe29bd785c53203a7b771f2f8f4e65a0f38dbf73306de544b4f7097
+2026-12-11T22:00:45.762Z	reset	seq=3 method=human reason=idle-prompt offset=3926657
+2026-12-11T22:06:42.064Z	banner	seq=3 spl=3926764 uboot=3926926
+2026-12-11T22:06:42.123Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:06:46.566Z	key	s offset=3931016
+2026-12-11T22:06:46.899Z	prompt	fresh offset=3931020
+2026-12-11T22:06:46.983Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:06:48.016Z	line	first template=save-bootcmd
+2026-12-11T22:06:48.021Z	send	piece=1/1 offset=3931020 text=setenv be_orig_bootcmd "${bootcmd}"
+2026-12-11T22:06:48.054Z	echo	ok offset=3931020-3931066
+2026-12-11T22:06:48.057Z	key	Enter template=save-bootcmd
+2026-12-11T22:06:48.392Z	prompt	template=save-bootcmd output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:06:48.475Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:06:49.510Z	line	first template=be_part
+2026-12-11T22:06:49.516Z	send	piece=1/1 offset=3931071 text=setenv be_part 4
+2026-12-11T22:06:49.548Z	echo	ok offset=3931071-3931087
+2026-12-11T22:06:49.551Z	key	Enter template=be_part
+2026-12-11T22:06:49.885Z	prompt	template=be_part output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:06:49.969Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:06:51.002Z	line	first template=be_image
+2026-12-11T22:06:51.009Z	send	piece=1/1 offset=3931092 text=setenv be_image be-mvp-probe-platform-gcc.img
+2026-12-11T22:06:51.041Z	echo	ok offset=3931092-3931137
+2026-12-11T22:06:51.043Z	key	Enter template=be_image
+2026-12-11T22:06:51.376Z	prompt	template=be_image output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:06:51.459Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:06:52.492Z	line	first template=be_ld
+2026-12-11T22:06:52.498Z	send	piece=1/2 offset=3931142 text=setenv be_ld 'load nvme 0:${be_part} 0x140000000 /${be_image
+2026-12-11T22:06:52.732Z	send	piece=2/2 offset=3931142 text=} && md5sum 0x140000000 ${filesize}'
+2026-12-11T22:06:52.764Z	echo	ok offset=3931142-3931238
+2026-12-11T22:06:52.767Z	key	Enter template=be_ld
+2026-12-11T22:06:53.100Z	prompt	template=be_ld output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:06:53.183Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:06:54.216Z	line	first template=be_go
+2026-12-11T22:06:54.222Z	send	piece=1/1 offset=3931243 text=setenv be_go 'booti 0x140000000 - ${fdtcontroladdr}'
+2026-12-11T22:06:54.254Z	echo	ok offset=3931243-3931295
+2026-12-11T22:06:54.257Z	key	Enter template=be_go
+2026-12-11T22:06:54.590Z	prompt	template=be_go output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:06:54.674Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:06:55.707Z	line	first template=be_boot
+2026-12-11T22:06:55.714Z	send	piece=1/1 offset=3931300 text=setenv be_boot 'nvme scan; if run be_ld; then run be_go; fi'
+2026-12-11T22:06:55.746Z	echo	ok offset=3931300-3931360
+2026-12-11T22:06:55.749Z	key	Enter template=be_boot
+2026-12-11T22:06:56.081Z	prompt	template=be_boot output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:06:56.165Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:06:57.197Z	line	first template=install-bootcmd
+2026-12-11T22:06:57.204Z	send	piece=1/1 offset=3931365 text=setenv bootcmd 'run be_boot; run be_orig_bootcmd'
+2026-12-11T22:06:57.236Z	echo	ok offset=3931365-3931414
+2026-12-11T22:06:57.239Z	key	Enter template=install-bootcmd
+2026-12-11T22:06:57.572Z	prompt	template=install-bootcmd output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:06:57.655Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:06:58.688Z	line	first template=printenv
+2026-12-11T22:06:58.694Z	send	piece=1/1 offset=3931419 text=printenv
+2026-12-11T22:06:58.726Z	echo	ok offset=3931419-3931427
+2026-12-11T22:06:58.729Z	key	Enter template=printenv
+2026-12-11T22:07:00.070Z	prompt	template=printenv output_bytes=11446 output_sha256=d937ec3e192e50536a3dc0bb28f89402b5141b06ee9e2284e1fba3d7228ced85
+2026-12-11T22:07:00.247Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:07:01.280Z	line	first template=saveenv
+2026-12-11T22:07:01.285Z	send	piece=1/1 offset=3942878 text=saveenv
+2026-12-11T22:07:01.318Z	echo	ok offset=3942878-3942885
+2026-12-11T22:07:01.320Z	key	Enter template=saveenv
+2026-12-11T22:07:01.906Z	prompt	template=saveenv output_bytes=36 output_sha256=06aa341bb6a98ef18807cecbaf972e07c88eada06bb7a29047328fdae4206a40
+2026-12-11T22:07:23.331Z	reset	seq=4 method=human reason=idle-prompt offset=3942926
+2026-12-11T22:13:19.179Z	banner	seq=4 spl=3943033 uboot=3943195
+2026-12-11T22:13:37.140Z	reset	seq=5 method=human reason=terminal-marker offset=3953778
+2026-12-11T22:13:53.151Z	banner	seq=5 spl=3953885 uboot=3954047
+2026-12-11T22:13:53.203Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:13:57.644Z	key	s offset=3958137
+2026-12-11T22:13:57.978Z	prompt	fresh offset=3958141
+2026-12-11T22:13:58.067Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:13:59.100Z	line	first template=be_image
+2026-12-11T22:13:59.106Z	send	piece=1/1 offset=3958141 text=setenv be_image be-mvp-probe-vmid-distinct-gcc.img
+2026-12-11T22:13:59.143Z	echo	ok offset=3958141-3958202
+2026-12-11T22:13:59.146Z	key	Enter template=be_image
+2026-12-11T22:13:59.481Z	prompt	template=be_image output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:13:59.568Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:14:00.601Z	line	first template=printenv-name
+2026-12-11T22:14:00.607Z	send	piece=1/1 offset=3958207 text=printenv be_image
+2026-12-11T22:14:00.643Z	echo	ok offset=3958207-3958224
+2026-12-11T22:14:00.645Z	key	Enter template=printenv-name
+2026-12-11T22:14:00.982Z	prompt	template=printenv-name output_bytes=45 output_sha256=37bc3af7e561fe860d42fbca21f2452e3b6e79753009442b12281e6a6e94e9f2
+2026-12-11T22:14:01.074Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:14:02.107Z	line	first template=printenv
+2026-12-11T22:14:02.113Z	send	piece=1/1 offset=3958274 text=printenv
+2026-12-11T22:14:02.146Z	echo	ok offset=3958274-3958293
+2026-12-11T22:14:02.149Z	key	Enter template=printenv
+2026-12-11T22:14:03.489Z	prompt	template=printenv output_bytes=11451 output_sha256=fabf5e44daf0a2b1fa8c777df126bb4a966f52c75be58ccf78850d62bdeb8619
+2026-12-11T22:14:03.671Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:14:04.726Z	line	first template=saveenv
+2026-12-11T22:14:04.757Z	send	piece=1/1 offset=3969749 text=saveenv
+2026-12-11T22:14:04.949Z	echo	ok offset=3969749-3969756
+2026-12-11T22:14:04.961Z	key	Enter template=saveenv
+2026-12-11T22:14:05.513Z	prompt	template=saveenv output_bytes=36 output_sha256=06aa341bb6a98ef18807cecbaf972e07c88eada06bb7a29047328fdae4206a40
+2026-12-11T22:14:06.810Z	reset	seq=6 method=human reason=idle-prompt offset=3969797
+2026-12-11T22:14:11.118Z	banner	seq=6 spl=3969904 uboot=3970066
+2026-12-11T22:14:29.932Z	reset	seq=7 method=human reason=terminal-marker offset=3979996
+2026-12-11T22:14:34.032Z	banner	seq=7 spl=3980103 uboot=3980265
+2026-12-11T22:14:34.083Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:14:38.528Z	key	s offset=3984355
+2026-12-11T22:14:38.861Z	prompt	fresh offset=3984359
+2026-12-11T22:14:38.949Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:14:39.982Z	line	first template=be_image
+2026-12-11T22:14:39.988Z	send	piece=1/1 offset=3984359 text=setenv be_image be-mvp-probe-vmid-shared-gcc.img
+2026-12-11T22:14:40.020Z	echo	ok offset=3984359-3984418
+2026-12-11T22:14:40.023Z	key	Enter template=be_image
+2026-12-11T22:14:40.385Z	prompt	template=be_image output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:14:40.867Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:14:42.034Z	line	first template=printenv-name
+2026-12-11T22:14:42.040Z	send	piece=1/1 offset=3984423 text=printenv be_image
+2026-12-11T22:14:42.073Z	echo	ok offset=3984423-3984440
+2026-12-11T22:14:42.075Z	key	Enter template=printenv-name
+2026-12-11T22:14:42.411Z	prompt	template=printenv-name output_bytes=43 output_sha256=7793b506b5c2bdb809aabcade4cc7761b0e666363c0cb4286617ed4d7086ed27
+2026-12-11T22:14:42.500Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:14:43.533Z	line	first template=printenv
+2026-12-11T22:14:43.538Z	send	piece=1/1 offset=3984488 text=printenv
+2026-12-11T22:14:43.572Z	echo	ok offset=3984488-3984507
+2026-12-11T22:14:43.574Z	key	Enter template=printenv
+2026-12-11T22:14:44.914Z	prompt	template=printenv output_bytes=11449 output_sha256=a4b2b211716b51930285790d248881f08188e98a9a27b0d00a9665414519b6a8
+2026-12-11T22:14:45.168Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:14:46.327Z	line	first template=saveenv
+2026-12-11T22:14:46.334Z	send	piece=1/1 offset=3995961 text=saveenv
+2026-12-11T22:14:46.366Z	echo	ok offset=3995961-3995968
+2026-12-11T22:14:46.369Z	key	Enter template=saveenv
+2026-12-11T22:14:46.954Z	prompt	template=saveenv output_bytes=36 output_sha256=06aa341bb6a98ef18807cecbaf972e07c88eada06bb7a29047328fdae4206a40
+2026-12-11T22:14:48.246Z	reset	seq=8 method=human reason=idle-prompt offset=3996009
+2026-12-11T22:14:52.251Z	banner	seq=8 spl=3996116 uboot=3996278
+2026-12-11T22:15:10.432Z	reset	seq=9 method=human reason=terminal-marker offset=4006206
+2026-12-11T22:15:44.450Z	banner	seq=9 spl=4006313 uboot=4006475
+2026-12-11T22:15:44.500Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:15:48.941Z	key	s offset=4010551
+2026-12-11T22:15:49.276Z	prompt	fresh offset=4010555
+2026-12-11T22:15:49.369Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:15:50.403Z	line	first template=be_image
+2026-12-11T22:15:50.410Z	send	piece=1/1 offset=4010555 text=setenv be_image be-mvp-probe-console-input-gcc.img
+2026-12-11T22:15:50.443Z	echo	ok offset=4010555-4010616
+2026-12-11T22:15:50.445Z	key	Enter template=be_image
+2026-12-11T22:15:50.780Z	prompt	template=be_image output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:15:50.871Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:15:51.904Z	line	first template=printenv-name
+2026-12-11T22:15:51.911Z	send	piece=1/1 offset=4010621 text=printenv be_image
+2026-12-11T22:15:51.944Z	echo	ok offset=4010621-4010638
+2026-12-11T22:15:51.946Z	key	Enter template=printenv-name
+2026-12-11T22:15:52.284Z	prompt	template=printenv-name output_bytes=45 output_sha256=7f46fdff46d359d35512357b345b491f0b13f726fb05fcbc36c088f1b5fe03d8
+2026-12-11T22:15:52.379Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:15:53.437Z	line	first template=printenv
+2026-12-11T22:15:53.471Z	send	piece=1/1 offset=4010688 text=printenv
+2026-12-11T22:15:53.665Z	echo	ok offset=4010688-4010707
+2026-12-11T22:15:53.679Z	key	Enter template=printenv
+2026-12-11T22:15:55.010Z	prompt	template=printenv output_bytes=11451 output_sha256=ebd66ea176c7a96dd66139041b54514555ed6255175a28d21f37b44b41a0cc1c
+2026-12-11T22:15:55.197Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:15:56.230Z	line	first template=saveenv
+2026-12-11T22:15:56.236Z	send	piece=1/1 offset=4022163 text=saveenv
+2026-12-11T22:15:56.269Z	echo	ok offset=4022163-4022170
+2026-12-11T22:15:56.271Z	key	Enter template=saveenv
+2026-12-11T22:15:56.857Z	prompt	template=saveenv output_bytes=36 output_sha256=06aa341bb6a98ef18807cecbaf972e07c88eada06bb7a29047328fdae4206a40
+2026-12-11T22:15:58.154Z	reset	seq=10 method=human reason=idle-prompt offset=4022211
+2026-12-11T22:16:02.089Z	banner	seq=10 spl=4022318 uboot=4022480
+2026-12-11T22:16:42.601Z	reset	seq=11 method=human reason=terminal-marker offset=4032371
+2026-12-11T22:17:05.575Z	banner	seq=11 spl=4032478 uboot=4032640
+2026-12-11T22:17:05.624Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:17:10.065Z	key	s offset=4036716
+2026-12-11T22:17:10.399Z	prompt	fresh offset=4036720
+2026-12-11T22:17:10.491Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:17:11.523Z	line	first template=be_image
+2026-12-11T22:17:11.529Z	send	piece=1/1 offset=4036720 text=setenv be_image be-mvp-two-guests-gcc.img
+2026-12-11T22:17:11.561Z	echo	ok offset=4036720-4036772
+2026-12-11T22:17:11.564Z	key	Enter template=be_image
+2026-12-11T22:17:11.898Z	prompt	template=be_image output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:17:11.991Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:17:13.024Z	line	first template=printenv-name
+2026-12-11T22:17:13.030Z	send	piece=1/1 offset=4036777 text=printenv be_image
+2026-12-11T22:17:13.063Z	echo	ok offset=4036777-4036794
+2026-12-11T22:17:13.066Z	key	Enter template=printenv-name
+2026-12-11T22:17:13.431Z	prompt	template=printenv-name output_bytes=36 output_sha256=ea38c64e74f0564750ca3e8b21a9e6c4ed91439552fdeae9bbe40c596aa9dad4
+2026-12-11T22:17:13.957Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:17:15.113Z	line	first template=printenv
+2026-12-11T22:17:15.119Z	send	piece=1/1 offset=4036835 text=printenv
+2026-12-11T22:17:15.151Z	echo	ok offset=4036835-4036854
+2026-12-11T22:17:15.153Z	key	Enter template=printenv
+2026-12-11T22:17:16.493Z	prompt	template=printenv output_bytes=11442 output_sha256=a23b1e8eadef18b7a5048c660d8ce54d9acf3e33f71ce8c778ef6fc052b4f763
+2026-12-11T22:17:16.675Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:17:17.708Z	line	first template=saveenv
+2026-12-11T22:17:17.714Z	send	piece=1/1 offset=4048301 text=saveenv
+2026-12-11T22:17:17.746Z	echo	ok offset=4048301-4048308
+2026-12-11T22:17:17.748Z	key	Enter template=saveenv
+2026-12-11T22:17:18.334Z	prompt	template=saveenv output_bytes=36 output_sha256=06aa341bb6a98ef18807cecbaf972e07c88eada06bb7a29047328fdae4206a40
+2026-12-11T22:17:19.627Z	reset	seq=12 method=human reason=idle-prompt offset=4048349
+2026-12-11T22:17:23.477Z	banner	seq=12 spl=4048456 uboot=4048618
+2026-12-11T22:17:43.506Z	reset	seq=13 method=human reason=terminal-marker offset=4070911
+2026-12-11T22:17:47.560Z	banner	seq=13 spl=4071018 uboot=4071180
+2026-12-11T22:17:47.608Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:17:51.997Z	key	s offset=4075270
+2026-12-11T22:17:52.329Z	prompt	fresh offset=4075274
+2026-12-11T22:17:52.420Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:17:53.452Z	line	first template=be_image
+2026-12-11T22:17:53.458Z	send	piece=1/1 offset=4075274 text=setenv be_image be-mvp-two-guests-clang.img
+2026-12-11T22:17:53.490Z	echo	ok offset=4075274-4075328
+2026-12-11T22:17:53.492Z	key	Enter template=be_image
+2026-12-11T22:17:53.825Z	prompt	template=be_image output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:17:53.914Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:17:54.946Z	line	first template=printenv-name
+2026-12-11T22:17:54.952Z	send	piece=1/1 offset=4075333 text=printenv be_image
+2026-12-11T22:17:54.984Z	echo	ok offset=4075333-4075350
+2026-12-11T22:17:54.986Z	key	Enter template=printenv-name
+2026-12-11T22:17:55.320Z	prompt	template=printenv-name output_bytes=38 output_sha256=205fca1f809df922dfb02b9518eb92d262835f942fd6e1c3422141963e86461a
+2026-12-11T22:17:55.412Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:17:56.444Z	line	first template=printenv
+2026-12-11T22:17:56.450Z	send	piece=1/1 offset=4075393 text=printenv
+2026-12-11T22:17:56.482Z	echo	ok offset=4075393-4075412
+2026-12-11T22:17:56.484Z	key	Enter template=printenv
+2026-12-11T22:17:57.823Z	prompt	template=printenv output_bytes=11444 output_sha256=4fb4b478a427d28d67c312b7cb4ee3a38bd7a317b7f36d2bfdef881db4bef41b
+2026-12-11T22:17:58.004Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:17:59.036Z	line	first template=saveenv
+2026-12-11T22:17:59.043Z	send	piece=1/1 offset=4086861 text=saveenv
+2026-12-11T22:17:59.075Z	echo	ok offset=4086861-4086868
+2026-12-11T22:17:59.077Z	key	Enter template=saveenv
+2026-12-11T22:17:59.663Z	prompt	template=saveenv output_bytes=36 output_sha256=06aa341bb6a98ef18807cecbaf972e07c88eada06bb7a29047328fdae4206a40
+2026-12-11T22:18:00.959Z	reset	seq=14 method=human reason=idle-prompt offset=4086909
+2026-12-11T22:18:19.028Z	banner	seq=14 spl=4087016 uboot=4087178
+2026-12-11T22:18:38.969Z	reset	seq=15 method=human reason=terminal-marker offset=4109471
+2026-12-11T22:18:43.021Z	banner	seq=15 spl=4109578 uboot=4109740
+2026-12-11T22:18:43.068Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:18:47.509Z	key	s offset=4113816
+2026-12-11T22:18:47.843Z	prompt	fresh offset=4113820
+2026-12-11T22:18:47.936Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:18:48.969Z	line	first template=be_image
+2026-12-11T22:18:48.976Z	send	piece=1/1 offset=4113820 text=setenv be_image be-mvp-te-poc-gcc.img
+2026-12-11T22:18:49.009Z	echo	ok offset=4113820-4113868
+2026-12-11T22:18:49.011Z	key	Enter template=be_image
+2026-12-11T22:18:49.347Z	prompt	template=be_image output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:18:49.817Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:18:50.977Z	line	first template=printenv-name
+2026-12-11T22:18:50.984Z	send	piece=1/1 offset=4113873 text=printenv be_image
+2026-12-11T22:18:51.016Z	echo	ok offset=4113873-4113890
+2026-12-11T22:18:51.018Z	key	Enter template=printenv-name
+2026-12-11T22:18:51.355Z	prompt	template=printenv-name output_bytes=32 output_sha256=a2c8c46225b3c88c2dbbac728e5a3a76f18f65384f12f7cd07a2e37e93025ae4
+2026-12-11T22:18:51.450Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:18:52.483Z	line	first template=printenv
+2026-12-11T22:18:52.490Z	send	piece=1/1 offset=4113927 text=printenv
+2026-12-11T22:18:52.522Z	echo	ok offset=4113927-4113946
+2026-12-11T22:18:52.525Z	key	Enter template=printenv
+2026-12-11T22:18:53.866Z	prompt	template=printenv output_bytes=11438 output_sha256=2df396eaa8345f57eefb45723988049b6c2282f0b722b926153234fe593dbd2c
+2026-12-11T22:18:54.053Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:18:55.105Z	line	first template=saveenv
+2026-12-11T22:18:55.140Z	send	piece=1/1 offset=4125389 text=saveenv
+2026-12-11T22:18:55.320Z	echo	ok offset=4125389-4125396
+2026-12-11T22:18:55.335Z	key	Enter template=saveenv
+2026-12-11T22:18:55.890Z	prompt	template=saveenv output_bytes=36 output_sha256=06aa341bb6a98ef18807cecbaf972e07c88eada06bb7a29047328fdae4206a40
+2026-12-11T22:18:57.191Z	reset	seq=16 method=human reason=idle-prompt offset=4125437
+2026-12-11T22:19:01.348Z	banner	seq=16 spl=4125544 uboot=4125706
+2026-12-11T22:19:21.429Z	reset	seq=17 method=human reason=terminal-marker offset=4149999
+2026-12-11T22:19:25.631Z	banner	seq=17 spl=4150106 uboot=4150268
+2026-12-11T22:19:25.680Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:19:30.124Z	key	s offset=4154344
+2026-12-11T22:19:30.483Z	prompt	fresh offset=4154348
+2026-12-11T22:19:31.046Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:19:32.207Z	line	first template=be_image
+2026-12-11T22:19:32.213Z	send	piece=1/1 offset=4154348 text=setenv be_image be-mvp-te-poc-clang.img
+2026-12-11T22:19:32.245Z	echo	ok offset=4154348-4154398
+2026-12-11T22:19:32.248Z	key	Enter template=be_image
+2026-12-11T22:19:32.583Z	prompt	template=be_image output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:19:32.684Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:19:33.718Z	line	first template=printenv-name
+2026-12-11T22:19:33.724Z	send	piece=1/1 offset=4154403 text=printenv be_image
+2026-12-11T22:19:33.757Z	echo	ok offset=4154403-4154420
+2026-12-11T22:19:33.759Z	key	Enter template=printenv-name
+2026-12-11T22:19:34.095Z	prompt	template=printenv-name output_bytes=34 output_sha256=4eab2c2201807428e5167d47ac71ec291c82f36f844c01abd6907dd9cac547ae
+2026-12-11T22:19:34.192Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:19:35.225Z	line	first template=printenv
+2026-12-11T22:19:35.232Z	send	piece=1/1 offset=4154459 text=printenv
+2026-12-11T22:19:35.265Z	echo	ok offset=4154459-4154478
+2026-12-11T22:19:35.268Z	key	Enter template=printenv
+2026-12-11T22:19:36.643Z	prompt	template=printenv output_bytes=11440 output_sha256=6ed193fdd9e9938463b4a7a40c2ab7497c73408344b132aa3bddeb8b668e26aa
+2026-12-11T22:19:37.463Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:19:38.495Z	line	first template=saveenv
+2026-12-11T22:19:38.501Z	send	piece=1/1 offset=4165923 text=saveenv
+2026-12-11T22:19:38.534Z	echo	ok offset=4165923-4165930
+2026-12-11T22:19:38.537Z	key	Enter template=saveenv
+2026-12-11T22:19:39.122Z	prompt	template=saveenv output_bytes=36 output_sha256=06aa341bb6a98ef18807cecbaf972e07c88eada06bb7a29047328fdae4206a40
+2026-12-11T22:19:40.430Z	reset	seq=18 method=human reason=idle-prompt offset=4165971
+2026-12-11T22:19:44.235Z	banner	seq=18 spl=4166078 uboot=4166240
+2026-12-11T22:20:04.280Z	reset	seq=19 method=human reason=terminal-marker offset=4190535
+2026-12-11T22:20:08.135Z	banner	seq=19 spl=4190642 uboot=4190804
+2026-12-11T22:20:08.185Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:20:12.586Z	key	s offset=4194894
+2026-12-11T22:20:12.920Z	prompt	fresh offset=4194898
+2026-12-11T22:20:13.017Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:20:14.050Z	line	first template=be_image
+2026-12-11T22:20:14.056Z	send	piece=1/1 offset=4194898 text=setenv be_image be-mvp-anchor-gcc.img
+2026-12-11T22:20:14.089Z	echo	ok offset=4194898-4194946
+2026-12-11T22:20:14.092Z	key	Enter template=be_image
+2026-12-11T22:20:14.427Z	prompt	template=be_image output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:20:14.524Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:20:15.557Z	line	first template=printenv-name
+2026-12-11T22:20:15.564Z	send	piece=1/1 offset=4194951 text=printenv be_image
+2026-12-11T22:20:15.596Z	echo	ok offset=4194951-4194968
+2026-12-11T22:20:15.599Z	key	Enter template=printenv-name
+2026-12-11T22:20:15.935Z	prompt	template=printenv-name output_bytes=32 output_sha256=59b6d7461c2322f945342423a168e2d7a334f139aebfcf55a32d7b62c550785e
+2026-12-11T22:20:16.033Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:20:17.085Z	line	first template=printenv
+2026-12-11T22:20:17.120Z	send	piece=1/1 offset=4195005 text=printenv
+2026-12-11T22:20:17.302Z	echo	ok offset=4195005-4195024
+2026-12-11T22:20:17.318Z	key	Enter template=printenv
+2026-12-11T22:20:18.625Z	prompt	template=printenv output_bytes=11438 output_sha256=0692bb141318a39054d2f85f9c130397652dd6c035cb8d0971a98da689384144
+2026-12-11T22:20:18.814Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:20:19.847Z	line	first template=saveenv
+2026-12-11T22:20:19.852Z	send	piece=1/1 offset=4206467 text=saveenv
+2026-12-11T22:20:19.885Z	echo	ok offset=4206467-4206474
+2026-12-11T22:20:19.888Z	key	Enter template=saveenv
+2026-12-11T22:20:20.473Z	prompt	template=saveenv output_bytes=36 output_sha256=06aa341bb6a98ef18807cecbaf972e07c88eada06bb7a29047328fdae4206a40
+2026-12-11T22:20:21.791Z	reset	seq=20 method=human reason=idle-prompt offset=4206515
+2026-12-11T22:20:30.067Z	banner	seq=20 spl=4206622 uboot=4206784
+2026-12-11T22:20:52.466Z	reset	seq=21 method=human reason=terminal-marker offset=4235320
+2026-12-11T22:20:59.740Z	banner	seq=21 spl=4235427 uboot=4235589
+2026-12-11T22:20:59.790Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:21:04.376Z	key	s offset=4239665
+2026-12-11T22:21:04.817Z	prompt	fresh offset=4239669
+2026-12-11T22:21:04.915Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:21:05.948Z	line	first template=be_image
+2026-12-11T22:21:05.955Z	send	piece=1/1 offset=4239669 text=setenv be_image be-mvp-anchor-clang.img
+2026-12-11T22:21:05.988Z	echo	ok offset=4239669-4239719
+2026-12-11T22:21:05.990Z	key	Enter template=be_image
+2026-12-11T22:21:06.325Z	prompt	template=be_image output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:21:06.423Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:21:07.456Z	line	first template=printenv-name
+2026-12-11T22:21:07.462Z	send	piece=1/1 offset=4239724 text=printenv be_image
+2026-12-11T22:21:07.497Z	echo	ok offset=4239724-4239741
+2026-12-11T22:21:07.500Z	key	Enter template=printenv-name
+2026-12-11T22:21:07.838Z	prompt	template=printenv-name output_bytes=34 output_sha256=53550c95eb3161188e3faa08ddece45097ef6ef64ff4b160dce55b92558e6ca0
+2026-12-11T22:21:07.936Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:21:08.989Z	line	first template=printenv
+2026-12-11T22:21:09.024Z	send	piece=1/1 offset=4239780 text=printenv
+2026-12-11T22:21:09.211Z	echo	ok offset=4239780-4239799
+2026-12-11T22:21:09.224Z	key	Enter template=printenv
+2026-12-11T22:21:10.546Z	prompt	template=printenv output_bytes=11440 output_sha256=e7aa4cfc5bbdd4a1ec9f29583cd0e9878cc06df1f4b359b8101fbce16b4f289f
+2026-12-11T22:21:10.739Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:21:11.772Z	line	first template=saveenv
+2026-12-11T22:21:11.778Z	send	piece=1/1 offset=4251244 text=saveenv
+2026-12-11T22:21:11.812Z	echo	ok offset=4251244-4251251
+2026-12-11T22:21:11.814Z	key	Enter template=saveenv
+2026-12-11T22:21:12.400Z	prompt	template=saveenv output_bytes=36 output_sha256=06aa341bb6a98ef18807cecbaf972e07c88eada06bb7a29047328fdae4206a40
+2026-12-11T22:21:13.753Z	reset	seq=22 method=human reason=idle-prompt offset=4251292
+2026-12-11T22:21:19.015Z	banner	seq=22 spl=4251399 uboot=4251561
+2026-12-11T22:21:41.797Z	reset	seq=23 method=human reason=terminal-marker offset=4280085
+2026-12-11T22:21:47.932Z	banner	seq=23 spl=4280192 uboot=4280354
+2026-12-11T22:21:48.226Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:21:52.394Z	key	s offset=4284444
+2026-12-11T22:21:52.728Z	prompt	fresh offset=4284448
+2026-12-11T22:21:52.834Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:21:53.868Z	line	first template=be_image
+2026-12-11T22:21:53.874Z	send	piece=1/1 offset=4284448 text=setenv be_image be-mvp-te-poc-reader-write-gcc.img
+2026-12-11T22:21:53.906Z	echo	ok offset=4284448-4284509
+2026-12-11T22:21:53.909Z	key	Enter template=be_image
+2026-12-11T22:21:54.243Z	prompt	template=be_image output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:21:54.342Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:21:55.375Z	line	first template=printenv-name
+2026-12-11T22:21:55.381Z	send	piece=1/1 offset=4284514 text=printenv be_image
+2026-12-11T22:21:55.414Z	echo	ok offset=4284514-4284531
+2026-12-11T22:21:55.416Z	key	Enter template=printenv-name
+2026-12-11T22:21:55.752Z	prompt	template=printenv-name output_bytes=45 output_sha256=cedf14e70add9b9c7716097f8773569c6a886e86bcfd0c8350c892f0b8d75aae
+2026-12-11T22:21:55.854Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:21:56.887Z	line	first template=printenv
+2026-12-11T22:21:56.894Z	send	piece=1/1 offset=4284581 text=printenv
+2026-12-11T22:21:56.927Z	echo	ok offset=4284581-4284600
+2026-12-11T22:21:56.929Z	key	Enter template=printenv
+2026-12-11T22:21:58.269Z	prompt	template=printenv output_bytes=11451 output_sha256=a97f3aca25d1d803d0165e0deacd51a4536f0f5992f73a35229a548cf62601ba
+2026-12-11T22:21:58.458Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:21:59.490Z	line	first template=saveenv
+2026-12-11T22:21:59.497Z	send	piece=1/1 offset=4296056 text=saveenv
+2026-12-11T22:21:59.529Z	echo	ok offset=4296056-4296063
+2026-12-11T22:21:59.531Z	key	Enter template=saveenv
+2026-12-11T22:22:00.154Z	prompt	template=saveenv output_bytes=36 output_sha256=06aa341bb6a98ef18807cecbaf972e07c88eada06bb7a29047328fdae4206a40
+2026-12-11T22:22:01.791Z	reset	seq=24 method=human reason=idle-prompt offset=4296104
+2026-12-11T22:22:05.440Z	banner	seq=24 spl=4296211 uboot=4296373
+2026-12-11T22:22:23.162Z	reset	seq=25 method=human reason=terminal-marker offset=4302297
+2026-12-11T22:22:27.167Z	banner	seq=25 spl=4302404 uboot=4302566
+2026-12-11T22:22:27.218Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:22:31.664Z	key	s offset=4306656
+2026-12-11T22:22:31.998Z	prompt	fresh offset=4306660
+2026-12-11T22:22:32.103Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:22:33.136Z	line	first template=be_image
+2026-12-11T22:22:33.142Z	send	piece=1/1 offset=4306660 text=setenv be_image be-mvp-te-poc-no-inject-gcc.img
+2026-12-11T22:22:33.175Z	echo	ok offset=4306660-4306718
+2026-12-11T22:22:33.178Z	key	Enter template=be_image
+2026-12-11T22:22:33.513Z	prompt	template=be_image output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:22:33.619Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:22:34.653Z	line	first template=printenv-name
+2026-12-11T22:22:34.659Z	send	piece=1/1 offset=4306723 text=printenv be_image
+2026-12-11T22:22:34.694Z	echo	ok offset=4306723-4306740
+2026-12-11T22:22:34.696Z	key	Enter template=printenv-name
+2026-12-11T22:22:35.032Z	prompt	template=printenv-name output_bytes=42 output_sha256=2eadfce2262a5102cb129b4bbf1aa65f28a7e8ccdd73cb3b333ca9ccbc178430
+2026-12-11T22:22:35.134Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:22:36.167Z	line	first template=printenv
+2026-12-11T22:22:36.172Z	send	piece=1/1 offset=4306787 text=printenv
+2026-12-11T22:22:36.205Z	echo	ok offset=4306787-4306806
+2026-12-11T22:22:36.207Z	key	Enter template=printenv
+2026-12-11T22:22:37.549Z	prompt	template=printenv output_bytes=11448 output_sha256=bd46e012f68bcf7ff867aa8edbfbc1c118e099b89bd6dc5620aede41ea748075
+2026-12-11T22:22:37.746Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:22:38.780Z	line	first template=saveenv
+2026-12-11T22:22:38.787Z	send	piece=1/1 offset=4318259 text=saveenv
+2026-12-11T22:22:38.819Z	echo	ok offset=4318259-4318266
+2026-12-11T22:22:38.822Z	key	Enter template=saveenv
+2026-12-11T22:22:39.408Z	prompt	template=saveenv output_bytes=36 output_sha256=06aa341bb6a98ef18807cecbaf972e07c88eada06bb7a29047328fdae4206a40
+2026-12-11T22:22:40.723Z	reset	seq=26 method=human reason=idle-prompt offset=4318307
+2026-12-11T22:22:44.826Z	banner	seq=26 spl=4318414 uboot=4318576
+2026-12-11T22:23:04.029Z	reset	seq=27 method=human reason=terminal-marker offset=4340046
+2026-12-11T22:23:08.782Z	banner	seq=27 spl=4340153 uboot=4340315
+2026-12-11T22:23:08.833Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:23:13.227Z	key	s offset=4344405
+2026-12-11T22:23:13.561Z	prompt	fresh offset=4344409
+2026-12-11T22:23:13.665Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:23:14.698Z	line	first template=be_image
+2026-12-11T22:23:14.704Z	send	piece=1/1 offset=4344409 text=setenv be_image be-mvp-two-guests-shell-gcc.img
+2026-12-11T22:23:14.737Z	echo	ok offset=4344409-4344467
+2026-12-11T22:23:14.740Z	key	Enter template=be_image
+2026-12-11T22:23:15.074Z	prompt	template=be_image output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:23:15.180Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:23:16.213Z	line	first template=printenv-name
+2026-12-11T22:23:16.220Z	send	piece=1/1 offset=4344472 text=printenv be_image
+2026-12-11T22:23:16.255Z	echo	ok offset=4344472-4344489
+2026-12-11T22:23:16.258Z	key	Enter template=printenv-name
+2026-12-11T22:23:16.594Z	prompt	template=printenv-name output_bytes=42 output_sha256=6b2c9153bb4c3f7f5dd00b03928100469dc861d51987849f2bdf6ec8bd91c255
+2026-12-11T22:23:16.703Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:23:17.737Z	line	first template=printenv
+2026-12-11T22:23:17.744Z	send	piece=1/1 offset=4344536 text=printenv
+2026-12-11T22:23:17.776Z	echo	ok offset=4344536-4344555
+2026-12-11T22:23:17.778Z	key	Enter template=printenv
+2026-12-11T22:23:19.118Z	prompt	template=printenv output_bytes=11448 output_sha256=0f2475e691c27f0198baea2bd879db07a40e632949113fd33bd204bbf8ce59ef
+2026-12-11T22:23:19.324Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:23:20.358Z	line	first template=saveenv
+2026-12-11T22:23:20.364Z	send	piece=1/1 offset=4356008 text=saveenv
+2026-12-11T22:23:20.397Z	echo	ok offset=4356008-4356015
+2026-12-11T22:23:20.399Z	key	Enter template=saveenv
+2026-12-11T22:23:20.987Z	prompt	template=saveenv output_bytes=36 output_sha256=06aa341bb6a98ef18807cecbaf972e07c88eada06bb7a29047328fdae4206a40
+2026-12-11T22:23:22.319Z	reset	seq=28 method=human reason=idle-prompt offset=4356056
+2026-12-11T22:23:26.269Z	banner	seq=28 spl=4356163 uboot=4356325
+2026-12-11T22:23:26.324Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:23:26.400Z	guest-session	session=<repo>/mvp/scenarios/two-guests/sessions/shell.json sha256=06ccc1f53a0eed19d3f4c28eb62ef213bc5cb1926cef8459c30f1df132cd4f63 nonce=f432687515a9b809
+2026-12-11T22:23:35.688Z	guest-focus g0	piece=1/1 offset=4376756 text=~0
+2026-12-11T22:23:35.689Z	guest-focus g0	key=0x7e
+2026-12-11T22:23:35.702Z	guest-focus g0	key=0x30
+2026-12-11T22:23:36.281Z	guest-line 1	piece=1/1 offset=4376776 text=echo f432687515a9b809\r
+2026-12-11T22:23:36.283Z	guest-line 1	key=0x65
+2026-12-11T22:23:36.295Z	guest-line 1	key=0x63
+2026-12-11T22:23:36.307Z	guest-line 1	key=0x68
+2026-12-11T22:23:36.318Z	guest-line 1	key=0x6f
+2026-12-11T22:23:36.330Z	guest-line 1	key=0x20
+2026-12-11T22:23:36.342Z	guest-line 1	key=0x66
+2026-12-11T22:23:36.354Z	guest-line 1	key=0x34
+2026-12-11T22:23:36.365Z	guest-line 1	key=0x33
+2026-12-11T22:23:36.377Z	guest-line 1	key=0x32
+2026-12-11T22:23:36.388Z	guest-line 1	key=0x36
+2026-12-11T22:23:36.400Z	guest-line 1	key=0x38
+2026-12-11T22:23:36.412Z	guest-line 1	key=0x37
+2026-12-11T22:23:36.424Z	guest-line 1	key=0x35
+2026-12-11T22:23:36.435Z	guest-line 1	key=0x31
+2026-12-11T22:23:36.447Z	guest-line 1	key=0x35
+2026-12-11T22:23:36.458Z	guest-line 1	key=0x61
+2026-12-11T22:23:36.470Z	guest-line 1	key=0x39
+2026-12-11T22:23:36.482Z	guest-line 1	key=0x62
+2026-12-11T22:23:36.493Z	guest-line 1	key=0x38
+2026-12-11T22:23:36.505Z	guest-line 1	key=0x30
+2026-12-11T22:23:36.517Z	guest-line 1	key=0x39
+2026-12-11T22:23:36.529Z	guest-line 1	key=0x0d
+2026-12-11T22:23:37.139Z	guest-line 3	piece=1/1 offset=4376841 text=ls /bin | wc -l\r
+2026-12-11T22:23:37.141Z	guest-line 3	key=0x6c
+2026-12-11T22:23:37.152Z	guest-line 3	key=0x73
+2026-12-11T22:23:37.164Z	guest-line 3	key=0x20
+2026-12-11T22:23:37.176Z	guest-line 3	key=0x2f
+2026-12-11T22:23:37.188Z	guest-line 3	key=0x62
+2026-12-11T22:23:37.199Z	guest-line 3	key=0x69
+2026-12-11T22:23:37.211Z	guest-line 3	key=0x6e
+2026-12-11T22:23:37.223Z	guest-line 3	key=0x20
+2026-12-11T22:23:37.234Z	guest-line 3	key=0x7c
+2026-12-11T22:23:37.246Z	guest-line 3	key=0x20
+2026-12-11T22:23:37.258Z	guest-line 3	key=0x77
+2026-12-11T22:23:37.270Z	guest-line 3	key=0x63
+2026-12-11T22:23:37.282Z	guest-line 3	key=0x20
+2026-12-11T22:23:37.293Z	guest-line 3	key=0x2d
+2026-12-11T22:23:37.305Z	guest-line 3	key=0x6c
+2026-12-11T22:23:37.316Z	guest-line 3	key=0x0d
+2026-12-11T22:23:37.431Z	guest-focus g1	piece=1/1 offset=4376886 text=~1
+2026-12-11T22:23:37.433Z	guest-focus g1	key=0x7e
+2026-12-11T22:23:37.446Z	guest-focus g1	key=0x31
+2026-12-11T22:23:38.026Z	guest-line 6	piece=1/1 offset=4376906 text=echo f432687515a9b809\r
+2026-12-11T22:23:38.028Z	guest-line 6	key=0x65
+2026-12-11T22:23:38.040Z	guest-line 6	key=0x63
+2026-12-11T22:23:38.052Z	guest-line 6	key=0x68
+2026-12-11T22:23:38.064Z	guest-line 6	key=0x6f
+2026-12-11T22:23:38.076Z	guest-line 6	key=0x20
+2026-12-11T22:23:38.087Z	guest-line 6	key=0x66
+2026-12-11T22:23:38.099Z	guest-line 6	key=0x34
+2026-12-11T22:23:38.111Z	guest-line 6	key=0x33
+2026-12-11T22:23:38.123Z	guest-line 6	key=0x32
+2026-12-11T22:23:38.134Z	guest-line 6	key=0x36
+2026-12-11T22:23:38.146Z	guest-line 6	key=0x38
+2026-12-11T22:23:38.158Z	guest-line 6	key=0x37
+2026-12-11T22:23:38.170Z	guest-line 6	key=0x35
+2026-12-11T22:23:38.182Z	guest-line 6	key=0x31
+2026-12-11T22:23:38.193Z	guest-line 6	key=0x35
+2026-12-11T22:23:38.205Z	guest-line 6	key=0x61
+2026-12-11T22:23:38.217Z	guest-line 6	key=0x39
+2026-12-11T22:23:38.229Z	guest-line 6	key=0x62
+2026-12-11T22:23:38.240Z	guest-line 6	key=0x38
+2026-12-11T22:23:38.252Z	guest-line 6	key=0x30
+2026-12-11T22:23:38.264Z	guest-line 6	key=0x39
+2026-12-11T22:23:38.275Z	guest-line 6	key=0x0d
+2026-12-11T22:23:38.886Z	guest-line 8	piece=1/1 offset=4376971 text=~x
+2026-12-11T22:23:38.888Z	guest-line 8	key=0x7e
+2026-12-11T22:23:38.900Z	guest-line 8	key=0x78
+2026-12-11T22:23:39.480Z	guest-line 9	piece=1/1 offset=4377006 text=~~/bin/echo literal\r
+2026-12-11T22:23:39.481Z	guest-line 9	key=0x7e
+2026-12-11T22:23:39.493Z	guest-line 9	key=0x7e
+2026-12-11T22:23:39.505Z	guest-line 9	key=0x2f
+2026-12-11T22:23:39.517Z	guest-line 9	key=0x62
+2026-12-11T22:23:39.528Z	guest-line 9	key=0x69
+2026-12-11T22:23:39.540Z	guest-line 9	key=0x6e
+2026-12-11T22:23:39.551Z	guest-line 9	key=0x2f
+2026-12-11T22:23:39.563Z	guest-line 9	key=0x65
+2026-12-11T22:23:39.575Z	guest-line 9	key=0x63
+2026-12-11T22:23:39.587Z	guest-line 9	key=0x68
+2026-12-11T22:23:39.599Z	guest-line 9	key=0x6f
+2026-12-11T22:23:39.610Z	guest-line 9	key=0x20
+2026-12-11T22:23:39.622Z	guest-line 9	key=0x6c
+2026-12-11T22:23:39.633Z	guest-line 9	key=0x69
+2026-12-11T22:23:39.645Z	guest-line 9	key=0x74
+2026-12-11T22:23:39.657Z	guest-line 9	key=0x65
+2026-12-11T22:23:39.676Z	guest-line 9	key=0x72
+2026-12-11T22:23:39.695Z	guest-line 9	key=0x61
+2026-12-11T22:23:39.714Z	guest-line 9	key=0x6c
+2026-12-11T22:23:39.734Z	guest-line 9	key=0x0d
+2026-12-11T22:23:40.303Z	guest-focus g0	piece=1/1 offset=4377059 text=~0
+2026-12-11T22:23:40.313Z	guest-focus g0	key=0x7e
+2026-12-11T22:23:40.334Z	guest-focus g0	key=0x30
+2026-12-11T22:23:41.060Z	guest-line 11	piece=1/1 offset=4377079 text=exit\r
+2026-12-11T22:23:41.062Z	guest-line 11	key=0x65
+2026-12-11T22:23:41.074Z	guest-line 11	key=0x78
+2026-12-11T22:23:41.086Z	guest-line 11	key=0x69
+2026-12-11T22:23:41.098Z	guest-line 11	key=0x74
+2026-12-11T22:23:41.110Z	guest-line 11	key=0x0d
+2026-12-11T22:23:41.272Z	guest-focus g1	piece=1/1 offset=4377442 text=~1
+2026-12-11T22:23:41.274Z	guest-focus g1	key=0x7e
+2026-12-11T22:23:41.286Z	guest-focus g1	key=0x31
+2026-12-11T22:23:41.866Z	guest-line 14	piece=1/1 offset=4377462 text=exit\r
+2026-12-11T22:23:41.867Z	guest-line 14	key=0x65
+2026-12-11T22:23:41.879Z	guest-line 14	key=0x78
+2026-12-11T22:23:41.891Z	guest-line 14	key=0x69
+2026-12-11T22:23:41.903Z	guest-line 14	key=0x74
+2026-12-11T22:23:41.914Z	guest-line 14	key=0x0d
+2026-12-11T22:23:41.989Z	guest-session	typed steps=16
+2026-12-11T22:24:01.612Z	reset	seq=29 method=human reason=terminal-marker offset=4378380
+2026-12-11T22:24:07.868Z	banner	seq=29 spl=4378487 uboot=4378649
+2026-12-11T22:24:07.917Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:24:12.365Z	key	s offset=4382725
+2026-12-11T22:24:12.699Z	prompt	fresh offset=4382729
+2026-12-11T22:24:12.804Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:24:13.838Z	line	first template=printenv
+2026-12-11T22:24:13.843Z	send	piece=1/1 offset=4382729 text=printenv
+2026-12-11T22:24:13.875Z	echo	ok offset=4382729-4382748
+2026-12-11T22:24:13.878Z	key	Enter template=printenv
+2026-12-11T22:24:15.250Z	prompt	template=printenv output_bytes=11448 output_sha256=0f2475e691c27f0198baea2bd879db07a40e632949113fd33bd204bbf8ce59ef
+2026-12-11T22:24:15.757Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:24:16.791Z	line	first template=restore-bootcmd
+2026-12-11T22:24:16.797Z	send	piece=1/1 offset=4394201 text=setenv bootcmd "${be_orig_bootcmd}"
+2026-12-11T22:24:16.830Z	echo	ok offset=4394201-4394236
+2026-12-11T22:24:16.832Z	key	Enter template=restore-bootcmd
+2026-12-11T22:24:17.167Z	prompt	template=restore-bootcmd output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:24:17.271Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:24:18.305Z	line	first template=delete
+2026-12-11T22:24:18.311Z	send	piece=1/1 offset=4394241 text=setenv be_boot
+2026-12-11T22:24:18.344Z	echo	ok offset=4394241-4394255
+2026-12-11T22:24:18.346Z	key	Enter template=delete
+2026-12-11T22:24:18.681Z	prompt	template=delete output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:24:18.783Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:24:19.835Z	line	first template=delete
+2026-12-11T22:24:19.863Z	send	piece=1/1 offset=4394260 text=setenv be_ld
+2026-12-11T22:24:20.044Z	echo	ok offset=4394260-4394272
+2026-12-11T22:24:20.057Z	key	Enter template=delete
+2026-12-11T22:24:20.550Z	prompt	template=delete output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:24:20.785Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:24:21.819Z	line	first template=delete
+2026-12-11T22:24:21.824Z	send	piece=1/1 offset=4394277 text=setenv be_go
+2026-12-11T22:24:21.860Z	echo	ok offset=4394277-4394289
+2026-12-11T22:24:21.863Z	key	Enter template=delete
+2026-12-11T22:24:22.203Z	prompt	template=delete output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:24:22.307Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:24:23.341Z	line	first template=delete
+2026-12-11T22:24:23.348Z	send	piece=1/1 offset=4394294 text=setenv be_part
+2026-12-11T22:24:23.381Z	echo	ok offset=4394294-4394308
+2026-12-11T22:24:23.383Z	key	Enter template=delete
+2026-12-11T22:24:23.718Z	prompt	template=delete output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:24:23.824Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:24:24.876Z	line	first template=delete
+2026-12-11T22:24:24.904Z	send	piece=1/1 offset=4394313 text=setenv be_image
+2026-12-11T22:24:25.087Z	echo	ok offset=4394313-4394328
+2026-12-11T22:24:25.100Z	key	Enter template=delete
+2026-12-11T22:24:25.607Z	prompt	template=delete output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:24:25.799Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:24:26.833Z	line	first template=delete
+2026-12-11T22:24:26.840Z	send	piece=1/1 offset=4394333 text=setenv be_orig_bootcmd
+2026-12-11T22:24:26.873Z	echo	ok offset=4394333-4394355
+2026-12-11T22:24:26.876Z	key	Enter template=delete
+2026-12-11T22:24:27.210Z	prompt	template=delete output_bytes=0 output_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+2026-12-11T22:24:27.318Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:24:28.352Z	line	first template=printenv
+2026-12-11T22:24:28.359Z	send	piece=1/1 offset=4394360 text=printenv
+2026-12-11T22:24:28.393Z	echo	ok offset=4394360-4394368
+2026-12-11T22:24:28.395Z	key	Enter template=printenv
+2026-12-11T22:24:29.686Z	prompt	template=printenv output_bytes=11158 output_sha256=4a9589ae3fe29bd785c53203a7b771f2f8f4e65a0f38dbf73306de544b4f7097
+2026-12-11T22:24:29.888Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:24:30.922Z	line	first template=saveenv
+2026-12-11T22:24:30.927Z	send	piece=1/1 offset=4405531 text=saveenv
+2026-12-11T22:24:30.962Z	echo	ok offset=4405531-4405538
+2026-12-11T22:24:30.965Z	key	Enter template=saveenv
+2026-12-11T22:24:31.552Z	prompt	template=saveenv output_bytes=36 output_sha256=06aa341bb6a98ef18807cecbaf972e07c88eada06bb7a29047328fdae4206a40
+2026-12-11T22:24:32.657Z	reset	seq=30 method=human reason=idle-prompt offset=4405579
+2026-12-11T22:24:36.262Z	banner	seq=30 spl=4405686 uboot=4405848
+2026-12-11T22:24:36.315Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:24:40.757Z	key	s offset=4409938
+2026-12-11T22:24:41.091Z	prompt	fresh offset=4409942
+2026-12-11T22:24:41.197Z	tmux	pane=%3 command=picocom log_writer=85705
+2026-12-11T22:24:42.230Z	line	first template=printenv
+2026-12-11T22:24:42.237Z	send	piece=1/1 offset=4409942 text=printenv
+2026-12-11T22:24:42.270Z	echo	ok offset=4409942-4409961
+2026-12-11T22:24:42.273Z	key	Enter template=printenv
+2026-12-11T22:24:43.563Z	prompt	template=printenv output_bytes=11158 output_sha256=4a9589ae3fe29bd785c53203a7b771f2f8f4e65a0f38dbf73306de544b4f7097
+2026-12-11T22:24:44.727Z	reset	seq=31 method=human reason=idle-prompt offset=4421124
+2026-12-11T22:24:48.428Z	banner	seq=31 spl=4421231 uboot=4421393

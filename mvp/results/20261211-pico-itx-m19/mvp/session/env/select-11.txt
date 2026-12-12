@@ -1,0 +1,7 @@
+attempt_utc=2026-12-11T22:22:18Z
+be_image=be-mvp-te-poc-no-inject-gcc.img
+printenv_be_image=be_image=be-mvp-te-poc-no-inject-gcc.img
+select-11-check_sha256=b307444e85a36ec5c9cd8adc1f942631120d5f05546bda6925c87268230db738
+select_check=PASS
+saveenv=OK
+verdict=PASS

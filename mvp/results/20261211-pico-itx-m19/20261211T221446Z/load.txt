@@ -1,0 +1,8 @@
+Autoboot in 2 seconds
+2748416 bytes read in 9 ms (291.2 MiB/s)
+md5 for 140000000 ... 14029efff ==> d310ba544e43070cb678110a2218d5a8
+Moving Image from 0x140000000 to 0x108000000, end=10829f000
+## Flattened Device Tree blob at 3fbe887f0
+   Booting using the fdt blob at 0x3fbe887f0
+   Loading Device Tree to 00000003fbd5f000, end 00000003fbd71557 ... OK
+Starting kernel ...

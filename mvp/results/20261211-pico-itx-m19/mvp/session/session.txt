@@ -1,0 +1,7 @@
+schema=be-mvp-k3-session-v1
+session=20261211-pico-itx-m19
+start_utc=2026-12-11T21:55:08.573Z
+serial_log=<home>/src/spacemit-k3/logs/k3p-boot.log
+serial_log_start=3875902
+tmux_session=console-1
+reset=human

@@ -1,0 +1,7 @@
+attempt_utc=2026-12-11T22:21:36Z
+be_image=be-mvp-te-poc-reader-write-gcc.img
+printenv_be_image=be_image=be-mvp-te-poc-reader-write-gcc.img
+select-10-check_sha256=4d9e5e9918e391bf07cdba05ab7ae43f702080e5e27e618151fe103ea9d6501f
+select_check=PASS
+saveenv=OK
+verdict=PASS

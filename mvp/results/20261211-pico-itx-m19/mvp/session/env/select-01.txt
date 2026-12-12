@@ -1,0 +1,7 @@
+attempt_utc=2026-12-11T22:13:32Z
+be_image=be-mvp-probe-vmid-distinct-gcc.img
+printenv_be_image=be_image=be-mvp-probe-vmid-distinct-gcc.img
+select-01-check_sha256=98951bc39fbb02845a5d2d5582cf8247af11fef6974ec31ce99ecfcb072eee5c
+select_check=PASS
+saveenv=OK
+verdict=PASS
