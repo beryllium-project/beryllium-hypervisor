@@ -2727,6 +2727,22 @@ ENTRY = re.compile(r"MVPINIT 01 START guest=\d+ pid=1")
 FILLED = re.compile(r"MVPINIT 22 RESTART fill (memory|page=0x[0-9a-f]+) "
                     r"words=(\d+) .*")
 DENIED = -4
+# A counted attempt's judge's record ends in PASSED, as run_judge() writes
+# its last line with no finding; a digest compared is a SHA-256 as hashlib
+# writes it. An attempt's boundary record, as tools/evidence.py's
+# boundary_row() reads tests/check-boundary.py's: a boundary-off run's
+# NOT-APPLICABLE record, or a boundary-on run's last line, in its PMP mode.
+# restart's own runs on OWN_OFF's machines boot its off copy (tests/
+# run-qemu.sh's te-poc machines), the others its image, the boundary on;
+# a row's runs are off where its name ends -off (mvp/Makefile's
+# restart_row_off).
+PASSED = "BE_MVP_RESTART: PASS findings=0"
+DIGEST = re.compile(r"[0-9a-f]{64}")
+OFF_RECORD = "BE_MVP_BOUNDARY: NOT-APPLICABLE boundary=off\n"
+ON_RECORD = re.compile(r"BE_MVP_BOUNDARY: (?:PASS|FAIL) image=\S+ pair=\S+ "
+                       r"pmp_mode=(plain|smepmp) control_hart=(?:boot|"
+                       r"confined) .*")
+OWN_OFF = ("plic", "rva23")
 
 
 def counted_units(console, prefixes, stopped):
@@ -2846,19 +2862,42 @@ def counted_units(console, prefixes, stopped):
         findings + ["m: no fill line of the earlier run"] * (not words)
 
 
+def boundary_of(suite, stem, entry, declared):
+    """SUITE's attempt STEM's boundary, on or off, where its attempts.tsv
+    row ENTRY (boundary and pmp_mode), its boundary record there
+    (STEM.boundary.txt, by OFF_RECORD and ON_RECORD), and its run's
+    DECLARED boundary agree; else None."""
+    try:
+        data = (suite / f"{stem}.boundary.txt").read_bytes()
+        last = (data.decode("utf-8").splitlines() or [""])[-1]
+    except (OSError, ValueError):
+        return None
+    match, mode = ON_RECORD.fullmatch(last), entry.get("boundary")
+    agree = (data == OFF_RECORD.encode() and entry.get("pmp_mode") == "-") \
+        if mode == "off" else bool(match) and match[1] == entry.get(
+            "pmp_mode")
+    return mode if agree and mode == declared else None
+
+
 def counts_record(rows, runs, own, references, prefixes, bind=True):
     """5.5's counts (the claim's clause's [n], [m], [p], [k], and [j])
     from restart's own runs in the suite OWN and its rows' in RUNS (each
     BUILD/qemu/NAME of tests/run-qemu.sh's), each run's attempt that
     passed, its judge's record too: (the record's lines after its head,
-    the findings that refuse it). Each run that COUNTS_RULE leaves out is
-    an apart line, its reasons case-16, switch, or boundary-off (its
-    attempt's, in its suite's attempts.tsv); each unit line names its
-    attempt by its stem and its judge's record's SHA-256 (counted_units()
-    for each word); an n line names, where BIND, the attempt's image as
-    it now is (attempts.tsv's elf and its SHA-256 now), and the log
-    reference in REFERENCES (BUILD/restart-tests/references/gcc) that the
-    build made of that image, with the restarting VS domain's as-placed
+    the findings that refuse it). Each run's attempt, the last that its
+    suite's summary.txt names, has a boundary on which its attempts.tsv
+    row, its boundary record, and the run's declared boundary (its row's,
+    or OWN_OFF's) agree (boundary_of()). Each run that COUNTS_RULE leaves
+    out is an apart line, its reasons case-16, switch, or boundary-off
+    (that boundary); every other run's attempt passed there, in its
+    attempts.tsv row, and in its judge's record (its last line PASSED),
+    and its console is that row's capture (capture_sha256). Each unit line
+    names its attempt by its stem and its judge's record's SHA-256
+    (counted_units() for each word); an n line names, where BIND, the
+    attempt's image as it now is (attempts.tsv's elf and its SHA-256 now,
+    a digest), and the log reference in REFERENCES
+    (BUILD/restart-tests/references/gcc) that the build made of that image
+    and that judged the attempt, with the restarting VS domain's as-placed
     ranges (mvp/docs/log-profile.md); m sums words. p and none come from
     restart's own runs alone: 5.5's [p] counts the restarts of 5.2's runs
     3, 4, and 6, which are those runs' stages."""
@@ -2888,33 +2927,50 @@ def counts_record(rows, runs, own, references, prefixes, bind=True):
     for suite, table, (chain, name), row in plan:
         switches = row["switches"] if row else []
         verdict, number = table.get((chain, name), ("absent", "0"))
-        entry = attempt(suite, chain, name, number)
+        entry, stem = attempt(suite, chain, name, number), \
+            f"{chain}-{name}.{number}"
+        if row:
+            side = "off" if row["name"].endswith("-off") else "on"
+        else:
+            side = "off" if name[len("restart-"):] in OWN_OFF else "on"
+        mode = boundary_of(suite, stem, entry, side)
+        if mode is None:
+            wrong.append(f"{chain}/{name} {verdict}: no attempt whose "
+                         f"attempts.tsv row, boundary record, and declared "
+                         f"boundary ({side}) agree")
+            continue
         why = ["case-16"] * ("attackers" in (row or {}).get("cases", [])) + [
             "switch"] * bool(set(switches) - {"STOP"}) + [
-                "boundary-off"] * (entry.get("boundary") == "off")
+                "boundary-off"] * (mode == "off")
         if why:
             apart.append(f"apart {chain}/{name} reason={','.join(why)} "
                           f"switches={','.join(switches) or '-'}")
             continue
-        stem = f"{chain}-{name}.{number}"
         try:
             record = (suite / f"{stem}.restart.txt").read_bytes()
-            console = (suite / f"{stem}.console.log").read_text(
-                encoding="utf-8", errors="replace")
+            capture = (suite / f"{stem}.console.log").read_bytes()
         except OSError:
-            record, console = b"", ""
-        if verdict != "PASS" or not record.endswith(b"\n") or not \
-                record.splitlines()[-1].startswith(b"BE_MVP_RESTART: PASS "):
+            record, capture = b"", b""
+        if verdict != "PASS" or entry.get("verdict") != "PASS" or not \
+                record.endswith(b"\n") or record.splitlines()[-1] != \
+                PASSED.encode():
             wrong.append(f"{chain}/{name} {verdict}: no attempt that passed, "
                          f"its judge's record too")
             continue
+        if hashlib.sha256(capture).hexdigest() != entry.get("capture_sha256"):
+            wrong.append(f"{stem}: its console is not its attempt's capture "
+                         f"(attempts.tsv's capture_sha256)")
+            continue
+        console = capture.decode("utf-8", "replace").replace(
+            "\r\n", "\n").replace("\r", "\n")
         elf = entry.get("elf", "")
         try:
             now = hashlib.sha256((suite.parent.parent / elf).read_bytes(
                 )).hexdigest() if elf else "missing"
         except OSError:
             now = "missing"
-        if bind and entry.get("elf_sha256") != now:
+        if bind and not (DIGEST.fullmatch(now) and entry.get("elf_sha256") ==
+                         now):
             wrong.append(f"{stem} ran {elf or 'no image'} "
                          f"{entry.get('elf_sha256')}, not its image as it "
                          f"now is ({now}): run it again")
@@ -2928,7 +2984,8 @@ def counts_record(rows, runs, own, references, prefixes, bind=True):
         for word, domain, at, fields in found:
             if word == "n":
                 fields = n_fields(row, references, domain,
-                                  suite.parent.parent / elf, now, bind, wrong)
+                                  suite.parent.parent / elf, now, bind, wrong,
+                                  suite / f"{stem}.result.json")
             units.append(f"{word} {stem} {sha} domain={domain} run={at} "
                          f"{fields}".rstrip())
     tally = lambda word: sum(line.startswith(word + " ") for line in units)
@@ -2942,14 +2999,16 @@ def counts_record(rows, runs, own, references, prefixes, bind=True):
         wrong
 
 
-def n_fields(row, references, domain, elf, elf_sha256, bind, wrong):
+def n_fields(row, references, domain, elf, elf_sha256, bind, wrong, result):
     """An n line's fields: the attempt's image (its boot ELF's SHA-256),
     and its log reference's SHA-256 with VS DOMAIN's as-placed ranges
-    (each object, base, length, and digest); where BIND, the reference
-    made of that image's build (its monitor's ELF and its boot image,
-    beside the boot ELF, as they now are: mvp/Makefile's reference rule
-    for a row). The row's window witness must be the placed one (5.3, row
-    1: the Image and the tree, every other word zero, no canary left)."""
+    (each object, base, length, and digest). The reference is the one
+    that judged the attempt (the log reference's SHA-256 in RESULT, its
+    capture check's record); where BIND, it was made of that image's build
+    (its monitor's ELF and its boot image, beside the boot ELF, as they
+    now are: mvp/Makefile's reference rule for a row). The row's window
+    witness must be the placed one (5.3, row 1: the Image and the tree,
+    every other word zero, no canary left)."""
     path = references / f"{row['name']}.json"
     try:
         data = path.read_bytes()
@@ -2959,6 +3018,13 @@ def n_fields(row, references, domain, elf, elf_sha256, bind, wrong):
     except (OSError, ValueError, KeyError, TypeError) as error:
         wrong.append(f"{path}: no log reference ({error})")
         return ""
+    try:
+        judged = json.loads(result.read_bytes())["log"]["reference"]
+    except (OSError, ValueError, KeyError, TypeError):
+        judged = None
+    if judged != hashlib.sha256(data).hexdigest():
+        wrong.append(f"{path}: not the log reference that judged its "
+                     f"attempt ({result.name}: {judged})")
     if row.get("oracle", {}).get("window") != "placed":
         wrong.append(f"{row['name']}: a stopped row whose window witness is "
                      f"not the placed one")
@@ -3221,38 +3287,51 @@ def counts_cases(check, work):
         "restart-k3-like": [restarted, "BE_MVP_G1: " + start.format(1),
                             restarted.replace(" run=2 ", " run=3 ")]}
     tables = {runs: [], own: []}
+    sha = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
 
-    def made(suite, chain, name, image, boundary="on", verdict="PASS"):
-        stem = f"{chain}-{name}.1"
+    def made(suite, chain, name, image, boundary="on", verdict="PASS",
+             number="1", console=None):
+        stem = f"{chain}-{name}.{number}"
         elf = build / chain / ("." if suite == own else
                                "restart-tests") / image / "be-mvp-boot.elf"
         elf.parent.mkdir(parents=True, exist_ok=True)
         elf.write_text(f"{image}\n", encoding="ascii")
-        (suite / f"{stem}.console.log").write_text("\r\n".join(
-            consoles.get(name, [])) + "\r\n", encoding="utf-8")
+        log = suite / f"{stem}.console.log"
+        log.write_text("\r\n".join(consoles.get(name, []) if console is None
+                                   else console) + "\r\n", encoding="utf-8")
         (suite / f"{stem}.restart.txt").write_text(
             f"BE_MVP_RESTART: {verdict} findings=0\n", encoding="ascii")
+        mode = "-" if boundary == "off" else "plain"
+        (suite / f"{stem}.boundary.txt").write_text(
+            OFF_RECORD if boundary == "off" else on_record, encoding="ascii")
         tables[suite].append((chain, name, verdict, "\t".join((
-            chain, name, "1", "0", "0", verdict, "0" * 64,
-            elf.relative_to(build).as_posix(), hashlib.sha256(
-                elf.read_bytes()).hexdigest(), boundary))))
+            chain, name, number, "0", "0", verdict, sha(log),
+            elf.relative_to(build).as_posix(), sha(elf), boundary, mode))))
 
     def write(suite):
         (suite / "attempts.tsv").write_text("\n".join(
             ["toolchain\trun\tattempt\tboot_hart\tqemu_exit\tverdict\t"
-             "capture_sha256\telf\telf_sha256\tboundary"] + [
+             "capture_sha256\telf\telf_sha256\tboundary\tpmp_mode"] + [
                  item[3] for item in tables[suite]]) + "\n",
             encoding="ascii")
+        last = {(chain, name): (verdict, item.split("\t")[2]) for chain,
+                name, verdict, item in tables[suite]}
         (suite / "summary.txt").write_text("".join(
-            f"BE_MVP_QEMU[{chain}/{name}]: {verdict} attempts=1\n"
-            for chain, name, verdict, _ in tables[suite]) +
-            f"BE_MVP_QEMU: PASS runs={len(tables[suite])} attempts="
+            f"BE_MVP_QEMU[{chain}/{name}]: {verdict} attempts={number}\n"
+            for (chain, name), (verdict, number) in last.items()) +
+            f"BE_MVP_QEMU: PASS runs={len(last)} attempts="
             f"{len(tables[suite])} refused=0\n", encoding="ascii")
+    on_record = ("BE_MVP_BOUNDARY: PASS image=x pair=restart pmp_mode=plain "
+                 "control_hart=confined harts=0:confined\n")
     for name in ("t-x", "r-x", "c-x", "h-x"):
         made(runs, "gcc", name, name)
     for name in ("c-x-off", "c-x-off-rva23"):
         made(runs, "gcc", name, "c-x-off", "off")
-    made(own, "gcc", "restart-k3-like", "restart")
+    # A retry: its first attempt MARGIN (its units twice), its second the
+    # one that the summary names and that counts.
+    made(own, "gcc", "restart-k3-like", "restart", verdict="MARGIN",
+         console=consoles["restart-k3-like"] * 2)
+    made(own, "gcc", "restart-k3-like", "restart", number="2")
     made(own, "gcc", "restart-rva23", "restart-off", "off")
     # Another scenario's passing run in the own suite, with its
     # attempts.tsv row and no judge's record of restart's.
@@ -3273,6 +3352,9 @@ def counts_cases(check, work):
         {"domain": domain, "object": item, "base": "0x1", "length": "0x2",
          "digest": item[0] * 64} for domain in (0, 1) for item in (
              "kernel-image", "device-tree")]}), encoding="ascii")
+    judged = runs / "gcc-t-x.1.result.json"
+    judged.write_text(json.dumps({"log": {"reference": sha(reference)}}),
+                      encoding="ascii")
     prefixes = ["BE_MVP_G0: ", "BE_MVP_G1: "]
     lines, wrong = counts_record(rows, runs, own, references, prefixes)
     words = {line.split()[0] for line in lines}
@@ -3295,10 +3377,11 @@ def counts_cases(check, work):
                                            f"device-tree=0x1:0x2:{'d' * 64}")
                                  for line in lines), lines)
     check("a p line, credited by the guest's entry line in its new run; "
-          "a none line, a restart without one",
-          any(line.startswith("p gcc-restart-k3-like.1 ") and line.endswith(
+          "a none line, a restart without one; from the attempt that the "
+          "summary names, not the MARGIN one before it",
+          any(line.startswith("p gcc-restart-k3-like.2 ") and line.endswith(
               " domain=1 run=2 restarted=1 entry=2") for line in lines) and
-          any(line.startswith("none gcc-restart-k3-like.1 ") and
+          any(line.startswith("none gcc-restart-k3-like.2 ") and
               line.endswith(" domain=1 run=3 restarted=3") for line in lines),
           lines)
     check("counts: a row's restart is no p (5.5: 5.2's runs 3, 4, and 6)",
@@ -3312,16 +3395,39 @@ def counts_cases(check, work):
           "restart's, and no finding", not wrong and not any(
               "anchor" in line for line in lines), (lines, wrong))
 
+    def changed(files, test, bind=True):
+        """counts_record() with FILES changed for it and put back after it
+        (each path's new bytes, a function of its text, or None, removed),
+        its findings tested by TEST: (TEST's verdict, the findings)."""
+        saved = {path: path.read_bytes() if path.exists() else None
+                 for path in files}
+        for path, new in files.items():
+            if new is None:
+                path.unlink()
+            else:
+                path.write_bytes(new(saved[path].decode()).encode()
+                                 if callable(new) else new)
+        found = counts_record(rows, runs, own, references, prefixes, bind)
+        for path, old in saved.items():
+            path.unlink(missing_ok=True)
+            if old is not None:
+                path.write_bytes(old)
+        return test(*found), found
+
+    def tsv(name, old, new):
+        """An attempts.tsv's text with run NAME's rows' OLD made NEW."""
+        return lambda text: "".join(
+            line.replace(old, new) if line.startswith(f"gcc\t{name}\t")
+            else line for line in text.splitlines(True))
+
     def again(name, edit, test, bind=True):
         """counts_record() with RUN's console edited by EDIT (a function
-        of its lines), its findings tested by TEST."""
+        of its lines), its capture's SHA-256 with it, its findings tested
+        by TEST."""
         path = runs / f"gcc-{name}.1.console.log"
-        saved = path.read_bytes()
-        path.write_text("\r\n".join(edit(consoles[name])) + "\r\n",
-                        encoding="utf-8")
-        found = counts_record(rows, runs, own, references, prefixes, bind)
-        path.write_bytes(saved)
-        return test(*found), found
+        new = ("\r\n".join(edit(consoles[name])) + "\r\n").encode()
+        return changed({path: new, runs / "attempts.tsv": tsv(
+            name, sha(path), hashlib.sha256(new).hexdigest())}, test, bind)
     for name, run, edit, want in (
             ("a refused audit line without its requester's account", "r-x",
              lambda lines: [line for line in lines if line != account],
@@ -3479,6 +3585,70 @@ def counts_cases(check, work):
         "0" * 64, made[0]), encoding="ascii")
     check("counts: a reference made of another image",
           any("made of another image" in text for text in found[1]), found)
+    tables_file, scrubbed = runs / "attempts.tsv", json.dumps({
+        "ranges": json.loads(reference.read_bytes())["ranges"]}).encode()
+    agree = ("gcc/{} PASS: no attempt whose attempts.tsv row, boundary "
+             "record, and declared boundary ({}) agree")
+    unpassed = "gcc/r-x PASS: no attempt that passed, its judge's record too"
+    for name, files, want in (
+            ("an attempts.tsv row whose verdict is not PASS",
+             {tables_file: tsv("r-x", "\tPASS\t", "\tFAIL\t")}, unpassed),
+            ("a console that is not its attempt's capture",
+             {runs / "gcc-r-x.1.console.log": lambda text: text + "x\r\n"},
+             "gcc-r-x.1: its console is not its attempt's capture"),
+            ("a judge's record of PASS with a finding",
+             {record: b"BE_MVP_RESTART: PASS findings=1\n"}, unpassed),
+            ("an absent image, its attempts.tsv digest missing too",
+             {elf: None, tables_file: tsv("t-x", image, "missing")},
+             "gcc-t-x.1 ran gcc/restart-tests/t-x/be-mvp-boot.elf missing, "
+             "not its image as it now is (missing): run it again"),
+            ("a reference without its images' digests, its images absent",
+             {reference: scrubbed, elf.parent / "be-mvp.elf": None,
+              elf.parent / "be-mvp-boot.img": None, judged: json.dumps(
+                  {"log": {"reference": hashlib.sha256(scrubbed).hexdigest(
+                      )}}).encode()}, "made of another image"),
+            ("a reference re-pinned, not the one that judged its attempt",
+             {reference: lambda text: text.replace('"k' + "k" * 63,
+                                                   '"0' + "k" * 63, 1)},
+             "not the log reference that judged its attempt"),
+            ("a boundary neither on nor off",
+             {tables_file: tsv("r-x", "\ton\tplain", "\tmaybe\tplain")},
+             agree.format("r-x", "on")),
+            ("an off copy's record, its attempts.tsv row saying on",
+             {tables_file: tsv("c-x-off", "\toff\t-", "\ton\tplain")},
+             agree.format("c-x-off", "off")),
+            ("an off run whose boundary record is an on run's",
+             {runs / "gcc-c-x-off.1.boundary.txt": on_record.encode()},
+             agree.format("c-x-off", "off")),
+            ("an on run whose boundary record is an off run's",
+             {runs / "gcc-r-x.1.boundary.txt": OFF_RECORD.encode()},
+             agree.format("r-x", "on")),
+            ("a row's run that the suite lacks, though its row sets it apart",
+             {runs / "summary.txt": lambda text: text.replace(
+                 "BE_MVP_QEMU[gcc/h-x]: PASS attempts=1\n", "").replace(
+                     "runs=6", "runs=5")},
+             agree.format("h-x", "on").replace(" PASS: ", " absent: ")),
+            ("an off run's boundary record with carriage returns",
+             {runs / "gcc-c-x-off.1.boundary.txt": OFF_RECORD.replace(
+                 "\n", "\r\n").encode()}, agree.format("c-x-off", "off")),
+            ("an off run's attempts.tsv row with a PMP mode",
+             {tables_file: tsv("c-x-off", "\toff\t-", "\toff\tplain")},
+             agree.format("c-x-off", "off")),
+            ("an on row's run made off, its row and its record both",
+             {tables_file: tsv("r-x", "\ton\tplain", "\toff\t-"),
+              runs / "gcc-r-x.1.boundary.txt": OFF_RECORD.encode()},
+             agree.format("r-x", "on")),
+            ("an own run of the off copy made on, its row and record both",
+             {own / "attempts.tsv": tsv("restart-rva23", "\toff\t-",
+                                        "\ton\tplain"),
+              own / "gcc-restart-rva23.1.boundary.txt": on_record.encode()},
+             agree.format("restart-rva23", "off")),
+            ("a boundary record in another PMP mode than its row's",
+             {runs / "gcc-r-x.1.boundary.txt": on_record.replace(
+                 "plain", "smepmp").encode()}, agree.format("r-x", "on"))):
+        held, found = changed(files, lambda lines, wrong: any(
+            want in text for text in wrong))
+        check(f"counts: {name}", held, found)
     del rows["h-x"]
     found = counts_record(rows, runs, own, references, prefixes)
     check("counts: a run of the suite that is no row's",
