@@ -1598,9 +1598,13 @@ another word than the attempt's where the attempt was written `PASS`,
 `UNMET`, or `MARGIN`; such a record beside an attempt of any other run;
 and a counts' record (`io-service`'s since M15-4, `remap`'s since M16,
 `restart`'s since M18) whose head is not this tree's inputs, a unit of
-which names an attempt that did not pass, or which did not finish, and
+which names an attempt that did not pass, or which did not finish;
 `remap`'s where its lines are not exactly those that the bundle derives
-again from its runs (sections 12, 14, and 15). The bundle holds:
+again from its runs; and, since M18-4, `restart`'s where the log
+reference that an `n` line names is missing from the build, is not
+that row's log reference, has not its pin beside it, or is not the file
+whose SHA-256 the line gives (sections 12, 14, and 15). The bundle
+holds:
 
 | Path | Contents |
 | --- | --- |
@@ -1615,6 +1619,7 @@ again from its runs (sections 12, 14, and 15). The bundle holds:
 | `qemu/restart-tests/` | Where the build has `restart` (M18): its test runs (section 15), likewise, with each attempt's judge's record (`<stem>.restart.txt`), a `MARGIN` one's too, and a hooked image's hook record and its plan under `qemu/restart-tests/breach/`; no log export |
 | `sessions/` | M7's typed sessions: `sessions.txt`, `sessions.tsv`, and each attempt's capture, checker output, checker record, oracle record, keys, nonce, session record, and waits, and its export, `log.json` (below), under `<toolchain>/<image>/attempt-<n>/` |
 | `references/` | Every post-link reference manifest with its pin, `<toolchain>/<image>.json` and `.sha256`, as `build/mvp/references/` holds them |
+| `restart-tests/references/gcc/` | Where the build has `restart` (M18-4): the log reference of each row that an `n` line of `records/restart-counts.txt` names, `<row>.json`, with its pin, `<row>.sha256`, as `build/mvp/restart-tests/references/gcc/` holds them, each the file whose SHA-256 the line's `reference_sha256=` gives; no other row's |
 | `refusals.tsv` | For each QEMU run and U-Boot rehearsal case: the attempts, the refused attempts, the boot harts, and the final verdict |
 | `costs.tsv` | The costs the capture checker derives from each passing run's tick fields, recorded only |
 | `rehearsal/` | Each U-Boot rehearsal case made on the current board image and judged against the current reference: its `status.txt` and each attempt's `console.log`, `check.txt`, `result.json`, `oracle.json`, `session.txt`, `typed.txt`, and `log.json`; and `summary.txt` when every case was |
@@ -4042,7 +4047,7 @@ after the machine had stopped. It is one run of one scenario.
   differently under `BE_MVP_REMAP`. For every other image each reading
   stands.
 
-## 15. Restart, notifications, and a vocabulary, under emulation (M18)
+## 15. Restart, notifications, and a management vocabulary, under emulation (M18)
 
 This section is about M18, MVP 2.0's step (5): a VS domain that can be
 restarted, by its own reboot or by a peer's request, notifications
@@ -4052,8 +4057,10 @@ terminate, resume, restart, notify, and take). The
 [design](../../planning/mvp-m18-design.md) decides the plan's
 seventeen rows, with the evidence for each invariant of Revision 7 of
 [security model v1](../../planning/security-model-v1.md). Everything
-below is emulation: nothing runs on the board, the CHERI variant builds
-no `restart` image, and no claim's page changes.
+below is emulation: nothing runs on the board, and the CHERI variant
+builds no `restart` image. No earlier claim's page changes: M18's claim
+has a page of its own, [claim-restart.md](claim-restart.md) (below,
+"The claim, and its counts").
 
 ### What `restart` is
 
@@ -4617,7 +4624,54 @@ own lines alone; the same finding elsewhere fails. These rows show what
 a breached hart can do, which the limit's sentences of the design's
 5.5 state; they add to no count.
 
-### The claim's counts
+### The claim, and its counts
+
+M18's claim is on its own page, [claim-restart.md](claim-restart.md):
+a clause, and the required limit with which each part of it is read.
+Its words are the design's 5.5, unchanged, and the page reads them
+beside MVP 1.0's required limit. It is not MVP 1.0's claim, and
+[claim.md](claim.md), [claim-boundary.md](claim-boundary.md),
+[claim-device.md](claim-device.md), and
+[claim-mappings.md](claim-mappings.md) do not change. The claim ledger
+holds its rows as a set of their own, apart from the release's and the
+M11, M15, and M16 candidates':
+[claim-ledger-restart.md](claim-ledger-restart.md), one row for each of
+the clause's four parts (cut at its semicolons), with its methods and
+evidence, and one for each of the limit's fourteen sentences, with a
+note. `./mvp/mvp claim-ledger render` writes it with the other four
+tables, and `./mvp/mvp claim-ledger check` checks every set: this one by
+the rules of the earlier candidates' sets, among them that its rows are
+the page's words and that no text of it names a row of another set.
+Each part of the clause rests on the semantic checkers and on
+emulation; the first, the third, and the fourth on adversarial tests
+too; and the third, the requests, on a host unit test as well. The
+clause states tested runs alone: no part of it rests on a proof about
+the abstract model.
+
+Five statements of the clause are counts: "each of [n] tested
+restarts, stopped at its completion point", "none of the [m] canary
+words", "each of [p] other tested restarts", "each of [k] tested
+requests outside its grant", and "each of [j] tested notifications".
+The page writes each with its own letter until the gates have run at
+the candidate, and then the total of its kind in the gates' record, in
+groups of three digits where it has more than three. One unit of each,
+always in an attempt that passed of a run that the counts' record
+counts (below):
+
+| Count | One unit |
+| --- | --- |
+| `[n]` | One boot stopped at its restart's completion point: an attempt of a row whose one test switch is the cut point's, `STOP`, with its image's SHA-256, its log reference's (the one that judged the attempt), and the restarting VS domain's kernel Image and device tree as placed (`mvp/docs/log-profile.md`) |
+| `[m]` | One canary word that the restarting VS domain's guest wrote in its earlier run, in one of those boots, by its fill lines: in its page of the channel, the response page at `0x84001000`, and in the free memory of its kernel, in its window |
+| `[p]` | One restart in one of `restart`'s own runs (its stages for the design's 5.2, runs 3, 4, and 6) whose new run's guest printed its init's first line. A row's restarts count for none |
+| `[k]` | One request refused `SBI_ERR_DENIED` (no grant, no binding, a bit that the binding does not name, or the caller itself): its audit line, paired with its guest's account of the same function |
+| `[j]` | One notification made pending: the audit line of a notify that succeeded, or a notice's receipt. Each whose every bit the receiver's run then took by FID 5 is told apart too, as `taken` |
+
+Some of `restart`'s rows are built on its seven test scenarios (above),
+each `restart` with its grants or its bindings changed: a configuration
+of its own, with an image of its own. Some of the tested requests and
+notifications are theirs. That the clause's "In the `restart`
+scenario" counts the runs of those rows is a reading, which the
+responsible human's sign-off of the result decides.
 
 After the runs, `tests/check-restart.py counts` writes the record of
 the design's 5.5, `records/restart-counts.txt`, from the check's own
@@ -4632,25 +4686,26 @@ run is left out:
 > changes nothing before the completion point); each run left out is an
 > apart line, with its reasons and its switches
 
-Then an `apart` line for each run left out, with its reasons; a line
-for each unit, naming its attempt and the SHA-256 of its judge's
-record; and last the totals. The units:
+The clause speaks of the tested runs "with honest HS code". The
+design's 5.5 has the hostile-monitor images' results and the
+boundary-off copies' add to no count, and a test switch builds the
+monitor with a step changed or left out, but the cut point's, which
+stops the boot at its completion point and changes nothing before it.
+Then an `apart` line for each run left out, with its reasons
+(`case-16`, `switch`, or `boundary-off`) and its switches; a line for
+each unit, its word first, naming its attempt and the SHA-256 of its
+judge's record; a `none` line for a restart of `restart`'s own runs
+whose new run printed nothing before the boot's end, which no total
+counts; and last the totals:
 
-- `n`, a boot stopped at its restart's completion point (a row whose
-  one switch is the cut point's), with its image's SHA-256, its log
-  reference's, and the restarting VS domain's Image and tree as
-  placed;
-- `m`, the words that the restarting VS domain's guest wrote in its
-  earlier run, by where (its page of the channel, the response page at
-  `0x84001000`; and the free memory of its kernel, in its window), from
-  its fill lines;
-- `p`, a restart of `restart`'s own runs whose new run's guest printed
-  its init's first line (a row's restarts count for none);
-- `k`, a request refused `SBI_ERR_DENIED` (no grant, no binding, a bit
-  that the binding does not name, or the caller itself), its audit
-  line paired with its guest's account of the same function;
-- `j`, a notification made pending: the audit line of a notify that
-  succeeded, or a notice's receipt.
+```text
+BE_MVP_RESTART_COUNTS: n=N m=N p=N k=N j=N taken=N apart=N
+```
+
+`taken` counts the `j` units whose every bit the receiver's run then
+took by FID 5; `apart`, the runs left out. One take can credit several
+`j` units whose bits coalesced in the receiver's word, each counted once
+as taken, by the console's order of their lines and the take's.
 
 In the whole check of 2026-12-10 named above, the counts' record's last
 line:
@@ -4659,15 +4714,86 @@ line:
 BE_MVP_RESTART_COUNTS: n=2 m=13108220 p=15 k=18 j=53 taken=36 apart=62
 ```
 
-`taken` counts the `j` units whose every bit the receiver's run then
-took by FID 5, 36 of the 53; `apart`, the runs left out. The two `n` are
-`t-canary`'s runs on `k3-like` and `k3-like-smepmp`, whose `m` are 510
-words of the response page and 6,553,600 of memory in each; the 15 `p`
-are five restarts in each of `restart`'s three runs under the boundary
-(its four boundary-off runs, on `rva23` and `plic`, are apart). The
-evidence bundle holds the record's head to the tree, each unit to an
-attempt of its own runs that passed, and its last line to the totals'
-form; it does not count again.
+The two `n` are `t-canary`'s runs on `k3-like` and `k3-like-smepmp`,
+whose `m` are 510 words of the response page and 6,553,600 of memory in
+each; the 15 `p` are five restarts in each of `restart`'s three runs
+under the boundary (its four boundary-off runs, on `rva23` and `plic`,
+are apart); 36 of the 53 `j` were taken. The evidence bundle holds the
+record's head to the tree, each unit to an attempt of its own runs that
+passed, and its last line to the totals' form; it does not count again.
+Since M18-4 it also holds the log reference that each `n` line names:
+the build's reference of the row whose test image the line's attempt
+ran, which must be that row's log reference, with its pin beside it, the
+file whose SHA-256 the line's `reference_sha256=` gives, and the one
+that judged the line's attempt, whose SHA-256 that attempt's
+`result.json` records. It copies each, with its pin, to
+`restart-tests/references/gcc/`.
+
+`check-restart.py counts` writes the counts' record in `check` (the test
+rows, above), into `records/restart-counts.txt` of the development
+bundle (`host/records/restart-counts.txt` in a gates' record). Before it
+counts a run or sets it apart, the run's last attempt, by its suite's
+summary, must have a boundary on which three things agree: its row in
+`attempts.tsv` (`boundary` and `pmp_mode`), its boundary record, and the
+run's declared boundary (a row's run is off where the row's name ends
+`-off`, and one of `restart`'s own runs where its machine is `rva23` or
+`plic`). Each run that it counts must have an attempt that passed, by
+its suite's summary, by its row in `attempts.tsv`, and by its judge's
+record, whose last line is exactly `BE_MVP_RESTART: PASS findings=0`;
+that attempt's console must be the capture that its row names
+(`capture_sha256`). Otherwise, and where a row's run is missing from its
+suite, it writes nothing and the check fails. A gates' record holds the
+counts' record and each judge's record that its lines name, with each
+attempt's capture check's record and boundary record beside it, under
+`host/qemu/` and `host/qemu/restart-tests/`, as the build wrote them, so
+that each line's SHA-256 can be checked there, and the log references
+that its `n` lines name, with their pins, under
+`host/restart-tests/references/gcc/`. `check-restart.py counts` itself
+cannot be run on such a record: it binds each counted attempt to its
+boot ELF as the build holds it, and each `n` line's log reference to
+that image's build, the monitor's ELF and boot image beside the boot
+ELF, and a gates' record holds none of those images (the README's open
+item 202).
+
+`./mvp/mvp claim-ledger check` requires the clause to have its five
+counts, once each and in that order, and refuses a clause that does not.
+Until a clause row of the ledger's set cites the gates' record, it
+requires each count to be its letter, and refuses a figure. Then it
+requires one of those rows to cite the record's `MANIFEST.sha256`, which
+a digest of the ledger binds; and the record's
+`host/records/restart-counts.txt` to be, line for line and with a
+newline after its last, the record that it derives itself. That record's
+head is the schema, the SHA-256 of the test rows' declaration and of the
+list of 5.3's cases as the set's named tree holds them (read by git),
+and of the expectation that the gates' record holds, and the counter's
+rule. Its runs, in their order, are `restart`'s own seven (which must be
+the only runs of the ordinary suite whose name begins `restart-`), then
+each declared row's on each of its machines, in the declaration's order.
+Each run's last attempt, by its suite's summary, must have a boundary on
+which its row in `attempts.tsv`, its boundary record, and the run's
+declared boundary agree (an own run's declared boundary by its machine;
+with git, a row's by its name). Each run that the rule leaves out is an
+`apart` line, with its reasons and its switches. Each other run gives
+its unit lines, each naming the run's one attempt that passed by its
+suite's summary and its row in `attempts.tsv`, whose console is that
+attempt's capture, and the SHA-256 of that attempt's judge's record,
+which the record's manifest lists and whose last line is exactly
+`BE_MVP_RESTART: PASS findings=0`. An `n` line also gives its image, a
+SHA-256 that the record's `images.sha256` lists, and its row's log
+reference, which the gates' record holds with its pin: the one that
+judged the attempt (by its `result.json`), made of that image's build
+(the monitor's ELF and boot image that `images.sha256` lists beside it),
+and giving the restarting VS domain's Image and tree as placed. The last
+line gives the totals. Each count is then its kind's total there, in
+groups of three digits where it has more than three. Without git, the
+check holds what the record alone gives, and says that the tree's inputs
+were not checked (the README's open item 204).
+
+The candidate's commit holds the target digests and the litmus record,
+derived again from a commit that the responsible human signed (the
+design's 7.2, point 3; the README's open item 194). M18 adds no litmus
+test. `./mvp/mvp verify` runs at the candidate with every suite, as a
+gate.
 
 ### The model's gate
 
@@ -4853,6 +4979,12 @@ Beryllium MVP lifecycle model (M18): PASS modules=7 statements=222 theorems=44 l
   stage 1, Model 0.2, and Model 0.3 are not asserted of M18's images.
   Each step of the model is atomic, so it says nothing of a weaker
   memory order; M18 adds no shared word, so it adds no litmus test.
+- **The claim's counts are of tested runs.** Each count of
+  [claim-restart.md](claim-restart.md) is a number of units in the runs
+  that the counts' record counts, under emulation and with honest HS
+  code, each read with the page's required limit. It says nothing of a
+  restart, a request, or a notification that no run tested, nor of a
+  run that the record puts apart.
 
 This guide documents responsible-human accepted MVP 1.0 release
 candidate 4, exact commit `d70a8535` (`RC4`, accepted 2026-11-05), over
