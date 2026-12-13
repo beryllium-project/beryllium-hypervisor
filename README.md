@@ -65,6 +65,23 @@
 > `20261207-cheri-check-m16-candidate/`. Nothing of it ran on a board,
 > and the released images change no mapping while they run.
 >
+> **M18, restart, notifications, and a management vocabulary**, is the
+> fifth of MVP 2.0's seven steps ([its plan](planning/mvp-m18-plan.md)).
+> In one fixed scenario under emulation, `restart`, a VS domain is
+> restarted on its own hart, with its kernel Image and device tree as
+> measured at launch placed again from a pristine copy, resumed after a
+> pause, and notified by another VS domain, each action by a grant or a
+> binding sealed with the configuration. What is claimed of it, with the
+> limit that the claim is read with, is
+> [`mvp/docs/claim-restart.md`](mvp/docs/claim-restart.md); its
+> evidence record, which holds its result, is
+> [`planning/mvp-m18-evidence.md`](planning/mvp-m18-evidence.md); and
+> the records of its gates are
+> [`mvp/results/20261213-m18-candidate/`](mvp/results/20261213-m18-candidate/rc.txt)
+> and, beside it, `20261213-verify-m18-candidate/` and
+> `20261213-cheri-check-m18-candidate/`. Nothing of it ran on a board,
+> and the released images restart no VS domain.
+>
 > **The project's CHERI platform work** came first, from the research
 > branch `cheri-platform`: a CHERI-aware variant of the monitor and
 > CHERI Linux guests, run on RISC-V CHERI v0.9.3 under emulation, as

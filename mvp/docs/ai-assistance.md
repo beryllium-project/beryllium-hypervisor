@@ -2664,3 +2664,41 @@ are added with the result.
 
 No AI system accepted a result, re-set a limit, changed the claim's
 words, added a `Signed-off-by`, or pushed.
+
+**Added with the result.** The second part: the gates, their records,
+the candidate named, and the evidence record's section filled, which
+holds the result.
+
+- **The gates and their records.** The owner session ran the ten gates
+  at the candidate, each from a clean clone, with no other heavy step on
+  the workstation. It made the three records with the record tool, read
+  the verifier's record against two before it, M16's candidate's and
+  the run at M18-3f's point, and ran the checks at the result's commits.
+  No sub-agent took part.
+- **The candidate named.** The result's scratch tool is the first
+  part's fourth sub-agent's. It read the gates' record and the restart
+  counts' record in it, and named the candidate's tree in the ledger's
+  set. From that record it wrote each count and each note's numbers.
+  It also wrote the page's section on the candidate, and the guide's
+  and the README's result sentences. Before its use, the owner session
+  did three things:
+  - set the tool to the candidate;
+  - moved one of its pins, which the words' last changes had left
+    behind;
+  - tried it again on a made-up gates' record over the candidate's own
+    tree.
+- **The evidence record's section filled.** The first part's drafter
+  wrote a scratch tool that fills the draft's slots from the gates' own
+  logs and records, each slot from its listed source. The owner session
+  read the tool line by line, changed two of its rules (the record's
+  count of files and its size), and ran it. It then wrote the readings
+  that the tool leaves to it, and the final text.
+- **The records' two pages, the planning pages' result lines, and the
+  root README's note.** The owner session's.
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| The gates' runs and their records | The owner session | M18-4 |
+| The ledger's set in its result state, the page's section on the candidate, and the guide's and the README's result sentences | The result's scratch tool, a sub-agent's, read line by line by the owner session, which set it to the candidate | M18-4 |
+| The evidence record's section filled | A scratch tool by the drafter, read line by line by the owner session, which changed two of its rules and wrote the readings and the final text | M18-4 |
+| The records' pages, the planning pages' result lines, the root README's note, and this second part | The owner session | M18-4 |

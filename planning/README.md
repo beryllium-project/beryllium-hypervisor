@@ -2087,18 +2087,23 @@ public push now.
   board. Proposed 2026-12-07, and accepted on 2026-12-07 at `0c445a97`,
   with Revision 7 at `688121de`.
 - `mvp-m18-evidence.md`: M18's evidence record, one section for each
-  range that comes to the responsible human: what was run, when, on
-  which content, and what it printed. Its first section is M18-3, the
-  build, under emulation, as one range: the scenario `restart` and its
-  tools; a VS domain's own restart; the vocabulary; the notifications;
-  the lifecycle model and its gate; and the hostile-monitor rows, with
-  every row in `check`. With them, the points of re-proof, the soft
-  limits, the checks at each commit, the restart's paths measured
-  against their margin, the counts, the review round, and the
-  departures and readings for review. Nothing in it ran on a board.
-  Proposed 2026-12-11, and accepted on 2026-12-11 at `09ff2432`.
-  M18-4, the claim and the gates, adds its own section with M18's
-  result.
+  range that came to the responsible human, and one for M18-4: what was
+  run, when, on which content, and what it printed. Its first section is
+  M18-3, the build, under emulation, as one range: the scenario
+  `restart` and its tools; a VS domain's own restart; the vocabulary;
+  the notifications; the lifecycle model and its gate; and the
+  hostile-monitor rows, with every row in `check`. With them, the points
+  of re-proof, the soft limits, the checks at each commit, the restart's
+  paths measured against their margin, the counts, the review round, and
+  the departures and readings for review. Nothing in it ran on a board.
+  Proposed 2026-12-11, and accepted on 2026-12-11 at `09ff2432`. Its
+  second section is M18-4 (the claim ledger tool's changes, the claim's
+  page and the ledger's set, the candidate with the verifier's records
+  derived again, the gates at the candidate, the clause's counts, the
+  records, the review round, the departures and readings, and M18's
+  result, which has no page of its own), proposed on 2026-12-13, and
+  accepted when its commits are on this `main` with the responsible
+  human's sign-off.
 - `mvp-m19-plan.md`: the bounded plan of milestone M19, the second
   board's platform record, which the MVP plan lists among MVP 2.0's
   contents apart from its seven steps (S3-C.2: "the K3 Mini-ITX as a

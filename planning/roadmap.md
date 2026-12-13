@@ -3,7 +3,7 @@
 
 # Beryllium roadmap
 
-**Status date:** 2026-12-12. This is the maintained one-page placemat
+**Status date:** 2026-12-13. This is the maintained one-page placemat
 for the public development line: where the project stands, what comes
 next, and the gates. The linked plans, evidence records, and decision
 records are authoritative, with the signed commits of this repository's
@@ -18,7 +18,7 @@ records are authoritative, with the signed commits of this repository's
 > 1.0's milestones, is in Git history: `git show
 > mvp-1.0:planning/roadmap.md`.
 
-> **Current position (2026-12-12):**
+> **Current position (2026-12-13):**
 >
 > - **MVP 1.0 is published** (2026-11-08): the tag `mvp-1.0`, on the
 >   release commit `0b2a4367`. Its milestones M0 to M10 are complete,
@@ -142,7 +142,7 @@ records are authoritative, with the signed commits of this repository's
 >   [result](mvp-m15-result.md) was accepted on 2026-12-04
 >   (`8d823a23`). The [evidence record](mvp-m15-evidence.md) has what
 >   was run.
-> - **Next:** M18-4, the words and the gates, and M18's result; M20-3,
+> - **Next:** the responsible human's decision on M18's result; M20-3,
 >   the build of M20's design, under emulation.
 > - **Step (4), the serialized mapping and invalidation protocol, is
 >   complete** (M16). Every scenario but `remap` keeps its boot
@@ -181,49 +181,51 @@ records are authoritative, with the signed commits of this repository's
 >   result was accepted on 2026-12-07 (`767251e3`). Its
 >   [evidence record](mvp-m16-evidence.md) has what was run, and the
 >   result.
-> - **Step (5), restart, notifications, and a management vocabulary,
->   has its plan, its design, and its build, and its claim and gates
->   are under way** (M18). In every scenario but `restart`, a VS domain
->   runs once in a boot: a paused VS domain never resumes, a guest's
->   reboot request ends the boot, and in M2's management protocol and
->   its shared pages no VS domain notifies another; `restart`'s own
->   runs and its test rows, under emulation, are in M18's build, and
->   M18's result is not yet accepted. M18 is to name one use case, U6,
->   static management, in which every right to ask for an action on a
->   VS domain, every notification binding, and every restart attribute
->   and start state is a record of the sealed configuration, and hart 0
->   decides every action from them alone; to define its vocabulary and
->   evaluate both policy triggers for it; and to build, in one
->   device-free scenario under emulation, a VS domain restarted on its
->   own hart, with its kernel Image and device tree as measured at
->   launch placed again from a pristine copy, resumed after a pause, and
->   notified by another. What the tested runs under emulation show holds
->   of honest HS code. No hart is started or stopped after the boot
->   barrier, and no physical access profile changes within a boot. M18
->   is a bounded piece of step (5), not its completion: the items that
->   it leaves await decisions of their own, and none is named a
->   precondition of step (6). Its [plan](mvp-m18-plan.md) was
->   accepted on 2026-12-06 (`bbafea38`). It asks for three decisions,
->   in order: the plan; an additive revision of the security model and
->   a design; and the result.
+> - **Step (5), restart, notifications, and a management vocabulary, has
+>   M18's result proposed** (M18). In every scenario but `restart`, a VS
+>   domain runs once in a boot: a paused VS domain never resumes, a
+>   guest's reboot request ends the boot, and in M2's management
+>   protocol and its shared pages no VS domain notifies another;
+>   `restart`'s own runs and its test rows, under emulation, are in
+>   M18's build. M18 is to name one use case, U6, static management, in
+>   which every right to ask for an action on a VS domain, every
+>   notification binding, and every restart attribute and start state is
+>   a record of the sealed configuration, and hart 0 decides every
+>   action from them alone; to define its vocabulary and evaluate both
+>   policy triggers for it; and to build, in one device-free scenario
+>   under emulation, a VS domain restarted on its own hart, with its
+>   kernel Image and device tree as measured at launch placed again from
+>   a pristine copy, resumed after a pause, and notified by another.
+>   What the tested runs under emulation show holds of honest HS code.
+>   No hart is started or stopped after the boot barrier, and no
+>   physical access profile changes within a boot. M18 is a bounded
+>   piece of step (5), not its completion: the items that it leaves
+>   await decisions of their own, and none is named a precondition of
+>   step (6). Its [plan](mvp-m18-plan.md) was accepted on 2026-12-06
+>   (`bbafea38`). It asks for three decisions, in order: the plan; an
+>   additive revision of the security model and a design; and the
+>   result.
 >   [Revision 7](security-model-v1.md#revision-7-2026-12-07-restart-resume-and-notifications-under-static-management)
 >   and the [design](mvp-m18-design.md) were accepted on 2026-12-07
->   (`688121de`, `0c445a97`). The design has one scenario,
->   `restart`: two Linux VS domains, VS domain 1 restartable, and five
->   actions, each by its own sealed grant (pause, terminate, resume,
->   restart, and notify). A restart places the measured kernel Image
->   and device tree again from a pristine copy, on the VS domain's own
->   hart, and is not measured again; a notification is a set of bits
->   that the receiver's own hart makes pending. Its build, M18-3, under
->   emulation, was accepted on 2026-12-11 as one range (`09ff2432`):
->   the scenario `restart` and its tools, a VS domain's own restart,
->   the vocabulary, the notifications, the lifecycle model, and the
->   hostile-monitor rows, with every run and test row of the design in
+>   (`688121de`, `0c445a97`). The design has one scenario, `restart`:
+>   two Linux VS domains, VS domain 1 restartable, and five actions,
+>   each by its own sealed grant (pause, terminate, resume, restart, and
+>   notify). A restart places the measured kernel Image and device tree
+>   again from a pristine copy, on the VS domain's own hart, and is not
+>   measured again; a notification is a set of bits that the receiver's
+>   own hart makes pending. Its build, M18-3, under emulation, was
+>   accepted on 2026-12-11 as one range (`09ff2432`): the scenario
+>   `restart` and its tools, a VS domain's own restart, the vocabulary,
+>   the notifications, the lifecycle model, and the hostile-monitor
+>   rows, with every run and test row of the design in
 >   `./mvp/mvp check`. M18-4 states M18's claim on a page of its own,
->   `mvp/docs/claim-restart.md`, read with its required limit, and
->   runs the gates at one candidate, whose commit holds the target
->   digests and the litmus record derived again. Its
->   [evidence record](mvp-m18-evidence.md) has what was run.
+>   `mvp/docs/claim-restart.md`, read with its required limit, and ran
+>   the gates at one candidate, whose commit holds the target digests
+>   and the litmus record derived again (2026-12-13). M18's result is
+>   proposed by its commits, and is accepted when they are on this
+>   `main` with the responsible human's sign-off. Its
+>   [evidence record](mvp-m18-evidence.md) has what was run, and the
+>   result.
 > - **The second board's platform record is complete** (M19).
 >   MVP 2.0 holds it apart from the seven steps: "the K3 Mini-ITX as a
 >   second platform record" (S3-C.2). The project's second K3 board is
@@ -298,7 +300,7 @@ M14: the device and DMA object model ................ complete: plan 2026-11-25 
 M15: the first device path, under emulation ......... complete: plan 2026-11-27; design 2026-11-27 (5c4d9243); build 2026-11-30 (c1107fed) and 2026-12-01 (11c681b2); result 2026-12-04 (8d823a23)
 M16: the mapping and invalidation protocol .......... complete: plan 2026-12-01 (dd7eb991); Revision 6 2026-12-04 (f4b93ba0); design 2026-12-04 (d7531c0b); build 2026-12-06 (43a41906, 5416822e); result 2026-12-07 (767251e3)
 M17: Model 0.3, the generalized model ............... complete: plan 2026-12-01 (9048d061); the model's page 2026-12-03 (829f5204); build 2026-12-04 (24afdea4); result 2026-12-05 (61102bdb)
-M18: restart, notifications, and a vocabulary ....... plan 2026-12-06 (bbafea38); Revision 7 and the design 2026-12-07 (0c445a97); build 2026-12-11 (09ff2432); claim and gates under way  <- YOU ARE HERE
+M18: restart, notifications, and a vocabulary ....... plan 2026-12-06 (bbafea38); Revision 7 and the design 2026-12-07 (0c445a97); build 2026-12-11 (09ff2432); result proposed 2026-12-13  <- YOU ARE HERE
 M19: the second board's platform record ............. complete: plan 2026-12-09 (9eb466fe); the tools' changes 2026-12-10 (80c94205) and the online form 2026-12-11 (02bc0eed), on the branch mvp-1.0-k3-pico-itx; the campaign 2026-12-11; result 2026-12-12 (d3e774c5)
 M20: the first non-Linux VS domain .................. plan 2026-12-10 (1f80b32e); the design 2026-12-11 (cf202895)
 The H57 and H58 analyses ............................ accepted 2026-12-01 (a7025418)
@@ -391,7 +393,7 @@ repository's `main`.
 | MVP 2.0 | M15: the first device path, under emulation | Plan accepted 2026-11-27 (`4e0daa11`); design accepted 2026-11-27 (`5c4d9243`); the build's first range (M15-3a to M15-3e) accepted 2026-11-30 (`c1107fed`); its second range (M15-3f) accepted 2026-12-01 (`11c681b2`); its result accepted 2026-12-04 (`8d823a23`) | [Plan](mvp-m15-plan.md), [design](mvp-m15-design.md), [evidence](mvp-m15-evidence.md), [result](mvp-m15-result.md); the claim, `mvp/docs/claim-device.md` |
 | MVP 2.0 | M16: the serialized mapping and invalidation protocol | Plan accepted 2026-12-01 (`dd7eb991`); Revision 6 of the security model accepted 2026-12-04 (`f4b93ba0`); the design accepted 2026-12-04 (`d7531c0b`); the build's first range (M16-3a to M16-3c, with the first parts of M16-3d and M16-3e) accepted 2026-12-06 (`43a41906`); its second range (the rest of M16-3d) accepted 2026-12-06 (`5416822e`); its result accepted 2026-12-07 (`767251e3`) | [Plan](mvp-m16-plan.md), [Revision 6](security-model-v1.md#revision-6-2026-12-04-mappings-that-change-among-declared-states), [design](mvp-m16-design.md), [evidence](mvp-m16-evidence.md); the claim, `mvp/docs/claim-mappings.md` |
 | MVP 2.0 | M17: Model 0.3, the generalized model | Plan accepted 2026-12-01 (`9048d061`); the model's page accepted 2026-12-03 (`829f5204`); the build accepted 2026-12-04 (`24afdea4`); its result accepted 2026-12-05 (`61102bdb`) | [Plan](mvp-m17-plan.md), [page](architecture-model-0.3.md), [evidence](architecture-model-0.3-evidence.md) |
-| MVP 2.0 | M18: restart, notifications, and a management vocabulary | Plan accepted 2026-12-06 (`bbafea38`); Revision 7 of the security model and the design accepted 2026-12-07 (`688121de`, `0c445a97`); the build (M18-3) accepted 2026-12-11 (`09ff2432`) as one range; its claim and gates, M18-4, under way | [Plan](mvp-m18-plan.md), [design](mvp-m18-design.md), [evidence](mvp-m18-evidence.md); the claim, `mvp/docs/claim-restart.md` |
+| MVP 2.0 | M18: restart, notifications, and a management vocabulary | Plan accepted 2026-12-06 (`bbafea38`); Revision 7 of the security model and the design accepted 2026-12-07 (`688121de`, `0c445a97`); the build (M18-3) accepted 2026-12-11 (`09ff2432`) as one range; its result proposed 2026-12-13, and accepted by the sign-off of its commits on `main` | [Plan](mvp-m18-plan.md), [design](mvp-m18-design.md), [evidence](mvp-m18-evidence.md); the claim, `mvp/docs/claim-restart.md` |
 | MVP 2.0 | M19: the second board's platform record | Plan accepted 2026-12-09 (`9eb466fe`); M19-2, the tools' changes, accepted 2026-12-10 (`80c94205`), and the partition tool's online form 2026-12-11 (`02bc0eed`), on the branch `mvp-1.0-k3-pico-itx`; the campaign run 2026-12-11; the result, the board's page with the campaign's record, accepted 2026-12-12 (`d3e774c5`) | [Plan](mvp-m19-plan.md), [board's page](k3-pico-itx-board.md) |
 | MVP 2.0 | Plan revision S3-F: MVP 2.0 at step (5), minor releases after it, and the release process | Accepted 2026-12-10, `fee63d03` | [MVP plan](mvp-plan.md) |
 | MVP 2.0 | M20: the first non-Linux VS domain | Plan accepted 2026-12-10 (`1f80b32e`); the design, with the bake-off's record, accepted 2026-12-11 (`cf202895`) | [Plan](mvp-m20-plan.md), [design](mvp-m20-design.md) |
@@ -413,7 +415,7 @@ at its own commit, and none is authorized until then.
 | (2) | M14: the device and DMA object model | What a device is to the security model, as an additive revision of it, with the synthesis's policy questions H06 ("authority without a mapping") and H07 (when a finer type has security meaning) answered where devices and the service VS domain make them concrete. It chooses no device and no mechanism | Complete (2026-11-26): its [result](mvp-m14-result.md) |
 | (3) | M15: one static pass-through device path and the I/O service VS domain | The implementation plan's milestone 5, under emulation first, and without the restart, which is step (5)'s. One assignment unit is to be given to one VS domain for a whole boot, with an IOMMU model in the path of its bus masters' requests; each invariant of Revision 5 is to be shown, or what cannot be shown named in the limit. A device path on the board needs a plan of its own afterwards | [Plan](mvp-m15-plan.md) accepted 2026-11-27 (`4e0daa11`); [design](mvp-m15-design.md) accepted 2026-11-27 (`5c4d9243`); the build's first range accepted 2026-11-30 (`c1107fed`), and its negative cases, M15-3f, 2026-12-01 (`11c681b2`); its [result](mvp-m15-result.md) accepted 2026-12-04 (`8d823a23`) |
 | (4) | M16: the serialized mapping and invalidation protocol | The implementation plan's milestone 4, which the device path and dynamic management both need, with its proof targets. One control operation at a time is to take the G-stage mappings in force for a VS domain from one declared state to another, under emulation, with the device side specified and not built | Its [plan](mvp-m16-plan.md) was accepted on 2026-12-01 (`dd7eb991`), and Revision 6 of the security model and its [design](mvp-m16-design.md) on 2026-12-04 (`f4b93ba0`, `d7531c0b`); its build, M16-3, under emulation, was accepted in two ranges on 2026-12-06 (`43a41906`, `5416822e`); its result was accepted on 2026-12-07 (`767251e3`), in its [evidence record](mvp-m16-evidence.md) |
-| (5) | M18: dynamic management | Restart, notifications, and a management vocabulary, after the runtime-check (H08) and capability (H09) triggers are evaluated for it. For one named use case, U6, static management, whose rights, notification bindings, and restart attributes are all sealed before boot: in one device-free scenario under emulation, a VS domain restarted on its own hart, with its kernel Image and device tree as measured at launch placed again from a pristine copy, resumed after a pause, and notified by another. M18 is a bounded piece of step (5), not its completion | Its [plan](mvp-m18-plan.md) was accepted on 2026-12-06 (`bbafea38`); Revision 7 of the security model and its [design](mvp-m18-design.md) were accepted on 2026-12-07 (`688121de`, `0c445a97`); its build, M18-3, under emulation, was accepted on 2026-12-11 (`09ff2432`); its claim and its gates, M18-4, are under way |
+| (5) | M18: dynamic management | Restart, notifications, and a management vocabulary, after the runtime-check (H08) and capability (H09) triggers are evaluated for it. For one named use case, U6, static management, whose rights, notification bindings, and restart attributes are all sealed before boot: in one device-free scenario under emulation, a VS domain restarted on its own hart, with its kernel Image and device tree as measured at launch placed again from a pristine copy, resumed after a pause, and notified by another. M18 is a bounded piece of step (5), not its completion | Its [plan](mvp-m18-plan.md) was accepted on 2026-12-06 (`bbafea38`); Revision 7 of the security model and its [design](mvp-m18-design.md) were accepted on 2026-12-07 (`688121de`, `0c445a97`); its build, M18-3, under emulation, was accepted on 2026-12-11 (`09ff2432`); its result was proposed on 2026-12-13, in its [evidence record](mvp-m18-evidence.md) |
 | (6) | M20: the first non-Linux VS domain | Chosen by a bake-off of runtimes, after the service ABI is demonstrated: four tried, Hermit and seL4 with Microkit among them, and LiteBox not tried; by its plan's defaults, a runtime taking `anchor`'s protected VS domain's part in a scenario of its own, beside Linux, under emulation | Its [plan](mvp-m20-plan.md) was accepted on 2026-12-10 (`1f80b32e`); its [design](mvp-m20-design.md), accepted on 2026-12-11 (`cf202895`), takes Hermit and the purpose-built runtime as two workstreams, each its own minor release |
 | (7) | Attestation over MVP 1.0's measurement log | A simulated root of trust, after the log's event semantics, the verifier's trust boundary, key custody, freshness, and replay rules are fixed | Planned |
 | Last | The compatibility analysis | The identity, ownership, measurement, and ABI boundaries of memory protection tables and of CoVE, against MVP 2.0's architecture; it builds on M12 | Planned |
@@ -588,7 +590,7 @@ work may proceed; and `run` means execution evidence exists. These states are
 independent, and none implies another.
 
 ```text
-roadmap_status_date=2026-12-11
+roadmap_status_date=2026-12-13
 roadmap_maintained_on=the-public-development-line-from-2026-11-23
 roadmap_earlier_version=git-show-mvp-1.0:planning/roadmap.md
 mvp_1_0=published-2026-11-08;tag-mvp-1.0;release-commit-0b2a4367;milestones-M0-M10-accepted
@@ -608,11 +610,11 @@ m14=complete;plan-d0ec2aee-2026-11-25;model-security-model-v1-Revision-5-5206c07
 m15=complete;MVP-2.0-step-3;the-first-device-path;under-emulation;nothing-on-the-board;plan-4e0daa11-2026-11-27;design-5c4d9243-2026-11-27;build-first-range-M15-3a-to-M15-3e-c1107fed-2026-11-30;build-second-range-M15-3f-11c681b2-2026-12-01;claim-mvp/docs/claim-device.md;result-8d823a23-2026-12-04
 m16=complete;MVP-2.0-step-4;the-serialized-mapping-and-invalidation-protocol;under-emulation;plan-dd7eb991-2026-12-01;revision-6-f4b93ba0-2026-12-04;design-d7531c0b-2026-12-04;build-first-range-43a41906-2026-12-06;build-second-range-5416822e-2026-12-06;claim-mvp/docs/claim-mappings.md;result-767251e3-2026-12-07
 m17=complete;MVP-2.0;Model-0.3-the-generalized-model;apart-from-the-seven-steps;an-abstract-model;no-claim-about-the-C;plan-9048d061-2026-12-01;page-829f5204-2026-12-03;build-24afdea4-2026-12-04;result-61102bdb-2026-12-05
-m18=MVP-2.0-step-5;restart-notifications-and-a-management-vocabulary;under-emulation;plan-bbafea38-2026-12-06;revision-7-688121de-and-design-0c445a97-2026-12-07;build-M18-3-09ff2432-2026-12-11;claim-mvp/docs/claim-restart.md;M18-4-under-way
+m18=MVP-2.0-step-5;restart-notifications-and-a-management-vocabulary;under-emulation;plan-bbafea38-2026-12-06;revision-7-688121de-and-design-0c445a97-2026-12-07;build-M18-3-09ff2432-2026-12-11;claim-mvp/docs/claim-restart.md;result-proposed-2026-12-13
 m19=complete;MVP-2.0;the-second-board's-platform-record;apart-from-the-seven-steps;one-K3-Pico-ITX;the-MVP-1.0-release's-images;plan-9eb466fe-2026-12-09;M19-2-the-tools-80c94205-2026-12-10;the-online-form-02bc0eed-2026-12-11;on-the-branch-mvp-1.0-k3-pico-itx;campaign-2026-12-11-13-runs-each-as-declared-31-resets;result-d3e774c5-2026-12-12
 m20=MVP-2.0-step-6;the-first-non-Linux-VS-domain;under-emulation;a-bake-off-then-a-design;plan-1f80b32e-2026-12-10;design-cf202895-2026-12-11;two-workstreams-Hermit-and-the-purpose-built-runtime;two-results;seL4-with-Microkit-set-aside;rests-on-S3-F;LiteBox's-port-not-in-M20
 h57_h58_analyses=MVP-2.0;apart-from-the-seven-steps;accepted-2026-12-01-a7025418;no-finding-decided
-next=M18-4;M20-3
+next=the-decision-on-the-M18-result;M20-3
 board_results=diagnostic-evidence-from-one-board;not-hardware-validation
 kvm0=dropped-2026-10-08-records-retained
 r8_h1_h4=dropped-2026-10-08-never-authorized

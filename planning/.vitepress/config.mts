@@ -716,7 +716,7 @@ export default defineConfig({
             link: '/mvp-m18-design'
           },
           {
-            text: 'MVP M18 evidence record (M18-3)',
+            text: 'MVP M18 evidence record and result (M18-3 and M18-4; the result proposed 2026-12-13)',
             link: '/mvp-m18-evidence'
           },
           {
@@ -1508,7 +1508,7 @@ export default defineConfig({
             link: '/mvp-m18-design'
           },
           {
-            text: 'MVP M18 evidence record (M18-3)',
+            text: 'MVP M18 evidence record and result (M18-3 and M18-4; the result proposed 2026-12-13)',
             link: '/mvp-m18-evidence'
           },
           {
@@ -2185,7 +2185,7 @@ export default defineConfig({
             link: '/mvp-m18-design'
           },
           {
-            text: 'MVP M18 evidence record (M18-3)',
+            text: 'MVP M18 evidence record and result (M18-3 and M18-4; the result proposed 2026-12-13)',
             link: '/mvp-m18-evidence'
           },
           {
