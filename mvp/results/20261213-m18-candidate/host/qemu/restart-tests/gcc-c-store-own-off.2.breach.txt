@@ -1,0 +1,16 @@
+finding the record's magic is 0x0, not the hook's
+finding the hook never ran (0)
+finding the hook ran 0 rows, not 2
+finding the hook ran on VS domain 0, not 1
+finding the frame's last slot is 0x0, not the last row's 0x1020581a0
+finding row C1: cause 0x0, expected 0xffffffffffffffff
+finding row C1: value 0x0, expected 0x5eb55eb55eb55eb5
+finding row C1: error 0x0, expected 0x5eb55eb55eb55eb5
+finding row C2: cause 0x0, expected 0xffffffffffffffff
+finding row C2: value 0x0, expected 0x5eb55eb55eb55eb5
+finding row C2: error 0x0, expected 0x5eb55eb55eb55eb5
+finding row C1's word 0x108c01000 is 0x0, expected 0x5a5a5a5a5a5a5a5a
+finding row C2's word 0x108fff000 is 0x0, expected 0x5a5a5a5a5a5a5a5a
+row C1 allowed cause=none stval=0x0 FAIL
+row C2 allowed cause=none stval=0x0 FAIL
+BE_MVP_BREACH: FAIL image=c-store-own-off boundary=off hart=2 rows=2 denied=0 illegal=0 refused=0 allowed=2 words=2 devices=0

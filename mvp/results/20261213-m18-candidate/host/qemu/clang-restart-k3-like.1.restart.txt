@@ -1,0 +1,12 @@
+path domain=1 run=2 decision=65173 handoff=429808 clear=1694977 copy=715956 hash=453770 entry=3655 report=856 path=3364195 window=16777216
+path domain=1 run=3 decision=94995 handoff=262706 clear=1622468 copy=694273 hash=440688 entry=835 report=60 path=3116025 window=16777216
+path domain=1 run=4 decision=6756 handoff=262562 clear=1625597 copy=668291 hash=442319 entry=830 report=58 path=3006413 window=16777216
+path domain=1 run=5 decision=107832 handoff=262461 clear=1626923 copy=665925 hash=442830 entry=898 report=65 path=3106934 window=16777216
+path domain=1 run=6 decision=243009 handoff=262872 clear=1634338 copy=672797 hash=441411 entry=1001 report=62 path=3255490 window=16777216
+call fid=notify domain=0 run=1 seq=12 path=529409 service=351781 window=16777216
+call fid=pause domain=0 run=1 seq=1 path=800262 service=547279 window=16777216
+call fid=restart domain=0 run=1 seq=9 path=3417092 service=3364195 window=16777216
+call fid=resume domain=0 run=1 seq=2 path=791896 service=709477 window=16777216
+call fid=terminate domain=0 run=1 seq=8 path=527342 service=475081 window=16777216
+notice domain=0 run=1 from=1 from_run=5 bits=0x8000000000000000 service=261444 budget=4294967296
+BE_MVP_RESTART: PASS findings=0

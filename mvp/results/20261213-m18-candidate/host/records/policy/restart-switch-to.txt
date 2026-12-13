@@ -1,0 +1,2 @@
+BE_MVP_POLICY: FAIL A7: not vacuous: allow host_t prot_t : domain { pause terminate enter restart switch_to }; gives a domain the domain permission switch_to, which names no function of the vocabulary
+BE_MVP_POLICY_NEGATIVE: PASS name=switch-to fails=A7 source_none=0 undeclared=0

@@ -1,0 +1,4 @@
+witness decides: the oracle's state words of VS domain 1
+witness holds: the guests' accounts
+witness none: hart 0's lines (hart 0 hooked)
+BE_MVP_RESTART: PASS findings=0

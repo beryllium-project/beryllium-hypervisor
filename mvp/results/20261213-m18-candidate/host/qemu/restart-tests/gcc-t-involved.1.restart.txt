@@ -1,0 +1,7 @@
+path domain=1 run=2 decision=159867 handoff=265720 clear=1714055 copy=667965 hash=458328 entry=3176 report=742 path=3269853 window=16777216
+call fid=pause domain=0 run=1 seq=1 path=266514 service=122208 window=16777216
+notice domain=0 run=1 from=1 from_run=2 bits=0x8000000000000000 service=260541 budget=268435456
+witness decides: the guests' accounts
+witness holds: the oracle's state words of VS domain 1
+witness none: hart 0's lines (hart 0 hooked)
+BE_MVP_RESTART: PASS findings=0

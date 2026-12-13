@@ -1,0 +1,1 @@
+BE_MVP_SCENARIO: FAIL the policy check fails, so no header: A3: allow dev_t svc_mem_t : memory { read write map }; gives a unit's type more than read or write on memory (R5.6)

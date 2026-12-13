@@ -1,0 +1,4 @@
+fact hart 1: request number 1, hgatp of state 0
+fact hart 2: request number 0, hgatp of state 0
+fact end: BE_MVP:FAIL gstage; BE_MVP:DETAIL domain=0 hart=1 record check=2 number=1 value=0x8000100000102020 wanted=0x80001000001020c8
+BE_MVP_REMAP: PASS found=- declared=-

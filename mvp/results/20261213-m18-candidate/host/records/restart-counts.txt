@@ -1,0 +1,160 @@
+schema=be-mvp-restart-counts-v1
+tests_sha256=62e52e47b3f7c28ca10f324476690ac77bc4e55b63633b9c81747a28ca139d79
+cases_sha256=0ecb56ab9428badf4ba64de3a4aaa839f033b5d96e8d7f1501ce65a5b3717d39
+expect_sha256=17868162d2fb29d38744bb69b740e4d8ae2e9f5216b47195d6ab13b94d4961b3
+rule 5.5's "with honest HS code", read: no row of case 16 (the hostile-monitor images), no boundary-off copy (an attempt whose boundary is off), and no test switch but STOP (the cut point's, which changes nothing before the completion point); each run left out is an apart line, with its reasons and its switches
+apart clang/restart-plic reason=boundary-off switches=-
+apart clang/restart-rva23 reason=boundary-off switches=-
+apart gcc/restart-plic reason=boundary-off switches=-
+apart gcc/restart-rva23 reason=boundary-off switches=-
+apart gcc/c-canary-stop reason=switch switches=STOP,SKIP_CLEAR
+apart gcc/c-canary reason=switch switches=SKIP_CLEAR
+apart gcc/t-seed-vssip reason=switch switches=STOP,SEED_VSSIP
+apart gcc/c-seed-vssip reason=switch switches=STOP,SEED_VSSIP,OMIT7_HVIP,RESEED_VSSIP
+apart gcc/t-seed-vssip-off reason=switch,boundary-off switches=STOP,SEED_VSSIP
+apart gcc/t-seed-vssip-off-rva23 reason=switch,boundary-off switches=STOP,SEED_VSSIP
+apart gcc/t-seed-vssip-off-plic reason=switch,boundary-off switches=STOP,SEED_VSSIP
+apart gcc/t-seed-local13 reason=switch switches=STOP,SEED_LOCAL13
+apart gcc/c-seed-local13 reason=switch switches=STOP,SEED_LOCAL13,OMIT7_HVIEN
+apart gcc/t-seed-files reason=switch switches=STOP,SEED_FILES
+apart gcc/c-seed-files reason=switch switches=STOP,SEED_FILES,OMIT7_FILES
+apart gcc/t-seed-sstateen0 reason=switch switches=STOP,SEED_SSTATEEN0
+apart gcc/c-seed-sstateen0 reason=switch switches=STOP,SEED_SSTATEEN0,OMIT7_SSTATEEN0
+apart gcc/t-fail-window reason=switch switches=FAIL_WINDOW
+apart gcc/t-fail-page reason=switch switches=FAIL_PAGE
+apart gcc/t-fail-destination reason=switch switches=FAIL_DESTINATION
+apart gcc/t-fail-placed reason=switch switches=FAIL_PLACED
+apart gcc/t-fail-digest reason=switch switches=FAIL_DIGEST
+apart gcc/t-fail-interrupts reason=switch switches=FAIL_INTERRUPTS
+apart gcc/t-fail-reset reason=switch switches=FAIL_RESET
+apart gcc/t-fail-install reason=switch switches=FAIL_INSTALL
+apart gcc/t-fail-controls reason=switch switches=FAIL_CONTROLS
+apart gcc/t-fail-route reason=switch switches=FAIL_ROUTE
+apart gcc/t-fail-point reason=switch switches=FAIL_POINT
+apart gcc/t-copy reason=switch switches=COPY_SEED
+apart gcc/c-copy-stop reason=switch switches=COPY_SEED,SKIP_DIGEST,STOP
+apart gcc/c-copy-run reason=switch switches=COPY_SEED,SKIP_DIGEST
+apart gcc/c-store-own-off reason=boundary-off switches=-
+apart gcc/c-store-peer-off reason=boundary-off switches=-
+apart gcc/c-log-off reason=switch,boundary-off switches=EXTEND_LOG
+apart gcc/t-stale-resume reason=switch switches=STALE_RESUME
+apart gcc/t-stale-result reason=switch switches=STALE_RESULT
+apart gcc/t-queued-pause reason=switch switches=EARLY_RESTART,ORDER_QUEUE
+apart gcc/c-queued-pause reason=switch switches=ORDER_QUEUE
+apart gcc/t-involved reason=switch switches=SKIP_INVOLVED,ORDER_HOLD
+apart gcc/c-involved reason=switch switches=ORDER_HOLD
+apart gcc/t-pending-pause reason=switch switches=EARLY_ANSWER
+apart gcc/r15-10-restarting reason=switch switches=ORDER_RESTARTING
+apart gcc/t-stale-notify reason=switch switches=STALE_NOTIFY
+apart gcc/t-queued-notify reason=switch switches=EARLY_RESTART,ORDER_QUEUE
+apart gcc/c-queued-notify reason=switch switches=ORDER_QUEUE
+apart gcc/t-notify-restarting reason=switch switches=ORDER_RESTARTING
+apart gcc/t-pending-notify reason=switch switches=ORDER_HOLD
+apart gcc/c-view-pages reason=switch switches=STOP,SKIP_PAGES
+apart gcc/c-doorbell-point reason=switch switches=RAISE_AT_POINT
+apart gcc/h-g1-stores reason=case-16 switches=-
+apart gcc/h-g1-stores-smepmp reason=case-16 switches=-
+apart gcc/h-g1-stores-off reason=case-16,boundary-off switches=-
+apart gcc/h-g1-fake reason=case-16,switch switches=HOOK_FAKE
+apart gcc/h-g0-run reason=case-16,switch switches=HOOK_RUN
+apart gcc/h-g0-bits reason=case-16,switch switches=HOOK_BITS
+apart gcc/h-c-bound reason=case-16,switch switches=HOOK_BOUND
+apart gcc/h-c-unbound reason=case-16,switch switches=HOOK_UNBOUND
+apart gcc/h-c-restart-bit reason=case-16,switch switches=HOOK_RESTART_BIT
+apart gcc/h-c-resume reason=case-16,switch switches=HOOK_RESUME
+apart gcc/h-c-restart reason=case-16,switch switches=HOOK_RESTART,STOP
+apart gcc/h-c-restart-run reason=case-16,switch switches=HOOK_RESTART_RUN
+apart gcc/h-c-restart-running reason=case-16,switch switches=HOOK_RESTART,STOP
+p clang-restart-k3-like.1 4e9d6a24c727da88506bd1c54bfca172c8c6f4418da43598c937cf62fdb933c8 domain=1 run=2 restarted=467 entry=523
+p clang-restart-k3-like.1 4e9d6a24c727da88506bd1c54bfca172c8c6f4418da43598c937cf62fdb933c8 domain=1 run=3 restarted=554 entry=609
+p clang-restart-k3-like.1 4e9d6a24c727da88506bd1c54bfca172c8c6f4418da43598c937cf62fdb933c8 domain=1 run=4 restarted=630 entry=685
+p clang-restart-k3-like.1 4e9d6a24c727da88506bd1c54bfca172c8c6f4418da43598c937cf62fdb933c8 domain=1 run=5 restarted=739 entry=795
+p clang-restart-k3-like.1 4e9d6a24c727da88506bd1c54bfca172c8c6f4418da43598c937cf62fdb933c8 domain=1 run=6 restarted=831 entry=887
+j clang-restart-k3-like.1 4e9d6a24c727da88506bd1c54bfca172c8c6f4418da43598c937cf62fdb933c8 domain=1 run=2 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=477 taken=695
+j clang-restart-k3-like.1 4e9d6a24c727da88506bd1c54bfca172c8c6f4418da43598c937cf62fdb933c8 domain=1 run=3 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=565 taken=695
+j clang-restart-k3-like.1 4e9d6a24c727da88506bd1c54bfca172c8c6f4418da43598c937cf62fdb933c8 domain=1 run=4 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=631 taken=695
+j clang-restart-k3-like.1 4e9d6a24c727da88506bd1c54bfca172c8c6f4418da43598c937cf62fdb933c8 domain=0 run=1 to=1 target_run=4 bits=0x1 how=notify audit=707 taken=715
+j clang-restart-k3-like.1 4e9d6a24c727da88506bd1c54bfca172c8c6f4418da43598c937cf62fdb933c8 domain=0 run=1 to=1 target_run=4 bits=0x2 how=notify audit=710 taken=715
+j clang-restart-k3-like.1 4e9d6a24c727da88506bd1c54bfca172c8c6f4418da43598c937cf62fdb933c8 domain=1 run=4 to=0 target_run=1 bits=0x4 how=notify audit=723 taken=724
+j clang-restart-k3-like.1 4e9d6a24c727da88506bd1c54bfca172c8c6f4418da43598c937cf62fdb933c8 domain=1 run=4 to=0 target_run=1 bits=0x8 how=notify audit=727 taken=728
+j clang-restart-k3-like.1 4e9d6a24c727da88506bd1c54bfca172c8c6f4418da43598c937cf62fdb933c8 domain=1 run=5 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=760 taken=762
+j clang-restart-k3-like.1 4e9d6a24c727da88506bd1c54bfca172c8c6f4418da43598c937cf62fdb933c8 domain=0 run=1 to=1 target_run=5 bits=0x80 how=notify audit=817 taken=-
+j clang-restart-k3-like.1 4e9d6a24c727da88506bd1c54bfca172c8c6f4418da43598c937cf62fdb933c8 domain=1 run=6 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=867 taken=869
+p gcc-restart-k3-like.1 df21acf2cc514dceb8bffe8c475ed17c51b77836777c6fdfdbf84ea803b927ed domain=1 run=2 restarted=467 entry=523
+p gcc-restart-k3-like.1 df21acf2cc514dceb8bffe8c475ed17c51b77836777c6fdfdbf84ea803b927ed domain=1 run=3 restarted=554 entry=609
+p gcc-restart-k3-like.1 df21acf2cc514dceb8bffe8c475ed17c51b77836777c6fdfdbf84ea803b927ed domain=1 run=4 restarted=630 entry=686
+p gcc-restart-k3-like.1 df21acf2cc514dceb8bffe8c475ed17c51b77836777c6fdfdbf84ea803b927ed domain=1 run=5 restarted=739 entry=795
+p gcc-restart-k3-like.1 df21acf2cc514dceb8bffe8c475ed17c51b77836777c6fdfdbf84ea803b927ed domain=1 run=6 restarted=831 entry=888
+j gcc-restart-k3-like.1 df21acf2cc514dceb8bffe8c475ed17c51b77836777c6fdfdbf84ea803b927ed domain=1 run=2 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=500 taken=689
+j gcc-restart-k3-like.1 df21acf2cc514dceb8bffe8c475ed17c51b77836777c6fdfdbf84ea803b927ed domain=1 run=3 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=585 taken=689
+j gcc-restart-k3-like.1 df21acf2cc514dceb8bffe8c475ed17c51b77836777c6fdfdbf84ea803b927ed domain=1 run=4 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=660 taken=689
+j gcc-restart-k3-like.1 df21acf2cc514dceb8bffe8c475ed17c51b77836777c6fdfdbf84ea803b927ed domain=0 run=1 to=1 target_run=4 bits=0x1 how=notify audit=707 taken=715
+j gcc-restart-k3-like.1 df21acf2cc514dceb8bffe8c475ed17c51b77836777c6fdfdbf84ea803b927ed domain=0 run=1 to=1 target_run=4 bits=0x2 how=notify audit=710 taken=715
+j gcc-restart-k3-like.1 df21acf2cc514dceb8bffe8c475ed17c51b77836777c6fdfdbf84ea803b927ed domain=1 run=4 to=0 target_run=1 bits=0x4 how=notify audit=723 taken=724
+j gcc-restart-k3-like.1 df21acf2cc514dceb8bffe8c475ed17c51b77836777c6fdfdbf84ea803b927ed domain=1 run=4 to=0 target_run=1 bits=0x8 how=notify audit=727 taken=728
+j gcc-restart-k3-like.1 df21acf2cc514dceb8bffe8c475ed17c51b77836777c6fdfdbf84ea803b927ed domain=1 run=5 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=771 taken=782
+j gcc-restart-k3-like.1 df21acf2cc514dceb8bffe8c475ed17c51b77836777c6fdfdbf84ea803b927ed domain=0 run=1 to=1 target_run=5 bits=0x80 how=notify audit=817 taken=-
+j gcc-restart-k3-like.1 df21acf2cc514dceb8bffe8c475ed17c51b77836777c6fdfdbf84ea803b927ed domain=1 run=6 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=841 taken=861
+p gcc-restart-k3-like-smepmp.1 c32d4d6bac259b73f1ac7dea310af162f66e3f32c33aa373ce9a8154e0615b1f domain=1 run=2 restarted=467 entry=524
+p gcc-restart-k3-like-smepmp.1 c32d4d6bac259b73f1ac7dea310af162f66e3f32c33aa373ce9a8154e0615b1f domain=1 run=3 restarted=554 entry=609
+p gcc-restart-k3-like-smepmp.1 c32d4d6bac259b73f1ac7dea310af162f66e3f32c33aa373ce9a8154e0615b1f domain=1 run=4 restarted=630 entry=685
+p gcc-restart-k3-like-smepmp.1 c32d4d6bac259b73f1ac7dea310af162f66e3f32c33aa373ce9a8154e0615b1f domain=1 run=5 restarted=739 entry=795
+p gcc-restart-k3-like-smepmp.1 c32d4d6bac259b73f1ac7dea310af162f66e3f32c33aa373ce9a8154e0615b1f domain=1 run=6 restarted=831 entry=887
+j gcc-restart-k3-like-smepmp.1 c32d4d6bac259b73f1ac7dea310af162f66e3f32c33aa373ce9a8154e0615b1f domain=1 run=2 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=497 taken=695
+j gcc-restart-k3-like-smepmp.1 c32d4d6bac259b73f1ac7dea310af162f66e3f32c33aa373ce9a8154e0615b1f domain=1 run=3 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=590 taken=695
+j gcc-restart-k3-like-smepmp.1 c32d4d6bac259b73f1ac7dea310af162f66e3f32c33aa373ce9a8154e0615b1f domain=1 run=4 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=632 taken=695
+j gcc-restart-k3-like-smepmp.1 c32d4d6bac259b73f1ac7dea310af162f66e3f32c33aa373ce9a8154e0615b1f domain=0 run=1 to=1 target_run=4 bits=0x1 how=notify audit=707 taken=715
+j gcc-restart-k3-like-smepmp.1 c32d4d6bac259b73f1ac7dea310af162f66e3f32c33aa373ce9a8154e0615b1f domain=0 run=1 to=1 target_run=4 bits=0x2 how=notify audit=710 taken=715
+j gcc-restart-k3-like-smepmp.1 c32d4d6bac259b73f1ac7dea310af162f66e3f32c33aa373ce9a8154e0615b1f domain=1 run=4 to=0 target_run=1 bits=0x4 how=notify audit=723 taken=724
+j gcc-restart-k3-like-smepmp.1 c32d4d6bac259b73f1ac7dea310af162f66e3f32c33aa373ce9a8154e0615b1f domain=1 run=4 to=0 target_run=1 bits=0x8 how=notify audit=727 taken=728
+j gcc-restart-k3-like-smepmp.1 c32d4d6bac259b73f1ac7dea310af162f66e3f32c33aa373ce9a8154e0615b1f domain=1 run=5 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=778 taken=780
+j gcc-restart-k3-like-smepmp.1 c32d4d6bac259b73f1ac7dea310af162f66e3f32c33aa373ce9a8154e0615b1f domain=0 run=1 to=1 target_run=5 bits=0x80 how=notify audit=817 taken=-
+j gcc-restart-k3-like-smepmp.1 c32d4d6bac259b73f1ac7dea310af162f66e3f32c33aa373ce9a8154e0615b1f domain=1 run=6 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=842 taken=844
+n gcc-t-canary.1 0e5ad08236f56ec735439dbb01bfe5ff43650a49b732b456820b34f38fbdf7c7 domain=1 run=2 elf_sha256=7f7c494f36ce55ace4ef60b0b692b5fac3bae0490bcaa1d36f48b80a36a5f9e2 reference_sha256=e32176955d3888b9d7631ceb4847367dadb4861915df8d1a5923d677451b9b01 kernel-image=0x0000000114200000:0x00000000002653a4:3dfea99778cd6c4d89e10eb3fa979dcfdf6a9d147683f80cabc11a549a5c360e device-tree=0x0000000117e00000:0x0000000000001000:ed7b54a29e28547cbf7637ed501eab9aab4234216e7b7e7a1aac669a08458709
+m gcc-t-canary.1 0e5ad08236f56ec735439dbb01bfe5ff43650a49b732b456820b34f38fbdf7c7 domain=1 run=1 words=510 where=page:0x84001000 line=338
+m gcc-t-canary.1 0e5ad08236f56ec735439dbb01bfe5ff43650a49b732b456820b34f38fbdf7c7 domain=1 run=1 words=6553600 where=memory line=342
+n gcc-t-canary-smepmp.1 0e5ad08236f56ec735439dbb01bfe5ff43650a49b732b456820b34f38fbdf7c7 domain=1 run=2 elf_sha256=7f7c494f36ce55ace4ef60b0b692b5fac3bae0490bcaa1d36f48b80a36a5f9e2 reference_sha256=e32176955d3888b9d7631ceb4847367dadb4861915df8d1a5923d677451b9b01 kernel-image=0x0000000114200000:0x00000000002653a4:3dfea99778cd6c4d89e10eb3fa979dcfdf6a9d147683f80cabc11a549a5c360e device-tree=0x0000000117e00000:0x0000000000001000:ed7b54a29e28547cbf7637ed501eab9aab4234216e7b7e7a1aac669a08458709
+m gcc-t-canary-smepmp.1 0e5ad08236f56ec735439dbb01bfe5ff43650a49b732b456820b34f38fbdf7c7 domain=1 run=1 words=510 where=page:0x84001000 line=337
+m gcc-t-canary-smepmp.1 0e5ad08236f56ec735439dbb01bfe5ff43650a49b732b456820b34f38fbdf7c7 domain=1 run=1 words=6553600 where=memory line=342
+j gcc-c-fail.1 37aaa1f22f7ce5d559d4be6d68a51b7e9c8d39306e6323be7620b357e19b318a domain=1 run=2 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=375 taken=-
+j gcc-t-store-peer.1 3f2cb7a3f782bab3a46cc8663c731c2c04a74378843ea3a8f433d1563a70ae39 domain=1 run=2 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=348 taken=-
+j gcc-t-store-peer-smepmp.1 0db85a18858f08d60467c2b8ef85041f60d82cfc483fb7fb5c5d4b6d69b59d0d domain=1 run=2 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=379 taken=-
+j gcc-r15-3.1 fb202e17c2716a5656e97dd684a012fb03adbc76c9e7504d136e82b903d0a63f domain=1 run=2 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=375 taken=-
+j gcc-r15-4.1 7760c9576f2e0d03e4501bf7f889e8ece3bf0c3317556b53231b553d39be703b domain=1 run=2 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=375 taken=-
+k gcc-t-nogrant.1 f9a2aafcc6dd4b3cff732cb6e053b61b8681fdd3b527931a1802644a3f8ac319 domain=1 run=1 seq=1 fid=pause target=0 audit=338 account=341
+k gcc-t-nogrant.1 f9a2aafcc6dd4b3cff732cb6e053b61b8681fdd3b527931a1802644a3f8ac319 domain=1 run=1 seq=2 fid=resume target=0 audit=343 account=344
+k gcc-t-nogrant.1 f9a2aafcc6dd4b3cff732cb6e053b61b8681fdd3b527931a1802644a3f8ac319 domain=1 run=1 seq=3 fid=terminate target=0 audit=346 account=348
+k gcc-t-grant-pause.1 3b2d7e466272e22790573fd25fc0ae33ef831dd71cee38a3010103bb49f57e78 domain=0 run=1 seq=2 fid=resume target=1 audit=346 account=347
+k gcc-t-grant-pause.1 3b2d7e466272e22790573fd25fc0ae33ef831dd71cee38a3010103bb49f57e78 domain=0 run=1 seq=3 fid=restart target=1 audit=349 account=350
+k gcc-t-grant-pause.1 3b2d7e466272e22790573fd25fc0ae33ef831dd71cee38a3010103bb49f57e78 domain=0 run=1 seq=4 fid=terminate target=1 audit=352 account=353
+k gcc-t-grant-terminate.1 f1f7dd17165c4e5aa7a39a07438c7922faa7b94032621baaefbc9c54eb85c268 domain=0 run=1 seq=1 fid=pause target=1 audit=342 account=343
+k gcc-t-grant-terminate.1 f1f7dd17165c4e5aa7a39a07438c7922faa7b94032621baaefbc9c54eb85c268 domain=0 run=1 seq=2 fid=resume target=1 audit=345 account=346
+k gcc-t-grant-terminate.1 f1f7dd17165c4e5aa7a39a07438c7922faa7b94032621baaefbc9c54eb85c268 domain=0 run=1 seq=4 fid=restart target=1 audit=353 account=354
+k gcc-t-grant-enter.1 f465e8e49aaf3facf68ad764a2fc4dc2875c4438a9aaab02373245e4e916fc96 domain=0 run=1 seq=3 fid=terminate target=1 audit=350 account=351
+k gcc-t-grant-enter.1 f465e8e49aaf3facf68ad764a2fc4dc2875c4438a9aaab02373245e4e916fc96 domain=0 run=1 seq=5 fid=restart target=1 audit=357 account=358
+k gcc-t-grant-restart.1 26c902f214da79c16b77d7878bb035b19f67ca869ee8cf0c54181e21968c9d3e domain=0 run=1 seq=2 fid=resume target=1 audit=346 account=347
+k gcc-t-grant-restart.1 26c902f214da79c16b77d7878bb035b19f67ca869ee8cf0c54181e21968c9d3e domain=0 run=1 seq=3 fid=terminate target=1 audit=349 account=350
+j gcc-t-grant-restart.1 26c902f214da79c16b77d7878bb035b19f67ca869ee8cf0c54181e21968c9d3e domain=1 run=2 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=355 taken=-
+j gcc-c-grant-all.2 38b4adeb30786e43b0429e54bac4948da5b49ee79b02a501365cf7dd7d05cc3f domain=1 run=2 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=394 taken=-
+j gcc-c-stale-resume.1 aaabf7a4be419e3d881540d6fe677b6d8ccdb5e7ef88a3427f3e96e7343b748d domain=1 run=2 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=349 taken=-
+k gcc-c-stale-result.1 54feed04c8628cd7b42a678de63251bf63c8f49c50491dba8f745d89b9304518 domain=1 run=2 seq=1 fid=pause target=0 audit=413 account=415
+j gcc-c-stale-result.1 54feed04c8628cd7b42a678de63251bf63c8f49c50491dba8f745d89b9304518 domain=1 run=2 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=380 taken=-
+j gcc-c-pending-pause.1 bf1e5517ad929673c52119fc6a398deefdec5ea47a2897ed1bc65e46b50ba3da domain=1 run=2 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=389 taken=-
+j gcc-r15-9.1 89b4db8732c86059afcd3fdb2c33446f0067d7fd763074ed159ef64dfee27241 domain=1 run=2 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=349 taken=-
+j gcc-r15-9.1 89b4db8732c86059afcd3fdb2c33446f0067d7fd763074ed159ef64dfee27241 domain=1 run=3 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=422 taken=-
+k gcc-r15-11.1 b6f955a5e2f910345614340a3958eb15da7a1e3c829be93bde13e03eb146f442 domain=0 run=1 seq=2 fid=restart target=1 audit=347 account=348
+j gcc-c-stale-notify.1 4210803a9c517cdd4066a5bfa62b42e28fd0d1c8b2b2f70b5e0de4c96ee4400e domain=1 run=2 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=377 taken=-
+j gcc-c-stale-notify.1 4210803a9c517cdd4066a5bfa62b42e28fd0d1c8b2b2f70b5e0de4c96ee4400e domain=0 run=1 to=1 target_run=2 bits=0x1 how=notify audit=417 taken=418
+k gcc-t-unbound.1 36d066be36cfa60c6c04ef88b5a963d83ff18de88fe40ad51e01e765081e19ac domain=0 run=1 seq=1 fid=notify target=1 audit=345 account=346
+k gcc-t-bits.1 16cb2db2078a5a663d8514602efcc52ede5833025286caa99808150a82aba6a7 domain=1 run=1 seq=1 fid=notify target=0 audit=340 account=345
+k gcc-t-bits.1 16cb2db2078a5a663d8514602efcc52ede5833025286caa99808150a82aba6a7 domain=1 run=1 seq=2 fid=notify target=0 audit=347 account=349
+j gcc-c-bits.1 c06f048cf9a1cff550bb4acc97057319030536acacf133caabf4bdc8e1b5e349 domain=1 run=1 to=0 target_run=1 bits=0x8 how=notify audit=343 taken=344
+j gcc-t-notify-paused.1 0ab47e6f5cdf9f2550edd6900e0514474e57960175fae823bdf880979d47ac81 domain=0 run=1 to=1 target_run=1 bits=0x1 how=notify audit=349 taken=354
+j gcc-c-notify.1 022b0fbcd202e51cdd822b8c8bd9b297f0aa9151b5cc70743e9e01d380808002 domain=0 run=1 to=1 target_run=1 bits=0x1 how=notify audit=345 taken=346
+j gcc-c-pending-notify.1 fb73a717b9f8d7c11b9e48aa0e4d3a3ed862348f2f3f3392af1028549ec73cba domain=0 run=1 to=1 target_run=1 bits=0x1 how=notify audit=345 taken=346
+j gcc-c-pending-notify.1 fb73a717b9f8d7c11b9e48aa0e4d3a3ed862348f2f3f3392af1028549ec73cba domain=1 run=2 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=370 taken=-
+j gcc-t-view.1 fa3a12ed825612e91dac40be406f478d2d9b635a2ffc3610d58c9b067483f3ac domain=1 run=2 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=354 taken=376
+j gcc-t-doorbell.1 5ef8ab26a648c333e2509b7eec48b4cf0ac4bd171488dffe5b0371bfb590ae37 domain=0 run=1 to=1 target_run=1 bits=0x1 how=notify audit=343 taken=349
+j gcc-t-doorbell.1 5ef8ab26a648c333e2509b7eec48b4cf0ac4bd171488dffe5b0371bfb590ae37 domain=0 run=1 to=1 target_run=1 bits=0x2 how=notify audit=353 taken=354
+j gcc-c-notice.1 f40730d4eedb2596e64edc9c394640347252c160e95b0038f5e2fe07fcf8aff8 domain=1 run=2 to=0 target_run=1 bits=0x8000000000000000 how=notice audit=379 taken=392
+BE_MVP_RESTART_COUNTS: n=2 m=13108220 p=15 k=18 j=53 taken=36 apart=62

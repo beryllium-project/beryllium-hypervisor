@@ -1,0 +1,6 @@
+BE_MVP_POLICY: FAIL A8: unit0 g0_window memory { read write }: read write allowed by no rule
+BE_MVP_POLICY: FAIL A10: unit0's reach at 0x88000000 is not mapped in G1's root with its rights (I31 (b))
+BE_MVP_POLICY: FAIL grant unit0 g0_window memory { read write }: source none
+BE_MVP_POLICY: FAIL flow G0 -> G1 via g0_window: declared no
+BE_MVP_POLICY: FAIL flow G1 -> G0 via g0_window: declared no
+BE_MVP_POLICY_NEGATIVE: PASS name=reach-over-served-window fails=A8,A10 source_none=1 undeclared=2

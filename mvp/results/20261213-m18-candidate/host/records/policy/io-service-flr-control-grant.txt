@@ -1,0 +1,3 @@
+BE_MVP_POLICY: FAIL A8: G1 unit0 device { reset }: reset allowed by no rule
+BE_MVP_POLICY: FAIL grant G1 unit0 device { reset }: source none
+BE_MVP_POLICY_NEGATIVE: PASS name=flr-control-grant fails=A8 source_none=1 undeclared=0

@@ -1,0 +1,4 @@
+fact hart 1: request number 1, hgatp of state 1
+fact hart 2: request number 0, hgatp of state 0
+fact end: BE_MVP:FAIL ring; BE_MVP:DETAIL domain=0 hart=1 record check=3 number=1 value=0x1481 wanted=0x8
+BE_MVP_REMAP: PASS found=- declared=-

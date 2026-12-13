@@ -1,0 +1,93 @@
+ok   extract: steps 0 to 4, twice, the same bytes
+ok   FIT: no configuration is the product's
+ok   FIT: two configurations are the product's
+ok   FIT: the configuration names a firmware
+ok   FIT: its tree names no image
+ok   FIT: its tree's data outside the FIT
+ok   FIT: its tree's CRC-32 differs
+ok   FIT: its tree not flat_dt
+ok   FIT: U-Boot's load in three cells
+ok   FIT: two loadables
+ok   FIT: its tree compressed
+ok   PIN: a copy that is not its pin's
+ok   STEP1: no root memory node
+ok   STEP1: two root memory nodes
+ok   STEP1: 32-bit root cells
+ok   STEP1: no /chosen
+ok   STEP2: no jedec,spi-nor node
+ok   STEP2: a flash node under the root
+ok   STEP2: two enabled flash controllers
+ok   STEP3: no RPMI mailbox
+ok   STEP3: two RPMI mailboxes
+ok   STEP3: no node names the mailbox
+ok   STEP3: mboxes names no node
+ok   STEP3: mboxes ends inside a specifier
+ok   STEP3: a mailbox with no #mbox-cells
+ok   STEP4: no console alias
+ok   STEP4: the alias names another node
+ok   STEP4: the console disabled
+ok   STEP4: the console already named so
+ok   STEP4: the console named otherwise
+ok   STEP4: the console's reg
+ok   STEP4: the console's reg-shift
+ok   STEP4: the console's reg-io-width
+ok   STEP1: a memory of two banks
+ok   STEP1: a boot hart that is not a number
+ok   a number not in hex
+ok   STEP2: a change that is not the step's
+ok   dtc: a source that it refuses
+ok   STEP1: a dtc warning that step 0 does not draw
+ok   STEP1: the nodes' order changed
+ok   STEP1: the reserve map changed
+ok   STEP1: a node that it disables left enabled
+ok   dtc: a line that is not a warning
+ok   STEP0: a tree that the round trip changes
+ok   PIN: a FIT that is not a regular file
+ok   RECIPE: two runs that differ
+ok   JSON: a key given twice
+ok   platform: the stand-in's facts; its other devices
+ok   platform: the schema
+ok   platform: a fact with no source
+ok   platform: the model
+ok   platform: the root's cells
+ok   platform: the tree's memory
+ok   platform: the board's memory
+ok   platform: the hart count
+ok   platform: the harts with h
+ok   platform: the cache block
+ok   platform: the firmware's end
+ok   platform: a root device's base
+ok   platform: a root device disabled
+ok   platform: the M-level APLIC's sources
+ok   platform: the console's scratch register
+ok   platform: the S-level files' stride
+ok   platform: the timer's width
+ok   platform: an enabled device not named
+ok   platform: a device the tree lacks
+ok   platform: a device's status
+ok   platform: a kind that is not B-10's
+ok   platform: a path named twice
+ok   platform: the console named as published alone
+ok   platform: the console with its two names in the other order
+ok   platform: a hart that lists smepmp
+ok   platform: two CPU nodes of one hart
+ok   tree: the descriptor's nodes alone
+ok   tree: a node of step 4 gone
+ok   tree: step 4's order changed
+ok   tree: step 4's reserve map changed
+ok   tree: a QEMU tree without be_park
+ok   tree: a board tree without heap-size
+ok   tree: a heap-size 1 KiB larger than platform.json's
+ok   tree: a heap-size of two cells
+ok   tree: a QEMU tree with a heap-size
+ok   tree: a node beyond the descriptor's
+ok   tree: a property of step 4 changed
+ok   tree: another descriptor
+ok   tree: another identity header
+ok   tree: be_park without hart 15
+ok   tree: a region's access differs
+ok   tree: boundary off: step 4
+ok   tree: boundary off: another tree
+ok   room: a tree that fits to the byte
+ok   room: a tree a byte too large
+BE_MVP_K3_RECIPE: PASS self-test cases=92

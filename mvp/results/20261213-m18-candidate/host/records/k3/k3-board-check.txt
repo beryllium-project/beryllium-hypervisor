@@ -1,0 +1,37 @@
+ok   only-table: the board's table alone differs: passes
+ok   only-table refused: the table elsewhere: the table is (4160, 16) in the board's ELF and (4160, 8) in the candidate's
+ok   only-table refused: a byte outside the table: the flat images differ outside the table
+ok   only-table refused: a byte before the table: the flat images differ outside the table
+ok   only-table refused: a table past the flat image: the flat images differ in size, or the table is outside them
+ok   only-table refused: the candidate's table: the board's table is the candidate's
+ok   only-table refused: the flat image twice: the candidate's flat image is not once in its boot image
+ok   only-table refused: another shim: the boot images differ outside the flat image
+ok   banner: the model's regions are the banner's: passes
+ok   banner refused: the device rows not marked MMIO: Region02: the model's '0x0000000000003000-0x0000000000003fff M: (R,W) S/U: (R,W)', the banner's '0x0000000000003000-0x0000000000003fff M: (I,R,W) S/U: (R,W)'
+ok   banner refused: one region fewer: the model has 3 root regions, the banner 4
+ok   banner refused: a region out of order: Domain0 Region02 is out of order
+ok   banner refused: no region: the console prints no Domain0 region
+ok   banner's mutation refused: one mark: Region02: the model's '0x0000000000003000-0x0000000000003fff M: (I,R,W) S/U: (R,W)', the banner's '0x0000000000003000-0x0000000000003fff M: (R,W) S/U: (R,W)'
+ok   banner's mutation refused: one address: Region00: the model's '0x0000000000004000-0x0000000000007fff M: (F,R,X) S/U: ()', the banner's '0x0000000090004000-0x0000000000007fff M: (F,R,X) S/U: ()'
+ok   banner's mutation refused: two rows swapped: Region00: the model's '0x0000000000004000-0x0000000000007fff M: (F,R,X) S/U: ()', the banner's '0x0000000000008000-0x000000000000bfff M: (F,R,W) S/U: ()'
+ok   holds-tree: the tree at fw_fdt_bin: passes
+ok   holds-tree refused: another tree's digest: the build's record does not name the tree's SHA-256
+ok   holds-tree refused: the tree elsewhere: the binary does not hold the tree at fw_fdt_bin
+ok   board: the boundary on, with its digest and tables: passes
+ok   board: the boundary off, with neither: passes
+ok   board refused: a tree edited after its check: on: the check record, root file, and firmware differ
+ok   board refused: the root file of another firmware: on: the check record, root file, and firmware differ
+ok   board refused: the root file edited after its check: on: the check record, root file, and firmware differ
+ok   board refused: the tables edited after their check: on: the pair's identity or tables differ
+ok   board refused: another identity: on: the pair's identity or tables differ
+ok   board refused: two rows for the pair: on: the pair's identity or tables differ
+ok   board refused: a check record of another image: on: the check record, root file, and firmware differ
+ok   board refused: a check record of the boundary off: on: the check record, root file, and firmware differ
+ok   board refused: an expectation of another image: on: its sitting, staged name, or expectation
+ok   board refused: no tables: k3/gate/images/on/on-pmp.json is not a file under the build
+ok   board refused: a staged name not of k3-env.sh's form: on: its sitting, staged name, or expectation
+ok   board refused: a sitting neither first nor second: on: its sitting, staged name, or expectation
+ok   board: a reference given, its file and SHA-256: passes
+ok   board: a boundary without a record, its digest null: passes
+ok   board refused: a path outside the build: ../x is not a file under the build
+BE_MVP_K3_BOARD_SELF_TEST: PASS cases=36

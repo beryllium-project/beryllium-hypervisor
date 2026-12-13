@@ -1,0 +1,1 @@
+BE_MVP_SCENARIO: FAIL the policy check fails, so no header: A3: allow prot_t prot_t : domain { restart }; gives a domain type a domain permission on its own type or on a non-domain one

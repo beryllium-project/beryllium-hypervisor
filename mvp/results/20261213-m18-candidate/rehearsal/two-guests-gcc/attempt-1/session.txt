@@ -1,0 +1,22 @@
+label=two-guests/gcc
+kind=scenario
+file=two-guests-gcc.img
+stage=done
+error=-
+qemu_exit=0
+oracle_verdict=PASS
+oracle=guest shutdown; read complete
+seconds=10.8
+sbi_version=3.0
+boot_hart=0
+uboot=U-Boot 2022.10 (Oct 03 2022 - 19:25:32 +0000)
+bytes_read=3198976
+crc32=3fa70b12
+fdt=0xff736910
+fdt_end=0xff73edd2
+rule_hart=0
+shim_fdt=0xff736910
+terminal=BE_MVP:14 SHUTDOWN type=0 reason=0
+console_bytes=29918
+console_sha256=c57f977f59c141b6ec7d17a003562d2aba4ff96d4b4da4892ce65900b3fa76d5
+BE_MVP_UBOOT_SESSION[two-guests/gcc]: PASS boot_hart=0 qemu_exit=0 oracle=PASS fdt=0xff736910 crc32=3fa70b12 seconds=10.8

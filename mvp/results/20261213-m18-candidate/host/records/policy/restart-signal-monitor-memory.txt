@@ -1,0 +1,3 @@
+BE_MVP_POLICY: FAIL A2: allow host_t monitor_mem_t : notification { signal };: its target labels no notification object
+BE_MVP_POLICY: FAIL A3: allow host_t monitor_mem_t : notification { signal }; gives a domain type a permission on monitor_mem_t, which labels monitor memory (I2); allow host_t monitor_mem_t : notification { signal }; gives a type a notification on its own type or on a non-domain one
+BE_MVP_POLICY_NEGATIVE: PASS name=signal-monitor-memory fails=A2,A3 source_none=0 undeclared=0

@@ -1,0 +1,2 @@
+BE_MVP_PLATFORM_UNCHECKED: requests, picks_identity, translated, fetch_marked, coherent, owner_can_change_coherence, reach, after_reset, reset, applies, state_of_i32, persistent_state, not_established, holders (beyond the rule), texts
+BE_MVP_PLATFORM_CHECK: PASS machine=io-service-edu rows=k3-like,k3-like-smepmp description=ee0509abdd1d5f1a0f3445d8b395d6cd14dd1be6827b2ddce4d6e7e9227944d0 devices=23 masters=7 files=72

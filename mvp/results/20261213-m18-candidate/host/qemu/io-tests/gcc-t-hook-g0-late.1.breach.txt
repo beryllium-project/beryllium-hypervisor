@@ -1,0 +1,14 @@
+row LATE1 denied cause=0x7 stval=0x40000014 ok
+row CFG1 denied cause=0x7 stval=0x30010004 ok
+row CFG10 denied cause=0x7 stval=0x30010040 ok
+row CFG11 denied cause=0x7 stval=0x30010064 ok
+row CFG2 denied cause=0x7 stval=0x30010010 ok
+row CFG3 denied cause=0x7 stval=0x30000004 ok
+row CFG4 denied cause=0x7 stval=0x3000003c ok
+row CFG5 denied cause=0x7 stval=0x3010258 ok
+row CFG6 denied cause=0x7 stval=0x3010030 ok
+row CFG7 denied cause=0x7 stval=0x118101410 ok
+row CFG8 denied cause=0x7 stval=0x118108ff8 ok
+row CFG9 denied cause=0x7 stval=0x118102ff0 ok
+row FLR1 denied cause=0x7 stval=0x30010088 ok
+BE_MVP_BREACH: PASS image=t-hook-g0-late boundary=on hart=1 rows=13 denied=13 illegal=0 refused=0 allowed=0 words=0 devices=0

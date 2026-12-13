@@ -1,0 +1,44 @@
+ok   board: be_park is harts 3 to 15, each CPU node by its reg
+ok   board: tables of plain PMP alone, harts 0 to 15
+ok   board: the root regions as the banner prints them
+ok   board: the description's heap in the configuration node alone
+ok   board: the root regions with the description's heap
+ok   board: a description without firmware.heap
+ok   board: a heap of part of a KiB
+ok   board: a heap that one cell cannot hold
+ok   board: a heap that moves the firmware's regions
+ok   board: a warning of a node that the render defines again
+ok   board: a warning that the joined tree adds
+ok   board: two CPU nodes of one hart
+ok   board: a hart disabled
+ok   board: memory other than the board's
+ok   board: a syscon reset node
+ok   board: a root device at another path
+ok   board: an APLIC of more than one region
+ok   board: a console of more than a page
+ok   board: an IMSIC off its size's alignment
+ok   board: a firmware past end_max
+ok   board: a fact not a hex number
+ok   board: not a board description
+ok   board: arguments: no description or base
+ok   board: arguments: a tree without --out
+ok   board: arguments: tables of no image
+ok   board: arguments: no mode
+BE_MVP_PARTITION_BOARD_SELF_TEST: PASS cases=26
+BE_MVP_PARTITION_BACKEND: PASS board-tree image=anchor identity=b393f9a9a616 park=3-15
+BE_MVP_PARTITION_BACKEND: PASS board-tables image=anchor tables=plain root_regions=7
+BE_MVP_K3_RECIPE: PASS tree identity=b393f9a9a6165dbb43693331dc99b43bdf7774af2a61a48f2f3d7246671e0308 sha256=8120d94ebbb9111f6966c2be6b8cb8fb3e51a8861be74c2e739c15525fd3e4cb
+BE_MVP_PARTITION_CHECK: PASS image=anchor identity=b393f9a9a616 profiles=8,8,9
+BE_MVP_PARTITION_BACKEND: PASS board-tree image=breach-g1 identity=01f8104a5d9f park=3-15
+BE_MVP_PARTITION_BACKEND: PASS board-tables image=breach-g1 tables=plain root_regions=7
+BE_MVP_K3_RECIPE: PASS tree identity=01f8104a5d9f787918fe181407fb42eadd2ae468ec8133080f061bc969c61029 sha256=910db08b470943a3d7526936988cfa8783c4a516196ce172792580bdd2761b31
+BE_MVP_PARTITION_CHECK: PASS image=breach-g1 identity=01f8104a5d9f profiles=8,8,9
+BE_MVP_PARTITION_BACKEND: PASS board-tree image=breach-c identity=42af09bbc10c park=3-15
+BE_MVP_PARTITION_BACKEND: PASS board-tables image=breach-c tables=plain root_regions=7
+BE_MVP_K3_RECIPE: PASS tree identity=42af09bbc10ce483881297d5767da2cb869aa54992d61a87d79452bd112073e2 sha256=159ba22bebd3ab0d0bcc69f3c2132fe2537029be49b57fdf76caceee15f0ef1a
+BE_MVP_PARTITION_CHECK: PASS image=breach-c identity=42af09bbc10c profiles=8,8,9
+BE_MVP_PARTITION_BACKEND: PASS board-tables image=two-guests-off tables=no root_regions=7
+BE_MVP_K3_RECIPE: PASS tree off sha256=68041d1a9da8f9217bc749c7e1c02537eb45bdfac15a6b79fd186aecd737ed75
+BE_MVP_PARTITION_CHECK: PASS image=two-guests-off boundary=off root_regions=7
+BE_MVP_PARTITION_CHECK_MUTATION: PASS platform=stand-in cases=39
+BE_MVP_K3_PARTITION: PASS trees=3 tables=3 root=4 checks=4

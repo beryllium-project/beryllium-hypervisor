@@ -1,0 +1,40 @@
++0.262 2026-12-13T00:54:39.190Z ready line=201 {"monitor": "BE_MVP:15 INPUT_ARMED grants=g0,g1 prefix=0x7e"}
++0.262 2026-12-13T00:54:39.190Z ready line=202 {"monitor": "BE_MVP:16 FOCUS none"}
++0.502 2026-12-13T00:54:39.430Z ready line=317 {"contains": "MVPINIT 11 SHELL tty=/dev/hvc0", "domain": 0}
++0.502 2026-12-13T00:54:39.430Z ready line=318 {"contains": "MVPINIT 11 SHELL tty=/dev/hvc0", "domain": 1}
++1.002 2026-12-13T00:54:39.930Z step=0 negative "before-focus" keys=18
++1.186 2026-12-13T00:54:40.114Z step=0 line=319 {"monitor": "BE_MVP:17 INPUT_DROP no-focus"}
++1.186 2026-12-13T00:54:40.114Z step=1 focus "g0" keys=2
++1.211 2026-12-13T00:54:40.139Z step=1 line=320 {"monitor": "BE_MVP:16 FOCUS g0"}
++1.712 2026-12-13T00:54:40.639Z step=2 send "echo NONCE" keys=22
++1.999 2026-12-13T00:54:40.927Z step=2 line=321 {"domain": 0, "line": "# echo NONCE"}
++1.999 2026-12-13T00:54:40.927Z step=3 line=322 {"contains": "NONCE", "domain": 0}
++2.500 2026-12-13T00:54:41.427Z step=4 send "be-chan write hello NONCE" keys=37
++2.893 2026-12-13T00:54:41.821Z step=4 line=323 {"domain": 0, "line": "# be-chan write hello NONCE"}
++2.893 2026-12-13T00:54:41.821Z step=5 line=324 {"contains": "MVPINIT 12 CHAN write", "domain": 0}
++3.394 2026-12-13T00:54:42.321Z step=6 send "be-deny load-unmapped" keys=22
++3.840 2026-12-13T00:54:42.768Z step=6 line=325 {"domain": 0, "line": "# be-deny load-unmapped"}
++3.841 2026-12-13T00:54:42.768Z step=7 line=327 {"contains": "MVPINIT 08 DENIED n=1 kind=load gpa=0x84001000", "domain": 0}
++3.841 2026-12-13T00:54:42.768Z step=8 focus "g1" keys=2
++3.893 2026-12-13T00:54:42.821Z step=8 line=328 {"monitor": "BE_MVP:16 FOCUS g1"}
++4.393 2026-12-13T00:54:43.321Z step=9 send "echo NONCE" keys=22
++4.893 2026-12-13T00:54:43.821Z step=9 line=329 {"domain": 1, "line": "# echo NONCE"}
++4.893 2026-12-13T00:54:43.821Z step=10 line=330 {"contains": "NONCE", "domain": 1}
++5.393 2026-12-13T00:54:44.321Z step=11 send "be-chan read" keys=13
++5.578 2026-12-13T00:54:44.505Z step=11 line=331 {"domain": 1, "line": "# be-chan read"}
++5.604 2026-12-13T00:54:44.532Z step=12 line=332 {"contains": "text=hello NONCE", "domain": 1}
++6.104 2026-12-13T00:54:45.032Z step=13 send "be-deny store-shared" keys=21
++6.367 2026-12-13T00:54:45.294Z step=13 line=333 {"domain": 1, "line": "# be-deny store-shared"}
++6.367 2026-12-13T00:54:45.295Z step=14 line=335 {"contains": "MVPINIT 08 DENIED n=1 kind=store gpa=0x84000ff8", "domain": 1}
++6.867 2026-12-13T00:54:45.795Z step=15 send "be-deny load-unmapped" keys=22
++7.210 2026-12-13T00:54:46.137Z step=15 line=336 {"domain": 1, "line": "# be-deny load-unmapped"}
++7.210 2026-12-13T00:54:46.138Z step=16 line=338 {"contains": "MVPINIT 08 DENIED n=2 kind=load gpa=0x90000000", "domain": 1}
++7.710 2026-12-13T00:54:46.638Z step=17 send "exit" keys=5
++7.843 2026-12-13T00:54:46.771Z step=17 line=339 {"domain": 1, "line": "# exit"}
++7.844 2026-12-13T00:54:46.771Z step=18 line=340 {"contains": "MVPINIT 11 SHELL exit=0", "domain": 1}
++7.844 2026-12-13T00:54:46.771Z step=19 focus "g0" keys=2
++7.870 2026-12-13T00:54:46.797Z step=19 line=345 {"monitor": "BE_MVP:16 FOCUS g0"}
++8.370 2026-12-13T00:54:47.298Z step=20 send "exit" keys=5
++8.503 2026-12-13T00:54:47.431Z step=20 line=346 {"domain": 0, "line": "# exit"}
++8.504 2026-12-13T00:54:47.431Z step=21 line=347 {"contains": "MVPINIT 11 SHELL exit=0", "domain": 0}
++8.504 2026-12-13T00:54:47.431Z session typed

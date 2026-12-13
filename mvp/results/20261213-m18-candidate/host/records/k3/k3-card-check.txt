@@ -1,0 +1,404 @@
+ok   fit: the FIT read back is the template with the firmware's bytes and CRC-32
+ok   fit: one image, firmware and opensbi, loaded and entered at 0x100000000, uncompressed, the default configuration's
+ok   fit: its announcement
+ok   fit: the same bytes in another directory, without the pins
+ok   fit: an image's name of another form: refused
+ok   fit: a firmware unlike board.json: refused
+ok   fit: board.json of another image: refused
+ok   fit: board.json with another load address: refused
+ok   fit: board.json with another entry address: refused
+ok   fit: board.json of another schema: refused
+ok   fit: board.json of no sitting: refused
+ok   fit: board.json without a staged name: refused
+ok   fit: board.json naming its firmware by the bare name: refused
+ok   fit: board.json naming another image's firmware: refused
+ok   fit: board.json naming a firmware outside the build: refused
+ok   fit: a firmware read from another path in the build: refused
+ok   fit: a firmware read from outside the build: refused
+ok   fit: board.json without a SHA-256: refused
+ok   fit: board.json without a size: refused
+ok   fit: board.json giving a name twice: refused
+ok   fit: board.json that is not JSON: refused
+ok   fit: board.json that is not an object: refused
+ok   fit: no sitting line: refused
+ok   fit: two sitting lines: refused
+ok   fit: a sitting line unlike the file: refused
+ok   fit: a sitting-pins line of another form: refused
+ok   fit: a gate line unlike the file: refused
+ok   fit: a gate record's line of another form: refused
+ok   fit: a gate record without the firmware: refused
+ok   fit: an empty firmware: refused
+ok   fit: a firmware that is a link: refused
+ok   fit: a firmware that is a directory: refused
+ok   fit: a FIT above the card's firmware area: refused
+ok   fit: dtc that warns: refused
+ok   fit: dtc that fails: refused
+ok   fit: a FIT of another load address: refused
+ok   fit: a FIT of another structure: refused
+ok   fit: an existing output: refused
+ok   fit: an existing work directory: refused
+ok   fit: an output outside the build: refused
+ok   fit: sitting pins without the gate's sums: a usage error
+ok   structure: other values, the same structure
+ok   structure: a property removed: differs
+ok   structure: a property added: differs
+ok   structure: a property renamed: differs
+ok   structure: a property moved: differs
+ok   structure: a node renamed: differs
+ok   structure: a FIT word changed: differs
+ok   env: the removed set and its rules are exactly the seeded ones
+ok   env: each kept variable, its group counted
+ok   env: bootcmd and the be_ variables are the card's
+ok   env: sorted, each name once, a later entry winning, zeros to the end, the CRC-32 first, little-endian
+ok   env: the report holds no value
+ok   env: its announcement
+ok   env: the same bytes again
+ok   env: a default of another size: refused
+ok   env: a wrong CRC-32: refused
+ok   env: no terminating empty entry: refused
+ok   env: an entry without =: refused
+ok   env: a name of another form: refused
+ok   env: a byte outside printable ASCII: refused
+ok   env: a default unlike its pin: refused
+ok   env: a be_ name in the default: refused
+ok   env: a staged name unlike board.json's: refused
+ok   env: a staged name not of image_form's form: refused
+ok   env: a partition number of another form: refused
+ok   env: a partition number above the table's 128: refused
+ok   env: an image's name of another form: refused
+ok   env: an existing report: refused
+ok   env: an existing output: refused
+ok   env: an output that would exceed its area: refused
+ok   env: serial#, an identity variable: refused
+ok   env: part#, an identity variable: refused
+ok   env: ethaddr, an identity variable: refused
+ok   env: eth1addr, an identity variable: refused
+ok   env: ipaddr, an identity variable: refused
+ok   env: product_name, an identity variable: refused
+ok   env: manufacture_date, an identity variable: refused
+ok   env: manufacturer, an identity variable: refused
+ok   env: wifi_addr, an identity variable: refused
+ok   env: bt_addr, an identity variable: refused
+ok   env: device_version, an identity variable: refused
+ok   env: sdk_version, an identity variable: refused
+ok   env: ddr_datarate, an identity variable: refused
+ok   env: ddr_partnumber, an identity variable: refused
+ok   env: the hook preboot: refused
+ok   env: the hook bootdelaykey: refused
+ok   env: the hook bootstopkey: refused
+ok   env: the hook bootstopkeycrypt: refused
+ok   env: the hook altbootcmd: refused
+ok   env: the hook failbootcmd: refused
+ok   env: the hook menucmd: refused
+ok   env: the hook bootcount: refused
+ok   env: the hook bootlimit: refused
+ok   env: the hook upgrade_available: refused
+ok   env: the hook silent: refused
+ok   env: the hook boot_override: refused
+ok   env: the hook boot_device: refused
+ok   env: the hook force_net_init: refused
+ok   env: the hook net_flash_protocol: refused
+ok   env: opensbi_offset missing: refused
+ok   env: esos_offset missing: refused
+ok   env: uboot_offset missing: refused
+ok   env: extra_esos_partition missing: refused
+ok   env: extra_uboot_partition missing: refused
+ok   env: bootdelay missing: refused
+ok   env: stdout missing: refused
+ok   env: stderr missing: refused
+ok   env: baudrate missing: refused
+ok   env: opensbi_offset changed: refused
+ok   env: esos_offset changed: refused
+ok   env: uboot_offset changed: refused
+ok   env: extra_esos_partition changed: refused
+ok   env: extra_uboot_partition changed: refused
+ok   env: bootdelay changed: refused
+ok   env: stdout changed: refused
+ok   env: stderr changed: refused
+ok   env: baudrate changed: refused
+ok   env: a template naming a forbidden command: refused
+ok   env: a template taking a command from a variable: refused
+ok   env: a template running an undefined variable: refused
+ok   env: a template twice: refused
+ok   env: a template missing: refused
+ok   env: a template without a value, which would not parse back: refused
+ok   env: an installed bootcmd of another form: refused
+ok   card: made, and announced
+ok   card: the protective MBR, both headers, and each file at its offset
+ok   card: zeros everywhere else
+ok   card: its disk GUID, of version 8, in both headers
+ok   card.json: 14 regions, contiguous from the first byte to the last, each with its SHA-256
+ok   card.json: the image, its sitting and size, its SHA-256, the be_ variables, and the identities that it was made from
+ok   card: SHA256SUMS
+ok   card: the same bytes in another directory
+ok   table: the card's, as U-Boot reads it: nothing found
+ok   table: an MBR without its signature: found, and nothing else
+ok   table: an MBR record of another type: found, and nothing else
+ok   table: an MBR record from another sector: found, and nothing else
+ok   table: a primary header's signature: found, and nothing else
+ok   table: a primary header's size: found, and nothing else
+ok   table: a primary header's CRC: found, and nothing else
+ok   table: a primary header's own sector: found, and nothing else
+ok   table: a primary header's first usable sector: found, and nothing else
+ok   table: a primary header's last usable sector: found, and nothing else
+ok   table: a primary table with no entries: found, and nothing else
+ok   table: a primary table's entry changed: found, and nothing else
+ok   table: a primary table with an entry used: found, and nothing else
+ok   table: a backup header's signature: found, and nothing else
+ok   table: a backup header's size: found, and nothing else
+ok   table: a backup header's CRC: found, and nothing else
+ok   table: a backup header's own sector: found, and nothing else
+ok   table: a backup header's first usable sector: found, and nothing else
+ok   table: a backup header's last usable sector: found, and nothing else
+ok   table: a backup table with no entries: found, and nothing else
+ok   table: a backup table's entry changed: found, and nothing else
+ok   table: a backup table with an entry used: found, and nothing else
+ok   sfdisk: the card's: nothing found
+ok   sfdisk: a backup header with a wrong CRC: found on stderr
+ok   sfdisk: a table with a partition: found
+ok   sfdisk: another disk GUID: found
+ok   layout: the card read back region by region
+ok   layout: a byte in a gap: found
+ok   layout: a byte after a file in its area: found
+ok   layout: a byte in the zeros: found
+ok   layout: an image of another size: found
+ok   card: a size not a multiple of 4096: refused, nothing left
+ok   card: a size below 16 MiB: refused, nothing left
+ok   card: a size above 64 GiB: refused, nothing left
+ok   card: a size of another form: refused, nothing left
+ok   card: an image's name of another form: refused, nothing left
+ok   card: a card directory that is a file: refused, nothing left
+ok   card: an existing output: refused, nothing left
+ok   card: an sfdisk unlike the lock's: refused, nothing left
+ok   card: board.json of another image: refused, nothing left
+ok   card: a firmware unlike the sitting pin's: refused, nothing left
+ok   card: a firmware unlike board.json's: refused, nothing left
+ok   card: a FIT unlike the gate's twin: refused, nothing left
+ok   card: an environment unlike the gate's twin: refused, nothing left
+ok   card: an environment of another size: refused, nothing left
+ok   card: an environment for another image: refused, nothing left
+ok   card: a published file unlike its pin: refused, nothing left
+ok   card: a published file missing: refused, nothing left
+ok   card: an sfdisk that warns, after the image is written: refused, nothing left
+ok   card: factory/bootinfo_block.bin larger than its area, bootinfo: refused, nothing left
+ok   card: factory/FSBL.bin larger than its area, fsbl: refused, nothing left
+ok   card: esos.itb larger than its area, esos: refused, nothing left
+ok   card: u-boot.itb larger than its area, uboot: refused, nothing left
+ok   gate: the stand-in passes, its record printed whole
+ok   gate: each image's FIT and environment beside its board.json, each announced in the record
+ok   gate: anchor's FIT and environment are fit's and env's of the same inputs
+ok   gate: the record names each removal with its rules, and the counts, and holds no value
+ok   gate: a declared removal that the default does not make: refused, its record FAIL
+ok   gate: a removal of other rules than the declared: refused, its record FAIL
+ok   gate: a removal not declared: refused, its record FAIL
+ok   gate: a count unlike the declared: refused, its record FAIL
+ok   gate: a published FIT of another structure: refused, its record FAIL
+ok   gate: a published FIT unlike its pin: refused, its record FAIL
+ok   gate: a published env.bin unlike its pin: refused, its record FAIL
+ok   gate: a board.json missing: refused, its record FAIL
+ok   gate: a staged name unlike board.json's: refused, its record FAIL
+ok   gate: an image twice: refused, its record FAIL
+ok   gate: two images of one staged name: refused, its record FAIL
+ok   gate: an output there already: refused, its record FAIL
+ok   gate: no work directory: refused, its record FAIL
+ok   gate: the command line's declarations, the published default's: refused, its record FAIL
+ok   gate: its record there already: refused, the record unchanged
+ok   gate: environments that differ in be_image alone pass, in another variable not
+ok   no line of this self-test is identifying data by the bundle's rule
+BE_MVP_K3_CARD_SELF_TEST: PASS cases=207
+ok   DIR's file system takes O_DIRECT
+ok   the dry run passes
+ok   it prints the reader's facts
+ok   it prints the regions, in the card's order
+ok   the access rule's text, exactly, in its file and printed
+ok   the rule's install command
+ok   the rule's remove command, with the reader gone too
+ok   the write's command line
+ok   the stand-in is as it was
+ok   a second dry run gives the same output
+ok   D12: a wrong confirmation: refused, nothing written
+ok   D12: a confirmation from before the card was put in again: refused, nothing written
+ok   D9: another program holds the card's lock: refused, nothing written
+ok   D9: the card changed between the checks and the open: refused, nothing written
+ok   the caller is root: refused, nothing written
+ok   the record cannot be made: refused, nothing written
+ok   the caller root: refused first, and alone
+ok   remove-command prints the rule's removal, for a reader not there
+ok   remove-command refuses a BYID of another form
+ok   the read-back passes in the same insertion, with its record
+ok   the read-back passes from a read-only stand-in, with its record
+ok   the read-back passes after the card was put in again, with its record
+ok   the read-back fails on an old backup table, naming it
+ok   the read-back fails on an old partition's bytes at 12 MiB, naming it
+ok   the read-back fails on one byte changed in mbr, naming it
+ok   the read-back fails on one byte changed in gpt-primary, naming it
+ok   the read-back fails on one byte changed in gap-0, naming it
+ok   the read-back fails on one byte changed in env, naming it
+ok   the read-back fails on one byte changed in gap-1, naming it
+ok   the read-back fails on one byte changed in bootinfo, naming it
+ok   the read-back fails on one byte changed in gap-2, naming it
+ok   the read-back fails on one byte changed in fsbl, naming it
+ok   the read-back fails on one byte changed in gap-3, naming it
+ok   the read-back fails on one byte changed in esos, naming it
+ok   the read-back fails on one byte changed in fit, naming it
+ok   the read-back fails on one byte changed in uboot, naming it
+ok   the read-back fails on one byte changed in zeros, naming it
+ok   the read-back fails on one byte changed in gpt-backup, naming it
+ok   a read that fails: FAIL, with where it stopped
+ok   the read-back refuses no record of a write, reading nothing
+ok   the read-back refuses a last write that failed, reading nothing
+ok   the read-back refuses a last write of another card image, reading nothing
+ok   the read-back refuses a write's record cut inside a line, reading nothing
+ok   the read-back refuses a write's record with a line of another form, reading nothing
+ok   the read-back refuses a write's record giving a key twice, reading nothing
+ok   the read-back refuses a card 4 KiB larger than its image, reading nothing
+ok   the read-back refuses a card 4 KiB smaller than its image, reading nothing
+ok   a link planted where the record goes is not followed
+ok   the write passes, and says that it flushed
+ok   the old card is now card.img, byte for byte
+ok   written front to back, in aligned 4 MiB writes
+ok   its record was made before the first byte
+ok   the flush came before the PASS line
+ok   the write's record
+ok   the read-back then passes, in the same insertion
+ok   each open exclusive and direct; only the write's to write
+ok   card.img changed during the write: FAIL, by the SHA-256 of what was written
+ok   a short write: FAIL, with the offset reached
+ok   a short write: the card's read-back is then refused
+ok   a write that fails: FAIL, with the offset reached
+ok   a write that fails: the card's read-back is then refused
+ok   a flush that fails: FAIL, with the offset reached
+ok   a flush that fails: the card's read-back is then refused
+ok   card.img gone after the checks: FAIL, nothing written
+ok   a new record's number is one more than the highest there
+ok   a link planted where the write's record goes is not followed
+ok   D1: a path outside by-id
+ok   D1: a path outside by-id: the write, refused too, with nothing written
+ok   D1: a partition's link
+ok   D1: a partition's link: the write, refused too, with nothing written
+ok   D1: a name with ..
+ok   D1: a name with ..: the write, refused too, with nothing written
+ok   D1: a reader on the workstation's own bus
+ok   D1: a reader on the workstation's own bus: the write, refused too, with nothing written
+ok   D2: not a link
+ok   D2: not a link: the write, refused too, with nothing written
+ok   D2: a link to another node
+ok   D2: a link to another node: the write, refused too, with nothing written
+ok   D3: a node of another dev
+ok   D3: a node of another dev: the write, refused too, with nothing written
+ok   D3: the machine's own node(), on the stand-in's regular file
+ok   D3: the machine's own node(), on the stand-in's regular file: the write, refused too, with nothing written
+ok   D3: a partition
+ok   D3: a partition: the write, refused too, with nothing written
+ok   D3: uevent: a line of another form
+ok   D3: uevent: a line of another form: the write, refused too, with nothing written
+ok   D3: dev: a line of another form
+ok   D3: dev: a line of another form: the write, refused too, with nothing written
+ok   D4: udev does not list the link
+ok   D4: udev does not list the link: the write, refused too, with nothing written
+ok   D4: another ID_SERIAL
+ok   D4: another ID_SERIAL: the write, refused too, with nothing written
+ok   D4: ID_BUS=ata
+ok   D4: ID_BUS=ata: the write, refused too, with nothing written
+ok   D4: no USB vendor ID
+ok   D4: no USB vendor ID: the write, refused too, with nothing written
+ok   D4: a second disk with the reader's ID_SERIAL
+ok   D4: a second disk with the reader's ID_SERIAL: the write, refused too, with nothing written
+ok   D4: udev data: a line of another form
+ok   D4: udev data: a line of another form: the write, refused too, with nothing written
+ok   D4: another disk's udev data: a line of another form
+ok   D4: another disk's udev data: a line of another form: the write, refused too, with nothing written
+ok   D4: another disk's dev: a line of another form
+ok   D4: another disk's dev: a line of another form: the write, refused too, with nothing written
+ok   D5: not under a USB device
+ok   D5: not under a USB device: the write, refused too, with nothing written
+ok   D6: not removable
+ok   D6: not removable: the write, refused too, with nothing written
+ok   D6: read-only
+ok   D6: read-only: the write, refused too, with nothing written
+ok   D6: 64 GiB and 4 KiB
+ok   D6: 64 GiB and 4 KiB: the write, refused too, with nothing written
+ok   D6: 4 KiB more than the image
+ok   D6: 4 KiB more than the image: the write, refused too, with nothing written
+ok   D6: 4 KiB less than the image
+ok   D6: 4 KiB less than the image: the write, refused too, with nothing written
+ok   D6: removable: a line of another form
+ok   D6: removable: a line of another form: the write, refused too, with nothing written
+ok   D6: size: a line not ended
+ok   D6: size: a line not ended: the write, refused too, with nothing written
+ok   D6: ro: a line of another form
+ok   D6: ro: a line of another form: the write, refused too, with nothing written
+ok   D6: diskseq: a line of another form
+ok   D6: diskseq: a line of another form: the write, refused too, with nothing written
+ok   D7: a mounted partition
+ok   D7: a mounted partition: the write, refused too, with nothing written
+ok   D7: a mount of the disk's MAJ:MIN
+ok   D7: a mount of the disk's MAJ:MIN: the write, refused too, with nothing written
+ok   D7: a swap partition
+ok   D7: a swap partition: the write, refused too, with nothing written
+ok   D7: a holder
+ok   D7: a holder: the write, refused too, with nothing written
+ok   D7: mountinfo: a line of another form
+ok   D7: mountinfo: a line of another form: the write, refused too, with nothing written
+ok   D7: a partition's dev: a line of another form
+ok   D7: a partition's dev: a line of another form: the write, refused too, with nothing written
+ok   D7: swaps: a first line of another form
+ok   D7: swaps: a first line of another form: the write, refused too, with nothing written
+ok   D7: swaps: a line of another form
+ok   D7: swaps: a line of another form: the write, refused too, with nothing written
+ok   D8: mode 0660
+ok   D8: mode 0660: the write, refused too, with nothing written
+ok   D8: a node of another account
+ok   D8: a node of another account: the write, refused too, with nothing written
+ok   D9: the exclusive open refused (EBUSY)
+ok   D9: the exclusive open refused (EBUSY): the write, refused too, with nothing written
+ok   D9: a logical block of 4096 bytes
+ok   D9: a logical block of 4096 bytes: the write, refused too, with nothing written
+ok   D9: the open card read-only
+ok   D9: the open card read-only: the write, refused too, with nothing written
+ok   D9: the machine's own facts(), on the stand-in's regular file
+ok   D9: the machine's own facts(), on the stand-in's regular file: the write, refused too, with nothing written
+ok   D10: SHA256SUMS unlike card.img
+ok   D10: SHA256SUMS unlike card.img: the write, refused too, with nothing written
+ok   D10: card.json gives a name twice
+ok   D10: card.json gives a name twice: the write, refused too, with nothing written
+ok   D10: card.json holds one more name
+ok   D10: card.json holds one more name: the write, refused too, with nothing written
+ok   D10: card.json's regions end before the card's end
+ok   D10: card.json's regions end before the card's end: the write, refused too, with nothing written
+ok   D10: SHA256SUMS lists a file twice
+ok   D10: SHA256SUMS lists a file twice: the write, refused too, with nothing written
+ok   D10: a gap between card.json's regions
+ok   D10: a gap between card.json's regions: the write, refused too, with nothing written
+ok   D10: one byte of card.img changed
+ok   D10: one byte of card.img changed: the write, refused too, with nothing written
+ok   D10: card.img a link
+ok   D10: card.img a link: the write, refused too, with nothing written
+ok   D10: a card directory that its group writes
+ok   D10: a card directory that its group writes: the write, refused too, with nothing written
+ok   D10: a card directory of another image's name
+ok   D10: a card directory of another image's name: the write, refused too, with nothing written
+ok   D10: no `card anchor` line
+ok   D10: no `card anchor` line: the write, refused too, with nothing written
+ok   D10: a `card anchor` line of another digest
+ok   D10: a `card anchor` line of another digest: the write, refused too, with nothing written
+ok   D10: a sitting pins' line of another form
+ok   D10: a sitting pins' line of another form: the write, refused too, with nothing written
+ok   D11: a run root not absolute
+ok   D11: a run root not absolute: the write, refused too, with nothing written
+ok   D11: a run root that its group writes
+ok   D11: a run root that its group writes: the write, refused too, with nothing written
+ok   D11: card/ planted as a file
+ok   D11: card/ planted as a file: the write, refused too, with nothing written
+ok   D11: card/ planted as a link
+ok   D11: card/ planted as a link: the write, refused too, with nothing written
+ok   D8, D10, D11, the rule: the caller another account
+ok   D8, D10, D11, the rule: the caller another account: the write, refused too, with nothing written
+ok   another rule where the rule goes
+ok   a rule directory that its group writes
+ok   the rule's HEX12 directory planted as a link
+ok   the rule refuses {'serial': 'Card"0'}
+ok   the rule refuses {'serial': 'Card\n0'}
+ok   the rule refuses 'tes ter'
+BE_MVP_K3_CARD_DEVICE_TEST: PASS cases=194
+BE_MVP_K3_CARD: PASS self-test makers=207 device=194

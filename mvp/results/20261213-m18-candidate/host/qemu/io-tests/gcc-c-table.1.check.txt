@@ -1,0 +1,23 @@
+BE_MVP_COUNTS: boot_hart=0 started=none exits_g0=173 exits_g1=132 denials_g0=0 denials_g1=0 mgmt_g0=1 mgmt_g1=2 records=141 wakes=183 overlap_ticks=0xf76178 shorter_ticks=0xf761d6 alternations=88 g0=69 g1=61
+BE_MVP_COSTS: g0_mgmt1_service_ticks=369650 g0_ping_to_receipt_ticks=257272 g0_receipt_to_pong_ticks=0 g0_run_ticks=47899338 g0_run_ticks_per_exit=276874 g1_mgmt1_service_ticks=173579 g1_mgmt2_service_ticks=129801 g1_ping_to_receipt_ticks=254857 g1_receipt_to_pong_ticks=0 g1_run_ticks=16212438 g1_run_ticks_per_exit=122821 hart0_idle_permille=990 hart0_idle_ticks=47737625 hart0_records=141 hart0_run_ticks=48189323 hart0_wakes=183
+BE_MVP_LOG: contract=v2/complete r2=kept state=closed count=14 lines=17 bytes=4556 boot_image=nominal reference=9fe337955277bb7f export=5b19fe1e10b8ba47
+BE_MVP_LOG_REGISTERS: at=barrier r0=9a14807424c22a3c33042643f50fadd847e50acf745dfeaa65fa361085f32c1f r1=4012bad2107e429df5faba21e8093f71c159e052c014dbb169b58ad55ab4b06e r2=a161635732880b74cb95f0171c1206f6c6867ac14c940fb3fb29182e4b6cee2d r3=e9f0827c343022814228a528fa363af7cd3c96292b04feb4ef7eeb1c15cc6c52
+BE_MVP_LOG_REGISTERS: at=terminal r0=9a14807424c22a3c33042643f50fadd847e50acf745dfeaa65fa361085f32c1f r1=4012bad2107e429df5faba21e8093f71c159e052c014dbb169b58ad55ab4b06e r2=a161635732880b74cb95f0171c1206f6c6867ac14c940fb3fb29182e4b6cee2d r3=e9f0827c343022814228a528fa363af7cd3c96292b04feb4ef7eeb1c15cc6c52
+BE_MVP_LOG_REGISTERS: at=replayed r0=9a14807424c22a3c33042643f50fadd847e50acf745dfeaa65fa361085f32c1f r1=4012bad2107e429df5faba21e8093f71c159e052c014dbb169b58ad55ab4b06e r2=a161635732880b74cb95f0171c1206f6c6867ac14c940fb3fb29182e4b6cee2d r3=e9f0827c343022814228a528fa363af7cd3c96292b04feb4ef7eeb1c15cc6c52 (unprotected)
+BE_MVP_LOG_TICKS: barrier=0xe70a2 launch_g0=0x6f201 launch_g1=0x6f777
+BE_MVP_LOG_RECORD: seq=0 object=monitor-text stream=0 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=1 object=monitor-rodata stream=0 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=2 object=monitor-input stream=0 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=3 object=mvp-text stream=0 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=4 object=mvp-rodata stream=0 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=5 object=core-identity stream=1 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=6 object=console-grants stream=1 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=7 object=configuration-identity stream=1 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=8 object=policy-identity stream=1 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=9 object=kernel-image stream=2 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=10 object=device-tree stream=2 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=11 object=kernel-image stream=3 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=12 object=device-tree stream=3 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=13 object=close stream=255 reference=equal recomputed=none
+BE_MVP_RESULT: PASS terminal=shutdown-requested
+BE_MVP_CAPTURE[direct c-table]: PASS

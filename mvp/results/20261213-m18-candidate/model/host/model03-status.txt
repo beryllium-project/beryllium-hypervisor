@@ -1,0 +1,2 @@
+model=architecture-model-0.3
+differential=model03-oracle-mvp-port-agree-cases-395-agree-395-accepted-31-refused-364-gcc-clang-equal-395-not-a-refinement

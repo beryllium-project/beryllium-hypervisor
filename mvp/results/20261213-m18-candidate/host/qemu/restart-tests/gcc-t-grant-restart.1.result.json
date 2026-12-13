@@ -1,0 +1,278 @@
+{
+ "boot_marker": "PASS",
+ "capture": {
+  "bytes": 38899,
+  "sha256": "3181281bb285ec96957e10bac948945bb3bfa5600ea2b250d0bedbd1734e40eb"
+ },
+ "costs": {
+  "g0_denial1_service_ticks": 1648,
+  "g0_denial2_service_ticks": 83,
+  "g0_denial3_service_ticks": 28,
+  "g0_ping_to_receipt_ticks": 250842,
+  "g0_receipt_to_pong_ticks": 0,
+  "g0_run_ticks": 8363591,
+  "g0_run_ticks_per_exit": 50081,
+  "g1_denial1_service_ticks": 54,
+  "g1_denial2_service_ticks": 58,
+  "g1_ping_to_receipt_ticks": 248288,
+  "g1_receipt_to_pong_ticks": 0,
+  "g1_run_ticks": 33206030,
+  "g1_run_ticks_per_exit": 210164,
+  "hart0_idle_permille": 992,
+  "hart0_idle_ticks": 39781878,
+  "hart0_records": 221,
+  "hart0_run_ticks": 40088936,
+  "hart0_wakes": 152
+ },
+ "expect": {
+  "image": "t-grant-restart",
+  "scenario_sha256": "d01723db6a02df2dd84c9a92a4fcc43f71c9aeb85c558adf281d2dd8ee1f87c9"
+ },
+ "fields": {
+  "alternations": "127",
+  "base": "0x0000000108000000",
+  "boot_hart": "0",
+  "boundary": "on",
+  "bytes": "0x00000000000a4000",
+  "denials_g0": "3",
+  "denials_g1": "2",
+  "dest": "0x0000000102000000",
+  "exits_g0": "167",
+  "exits_g1": "158",
+  "fdt": "0x000000027fe00000",
+  "firmware_boundary": "1",
+  "hart": "0x0000000000000000",
+  "identity": "c0c185cb24a0404575f1edcdbf08acc907d8f2086328a505af731c72947c00ee",
+  "image": "t-grant-restart",
+  "mode": "direct",
+  "notices": "1",
+  "overlap_ticks": "0x7f9e47",
+  "records": "221",
+  "restarts": "1",
+  "sbi_version": "3.0",
+  "shorter_ticks": "0x7f9e47",
+  "started": "none",
+  "wakes": "152"
+ },
+ "findings": [],
+ "lines": {
+  "g0": 75,
+  "g1": 125
+ },
+ "log": {
+  "boot_image": "nominal",
+  "contract": {
+   "run": "complete",
+   "sequence": "v2"
+  },
+  "count": 14,
+  "export_sha256": "b51f61488d0b6ddec4b818d232db41bcf8d44bbe8a58a4c60821d716f5f62a59",
+  "launch": {
+   "0": "b07d63117600319901cb97c8fb87b1d45e3ff869166654da7155b8b9e5e2c5d7",
+   "1": "ff26203f235e0787ef5c2d741bcc275f7f324e9fec8e8d9c7e544895dd08382f"
+  },
+  "lines": 17,
+  "r2": "kept",
+  "records": [
+   {
+    "fields": "equal",
+    "object": "monitor-text",
+    "recnum": 0,
+    "recomputed": "equal",
+    "stream": 0
+   },
+   {
+    "fields": "equal",
+    "object": "monitor-rodata",
+    "recnum": 1,
+    "recomputed": "equal",
+    "stream": 0
+   },
+   {
+    "fields": "equal",
+    "object": "monitor-input",
+    "recnum": 2,
+    "recomputed": "equal",
+    "stream": 0
+   },
+   {
+    "fields": "equal",
+    "object": "mvp-text",
+    "recnum": 3,
+    "recomputed": "equal",
+    "stream": 0
+   },
+   {
+    "fields": "equal",
+    "object": "mvp-rodata",
+    "recnum": 4,
+    "recomputed": "equal",
+    "stream": 0
+   },
+   {
+    "fields": "equal",
+    "object": "core-identity",
+    "recnum": 5,
+    "recomputed": "equal",
+    "stream": 1
+   },
+   {
+    "fields": "equal",
+    "object": "console-grants",
+    "recnum": 6,
+    "recomputed": "equal",
+    "stream": 1
+   },
+   {
+    "fields": "equal",
+    "object": "configuration-identity",
+    "recnum": 7,
+    "recomputed": "equal",
+    "stream": 1
+   },
+   {
+    "fields": "equal",
+    "object": "policy-identity",
+    "recnum": 8,
+    "recomputed": "equal",
+    "stream": 1
+   },
+   {
+    "fields": "equal",
+    "object": "kernel-image",
+    "recnum": 9,
+    "recomputed": "equal",
+    "stream": 2
+   },
+   {
+    "fields": "equal",
+    "object": "device-tree",
+    "recnum": 10,
+    "recomputed": "equal",
+    "stream": 2
+   },
+   {
+    "fields": "equal",
+    "object": "kernel-image",
+    "recnum": 11,
+    "recomputed": "equal",
+    "stream": 3
+   },
+   {
+    "fields": "equal",
+    "object": "device-tree",
+    "recnum": 12,
+    "recomputed": "equal",
+    "stream": 3
+   },
+   {
+    "fields": "equal",
+    "object": "close",
+    "recnum": 13,
+    "stream": 255
+   }
+  ],
+  "reference": "d33b2dced039a9b470f0bb6d1bbc06f615ae032c27d23f2593adf2f37fbc1dd9",
+  "registers": {
+   "barrier": [
+    "4b6558de5f23e24cb476e16cfb05653951f6f66d6e1549cdef950dc3f410fe1f",
+    "4012bad2107e429df5faba21e8093f71c159e052c014dbb169b58ad55ab4b06e",
+    "b07d63117600319901cb97c8fb87b1d45e3ff869166654da7155b8b9e5e2c5d7",
+    "ff26203f235e0787ef5c2d741bcc275f7f324e9fec8e8d9c7e544895dd08382f"
+   ],
+   "replayed": [
+    "4b6558de5f23e24cb476e16cfb05653951f6f66d6e1549cdef950dc3f410fe1f",
+    "4012bad2107e429df5faba21e8093f71c159e052c014dbb169b58ad55ab4b06e",
+    "b07d63117600319901cb97c8fb87b1d45e3ff869166654da7155b8b9e5e2c5d7",
+    "ff26203f235e0787ef5c2d741bcc275f7f324e9fec8e8d9c7e544895dd08382f"
+   ],
+   "replayed_label": "unprotected",
+   "terminal": [
+    "4b6558de5f23e24cb476e16cfb05653951f6f66d6e1549cdef950dc3f410fe1f",
+    "4012bad2107e429df5faba21e8093f71c159e052c014dbb169b58ad55ab4b06e",
+    "b07d63117600319901cb97c8fb87b1d45e3ff869166654da7155b8b9e5e2c5d7",
+    "ff26203f235e0787ef5c2d741bcc275f7f324e9fec8e8d9c7e544895dd08382f"
+   ]
+  },
+  "self_report": [],
+  "state": "closed",
+  "ticks": {
+   "barrier": "0xe727a",
+   "launch": {
+    "0": "0x6f424",
+    "1": "0x6f565"
+   }
+  },
+  "volume_bytes": 4556
+ },
+ "log_declared": [],
+ "markers": [
+  "BE_K3_B3: SHIM hart=0x0000000000000000 shim=0x0000000108000000 fdt=0x000000027fe00000 dest=0x0000000102000000 bytes=0x00000000000a4000",
+  "BE_MVP:00 BOOT_VALIDATED",
+  "BE_MVP:00 CONFIG_SEALED inventory=20 authorities=6 roots=2 harts=0,1,2 identity=8bfa099fbe98dd50",
+  "BE_MVP:01 SCENARIO name=restart-g0-restart domains=2 harts=0,1,2 of=8 ring_bytes=0x8000 mvp_region=0x102068000 mvp_bytes=0x3c000 image_bytes=0xa4000",
+  "BE_MVP:02 FIRMWARE_PROBED hsm=1 ipi=1 boundary=1 status=1:1,2:1 started=none identity=c0c185cb24a0404575f1edcdbf08acc907d8f2086328a505af731c72947c00ee",
+  "BE_MVP:03 GSTAGE_BUILT_REWALKED domain=0 hart=1 gpa=0x80000000 hpa=0x110000000 size=0x4000000 leaves=32 root=0x102020000 vmid=1",
+  "BE_MVP:03 GSTAGE_BUILT_REWALKED domain=1 hart=2 gpa=0x80000000 hpa=0x114000000 size=0x4000000 leaves=32 root=0x102030000 vmid=2",
+  "BE_MVP:03 PAGE_CHECKED page=0 kind=channel writer=0 reader=1 gpa=0x84000000 hpa=0x118000000 bytes=0x1000 level0=0x102025000,0x102035000 writer_pte=0x460000d7 reader_pte=0x46000053 config=5e36350bab263f4155cd0debc359e83e61d6a4d9b42d2081876c96b8ff7bdd40",
+  "BE_MVP:03 PAGE_CHECKED page=1 kind=channel writer=1 reader=0 gpa=0x84001000 hpa=0x118001000 bytes=0x1000 level0=0x102025000,0x102035000 writer_pte=0x460004d7 reader_pte=0x46000453 config=5e36350bab263f4155cd0debc359e83e61d6a4d9b42d2081876c96b8ff7bdd40",
+  "BE_MVP:04 PAYLOAD_CHECKED kernel_bytes=0x2653a4 image_size=0x29aca0",
+  "BE_MVP:05 DOMAIN_RAM_CLEARED domain=0 gpa=0x80000000 size=0x4000000 ticks=0x50a68",
+  "BE_MVP:05 DOMAIN_RAM_CLEARED domain=1 gpa=0x80000000 size=0x4000000 ticks=0x4f776",
+  "BE_MVP:05 PAGE_CLEARED page=0 hpa=0x118000000 bytes=0x1000 ticks=0x59e",
+  "BE_MVP:05 PAGE_CLEARED page=1 hpa=0x118001000 bytes=0x1000 ticks=0x85",
+  "BE_MVP:06 PAYLOAD_PLACED domain=0 kernel=0x80200000 kernel_bytes=0x2653a4 image_size=0x29aca0 dtb=0x83e00000 dtb_bytes=0x1000 ticks=0x3526",
+  "BE_MVP:06 PAYLOAD_PLACED domain=1 kernel=0x80200000 kernel_bytes=0x2653a4 image_size=0x29aca0 dtb=0x83e00000 dtb_bytes=0x1000 ticks=0x30ce",
+  "BE_MVP:06 COPY_FILLED domain=1 copy=0x108c00000 image_bytes=0x2653a4 dtb_bytes=0x1000 ticks=0x96686",
+  "BE_MVP:06 LAUNCH domain=0 hart=1 register=b07d63117600319901cb97c8fb87b1d45e3ff869166654da7155b8b9e5e2c5d7 expected=match ticks=0x6f424",
+  "BE_MVP:06 LAUNCH domain=1 hart=2 register=ff26203f235e0787ef5c2d741bcc275f7f324e9fec8e8d9c7e544895dd08382f expected=match ticks=0x6f565",
+  "BE_MVP:19 LOG header magic=BEMVPLOG version=1 hlen=128 rlen=96 capacity=41 count=14 state=closed alg=0x000b scenario=d01723db6a02df2dd84c9a92a4fcc43f71c9aeb85c558adf281d2dd8ee1f87c9 config=5e36350bab263f4155cd0debc359e83e61d6a4d9b42d2081876c96b8ff7bdd40",
+  "BE_MVP:19 LOG record seq=0 producer=0 type=measured stream=0 object=monitor-text repr=as-placed outcome=recorded base=0x0000000102000000 length=0x000000000000c000 dlen=32 srec=0 expected=0 digest=7567a1da07a6243b5463d573dc2dcd348226ff6186a963805d63c38d1ad37231",
+  "BE_MVP:19 LOG record seq=1 producer=0 type=measured stream=0 object=monitor-rodata repr=as-placed outcome=recorded base=0x000000010200c000 length=0x0000000000003000 dlen=32 srec=1 expected=0 digest=7fb859a45d2fa2c7bbcca662b2fe99958fee9edf217b1a7bd7469eb3b4cc47fa",
+  "BE_MVP:19 LOG record seq=2 producer=0 type=measured stream=0 object=monitor-input repr=as-placed outcome=recorded base=0x000000010200f000 length=0x0000000000001000 dlen=32 srec=2 expected=0 digest=708fc93f4a0d74cbddfe266566c6ca79c1c918480c26e946b71d35e58fd2be11",
+  "BE_MVP:19 LOG record seq=3 producer=0 type=measured stream=0 object=mvp-text repr=as-placed outcome=recorded base=0x0000000102068000 length=0x0000000000018000 dlen=32 srec=3 expected=0 digest=a26f009fa1d3c32e18e97c8789063db3632e5812873c19163bde6bdee1afa93a",
+  "BE_MVP:19 LOG record seq=4 producer=0 type=measured stream=0 object=mvp-rodata repr=as-placed outcome=recorded base=0x0000000102080000 length=0x0000000000002000 dlen=32 srec=4 expected=0 digest=b15e1f32ca300f2d96cba51f554152d2a65191da5293dd0a4a031947bed1bfe5",
+  "BE_MVP:19 LOG record seq=5 producer=0 type=measured stream=1 object=core-identity repr=as-computed outcome=recorded base=0x0000000000000000 length=0x0000000000000000 dlen=32 srec=0 expected=0 digest=8bfa099fbe98dd50f6641680a779b1f85e916a38a11b81f180966339d7217102",
+  "BE_MVP:19 LOG record seq=6 producer=0 type=measured stream=1 object=console-grants repr=as-computed outcome=recorded base=0x0000000000000000 length=0x0000000000000000 dlen=32 srec=1 expected=0 digest=96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7",
+  "BE_MVP:19 LOG record seq=7 producer=0 type=informational stream=1 object=configuration-identity repr=build-recorded outcome=recorded base=0x0000000000000000 length=0x0000000000000000 dlen=32 srec=2 expected=0 digest=5e36350bab263f4155cd0debc359e83e61d6a4d9b42d2081876c96b8ff7bdd40",
+  "BE_MVP:19 LOG record seq=8 producer=0 type=informational stream=1 object=policy-identity repr=build-recorded outcome=recorded base=0x0000000000000000 length=0x0000000000000000 dlen=32 srec=3 expected=0 digest=7ed9bd1f87d2efff19ea24a9303db260773f7f0c6334bec7e83b122e914a28e2",
+  "BE_MVP:19 LOG record seq=9 producer=0 type=measured stream=2 object=kernel-image repr=as-placed outcome=recorded base=0x0000000110200000 length=0x00000000002653a4 dlen=32 srec=0 expected=0 digest=3dfea99778cd6c4d89e10eb3fa979dcfdf6a9d147683f80cabc11a549a5c360e",
+  "BE_MVP:19 LOG record seq=10 producer=0 type=measured stream=2 object=device-tree repr=as-placed outcome=gated-pass base=0x0000000113e00000 length=0x0000000000001000 dlen=32 srec=1 expected=0 digest=138b53317aaa59450bc914d6db70bb7459faf0cdc672fa6c5a769055dad590f7",
+  "BE_MVP:19 LOG record seq=11 producer=0 type=measured stream=3 object=kernel-image repr=as-placed outcome=recorded base=0x0000000114200000 length=0x00000000002653a4 dlen=32 srec=0 expected=0 digest=3dfea99778cd6c4d89e10eb3fa979dcfdf6a9d147683f80cabc11a549a5c360e",
+  "BE_MVP:19 LOG record seq=12 producer=0 type=measured stream=3 object=device-tree repr=as-placed outcome=gated-pass base=0x0000000117e00000 length=0x0000000000001000 dlen=32 srec=1 expected=0 digest=9d55f87b7fd08fb2ee7797fd7b664a1505253d074683f455bfb7290c19647043",
+  "BE_MVP:19 LOG record seq=13 producer=0 type=close stream=255 object=close repr=none outcome=none base=0x0000000000000000 length=0x0000000000000000 dlen=32 srec=0 expected=14 digest=0000000000000000000000000000000000000000000000000000000000000000",
+  "BE_MVP:20 REGISTERS at=barrier r0=4b6558de5f23e24cb476e16cfb05653951f6f66d6e1549cdef950dc3f410fe1f r1=4012bad2107e429df5faba21e8093f71c159e052c014dbb169b58ad55ab4b06e r2=b07d63117600319901cb97c8fb87b1d45e3ff869166654da7155b8b9e5e2c5d7 r3=ff26203f235e0787ef5c2d741bcc275f7f324e9fec8e8d9c7e544895dd08382f ticks=0xe727a",
+  "BE_MVP:07 BLOCKS_PUBLISHED region=0x102040000 bytes=0x28000 generation=1 budget_ticks=0x10000000",
+  "BE_MVP:08 HART_STARTED hart=1 domain=0 result=0 ticks=0x99c",
+  "BE_MVP:08 HART_STARTED hart=2 domain=1 result=0 ticks=0x4c",
+  "BE_MVP:09 HART_READY hart=1 domain=0 hgatp=0x8000100000102020 hstatus_controls=0x180 hedeleg=0xb15d hideleg=0x40 hcounteren=0x2 sie=0x22 henvcfg=0x8000000000000000 vstimecmp=0xffffffffffffffff",
+  "BE_MVP:09 HART_READY hart=2 domain=1 hgatp=0x8000200000102030 hstatus_controls=0x180 hedeleg=0xb15d hideleg=0x40 hcounteren=0x2 sie=0x22 henvcfg=0x8000000000000000 vstimecmp=0xffffffffffffffff",
+  "BE_MVP:10 DOMAIN_ENTERED hart=1 domain=0 pc=0x80200000 a0=0x0 a1=0x83e00000 ticks=0x7667",
+  "BE_MVP:10 DOMAIN_ENTERED hart=2 domain=1 pc=0x80200000 a0=0x0 a1=0x83e00000 ticks=0x7665",
+  "BE_MVP:11 TICK_PROBE hart=1 domain=0 sent=0x4a5f3 received=0x879cd answered=0x879cd spv=1",
+  "BE_MVP:11 TICK_PROBE hart=2 domain=1 sent=0x4b01a received=0x879fa answered=0x879fa spv=1",
+  "BE_MVP:DENY hart=1 domain=0 seq=1 kind=read-only cause=0x17 injected=0x7 gpa=0x84001ff8 htval=0x210007fe htinst=0x3023 stval=0x3fafa2bff8 sepc=0x16934 vsstatus=0x200000022 vstvec=0xffffffff8011ba30 ticks=0x1d3c05 service=0x670",
+  "BE_MVP:DENY hart=2 domain=1 seq=1 kind=read-only cause=0x17 injected=0x7 gpa=0x84000ff8 htval=0x210003fe htinst=0x3023 stval=0x3fa5270ff8 sepc=0x16934 vsstatus=0x200000022 vstvec=0xffffffff8011ba30 ticks=0x1f94e5 service=0x36",
+  "BE_MVP:DENY hart=1 domain=0 seq=2 kind=unmapped cause=0x15 injected=0x5 gpa=0x114000000 htval=0x45000000 htinst=0x3303 stval=0x3fafa2a000 sepc=0x16928 vsstatus=0x200000022 vstvec=0xffffffff8011ba30 ticks=0x1d8728 service=0x53",
+  "BE_MVP:DENY hart=1 domain=0 seq=3 kind=unmapped cause=0x15 injected=0x5 gpa=0x102064000 htval=0x40819000 htinst=0x3303 stval=0x3fafa29000 sepc=0x16928 vsstatus=0x200000022 vstvec=0xffffffff8011ba30 ticks=0x1d921a service=0x1c",
+  "BE_MVP:12 DOMAIN_PAUSED hart=2 domain=1 by=0 exits=115 ticks=0x24a4f6",
+  "BE_MVP:MGMT hart=1 domain=0 run=1 seq=1 fid=pause target=1 target_run=1 result=0 target_state=paused ticks=0x20c653 service=0x7e880",
+  "BE_MVP:MGMT hart=1 domain=0 run=1 seq=2 fid=resume target=1 target_run=1 result=-4 target_state=- ticks=0x28ee33 service=0x3c64b",
+  "BE_MVP:MGMT hart=1 domain=0 run=1 seq=3 fid=terminate target=1 target_run=1 result=-4 target_state=- ticks=0x2cfe2e service=0x3be38",
+  "BE_MVP:MGMT hart=1 domain=0 run=1 seq=4 fid=restart target=1 target_run=2 result=0 target_state=restarted ticks=0x311231 service=0x38179b",
+  "BE_MVP:12 DOMAIN_RESTARTED hart=2 domain=1 run=2 by=0 exits=115 sbi=114 ipi=0 tick=9 base=14 time=0 dbcn_write=90 dbcn_read=10 dbcn_byte=0 srst=0 refused=0 lines=60 take=0 ring_peak=0xb48 entered=0x65ed3a dropped=0x0 notices=g0 taken=0x38c0b5 cleared=0x543e4a placed=0x5ec018 hashed=0x65de2e sha256=ff26203f235e0787ef5c2d741bcc275f7f324e9fec8e8d9c7e544895dd08382f ticks=0x65f036",
+  "BE_MVP:NOTICE hart=1 domain=0 run=1 from=1 from_run=2 bits=0x8000000000000000 result=pending ticks=0x6934ec service=0x1d6a",
+  "BE_MVP:11 TICK_PROBE hart=2 domain=1 sent=0x696079 received=0x69f2f8 answered=0x69f2f8 spv=1",
+  "BE_MVP:DENY hart=2 domain=1 seq=1 kind=read-only cause=0x17 injected=0x7 gpa=0x84000ff8 htval=0x210003fe htinst=0x3023 stval=0x3f7fa72ff8 sepc=0x16934 vsstatus=0x200000022 vstvec=0xffffffff8011ba30 ticks=0x7e975a service=0x3a",
+  "BE_MVP:12 DOMAIN_SHUTDOWN hart=1 domain=0 exits=167 sbi=164 ipi=0 tick=17 base=14 time=0 dbcn_write=120 dbcn_read=25 dbcn_byte=0 srst=1 refused=0 lines=75 take=0 ring_peak=0xb40 entered=0x7667 ticks=0x8014ae",
+  "BE_MVP:12 DOMAIN_SHUTDOWN hart=2 domain=1 exits=158 sbi=157 ipi=0 tick=126 base=14 time=0 dbcn_write=101 dbcn_read=41 dbcn_byte=0 srst=1 refused=0 lines=65 take=0 ring_peak=0xb48 entered=0x65ed3a ticks=0x2609c48",
+  "BE_MVP:13 RUN_COMPLETE domains=2 records=221 wakes=152 idle_ticks=0x25f05f6 overlap_ticks=0x1a2774 ticks=0x263b568",
+  "BE_MVP:20 REGISTERS at=terminal r0=4b6558de5f23e24cb476e16cfb05653951f6f66d6e1549cdef950dc3f410fe1f r1=4012bad2107e429df5faba21e8093f71c159e052c014dbb169b58ad55ab4b06e r2=b07d63117600319901cb97c8fb87b1d45e3ff869166654da7155b8b9e5e2c5d7 r3=ff26203f235e0787ef5c2d741bcc275f7f324e9fec8e8d9c7e544895dd08382f",
+  "BE_MVP:14 SHUTDOWN type=0 reason=0"
+ ],
+ "probe_values": {},
+ "result": "PASS",
+ "stops": [],
+ "terminal": "shutdown-requested",
+ "toolchain": "gcc"
+}

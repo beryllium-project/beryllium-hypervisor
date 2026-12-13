@@ -1,0 +1,4 @@
+call fid=pause domain=1 run=1 seq=1 path=269537 service=34247 window=16777216
+call fid=resume domain=1 run=1 seq=2 path=530164 service=262737 window=16777216
+call fid=terminate domain=1 run=1 seq=3 path=264818 service=256053 window=16777216
+BE_MVP_RESTART: PASS findings=0

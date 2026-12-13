@@ -1,0 +1,22 @@
+BE_MVP_COUNTS: boot_hart=0 started=none denials_g0=3 denials_g1=1 g0=64 g1=62
+BE_MVP_LOG: contract=v2/post-launch-failure r2=kept state=closed count=14 lines=17 bytes=4556 boot_image=nominal reference=8a2689ebafc9341b export=833892f25474569a
+BE_MVP_LOG_REGISTERS: at=barrier r0=e3c3a6b2bb526d2c10e57c76a46a621763cc6ad632917a0a5bfb27703b3e70b6 r1=4012bad2107e429df5faba21e8093f71c159e052c014dbb169b58ad55ab4b06e r2=4c7bfae5be9579ae9120c055c70a547db31a655b1844e52447a54a9768867f5a r3=d5a44c80da99466d2f149f58f009d51f6c39acc7f1388478bf2e6812494e506b
+BE_MVP_LOG_REGISTERS: at=terminal r0=e3c3a6b2bb526d2c10e57c76a46a621763cc6ad632917a0a5bfb27703b3e70b6 r1=4012bad2107e429df5faba21e8093f71c159e052c014dbb169b58ad55ab4b06e r2=4c7bfae5be9579ae9120c055c70a547db31a655b1844e52447a54a9768867f5a r3=d5a44c80da99466d2f149f58f009d51f6c39acc7f1388478bf2e6812494e506b
+BE_MVP_LOG_REGISTERS: at=replayed r0=e3c3a6b2bb526d2c10e57c76a46a621763cc6ad632917a0a5bfb27703b3e70b6 r1=4012bad2107e429df5faba21e8093f71c159e052c014dbb169b58ad55ab4b06e r2=4c7bfae5be9579ae9120c055c70a547db31a655b1844e52447a54a9768867f5a r3=d5a44c80da99466d2f149f58f009d51f6c39acc7f1388478bf2e6812494e506b (unprotected)
+BE_MVP_LOG_TICKS: barrier=0xe9878 launch_g0=0x71272 launch_g1=0x6fd5f
+BE_MVP_LOG_RECORD: seq=0 object=monitor-text stream=0 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=1 object=monitor-rodata stream=0 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=2 object=monitor-input stream=0 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=3 object=mvp-text stream=0 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=4 object=mvp-rodata stream=0 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=5 object=core-identity stream=1 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=6 object=console-grants stream=1 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=7 object=configuration-identity stream=1 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=8 object=policy-identity stream=1 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=9 object=kernel-image stream=2 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=10 object=device-tree stream=2 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=11 object=kernel-image stream=3 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=12 object=device-tree stream=3 reference=equal recomputed=equal
+BE_MVP_LOG_RECORD: seq=13 object=close stream=255 reference=equal recomputed=none
+BE_MVP_RESULT: PASS terminal=fail-marker
+BE_MVP_CAPTURE[direct h-c-resume]: PASS

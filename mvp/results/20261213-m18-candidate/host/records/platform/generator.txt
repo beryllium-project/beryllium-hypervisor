@@ -1,0 +1,3 @@
+BE_MVP_PLATFORM_GEN_SELF_TEST: PASS cases=72
+BE_MVP_PLATFORM_DESCRIPTION: PASS machine=io-service devices=22 masters=6 files=72 identity=e451516f51290c964f13585e804d4e8a8c57ed51a518085463bb996e5c42e849
+BE_MVP_PLATFORM_DESCRIPTION: PASS machine=io-service-edu devices=23 masters=7 files=72 identity=ee0509abdd1d5f1a0f3445d8b395d6cd14dd1be6827b2ddce4d6e7e9227944d0

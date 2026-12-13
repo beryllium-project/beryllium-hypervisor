@@ -1,0 +1,9 @@
+path domain=1 run=2 decision=147023 handoff=447265 clear=9533646 copy=691285 hash=465746 entry=3559 report=740 path=11289264 window=16777216
+call fid=pause domain=0 run=1 seq=3 path=814521 service=767173 window=16777216
+call fid=restart domain=0 run=1 seq=4 path=11339629 service=11289264 window=16777216
+call fid=resume domain=0 run=1 seq=2 path=528738 service=489980 window=16777216
+call fid=terminate domain=0 run=1 seq=5 path=527974 service=325796 window=16777216
+notice domain=0 run=1 from=1 from_run=2 bits=0x8000000000000000 service=35772 budget=268435456
+finding path: VS domain 1's restart into run 2, 11289264 ticks, above half its window (16777216 ticks)
+finding path: G0 run 1 request 4 (restart), 11339629 ticks, above half its window (16777216 ticks)
+BE_MVP_RESTART: MARGIN findings=2

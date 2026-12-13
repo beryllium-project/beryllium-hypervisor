@@ -1,0 +1,4 @@
+BE_MVP_POLICY: FAIL A6: the binding G1 -> G0 has no signal rule, from prot_t on host_t
+BE_MVP_POLICY: FAIL A8: G1 G0 notification { signal }: signal allowed by no rule
+BE_MVP_POLICY: FAIL grant G1 G0 notification { signal }: source none
+BE_MVP_POLICY_NEGATIVE: PASS name=binding-without-rule fails=A6,A8 source_none=1 undeclared=0

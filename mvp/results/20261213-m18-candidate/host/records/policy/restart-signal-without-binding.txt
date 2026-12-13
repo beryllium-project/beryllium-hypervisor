@@ -1,0 +1,2 @@
+BE_MVP_POLICY: FAIL A6: allow host_t prot_t : notification { signal }; signals with no binding
+BE_MVP_POLICY_NEGATIVE: PASS name=signal-without-binding fails=A6 source_none=0 undeclared=0

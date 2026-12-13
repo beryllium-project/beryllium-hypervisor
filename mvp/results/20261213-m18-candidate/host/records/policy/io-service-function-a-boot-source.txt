@@ -1,0 +1,2 @@
+BE_MVP_POLICY: FAIL A11: unit0 cannot be assigned (I30 (d)): function-00:02.0 is a boot source
+BE_MVP_POLICY_NEGATIVE: PASS name=function-a-boot-source fails=A11 source_none=0 undeclared=0

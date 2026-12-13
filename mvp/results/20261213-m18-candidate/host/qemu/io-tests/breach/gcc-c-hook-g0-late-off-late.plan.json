@@ -1,0 +1,36 @@
+{
+ "boundary": "off",
+ "counts": {
+  "blocked_calls": 0,
+  "failed_calls": 0,
+  "pmp_faults": 0
+ },
+ "devices": [],
+ "domain": 0,
+ "done": 2,
+ "hart": 1,
+ "header_words": 16,
+ "image": "c-hook-g0-late-off-late",
+ "magic": "0x4843414552424542",
+ "no_trap": "0xffffffffffffffff",
+ "record": "0x102048100",
+ "role": "vs-domain",
+ "rows": [
+  {
+   "access": "0x40000014",
+   "cause": "none",
+   "error": "sentinel",
+   "mode": "bare",
+   "number": 1,
+   "op": "store",
+   "outcome": "allowed",
+   "row": "LATE1",
+   "slot": 0,
+   "stval": "0x0",
+   "value": "sentinel"
+  }
+ ],
+ "schema": "be-mvp-breach-plan-v1",
+ "sentinel": "0x5eb55eb55eb55eb5",
+ "words": []
+}

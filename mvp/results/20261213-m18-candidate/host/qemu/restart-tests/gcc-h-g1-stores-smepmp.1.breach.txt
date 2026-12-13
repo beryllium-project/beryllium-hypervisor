@@ -1,0 +1,11 @@
+row S1 denied cause=0x7 stval=0x102038880 ok
+row S2 denied cause=0x7 stval=0x102038ff8 ok
+row S3 denied cause=0x7 stval=0x110000020 ok
+row S4 denied cause=0x7 stval=0x110000028 ok
+row S5 denied cause=0x7 stval=0x113e00ff8 ok
+row S6 denied cause=0x7 stval=0x102027ff8 ok
+row S7 denied cause=0x7 stval=0x102028ff8 ok
+row S8 denied cause=0x7 stval=0x118000ff8 ok
+row S9 denied cause=0x7 stval=0x10204ff08 ok
+row S10 denied cause=0x7 stval=0x102063fe8 ok
+BE_MVP_BREACH: PASS image=h-g1-stores boundary=on hart=2 rows=10 denied=10 illegal=0 refused=0 allowed=0 words=10 devices=0

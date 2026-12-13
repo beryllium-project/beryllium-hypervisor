@@ -1,0 +1,2 @@
+BE_MVP_POLICY: FAIL A12: function-00:02.0's reset is not-established, and the limit does not name G1 (I37 (c))
+BE_MVP_POLICY_NEGATIVE: PASS name=limit-names-no-owner fails=A12 source_none=0 undeclared=0

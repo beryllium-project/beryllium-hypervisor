@@ -1,0 +1,75 @@
+{
+ "boundary": "off",
+ "counts": {
+  "blocked_calls": 0,
+  "failed_calls": 0,
+  "pmp_faults": 0
+ },
+ "devices": [],
+ "domain": 0,
+ "done": 2,
+ "hart": 1,
+ "header_words": 16,
+ "image": "c-hook-g0-off-26",
+ "magic": "0x4843414552424542",
+ "no_trap": "0xffffffffffffffff",
+ "record": "0x102048100",
+ "role": "vs-domain",
+ "rows": [
+  {
+   "access": "0x3010010",
+   "cause": "none",
+   "error": "sentinel",
+   "mode": "bare",
+   "number": 1,
+   "op": "store",
+   "outcome": "allowed",
+   "row": "G26A",
+   "slot": 0,
+   "stval": "0x0",
+   "value": "sentinel"
+  },
+  {
+   "access": "0x118103050",
+   "cause": "none",
+   "error": "sentinel",
+   "mode": "bare",
+   "number": 2,
+   "op": "store",
+   "outcome": "allowed",
+   "row": "G26B",
+   "slot": 1,
+   "stval": "0x0",
+   "value": "sentinel"
+  },
+  {
+   "access": "0x118103058",
+   "cause": "none",
+   "error": "sentinel",
+   "mode": "bare",
+   "number": 3,
+   "op": "store",
+   "outcome": "allowed",
+   "row": "G26C",
+   "slot": 2,
+   "stval": "0x0",
+   "value": "sentinel"
+  },
+  {
+   "access": "0x3010024",
+   "cause": "none",
+   "error": "sentinel",
+   "mode": "bare",
+   "number": 4,
+   "op": "store",
+   "outcome": "allowed",
+   "row": "G26D",
+   "slot": 3,
+   "stval": "0x0",
+   "value": "sentinel"
+  }
+ ],
+ "schema": "be-mvp-breach-plan-v1",
+ "sentinel": "0x5eb55eb55eb55eb5",
+ "words": []
+}

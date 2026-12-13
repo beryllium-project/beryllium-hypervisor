@@ -1,0 +1,2 @@
+BE_MVP_POLICY: FAIL A4: allow host_t prot_t : domain { pause terminate enter restart }; grants restart outside its need set
+BE_MVP_POLICY_NEGATIVE: PASS name=need-without-restart fails=A4 source_none=0 undeclared=0

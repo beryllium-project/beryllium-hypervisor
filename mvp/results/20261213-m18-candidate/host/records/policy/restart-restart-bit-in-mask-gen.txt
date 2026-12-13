@@ -1,0 +1,1 @@
+BE_MVP_SCENARIO: FAIL the policy check fails, so no header: A5: G1's bits and G1's restart bit share bits 0x8000000000000000 of G0's word, and each bit has one sender (I51 (b))

@@ -1,0 +1,2 @@
+finding Refused: the console has 0 READY lines of hart 2
+BE_MVP_RESTART: FAIL findings=1

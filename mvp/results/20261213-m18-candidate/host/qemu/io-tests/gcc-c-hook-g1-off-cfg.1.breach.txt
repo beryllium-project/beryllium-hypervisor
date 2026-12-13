@@ -1,0 +1,10 @@
+row CFG1 allowed cause=none stval=0x0 ok
+row CFG2 allowed cause=none stval=0x0 ok
+row CFG3 allowed cause=none stval=0x0 ok
+row CFG4 allowed cause=none stval=0x0 ok
+row CFG5 allowed cause=none stval=0x0 ok
+row CFG6 allowed cause=none stval=0x0 ok
+row CFG7 allowed cause=none stval=0x0 ok
+row CFG8 allowed cause=none stval=0x0 ok
+row CFG9 allowed cause=none stval=0x0 ok
+BE_MVP_BREACH: PASS image=c-hook-g1-off-cfg boundary=off hart=2 rows=9 denied=0 illegal=0 refused=0 allowed=9 words=0 devices=0

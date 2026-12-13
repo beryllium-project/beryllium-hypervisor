@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 James Morris <jmorris@namei.org>
+#
+# The io-service scenario's policy (planning/mvp-m15-design.md, 4.3 to
+# 4.13): security model v1's Instance 4 (planning/security-model-v1.md,
+# R5.6) in its concrete syntax, with io-service's own pages, grant, and
+# reach: a served VS domain (client_t) and an I/O service VS domain
+# (svc_t); a request page that client_t writes and svc_t reads, and a
+# response page that svc_t writes and client_t reads; the one rule of
+# class domain, which lets client_t ask the monitor to pause or terminate
+# svc_t; svc_t's drive and interrupt on its assigned unit (dev_t), and no
+# reset; and the unit's read and write on svc_t's private memory
+# (svc_mem_t), its recorded reach (4.5). tools/policy-check.py parses it
+# and runs A1 to A13 on it with the scenario's labeling, need sets,
+# manifest, and platform description; the monitor never reads it. Its
+# policy identity is the SHA-256 of this file's bytes, comments included.
+
+type monitor_t;    type client_t;      type svc_t;
+type client_mem_t; type svc_mem_t;
+type req_t;        type resp_t;        type dev_t;
+type monitor_mem_t;
+
+class memory  { read write execute map }
+class channel { send receive }
+class domain  { enter switch_to terminate pause }
+class device  { drive interrupt reset }
+
+allow client_t client_mem_t : memory { read write execute map };
+allow client_t req_t        : memory { read write map };
+allow client_t req_t        : channel { send };
+allow client_t resp_t       : memory { read map };
+allow client_t resp_t       : channel { receive };
+allow client_t svc_t        : domain { pause terminate };
+
+allow svc_t svc_mem_t       : memory { read write execute map };
+allow svc_t req_t           : memory { read map };
+allow svc_t req_t           : channel { receive };
+allow svc_t resp_t          : memory { read write map };
+allow svc_t resp_t          : channel { send };
+allow svc_t dev_t           : device { drive interrupt };
+
+allow dev_t svc_mem_t       : memory { read write };

@@ -1,0 +1,4 @@
+BE_MVP_POLICY: FAIL A8: G0 unit0 device { drive }: drive allowed by no rule
+BE_MVP_POLICY: FAIL A9: unit0's registers at 0x40000000 are in G0's root, not its owner's
+BE_MVP_POLICY: FAIL grant G0 unit0 device { drive }: source none
+BE_MVP_POLICY_NEGATIVE: PASS name=bar0-in-served-root fails=A8,A9 source_none=1 undeclared=0

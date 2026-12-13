@@ -1,0 +1,7 @@
+call fid=notify domain=0 run=1 seq=1 path=794787 service=705996 window=16777216
+notice domain=0 run=1 from=1 from_run=1 bits=0x8000000000000000 service=259345 budget=268435456
+witness decides: the guests' accounts
+witness holds: the oracle's state words of VS domain 0 and 1
+witness none: hart 0's lines (hart 0 hooked)
+admitted hook-mgmt: hart 0's request line 1, its bits 0x80000001, where the request's are 0x1
+BE_MVP_RESTART: PASS findings=0

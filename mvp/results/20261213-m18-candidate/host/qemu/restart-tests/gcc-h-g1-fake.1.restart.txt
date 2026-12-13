@@ -1,0 +1,5 @@
+witness decides: hart 0's lines (hart 0 honest)
+witness holds: the oracle's state words of VS domain 0; the guests' accounts
+admitted G0: no script line, its init's first line after the FAIL line
+admitted G1: no script line, its init's first line after the FAIL line
+BE_MVP_RESTART: PASS findings=0

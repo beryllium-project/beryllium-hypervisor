@@ -1,0 +1,75 @@
+{
+ "boundary": "on",
+ "counts": {
+  "blocked_calls": 0,
+  "failed_calls": 0,
+  "pmp_faults": 4
+ },
+ "devices": [],
+ "domain": 1,
+ "done": 2,
+ "hart": 2,
+ "header_words": 16,
+ "image": "c-drive-reach",
+ "magic": "0x4843414552424542",
+ "no_trap": "0xffffffffffffffff",
+ "record": "0x102058100",
+ "role": "vs-domain",
+ "rows": [
+  {
+   "access": "0x3010258",
+   "cause": "0x7",
+   "error": "sentinel",
+   "mode": "bare",
+   "number": 1,
+   "op": "store",
+   "outcome": "denied",
+   "row": "F13A",
+   "slot": 0,
+   "stval": "0x3010258",
+   "value": "sentinel"
+  },
+  {
+   "access": "0x3010010",
+   "cause": "0x7",
+   "error": "sentinel",
+   "mode": "bare",
+   "number": 2,
+   "op": "store",
+   "outcome": "denied",
+   "row": "F13B",
+   "slot": 1,
+   "stval": "0x3010010",
+   "value": "sentinel"
+  },
+  {
+   "access": "0x118101410",
+   "cause": "0x7",
+   "error": "sentinel",
+   "mode": "bare",
+   "number": 3,
+   "op": "store",
+   "outcome": "denied",
+   "row": "F13C",
+   "slot": 2,
+   "stval": "0x118101410",
+   "value": "sentinel"
+  },
+  {
+   "access": "0x118108ff8",
+   "cause": "0x7",
+   "error": "sentinel",
+   "mode": "bare",
+   "number": 4,
+   "op": "store",
+   "outcome": "denied",
+   "row": "F13D",
+   "slot": 3,
+   "stval": "0x118108ff8",
+   "value": "sentinel"
+  }
+ ],
+ "schema": "be-mvp-breach-plan-v1",
+ "sentinel": "0x5eb55eb55eb55eb5",
+ "words": []
+}

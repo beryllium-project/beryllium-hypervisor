@@ -1,0 +1,1 @@
+BE_MVP_SCENARIO: FAIL the policy check fails, so no header: A8: unit0 request_page memory { read write }: read write allowed by no rule; A10: unit0's reach at 0x84000000 is not mapped in G1's root with its rights (I31 (b)); grant unit0 request_page memory { read write }: source none; flow G1 -> G0 via request_page: declared no

@@ -1,0 +1,3 @@
+session=sessions/shell.json name=shell sha256=2bf9c5d12055158d6c9c6d177d42abc72c335892c83777e863dbf392d93b4bad steps=22
+expect=te-poc-shell.json image=te-poc-shell sha256=2de777eea9af5ad131f9e2218ed478bd8a30bc5bdcdd644143d39a1d84fd3f19
+elf=<repo>/build/mvp/variants/clang/te-poc-shell/be-mvp-boot.elf sha256=c64b6081ab2c38523baa60d3fc90e2ada2680f11930132be57ca8c2ad71e12a9

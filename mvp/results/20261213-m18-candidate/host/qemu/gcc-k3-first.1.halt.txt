@@ -1,0 +1,1 @@
+BE_MVP_HALT: PASS image=k3-first boundary=off harts=0:sbi_hart_hang,1-7:sbi_hsm_init

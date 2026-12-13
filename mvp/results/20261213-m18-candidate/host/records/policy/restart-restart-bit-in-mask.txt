@@ -1,0 +1,2 @@
+BE_MVP_POLICY: FAIL A5: G1's bits and G1's restart bit share bits 0x8000000000000000 of G0's word, and each bit has one sender (I51 (b))
+BE_MVP_POLICY_NEGATIVE: PASS name=restart-bit-in-mask fails=A5 source_none=0 undeclared=0

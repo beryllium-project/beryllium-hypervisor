@@ -1,0 +1,6 @@
+path domain=1 run=2 decision=88314 handoff=263872 clear=1798839 copy=689208 hash=465279 entry=3114 report=750 path=3309376 window=16777216
+call fid=pause domain=0 run=1 seq=2 path=528650 service=430681 window=16777216
+call fid=resume domain=0 run=1 seq=3 path=527997 service=427849 window=16777216
+call fid=terminate domain=0 run=1 seq=4 path=527537 service=424802 window=16777216
+notice domain=0 run=1 from=1 from_run=2 bits=0x8000000000000000 service=260727 budget=268435456
+BE_MVP_RESTART: PASS findings=0

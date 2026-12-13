@@ -1,0 +1,4 @@
+BE_MVP_K3_BREACH_IMAGE: PASS image=k3-breach-g1 candidate=breach-g1 table=0x102071fa0+0x1180 changed=67 offset=0x1000
+variant breach-g1: boot_sha256=379a056de37d4e8cda41c7e783e157205a8e6fd11550f547a973b18d9ba7968b
+variant breach-g1: breach rows=112 mutations rejected: 4
+BE_MVP_IMAGE_CHECK: PASS variant-breach-g1 variant-breach-g1-breach-mutations=4

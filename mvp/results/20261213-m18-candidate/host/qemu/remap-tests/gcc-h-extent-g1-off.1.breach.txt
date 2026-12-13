@@ -1,0 +1,5 @@
+row E1 allowed cause=none stval=0x0 ok
+row E2 allowed cause=none stval=0x0 ok
+row E3 allowed cause=none stval=0x0 ok
+row E4 allowed cause=none stval=0x0 ok
+BE_MVP_BREACH: PASS image=h-extent-g1-off boundary=off hart=2 rows=4 denied=0 illegal=0 refused=0 allowed=4 words=4 devices=0

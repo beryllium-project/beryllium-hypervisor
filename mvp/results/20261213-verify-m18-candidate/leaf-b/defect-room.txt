@@ -1,0 +1,1049 @@
+# MVP M8 Leaf B: CBMC bounded model check of mvp-ring.c (planning/mvp-m8-plan.md, D-8): a bounded model check, never a proof
+specification=planning/mvp-m8-specifications.md revision=1 accepted=93a8d136 sha256=aeb75682f4c300b44f98c3ba3710e6f7142ed686a597bec3bf8a484c69693b8b
+leaf=mvp/src/mvp-ring.c sha256=432dbc511397da4b051da37f3860b1f8d078ef87fa175ea47d7b3c7a1bc267ba
+started=2026-12-13T06:54:13Z cbmc=6.8.0 (ad933aa-dirty) cvc5=cvc5 1.3.4
+# The row's failures on the unmodified leaf, each a CBMC counterexample (SAT); the leaf is not changed (planning/mvp-m8-plan.md, stop condition 2: the human's).
+
+## host-test reproducer
+reproducer=build/mvp/verify/cbmc-ring/defect-room/room-reproducer.c (scratch; built with verify/target-digests.txt's host_test_flags and the unmodified mvp/src/mvp-ring.c)
+build_status=0
+exit=1
+BE_MVP_RING_DEFECT: capacity=512 limit-t=512 cursor-t=528 room=0 failed=1 row=well-formed,none-fits,not-failed contradicts
+BE_MVP_RING_DEFECT: capacity=512 limit-t=504 cursor-t=520 room=0 failed=1 row=well-formed,none-fits,not-failed contradicts
+BE_MVP_RING_DEFECT: capacity=512 limit-t=496 cursor-t=512 room=0 failed=0 row=well-formed,none-fits,not-failed agrees
+BE_MVP_RING_DEFECT: capacity=512 limit-t=520 cursor-t=536 room=0 failed=1 row=malformed,failed agrees
+BE_MVP_RING_DEFECT: capacity=4096 limit-t=4096 cursor-t=4112 room=0 failed=1 row=well-formed,none-fits,not-failed contradicts
+BE_MVP_RING_DEFECT: capacity=4096 limit-t=4088 cursor-t=4104 room=0 failed=1 row=well-formed,none-fits,not-failed contradicts
+BE_MVP_RING_DEFECT: capacity=4096 limit-t=4080 cursor-t=4096 room=0 failed=0 row=well-formed,none-fits,not-failed agrees
+BE_MVP_RING_DEFECT: capacity=4096 limit-t=4104 cursor-t=4120 room=0 failed=1 row=malformed,failed agrees
+BE_MVP_RING_DEFECT: CONFIRMED contradictions=4
+
+## main.assertion.1: room: a well-formed tail the cursor is more than C past (none fits): 0, writes nothing, the view not failed
+part=all capacity=512
+reason=specification-mismatch
+reading: Revision 1's room row calls a tail well formed when it is aligned with limit - t <= C (its parenthesis, 'as post reads it: aligned, with limit - t <= C', R1-6) and says room never fails the view for want of room; be_mvp_ring_room also refuses, as malformed, a tail the cursor is more than C past (cursor - t > C: mvp-ring.c line 211; mvp-ring.h: room 'checks it as be_mvp_ring_post() does') and fails the view. With a record posted and not published (cursor = limit + 16) a tail C or C - 8 behind the published head is well formed by the row and refused by the code: the trace's state and the reproducer's. A reader's release never moves the tail back, and post keeps cursor - t <= C when it posts, so the state needs a tail value no release writes; the row's 'for any peer index value' admits it. The row and the code disagree; neither is changed here (stop 2: the human's)
+log=logs/room-all-512-sat-B-all-trace-main.assertion.1.log
+
+Trace for main.assertion.1:
+
+State 6 file mvp/verify/cbmc/ring/room.c function main line 42 thread 0
+----------------------------------------------------
+  buffer={ 0, 16, '@', 1, 1, 16, '@', 4, 0, 128, 16, 128, 16, 128, 128, '@', 0, ' ', 1, 4, ' ', 128, 1, ' ', 0, 2, 8, 8, 128, 16, 1, 16, 0, 8, 2, 2, 128, 8, 4, 2, 0, 128, '@', '@', 16, 128, ' ', 8, 0, 128, 1, 4, 2, 128, 2, 4, 0, 128, 4, '@', ' ', 2, ' ', 4, 0, 4, 1, 16, 8, 16, '@', 128, 0, 4, '@', 16, 1, '@', '@', 128, 0, 16, 16, 2, ' ', ' ', 128, ' ', 0, 2, 1, 2, 2, ' ', 4, 4, 0, 128, 16, 2, ' ', 4, 8, '@', 0, 8, 1, ' ', '@', 1, 16, 1, 0, ' ', 128, '@', 2, 128, '@', 2, 0, 128, 8, 16, 8, 128, '@', 1, 0, ' ', 16, '@', 16, 4, 4, 2, 0, 2, 1, 8, '@', 8, 128, 8, 0, 2, 8, 4, 16, 8, '@', 2, 0, 128, 16, ' ', 16, 16, ' ', 16, 0, ' ', 128, 16, 16, '@', 1, 2, 0, '@', ' ', 128, 4, 8, ' ', ' ', 0, ' ', 16, '@', ' ', 8, '@', 1, 0, 4, ' ', '@', ' ', ' ', '@', 4, 0, 128, ' ', ' ', 2, 2, 4, ' ', 0, 8, 8, 1, 16, 128, 8, 8, 0, '@', 16, '@', 1, 4, 16, 16, 0, 8, 16, 4, 4, 8, 8, 1, 0, '@', 1, 8, 128, 1, ' ', '@', 0, 2, 128, ' ', 4, ' ', 1, 8, 0, '@', 8, 16, 2, 1, ' ', 8, 0, 128, '@', '@', 8, 4, 128, 16, 0, 4, ' ', 8, 128, 4, 16, 16, 0, 16, '@', '@', 1, 4, 4, ' ', 0, 2, 8, ' ', 4, ' ', 4, 128, 0, 8, 8, 128, '@', '@', 4, 128, 0, 16, 128, ' ', ' ', 2, 128, '@', 0, '@', 8, 2, 8, ' ', ' ', 8, 0, '@', 4, '@', '@', ' ', 128, 8, 0, 8, 16, ' ', 128, 1, '@', 128, 0, 4, 4, 8, 8, '@', '@', 2, 0, 8, '@', ' ', 2, 4, 2, 8, 0, 16, ' ', 4, ' ', 128, 2, 2, 0, 128, 16, 128, 128, 1, 2, 16, 0, 4, 2, 8, '@', 8, 128, 8, 0, '@', 4, ' ', 1, 128, 128, 2, 0, 4, 8, 2, 2, 2, '@', 128, 0, 4, 128, 4, ' ', 2, 16, ' ', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ' ', 16, 1, 2, 16, ' ', 128, 0, ' ', 16, 128, 4, 8, 4, ' ', 0, 128, 16, '@', ' ', 128, 2, 128, 0, '@', 4, 128, 8, 4, 2, 4, 0, 16, 2, ' ', 4, 8, 1, '@', 0, 2, 2, '@', 4, 2, 2, 128, 0, '@', 8, 1, 16, '@', 1, 1, 0, 4, '@', 128, 16, 16, '@', ' ', 0, '@', 16, 1, 4, 4, 16, 2, 0, 4, 1, '@', 8, 4, 2, 16, 0, ' ', 128, 1, 8, 128, ' ', 4, 0, 4, 128, 16, '@', 128, 16, 1, 0, ' ', ' ', 4, 2, ' ', 1, ' ', 0, 16, 128, '@', 128, 8, 2, ' ' } ({ 00000000, 00010000, 01000000, 00000001, 00000001, 00010000, 01000000, 00000100, 00000000, 10000000, 00010000, 10000000, 00010000, 10000000, 10000000, 01000000, 00000000, 00100000, 00000001, 00000100, 00100000, 10000000, 00000001, 00100000, 00000000, 00000010, 00001000, 00001000, 10000000, 00010000, 00000001, 00010000, 00000000, 00001000, 00000010, 00000010, 10000000, 00001000, 00000100, 00000010, 00000000, 10000000, 01000000, 01000000, 00010000, 10000000, 00100000, 00001000, 00000000, 10000000, 00000001, 00000100, 00000010, 10000000, 00000010, 00000100, 00000000, 10000000, 00000100, 01000000, 00100000, 00000010, 00100000, 00000100, 00000000, 00000100, 00000001, 00010000, 00001000, 00010000, 01000000, 10000000, 00000000, 00000100, 01000000, 00010000, 00000001, 01000000, 01000000, 10000000, 00000000, 00010000, 00010000, 00000010, 00100000, 00100000, 10000000, 00100000, 00000000, 00000010, 00000001, 00000010, 00000010, 00100000, 00000100, 00000100, 00000000, 10000000, 00010000, 00000010, 00100000, 00000100, 00001000, 01000000, 00000000, 00001000, 00000001, 00100000, 01000000, 00000001, 00010000, 00000001, 00000000, 00100000, 10000000, 01000000, 00000010, 10000000, 01000000, 00000010, 00000000, 10000000, 00001000, 00010000, 00001000, 10000000, 01000000, 00000001, 00000000, 00100000, 00010000, 01000000, 00010000, 00000100, 00000100, 00000010, 00000000, 00000010, 00000001, 00001000, 01000000, 00001000, 10000000, 00001000, 00000000, 00000010, 00001000, 00000100, 00010000, 00001000, 01000000, 00000010, 00000000, 10000000, 00010000, 00100000, 00010000, 00010000, 00100000, 00010000, 00000000, 00100000, 10000000, 00010000, 00010000, 01000000, 00000001, 00000010, 00000000, 01000000, 00100000, 10000000, 00000100, 00001000, 00100000, 00100000, 00000000, 00100000, 00010000, 01000000, 00100000, 00001000, 01000000, 00000001, 00000000, 00000100, 00100000, 01000000, 00100000, 00100000, 01000000, 00000100, 00000000, 10000000, 00100000, 00100000, 00000010, 00000010, 00000100, 00100000, 00000000, 00001000, 00001000, 00000001, 00010000, 10000000, 00001000, 00001000, 00000000, 01000000, 00010000, 01000000, 00000001, 00000100, 00010000, 00010000, 00000000, 00001000, 00010000, 00000100, 00000100, 00001000, 00001000, 00000001, 00000000, 01000000, 00000001, 00001000, 10000000, 00000001, 00100000, 01000000, 00000000, 00000010, 10000000, 00100000, 00000100, 00100000, 00000001, 00001000, 00000000, 01000000, 00001000, 00010000, 00000010, 00000001, 00100000, 00001000, 00000000, 10000000, 01000000, 01000000, 00001000, 00000100, 10000000, 00010000, 00000000, 00000100, 00100000, 00001000, 10000000, 00000100, 00010000, 00010000, 00000000, 00010000, 01000000, 01000000, 00000001, 00000100, 00000100, 00100000, 00000000, 00000010, 00001000, 00100000, 00000100, 00100000, 00000100, 10000000, 00000000, 00001000, 00001000, 10000000, 01000000, 01000000, 00000100, 10000000, 00000000, 00010000, 10000000, 00100000, 00100000, 00000010, 10000000, 01000000, 00000000, 01000000, 00001000, 00000010, 00001000, 00100000, 00100000, 00001000, 00000000, 01000000, 00000100, 01000000, 01000000, 00100000, 10000000, 00001000, 00000000, 00001000, 00010000, 00100000, 10000000, 00000001, 01000000, 10000000, 00000000, 00000100, 00000100, 00001000, 00001000, 01000000, 01000000, 00000010, 00000000, 00001000, 01000000, 00100000, 00000010, 00000100, 00000010, 00001000, 00000000, 00010000, 00100000, 00000100, 00100000, 10000000, 00000010, 00000010, 00000000, 10000000, 00010000, 10000000, 10000000, 00000001, 00000010, 00010000, 00000000, 00000100, 00000010, 00001000, 01000000, 00001000, 10000000, 00001000, 00000000, 01000000, 00000100, 00100000, 00000001, 10000000, 10000000, 00000010, 00000000, 00000100, 00001000, 00000010, 00000010, 00000010, 01000000, 10000000, 00000000, 00000100, 10000000, 00000100, 00100000, 00000010, 00010000, 00100000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00100000, 00010000, 00000001, 00000010, 00010000, 00100000, 10000000, 00000000, 00100000, 00010000, 10000000, 00000100, 00001000, 00000100, 00100000, 00000000, 10000000, 00010000, 01000000, 00100000, 10000000, 00000010, 10000000, 00000000, 01000000, 00000100, 10000000, 00001000, 00000100, 00000010, 00000100, 00000000, 00010000, 00000010, 00100000, 00000100, 00001000, 00000001, 01000000, 00000000, 00000010, 00000010, 01000000, 00000100, 00000010, 00000010, 10000000, 00000000, 01000000, 00001000, 00000001, 00010000, 01000000, 00000001, 00000001, 00000000, 00000100, 01000000, 10000000, 00010000, 00010000, 01000000, 00100000, 00000000, 01000000, 00010000, 00000001, 00000100, 00000100, 00010000, 00000010, 00000000, 00000100, 00000001, 01000000, 00001000, 00000100, 00000010, 00010000, 00000000, 00100000, 10000000, 00000001, 00001000, 10000000, 00100000, 00000100, 00000000, 00000100, 10000000, 00010000, 01000000, 10000000, 00010000, 00000001, 00000000, 00100000, 00100000, 00000100, 00000010, 00100000, 00000001, 00100000, 00000000, 00010000, 10000000, 01000000, 10000000, 00001000, 00000010, 00100000 })
+
+State 9 file mvp/verify/cbmc/ring/harness.h function any_side line 170 thread 0
+----------------------------------------------------
+  return_value_nondet_bool=TRUE (00000001)
+
+State 10 file mvp/verify/cbmc/ring/harness.h function any_side line 170 thread 0
+----------------------------------------------------
+  goto_symex$$return_value$$any_side=/*enum*/BE_MVP_RING_WRITER (00000000 00000000 00000000 00000001)
+
+State 12 file mvp/verify/cbmc/ring/room.c function main line 49 thread 0
+----------------------------------------------------
+  return_value_any_side=/*enum*/BE_MVP_RING_WRITER (00000000 00000000 00000000 00000001)
+
+State 13 file mvp/verify/cbmc/ring/room.c function main line 49 thread 0
+----------------------------------------------------
+  role=/*enum*/BE_MVP_RING_WRITER (00000000 00000000 00000000 00000001)
+
+State 14 file mvp/verify/cbmc/ring/room.c function main line 53 thread 0
+----------------------------------------------------
+  return_value_nondet_u64=4611686018427387881ul (00111111 11111111 11111111 11111111 11111111 11111111 11111111 11101001)
+
+State 15 file mvp/verify/cbmc/ring/room.c function main line 53 thread 0
+----------------------------------------------------
+  n=4611686018427387881ul (00111111 11111111 11111111 11111111 11111111 11111111 11111111 11101001)
+
+State 18 file mvp/verify/cbmc/ring/harness.h function own_index line 164 thread 0
+----------------------------------------------------
+  return_value_nondet_u64=16140901064495858048ul (11100000 00000000 00000000 00000000 00000000 00000000 00000001 10000000)
+
+State 19 file mvp/verify/cbmc/ring/harness.h function own_index line 164 thread 0
+----------------------------------------------------
+  goto_symex$$return_value$$own_index=16140901064495858048ul (11100000 00000000 00000000 00000000 00000000 00000000 00000001 10000000)
+
+State 21 file mvp/verify/cbmc/ring/room.c function main line 55 thread 0
+----------------------------------------------------
+  return_value_own_index=16140901064495858048ul (11100000 00000000 00000000 00000000 00000000 00000000 00000001 10000000)
+
+State 24 file mvp/verify/cbmc/ring/room.c function main line 55 thread 0
+----------------------------------------------------
+  role=/*enum*/BE_MVP_RING_WRITER (00000000 00000000 00000000 00000001)
+
+State 25 file mvp/verify/cbmc/ring/room.c function main line 55 thread 0
+----------------------------------------------------
+  own=16140901064495858048ul (11100000 00000000 00000000 00000000 00000000 00000000 00000001 10000000)
+
+State 26 file mvp/verify/cbmc/ring/harness.h function build line 184 thread 0
+----------------------------------------------------
+  return_value_nondet_u64=16140901064495857600ul (11011111 11111111 11111111 11111111 11111111 11111111 11111111 11000000)
+
+State 27 file mvp/verify/cbmc/ring/harness.h function build line 184 thread 0
+----------------------------------------------------
+  peer=16140901064495857600ul (11011111 11111111 11111111 11111111 11111111 11111111 11111111 11000000)
+
+Assumption:
+  file mvp/verify/cbmc/ring/harness.h line 186 function build
+  (own & (unsigned long int)7u) == (unsigned long int)0u && (peer & (unsigned long int)7u) == (unsigned long int)0u
+
+State 35 file mvp/verify/cbmc/ring/harness.h function build line 187 thread 0
+----------------------------------------------------
+  head.value=16140901064495858048ul (11100000 00000000 00000000 00000000 00000000 00000000 00000001 10000000)
+
+State 42 file mvp/verify/cbmc/ring/harness.h function build line 188 thread 0
+----------------------------------------------------
+  tail.value=16140901064495857600ul (11011111 11111111 11111111 11111111 11111111 11111111 11111111 11000000)
+
+Assumption:
+  file mvp/verify/cbmc/ring/harness.h line 189 function build
+  head->value - tail->value <= (be_u64)512
+
+State 56 file mvp/verify/cbmc/ring/harness.h function build line 190 thread 0
+----------------------------------------------------
+  return_value_nondet_u64$0=16384ul (00000000 00000000 00000000 00000000 00000000 00000000 01000000 00000000)
+
+State 57 file mvp/verify/cbmc/ring/harness.h function build line 191 thread 0
+----------------------------------------------------
+  return_value_nondet_u32=0u (00000000 00000000 00000000 00000000)
+
+State 60 file mvp/verify/cbmc/ring/harness.h function build line 190 thread 0
+----------------------------------------------------
+  types=16384ul (00000000 00000000 00000000 00000000 00000000 00000000 01000000 00000000)
+
+State 61 file mvp/verify/cbmc/ring/harness.h function build line 190 thread 0
+----------------------------------------------------
+  domain=0u (00000000 00000000 00000000 00000000)
+
+State 62 file mvp/verify/cbmc/ring/harness.h function build line 190 thread 0
+----------------------------------------------------
+  role=/*enum*/BE_MVP_RING_WRITER (00000000 00000000 00000000 00000001)
+
+State 73 file mvp/src/mvp-ring.c function be_mvp_ring_init line 121 thread 0
+----------------------------------------------------
+  types=16384ul (00000000 00000000 00000000 00000000 00000000 00000000 01000000 00000000)
+
+State 74 file mvp/src/mvp-ring.c function types_valid line 92 thread 0
+----------------------------------------------------
+  goto_symex$$return_value$$types_valid=1 (00000000 00000000 00000000 00000001)
+
+State 76 file mvp/src/mvp-ring.c function be_mvp_ring_init line 121 thread 0
+----------------------------------------------------
+  return_value_types_valid=1 (00000000 00000000 00000000 00000001)
+
+State 77 file mvp/src/mvp-ring.c function be_mvp_ring_init line 121 thread 0
+----------------------------------------------------
+  tmp_if_expr=FALSE (0)
+
+State 85 file mvp/src/mvp-ring.c function be_mvp_ring_init line 125 thread 0
+----------------------------------------------------
+  head_value=16140901064495858048ul (11100000 00000000 00000000 00000000 00000000 00000000 00000001 10000000)
+
+State 92 file mvp/src/mvp-ring.c function be_mvp_ring_init line 126 thread 0
+----------------------------------------------------
+  tail_value=16140901064495857600ul (11011111 11111111 11111111 11111111 11111111 11111111 11111111 11000000)
+
+State 124 file mvp/src/mvp-ring.c function be_mvp_ring_init line 135 thread 0
+----------------------------------------------------
+  view.types=16384ul (00000000 00000000 00000000 00000000 00000000 00000000 01000000 00000000)
+
+State 131 file mvp/src/mvp-ring.c function be_mvp_ring_init line 136 thread 0
+----------------------------------------------------
+  view.domain=0u (00000000 00000000 00000000 00000000)
+
+State 138 file mvp/src/mvp-ring.c function be_mvp_ring_init line 137 thread 0
+----------------------------------------------------
+  view.role=/*enum*/BE_MVP_RING_WRITER (00000000 00000000 00000000 00000001)
+
+State 145 file mvp/src/mvp-ring.c function be_mvp_ring_init line 138 thread 0
+----------------------------------------------------
+  view.cursor=16140901064495858048ul (11100000 00000000 00000000 00000000 00000000 00000000 00000001 10000000)
+
+State 158 file mvp/src/mvp-ring.c function be_mvp_ring_init line 139 thread 0
+----------------------------------------------------
+  view.limit=16140901064495858048ul (11100000 00000000 00000000 00000000 00000000 00000000 00000001 10000000)
+
+State 165 file mvp/src/mvp-ring.c function be_mvp_ring_init line 140 thread 0
+----------------------------------------------------
+  view.peak=448ul (00000000 00000000 00000000 00000000 00000000 00000000 00000001 11000000)
+
+State 177 file mvp/verify/cbmc/ring/harness.h function writer_prefix line 220 thread 0
+----------------------------------------------------
+  return_value_nondet_bool=TRUE (00000001)
+
+State 179 file mvp/verify/cbmc/ring/harness.h function writer_prefix line 222 thread 0
+----------------------------------------------------
+  return_value_nondet_u32=14u (00000000 00000000 00000000 00001110)
+
+State 180 file mvp/verify/cbmc/ring/harness.h function writer_prefix line 223 thread 0
+----------------------------------------------------
+  return_value_nondet_u64=0ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 183 file mvp/verify/cbmc/ring/harness.h function writer_prefix line 221 thread 0
+----------------------------------------------------
+  type=/*enum*/BE_MVP_RECORD_PAUSE (00000000 00000000 00000000 00001110)
+
+State 184 file mvp/verify/cbmc/ring/harness.h function writer_prefix line 221 thread 0
+----------------------------------------------------
+  time=0ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 203 file mvp/src/mvp-ring.c function be_mvp_ring_post line 162 thread 0
+----------------------------------------------------
+  return_value_usable=1 (00000000 00000000 00000000 00000001)
+
+State 226 file mvp/src/mvp-ring.c function be_mvp_ring_post line 171 thread 0
+----------------------------------------------------
+  tail=16140901064495857600ul (11011111 11111111 11111111 11111111 11111111 11111111 11111111 11000000)
+
+State 246 file mvp/src/mvp-ring.c function be_mvp_ring_post line 174 thread 0
+----------------------------------------------------
+  used=448ul (00000000 00000000 00000000 00000000 00000000 00000000 00000001 11000000)
+
+State 270 file mvp/src/mvp-ring.c function be_mvp_ring_post line 178 thread 0
+----------------------------------------------------
+  mask=511ul (00000000 00000000 00000000 00000000 00000000 00000000 00000001 11111111)
+
+State 285 file mvp/src/mvp-ring.c function be_mvp_ring_post line 179 thread 0
+----------------------------------------------------
+  buffer=buffer!0@1 (00000010 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 286 file mvp/src/mvp-ring.c function be_mvp_ring_post line 179 thread 0
+----------------------------------------------------
+  mask=511ul (00000000 00000000 00000000 00000000 00000000 00000000 00000001 11111111)
+
+State 287 file mvp/src/mvp-ring.c function be_mvp_ring_post line 179 thread 0
+----------------------------------------------------
+  position=16140901064495858048ul (11100000 00000000 00000000 00000000 00000000 00000000 00000001 10000000)
+
+State 288 file mvp/src/mvp-ring.c function be_mvp_ring_post line 179 thread 0
+----------------------------------------------------
+  value=14ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 00001110)
+
+State 298 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[384l]=14 (00001110)
+
+State 322 file mvp/src/mvp-ring.c function be_mvp_ring_post line 181 thread 0
+----------------------------------------------------
+  buffer=buffer!0@1 (00000010 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 323 file mvp/src/mvp-ring.c function be_mvp_ring_post line 181 thread 0
+----------------------------------------------------
+  mask=511ul (00000000 00000000 00000000 00000000 00000000 00000000 00000001 11111111)
+
+State 324 file mvp/src/mvp-ring.c function be_mvp_ring_post line 181 thread 0
+----------------------------------------------------
+  position=16140901064495858049ul (11100000 00000000 00000000 00000000 00000000 00000000 00000001 10000001)
+
+State 325 file mvp/src/mvp-ring.c function be_mvp_ring_post line 181 thread 0
+----------------------------------------------------
+  value=0ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 335 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[385l]=0 (00000000)
+
+State 353 file mvp/src/mvp-ring.c function be_mvp_ring_post line 183 thread 0
+----------------------------------------------------
+  buffer=buffer!0@1 (00000010 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 354 file mvp/src/mvp-ring.c function be_mvp_ring_post line 183 thread 0
+----------------------------------------------------
+  mask=511ul (00000000 00000000 00000000 00000000 00000000 00000000 00000001 11111111)
+
+State 355 file mvp/src/mvp-ring.c function be_mvp_ring_post line 183 thread 0
+----------------------------------------------------
+  position=16140901064495858050ul (11100000 00000000 00000000 00000000 00000000 00000000 00000001 10000010)
+
+State 365 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[386l]=0 (00000000)
+
+State 376 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[387l]=0 (00000000)
+
+State 394 file mvp/src/mvp-ring.c function be_mvp_ring_post line 184 thread 0
+----------------------------------------------------
+  buffer=buffer!0@1 (00000010 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 395 file mvp/src/mvp-ring.c function be_mvp_ring_post line 184 thread 0
+----------------------------------------------------
+  mask=511ul (00000000 00000000 00000000 00000000 00000000 00000000 00000001 11111111)
+
+State 396 file mvp/src/mvp-ring.c function be_mvp_ring_post line 184 thread 0
+----------------------------------------------------
+  position=16140901064495858052ul (11100000 00000000 00000000 00000000 00000000 00000000 00000001 10000100)
+
+State 406 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[388l]=0 (00000000)
+
+State 417 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[389l]=0 (00000000)
+
+State 428 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[390l]=0 (00000000)
+
+State 439 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[391l]=0 (00000000)
+
+State 457 file mvp/src/mvp-ring.c function be_mvp_ring_post line 185 thread 0
+----------------------------------------------------
+  buffer=buffer!0@1 (00000010 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 458 file mvp/src/mvp-ring.c function be_mvp_ring_post line 185 thread 0
+----------------------------------------------------
+  mask=511ul (00000000 00000000 00000000 00000000 00000000 00000000 00000001 11111111)
+
+State 459 file mvp/src/mvp-ring.c function be_mvp_ring_post line 185 thread 0
+----------------------------------------------------
+  position=16140901064495858056ul (11100000 00000000 00000000 00000000 00000000 00000000 00000001 10001000)
+
+State 460 file mvp/src/mvp-ring.c function be_mvp_ring_post line 185 thread 0
+----------------------------------------------------
+  value=0ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 470 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[392l]=0 (00000000)
+
+State 481 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[393l]=0 (00000000)
+
+State 492 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[394l]=0 (00000000)
+
+State 503 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[395l]=0 (00000000)
+
+State 514 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[396l]=0 (00000000)
+
+State 525 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[397l]=0 (00000000)
+
+State 536 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[398l]=0 (00000000)
+
+State 547 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[399l]=0 (00000000)
+
+State 558 file mvp/src/mvp-ring.c function be_mvp_ring_post line 195 thread 0
+----------------------------------------------------
+  view.cursor=16140901064495858064ul (11100000 00000000 00000000 00000000 00000000 00000000 00000001 10010000)
+
+State 566 file mvp/src/mvp-ring.c function be_mvp_ring_post line 197 thread 0
+----------------------------------------------------
+  view.peak=464ul (00000000 00000000 00000000 00000000 00000000 00000000 00000001 11010000)
+
+State 568 file mvp/verify/cbmc/ring/harness.h function writer_prefix line 224 thread 0
+----------------------------------------------------
+  return_value_nondet_bool$0=FALSE (00000000)
+
+State 575 file mvp/verify/cbmc/ring/harness.h function fail_maybe line 251 thread 0
+----------------------------------------------------
+  return_value_nondet_bool=FALSE (00000000)
+
+State 580 file mvp/verify/cbmc/ring/room.c function main line 61 thread 0
+----------------------------------------------------
+  role=/*enum*/BE_MVP_RING_WRITER (00000000 00000000 00000000 00000001)
+
+State 582 file mvp/verify/cbmc/ring/harness.h function havoc_peer line 261 thread 0
+----------------------------------------------------
+  return_value_nondet_u64=16140901064495857536ul (11011111 11111111 11111111 11111111 11111111 11111111 11111111 10000000)
+
+State 589 file mvp/verify/cbmc/ring/harness.h function havoc_peer line 261 thread 0
+----------------------------------------------------
+  tail.value=16140901064495857536ul (11011111 11111111 11111111 11111111 11111111 11111111 11111111 10000000)
+
+State 592 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.buffer=buffer!0@1 (00000010 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 593 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.capacity=512ul (00000000 00000000 00000000 00000000 00000000 00000000 00000010 00000000)
+
+State 594 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.head=&head!0@1 (00000011 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 595 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.tail=&tail!0@1 (00000100 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 596 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.types=16384ul (00000000 00000000 00000000 00000000 00000000 00000000 01000000 00000000)
+
+State 597 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.domain=0u (00000000 00000000 00000000 00000000)
+
+State 598 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.role=/*enum*/BE_MVP_RING_WRITER (00000000 00000000 00000000 00000001)
+
+State 599 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.failed=0u (00000000 00000000 00000000 00000000)
+
+State 600 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.cursor=16140901064495858064ul (11100000 00000000 00000000 00000000 00000000 00000000 00000001 10010000)
+
+State 601 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.limit=16140901064495858048ul (11100000 00000000 00000000 00000000 00000000 00000000 00000001 10000000)
+
+State 602 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.peak=464ul (00000000 00000000 00000000 00000000 00000000 00000000 00000001 11010000)
+
+State 603 file mvp/verify/cbmc/ring/room.c function main line 63 thread 0
+----------------------------------------------------
+  lines_head=16140901064495858048ul (11100000 00000000 00000000 00000000 00000000 00000000 00000001 10000000)
+
+State 604 file mvp/verify/cbmc/ring/room.c function main line 63 thread 0
+----------------------------------------------------
+  lines_tail=16140901064495857536ul (11011111 11111111 11111111 11111111 11111111 11111111 11111111 10000000)
+
+State 605 file mvp/verify/cbmc/ring/room.c function main line 63 thread 0
+----------------------------------------------------
+  lines_at=2ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000010)
+
+Assumption:
+  file mvp/verify/cbmc/ring/room.c line 63 function main
+  lines_at < (unsigned long int)(64u - 8u)
+
+State 608 file mvp/verify/cbmc/ring/room.c function main line 63 thread 0
+----------------------------------------------------
+  lines_head_pad=0 (00000000)
+
+State 610 file mvp/verify/cbmc/ring/room.c function main line 63 thread 0
+----------------------------------------------------
+  lines_tail_pad=0 (00000000)
+
+State 612 file mvp/verify/cbmc/ring/room.c function main line 64 thread 0
+----------------------------------------------------
+  probe_at=0ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+Assumption:
+  file mvp/verify/cbmc/ring/room.c line 64 function main
+  probe_at < (be_u64)512
+
+State 615 file mvp/verify/cbmc/ring/room.c function main line 64 thread 0
+----------------------------------------------------
+  probe_was=0 (00000000)
+
+State 617 file mvp/verify/cbmc/ring/room.c function main line 65 thread 0
+----------------------------------------------------
+  t=16140901064495857536ul (11011111 11111111 11111111 11111111 11111111 11111111 11111111 10000000)
+
+State 618 file mvp/verify/cbmc/ring/room.c function main line 66 thread 0
+----------------------------------------------------
+  used=528ul (00000000 00000000 00000000 00000000 00000000 00000000 00000010 00010000)
+
+State 639 file mvp/src/mvp-ring.c function be_mvp_ring_room line 206 thread 0
+----------------------------------------------------
+  return_value_usable=1 (00000000 00000000 00000000 00000001)
+
+State 653 file mvp/src/mvp-ring.c function be_mvp_ring_room line 209 thread 0
+----------------------------------------------------
+  tail=16140901064495857536ul (11011111 11111111 11111111 11111111 11111111 11111111 11111111 10000000)
+
+State 690 file mvp/verify/cbmc/ring/room.c function main line 68 thread 0
+----------------------------------------------------
+  result=0ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 695 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  used=528ul (00000000 00000000 00000000 00000000 00000000 00000000 00000010 00010000)
+
+State 697 file mvp/verify/cbmc/ring/room.c function fits line 37 thread 0
+----------------------------------------------------
+  goto_symex$$return_value$$fits=0 (00000000 00000000 00000000 00000000)
+
+State 699 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  return_value_fits=0 (00000000 00000000 00000000 00000000)
+
+State 702 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  tmp_if_expr$0=TRUE (1)
+
+State 707 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  used=528ul (00000000 00000000 00000000 00000000 00000000 00000000 00000010 00010000)
+
+State 709 file mvp/verify/cbmc/ring/room.c function fits line 37 thread 0
+----------------------------------------------------
+  goto_symex$$return_value$$fits=0 (00000000 00000000 00000000 00000000)
+
+State 711 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  return_value_fits$1=0 (00000000 00000000 00000000 00000000)
+
+State 712 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  tmp_if_expr$1=TRUE (1)
+
+State 717 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  tmp_if_expr$3=TRUE (1)
+
+State 854 file mvp/verify/cbmc/ring/harness.h function view_unchanged line 308 thread 0
+----------------------------------------------------
+  goto_symex$$return_value$$view_unchanged=0 (00000000 00000000 00000000 00000000)
+
+State 856 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  return_value_view_unchanged=0 (00000000 00000000 00000000 00000000)
+
+State 857 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  tmp_if_expr$4=FALSE (0)
+
+Violated property:
+  file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+  room: a well-formed tail the cursor is more than C past (none fits): 0, writes nothing, the view not failed
+  (tmp_if_expr$4 ? (head.value == lines_head && tail.value == lines_tail && head.pad[(signed long int)lines_at] == lines_head_pad && tail.pad[(signed long int)lines_at] == lines_tail_pad ? TRUE : FALSE) : FALSE) ? (buffer[(signed long int)probe_at] == probe_was ? TRUE : FALSE) : FALSE
+
+
+
+
+
+## main.assertion.1: room: a well-formed tail the cursor is more than C past (none fits): 0, writes nothing, the view not failed
+part=all capacity=4096
+reason=specification-mismatch
+reading: Revision 1's room row calls a tail well formed when it is aligned with limit - t <= C (its parenthesis, 'as post reads it: aligned, with limit - t <= C', R1-6) and says room never fails the view for want of room; be_mvp_ring_room also refuses, as malformed, a tail the cursor is more than C past (cursor - t > C: mvp-ring.c line 211; mvp-ring.h: room 'checks it as be_mvp_ring_post() does') and fails the view. With a record posted and not published (cursor = limit + 16) a tail C or C - 8 behind the published head is well formed by the row and refused by the code: the trace's state and the reproducer's. A reader's release never moves the tail back, and post keeps cursor - t <= C when it posts, so the state needs a tail value no release writes; the row's 'for any peer index value' admits it. The row and the code disagree; neither is changed here (stop 2: the human's)
+log=logs/room-all-4096-sat-B-all-trace-main.assertion.1.log
+
+Trace for main.assertion.1:
+
+State 6 file mvp/verify/cbmc/ring/room.c function main line 42 thread 0
+----------------------------------------------------
+  buffer={ 0, ' ', 128, 2, 16, 8, 2, ' ', 0, 4, 8, 128, 16, 4, 8, '@', 0, 2, 4, '@', 2, 2, 4, ' ', 0, 128, '@', 8, ' ', 16, 128, 2, 0, '@', 4, ' ', '@', 1, '@', 16, 0, 8, 4, 128, 1, ' ', 4, 2, 0, 8, 16, 8, 128, 128, 2, 4, 0, 2, 2, 1, 16, 128, 16, '@', 0, 2, 16, 2, ' ', 1, '@', ' ', 0, 128, 16, 4, 16, ' ', ' ', 2, 0, 2, ' ', 16, 1, 8, 8, 8, 0, 16, 128, 16, 8, '@', ' ', 2, 0, 128, '@', 2, 128, ' ', '@', 2, 0, '@', 128, 8, 16, 4, '@', '@', 0, 8, 1, 128, 16, 4, '@', 8, 0, 2, 128, 1, '@', 8, 128, 4, 0, 16, 1, 8, 2, 1, 128, 2, 0, '@', 1, 16, 128, 2, ' ', 4, 0, 16, 2, 8, 1, 128, '@', 16, 0, 4, ' ', 128, 128, ' ', '@', 4, 0, 8, 4, 1, ' ', 4, 128, 8, 0, 16, 128, 4, 128, 8, '@', 1, 0, 128, '@', 128, 2, 16, '@', 4, 0, '@', 4, 128, 2, 128, 4, 16, 0, 4, 4, 4, 16, 16, '@', ' ', 0, 4, '@', 128, 1, ' ', 16, 16, 0, 16, 128, 1, 8, 16, 2, 8, 0, 8, 8, 1, ' ', 128, 8, ' ', 0, 8, 8, 128, ' ', 8, 128, 1, 0, ' ', 128, ' ', ' ', 2, 1, 2, 0, 2, 1, 128, 8, ' ', 16, ' ', 0, '@', 128, '@', 16, 128, ' ', 1, 0, '@', 8, 4, 4, 128, ' ', 1, 0, '@', 16, 128, 128, 1, '@', 4, 0, 8, '@', ' ', 128, 128, ' ', ' ', 0, 16, 16, 2, ' ', ' ', 2, 2, 0, 16, '@', 128, 8, 128, 2, 1, 0, 2, ' ', '@', 16, 128, 4, ' ', 0, 8, '@', 16, 2, 16, 1, 8, 0, 4, '@', 8, ' ', 4, 1, 1, 0, 128, 1, 128, 8, 16, 2, 8, 0, 128, 4, 128, 16, 2, 128, 1, 0, 4, 128, 1, 1, 8, ' ', 1, 0, 4, 1, 2, 128, '@', 2, 16, 0, ' ', '@', 8, 1, ' ', ' ', 4, 0, '@', 16, 128, '@', 16, 16, 1, 0, ' ', 8, 8, 1, ' ', 8, 16, 0, ' ', 16, 2, 16, 2, 128, 4, 0, 128, 16, 128, ' ', 1, 128, 1, 0, 4, '@', 1, 4, 2, 128, 2, 0, '@', 8, 8, 4, '@', 8, 4, 0, ' ', 8, 4, ' ', 1, 2, 128, 0, 128, 128, 128, 1, ' ', 128, '@', 0, 16, 4, 2, 16, 1, 1, 4, 0, 16, 16, '@', 4, 4, 2, 1, 0, 4, 2, 1, 16, 128, 16, 16, 0, 8, ' ', 8, 128, 8, 2, '@', 0, 4, 4, 128, 8, 8, 128, 8, 0, 8, 1, ' ', '@', '@', 4, 128, 0, 8, '@', 8, 2, 128, 2, 2, 0, 8, 1, 2, 128, '@', 1, 4, 0, 8, 128, '@', 4, 2, 8, ' ', 0, 16, 8, 128, 128, 128, '@', '@', 0, 16, 2, 128, '@', 1, 128, 2, 0, 2, ' ', '@', ' ', 4, 16, 16, 0, 2, '@', 4, 1, 4, 16, 16, 0, 16, ' ', 4, '@', 16, 1, '@', 0, 16, 2, '@', ' ', 2, '@', 1, 0, 16, 8, 16, 16, 2, 128, 8, 0, '@', 8, 1, ' ', 128, 2, 1, 0, ' ', 2, 128, 4, 1, 8, 2, 0, 2, 16, 2, 2, 8, 8, '@', 0, 128, 1, ' ', 1, 8, 16, 2, 0, 8, 1, 1, 1, 2, 16, 8, 0, 4, 4, 2, 4, 128, 1, 1, 0, '@', ' ', 16, 1, 1, 128, '@', 0, '@', 8, 8, 1, 4, 1, 16, 0, ' ', 1, 128, ' ', 128, 1, 2, 0, ' ', '@', '@', 1, 1, 128, ' ', 0, '@', 1, 128, '@', 4, ' ', 2, 0, ' ', 1, 8, '@', '@', ' ', 2, 0, 4, 8, 16, 4, 8, 16, 16, 0, 8, 2, 128, 128, 2, 16, 128, 0, '@', 2, 2, ' ', 4, 4, 4, 0, 8, 2, 128, 2, 8, 1, 16, 0, 16, 8, 1, 1, '@', 1, 4, 0, '@', 4, 2, 4, 128, 2, ' ', 0, 2, 2, 2, ' ', 8, '@', 2, 0, 16, 128, 1, 16, 4, 128, ' ', 0, 4, 16, '@', 4, '@', 4, '@', 0, ' ', 128, ' ', 8, 128, 2, 2, 0, 8, 8, '@', '@', 16, 1, 16, 0, 8, 16, 8, 4, ' ', ' ', 2, 0, ' ', 1, 128, ' ', 4, 4, 4, 0, 8, '@', 2, 1, 16, 1, '@', 0, 2, '@', 2, 128, 16, 2, '@', 0, 4, 8, 128, 1, 8, 4, 128, 0, 16, 128, 4, 128, 128, 16, 16, 0, 4, 16, 8, 128, 8, 8, 4, 0, 8, 2, 4, 1, 128, 128, 1, 0, '@', '@', 4, 128, 8, 2, 1, 0, 4, '@', '@', ' ', 128, 4, '@', 0, 2, 4, 8, ' ', 2, ' ', 16, 0, '@', 8, 128, ' ', 8, ' ', 1, 0, 128, 8, 128, 128, ' ', ' ', 128, 0, 8, ' ', 128, 4, 128, 2, 128, 0, 16, '@', 1, 2, 4, 16, ' ', 0, '@', '@', '@', ' ', 128, ' ', 16, 0, '@', 8, 8, 1, ' ', ' ', 8, 0, ' ', 128, '@', 8, 2, 2, 1, 0, 8, 8, '@', 128, 1, 2, 16, 0, 128, ' ', 1, '@', 2, '@', '@', 0, 2, ' ', 2, 16, 2, 4, 128, 0, 16, 8, 2, ' ', 128, 128, ' ', 0, 16, 128, 1, 1, 16, ' ', 128, 0, '@', 8, '@', 128, '@', 128, 128, 0, 16, 1, 4, 128, '@', 8, 1, 0, 4, ' ', 128, 2, 16, ' ', ' ', 0, 8, 4, 4, 2, ' ', 2, 1, 0, 16, '@', 2, 8, 1, 4, '@', 0, 128, 1, 1, '@', 4, 128, 4, 0, 8, 2, 16, 2, 128, 1, ' ', 0, 4, 8, 2, 16, 8, 8, 1, 0, 2, ' ', 8, ' ', '@', ' ', 1, 0, 8, 128, 2, 2, 128, 4, 128, 0, 128, 128, 4, 8, 128, '@', ' ', 0, 8, 128, '@', 4, 128, 4, 16, 0, '@', 4, 128, 8, '@', ' ', ' ', 0, 128, 2, 128, ' ', 128, 16, '@', 0, 8, 4, ' ', 128, '@', 16, 128, 0, 8, 1, 8, '@', ' ', '@', 4, 0, 4, 8, 2, '@', 8, 8, 8, 0, 8, 16, '@', 1, 16, 16, 16, 0, 128, 2, 16, ' ', 1, 128, 128, 0, ' ', 2, 8, 1, 128, ' ', 128, 0, 8, 1, 128, 4, 1, 2, '@', 0, 128, '@', 8, 16, 1, 2, ' ', 0, 128, '@', 2, 4, 8, 128, 4, 0, '@', 4, 128, 2, 128, 2, '@', 0, 128, 4, 1, '@', 8, 2, ' ', 0, ' ', '@', 128, 2, '@', 16, ' ', 0, 128, 8, 1, 4, 16, ' ', 2, 0, '@', 128, 1, 8, '@', 8, ' ', 0, '@', ' ', 8, 128, 8, '@', ' ', 0, 2, 1, ' ', 16, 4, 16, 4, 0, 16, 16, 4, '@', 16, '@', 1, 0, 8, 2, 1, 16, ' ', 1, 4, 0, ' ', ' ', 2, ' ', ' ', 2, '@', 0, 128, 4, 16, 8, 16, 128, 128, 0, 128, '@', 1, 1, 128, 16, ' ', 0, 16, ' ', ' ', 1, 8, 4, 1, 0, 8, 1, 4, 8, 1, 8, 2, 0, 8, 16, 2, ' ', '@', 128, 16, 0, 4, 4, 8, 16, 8, '@', 4, 0, 4, 2, 16, ' ', ' ', 1, '@', 0, 8, 16, 8, 16, 128, ' ', 128, 0, ' ', 4, 4, '@', ' ', 1, ' ', 0, 16, 8, 128, 2, 1, 16, ' ', 0, '@', 8, 1, 16, '@', 128, 16, 0, 128, 8, 8, 16, 16, 128, 4, 0, ' ', 128, 8, 4, 16, 8, ' ', 0, 16, 4, 8, 2, 16, 16, 16, 0, '@', '@', 1, 8, 128, 16, 128, 0, 8, 16, 8, ' ', 4, 128, '@', 0, 4, ' ', 128, 8, 2, ' ', 2, 0, ' ', 128, ' ', 8, 8, 8, 2, 0, ' ', '@', 16, '@', '@', '@', ' ', 0, ' ', ' ', 2, 8, 128, ' ', 16, 0, 4, ' ', 8, 128, 2, 128, 16, 0, 128, 16, 2, 1, 1, 128, ' ', 0, 8, 8, 16, 2, 8, 1, 8, 0, 4, 8, 128, 16, ' ', 4, 2, 0, '@', 4, 2, 16, 16, '@', ' ', 0, ' ', 128, 2, 4, 1, 1, ' ', 0, 128, 8, 8, 128, 1, 2, 2, 0, 128, 4, 1, 8, ' ', 1, '@', 0, 128, 2, 16, 128, 128, 128, 128, 0, 128, '@', 16, 2, 2, 4, 16, 0, 128, ' ', 2, 1, '@', 16, 4, 0, 4, 1, 128, 128, 4, 2, '@', 0, 128, 8, ' ', 1, '@', 4, 8, 0, 128, 1, 1, 16, 8, 2, 128, 0, ' ', 4, '@', 4, 8, 1, 128, 0, 128, 128, 4, '@', 2, '@', '@', 0, ' ', 16, 2, 2, 128, 8, 16, 0, 16, 1, 1, 16, 8, 2, 2, 0, 16, 8, 2, 4, 128, 16, 1, 0, '@', 16, '@', 16, 8, 1, '@', 0, ' ', 128, 128, 2, 2, 128, ' ', 0, 2, 4, 8, 4, 2, '@', '@', 0, 4, 8, 8, 8, ' ', ' ', '@', 0, '@', 8, 1, 1, 2, 16, 8, 0, ' ', 16, 16, 2, 1, '@', 2, 0, ' ', 4, 16, 8, 1, 1, ' ', 0, '@', 4, 1, 128, 8, 2, 2, 0, 128, ' ', 1, 2, 128, 1, 2, 0, '@', 16, ' ', '@', ' ', 2, 4, 0, 8, 2, 16, 128, 2, 4, 2, 0, ' ', 4, '@', 128, 128, 4, '@', 0, 8, 2, ' ', ' ', 2, 4, 4, 0, 128, 128, 2, 8, 4, 2, 4, 0, '@', 128, ' ', 8, 4, 2, 2, 0, 8, 2, 8, 16, 8, ' ', 4, 0, 128, 1, 8, 8, '@', ' ', ' ', 0, '@', 8, 8, 2, 16, 4, 1, 0, 16, 8, '@', 2, 2, 8, '@', 0, 16, 2, 1, '@', ' ', '@', '@', 0, 128, 1, 1, '@', '@', 16, 4, 0, ' ', 2, 2, 2, 128, 16, 1, 0, '@', '@', 1, ' ', 128, 128, ' ', 0, 8, ' ', 4, ' ', 8, 16, ' ', 0, '@', 128, ' ', ' ', 4, ' ', 4, 0, ' ', '@', '@', 8, ' ', 4, 2, 0, '@', 128, '@', 16, ' ', 8, 128, 0, 128, 1, 16, 8, ' ', ' ', '@', 0, 2, 1, 1, 16, 16, 2, 128, 0, ' ', 16, '@', 4, ' ', 2, ' ', 0, 8, 4, 16, 4, 8, ' ', 16, 0, 4, 2, 4, ' ', 128, 2, 128, 0, 128, '@', 16, 8, 128, 1, 2, 0, '@', 4, 128, 16, 2, 2, 8, 0, 2, ' ', 1, '@', '@', 8, 8, 0, ' ', 2, 1, 2, 2, 2, 16, 0, 16, 128, '@', 4, 128, ' ', 2, 0, '@', 8, 1, 4, 8, 2, 128, 0, 128, 8, '@', 128, 16, 4, 16, 0, 4, 16, 16, ' ', 8, 128, 2, 0, '@', '@', 1, 4, 4, 1, ' ', 0, '@', '@', 1, 1, 4, 128, '@', 0, 2, 4, 8, 128, 1, ' ', 128, 0, 8, 128, '@', 1, ' ', 4, 4, 0, 128, 1, 2, 16, ' ', 128, 1, 0, 128, 4, 8, 1, 16, 1, 8, 0, 128, 2, 8, ' ', 16, 16, 128, 0, 128, 2, 1, 8, 8, 128, ' ', 0, 4, 1, ' ', 16, 8, 1, 128, 0, ' ', 4, '@', ' ', 128, 128, ' ', 0, ' ', 16, ' ', 4, 2, 1, 1, 0, 16, 4, 2, 2, 16, '@', 4, 0, 4, 8, 1, 128, '@', 2, ' ', 0, 16, 8, 2, '@', 1, 16, 1, 0, ' ', '@', 128, 8, 128, ' ', 8, 0, 4, '@', 4, 16, 128, 4, 16, 0, 16, 4, ' ', 4, ' ', 2, 8, 0, 2, 4, 16, 2, '@', ' ', 16, 0, ' ', 2, 8, 8, 1, 128, 4, 0, 8, ' ', '@', 128, 16, 1, 1, 0, 16, 4, 1, ' ', ' ', 4, 1, 0, '@', 2, ' ', ' ', ' ', 8, 128, 0, 4, 4, 128, '@', '@', '@', '@', 0, 4, 128, 128, ' ', 4, '@', 8, 0, 8, 128, 16, '@', 128, 4, 4, 0, 4, 1, 2, '@', 8, 16, 16, 0, 4, 16, 16, 128, 8, 16, 4, 0, 128, 2, 8, 4, ' ', 16, 1, 0, 8, 128, 8, 4, 2, 128, 4, 0, '@', '@', '@', '@', 16, 8, '@', 0, 16, 128, 8, 128, 8, 16, 128, 0, 16, 4, 1, 128, ' ', 2, 128, 0, 2, 16, 128, ' ', 1, 1, 8, 0, ' ', 128, 8, 8, 128, 4, 16, 0, '@', 1, 128, 1, 8, 4, 1, 0, 16, 4, 16, 4, 8, 16, 4, 0, '@', 2, 1, 16, 4, 128, '@', 0, ' ', ' ', 1, '@', 16, 128, 2, 0, 16, 2, '@', 8, 1, ' ', ' ', 0, 128, 4, 8, '@', 16, 128, 1, 0, 128, 8, 128, 16, 8, 1, 16, 0, 128, '@', 16, ' ', 2, 1, 8, 0, '@', '@', 16, ' ', 8, 4, '@', 0, 8, ' ', 2, 16, 16, 16, 128, 0, ' ', 2, 8, 2, ' ', 1, 2, 0, 16, ' ', 4, 1, '@', 4, 16, 0, '@', 128, 128, 16, 4, 128, 8, 0, '@', 8, 128, 1, 1, ' ', 128, 0, '@', 8, '@', 16, 1, 128, 4, 0, 128, 4, 4, 1, 16, ' ', 16, 0, 128, 2, 2, 1, 1, 16, 8, 0, 4, 1, ' ', '@', 16, 8, ' ', 0, 16, 1, 8, ' ', 16, 8, 1, 0, 2, ' ', 16, 4, 8, 8, 1, 0, 128, 8, 1, 1, 128, '@', 128, 0, 16, 4, 128, 2, ' ', 128, ' ', 0, 128, '@', 128, '@', 128, 128, 2, 0, 4, 4, 16, 2, 4, 4, 8, 0, 128, 8, '@', 1, 4, 2, 4, 0, ' ', 2, 1, '@', ' ', 8, 8, 0, '@', 8, 16, 128, '@', 8, 8, 0, 2, '@', '@', '@', 128, 2, 16, 0, ' ', 2, 2, ' ', 128, 1, 1, 0, 16, 1, 2, 16, '@', 128, '@', 0, '@', 2, 2, 4, '@', 2, 2, 0, 8, 16, 2, 128, 1, ' ', 128, 0, 8, '@', 8, 4, 8, 128, 2, 0, 4, 1, '@', 4, 128, 2, 2, 0, 128, '@', 4, 8, 16, 4, '@', 0, ' ', 16, '@', 8, 8, '@', 128, 0, 4, 16, ' ', 16, 128, 128, 2, 0, 128, 4, 8, 1, 2, 8, 8, 0, '@', '@', '@', '@', 128, 1, '@', 0, 2, 8, 8, 2, 4, 2, 128, 0, 128, 2, 8, 16, 16, 4, 1, 0, 8, 16, 16, 128, 1, 128, 16, 0, '@', 1, 8, 2, 128, 128, ' ', 0, '@', 1, 128, '@', 128, ' ', ' ', 0, 2, 4, ' ', 8, 128, 4, 1, 0, 8, ' ', 2, 128, '@', 4, 8, 0, 4, '@', 128, 1, 16, 1, 8, 0, 128, 128, 128, ' ', ' ', 128, 2, 0, 4, ' ', '@', '@', '@', 16, 4, 0, 8, 128, 2, 4, ' ', ' ', 8, 0, 16, ' ', 128, 2, 8, 1, '@', 0, 4, 8, '@', 8, 4, 4, 4, 0, 8, 1, 1, '@', ' ', 16, 4, 0, 16, '@', 8, 128, 2, 2, '@', 0, 16, ' ', 16, 2, 2, 16, 2, 0, 4, ' ', 2, '@', 8, ' ', '@', 0, 16, 16, 2, 1, '@', '@', ' ', 0, 16, 16, 8, '@', 8, 2, 16, 0, 128, 8, ' ', 1, '@', 4, 1, 0, 2, 128, 1, ' ', 8, ' ', 8, 0, 128, 4, 4, 4, 1, 4, 4, 0, 4, 128, 1, 16, 1, ' ', 2, 0, '@', 1, 8, 128, 16, 16, ' ', 0, 2, 128, 16, 4, '@', 128, '@', 0, 4, '@', 128, 8, 8, ' ', 16, 0, 128, ' ', 4, 4, 1, 128, 128, 0, 2, '@', 16, 4, 128, 1, ' ', 0, 2, 16, 128, 1, 4, 2, 8, 0, 128, 4, '@', 128, 1, 128, 16, 0, 2, 16, 8, 4, ' ', '@', 1, 0, '@', 4, '@', 2, 8, 2, 16, 0, 4, 4, 1, 1, 2, 128, 16, 0, 4, ' ', '@', 2, ' ', 2, 128, 0, ' ', 1, 2, 1, ' ', 1, 2, 0, 128, 4, 128, ' ', ' ', 128, 8, 0, 8, '@', 1, '@', 16, 128, ' ', 0, 16, 128, 8, '@', 16, 2, 16, 0, '@', 128, 4, '@', 16, 4, '@', 0, 16, 2, '@', 2, 2, 16, 16, 0, 16, 128, ' ', ' ', 16, 128, '@', 0, 2, '@', 8, '@', '@', 8, 8, 0, 8, 1, ' ', 2, 16, 1, ' ', 0, 8, '@', 16, 1, 16, 16, 8, 0, ' ', 4, 2, 1, ' ', 128, 8, 0, ' ', 8, ' ', 4, 1, 4, 128, 0, 128, 8, 1, 8, '@', 8, 4, 0, 2, 2, 1, 4, 2, 16, 2, 0, 128, 128, 2, '@', 128, ' ', 128, 0, ' ', 128, '@', 2, 16, 16, 128, 0, 128, 4, ' ', 4, 16, '@', '@', 0, 128, 128, 8, 4, ' ', '@', 4, 0, '@', 2, 8, 128, 1, '@', 128, 0, 4, 8, 4, 16, 2, 128, '@', 0, ' ', 2, 2, '@', 8, '@', 4, 0, 128, 4, ' ', 16, 8, ' ', 4, 0, 16, 4, '@', 16, 2, '@', '@', 0, ' ', 1, 128, 1, 2, 16, 8, 0, 4, 2, 4, '@', 2, 8, '@', 0, 16, 2, 128, 16, 2, 8, 4, 0, '@', '@', 16, ' ', 4, 128, 128, 0, ' ', ' ', 2, 4, 128, 128, '@', 0, 4, 1, 4, 2, 1, 2, 8, 0, 128, 16, ' ', '@', '@', 2, 2, 0, 128, 8, 8, 16, 16, 8, 8, 0, 128, ' ', 4, ' ', 8, 1, 8, 0, '@', 16, 16, 8, 4, 16, 8, 0, '@', '@', 2, '@', ' ', 2, 2, 0, 2, 128, 4, 8, 1, 128, 1, 0, '@', 128, 1, 2, 128, 128, 128, 0, 8, 8, 128, 8, '@', 16, 8, 0, 2, '@', '@', 8, 128, 16, '@', 0, 4, '@', '@', 4, 16, 2, 4, 0, 16, 16, 1, 16, 4, 4, 16, 0, 16, 8, '@', 16, 128, 16, 128, 0, 8, 16, 16, 4, 4, 8, ' ', 0, 128, 8, '@', 16, 4, 2, 4, 0, 16, 4, 2, 2, 8, 1, 1, 0, ' ', '@', 16, ' ', 2, 16, 16, 0, 8, 2, 4, '@', 4, 8, 4, 0, 128, ' ', 1, ' ', 16, '@', 16, 0, 8, 2, '@', 2, 8, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ' ', '@', ' ', 1, 4, 16, 128, 0, 16, 128, 128, 2, ' ', 2, 2, 0, ' ', 8, '@', 8, 16, 1, 128, 0, 128, 128, 2, 128, 2, '@', 2, 0, 128, 4, 8, 1, '@', 128, 8, 0, 16, 2, 1, 1, '@', ' ', 8, 0, 128, 2, 2, ' ', 16, 2, 8, 0, '@', 4, 2, 8, '@', ' ', ' ', 0, 16, 128, 16, 128, 1, 1, 4, 0, 2, 2, 16, 16, 4, '@', 8, 0, 16, '@', 2, 4, 128, 128, 1, 0, 16, 2, 128, 128, 16, 16, 16, 0, 16, 4, 8, 8, ' ', 128, 16, 0, 128, '@', 128, 4, 1, 16, 128, 0, 2, 4, ' ', ' ', 2, 4, 2, 0, 4, 16, 8, 1, 16, 4, 4, 0, 128, 1, 8, '@', 4, 2, ' ', 0, 16, '@', 128, 2, 4, ' ', 8, 0, 2, 2, '@', '@', 1, 128, 8, 0, 128, '@', 128, '@', 16, ' ', 2, 0, 2, 128, 128, 128, 8, 128, '@', 0, 8, 1, ' ', 1, 128, ' ', ' ', 0, ' ', 128, 2, 2, ' ', 4, 128, 0, 128, 8, 2, 8, ' ', 128, 2, 0, ' ', 1, ' ', 1, 128, 1, '@', 0, '@', 4, 4, ' ', '@', 2, 2, 0, 2, 16, 8, 8, 2, 1, 16, 0, 128, 1, 128, ' ', 128, 128, ' ', 0, 128, 1, 128, '@', 2, 128, 4, 0, '@', 8, ' ', '@', 2, 128, 128, 0, 2, 16, 4, 128, '@', 128, 1, 0, '@', 16, ' ', 128, ' ', 128, 16, 0, '@', 4, 8, 128, 1, ' ', ' ', 0, 128, ' ', 16, 128, ' ', '@', '@', 0, 4, 2, 128, '@', 8, 16, ' ', 0, 8, 128, 4, 8, 4, 128, 2, 0, 2, 4, 128, 128, 128, 8, 8, 0, '@', 4, 16, 8, ' ', 1, 2, 0, 4, 2, 2, '@', 16, 8, 4, 0, ' ', 4, 16, ' ', 2, 2, 8, 0, 2, 1, 8, 1, 1, ' ', 4, 0, 128, 1, ' ', ' ', 4, 8, ' ', 0, 4, ' ', 2, 128, 4, 2, 8, 0, '@', 8, 8, 16, 8, 1, '@', 0, 128, 128, 8, 8, 4, ' ', 1, 0, 16, ' ', 8, ' ', 8, '@', 1, 0, '@', 4, ' ', 128, ' ', 4, 128, 0, 16, '@', 2, '@', '@', 8, 8, 0, 2, 4, 128, '@', 2, 8, 2, 0, 4, ' ', '@', 8, ' ', ' ', 128, 0, ' ', ' ', 2, 2, 2, '@', 4, 0, 4, '@', ' ', 16, 2, '@', ' ', 0, 4, 128, 128, ' ', 2, 128, 4, 0, 128, ' ', 8, ' ', 128, ' ', 8, 0, '@', 1, ' ', 16, ' ', 4, 16, 0, 16, 1, 1, 128, 128, 8, 16, 0, 16, 8, 2, 4, 1, 16, ' ', 0, 128, 16, 128, 4, 1, 1, 4, 0, 4, 16, 2, '@', 2, 1, 128, 0, '@', '@', ' ', 8, 16, 128, 8, 0, ' ', 2, 128, ' ', '@', 2, 128, 0, 4, 1, 4, 2, 16, ' ', 16, 0, 2, 4, 16, 16, 128, 8, '@', 0, 2, 4, 128, 2, 128, 128, 8, 0, 2, '@', 16, '@', 1, '@', 4, 0, 8, '@', 4, '@', 2, 4, '@', 0, '@', 16, 128, 4, 1, ' ', 128, 0, 4, 128, 128, 8, 2, ' ', 4, 0, 128, 8, ' ', 128, 16, 1, 16, 0, '@', 128, 1, 128, 16, 16, 4, 0, 2, ' ', 2, 16, 2, 128, 8, 0, '@', 128, 8, 128, '@', 2, ' ', 0, 128, ' ', 2, '@', ' ', 2, ' ', 0, 16, 8, 1, ' ', 2, 16, ' ', 0, 8, 128, 16, '@', 128, 2, 4, 0, 2, 128, '@', 2, ' ', 2, 2, 0, 8, 16, 16, 4, 128, 4, 16, 0, ' ', 8, '@', '@', '@', 1, 2, 0, 16, 16, 2, ' ', ' ', 8, 16, 0, ' ', 128, 16, '@', '@', 128, 2, 0, 8, 1, ' ', 1, 8, ' ', 16, 0, 16, '@', 128, '@', 2, 128, 2, 0, 16, ' ', 2, '@', 2, ' ', ' ', 0, 2, 128, 8, 128, 4, 8, 2, 0, 8, 4, '@', 128, 1, 2, 4, 0, 16, '@', 128, 4, 16, 16, 16, 0, 4, 4, 128, ' ', 2, ' ', 2, 0, 128, 4, 2, 8, 1, ' ', 2, 0, ' ', 128, 16, '@', 16, '@', 16, 0, 2, 16, 16, 8, 2, 8, 8, 0, 16, 8, 1, '@', 8, 2, 4, 0, 4, 4, 4, 8, '@', 1, 4, 0, 2, 2, '@', 16, '@', 128, 4, 0, 16, 4, 128, '@', 16, 16, 128, 0, '@', 2, 16, 16, '@', '@', ' ', 0, ' ', 1, 16, 128, 16, 128, 1, 0, ' ', 1, '@', 4, 128, 4, 1, 0, 2, 2, 16, 8, '@', ' ', 128, 0, 16, 16, '@', 2, 2, '@', 2, 0, '@', 128, 4, 2, 4, 1, 1, 0, '@', 2, 4, 1, 8, 8, 1, 0, 16, '@', 4, ' ', ' ', 8, ' ', 0, ' ', 2, '@', 128, '@', 128, ' ', 0, 128, 128, 4, 128, 8, '@', ' ', 0, 2, ' ', 8, 16, '@', 16, '@', 0, '@', 8, 128, 16, '@', 2, '@', 0, 2, '@', 4, ' ', 8, ' ', 1, 0, 128, 16, 8, 8, 4, 128, 2, 0, 128, 16, 8, ' ', 128, 16, 8, 0, '@', 4, '@', 1, 2, 1, 4, 0, 128, 8, 16, 1, ' ', 1, 16, 0, 16, ' ', 2, 16, '@', '@', 128, 0, 4, '@', 16, 128, ' ', 128, 4, 0, 2, 8, 8, 8, 128, 8, 16, 0, 8, 1, 128, 2, 16, 8, 4, 0, '@', 16, 128, 1, 2, 1, 2, 0, ' ', 1, '@', '@', 128, 2, ' ', 0, '@', 4, 2, 2, 2, 16, '@', 0, 4, 2, 2, 8, 128, 128, 16, 0, 8, ' ', 4, '@', 1, 128, 2, 0, 16, 2, 1, 2, 4, 4, '@', 0, '@', 4, 1, 4, ' ', 4, 4, 0, 128, 4, '@', 16, 128, 128, '@', 0, 16, 8, 1, '@', '@', '@', 16, 0, '@', ' ', 4, 4, 2, ' ', 16, 0, 128, 8, 8, 128, ' ', 4, 2, 0, 128, 8, 4, 16, 2, 16, 2, 0, '@', 1, 128, 2, 1, '@', 8 } ({ 00000000, 00100000, 10000000, 00000010, 00010000, 00001000, 00000010, 00100000, 00000000, 00000100, 00001000, 10000000, 00010000, 00000100, 00001000, 01000000, 00000000, 00000010, 00000100, 01000000, 00000010, 00000010, 00000100, 00100000, 00000000, 10000000, 01000000, 00001000, 00100000, 00010000, 10000000, 00000010, 00000000, 01000000, 00000100, 00100000, 01000000, 00000001, 01000000, 00010000, 00000000, 00001000, 00000100, 10000000, 00000001, 00100000, 00000100, 00000010, 00000000, 00001000, 00010000, 00001000, 10000000, 10000000, 00000010, 00000100, 00000000, 00000010, 00000010, 00000001, 00010000, 10000000, 00010000, 01000000, 00000000, 00000010, 00010000, 00000010, 00100000, 00000001, 01000000, 00100000, 00000000, 10000000, 00010000, 00000100, 00010000, 00100000, 00100000, 00000010, 00000000, 00000010, 00100000, 00010000, 00000001, 00001000, 00001000, 00001000, 00000000, 00010000, 10000000, 00010000, 00001000, 01000000, 00100000, 00000010, 00000000, 10000000, 01000000, 00000010, 10000000, 00100000, 01000000, 00000010, 00000000, 01000000, 10000000, 00001000, 00010000, 00000100, 01000000, 01000000, 00000000, 00001000, 00000001, 10000000, 00010000, 00000100, 01000000, 00001000, 00000000, 00000010, 10000000, 00000001, 01000000, 00001000, 10000000, 00000100, 00000000, 00010000, 00000001, 00001000, 00000010, 00000001, 10000000, 00000010, 00000000, 01000000, 00000001, 00010000, 10000000, 00000010, 00100000, 00000100, 00000000, 00010000, 00000010, 00001000, 00000001, 10000000, 01000000, 00010000, 00000000, 00000100, 00100000, 10000000, 10000000, 00100000, 01000000, 00000100, 00000000, 00001000, 00000100, 00000001, 00100000, 00000100, 10000000, 00001000, 00000000, 00010000, 10000000, 00000100, 10000000, 00001000, 01000000, 00000001, 00000000, 10000000, 01000000, 10000000, 00000010, 00010000, 01000000, 00000100, 00000000, 01000000, 00000100, 10000000, 00000010, 10000000, 00000100, 00010000, 00000000, 00000100, 00000100, 00000100, 00010000, 00010000, 01000000, 00100000, 00000000, 00000100, 01000000, 10000000, 00000001, 00100000, 00010000, 00010000, 00000000, 00010000, 10000000, 00000001, 00001000, 00010000, 00000010, 00001000, 00000000, 00001000, 00001000, 00000001, 00100000, 10000000, 00001000, 00100000, 00000000, 00001000, 00001000, 10000000, 00100000, 00001000, 10000000, 00000001, 00000000, 00100000, 10000000, 00100000, 00100000, 00000010, 00000001, 00000010, 00000000, 00000010, 00000001, 10000000, 00001000, 00100000, 00010000, 00100000, 00000000, 01000000, 10000000, 01000000, 00010000, 10000000, 00100000, 00000001, 00000000, 01000000, 00001000, 00000100, 00000100, 10000000, 00100000, 00000001, 00000000, 01000000, 00010000, 10000000, 10000000, 00000001, 01000000, 00000100, 00000000, 00001000, 01000000, 00100000, 10000000, 10000000, 00100000, 00100000, 00000000, 00010000, 00010000, 00000010, 00100000, 00100000, 00000010, 00000010, 00000000, 00010000, 01000000, 10000000, 00001000, 10000000, 00000010, 00000001, 00000000, 00000010, 00100000, 01000000, 00010000, 10000000, 00000100, 00100000, 00000000, 00001000, 01000000, 00010000, 00000010, 00010000, 00000001, 00001000, 00000000, 00000100, 01000000, 00001000, 00100000, 00000100, 00000001, 00000001, 00000000, 10000000, 00000001, 10000000, 00001000, 00010000, 00000010, 00001000, 00000000, 10000000, 00000100, 10000000, 00010000, 00000010, 10000000, 00000001, 00000000, 00000100, 10000000, 00000001, 00000001, 00001000, 00100000, 00000001, 00000000, 00000100, 00000001, 00000010, 10000000, 01000000, 00000010, 00010000, 00000000, 00100000, 01000000, 00001000, 00000001, 00100000, 00100000, 00000100, 00000000, 01000000, 00010000, 10000000, 01000000, 00010000, 00010000, 00000001, 00000000, 00100000, 00001000, 00001000, 00000001, 00100000, 00001000, 00010000, 00000000, 00100000, 00010000, 00000010, 00010000, 00000010, 10000000, 00000100, 00000000, 10000000, 00010000, 10000000, 00100000, 00000001, 10000000, 00000001, 00000000, 00000100, 01000000, 00000001, 00000100, 00000010, 10000000, 00000010, 00000000, 01000000, 00001000, 00001000, 00000100, 01000000, 00001000, 00000100, 00000000, 00100000, 00001000, 00000100, 00100000, 00000001, 00000010, 10000000, 00000000, 10000000, 10000000, 10000000, 00000001, 00100000, 10000000, 01000000, 00000000, 00010000, 00000100, 00000010, 00010000, 00000001, 00000001, 00000100, 00000000, 00010000, 00010000, 01000000, 00000100, 00000100, 00000010, 00000001, 00000000, 00000100, 00000010, 00000001, 00010000, 10000000, 00010000, 00010000, 00000000, 00001000, 00100000, 00001000, 10000000, 00001000, 00000010, 01000000, 00000000, 00000100, 00000100, 10000000, 00001000, 00001000, 10000000, 00001000, 00000000, 00001000, 00000001, 00100000, 01000000, 01000000, 00000100, 10000000, 00000000, 00001000, 01000000, 00001000, 00000010, 10000000, 00000010, 00000010, 00000000, 00001000, 00000001, 00000010, 10000000, 01000000, 00000001, 00000100, 00000000, 00001000, 10000000, 01000000, 00000100, 00000010, 00001000, 00100000, 00000000, 00010000, 00001000, 10000000, 10000000, 10000000, 01000000, 01000000, 00000000, 00010000, 00000010, 10000000, 01000000, 00000001, 10000000, 00000010, 00000000, 00000010, 00100000, 01000000, 00100000, 00000100, 00010000, 00010000, 00000000, 00000010, 01000000, 00000100, 00000001, 00000100, 00010000, 00010000, 00000000, 00010000, 00100000, 00000100, 01000000, 00010000, 00000001, 01000000, 00000000, 00010000, 00000010, 01000000, 00100000, 00000010, 01000000, 00000001, 00000000, 00010000, 00001000, 00010000, 00010000, 00000010, 10000000, 00001000, 00000000, 01000000, 00001000, 00000001, 00100000, 10000000, 00000010, 00000001, 00000000, 00100000, 00000010, 10000000, 00000100, 00000001, 00001000, 00000010, 00000000, 00000010, 00010000, 00000010, 00000010, 00001000, 00001000, 01000000, 00000000, 10000000, 00000001, 00100000, 00000001, 00001000, 00010000, 00000010, 00000000, 00001000, 00000001, 00000001, 00000001, 00000010, 00010000, 00001000, 00000000, 00000100, 00000100, 00000010, 00000100, 10000000, 00000001, 00000001, 00000000, 01000000, 00100000, 00010000, 00000001, 00000001, 10000000, 01000000, 00000000, 01000000, 00001000, 00001000, 00000001, 00000100, 00000001, 00010000, 00000000, 00100000, 00000001, 10000000, 00100000, 10000000, 00000001, 00000010, 00000000, 00100000, 01000000, 01000000, 00000001, 00000001, 10000000, 00100000, 00000000, 01000000, 00000001, 10000000, 01000000, 00000100, 00100000, 00000010, 00000000, 00100000, 00000001, 00001000, 01000000, 01000000, 00100000, 00000010, 00000000, 00000100, 00001000, 00010000, 00000100, 00001000, 00010000, 00010000, 00000000, 00001000, 00000010, 10000000, 10000000, 00000010, 00010000, 10000000, 00000000, 01000000, 00000010, 00000010, 00100000, 00000100, 00000100, 00000100, 00000000, 00001000, 00000010, 10000000, 00000010, 00001000, 00000001, 00010000, 00000000, 00010000, 00001000, 00000001, 00000001, 01000000, 00000001, 00000100, 00000000, 01000000, 00000100, 00000010, 00000100, 10000000, 00000010, 00100000, 00000000, 00000010, 00000010, 00000010, 00100000, 00001000, 01000000, 00000010, 00000000, 00010000, 10000000, 00000001, 00010000, 00000100, 10000000, 00100000, 00000000, 00000100, 00010000, 01000000, 00000100, 01000000, 00000100, 01000000, 00000000, 00100000, 10000000, 00100000, 00001000, 10000000, 00000010, 00000010, 00000000, 00001000, 00001000, 01000000, 01000000, 00010000, 00000001, 00010000, 00000000, 00001000, 00010000, 00001000, 00000100, 00100000, 00100000, 00000010, 00000000, 00100000, 00000001, 10000000, 00100000, 00000100, 00000100, 00000100, 00000000, 00001000, 01000000, 00000010, 00000001, 00010000, 00000001, 01000000, 00000000, 00000010, 01000000, 00000010, 10000000, 00010000, 00000010, 01000000, 00000000, 00000100, 00001000, 10000000, 00000001, 00001000, 00000100, 10000000, 00000000, 00010000, 10000000, 00000100, 10000000, 10000000, 00010000, 00010000, 00000000, 00000100, 00010000, 00001000, 10000000, 00001000, 00001000, 00000100, 00000000, 00001000, 00000010, 00000100, 00000001, 10000000, 10000000, 00000001, 00000000, 01000000, 01000000, 00000100, 10000000, 00001000, 00000010, 00000001, 00000000, 00000100, 01000000, 01000000, 00100000, 10000000, 00000100, 01000000, 00000000, 00000010, 00000100, 00001000, 00100000, 00000010, 00100000, 00010000, 00000000, 01000000, 00001000, 10000000, 00100000, 00001000, 00100000, 00000001, 00000000, 10000000, 00001000, 10000000, 10000000, 00100000, 00100000, 10000000, 00000000, 00001000, 00100000, 10000000, 00000100, 10000000, 00000010, 10000000, 00000000, 00010000, 01000000, 00000001, 00000010, 00000100, 00010000, 00100000, 00000000, 01000000, 01000000, 01000000, 00100000, 10000000, 00100000, 00010000, 00000000, 01000000, 00001000, 00001000, 00000001, 00100000, 00100000, 00001000, 00000000, 00100000, 10000000, 01000000, 00001000, 00000010, 00000010, 00000001, 00000000, 00001000, 00001000, 01000000, 10000000, 00000001, 00000010, 00010000, 00000000, 10000000, 00100000, 00000001, 01000000, 00000010, 01000000, 01000000, 00000000, 00000010, 00100000, 00000010, 00010000, 00000010, 00000100, 10000000, 00000000, 00010000, 00001000, 00000010, 00100000, 10000000, 10000000, 00100000, 00000000, 00010000, 10000000, 00000001, 00000001, 00010000, 00100000, 10000000, 00000000, 01000000, 00001000, 01000000, 10000000, 01000000, 10000000, 10000000, 00000000, 00010000, 00000001, 00000100, 10000000, 01000000, 00001000, 00000001, 00000000, 00000100, 00100000, 10000000, 00000010, 00010000, 00100000, 00100000, 00000000, 00001000, 00000100, 00000100, 00000010, 00100000, 00000010, 00000001, 00000000, 00010000, 01000000, 00000010, 00001000, 00000001, 00000100, 01000000, 00000000, 10000000, 00000001, 00000001, 01000000, 00000100, 10000000, 00000100, 00000000, 00001000, 00000010, 00010000, 00000010, 10000000, 00000001, 00100000, 00000000, 00000100, 00001000, 00000010, 00010000, 00001000, 00001000, 00000001, 00000000, 00000010, 00100000, 00001000, 00100000, 01000000, 00100000, 00000001, 00000000, 00001000, 10000000, 00000010, 00000010, 10000000, 00000100, 10000000, 00000000, 10000000, 10000000, 00000100, 00001000, 10000000, 01000000, 00100000, 00000000, 00001000, 10000000, 01000000, 00000100, 10000000, 00000100, 00010000, 00000000, 01000000, 00000100, 10000000, 00001000, 01000000, 00100000, 00100000, 00000000, 10000000, 00000010, 10000000, 00100000, 10000000, 00010000, 01000000, 00000000, 00001000, 00000100, 00100000, 10000000, 01000000, 00010000, 10000000, 00000000, 00001000, 00000001, 00001000, 01000000, 00100000, 01000000, 00000100, 00000000, 00000100, 00001000, 00000010, 01000000, 00001000, 00001000, 00001000, 00000000, 00001000, 00010000, 01000000, 00000001, 00010000, 00010000, 00010000, 00000000, 10000000, 00000010, 00010000, 00100000, 00000001, 10000000, 10000000, 00000000, 00100000, 00000010, 00001000, 00000001, 10000000, 00100000, 10000000, 00000000, 00001000, 00000001, 10000000, 00000100, 00000001, 00000010, 01000000, 00000000, 10000000, 01000000, 00001000, 00010000, 00000001, 00000010, 00100000, 00000000, 10000000, 01000000, 00000010, 00000100, 00001000, 10000000, 00000100, 00000000, 01000000, 00000100, 10000000, 00000010, 10000000, 00000010, 01000000, 00000000, 10000000, 00000100, 00000001, 01000000, 00001000, 00000010, 00100000, 00000000, 00100000, 01000000, 10000000, 00000010, 01000000, 00010000, 00100000, 00000000, 10000000, 00001000, 00000001, 00000100, 00010000, 00100000, 00000010, 00000000, 01000000, 10000000, 00000001, 00001000, 01000000, 00001000, 00100000, 00000000, 01000000, 00100000, 00001000, 10000000, 00001000, 01000000, 00100000, 00000000, 00000010, 00000001, 00100000, 00010000, 00000100, 00010000, 00000100, 00000000, 00010000, 00010000, 00000100, 01000000, 00010000, 01000000, 00000001, 00000000, 00001000, 00000010, 00000001, 00010000, 00100000, 00000001, 00000100, 00000000, 00100000, 00100000, 00000010, 00100000, 00100000, 00000010, 01000000, 00000000, 10000000, 00000100, 00010000, 00001000, 00010000, 10000000, 10000000, 00000000, 10000000, 01000000, 00000001, 00000001, 10000000, 00010000, 00100000, 00000000, 00010000, 00100000, 00100000, 00000001, 00001000, 00000100, 00000001, 00000000, 00001000, 00000001, 00000100, 00001000, 00000001, 00001000, 00000010, 00000000, 00001000, 00010000, 00000010, 00100000, 01000000, 10000000, 00010000, 00000000, 00000100, 00000100, 00001000, 00010000, 00001000, 01000000, 00000100, 00000000, 00000100, 00000010, 00010000, 00100000, 00100000, 00000001, 01000000, 00000000, 00001000, 00010000, 00001000, 00010000, 10000000, 00100000, 10000000, 00000000, 00100000, 00000100, 00000100, 01000000, 00100000, 00000001, 00100000, 00000000, 00010000, 00001000, 10000000, 00000010, 00000001, 00010000, 00100000, 00000000, 01000000, 00001000, 00000001, 00010000, 01000000, 10000000, 00010000, 00000000, 10000000, 00001000, 00001000, 00010000, 00010000, 10000000, 00000100, 00000000, 00100000, 10000000, 00001000, 00000100, 00010000, 00001000, 00100000, 00000000, 00010000, 00000100, 00001000, 00000010, 00010000, 00010000, 00010000, 00000000, 01000000, 01000000, 00000001, 00001000, 10000000, 00010000, 10000000, 00000000, 00001000, 00010000, 00001000, 00100000, 00000100, 10000000, 01000000, 00000000, 00000100, 00100000, 10000000, 00001000, 00000010, 00100000, 00000010, 00000000, 00100000, 10000000, 00100000, 00001000, 00001000, 00001000, 00000010, 00000000, 00100000, 01000000, 00010000, 01000000, 01000000, 01000000, 00100000, 00000000, 00100000, 00100000, 00000010, 00001000, 10000000, 00100000, 00010000, 00000000, 00000100, 00100000, 00001000, 10000000, 00000010, 10000000, 00010000, 00000000, 10000000, 00010000, 00000010, 00000001, 00000001, 10000000, 00100000, 00000000, 00001000, 00001000, 00010000, 00000010, 00001000, 00000001, 00001000, 00000000, 00000100, 00001000, 10000000, 00010000, 00100000, 00000100, 00000010, 00000000, 01000000, 00000100, 00000010, 00010000, 00010000, 01000000, 00100000, 00000000, 00100000, 10000000, 00000010, 00000100, 00000001, 00000001, 00100000, 00000000, 10000000, 00001000, 00001000, 10000000, 00000001, 00000010, 00000010, 00000000, 10000000, 00000100, 00000001, 00001000, 00100000, 00000001, 01000000, 00000000, 10000000, 00000010, 00010000, 10000000, 10000000, 10000000, 10000000, 00000000, 10000000, 01000000, 00010000, 00000010, 00000010, 00000100, 00010000, 00000000, 10000000, 00100000, 00000010, 00000001, 01000000, 00010000, 00000100, 00000000, 00000100, 00000001, 10000000, 10000000, 00000100, 00000010, 01000000, 00000000, 10000000, 00001000, 00100000, 00000001, 01000000, 00000100, 00001000, 00000000, 10000000, 00000001, 00000001, 00010000, 00001000, 00000010, 10000000, 00000000, 00100000, 00000100, 01000000, 00000100, 00001000, 00000001, 10000000, 00000000, 10000000, 10000000, 00000100, 01000000, 00000010, 01000000, 01000000, 00000000, 00100000, 00010000, 00000010, 00000010, 10000000, 00001000, 00010000, 00000000, 00010000, 00000001, 00000001, 00010000, 00001000, 00000010, 00000010, 00000000, 00010000, 00001000, 00000010, 00000100, 10000000, 00010000, 00000001, 00000000, 01000000, 00010000, 01000000, 00010000, 00001000, 00000001, 01000000, 00000000, 00100000, 10000000, 10000000, 00000010, 00000010, 10000000, 00100000, 00000000, 00000010, 00000100, 00001000, 00000100, 00000010, 01000000, 01000000, 00000000, 00000100, 00001000, 00001000, 00001000, 00100000, 00100000, 01000000, 00000000, 01000000, 00001000, 00000001, 00000001, 00000010, 00010000, 00001000, 00000000, 00100000, 00010000, 00010000, 00000010, 00000001, 01000000, 00000010, 00000000, 00100000, 00000100, 00010000, 00001000, 00000001, 00000001, 00100000, 00000000, 01000000, 00000100, 00000001, 10000000, 00001000, 00000010, 00000010, 00000000, 10000000, 00100000, 00000001, 00000010, 10000000, 00000001, 00000010, 00000000, 01000000, 00010000, 00100000, 01000000, 00100000, 00000010, 00000100, 00000000, 00001000, 00000010, 00010000, 10000000, 00000010, 00000100, 00000010, 00000000, 00100000, 00000100, 01000000, 10000000, 10000000, 00000100, 01000000, 00000000, 00001000, 00000010, 00100000, 00100000, 00000010, 00000100, 00000100, 00000000, 10000000, 10000000, 00000010, 00001000, 00000100, 00000010, 00000100, 00000000, 01000000, 10000000, 00100000, 00001000, 00000100, 00000010, 00000010, 00000000, 00001000, 00000010, 00001000, 00010000, 00001000, 00100000, 00000100, 00000000, 10000000, 00000001, 00001000, 00001000, 01000000, 00100000, 00100000, 00000000, 01000000, 00001000, 00001000, 00000010, 00010000, 00000100, 00000001, 00000000, 00010000, 00001000, 01000000, 00000010, 00000010, 00001000, 01000000, 00000000, 00010000, 00000010, 00000001, 01000000, 00100000, 01000000, 01000000, 00000000, 10000000, 00000001, 00000001, 01000000, 01000000, 00010000, 00000100, 00000000, 00100000, 00000010, 00000010, 00000010, 10000000, 00010000, 00000001, 00000000, 01000000, 01000000, 00000001, 00100000, 10000000, 10000000, 00100000, 00000000, 00001000, 00100000, 00000100, 00100000, 00001000, 00010000, 00100000, 00000000, 01000000, 10000000, 00100000, 00100000, 00000100, 00100000, 00000100, 00000000, 00100000, 01000000, 01000000, 00001000, 00100000, 00000100, 00000010, 00000000, 01000000, 10000000, 01000000, 00010000, 00100000, 00001000, 10000000, 00000000, 10000000, 00000001, 00010000, 00001000, 00100000, 00100000, 01000000, 00000000, 00000010, 00000001, 00000001, 00010000, 00010000, 00000010, 10000000, 00000000, 00100000, 00010000, 01000000, 00000100, 00100000, 00000010, 00100000, 00000000, 00001000, 00000100, 00010000, 00000100, 00001000, 00100000, 00010000, 00000000, 00000100, 00000010, 00000100, 00100000, 10000000, 00000010, 10000000, 00000000, 10000000, 01000000, 00010000, 00001000, 10000000, 00000001, 00000010, 00000000, 01000000, 00000100, 10000000, 00010000, 00000010, 00000010, 00001000, 00000000, 00000010, 00100000, 00000001, 01000000, 01000000, 00001000, 00001000, 00000000, 00100000, 00000010, 00000001, 00000010, 00000010, 00000010, 00010000, 00000000, 00010000, 10000000, 01000000, 00000100, 10000000, 00100000, 00000010, 00000000, 01000000, 00001000, 00000001, 00000100, 00001000, 00000010, 10000000, 00000000, 10000000, 00001000, 01000000, 10000000, 00010000, 00000100, 00010000, 00000000, 00000100, 00010000, 00010000, 00100000, 00001000, 10000000, 00000010, 00000000, 01000000, 01000000, 00000001, 00000100, 00000100, 00000001, 00100000, 00000000, 01000000, 01000000, 00000001, 00000001, 00000100, 10000000, 01000000, 00000000, 00000010, 00000100, 00001000, 10000000, 00000001, 00100000, 10000000, 00000000, 00001000, 10000000, 01000000, 00000001, 00100000, 00000100, 00000100, 00000000, 10000000, 00000001, 00000010, 00010000, 00100000, 10000000, 00000001, 00000000, 10000000, 00000100, 00001000, 00000001, 00010000, 00000001, 00001000, 00000000, 10000000, 00000010, 00001000, 00100000, 00010000, 00010000, 10000000, 00000000, 10000000, 00000010, 00000001, 00001000, 00001000, 10000000, 00100000, 00000000, 00000100, 00000001, 00100000, 00010000, 00001000, 00000001, 10000000, 00000000, 00100000, 00000100, 01000000, 00100000, 10000000, 10000000, 00100000, 00000000, 00100000, 00010000, 00100000, 00000100, 00000010, 00000001, 00000001, 00000000, 00010000, 00000100, 00000010, 00000010, 00010000, 01000000, 00000100, 00000000, 00000100, 00001000, 00000001, 10000000, 01000000, 00000010, 00100000, 00000000, 00010000, 00001000, 00000010, 01000000, 00000001, 00010000, 00000001, 00000000, 00100000, 01000000, 10000000, 00001000, 10000000, 00100000, 00001000, 00000000, 00000100, 01000000, 00000100, 00010000, 10000000, 00000100, 00010000, 00000000, 00010000, 00000100, 00100000, 00000100, 00100000, 00000010, 00001000, 00000000, 00000010, 00000100, 00010000, 00000010, 01000000, 00100000, 00010000, 00000000, 00100000, 00000010, 00001000, 00001000, 00000001, 10000000, 00000100, 00000000, 00001000, 00100000, 01000000, 10000000, 00010000, 00000001, 00000001, 00000000, 00010000, 00000100, 00000001, 00100000, 00100000, 00000100, 00000001, 00000000, 01000000, 00000010, 00100000, 00100000, 00100000, 00001000, 10000000, 00000000, 00000100, 00000100, 10000000, 01000000, 01000000, 01000000, 01000000, 00000000, 00000100, 10000000, 10000000, 00100000, 00000100, 01000000, 00001000, 00000000, 00001000, 10000000, 00010000, 01000000, 10000000, 00000100, 00000100, 00000000, 00000100, 00000001, 00000010, 01000000, 00001000, 00010000, 00010000, 00000000, 00000100, 00010000, 00010000, 10000000, 00001000, 00010000, 00000100, 00000000, 10000000, 00000010, 00001000, 00000100, 00100000, 00010000, 00000001, 00000000, 00001000, 10000000, 00001000, 00000100, 00000010, 10000000, 00000100, 00000000, 01000000, 01000000, 01000000, 01000000, 00010000, 00001000, 01000000, 00000000, 00010000, 10000000, 00001000, 10000000, 00001000, 00010000, 10000000, 00000000, 00010000, 00000100, 00000001, 10000000, 00100000, 00000010, 10000000, 00000000, 00000010, 00010000, 10000000, 00100000, 00000001, 00000001, 00001000, 00000000, 00100000, 10000000, 00001000, 00001000, 10000000, 00000100, 00010000, 00000000, 01000000, 00000001, 10000000, 00000001, 00001000, 00000100, 00000001, 00000000, 00010000, 00000100, 00010000, 00000100, 00001000, 00010000, 00000100, 00000000, 01000000, 00000010, 00000001, 00010000, 00000100, 10000000, 01000000, 00000000, 00100000, 00100000, 00000001, 01000000, 00010000, 10000000, 00000010, 00000000, 00010000, 00000010, 01000000, 00001000, 00000001, 00100000, 00100000, 00000000, 10000000, 00000100, 00001000, 01000000, 00010000, 10000000, 00000001, 00000000, 10000000, 00001000, 10000000, 00010000, 00001000, 00000001, 00010000, 00000000, 10000000, 01000000, 00010000, 00100000, 00000010, 00000001, 00001000, 00000000, 01000000, 01000000, 00010000, 00100000, 00001000, 00000100, 01000000, 00000000, 00001000, 00100000, 00000010, 00010000, 00010000, 00010000, 10000000, 00000000, 00100000, 00000010, 00001000, 00000010, 00100000, 00000001, 00000010, 00000000, 00010000, 00100000, 00000100, 00000001, 01000000, 00000100, 00010000, 00000000, 01000000, 10000000, 10000000, 00010000, 00000100, 10000000, 00001000, 00000000, 01000000, 00001000, 10000000, 00000001, 00000001, 00100000, 10000000, 00000000, 01000000, 00001000, 01000000, 00010000, 00000001, 10000000, 00000100, 00000000, 10000000, 00000100, 00000100, 00000001, 00010000, 00100000, 00010000, 00000000, 10000000, 00000010, 00000010, 00000001, 00000001, 00010000, 00001000, 00000000, 00000100, 00000001, 00100000, 01000000, 00010000, 00001000, 00100000, 00000000, 00010000, 00000001, 00001000, 00100000, 00010000, 00001000, 00000001, 00000000, 00000010, 00100000, 00010000, 00000100, 00001000, 00001000, 00000001, 00000000, 10000000, 00001000, 00000001, 00000001, 10000000, 01000000, 10000000, 00000000, 00010000, 00000100, 10000000, 00000010, 00100000, 10000000, 00100000, 00000000, 10000000, 01000000, 10000000, 01000000, 10000000, 10000000, 00000010, 00000000, 00000100, 00000100, 00010000, 00000010, 00000100, 00000100, 00001000, 00000000, 10000000, 00001000, 01000000, 00000001, 00000100, 00000010, 00000100, 00000000, 00100000, 00000010, 00000001, 01000000, 00100000, 00001000, 00001000, 00000000, 01000000, 00001000, 00010000, 10000000, 01000000, 00001000, 00001000, 00000000, 00000010, 01000000, 01000000, 01000000, 10000000, 00000010, 00010000, 00000000, 00100000, 00000010, 00000010, 00100000, 10000000, 00000001, 00000001, 00000000, 00010000, 00000001, 00000010, 00010000, 01000000, 10000000, 01000000, 00000000, 01000000, 00000010, 00000010, 00000100, 01000000, 00000010, 00000010, 00000000, 00001000, 00010000, 00000010, 10000000, 00000001, 00100000, 10000000, 00000000, 00001000, 01000000, 00001000, 00000100, 00001000, 10000000, 00000010, 00000000, 00000100, 00000001, 01000000, 00000100, 10000000, 00000010, 00000010, 00000000, 10000000, 01000000, 00000100, 00001000, 00010000, 00000100, 01000000, 00000000, 00100000, 00010000, 01000000, 00001000, 00001000, 01000000, 10000000, 00000000, 00000100, 00010000, 00100000, 00010000, 10000000, 10000000, 00000010, 00000000, 10000000, 00000100, 00001000, 00000001, 00000010, 00001000, 00001000, 00000000, 01000000, 01000000, 01000000, 01000000, 10000000, 00000001, 01000000, 00000000, 00000010, 00001000, 00001000, 00000010, 00000100, 00000010, 10000000, 00000000, 10000000, 00000010, 00001000, 00010000, 00010000, 00000100, 00000001, 00000000, 00001000, 00010000, 00010000, 10000000, 00000001, 10000000, 00010000, 00000000, 01000000, 00000001, 00001000, 00000010, 10000000, 10000000, 00100000, 00000000, 01000000, 00000001, 10000000, 01000000, 10000000, 00100000, 00100000, 00000000, 00000010, 00000100, 00100000, 00001000, 10000000, 00000100, 00000001, 00000000, 00001000, 00100000, 00000010, 10000000, 01000000, 00000100, 00001000, 00000000, 00000100, 01000000, 10000000, 00000001, 00010000, 00000001, 00001000, 00000000, 10000000, 10000000, 10000000, 00100000, 00100000, 10000000, 00000010, 00000000, 00000100, 00100000, 01000000, 01000000, 01000000, 00010000, 00000100, 00000000, 00001000, 10000000, 00000010, 00000100, 00100000, 00100000, 00001000, 00000000, 00010000, 00100000, 10000000, 00000010, 00001000, 00000001, 01000000, 00000000, 00000100, 00001000, 01000000, 00001000, 00000100, 00000100, 00000100, 00000000, 00001000, 00000001, 00000001, 01000000, 00100000, 00010000, 00000100, 00000000, 00010000, 01000000, 00001000, 10000000, 00000010, 00000010, 01000000, 00000000, 00010000, 00100000, 00010000, 00000010, 00000010, 00010000, 00000010, 00000000, 00000100, 00100000, 00000010, 01000000, 00001000, 00100000, 01000000, 00000000, 00010000, 00010000, 00000010, 00000001, 01000000, 01000000, 00100000, 00000000, 00010000, 00010000, 00001000, 01000000, 00001000, 00000010, 00010000, 00000000, 10000000, 00001000, 00100000, 00000001, 01000000, 00000100, 00000001, 00000000, 00000010, 10000000, 00000001, 00100000, 00001000, 00100000, 00001000, 00000000, 10000000, 00000100, 00000100, 00000100, 00000001, 00000100, 00000100, 00000000, 00000100, 10000000, 00000001, 00010000, 00000001, 00100000, 00000010, 00000000, 01000000, 00000001, 00001000, 10000000, 00010000, 00010000, 00100000, 00000000, 00000010, 10000000, 00010000, 00000100, 01000000, 10000000, 01000000, 00000000, 00000100, 01000000, 10000000, 00001000, 00001000, 00100000, 00010000, 00000000, 10000000, 00100000, 00000100, 00000100, 00000001, 10000000, 10000000, 00000000, 00000010, 01000000, 00010000, 00000100, 10000000, 00000001, 00100000, 00000000, 00000010, 00010000, 10000000, 00000001, 00000100, 00000010, 00001000, 00000000, 10000000, 00000100, 01000000, 10000000, 00000001, 10000000, 00010000, 00000000, 00000010, 00010000, 00001000, 00000100, 00100000, 01000000, 00000001, 00000000, 01000000, 00000100, 01000000, 00000010, 00001000, 00000010, 00010000, 00000000, 00000100, 00000100, 00000001, 00000001, 00000010, 10000000, 00010000, 00000000, 00000100, 00100000, 01000000, 00000010, 00100000, 00000010, 10000000, 00000000, 00100000, 00000001, 00000010, 00000001, 00100000, 00000001, 00000010, 00000000, 10000000, 00000100, 10000000, 00100000, 00100000, 10000000, 00001000, 00000000, 00001000, 01000000, 00000001, 01000000, 00010000, 10000000, 00100000, 00000000, 00010000, 10000000, 00001000, 01000000, 00010000, 00000010, 00010000, 00000000, 01000000, 10000000, 00000100, 01000000, 00010000, 00000100, 01000000, 00000000, 00010000, 00000010, 01000000, 00000010, 00000010, 00010000, 00010000, 00000000, 00010000, 10000000, 00100000, 00100000, 00010000, 10000000, 01000000, 00000000, 00000010, 01000000, 00001000, 01000000, 01000000, 00001000, 00001000, 00000000, 00001000, 00000001, 00100000, 00000010, 00010000, 00000001, 00100000, 00000000, 00001000, 01000000, 00010000, 00000001, 00010000, 00010000, 00001000, 00000000, 00100000, 00000100, 00000010, 00000001, 00100000, 10000000, 00001000, 00000000, 00100000, 00001000, 00100000, 00000100, 00000001, 00000100, 10000000, 00000000, 10000000, 00001000, 00000001, 00001000, 01000000, 00001000, 00000100, 00000000, 00000010, 00000010, 00000001, 00000100, 00000010, 00010000, 00000010, 00000000, 10000000, 10000000, 00000010, 01000000, 10000000, 00100000, 10000000, 00000000, 00100000, 10000000, 01000000, 00000010, 00010000, 00010000, 10000000, 00000000, 10000000, 00000100, 00100000, 00000100, 00010000, 01000000, 01000000, 00000000, 10000000, 10000000, 00001000, 00000100, 00100000, 01000000, 00000100, 00000000, 01000000, 00000010, 00001000, 10000000, 00000001, 01000000, 10000000, 00000000, 00000100, 00001000, 00000100, 00010000, 00000010, 10000000, 01000000, 00000000, 00100000, 00000010, 00000010, 01000000, 00001000, 01000000, 00000100, 00000000, 10000000, 00000100, 00100000, 00010000, 00001000, 00100000, 00000100, 00000000, 00010000, 00000100, 01000000, 00010000, 00000010, 01000000, 01000000, 00000000, 00100000, 00000001, 10000000, 00000001, 00000010, 00010000, 00001000, 00000000, 00000100, 00000010, 00000100, 01000000, 00000010, 00001000, 01000000, 00000000, 00010000, 00000010, 10000000, 00010000, 00000010, 00001000, 00000100, 00000000, 01000000, 01000000, 00010000, 00100000, 00000100, 10000000, 10000000, 00000000, 00100000, 00100000, 00000010, 00000100, 10000000, 10000000, 01000000, 00000000, 00000100, 00000001, 00000100, 00000010, 00000001, 00000010, 00001000, 00000000, 10000000, 00010000, 00100000, 01000000, 01000000, 00000010, 00000010, 00000000, 10000000, 00001000, 00001000, 00010000, 00010000, 00001000, 00001000, 00000000, 10000000, 00100000, 00000100, 00100000, 00001000, 00000001, 00001000, 00000000, 01000000, 00010000, 00010000, 00001000, 00000100, 00010000, 00001000, 00000000, 01000000, 01000000, 00000010, 01000000, 00100000, 00000010, 00000010, 00000000, 00000010, 10000000, 00000100, 00001000, 00000001, 10000000, 00000001, 00000000, 01000000, 10000000, 00000001, 00000010, 10000000, 10000000, 10000000, 00000000, 00001000, 00001000, 10000000, 00001000, 01000000, 00010000, 00001000, 00000000, 00000010, 01000000, 01000000, 00001000, 10000000, 00010000, 01000000, 00000000, 00000100, 01000000, 01000000, 00000100, 00010000, 00000010, 00000100, 00000000, 00010000, 00010000, 00000001, 00010000, 00000100, 00000100, 00010000, 00000000, 00010000, 00001000, 01000000, 00010000, 10000000, 00010000, 10000000, 00000000, 00001000, 00010000, 00010000, 00000100, 00000100, 00001000, 00100000, 00000000, 10000000, 00001000, 01000000, 00010000, 00000100, 00000010, 00000100, 00000000, 00010000, 00000100, 00000010, 00000010, 00001000, 00000001, 00000001, 00000000, 00100000, 01000000, 00010000, 00100000, 00000010, 00010000, 00010000, 00000000, 00001000, 00000010, 00000100, 01000000, 00000100, 00001000, 00000100, 00000000, 10000000, 00100000, 00000001, 00100000, 00010000, 01000000, 00010000, 00000000, 00001000, 00000010, 01000000, 00000010, 00001000, 00000001, 00000010, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00000000, 00100000, 01000000, 00100000, 00000001, 00000100, 00010000, 10000000, 00000000, 00010000, 10000000, 10000000, 00000010, 00100000, 00000010, 00000010, 00000000, 00100000, 00001000, 01000000, 00001000, 00010000, 00000001, 10000000, 00000000, 10000000, 10000000, 00000010, 10000000, 00000010, 01000000, 00000010, 00000000, 10000000, 00000100, 00001000, 00000001, 01000000, 10000000, 00001000, 00000000, 00010000, 00000010, 00000001, 00000001, 01000000, 00100000, 00001000, 00000000, 10000000, 00000010, 00000010, 00100000, 00010000, 00000010, 00001000, 00000000, 01000000, 00000100, 00000010, 00001000, 01000000, 00100000, 00100000, 00000000, 00010000, 10000000, 00010000, 10000000, 00000001, 00000001, 00000100, 00000000, 00000010, 00000010, 00010000, 00010000, 00000100, 01000000, 00001000, 00000000, 00010000, 01000000, 00000010, 00000100, 10000000, 10000000, 00000001, 00000000, 00010000, 00000010, 10000000, 10000000, 00010000, 00010000, 00010000, 00000000, 00010000, 00000100, 00001000, 00001000, 00100000, 10000000, 00010000, 00000000, 10000000, 01000000, 10000000, 00000100, 00000001, 00010000, 10000000, 00000000, 00000010, 00000100, 00100000, 00100000, 00000010, 00000100, 00000010, 00000000, 00000100, 00010000, 00001000, 00000001, 00010000, 00000100, 00000100, 00000000, 10000000, 00000001, 00001000, 01000000, 00000100, 00000010, 00100000, 00000000, 00010000, 01000000, 10000000, 00000010, 00000100, 00100000, 00001000, 00000000, 00000010, 00000010, 01000000, 01000000, 00000001, 10000000, 00001000, 00000000, 10000000, 01000000, 10000000, 01000000, 00010000, 00100000, 00000010, 00000000, 00000010, 10000000, 10000000, 10000000, 00001000, 10000000, 01000000, 00000000, 00001000, 00000001, 00100000, 00000001, 10000000, 00100000, 00100000, 00000000, 00100000, 10000000, 00000010, 00000010, 00100000, 00000100, 10000000, 00000000, 10000000, 00001000, 00000010, 00001000, 00100000, 10000000, 00000010, 00000000, 00100000, 00000001, 00100000, 00000001, 10000000, 00000001, 01000000, 00000000, 01000000, 00000100, 00000100, 00100000, 01000000, 00000010, 00000010, 00000000, 00000010, 00010000, 00001000, 00001000, 00000010, 00000001, 00010000, 00000000, 10000000, 00000001, 10000000, 00100000, 10000000, 10000000, 00100000, 00000000, 10000000, 00000001, 10000000, 01000000, 00000010, 10000000, 00000100, 00000000, 01000000, 00001000, 00100000, 01000000, 00000010, 10000000, 10000000, 00000000, 00000010, 00010000, 00000100, 10000000, 01000000, 10000000, 00000001, 00000000, 01000000, 00010000, 00100000, 10000000, 00100000, 10000000, 00010000, 00000000, 01000000, 00000100, 00001000, 10000000, 00000001, 00100000, 00100000, 00000000, 10000000, 00100000, 00010000, 10000000, 00100000, 01000000, 01000000, 00000000, 00000100, 00000010, 10000000, 01000000, 00001000, 00010000, 00100000, 00000000, 00001000, 10000000, 00000100, 00001000, 00000100, 10000000, 00000010, 00000000, 00000010, 00000100, 10000000, 10000000, 10000000, 00001000, 00001000, 00000000, 01000000, 00000100, 00010000, 00001000, 00100000, 00000001, 00000010, 00000000, 00000100, 00000010, 00000010, 01000000, 00010000, 00001000, 00000100, 00000000, 00100000, 00000100, 00010000, 00100000, 00000010, 00000010, 00001000, 00000000, 00000010, 00000001, 00001000, 00000001, 00000001, 00100000, 00000100, 00000000, 10000000, 00000001, 00100000, 00100000, 00000100, 00001000, 00100000, 00000000, 00000100, 00100000, 00000010, 10000000, 00000100, 00000010, 00001000, 00000000, 01000000, 00001000, 00001000, 00010000, 00001000, 00000001, 01000000, 00000000, 10000000, 10000000, 00001000, 00001000, 00000100, 00100000, 00000001, 00000000, 00010000, 00100000, 00001000, 00100000, 00001000, 01000000, 00000001, 00000000, 01000000, 00000100, 00100000, 10000000, 00100000, 00000100, 10000000, 00000000, 00010000, 01000000, 00000010, 01000000, 01000000, 00001000, 00001000, 00000000, 00000010, 00000100, 10000000, 01000000, 00000010, 00001000, 00000010, 00000000, 00000100, 00100000, 01000000, 00001000, 00100000, 00100000, 10000000, 00000000, 00100000, 00100000, 00000010, 00000010, 00000010, 01000000, 00000100, 00000000, 00000100, 01000000, 00100000, 00010000, 00000010, 01000000, 00100000, 00000000, 00000100, 10000000, 10000000, 00100000, 00000010, 10000000, 00000100, 00000000, 10000000, 00100000, 00001000, 00100000, 10000000, 00100000, 00001000, 00000000, 01000000, 00000001, 00100000, 00010000, 00100000, 00000100, 00010000, 00000000, 00010000, 00000001, 00000001, 10000000, 10000000, 00001000, 00010000, 00000000, 00010000, 00001000, 00000010, 00000100, 00000001, 00010000, 00100000, 00000000, 10000000, 00010000, 10000000, 00000100, 00000001, 00000001, 00000100, 00000000, 00000100, 00010000, 00000010, 01000000, 00000010, 00000001, 10000000, 00000000, 01000000, 01000000, 00100000, 00001000, 00010000, 10000000, 00001000, 00000000, 00100000, 00000010, 10000000, 00100000, 01000000, 00000010, 10000000, 00000000, 00000100, 00000001, 00000100, 00000010, 00010000, 00100000, 00010000, 00000000, 00000010, 00000100, 00010000, 00010000, 10000000, 00001000, 01000000, 00000000, 00000010, 00000100, 10000000, 00000010, 10000000, 10000000, 00001000, 00000000, 00000010, 01000000, 00010000, 01000000, 00000001, 01000000, 00000100, 00000000, 00001000, 01000000, 00000100, 01000000, 00000010, 00000100, 01000000, 00000000, 01000000, 00010000, 10000000, 00000100, 00000001, 00100000, 10000000, 00000000, 00000100, 10000000, 10000000, 00001000, 00000010, 00100000, 00000100, 00000000, 10000000, 00001000, 00100000, 10000000, 00010000, 00000001, 00010000, 00000000, 01000000, 10000000, 00000001, 10000000, 00010000, 00010000, 00000100, 00000000, 00000010, 00100000, 00000010, 00010000, 00000010, 10000000, 00001000, 00000000, 01000000, 10000000, 00001000, 10000000, 01000000, 00000010, 00100000, 00000000, 10000000, 00100000, 00000010, 01000000, 00100000, 00000010, 00100000, 00000000, 00010000, 00001000, 00000001, 00100000, 00000010, 00010000, 00100000, 00000000, 00001000, 10000000, 00010000, 01000000, 10000000, 00000010, 00000100, 00000000, 00000010, 10000000, 01000000, 00000010, 00100000, 00000010, 00000010, 00000000, 00001000, 00010000, 00010000, 00000100, 10000000, 00000100, 00010000, 00000000, 00100000, 00001000, 01000000, 01000000, 01000000, 00000001, 00000010, 00000000, 00010000, 00010000, 00000010, 00100000, 00100000, 00001000, 00010000, 00000000, 00100000, 10000000, 00010000, 01000000, 01000000, 10000000, 00000010, 00000000, 00001000, 00000001, 00100000, 00000001, 00001000, 00100000, 00010000, 00000000, 00010000, 01000000, 10000000, 01000000, 00000010, 10000000, 00000010, 00000000, 00010000, 00100000, 00000010, 01000000, 00000010, 00100000, 00100000, 00000000, 00000010, 10000000, 00001000, 10000000, 00000100, 00001000, 00000010, 00000000, 00001000, 00000100, 01000000, 10000000, 00000001, 00000010, 00000100, 00000000, 00010000, 01000000, 10000000, 00000100, 00010000, 00010000, 00010000, 00000000, 00000100, 00000100, 10000000, 00100000, 00000010, 00100000, 00000010, 00000000, 10000000, 00000100, 00000010, 00001000, 00000001, 00100000, 00000010, 00000000, 00100000, 10000000, 00010000, 01000000, 00010000, 01000000, 00010000, 00000000, 00000010, 00010000, 00010000, 00001000, 00000010, 00001000, 00001000, 00000000, 00010000, 00001000, 00000001, 01000000, 00001000, 00000010, 00000100, 00000000, 00000100, 00000100, 00000100, 00001000, 01000000, 00000001, 00000100, 00000000, 00000010, 00000010, 01000000, 00010000, 01000000, 10000000, 00000100, 00000000, 00010000, 00000100, 10000000, 01000000, 00010000, 00010000, 10000000, 00000000, 01000000, 00000010, 00010000, 00010000, 01000000, 01000000, 00100000, 00000000, 00100000, 00000001, 00010000, 10000000, 00010000, 10000000, 00000001, 00000000, 00100000, 00000001, 01000000, 00000100, 10000000, 00000100, 00000001, 00000000, 00000010, 00000010, 00010000, 00001000, 01000000, 00100000, 10000000, 00000000, 00010000, 00010000, 01000000, 00000010, 00000010, 01000000, 00000010, 00000000, 01000000, 10000000, 00000100, 00000010, 00000100, 00000001, 00000001, 00000000, 01000000, 00000010, 00000100, 00000001, 00001000, 00001000, 00000001, 00000000, 00010000, 01000000, 00000100, 00100000, 00100000, 00001000, 00100000, 00000000, 00100000, 00000010, 01000000, 10000000, 01000000, 10000000, 00100000, 00000000, 10000000, 10000000, 00000100, 10000000, 00001000, 01000000, 00100000, 00000000, 00000010, 00100000, 00001000, 00010000, 01000000, 00010000, 01000000, 00000000, 01000000, 00001000, 10000000, 00010000, 01000000, 00000010, 01000000, 00000000, 00000010, 01000000, 00000100, 00100000, 00001000, 00100000, 00000001, 00000000, 10000000, 00010000, 00001000, 00001000, 00000100, 10000000, 00000010, 00000000, 10000000, 00010000, 00001000, 00100000, 10000000, 00010000, 00001000, 00000000, 01000000, 00000100, 01000000, 00000001, 00000010, 00000001, 00000100, 00000000, 10000000, 00001000, 00010000, 00000001, 00100000, 00000001, 00010000, 00000000, 00010000, 00100000, 00000010, 00010000, 01000000, 01000000, 10000000, 00000000, 00000100, 01000000, 00010000, 10000000, 00100000, 10000000, 00000100, 00000000, 00000010, 00001000, 00001000, 00001000, 10000000, 00001000, 00010000, 00000000, 00001000, 00000001, 10000000, 00000010, 00010000, 00001000, 00000100, 00000000, 01000000, 00010000, 10000000, 00000001, 00000010, 00000001, 00000010, 00000000, 00100000, 00000001, 01000000, 01000000, 10000000, 00000010, 00100000, 00000000, 01000000, 00000100, 00000010, 00000010, 00000010, 00010000, 01000000, 00000000, 00000100, 00000010, 00000010, 00001000, 10000000, 10000000, 00010000, 00000000, 00001000, 00100000, 00000100, 01000000, 00000001, 10000000, 00000010, 00000000, 00010000, 00000010, 00000001, 00000010, 00000100, 00000100, 01000000, 00000000, 01000000, 00000100, 00000001, 00000100, 00100000, 00000100, 00000100, 00000000, 10000000, 00000100, 01000000, 00010000, 10000000, 10000000, 01000000, 00000000, 00010000, 00001000, 00000001, 01000000, 01000000, 01000000, 00010000, 00000000, 01000000, 00100000, 00000100, 00000100, 00000010, 00100000, 00010000, 00000000, 10000000, 00001000, 00001000, 10000000, 00100000, 00000100, 00000010, 00000000, 10000000, 00001000, 00000100, 00010000, 00000010, 00010000, 00000010, 00000000, 01000000, 00000001, 10000000, 00000010, 00000001, 01000000, 00001000 })
+
+State 9 file mvp/verify/cbmc/ring/harness.h function any_side line 170 thread 0
+----------------------------------------------------
+  return_value_nondet_bool=TRUE (00000001)
+
+State 10 file mvp/verify/cbmc/ring/harness.h function any_side line 170 thread 0
+----------------------------------------------------
+  goto_symex$$return_value$$any_side=/*enum*/BE_MVP_RING_WRITER (00000000 00000000 00000000 00000001)
+
+State 12 file mvp/verify/cbmc/ring/room.c function main line 49 thread 0
+----------------------------------------------------
+  return_value_any_side=/*enum*/BE_MVP_RING_WRITER (00000000 00000000 00000000 00000001)
+
+State 13 file mvp/verify/cbmc/ring/room.c function main line 49 thread 0
+----------------------------------------------------
+  role=/*enum*/BE_MVP_RING_WRITER (00000000 00000000 00000000 00000001)
+
+State 14 file mvp/verify/cbmc/ring/room.c function main line 53 thread 0
+----------------------------------------------------
+  return_value_nondet_u64=41ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 00101001)
+
+State 15 file mvp/verify/cbmc/ring/room.c function main line 53 thread 0
+----------------------------------------------------
+  n=41ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 00101001)
+
+State 18 file mvp/verify/cbmc/ring/harness.h function own_index line 164 thread 0
+----------------------------------------------------
+  return_value_nondet_u64=1134907106098416624ul (00001111 11000000 00000000 00000000 00000000 00010000 00001011 11110000)
+
+State 19 file mvp/verify/cbmc/ring/harness.h function own_index line 164 thread 0
+----------------------------------------------------
+  goto_symex$$return_value$$own_index=1134907106098416624ul (00001111 11000000 00000000 00000000 00000000 00010000 00001011 11110000)
+
+State 21 file mvp/verify/cbmc/ring/room.c function main line 55 thread 0
+----------------------------------------------------
+  return_value_own_index=1134907106098416624ul (00001111 11000000 00000000 00000000 00000000 00010000 00001011 11110000)
+
+State 24 file mvp/verify/cbmc/ring/room.c function main line 55 thread 0
+----------------------------------------------------
+  role=/*enum*/BE_MVP_RING_WRITER (00000000 00000000 00000000 00000001)
+
+State 25 file mvp/verify/cbmc/ring/room.c function main line 55 thread 0
+----------------------------------------------------
+  own=1134907106098416624ul (00001111 11000000 00000000 00000000 00000000 00010000 00001011 11110000)
+
+State 26 file mvp/verify/cbmc/ring/harness.h function build line 184 thread 0
+----------------------------------------------------
+  return_value_nondet_u64=1134907106098413560ul (00001111 11000000 00000000 00000000 00000000 00001111 11111111 11111000)
+
+State 27 file mvp/verify/cbmc/ring/harness.h function build line 184 thread 0
+----------------------------------------------------
+  peer=1134907106098413560ul (00001111 11000000 00000000 00000000 00000000 00001111 11111111 11111000)
+
+Assumption:
+  file mvp/verify/cbmc/ring/harness.h line 186 function build
+  (own & (unsigned long int)7u) == (unsigned long int)0u && (peer & (unsigned long int)7u) == (unsigned long int)0u
+
+State 35 file mvp/verify/cbmc/ring/harness.h function build line 187 thread 0
+----------------------------------------------------
+  head.value=1134907106098416624ul (00001111 11000000 00000000 00000000 00000000 00010000 00001011 11110000)
+
+State 42 file mvp/verify/cbmc/ring/harness.h function build line 188 thread 0
+----------------------------------------------------
+  tail.value=1134907106098413560ul (00001111 11000000 00000000 00000000 00000000 00001111 11111111 11111000)
+
+Assumption:
+  file mvp/verify/cbmc/ring/harness.h line 189 function build
+  head->value - tail->value <= (be_u64)4096
+
+State 56 file mvp/verify/cbmc/ring/harness.h function build line 190 thread 0
+----------------------------------------------------
+  return_value_nondet_u64$0=64ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 01000000)
+
+State 57 file mvp/verify/cbmc/ring/harness.h function build line 191 thread 0
+----------------------------------------------------
+  return_value_nondet_u32=0u (00000000 00000000 00000000 00000000)
+
+State 60 file mvp/verify/cbmc/ring/harness.h function build line 190 thread 0
+----------------------------------------------------
+  types=64ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 01000000)
+
+State 61 file mvp/verify/cbmc/ring/harness.h function build line 190 thread 0
+----------------------------------------------------
+  domain=0u (00000000 00000000 00000000 00000000)
+
+State 62 file mvp/verify/cbmc/ring/harness.h function build line 190 thread 0
+----------------------------------------------------
+  role=/*enum*/BE_MVP_RING_WRITER (00000000 00000000 00000000 00000001)
+
+State 73 file mvp/src/mvp-ring.c function be_mvp_ring_init line 121 thread 0
+----------------------------------------------------
+  types=64ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 01000000)
+
+State 74 file mvp/src/mvp-ring.c function types_valid line 92 thread 0
+----------------------------------------------------
+  goto_symex$$return_value$$types_valid=1 (00000000 00000000 00000000 00000001)
+
+State 76 file mvp/src/mvp-ring.c function be_mvp_ring_init line 121 thread 0
+----------------------------------------------------
+  return_value_types_valid=1 (00000000 00000000 00000000 00000001)
+
+State 77 file mvp/src/mvp-ring.c function be_mvp_ring_init line 121 thread 0
+----------------------------------------------------
+  tmp_if_expr=FALSE (0)
+
+State 85 file mvp/src/mvp-ring.c function be_mvp_ring_init line 125 thread 0
+----------------------------------------------------
+  head_value=1134907106098416624ul (00001111 11000000 00000000 00000000 00000000 00010000 00001011 11110000)
+
+State 92 file mvp/src/mvp-ring.c function be_mvp_ring_init line 126 thread 0
+----------------------------------------------------
+  tail_value=1134907106098413560ul (00001111 11000000 00000000 00000000 00000000 00001111 11111111 11111000)
+
+State 124 file mvp/src/mvp-ring.c function be_mvp_ring_init line 135 thread 0
+----------------------------------------------------
+  view.types=64ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 01000000)
+
+State 131 file mvp/src/mvp-ring.c function be_mvp_ring_init line 136 thread 0
+----------------------------------------------------
+  view.domain=0u (00000000 00000000 00000000 00000000)
+
+State 138 file mvp/src/mvp-ring.c function be_mvp_ring_init line 137 thread 0
+----------------------------------------------------
+  view.role=/*enum*/BE_MVP_RING_WRITER (00000000 00000000 00000000 00000001)
+
+State 145 file mvp/src/mvp-ring.c function be_mvp_ring_init line 138 thread 0
+----------------------------------------------------
+  view.cursor=1134907106098416624ul (00001111 11000000 00000000 00000000 00000000 00010000 00001011 11110000)
+
+State 158 file mvp/src/mvp-ring.c function be_mvp_ring_init line 139 thread 0
+----------------------------------------------------
+  view.limit=1134907106098416624ul (00001111 11000000 00000000 00000000 00000000 00010000 00001011 11110000)
+
+State 165 file mvp/src/mvp-ring.c function be_mvp_ring_init line 140 thread 0
+----------------------------------------------------
+  view.peak=3064ul (00000000 00000000 00000000 00000000 00000000 00000000 00001011 11111000)
+
+State 177 file mvp/verify/cbmc/ring/harness.h function writer_prefix line 220 thread 0
+----------------------------------------------------
+  return_value_nondet_bool=TRUE (00000001)
+
+State 179 file mvp/verify/cbmc/ring/harness.h function writer_prefix line 222 thread 0
+----------------------------------------------------
+  return_value_nondet_u32=6u (00000000 00000000 00000000 00000110)
+
+State 180 file mvp/verify/cbmc/ring/harness.h function writer_prefix line 223 thread 0
+----------------------------------------------------
+  return_value_nondet_u64=0ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 183 file mvp/verify/cbmc/ring/harness.h function writer_prefix line 221 thread 0
+----------------------------------------------------
+  type=/*enum*/BE_MVP_RECORD_FAIL (00000000 00000000 00000000 00000110)
+
+State 184 file mvp/verify/cbmc/ring/harness.h function writer_prefix line 221 thread 0
+----------------------------------------------------
+  time=0ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 203 file mvp/src/mvp-ring.c function be_mvp_ring_post line 162 thread 0
+----------------------------------------------------
+  return_value_usable=1 (00000000 00000000 00000000 00000001)
+
+State 226 file mvp/src/mvp-ring.c function be_mvp_ring_post line 171 thread 0
+----------------------------------------------------
+  tail=1134907106098413560ul (00001111 11000000 00000000 00000000 00000000 00001111 11111111 11111000)
+
+State 246 file mvp/src/mvp-ring.c function be_mvp_ring_post line 174 thread 0
+----------------------------------------------------
+  used=3064ul (00000000 00000000 00000000 00000000 00000000 00000000 00001011 11111000)
+
+State 270 file mvp/src/mvp-ring.c function be_mvp_ring_post line 178 thread 0
+----------------------------------------------------
+  mask=4095ul (00000000 00000000 00000000 00000000 00000000 00000000 00001111 11111111)
+
+State 285 file mvp/src/mvp-ring.c function be_mvp_ring_post line 179 thread 0
+----------------------------------------------------
+  buffer=buffer!0@1 (00000010 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 286 file mvp/src/mvp-ring.c function be_mvp_ring_post line 179 thread 0
+----------------------------------------------------
+  mask=4095ul (00000000 00000000 00000000 00000000 00000000 00000000 00001111 11111111)
+
+State 287 file mvp/src/mvp-ring.c function be_mvp_ring_post line 179 thread 0
+----------------------------------------------------
+  position=1134907106098416624ul (00001111 11000000 00000000 00000000 00000000 00010000 00001011 11110000)
+
+State 288 file mvp/src/mvp-ring.c function be_mvp_ring_post line 179 thread 0
+----------------------------------------------------
+  value=6ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000110)
+
+State 298 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[3056l]=6 (00000110)
+
+State 322 file mvp/src/mvp-ring.c function be_mvp_ring_post line 181 thread 0
+----------------------------------------------------
+  buffer=buffer!0@1 (00000010 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 323 file mvp/src/mvp-ring.c function be_mvp_ring_post line 181 thread 0
+----------------------------------------------------
+  mask=4095ul (00000000 00000000 00000000 00000000 00000000 00000000 00001111 11111111)
+
+State 324 file mvp/src/mvp-ring.c function be_mvp_ring_post line 181 thread 0
+----------------------------------------------------
+  position=1134907106098416625ul (00001111 11000000 00000000 00000000 00000000 00010000 00001011 11110001)
+
+State 325 file mvp/src/mvp-ring.c function be_mvp_ring_post line 181 thread 0
+----------------------------------------------------
+  value=0ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 335 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[3057l]=0 (00000000)
+
+State 353 file mvp/src/mvp-ring.c function be_mvp_ring_post line 183 thread 0
+----------------------------------------------------
+  buffer=buffer!0@1 (00000010 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 354 file mvp/src/mvp-ring.c function be_mvp_ring_post line 183 thread 0
+----------------------------------------------------
+  mask=4095ul (00000000 00000000 00000000 00000000 00000000 00000000 00001111 11111111)
+
+State 355 file mvp/src/mvp-ring.c function be_mvp_ring_post line 183 thread 0
+----------------------------------------------------
+  position=1134907106098416626ul (00001111 11000000 00000000 00000000 00000000 00010000 00001011 11110010)
+
+State 365 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[3058l]=0 (00000000)
+
+State 376 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[3059l]=0 (00000000)
+
+State 394 file mvp/src/mvp-ring.c function be_mvp_ring_post line 184 thread 0
+----------------------------------------------------
+  buffer=buffer!0@1 (00000010 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 395 file mvp/src/mvp-ring.c function be_mvp_ring_post line 184 thread 0
+----------------------------------------------------
+  mask=4095ul (00000000 00000000 00000000 00000000 00000000 00000000 00001111 11111111)
+
+State 396 file mvp/src/mvp-ring.c function be_mvp_ring_post line 184 thread 0
+----------------------------------------------------
+  position=1134907106098416628ul (00001111 11000000 00000000 00000000 00000000 00010000 00001011 11110100)
+
+State 406 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[3060l]=0 (00000000)
+
+State 417 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[3061l]=0 (00000000)
+
+State 428 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[3062l]=0 (00000000)
+
+State 439 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[3063l]=0 (00000000)
+
+State 457 file mvp/src/mvp-ring.c function be_mvp_ring_post line 185 thread 0
+----------------------------------------------------
+  buffer=buffer!0@1 (00000010 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 458 file mvp/src/mvp-ring.c function be_mvp_ring_post line 185 thread 0
+----------------------------------------------------
+  mask=4095ul (00000000 00000000 00000000 00000000 00000000 00000000 00001111 11111111)
+
+State 459 file mvp/src/mvp-ring.c function be_mvp_ring_post line 185 thread 0
+----------------------------------------------------
+  position=1134907106098416632ul (00001111 11000000 00000000 00000000 00000000 00010000 00001011 11111000)
+
+State 460 file mvp/src/mvp-ring.c function be_mvp_ring_post line 185 thread 0
+----------------------------------------------------
+  value=0ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 470 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[3064l]=0 (00000000)
+
+State 481 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[3065l]=0 (00000000)
+
+State 492 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[3066l]=0 (00000000)
+
+State 503 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[3067l]=0 (00000000)
+
+State 514 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[3068l]=0 (00000000)
+
+State 525 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[3069l]=0 (00000000)
+
+State 536 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[3070l]=0 (00000000)
+
+State 547 file mvp/src/mvp-ring.c function store_le line 56 thread 0
+----------------------------------------------------
+  buffer[3071l]=0 (00000000)
+
+State 558 file mvp/src/mvp-ring.c function be_mvp_ring_post line 195 thread 0
+----------------------------------------------------
+  view.cursor=1134907106098416640ul (00001111 11000000 00000000 00000000 00000000 00010000 00001100 00000000)
+
+State 566 file mvp/src/mvp-ring.c function be_mvp_ring_post line 197 thread 0
+----------------------------------------------------
+  view.peak=3080ul (00000000 00000000 00000000 00000000 00000000 00000000 00001100 00001000)
+
+State 568 file mvp/verify/cbmc/ring/harness.h function writer_prefix line 224 thread 0
+----------------------------------------------------
+  return_value_nondet_bool$0=FALSE (00000000)
+
+State 575 file mvp/verify/cbmc/ring/harness.h function fail_maybe line 251 thread 0
+----------------------------------------------------
+  return_value_nondet_bool=FALSE (00000000)
+
+State 580 file mvp/verify/cbmc/ring/room.c function main line 61 thread 0
+----------------------------------------------------
+  role=/*enum*/BE_MVP_RING_WRITER (00000000 00000000 00000000 00000001)
+
+State 582 file mvp/verify/cbmc/ring/harness.h function havoc_peer line 261 thread 0
+----------------------------------------------------
+  return_value_nondet_u64=1134907106098412536ul (00001111 11000000 00000000 00000000 00000000 00001111 11111011 11111000)
+
+State 589 file mvp/verify/cbmc/ring/harness.h function havoc_peer line 261 thread 0
+----------------------------------------------------
+  tail.value=1134907106098412536ul (00001111 11000000 00000000 00000000 00000000 00001111 11111011 11111000)
+
+State 592 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.buffer=buffer!0@1 (00000010 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 593 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.capacity=4096ul (00000000 00000000 00000000 00000000 00000000 00000000 00010000 00000000)
+
+State 594 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.head=&head!0@1 (00000011 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 595 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.tail=&tail!0@1 (00000100 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 596 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.types=64ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 01000000)
+
+State 597 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.domain=0u (00000000 00000000 00000000 00000000)
+
+State 598 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.role=/*enum*/BE_MVP_RING_WRITER (00000000 00000000 00000000 00000001)
+
+State 599 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.failed=0u (00000000 00000000 00000000 00000000)
+
+State 600 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.cursor=1134907106098416640ul (00001111 11000000 00000000 00000000 00000000 00010000 00001100 00000000)
+
+State 601 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.limit=1134907106098416624ul (00001111 11000000 00000000 00000000 00000000 00010000 00001011 11110000)
+
+State 602 file mvp/verify/cbmc/ring/room.c function main line 62 thread 0
+----------------------------------------------------
+  before.peak=3080ul (00000000 00000000 00000000 00000000 00000000 00000000 00001100 00001000)
+
+State 603 file mvp/verify/cbmc/ring/room.c function main line 63 thread 0
+----------------------------------------------------
+  lines_head=1134907106098416624ul (00001111 11000000 00000000 00000000 00000000 00010000 00001011 11110000)
+
+State 604 file mvp/verify/cbmc/ring/room.c function main line 63 thread 0
+----------------------------------------------------
+  lines_tail=1134907106098412536ul (00001111 11000000 00000000 00000000 00000000 00001111 11111011 11111000)
+
+State 605 file mvp/verify/cbmc/ring/room.c function main line 63 thread 0
+----------------------------------------------------
+  lines_at=50ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 00110010)
+
+Assumption:
+  file mvp/verify/cbmc/ring/room.c line 63 function main
+  lines_at < (unsigned long int)(64u - 8u)
+
+State 608 file mvp/verify/cbmc/ring/room.c function main line 63 thread 0
+----------------------------------------------------
+  lines_head_pad=0 (00000000)
+
+State 610 file mvp/verify/cbmc/ring/room.c function main line 63 thread 0
+----------------------------------------------------
+  lines_tail_pad=0 (00000000)
+
+State 612 file mvp/verify/cbmc/ring/room.c function main line 64 thread 0
+----------------------------------------------------
+  probe_at=0ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+Assumption:
+  file mvp/verify/cbmc/ring/room.c line 64 function main
+  probe_at < (be_u64)4096
+
+State 615 file mvp/verify/cbmc/ring/room.c function main line 64 thread 0
+----------------------------------------------------
+  probe_was=0 (00000000)
+
+State 617 file mvp/verify/cbmc/ring/room.c function main line 65 thread 0
+----------------------------------------------------
+  t=1134907106098412536ul (00001111 11000000 00000000 00000000 00000000 00001111 11111011 11111000)
+
+State 618 file mvp/verify/cbmc/ring/room.c function main line 66 thread 0
+----------------------------------------------------
+  used=4104ul (00000000 00000000 00000000 00000000 00000000 00000000 00010000 00001000)
+
+State 639 file mvp/src/mvp-ring.c function be_mvp_ring_room line 206 thread 0
+----------------------------------------------------
+  return_value_usable=1 (00000000 00000000 00000000 00000001)
+
+State 653 file mvp/src/mvp-ring.c function be_mvp_ring_room line 209 thread 0
+----------------------------------------------------
+  tail=1134907106098412536ul (00001111 11000000 00000000 00000000 00000000 00001111 11111011 11111000)
+
+State 690 file mvp/verify/cbmc/ring/room.c function main line 68 thread 0
+----------------------------------------------------
+  result=0ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 00000000)
+
+State 695 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  used=4104ul (00000000 00000000 00000000 00000000 00000000 00000000 00010000 00001000)
+
+State 697 file mvp/verify/cbmc/ring/room.c function fits line 37 thread 0
+----------------------------------------------------
+  goto_symex$$return_value$$fits=0 (00000000 00000000 00000000 00000000)
+
+State 699 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  return_value_fits=0 (00000000 00000000 00000000 00000000)
+
+State 702 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  tmp_if_expr$0=TRUE (1)
+
+State 707 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  used=4104ul (00000000 00000000 00000000 00000000 00000000 00000000 00010000 00001000)
+
+State 709 file mvp/verify/cbmc/ring/room.c function fits line 37 thread 0
+----------------------------------------------------
+  goto_symex$$return_value$$fits=0 (00000000 00000000 00000000 00000000)
+
+State 711 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  return_value_fits$1=0 (00000000 00000000 00000000 00000000)
+
+State 712 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  tmp_if_expr$1=TRUE (1)
+
+State 718 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  used=4104ul (00000000 00000000 00000000 00000000 00000000 00000000 00010000 00001000)
+
+State 719 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  n=41ul (00000000 00000000 00000000 00000000 00000000 00000000 00000000 00101001)
+
+State 721 file mvp/verify/cbmc/ring/room.c function fits line 37 thread 0
+----------------------------------------------------
+  goto_symex$$return_value$$fits=0 (00000000 00000000 00000000 00000000)
+
+State 723 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  return_value_fits$2=0 (00000000 00000000 00000000 00000000)
+
+State 724 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  tmp_if_expr$2=TRUE (1)
+
+State 725 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  tmp_if_expr$3=TRUE (1)
+
+State 862 file mvp/verify/cbmc/ring/harness.h function view_unchanged line 308 thread 0
+----------------------------------------------------
+  goto_symex$$return_value$$view_unchanged=0 (00000000 00000000 00000000 00000000)
+
+State 864 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  return_value_view_unchanged=0 (00000000 00000000 00000000 00000000)
+
+State 865 file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+----------------------------------------------------
+  tmp_if_expr$4=FALSE (0)
+
+Violated property:
+  file mvp/verify/cbmc/ring/room.c function main line 76 thread 0
+  room: a well-formed tail the cursor is more than C past (none fits): 0, writes nothing, the view not failed
+  (tmp_if_expr$4 ? (head.value == lines_head && tail.value == lines_tail && head.pad[(signed long int)lines_at] == lines_head_pad && tail.pad[(signed long int)lines_at] == lines_tail_pad ? TRUE : FALSE) : FALSE) ? (buffer[(signed long int)probe_at] == probe_was ? TRUE : FALSE) : FALSE
+
+
+
+

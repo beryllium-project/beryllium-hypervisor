@@ -1,0 +1,11 @@
+restart gcc: text_end=0x10200c000 data_end=0x102012000 mvp_text_end=0x102080000 mvp_end=0x1020a4000 functions=327 words=18408 asserts=18 flat_bytes=0xa4000 boot_bytes=0x30d000 dtb0_offset=0x30b000 dtb1_offset=0x30c000 bin_sha256=f6170c29c7bf0cfeac1760affac824eb0e71b6e553be850fa13f7e0fb3fac4dd boot_sha256=7659654879696bab973d2f61212c4508d626fd6079d5856f10d897b312005de0
+restart clang: text_end=0x10200c000 data_end=0x102012000 mvp_text_end=0x102080000 mvp_end=0x1020a4000 functions=321 words=19606 asserts=18 flat_bytes=0xa4000 boot_bytes=0x30d000 dtb0_offset=0x30b000 dtb1_offset=0x30c000 bin_sha256=ffdf525eabc20fe395cec3574885e635efbae3e258458a6eb3118ae3c3b146c4 boot_sha256=420005a421d467649911aaa2cac1866b8d1e483e9a538c1c56d50478f1755aa9
+BE_MVP_IMAGE_CHECK: PASS restart-gcc restart-clang
+restart gcc: mutations rejected: 236
+BE_MVP_IMAGE_CHECK: PASS mutations=236
+restart clang: mutations rejected: 236
+BE_MVP_IMAGE_CHECK: PASS mutations=236
+variant restart-off: boot_sha256=e9c21c02f9ce3dba9c886924d285c607779a2640ad623d1f2a5b3c72087e21bc
+BE_MVP_IMAGE_CHECK: PASS variant-restart-off
+variant restart-off: boot_sha256=4914582aa9aa753a25850b84111ec10160cffc2bf5742094a0e0f4b6809f89da
+BE_MVP_IMAGE_CHECK: PASS variant-restart-off

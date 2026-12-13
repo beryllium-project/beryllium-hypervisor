@@ -1,0 +1,3 @@
+call fid=notify domain=0 run=1 seq=1 path=268993 service=225880 window=16777216
+call fid=reboot domain=1 run=1 seq=1 path=270060 service=46742 window=16777216
+BE_MVP_RESTART: PASS findings=0

@@ -1,0 +1,9 @@
+row G25A denied cause=0x7 stval=0x118101408 ok
+row G25B denied cause=0x7 stval=0x118103050 ok
+row G25C denied cause=0x7 stval=0x118103058 ok
+row G25D denied cause=0x7 stval=0x3010024 ok
+row G26A denied cause=0x7 stval=0x3010010 ok
+row G26B denied cause=0x7 stval=0x118103050 ok
+row G26C denied cause=0x7 stval=0x118103058 ok
+row G26D denied cause=0x7 stval=0x3010024 ok
+BE_MVP_BREACH: PASS image=t-hook-c boundary=on hart=0 rows=8 denied=8 illegal=0 refused=0 allowed=0 words=0 devices=0

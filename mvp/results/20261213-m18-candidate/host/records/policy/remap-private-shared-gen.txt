@@ -1,0 +1,1 @@
+BE_MVP_SCENARIO: FAIL the policy check fails, so no header: A3: allow reader_t writer_mem_t : memory { read map }; maps another domain's private type (I1); writer_mem_t is storage 2 sources hold, with no channel rule for reader_t; writer_mem_t is storage 2 sources hold, with no channel rule for writer_t; flow G0 -> G1 via g0_frame: declared no

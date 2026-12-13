@@ -1,0 +1,3 @@
+BE_MVP_POLICY: FAIL A4: allow client_t dev_t : device { drive }; has no need set
+BE_MVP_POLICY: FAIL A9: client_t, svc_t each hold a device permission on dev_t: two owners
+BE_MVP_POLICY_NEGATIVE: PASS name=served-type-drives-unit fails=A4,A9 source_none=0 undeclared=0

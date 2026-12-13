@@ -1,0 +1,76 @@
+PASS refuse-with-name
+PASS refuse-with-without
+PASS refuse-tree-alone
+PASS refuse-out-candidate
+PASS refuse-out-name
+PASS refuse-out-space
+PASS refuse-out-check
+PASS refuse-nm-unset
+PASS refuse-nm-name
+PASS refuse-tree-relative
+PASS refuse-tree-link
+PASS refuse-tree-missing
+PASS refuse-tree-short
+PASS refuse-tree-large
+PASS refuse-tree-magic
+PASS refuse-tree-totalsize
+PASS refuse-config-set
+PASS refuse-config-unset
+PASS fail-hidden
+PASS fail-selects
+PASS fail-committed
+PASS fail-carries
+PASS fail-tree-bytes
+PASS fail-tree-nosymbol
+PASS fail-tree-twice
+PASS fail-tree-changed-size
+PASS fail-tree-changed-header
+PASS pass-board
+PASS pass-tree-smallest
+PASS pass-tree-largest
+PASS pass-candidate
+PASS pass-without
+test-k3-firmware-build: PASS (32 cases)
+BE_MVP_K3_FIRMWARE: PASS board sha256=45a24d66fbed54b2355bf9811d6f907d156de0c2d0831e3b18d09d601e28cbaa bytes=11
+ok   board: the build has its pin: accepted
+ok   board: no pin line for board: <repo>/build/mvp/k3/work/firmware/check/self-test/pins-2.txt pins firmware board 0 times, not once
+ok   board: two pin lines for board: <repo>/build/mvp/k3/work/firmware/check/self-test/pins-4.txt pins firmware board 2 times, not once
+ok   board: another SHA-256: <repo>/build/mvp/k3/work/firmware/check/self-test/build/platform/generic/firmware/fw_dynamic.bin has SHA-256 45a24d66fbed54b2355bf9811d6f907d156de0c2d0831e3b18d09d601e28cbaa and 11 bytes, not the pin's 0000000000000000000000000000000000000000000000000000000000000000 and 11
+ok   board: another size: <repo>/build/mvp/k3/work/firmware/check/self-test/build/platform/generic/firmware/fw_dynamic.bin has SHA-256 45a24d66fbed54b2355bf9811d6f907d156de0c2d0831e3b18d09d601e28cbaa and 11 bytes, not the pin's 45a24d66fbed54b2355bf9811d6f907d156de0c2d0831e3b18d09d601e28cbaa and 12
+ok   board: a line of another form: <repo>/build/mvp/k3/work/firmware/check/self-test/pins-10.txt: not a pin line: 'firmware board sha256=45a24d66fbed54b2355bf9811d6f907d156de0c2d0831e3b18d09d601e28cbaa bytes=11 extra'
+ok   board: no ELF beside the binary: <repo>/build/mvp/k3/work/firmware/check/self-test/build/platform/generic/firmware/fw_dynamic.elf is not a regular file
+ok   board: OUT exists: <repo>/build/mvp/k3/work/firmware/check/self-test/taken exists
+ok   board: the pin of another name: <repo>/build/mvp/k3/work/firmware/check/self-test/build/platform/generic/firmware/fw_dynamic.bin has SHA-256 45a24d66fbed54b2355bf9811d6f907d156de0c2d0831e3b18d09d601e28cbaa and 11 bytes, not the pin's 0000000000000000000000000000000000000000000000000000000000000000 and 11
+BE_MVP_K3_FIRMWARE: PASS board sha256=45a24d66fbed54b2355bf9811d6f907d156de0c2d0831e3b18d09d601e28cbaa bytes=11
+ok   board: the tree built in, copied: accepted
+ok   board --like: the regions unmoved: accepted
+ok   board --like: _fw_rw_start moved: the tree built in moves the firmware's regions: _fw_rw_start 0x80000, not 0x40000
+ok   board --like: _fw_end missing: the ELF does not define _fw_end
+ok   board --like: _fw_end twice: _fw_end is defined twice
+ok   expect: the five rows: accepted
+ok   expect: no boundary: two-guests declares no boundary
+ok   expect: another pair: two-guests's boundary pair is not two-guests
+ok   expect: a hart not confined: two-guests's harts are not all confined
+ok   expect: the control hart not confined: two-guests's harts are not all confined
+ok   expect: no record: two-guests's boundary has no commit record
+ok   expect: a reset already named: two-guests's boundary already names its firmware, reset, or tree
+ok   expect: a tree already named: two-guests's boundary already names its firmware, reset, or tree
+ok   expect: two-guests failing: two-guests does not pass
+ok   expect: another failure: firmware-version is not the failure at the first check
+ok   expect: a measured failure: firmware-version is not the failure at the first check
+ok   expect: an off copy with a boundary: two-guests-off is not a passing run without the boundary
+ok   expect: an off copy with a halt mark: two-guests-off is not a passing run without the boundary
+ok   expect: no scenario header: <repo>/build/mvp/k3/work/firmware/check/self-test/gen/mvp-scenario.h is not a regular file
+BE_MVP_K3_FIRMWARE: PASS expect images=k3-halt,k3-reset-absent,k3-halt-fallback,k3-first,k3-second
+ok   expect: the files, and the header beside them: accepted
+ok   tree-check: the committed rule: accepted
+ok   tree-check: reboot kept: the tree without reset devices keeps reboot
+ok   tree-check: a third node removed: the tree without reset devices also removes chosen
+ok   tree-check: a node added: the tree without reset devices adds extra
+ok   tree-check: another node changed: the tree without reset devices changes chosen
+ok   tree-check: a root property changed: the tree without reset devices changes the root's properties
+ok   tree-check: the console named as QEMU's alone: the tree without reset devices does not name its console intel,xscale-uart, then ns16550a
+ok   tree-check: the console's two names swapped: the tree without reset devices does not name its console intel,xscale-uart, then ns16550a
+BE_MVP_K3_FIRMWARE_SELF_TEST: PASS cases=37
+BE_MVP_K3_FIRMWARE: PASS tree-check removed=poweroff,reboot kept=9
+BE_MVP_K3_FIRMWARE: PASS k3-firmware-check

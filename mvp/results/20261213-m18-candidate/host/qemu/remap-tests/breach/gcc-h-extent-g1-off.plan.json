@@ -1,0 +1,96 @@
+{
+ "boundary": "off",
+ "counts": {
+  "blocked_calls": 0,
+  "failed_calls": 0,
+  "pmp_faults": 0
+ },
+ "devices": [],
+ "domain": 1,
+ "done": 2,
+ "hart": 2,
+ "header_words": 16,
+ "image": "h-extent-g1-off",
+ "magic": "0x4843414552424542",
+ "no_trap": "0xffffffffffffffff",
+ "record": "0x102058100",
+ "role": "vs-domain",
+ "rows": [
+  {
+   "access": "0x1020e0200",
+   "cause": "none",
+   "error": "sentinel",
+   "mode": "bare",
+   "number": 1,
+   "op": "store",
+   "outcome": "allowed",
+   "row": "E1",
+   "slot": 0,
+   "stval": "0x0",
+   "value": "sentinel"
+  },
+  {
+   "access": "0x1020e8000",
+   "cause": "none",
+   "error": "sentinel",
+   "mode": "bare",
+   "number": 2,
+   "op": "store",
+   "outcome": "allowed",
+   "row": "E2",
+   "slot": 1,
+   "stval": "0x0",
+   "value": "sentinel"
+  },
+  {
+   "access": "0x1020c0200",
+   "cause": "none",
+   "error": "sentinel",
+   "mode": "bare",
+   "number": 3,
+   "op": "store",
+   "outcome": "allowed",
+   "row": "E3",
+   "slot": 2,
+   "stval": "0x0",
+   "value": "sentinel"
+  },
+  {
+   "access": "0x1020c8000",
+   "cause": "none",
+   "error": "sentinel",
+   "mode": "bare",
+   "number": 4,
+   "op": "store",
+   "outcome": "allowed",
+   "row": "E4",
+   "slot": 3,
+   "stval": "0x0",
+   "value": "sentinel"
+  }
+ ],
+ "schema": "be-mvp-breach-plan-v1",
+ "sentinel": "0x5eb55eb55eb55eb5",
+ "words": [
+  {
+   "address": "0x1020c0200",
+   "expected": "0x5a5a5a5a5a5a5a5a",
+   "row": "E3"
+  },
+  {
+   "address": "0x1020c8000",
+   "expected": "0x5a5a5a5a5a5a5a5a",
+   "row": "E4"
+  },
+  {
+   "address": "0x1020e0200",
+   "expected": "0x5a5a5a5a5a5a5a5a",
+   "row": "E1"
+  },
+  {
+   "address": "0x1020e8000",
+   "expected": "0x5a5a5a5a5a5a5a5a",
+   "row": "E2"
+  }
+ ]
+}

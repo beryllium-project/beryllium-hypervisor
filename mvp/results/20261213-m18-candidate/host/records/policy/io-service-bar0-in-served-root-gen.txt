@@ -1,0 +1,1 @@
+BE_MVP_SCENARIO: FAIL the policy check fails, so no header: A8: G0 unit0 device { drive }: drive allowed by no rule; A9: unit0's registers at 0x40000000 are in G0's root, not its owner's; grant G0 unit0 device { drive }: source none

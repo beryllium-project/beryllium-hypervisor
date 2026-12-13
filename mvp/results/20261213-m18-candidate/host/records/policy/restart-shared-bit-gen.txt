@@ -1,0 +1,1 @@
+BE_MVP_SCENARIO: FAIL the policy check fails, so no header: A3: allow prot_t prot_t : notification { signal }; gives a type a notification on its own type or on a non-domain one; A5: G0's bits and G1's bits share bits 0x1 of G1's word, and each bit has one sender (I51 (b))

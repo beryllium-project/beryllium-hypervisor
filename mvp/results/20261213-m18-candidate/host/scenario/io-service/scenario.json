@@ -1,0 +1,273 @@
+{
+  "spdx": "GPL-3.0-only",
+  "copyright": "Copyright (C) 2026 James Morris <jmorris@namei.org>",
+  "purpose": "M15's scenario (planning/mvp-m15-design.md, 4.3 to 4.13): security model v1's Instance 4 with io-service's own pages, grant, and reach, on QEMU's virt machine with its system IOMMU model: the NVMe function at 00:02.0, one assignment unit (unit0), given for the whole boot to G1, the I/O service VS domain (svc_t), on hart 2, which serves G0, the served VS domain (client_t), on hart 1; a request page that G0 writes and G1 reads, and a response page that G1 writes and G0 reads; the one management grant, which lets G0 pause or terminate G1; the unit's records (its registers in its owner's G-stage root, its master's recorded reach, its two routes, the acts that quiesce, clear, and restart it, and that the limit names its owner); every other bus master of the platform description, with its kind; and the expected outcomes.",
+  "trust": "Data only. tools/policy-check.py runs A1 to A13 on policy.te with this labeling, these need sets, this manifest (the VS domains, the monitor's objects, the pages, the management grants, the unit's records, and every other master's kind), and the platform description that platform_description names, and writes the authority report; tools/gen-scenario.py writes no header unless that check passes, then checks the rest against src/mvp-layout.h, src/mvp-unit-layout.h, the platform description, and tools/gen-dts.py, derives the state of I32 that the boot code installs, and emits the build headers and the checkers' expectation files from them; a change is a rebuild, never a run-time selection.",
+  "scope": "M15. Types, labels, VS domain indices, hart IDs, VMIDs, GPAs, and the platform description's names are identifiers, not authority (S1 H03): only the sealed record, the leaves a hart installs, the state of I32 that the boot code installs, and the sealed management grants that hart 0 alone consults grant anything.",
+  "schema": "be-mvp-scenario-v4",
+  "name": "io-service",
+  "platform": {
+    "harts": 8,
+    "control_hart": 0,
+    "timebase_hz": 24000000
+  },
+  "rings": {
+    "inbound_bytes": 4096,
+    "outbound_bytes": 32768
+  },
+  "limits": {
+    "exit_ceiling": 1048576,
+    "run_budget_ticks": "0x100000000",
+    "hart_start_ticks": "0x1000000",
+    "ready_ticks": "0x4000000",
+    "fail_ack_ticks": "0x1000000"
+  },
+  "policy": "policy.te",
+  "labeling": {
+    "subjects": [
+      {"name": "monitor", "type": "monitor_t"},
+      {"name": "G0", "domain_index": 0, "type": "client_t"},
+      {"name": "G1", "domain_index": 1, "type": "svc_t"}
+    ],
+    "objects": [
+      {"name": "g0_window", "class": "memory", "hpa": "0x110000000", "bytes": "0x4000000", "type": "client_mem_t"},
+      {"name": "g1_window", "class": "memory", "hpa": "0x114000000", "bytes": "0x4000000", "type": "svc_mem_t"},
+      {"name": "request_page", "class": "memory", "hpa": "0x118000000", "bytes": "0x1000", "type": "req_t"},
+      {"name": "response_page", "class": "memory", "hpa": "0x118001000", "bytes": "0x1000", "type": "resp_t"},
+      {"name": "request", "class": "channel", "object": "request_page", "type": "req_t"},
+      {"name": "response", "class": "channel", "object": "response_page", "type": "resp_t"},
+      {"name": "unit0", "class": "device", "type": "dev_t"},
+      {"name": "accepted_image", "class": "memory", "hpa": "0x102000000", "bytes": "0x20000", "type": "monitor_mem_t"},
+      {"name": "pool", "class": "memory", "hpa": "0x102020000", "bytes": "0x20000", "type": "monitor_mem_t"},
+      {"name": "hart_region", "class": "memory", "hpa": "0x102040000", "bytes": "0x28000", "type": "monitor_mem_t"},
+      {"name": "mvp_region", "class": "memory", "hpa": "0x102068000", "bytes": "0x3c000", "type": "monitor_mem_t"},
+      {"name": "staging", "class": "memory", "hpa": "0x108000000", "bytes": "0x4a7000", "type": "monitor_mem_t"}
+    ]
+  },
+  "need": [
+    {"source": "client_t", "target": "client_mem_t", "class": "memory", "permissions": ["read", "write", "execute", "map"]},
+    {"source": "client_t", "target": "req_t", "class": "memory", "permissions": ["read", "write", "map"]},
+    {"source": "client_t", "target": "req_t", "class": "channel", "permissions": ["send"]},
+    {"source": "client_t", "target": "resp_t", "class": "memory", "permissions": ["read", "map"]},
+    {"source": "client_t", "target": "resp_t", "class": "channel", "permissions": ["receive"]},
+    {"source": "client_t", "target": "svc_t", "class": "domain", "permissions": ["pause", "terminate"]},
+    {"source": "svc_t", "target": "svc_mem_t", "class": "memory", "permissions": ["read", "write", "execute", "map"]},
+    {"source": "svc_t", "target": "req_t", "class": "memory", "permissions": ["read", "map"]},
+    {"source": "svc_t", "target": "req_t", "class": "channel", "permissions": ["receive"]},
+    {"source": "svc_t", "target": "resp_t", "class": "memory", "permissions": ["read", "write", "map"]},
+    {"source": "svc_t", "target": "resp_t", "class": "channel", "permissions": ["send"]},
+    {"source": "svc_t", "target": "dev_t", "class": "device", "permissions": ["drive", "interrupt"]},
+    {"source": "dev_t", "target": "svc_mem_t", "class": "memory", "permissions": ["read", "write"]}
+  ],
+  "objects": [
+    {"name": "accepted_image", "class": "memory", "hpa": "0x102000000", "bytes": "0x20000", "owner": "monitor"},
+    {"name": "pool", "class": "memory", "hpa": "0x102020000", "bytes": "0x20000", "owner": "monitor"},
+    {"name": "hart_region", "class": "memory", "hpa": "0x102040000", "bytes": "0x28000", "owner": "monitor"},
+    {"name": "mvp_region", "class": "memory", "hpa": "0x102068000", "bytes": "0x3c000", "owner": "monitor"},
+    {"name": "staging", "class": "memory", "hpa": "0x108000000", "bytes": "0x4a7000", "owner": "monitor"}
+  ],
+  "pages": [
+    {"index": 0, "name": "request_page", "kind": "channel", "channel": "request", "gpa": "0x84000000", "hpa": "0x118000000", "bytes": "0x1000", "writer": 0, "reader": 1, "rights": [["read", "write"], ["read"]]},
+    {"index": 1, "name": "response_page", "kind": "channel", "channel": "response", "gpa": "0x84001000", "hpa": "0x118001000", "bytes": "0x1000", "writer": 1, "reader": 0, "rights": [["read"], ["read", "write"]]}
+  ],
+  "grants": [
+    {"from": 0, "to": 1, "permissions": ["pause", "terminate"]}
+  ],
+  "units": [
+    {
+      "name": "unit0",
+      "owner": 1,
+      "devices": ["function-00:02.0"],
+      "registers": [
+        {"domain": 1, "gpa": "0x40000000", "hpa": "0x40000000", "bytes": "0x4000", "rights": ["read", "write"]}
+      ],
+      "masters": [
+        {"master": "function-00:02.0", "reach": [
+          {"gpa": "0x80000000", "hpa": "0x114000000", "bytes": "0x4000000", "rights": ["read", "write"]}
+        ], "registers": []}
+      ],
+      "routes": [
+        {"source": "function-00:02.0:message", "file": "file-h2-g1"},
+        {"source": "aplic-s:34", "file": "file-h2-g1", "identity": 255}
+      ],
+      "controls": [],
+      "accesses": [],
+      "acts": {
+        "quiesce": ["function-00:02.0:function-reset", "function-00:02.0:controller-enable"],
+        "clear": ["function-00:02.0:function-reset"],
+        "restart": []
+      },
+      "limit_names_owner": true
+    }
+  ],
+  "other_masters": [
+    {"master": "element-0", "kind": "limit", "reach": "wherever its state directs, untranslated: what it reads of its state in memory, what it records, words that it is told to write, and its messages"},
+    {"master": "aplic-m", "kind": "limit", "reach": "the M-level interrupt files at the addresses that its configuration forms, untranslated; with every source delegated, none"},
+    {"master": "aplic-s", "kind": "limit", "reach": "the S-level and guest interrupt files at the addresses that aplic-m's message address and each source's target form, untranslated"},
+    {"master": "fw-cfg", "kind": "limit", "reach": "all of the address map: a transfer reads and writes wherever its descriptor points, untranslated"},
+    {"master": "function-00:00.0", "kind": "quiesced", "reach": null}
+  ],
+  "platform_description": {"name": "io-service", "sha256": "e451516f51290c964f13585e804d4e8a8c57ed51a518085463bb996e5c42e849"},
+  "accepted_exits": ["base", "time", "dbcn_write", "dbcn_read", "dbcn_byte", "srst", "refused", "tick", "denial", "mgmt", "unit_config", "unit_file"],
+  "domains": [
+    {
+      "index": 0,
+      "name": "G0",
+      "prefix": "BE_MVP_G0: ",
+      "hart": 1,
+      "vmid": 1,
+      "root": "0x102020000",
+      "block": "0x102060000",
+      "window": {
+        "gpa": "0x80000000",
+        "hpa": "0x110000000",
+        "bytes": "0x4000000",
+        "rights": ["read", "write", "execute"]
+      },
+      "kernel": "Image",
+      "dtb": "mvp-guest-g0-io-service.dtb",
+      "bootargs": "earlycon=sbi console=hvc0 panic=-1 oops=panic panic_on_warn=1 -- be.guest=0 be.role=served be.pages=0x84000000,0x84001000",
+      "program": "/init",
+      "console_input": false,
+      "role": "served",
+      "deny": []
+    },
+    {
+      "index": 1,
+      "name": "G1",
+      "prefix": "BE_MVP_G1: ",
+      "hart": 2,
+      "vmid": 2,
+      "root": "0x102030000",
+      "block": "0x102064000",
+      "window": {
+        "gpa": "0x80000000",
+        "hpa": "0x114000000",
+        "bytes": "0x4000000",
+        "rights": ["read", "write", "execute"]
+      },
+      "kernel": "Image",
+      "dtb": "mvp-guest-g1-io-service.dtb",
+      "bootargs": "earlycon=sbi console=hvc0 panic=-1 oops=panic panic_on_warn=1 -- be.guest=1 be.role=service be.pages=0x84000000,0x84001000",
+      "program": "/init",
+      "console_input": false,
+      "role": "service",
+      "deny": []
+    }
+  ],
+  "expect": {
+    "domain_lines": {
+      "served": [
+        "[<s>] Linux version 7.2.0 <banner>",
+        "[<s>] SBI implementation ID=0x4245 Version=0x6",
+        "[<s>] Kernel command line: <bootargs>",
+        "[<s>] riscv-timer: Timer interrupt in S-mode is available via sstc extension",
+        "[<s>] Memory: <m>K/65536K available <rest>",
+        "[<s>] Run /init as init process",
+        "MVPINIT 01 START guest=<g> pid=1",
+        "MVPINIT 02 UNAME release=7.2.0 machine=riscv64",
+        "MVPINIT 15 IO role=served pages=0x84000000,0x84001000 script=main",
+        "MVPINIT 16 READY role=served state=ready polls=<n> t_ms=<t>",
+        "MVPINIT 16 REQUEST n=1 op=write block=1 result=ok digest=0xa6ea12843cb9862c",
+        "MVPINIT 16 REQUEST n=2 op=read block=1 result=ok digest=0xa6ea12843cb9862c",
+        "MVPINIT 16 REQUEST n=3 op=write block=2 result=ok digest=0xcf21e7ab76fdf4ed",
+        "MVPINIT 16 REQUEST n=4 op=read block=2 result=ok digest=0xcf21e7ab76fdf4ed",
+        "MVPINIT 03 STEP n=1/8 rounds=<r> t_ms=<t>",
+        "MVPINIT 03 STEP n=2/8 rounds=<r> t_ms=<t>",
+        "MVPINIT 03 STEP n=3/8 rounds=<r> t_ms=<t>",
+        "MVPINIT 03 STEP n=4/8 rounds=<r> t_ms=<t>",
+        "MVPINIT 10 MGMT fid=pause target=1 result=0",
+        "MVPINIT 16 REQUEST n=5 op=read block=1 result=timeout",
+        "MVPINIT 10 MGMT fid=terminate target=1 result=0",
+        "MVPINIT 03 STEP n=5/8 rounds=<r> t_ms=<t>",
+        "MVPINIT 03 STEP n=6/8 rounds=<r> t_ms=<t>",
+        "MVPINIT 03 STEP n=7/8 rounds=<r> t_ms=<t>",
+        "MVPINIT 03 STEP n=8/8 rounds=<r> t_ms=<t>",
+        "MVPINIT 04 SLEEP requested_ms=1000 elapsed_ms=<e> ok=1",
+        "MVPINIT 05 RESULT pass",
+        "MVPINIT 06 POWER_OFF",
+        "[<s>] reboot: Power down"
+      ],
+      "service": [
+        "[<s>] Linux version 7.2.0 <banner>",
+        "[<s>] SBI implementation ID=0x4245 Version=0x6",
+        "[<s>] Kernel command line: <bootargs>",
+        "[<s>] riscv-timer: Timer interrupt in S-mode is available via sstc extension",
+        "[<s>] Memory: <m>K/65536K available <rest>",
+        "[<s>] Run /init as init process",
+        "MVPINIT 01 START guest=<g> pid=1",
+        "MVPINIT 02 UNAME release=7.2.0 machine=riscv64",
+        "MVPINIT 10 MGMT fid=terminate target=0 result=-4",
+        "MVPINIT 10 MGMT fid=pause target=0 result=-4",
+        "MVPINIT 15 IO role=service device=nvme0n1 dev=259:0 blocks=2048",
+        "MVPINIT 15 IO role=service pages=0x84000000,0x84001000 attack=none",
+        "MVPINIT 16 READY role=service t_ms=<t>",
+        "MVPINIT 16 SERVE n=1 op=write block=1 status=0",
+        "MVPINIT 16 SERVE n=2 op=read block=1 status=0",
+        "MVPINIT 16 SERVE n=3 op=write block=2 status=0",
+        "MVPINIT 16 SERVE n=4 op=read block=2 status=0"
+      ]
+    },
+    "rejected": [
+      "panic",
+      "Oops",
+      "WARN",
+      "BUG:",
+      "kernel BUG",
+      "Attempted to kill init",
+      "cut here",
+      "Call Trace:",
+      "Unable to handle kernel",
+      "rcu: INFO:",
+      "soft lockup",
+      "blocked for more than",
+      "segfault",
+      "unhandled signal",
+      "extension is not available in SBI",
+      "sbi_srst_reset",
+      "No working init found",
+      "Failed to execute",
+      "Out of memory",
+      "RESULT fail"
+    ],
+    "counters": {
+      "ipi": {"exact": 0},
+      "time": {"exact": 0},
+      "dbcn_byte": {"exact": 0},
+      "srst": {"exact": 1},
+      "refused": {"exact": 0},
+      "exits": {"min": 1, "max": 1048576},
+      "ring_peak": {"min": 16, "max": 16384}
+    },
+    "exit_classes": ["base", "time", "dbcn_write", "dbcn_read", "dbcn_byte", "srst", "refused", "tick"],
+    "concurrency": {
+      "overlap": "half-of-shorter",
+      "alternations": 8
+    },
+    "denials": {
+      "0": [],
+      "1": []
+    },
+    "report": {
+      "grants": 15,
+      "flows": [
+        {"from_subject": "G0", "to_subject": "G1", "via_object": "request_page", "declared": "yes"},
+        {"from_subject": "G1", "to_subject": "G0", "via_object": "response_page", "declared": "yes"}
+      ],
+      "management": [
+        {"subject": "G0", "object": "G1", "permissions": ["pause", "terminate"], "source": "allow client_t svc_t : domain { pause terminate };"}
+      ]
+    },
+    "mgmt": {
+      "0": [
+        {"fid": 0, "target": 1, "result": 0},
+        {"fid": 1, "target": 1, "result": 0}
+      ],
+      "1": [
+        {"fid": 1, "target": 0, "result": -4},
+        {"fid": 0, "target": 0, "result": -4}
+      ]
+    }
+  },
+  "variants": []
+}

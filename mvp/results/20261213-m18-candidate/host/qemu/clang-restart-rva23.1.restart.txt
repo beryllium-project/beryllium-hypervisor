@@ -1,0 +1,7 @@
+finding G0: script lines none, not its tree's 56d14f5ac51788e5
+finding G1: script lines none, not its tree's b3dedf8f32b252be
+finding order: hart 0's lines of requests, 0; due, 39
+finding chain: stage 1's or stage 2's lines missing
+finding chain: stage 7, VS domain 1's takes [], not one TAKE of 0x3
+finding chain: stage 7, VS domain 0's take missing
+BE_MVP_RESTART: FAIL findings=6

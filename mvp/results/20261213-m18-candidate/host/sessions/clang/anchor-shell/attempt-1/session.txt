@@ -1,0 +1,3 @@
+session=sessions/shell.json name=shell sha256=c17bdb54ed9e90bdd51451fc6a66113ef165276f6e06ff80703942c546322726 steps=16
+expect=anchor-shell.json image=anchor-shell sha256=be7843736cb9287fde975c9ab05ec210bc4dc02d3cae0ff01a5f05dc4999dd19
+elf=<repo>/build/mvp/variants/clang/anchor-shell/be-mvp-boot.elf sha256=97124608c3cade6bdb1788642d014e6739e3dd49202d737a550d7f5d7e038ce1

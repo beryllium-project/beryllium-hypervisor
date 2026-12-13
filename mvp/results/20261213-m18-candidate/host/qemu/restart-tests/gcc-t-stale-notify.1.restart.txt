@@ -1,0 +1,7 @@
+path domain=1 run=2 decision=245814 handoff=265825 clear=1679415 copy=4608531 hash=3408254 entry=22767 report=5708 path=10236314 window=16777216
+notice domain=0 run=1 from=1 from_run=2 bits=0x8000000000000000 service=501787 budget=268435456
+witness decides: the oracle's state words of VS domain 1
+witness holds: the guests' accounts
+witness none: hart 0's lines (hart 0 hooked)
+finding path: VS domain 1's restart into run 2, 10236314 ticks, above half its window (16777216 ticks)
+BE_MVP_RESTART: MARGIN findings=1

@@ -1,0 +1,3 @@
+BE_MVP_POLICY: FAIL A11: g1_window, which unit0's reach meets, is finer than the grain at which its elements enforce (H07)
+BE_MVP_POLICY: FAIL A12: function-00:02.0's reach at 0x80000000 is finer than its elements' grain
+BE_MVP_POLICY_NEGATIVE: PASS name=element-grain-1gib fails=A11,A12 source_none=0 undeclared=0

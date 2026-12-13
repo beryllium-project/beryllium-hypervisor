@@ -1,0 +1,60 @@
+{
+ "boundary": "on",
+ "counts": {
+  "blocked_calls": 0,
+  "failed_calls": 0,
+  "pmp_faults": 2
+ },
+ "devices": [],
+ "domain": 1,
+ "done": 2,
+ "hart": 2,
+ "header_words": 16,
+ "image": "t-store-own",
+ "magic": "0x4843414552424542",
+ "no_trap": "0xffffffffffffffff",
+ "record": "0x102058100",
+ "role": "vs-domain",
+ "rows": [
+  {
+   "access": "0x108c01000",
+   "cause": "0x7",
+   "error": "sentinel",
+   "mode": "bare",
+   "number": 1,
+   "op": "store",
+   "outcome": "denied",
+   "row": "C1",
+   "slot": 0,
+   "stval": "0x108c01000",
+   "value": "sentinel"
+  },
+  {
+   "access": "0x108fff000",
+   "cause": "0x7",
+   "error": "sentinel",
+   "mode": "bare",
+   "number": 2,
+   "op": "store",
+   "outcome": "denied",
+   "row": "C2",
+   "slot": 1,
+   "stval": "0x108fff000",
+   "value": "sentinel"
+  }
+ ],
+ "schema": "be-mvp-breach-plan-v1",
+ "sentinel": "0x5eb55eb55eb55eb5",
+ "words": [
+  {
+   "address": "0x108c01000",
+   "expected": "0x3797e42685aa1101",
+   "row": "C1"
+  },
+  {
+   "address": "0x108fff000",
+   "expected": "0x100000edfe0dd0",
+   "row": "C2"
+  }
+ ]
+}

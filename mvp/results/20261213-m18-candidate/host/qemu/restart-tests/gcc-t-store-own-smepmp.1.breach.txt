@@ -1,0 +1,3 @@
+row C1 denied cause=0x7 stval=0x108c01000 ok
+row C2 denied cause=0x7 stval=0x108fff000 ok
+BE_MVP_BREACH: PASS image=t-store-own boundary=on hart=2 rows=2 denied=2 illegal=0 refused=0 allowed=0 words=2 devices=0

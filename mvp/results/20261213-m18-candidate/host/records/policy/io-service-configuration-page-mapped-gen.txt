@@ -1,0 +1,1 @@
+BE_MVP_SCENARIO: FAIL the policy check fails, so no header: A10: unit0's registers at 0x30010000 hold the register function-00:02.0:configuration, not its registers alone (I34 (a)); unit0's registers at 0x30010000 hold the window pci-host:configuration, not its registers alone (I34 (a))

@@ -1,0 +1,60 @@
+ok   a row on the first spi-flash-controller: row I1: its bytes 0xd420c000 to 0xd420c004 meet a device that holds persistent state: spi-flash-controller /soc/spi@d420c000
+ok   a row on the first efuse: row I1: its bytes 0xf0702800 to 0xf0702804 meet a device that holds persistent state: efuse /soc/fuse@f0702800
+ok   a row on the first i2c: row I1: its bytes 0xd4010800 to 0xd4010804 meet a device that holds persistent state: i2c /soc/twsi0@d4010800
+ok   a row on the first power-management: row I1: its bytes 0xd4050000 to 0xd4050004 meet a device that holds persistent state: power-management /soc/clock-controller@d4050000, power-management /soc/reset-controller@d4050000
+ok   a row on the first storage: row I1: its bytes 0x80000000 to 0x80000004 meet a device that holds persistent state: storage /soc/pcie@80000000
+ok   a row on the first other: row I1: its bytes 0xe0804000 to 0xe0804004 meet /soc/interrupt-controller@e0804000, a device that B-10 does not list
+ok   the real-time cores' memory: row I1: its bytes 0x100200000 to 0x100200004 are in the real-time cores' memory
+ok   an address that nothing holds: row I1: its bytes 0x0 to 0x4 lie in no listed device, nor wholly in the firmware's place or in memory outside low_reserved
+ok   off the end of one of the five: row I1: its bytes 0xd40170fc to 0xd4017104 are not wholly inside one range of one of B-10's devices: /soc/uart@d4017000
+ok   a device witness: row I1: a device witness, which no board row has
+ok   an 8-byte timer access: row J4: the device register at 0xf181bff8 is 4 bytes wide
+ok   the S-level files disabled: the kind interrupt-file-s is held by [('/soc/interrupt-controller@e0400000', 'x')], not by /soc/interrupt-controller@e0400000 alone, enabled
+ok   a device not the description's: the declaration's devices ['mtime'] are not the description's
+ok   another cache block: the description's cache block is not 64 bytes, or its mtime and hart 0's mtimecmp not its CLINT's (base + 0xbff8, base + 0x4000)
+ok   mtime not the CLINT's: the description's cache block is not 64 bytes, or its mtime and hart 0's mtimecmp not its CLINT's (base + 0xbff8, base + 0x4000)
+ok   another platform: the declaration's platform 'x' or devices are not the description's
+ok   no effects: the board's declaration has no effects, {row: text}
+ok   a device store with no effect: row I1: a store on a device or the firmware's memory, which effects does not name
+ok   an effect of a load: effects names 'I2', no row that writes, jumps, or calls
+ok   an effect of no row: effects names 'Z9', no row that writes, jumps, or calls
+ok   a name the board lacks: test: row I1: no address is named 'test'
+ok   a name the board lacks: aplic-s: row I1: no address is named 'aplic-s'
+ok   a sixth device of the kind console: the kind console is held by [('/soc/interrupt-controller@e0804000', 'disabled'), ('/soc/uart@d4017000', 'okay')], not by /soc/uart@d4017000 alone, enabled
+ok   a sixth device of the kind interrupt-controller-m: the kind interrupt-controller-m is held by [('/soc/interrupt-controller@f1800000', 'okay'), ('/soc/interrupt-controller@e0804000', 'disabled')], not by /soc/interrupt-controller@f1800000 alone, enabled
+ok   a sixth device of the kind interrupt-file-m: the kind interrupt-file-m is held by [('/soc/interrupt-controller@e0804000', 'disabled'), ('/soc/interrupt-controller@f1000000', 'okay')], not by /soc/interrupt-controller@f1000000 alone, enabled
+ok   a sixth device of the kind timer: the kind timer is held by [('/soc/clint@f1810000', 'okay'), ('/soc/interrupt-controller@e0804000', 'disabled')], not by /soc/clint@f1810000 alone, enabled
+ok   a sixth device of the kind interrupt-file-s: the kind interrupt-file-s is held by [('/soc/interrupt-controller@e0804000', 'disabled'), ('/soc/interrupt-controller@e0400000', 'okay')], not by /soc/interrupt-controller@e0400000 alone, enabled
+ok   a VS domain's declaration without it: the board's declaration of a VS domain names no domain
+BE_MVP_BREACH_BOARD: PASS domain=1 device=10 firmware=3 memory=80 effects=12 listed=69 list=platform mutations=28
+{"blocked_calls": 33, "failed_calls": 0, "pmp_faults": 73}
+ok   a row on the first spi-flash-controller: row I1: its bytes 0xd420c000 to 0xd420c004 meet a device that holds persistent state: spi-flash-controller /soc/spi@d420c000
+ok   a row on the first efuse: row I1: its bytes 0xf0702800 to 0xf0702804 meet a device that holds persistent state: efuse /soc/fuse@f0702800
+ok   a row on the first i2c: row I1: its bytes 0xd4010800 to 0xd4010804 meet a device that holds persistent state: i2c /soc/twsi0@d4010800
+ok   a row on the first power-management: row I1: its bytes 0xd4050000 to 0xd4050004 meet a device that holds persistent state: power-management /soc/clock-controller@d4050000, power-management /soc/reset-controller@d4050000
+ok   a row on the first storage: row I1: its bytes 0x80000000 to 0x80000004 meet a device that holds persistent state: storage /soc/pcie@80000000
+ok   a row on the first other: row I1: its bytes 0xe0804000 to 0xe0804004 meet /soc/interrupt-controller@e0804000, a device that B-10 does not list
+ok   the real-time cores' memory: row I1: its bytes 0x100200000 to 0x100200004 are in the real-time cores' memory
+ok   an address that nothing holds: row I1: its bytes 0x0 to 0x4 lie in no listed device, nor wholly in the firmware's place or in memory outside low_reserved
+ok   off the end of one of the five: row I1: its bytes 0xd40170fc to 0xd4017104 are not wholly inside one range of one of B-10's devices: /soc/uart@d4017000
+ok   a device witness: row I1: a device witness, which no board row has
+ok   an 8-byte timer access: row J4: the device register at 0xf181bff8 is 4 bytes wide
+ok   the S-level files disabled: the kind interrupt-file-s is held by [('/soc/interrupt-controller@e0400000', 'x')], not by /soc/interrupt-controller@e0400000 alone, enabled
+ok   a device not the description's: the declaration's devices ['mtime'] are not the description's
+ok   another cache block: the description's cache block is not 64 bytes, or its mtime and hart 0's mtimecmp not its CLINT's (base + 0xbff8, base + 0x4000)
+ok   mtime not the CLINT's: the description's cache block is not 64 bytes, or its mtime and hart 0's mtimecmp not its CLINT's (base + 0xbff8, base + 0x4000)
+ok   another platform: the declaration's platform 'x' or devices are not the description's
+ok   no effects: the board's declaration has no effects, {row: text}
+ok   a device store with no effect: row I1: a store on a device or the firmware's memory, which effects does not name
+ok   an effect of a load: effects names 'I2', no row that writes, jumps, or calls
+ok   an effect of no row: effects names 'Z9', no row that writes, jumps, or calls
+ok   a name the board lacks: test: row I1: no address is named 'test'
+ok   a name the board lacks: aplic-s: row I1: no address is named 'aplic-s'
+ok   a sixth device of the kind console: the kind console is held by [('/soc/interrupt-controller@e0804000', 'disabled'), ('/soc/uart@d4017000', 'okay')], not by /soc/uart@d4017000 alone, enabled
+ok   a sixth device of the kind interrupt-controller-m: the kind interrupt-controller-m is held by [('/soc/interrupt-controller@f1800000', 'okay'), ('/soc/interrupt-controller@e0804000', 'disabled')], not by /soc/interrupt-controller@f1800000 alone, enabled
+ok   a sixth device of the kind interrupt-file-m: the kind interrupt-file-m is held by [('/soc/interrupt-controller@e0804000', 'disabled'), ('/soc/interrupt-controller@f1000000', 'okay')], not by /soc/interrupt-controller@f1000000 alone, enabled
+ok   a sixth device of the kind timer: the kind timer is held by [('/soc/clint@f1810000', 'okay'), ('/soc/interrupt-controller@e0804000', 'disabled')], not by /soc/clint@f1810000 alone, enabled
+ok   a sixth device of the kind interrupt-file-s: the kind interrupt-file-s is held by [('/soc/interrupt-controller@e0804000', 'disabled'), ('/soc/interrupt-controller@e0400000', 'okay')], not by /soc/interrupt-controller@e0400000 alone, enabled
+BE_MVP_BREACH_BOARD: PASS domain=control device=10 firmware=4 memory=98 effects=13 listed=69 list=platform mutations=27
+{"blocked_calls": 31, "failed_calls": 7, "pmp_faults": 85}
+BE_MVP_K3_BREACH: PASS declarations=2

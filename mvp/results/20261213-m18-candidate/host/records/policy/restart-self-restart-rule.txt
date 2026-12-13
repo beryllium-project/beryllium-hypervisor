@@ -1,0 +1,2 @@
+BE_MVP_POLICY: FAIL A3: allow prot_t prot_t : domain { restart }; gives a domain type a domain permission on its own type or on a non-domain one
+BE_MVP_POLICY_NEGATIVE: PASS name=self-restart-rule fails=A3 source_none=0 undeclared=0

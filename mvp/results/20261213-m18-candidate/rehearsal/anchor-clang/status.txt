@@ -1,0 +1,27 @@
+label=anchor/clang
+image=clang/anchor/be-mvp-boot.img
+image_sha256=3f3c4f4ad7c416da8478cd673159244bdb3dd1208be5199fa2e54a569b4de98c
+boundary=on
+pmp_mode=plain
+dtb=partition/anchor/anchor/plain/anchor.dtb
+dtb_sha256=85c0056cf8ccb64fb1bfb656340683673221f85dbccd31e987f13b4f1de17315
+control_hart=confined
+qemu_image_bytes=3198976
+qemu_image_sha256=a8e37d63000d57b859fbd2748ae82fa20221e0e05a4937a2631c129b60a04920
+qemu_image_crc32=25ca98a3
+qemu_text_offset=0x88000000
+qemu_image_source=built
+qemu_image=clang/anchor/be-mvp-boot-qemu.img
+disk_file=anchor-clang.img
+be_image=anchor-clang.img
+disk_sha256=f6e704bf883138d79e9fbc2908a1558630a78552d891d1b1d63f313dd369cef1
+expect=gen/anchor/expect/anchor.json
+expect_sha256=6a7831d8b91b8c3faae1a321df5dff3df9e9583f5a2c162f9dca01883e3c5aab
+report=gen/anchor/authority-report.json
+report_sha256=6ec9a48c11138d8e1b5a32c62cfe8abf572ab5b5307025f69d1abc3c35be3c24
+measured_kernel=guest/Image
+measured_kernel_sha256=3dfea99778cd6c4d89e10eb3fa979dcfdf6a9d147683f80cabc11a549a5c360e
+measured_dtb=guest/mvp-guest-g1-anchor.dtb
+measured_dtb_sha256=903799a1d59ba17851076a9be688a8db992bd441a737137d64912e0bd6b6a025
+attempt=1 session=PASS check=PASS check_exit=0 boot_hart=0 qemu_exit=0 oracle=PASS boundary=PASS disk=same console_sha256=d014f11bf336456fbcc731a5fdcd0146500f0c87b746b49ad99e4ba8087ed550
+BE_MVP_UBOOT_REHEARSAL[anchor/clang]: PASS attempts=1 refused=0 boot_harts=0 session=PASS check=PASS check_exit=0 qemu_exit=0 oracle=PASS boundary=PASS image=a8e37d63000d crc32=25ca98a3

@@ -1,0 +1,6 @@
+rule stop ok
+rule order skipped (a failed handoff)
+rule state skipped (a failed handoff)
+rule blocks ok
+rule row ok
+BE_MVP_IO: PASS rules=stop,blocks,row stop=none blocks=0 row=t-edu disk_sha256=30e14955ebf1352266dc2ff8067e68104607e750abb9d3b36582b8af909fcb58

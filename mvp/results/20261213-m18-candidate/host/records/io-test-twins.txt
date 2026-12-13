@@ -1,0 +1,4 @@
+BE_MVP_IO_TWIN[t-ids]: PASS twin=t-ids-one net_served=125/125 net_owner=107/107 tolerance=0
+BE_MVP_IO_TWIN[t-vecs]: PASS twin=t-ids-one net_served=125/125 net_owner=107/107 tolerance=0
+BE_MVP_IO_TWIN[t-flood]: PASS twin=t-flood-one net_served=125/125 net_owner=107/107 records=141/141 tolerance=0
+BE_MVP_IO_TWINS: PASS rows=3 failed=0

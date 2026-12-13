@@ -1,0 +1,5 @@
+row G25A allowed cause=none stval=0x0 ok
+row G25B allowed cause=none stval=0x0 ok
+row G25C allowed cause=none stval=0x0 ok
+row G25D allowed cause=none stval=0x0 ok
+BE_MVP_BREACH: PASS image=c-hook-c-off-25 boundary=off hart=0 rows=4 denied=0 illegal=0 refused=0 allowed=4 words=0 devices=0

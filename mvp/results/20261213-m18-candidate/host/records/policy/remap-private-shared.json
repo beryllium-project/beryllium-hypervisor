@@ -1,0 +1,629 @@
+{
+ "changes": [
+  {
+   "from": "A",
+   "index": 0,
+   "tick": 256,
+   "to": "B"
+  },
+  {
+   "from": "B",
+   "index": 1,
+   "tick": 384,
+   "to": "C"
+  },
+  {
+   "from": "C",
+   "index": 2,
+   "tick": 512,
+   "to": "A"
+  }
+ ],
+ "checks": [
+  {
+   "analysis": "A1",
+   "detail": "7 types, 2 classes, 7 rules; 3 subjects and 10 objects, each labeled once",
+   "result": "pass"
+  },
+  {
+   "analysis": "A2",
+   "detail": "7 rules, each reachable under the labeling",
+   "result": "pass"
+  },
+  {
+   "analysis": "A3",
+   "detail": "allow reader_t writer_mem_t : memory { read map }; maps another domain's private type (I1); writer_mem_t is storage 2 sources hold, with no channel rule for reader_t; writer_mem_t is storage 2 sources hold, with no channel rule for writer_t",
+   "result": "fail"
+  },
+  {
+   "analysis": "A4",
+   "detail": "7 rules, each within its need set",
+   "result": "pass"
+  },
+  {
+   "analysis": "A5",
+   "detail": "shared_wr_t: static, not revocable, single writer writer_t; writer_mem_t: static, not revocable, single writer writer_t",
+   "result": "pass"
+  },
+  {
+   "analysis": "A6",
+   "detail": "F = D = {(writer_t, reader_t)}; F+ = D+",
+   "result": "pass"
+  },
+  {
+   "analysis": "A7",
+   "detail": "vacuous: no domain holds a domain permission and no delegation exists",
+   "result": "pass"
+  },
+  {
+   "analysis": "A8",
+   "detail": "8 grants, each allowed by its rule",
+   "result": "pass"
+  }
+ ],
+ "configuration": {
+  "console_input": [
+   {
+    "console_input": false,
+    "domain_index": 0,
+    "subject": "G0"
+   },
+   {
+    "console_input": false,
+    "domain_index": 1,
+    "subject": "G1"
+   }
+  ],
+  "variants": []
+ },
+ "flows": [
+  {
+   "declared": "yes",
+   "from_subject": "G0",
+   "to_subject": "G1",
+   "via_object": "shared_page"
+  },
+  {
+   "declared": "no",
+   "from_subject": "G0",
+   "to_subject": "G1",
+   "via_object": "g0_frame"
+  }
+ ],
+ "grants": [
+  {
+   "class": "memory",
+   "derived": {
+    "flags": "0xdf",
+    "gpa": "0x80000000",
+    "size": "0x4000000"
+   },
+   "object": "g0_window",
+   "permissions": [
+    "execute",
+    "map",
+    "read",
+    "write"
+   ],
+   "source": "allow writer_t writer_mem_t : memory { read write execute map };",
+   "subject": "G0"
+  },
+  {
+   "class": "memory",
+   "derived": {
+    "flags": "0xd7",
+    "gpa": "0x84000000",
+    "size": "0x1000"
+   },
+   "object": "shared_page",
+   "permissions": [
+    "map",
+    "read",
+    "write"
+   ],
+   "source": "allow writer_t shared_wr_t : memory { read write map };",
+   "subject": "G0"
+  },
+  {
+   "class": "channel",
+   "derived": null,
+   "object": "channel0",
+   "permissions": [
+    "send"
+   ],
+   "source": "allow writer_t shared_wr_t : channel { send };",
+   "subject": "G0"
+  },
+  {
+   "class": "memory",
+   "derived": {
+    "flags": "0xd7",
+    "gpa": "0x84001000",
+    "size": "0x1000"
+   },
+   "object": "g0_frame",
+   "permissions": [
+    "map",
+    "read",
+    "write"
+   ],
+   "source": "allow writer_t writer_mem_t : memory { read write execute map };",
+   "subject": "G0"
+  },
+  {
+   "class": "memory",
+   "derived": {
+    "flags": "0xdf",
+    "gpa": "0x80000000",
+    "size": "0x4000000"
+   },
+   "object": "g1_window",
+   "permissions": [
+    "execute",
+    "map",
+    "read",
+    "write"
+   ],
+   "source": "allow reader_t reader_mem_t : memory { read write execute map };",
+   "subject": "G1"
+  },
+  {
+   "class": "memory",
+   "derived": {
+    "flags": "0x53",
+    "gpa": "0x84000000",
+    "size": "0x1000"
+   },
+   "object": "shared_page",
+   "permissions": [
+    "map",
+    "read"
+   ],
+   "source": "allow reader_t shared_wr_t : memory { read map };",
+   "subject": "G1"
+  },
+  {
+   "class": "channel",
+   "derived": null,
+   "object": "channel0",
+   "permissions": [
+    "receive"
+   ],
+   "source": "allow reader_t shared_wr_t : channel { receive };",
+   "subject": "G1"
+  },
+  {
+   "class": "memory",
+   "derived": {
+    "flags": "0x53",
+    "gpa": "0x84001000",
+    "size": "0x1000"
+   },
+   "object": "g0_frame",
+   "permissions": [
+    "map",
+    "read"
+   ],
+   "source": "allow reader_t writer_mem_t : memory { read map };",
+   "subject": "G1"
+  }
+ ],
+ "identity": {
+  "configuration_identity": "27ea2f995e2d5e19c61b2e51874729503ecec63121beff0563c9e611d0ba1c99",
+  "core_identity": "3f180cc398b50e554c2de4fadb522870dd188ad5ee97f1afa1617546d5386ae8",
+  "labeling_identity": "e4c4a1e4795cdb7973e1f05bf89e7a072ca96463924dbf3e29ecbf9a8bd25cc8",
+  "manifest_identity": "a35e0eb25bc4c959ced23067c76a4eb1abf32cc765fb163dc2bcc15a2ed97a47",
+  "policy_identity": "825f79b4c506c3dad1cebfcff7c856753945292ea46b6be2386710665415b61b"
+ },
+ "labeling": {
+  "objects": [
+   {
+    "bytes": "0x4000000",
+    "class": "memory",
+    "hpa": "0x110000000",
+    "name": "g0_window",
+    "type": "writer_mem_t"
+   },
+   {
+    "bytes": "0x4000000",
+    "class": "memory",
+    "hpa": "0x114000000",
+    "name": "g1_window",
+    "type": "reader_mem_t"
+   },
+   {
+    "bytes": "0x1000",
+    "class": "memory",
+    "hpa": "0x118000000",
+    "name": "shared_page",
+    "type": "shared_wr_t"
+   },
+   {
+    "class": "channel",
+    "name": "channel0",
+    "object": "shared_page",
+    "type": "shared_wr_t"
+   },
+   {
+    "bytes": "0x20000",
+    "class": "memory",
+    "hpa": "0x102000000",
+    "name": "accepted_image",
+    "type": "monitor_mem_t"
+   },
+   {
+    "bytes": "0x20000",
+    "class": "memory",
+    "hpa": "0x102020000",
+    "name": "pool",
+    "type": "monitor_mem_t"
+   },
+   {
+    "bytes": "0x28000",
+    "class": "memory",
+    "hpa": "0x102040000",
+    "name": "hart_region",
+    "type": "monitor_mem_t"
+   },
+   {
+    "bytes": "0x3c000",
+    "class": "memory",
+    "hpa": "0x102068000",
+    "name": "mvp_region",
+    "type": "monitor_mem_t"
+   },
+   {
+    "bytes": "0x4a7000",
+    "class": "memory",
+    "hpa": "0x108000000",
+    "name": "staging",
+    "type": "monitor_mem_t"
+   },
+   {
+    "bytes": "0x1000",
+    "class": "memory",
+    "hpa": "0x118001000",
+    "name": "g0_frame",
+    "type": "writer_mem_t"
+   }
+  ],
+  "subjects": [
+   {
+    "name": "monitor",
+    "type": "monitor_t"
+   },
+   {
+    "domain_index": 0,
+    "name": "G0",
+    "type": "writer_t"
+   },
+   {
+    "domain_index": 1,
+    "name": "G1",
+    "type": "reader_t"
+   }
+  ]
+ },
+ "objects": [
+  {
+   "class": "memory",
+   "extent": {
+    "base": "0x110000000",
+    "size": "0x4000000"
+   },
+   "name": "g0_window",
+   "type": "writer_mem_t"
+  },
+  {
+   "class": "memory",
+   "extent": {
+    "base": "0x114000000",
+    "size": "0x4000000"
+   },
+   "name": "g1_window",
+   "type": "reader_mem_t"
+  },
+  {
+   "class": "memory",
+   "extent": {
+    "base": "0x118000000",
+    "size": "0x1000"
+   },
+   "name": "shared_page",
+   "type": "shared_wr_t"
+  },
+  {
+   "class": "channel",
+   "extent": {
+    "base": "0x118000000",
+    "size": "0x1000"
+   },
+   "name": "channel0",
+   "type": "shared_wr_t"
+  },
+  {
+   "class": "memory",
+   "extent": {
+    "base": "0x102000000",
+    "size": "0x20000"
+   },
+   "name": "accepted_image",
+   "type": "monitor_mem_t"
+  },
+  {
+   "class": "memory",
+   "extent": {
+    "base": "0x102020000",
+    "size": "0x20000"
+   },
+   "name": "pool",
+   "type": "monitor_mem_t"
+  },
+  {
+   "class": "memory",
+   "extent": {
+    "base": "0x102040000",
+    "size": "0x28000"
+   },
+   "name": "hart_region",
+   "type": "monitor_mem_t"
+  },
+  {
+   "class": "memory",
+   "extent": {
+    "base": "0x102068000",
+    "size": "0x3c000"
+   },
+   "name": "mvp_region",
+   "type": "monitor_mem_t"
+  },
+  {
+   "class": "memory",
+   "extent": {
+    "base": "0x108000000",
+    "size": "0x4a7000"
+   },
+   "name": "staging",
+   "type": "monitor_mem_t"
+  },
+  {
+   "class": "memory",
+   "extent": {
+    "base": "0x118001000",
+    "size": "0x1000"
+   },
+   "name": "g0_frame",
+   "type": "writer_mem_t"
+  }
+ ],
+ "policy": {
+  "classes": [
+   {
+    "name": "memory",
+    "permissions": [
+     "read",
+     "write",
+     "execute",
+     "map"
+    ]
+   },
+   {
+    "name": "channel",
+    "permissions": [
+     "send",
+     "receive"
+    ]
+   }
+  ],
+  "rules": [
+   {
+    "class": "memory",
+    "permissions": [
+     "read",
+     "write",
+     "execute",
+     "map"
+    ],
+    "source": "writer_t",
+    "target": "writer_mem_t",
+    "text": "allow writer_t writer_mem_t : memory { read write execute map };"
+   },
+   {
+    "class": "memory",
+    "permissions": [
+     "read",
+     "write",
+     "map"
+    ],
+    "source": "writer_t",
+    "target": "shared_wr_t",
+    "text": "allow writer_t shared_wr_t : memory { read write map };"
+   },
+   {
+    "class": "channel",
+    "permissions": [
+     "send"
+    ],
+    "source": "writer_t",
+    "target": "shared_wr_t",
+    "text": "allow writer_t shared_wr_t : channel { send };"
+   },
+   {
+    "class": "memory",
+    "permissions": [
+     "read",
+     "write",
+     "execute",
+     "map"
+    ],
+    "source": "reader_t",
+    "target": "reader_mem_t",
+    "text": "allow reader_t reader_mem_t : memory { read write execute map };"
+   },
+   {
+    "class": "memory",
+    "permissions": [
+     "read",
+     "map"
+    ],
+    "source": "reader_t",
+    "target": "shared_wr_t",
+    "text": "allow reader_t shared_wr_t : memory { read map };"
+   },
+   {
+    "class": "channel",
+    "permissions": [
+     "receive"
+    ],
+    "source": "reader_t",
+    "target": "shared_wr_t",
+    "text": "allow reader_t shared_wr_t : channel { receive };"
+   },
+   {
+    "class": "memory",
+    "permissions": [
+     "read",
+     "map"
+    ],
+    "source": "reader_t",
+    "target": "writer_mem_t",
+    "text": "allow reader_t writer_mem_t : memory { read map };"
+   }
+  ],
+  "types": [
+   "monitor_t",
+   "writer_t",
+   "reader_t",
+   "writer_mem_t",
+   "reader_mem_t",
+   "shared_wr_t",
+   "monitor_mem_t"
+  ]
+ },
+ "scenario": "remap",
+ "schema": "be-mvp-authority-report-v4",
+ "states": [
+  {
+   "index": 0,
+   "name": "A",
+   "pages": [
+    {
+     "object": "shared_page",
+     "rights": {
+      "G0": [
+       "read",
+       "write"
+      ],
+      "G1": []
+     }
+    },
+    {
+     "object": "g0_frame",
+     "rights": {
+      "G0": [
+       "read",
+       "write"
+      ],
+      "G1": [
+       "read"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "index": 1,
+   "name": "B",
+   "pages": [
+    {
+     "object": "shared_page",
+     "rights": {
+      "G0": [],
+      "G1": [
+       "read"
+      ]
+     }
+    },
+    {
+     "object": "g0_frame",
+     "rights": {
+      "G0": [
+       "read",
+       "write"
+      ],
+      "G1": [
+       "read"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "index": 2,
+   "name": "C",
+   "pages": [
+    {
+     "object": "shared_page",
+     "rights": {
+      "G0": [
+       "read"
+      ],
+      "G1": [
+       "read"
+      ]
+     }
+    },
+    {
+     "object": "g0_frame",
+     "rights": {
+      "G0": [
+       "read",
+       "write"
+      ],
+      "G1": [
+       "read"
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "subjects": [
+  {
+   "domain_index": 0,
+   "name": "G0",
+   "type": "writer_t"
+  },
+  {
+   "domain_index": 1,
+   "name": "G1",
+   "type": "reader_t"
+  }
+ ],
+ "union": [
+  {
+   "object": "shared_page",
+   "rights": {
+    "G0": [
+     "read",
+     "write"
+    ],
+    "G1": [
+     "read"
+    ]
+   }
+  },
+  {
+   "object": "g0_frame",
+   "rights": {
+    "G0": [
+     "read",
+     "write"
+    ],
+    "G1": [
+     "read"
+    ]
+   }
+  }
+ ]
+}
