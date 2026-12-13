@@ -4755,6 +4755,14 @@ that image's build, the monitor's ELF and boot image beside the boot
 ELF, and a gates' record holds none of those images (the README's open
 item 202).
 
+At the candidate, the gates' record's counts' record ends:
+
+```text
+BE_MVP_RESTART_COUNTS: n=2 m=13108220 p=15 k=18 j=53 taken=36 apart=62
+```
+
+The page's five numbers are its totals `n`, `m`, `p`, `k`, and `j`.
+
 `./mvp/mvp claim-ledger check` requires the clause to have its five
 counts, once each and in that order, and refuses a clause that does not.
 Until a clause row of the ledger's set cites the gates' record, it
@@ -4793,7 +4801,13 @@ The candidate's commit holds the target digests and the litmus record,
 derived again from a commit that the responsible human signed (the
 design's 7.2, point 3; the README's open item 194). M18 adds no litmus
 test. `./mvp/mvp verify` runs at the candidate with every suite, as a
-gate.
+gate. Its record at the candidate is
+`mvp/results/20261213-verify-m18-candidate/`; each suite's verdict there
+is the M16 candidate's record's
+(`mvp/results/20261207-verify-m16-candidate/`): `sequences`, `digests`,
+`token-equal`, `token-equal-cn`, `qualify`, and `litmus` PASS; `wp-arm`,
+`cn-arm`, and `cbmc-ring` OPEN; `cbmc-leaf-a` SUCCESSFUL; and
+`near-limit` LISTED.
 
 ### The model's gate
 

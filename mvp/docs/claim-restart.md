@@ -27,14 +27,14 @@ and `[j]`; then each is that record's total, in groups of three digits
 where it has more than three.
 
 > In the `restart` scenario, in the tested runs under emulation and with
-> honest HS code, each of [n] tested restarts, stopped at its completion
+> honest HS code, each of 2 tested restarts, stopped at its completion
 > point, had placed again its VS domain's kernel Image and device tree
 > as measured at launch, read there by a witness outside the monitor,
-> with none of the [m] canary words that its earlier run wrote in its
-> window and its response page left; each of [p] other tested restarts
-> reached its new run's init; each of [k] tested requests outside its
-> grant was refused; and each of [j] tested notifications was made
-> pending only at the receiver that the sealed configuration binds.
+> with none of the 13,108,220 canary words that its earlier run wrote in
+> its window and its response page left; each of 15 other tested
+> restarts reached its new run's init; each of 18 tested requests
+> outside its grant was refused; and each of 53 tested notifications was
+> made pending only at the receiver that the sealed configuration binds.
 
 ## Required limit
 
@@ -61,6 +61,32 @@ where it has more than three.
 > can raise its own. The word that FID 5 returns is. A restart is not
 > measured: the log and its registers are those of the launch. Stage 1
 > is not asserted of `restart`'s images.
+
+## The candidate
+
+The candidate is one tree of this repository:
+`8a3e3456153eef81ed03a1d1db1a5aa0e7cd749d`, the tree at which the gates
+passed on 2026-12-13. The ledger names it. It is named by its tree
+because the responsible human's sign-off gives a commit another name and
+keeps its tree: `git log --format='%H %T'` finds the commit of this line
+that has it.
+
+The gates' records are under `mvp/results/`:
+
+- `20261213-m18-candidate/`
+  ([rc.txt](../results/20261213-m18-candidate/rc.txt)): the tool lock,
+  `check`, `evaluate`, the U-Boot rehearsal, `kernel-repro`,
+  `model-check`, and the model's evaluator. Each claim row of the
+  ledger's fifth set cites its `MANIFEST.sha256`;
+- `20261213-cheri-check-m18-candidate/`
+  ([README](../results/20261213-cheri-check-m18-candidate/README.md)):
+  the CHERI check;
+- `20261213-verify-m18-candidate/`
+  ([README](../results/20261213-verify-m18-candidate/README.md)):
+  `verify`, with every suite.
+
+The records name the candidate's commit as it was when the gates ran,
+before its sign-off, and the same tree.
 
 ## Where the evidence is
 

@@ -3291,11 +3291,11 @@
       "scope": "M18: restart, notifications, and a management vocabulary, under emulation, in restart's own images and its test images, on QEMU's virt machine. No row here is part of MVP 1.0's claim, of the M11 candidate's, of the M15 candidate's, or of the M16 candidate's, and none is about a released image.",
       "page": "claim-restart.md",
       "opensbi_commit": "ed70256dd22c09962d146e433834239825ef0616",
-      "candidate_tree": null,
+      "candidate_tree": "8a3e3456153eef81ed03a1d1db1a5aa0e7cd749d",
       "claims": [
         {
           "id": "M18-C01",
-          "claim": "In the `restart` scenario, in the tested runs under emulation and with honest HS code, each of [n] tested restarts, stopped at its completion point, had placed again its VS domain's kernel Image and device tree as measured at launch, read there by a witness outside the monitor, with none of the [m] canary words that its earlier run wrote in its window and its response page left;",
+          "claim": "In the `restart` scenario, in the tested runs under emulation and with honest HS code, each of 2 tested restarts, stopped at its completion point, had placed again its VS domain's kernel Image and device tree as measured at launch, read there by a witness outside the monitor, with none of the 13,108,220 canary words that its earlier run wrote in its window and its response page left;",
           "methods": [
             "adversarial test",
             "semantic checker",
@@ -3331,12 +3331,17 @@
               "path": "mvp/docs/log-profile.md",
               "sha256": "fb086cc15ed9c5cb10cd57595d75efb0390734795be8a08224c0c27b6732f9f3",
               "note": "The measurement log's profile: the launch records of each VS domain's kernel Image and device tree are of the bytes as placed in its window (kernel-image at the window's HPA plus 0x200000, device-tree at plus 0x3e00000), each by its SHA-256. The build makes each image's reference manifest from its inputs (mvp/tools/gen-reference.py), and the capture checker holds each run's log to it. A restart adds no record (the design's 4.11): the ranges that an n line names are the launch's, measured at launch."
+            },
+            {
+              "path": "mvp/results/20261213-m18-candidate/MANIFEST.sha256",
+              "sha256": "46ff341d0ee98a2bce5da7cb8b286fa7776bbaf42d10f9c3968465897ce47275",
+              "note": "Its host/records/restart-counts.txt, which tests/check-restart.py counts wrote: its head (the schema, the SHA-256 of mvp/scenarios/restart/tests.json, of mvp/tests/restart-cases.json, and of restart's expectation, and the rule); its apart lines; an n line for each counted run of t-canary, with its image's SHA-256, its log reference's (the one that judged the attempt), and the restarting VS domain's kernel Image and device tree as placed, and m lines for its earlier run's fill words, each line naming its attempt's stem and the SHA-256 of that attempt's judge's record under host/qemu/restart-tests/, whose last line is BE_MVP_RESTART: PASS findings=0; the log references that its n lines name, with their pins, under host/restart-tests/references/gcc/; and its totals on its last line, BE_MVP_RESTART_COUNTS: n=2 m=13108220 p=15 k=18 j=53 taken=36 apart=62, 2 and 13,108,220 among them, which the ledger's check derives again, line for line, from this record and the candidate's tree, and ties to this count."
             }
           ]
         },
         {
           "id": "M18-C02",
-          "claim": "each of [p] other tested restarts reached its new run's init;",
+          "claim": "each of 15 other tested restarts reached its new run's init;",
           "methods": [
             "semantic checker",
             "emulation"
@@ -3366,12 +3371,17 @@
               "path": "mvp/tests/check-capture.py",
               "sha256": "99f530b28eedb35f660860c84ffe580d71ad8a917f7b4fd529eae9e6f2d4b183",
               "note": "The capture checker, on every run, against the image's expectation, which tools/gen-scenario.py makes from restart's scenario: each VS domain's lines once, the copies' COPY_FILLED lines, and the management rows with their runs. Of a restart it holds each DOMAIN_RESTARTED line right after the management line of its request, its new run the next, its sha256 the VS domain's launch register (a restart moves no register), and its totals the run that ended; and each later run's TICK_PROBE after its DOMAIN_RESTARTED."
+            },
+            {
+              "path": "mvp/results/20261213-m18-candidate/MANIFEST.sha256",
+              "sha256": "46ff341d0ee98a2bce5da7cb8b286fa7776bbaf42d10f9c3968465897ce47275",
+              "note": "Its host/records/restart-counts.txt: a p line for each restart of restart's own counted runs, each naming its attempt's stem, the SHA-256 of its judge's record under host/qemu/, whose last line is BE_MVP_RESTART: PASS findings=0, and the console's line numbers of its DOMAIN_RESTARTED and of its new run's init; the apart lines of the off copies' runs; and its totals on its last line, 15 among them, which the ledger's check derives again, line for line, from this record and the candidate's tree, and ties to this count."
             }
           ]
         },
         {
           "id": "M18-C03",
-          "claim": "each of [k] tested requests outside its grant was refused;",
+          "claim": "each of 18 tested requests outside its grant was refused;",
           "methods": [
             "adversarial test",
             "semantic checker",
@@ -3408,12 +3418,17 @@
               "path": "mvp/tests/check-restart.py",
               "sha256": "5c928415872c3ac74a835f833db3d8cca985370c8f206bbc28b8f63f6caef696",
               "note": "The judge and the counter. The judge holds each of hart 0's audit lines, by its regular expression, to the expectation's, in order (order_findings()). The counter makes a k unit of each audit line BE_MVP:MGMT ... result=-4 (SBI_ERR_DENIED), paired, in its requester's run and in order, with that guest's account MVPINIT 23 DONE ... error=-4 of the same function; a pair that differs in its function, or counts that differ, refuse the record. Refusals answered SBI_ERR_INVALID_PARAM or SBI_ERR_INVALID_STATE are not counted."
+            },
+            {
+              "path": "mvp/results/20261213-m18-candidate/MANIFEST.sha256",
+              "sha256": "46ff341d0ee98a2bce5da7cb8b286fa7776bbaf42d10f9c3968465897ce47275",
+              "note": "Its host/records/restart-counts.txt: a k line for each counted refusal, each naming its attempt's stem, the SHA-256 of its judge's record, the request's sequence number, function, and target, and the console's line numbers of the audit line and of the requester's account; and its totals on its last line, 18 among them, which the ledger's check derives again, line for line, from this record and the candidate's tree, and ties to this count."
             }
           ]
         },
         {
           "id": "M18-C04",
-          "claim": "and each of [j] tested notifications was made pending only at the receiver that the sealed configuration binds.",
+          "claim": "and each of 53 tested notifications was made pending only at the receiver that the sealed configuration binds.",
           "methods": [
             "adversarial test",
             "semantic checker",
@@ -3449,6 +3464,11 @@
               "path": "mvp/tests/check-restart.py",
               "sha256": "5c928415872c3ac74a835f833db3d8cca985370c8f206bbc28b8f63f6caef696",
               "note": "The judge and the counter. The judge holds each of hart 0's audit lines, by its regular expression (the target, its run, the bits), to the expectation's, in order (order_findings()); each take of the boot to bits delivered to its run before it (bits_findings()); and each DOMAIN_RESTARTED's notices to those that the row declares, else to each receiver of a binding from the restarted VS domain with a restart bit whose own end had not come, each declared notice to be received, pending (notice_findings()). The counter makes a j unit of each notify's audit line with result 0 and of each notice's line pending, taken where its receiver's run's FID 5 returned each of its bits after the line. A taken unit's witness is the receiver's own FID 5 word, as its guest printed it, which the judge holds; an untaken unit's is hart 0's line, printed only after the receiver's hart reported the bits pending, held to the run's expectation. No counted unit rests on the oracle's reads of a pending word: the rows that declare them are all apart."
+            },
+            {
+              "path": "mvp/results/20261213-m18-candidate/MANIFEST.sha256",
+              "sha256": "46ff341d0ee98a2bce5da7cb8b286fa7776bbaf42d10f9c3968465897ce47275",
+              "note": "Its host/records/restart-counts.txt: a j line for each counted notification, each naming its attempt's stem, the SHA-256 of its judge's record, its sender and the sender's run, its receiver and the receiver's run, its bits, how it was sent (notify or notice), the console's line number of its audit line or receipt, and that of the take that returned its last bit, or - where none did; and its totals on its last line, 53 and the 36 taken among them, which the ledger's check derives again, line for line, from this record and the candidate's tree, and ties to this count."
             }
           ]
         }

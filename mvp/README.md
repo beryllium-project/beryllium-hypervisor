@@ -1765,7 +1765,10 @@ plan, "Architecture" and "The triggers for Instance 3").
   record and the target digests are derived again, once, from a commit
   that the responsible human signed, and never from an unsigned one
   (open item 194); the candidate's commit holds them, and the gates of
-  the design's 7.3 run there.
+  the design's 7.3 run there. At the candidate, the litmus record and
+  the target digests were derived again at the signed commit `28cada46`
+  (item 194), and the ten gates of the design's 7.3, the board's build
+  gate among them, ran there (2026-12-13).
 - **Hart region** (port rule `hart-region`, `src/mvp-layout.h`). A NOLOAD
   region of two 64 KiB blocks at `0x1_0204_4000`, right after B7's pool,
   in the pool's segment (Q1). Each block holds the hart's 8 KiB trusted
@@ -15356,13 +15359,19 @@ M5's reset rule.
     Each suite's verdict was the M16 candidate's record's. That tree
     differs from the range's last in no path that `verify` reads; the
     run and the records that it derived are scratch, kept outside the
-    tree. The range was signed on 2026-12-11 (`09ff2432`). The records
-    of point 3, with the ledger's pins of C-54 and C-56 and the M16
-    candidate's set's pin of the litmus record, come with M18-4's
-    candidate, the commit at which the gates of 7.3 run: it derives
-    them again, once, from a commit that the responsible human signed,
-    and never from an unsigned one. Before that commit the records name
-    `5416822e`. Open.
+    tree. The range was signed on 2026-12-11 (`09ff2432`). M18-4's
+    candidate, the commit at which its gates ran, derives the records
+    again at the signed `28cada46`: no later commit, to the candidate,
+    changes a path that they bind (the derivation moved the records'
+    target lines, the litmus record's four ELF lines (`two-guests`' two
+    and `remap`'s two), one symbol's line (`be_mvp_runtime_main@gcc`)
+    and its digest in `L1.litmus`, two of the target digests' lines
+    (`mvp/src/mvp-sbi.c` and `mvp/src/mvp.h`), and the ledger's pins of
+    C-54, C-56, and M16-C06). `./mvp/mvp verify` then ran at the
+    candidate with every suite, as a gate. The binding stays: a later
+    change to a path that the records bind, the plain guest's Image size
+    among them (item 151's mechanism), needs the same re-derivation.
+    Closed.
 195. **A wait of `restart`'s roles runs on through a pause
     (M18-3b).** Each wait (`A`, `I`, `N`, `D`, and VS domain 1's
     first read of the stage) gives up after 10 s of the guest's
