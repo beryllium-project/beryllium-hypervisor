@@ -2102,8 +2102,7 @@ public push now.
   derived again, the gates at the candidate, the clause's counts, the
   records, the review round, the departures and readings, and M18's
   result, which has no page of its own), proposed on 2026-12-13, and
-  accepted when its commits are on this `main` with the responsible
-  human's sign-off.
+  accepted on 2026-12-13 at `55edb503`.
 - `mvp-m19-plan.md`: the bounded plan of milestone M19, the second
   board's platform record, which the MVP plan lists among MVP 2.0's
   contents apart from its seven steps (S3-C.2: "the K3 Mini-ITX as a
@@ -2193,6 +2192,34 @@ public push now.
   M20-4, the words and the gates for each result, under emulation, and
   nothing on the board. Proposed 2026-12-11, and accepted on
   2026-12-11 at `cf202895`.
+- `mvp-m21-plan.md`: the bounded plan of milestone M21, MVP 2.0's step
+  (7) in the MVP plan (S3-C.2): attestation over M9's measurement log
+  with a simulated root of trust, a minor release by Plan revision
+  S3-F, which lets its plan choose the root. It chooses a program on
+  the workstation, the lab root, which takes a verifier's challenge,
+  launches the enrolled emulated build itself, appraises the whole run
+  as the accepted capture checker does, replays the monitor's launch
+  log into registers of its own, and only then signs at most one
+  report of the launch, which a verifier appraises against the build's
+  enrolment and references; S3-C.5's default, the reset dongle holding
+  the registers, is not taken, and is named for a later plan. What the
+  monitor records and what it does not give; what the standards ask
+  for each of S3-C.2's conditions; twelve requirements; the design that
+  the plan sets (the roles and the enrolment, one run, the report as an
+  EAT in a COSE_Sign1 envelope under a profile of the project's own,
+  key custody and direct trust, a launch-attempt count and a version
+  floor, sealed blobs released only after the root's appraisal, the
+  checks with their stores and keys, the emulator's own read of the
+  monitor's memory, and what a record holds); sixteen rules; fourteen
+  decisions for the design; M21-1 to M21-4; soft limits; fifteen stops;
+  two decisions by name (an additive Revision 8 of the security model
+  admitted to stop condition 1's exception, and Q39's extension not in
+  M21); and Q1 to Q11. It changes no monitor source, firmware, or
+  target image; its one change to an input of the proofs' records, the
+  tool lock's, is a point of re-proof. It writes no eFuse, and runs
+  nothing on a board. Its acceptance would authorize the trial in
+  scratch and the writing of the design with Revision 8, and no
+  committed code. Proposed 2026-12-14.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its

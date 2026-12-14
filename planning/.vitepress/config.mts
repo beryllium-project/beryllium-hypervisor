@@ -736,6 +736,10 @@ export default defineConfig({
             link: '/mvp-m20-design'
           },
           {
+            text: 'MVP M21 plan: a signed report of the launch, from a simulated root (proposed 2026-12-14)',
+            link: '/mvp-m21-plan'
+          },
+          {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',
             link: '/h57-scaling-analysis'
           },
@@ -1528,6 +1532,10 @@ export default defineConfig({
             link: '/mvp-m20-design'
           },
           {
+            text: 'MVP M21 plan: a signed report of the launch, from a simulated root (proposed 2026-12-14)',
+            link: '/mvp-m21-plan'
+          },
+          {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',
             link: '/h57-scaling-analysis'
           },
@@ -2203,6 +2211,10 @@ export default defineConfig({
           {
             text: 'MVP M20 design: the first non-Linux VS domain (proposed 2026-12-11)',
             link: '/mvp-m20-design'
+          },
+          {
+            text: 'MVP M21 plan: a signed report of the launch, from a simulated root (proposed 2026-12-14)',
+            link: '/mvp-m21-plan'
           },
           {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',
