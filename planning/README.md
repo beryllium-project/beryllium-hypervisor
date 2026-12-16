@@ -2219,7 +2219,8 @@ public push now.
   tool lock's, is a point of re-proof. It writes no eFuse, and runs
   nothing on a board. Its acceptance would authorize the trial in
   scratch and the writing of the design with Revision 8, and no
-  committed code. Proposed 2026-12-14.
+  committed code. Proposed 2026-12-14, and accepted on 2026-12-15 at
+  `04c263d3`.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its
