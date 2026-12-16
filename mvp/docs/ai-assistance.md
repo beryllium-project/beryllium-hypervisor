@@ -2702,3 +2702,106 @@ holds the result.
 | The ledger's set in its result state, the page's section on the candidate, and the guide's and the README's result sentences | The result's scratch tool, a sub-agent's, read line by line by the owner session, which set it to the candidate | M18-4 |
 | The evidence record's section filled | A scratch tool by the drafter, read line by line by the owner session, which changed two of its rules and wrote the readings and the final text | M18-4 |
 | The records' pages, the planning pages' result lines, the root README's note, and this second part | The owner session | M18-4 |
+
+## 38. After the release: the MVP README's item 191, the management call's park
+
+This section covers the range that closes the MVP README's open item 191
+(from 2026-12-14), on the workstation: the dispatch's park after a
+management call, which `restart`'s images have had since M18-3c, in
+every image whose run accepts a management call; the image checker's
+rules for that park; two test switches, and four test rows in `anchor`'s
+images that make the item's crossing certain, with their judge, the
+capture checker's reading of them, and their runs in the evidence
+bundle; and the planning lines that M18's result and M21's plan had left
+stale. Two owner sessions made it, one after the other, each on
+`claude-opus-5.5`; between them a third session, on the same model,
+recorded the responsible human's limit for the test tools, and wrote the
+first session's decisions for the next part into a file for the
+sub-agent that took it up. Every sub-agent that wrote a design, code, a
+test, a tool, or a draft ran on `claude-opus-5.5`, in a clone of its own
+whose pushes were disabled, under a brief that named what it might read;
+the reviewer ran on `gpt-6.2-sol` at `max`, with its long-context tier,
+read-only. None had the board, and nothing ran on one.
+
+- **The design.** One sub-agent read the item, M18's design, and the
+  tree, read-only, and wrote the range's design before any code: where
+  the park is compiled; the image checker's rules for it, and their
+  limits; two test switches, one that makes the crossing happen in every
+  run and one that leaves the park out, for the controls; four rows that
+  run `restart`'s scripted roles in `anchor`'s images, since `anchor`'s
+  own programs cannot make the crossing; and their judge. The owner
+  session read it whole against the code, and decided each of its
+  choices in writing.
+- **The code, the tests, and the tools.** The same sub-agent wrote the
+  park's change with the image checker's rules, then the test switches,
+  each a part that the owner session read line by line, against the
+  dispatch's source and the images' instructions, before it said to go
+  on. When the first owner session was shut down, its sub-agents ended
+  with it. The second owner session started a fresh sub-agent from the
+  design, the owner's reviews and decisions, and its predecessor's
+  progress file; it wrote the rows and their images, their judge, the
+  capture checker's reading of a row's expectation, and the run tool's
+  and the bundle's parts, in three parts. The owner session read each
+  line by line, checked the premises that the rules rest on in the
+  monitor's source (among them the rows' floor of alternations, and the
+  one count of exits that a pause test's two transitions show), and
+  asked for one addition, that check of exits in the judge.
+- **The review.** Before the range was put together, one review round
+  read it: a sub-agent on `gpt-6.2-sol` at `max`, with its long-context
+  tier, read-only, given the range's last commit and copies of its
+  generated outputs, and none of the owner session's reviews or the
+  writers' reports. The first such sub-agent ended after ten minutes,
+  when the model service could not be reached, before it wrote anything;
+  a fresh one, on the same brief, read the range from the start. It
+  reported twelve findings: no blocker, six major, five minor, and one
+  nit. The owner session checked each against the tree before it
+  answered. It took four: the park's rules close `parked` and the
+  functions that the park and the dispatch trust not to return; the mark
+  of a row's expectation is held to a declared row; a plain monitor's
+  build must have the rows; and the rows' reader takes the guests'
+  canonical numbers alone. It took three in part: the phase read is
+  bound to the page whose request is posted, by the saved register that
+  formed the post's ring, and a returning function that reaches the
+  resume is refused, each rule's remaining limits stated in its words;
+  and the bundle holds each judge's record to its attempt, and the rows'
+  image check to the rows. It answered four in words, among them that a
+  test's passing run alone does not show where its hart took the order,
+  which the tests and their controls together show. One, on the bundle's
+  reader of every QEMU suite, it left to the MVP README's open item 210.
+  The writing sub-agent made the fixes, as a part of their own; the
+  owner session read every line and asked for two changes of words. The
+  fixes are in the commits that they correct.
+- **The checks.** The parts' checks ran in the sub-agents' clones, one
+  QEMU run at a time, among them five runs of each row alone and runs of
+  the four rows together. The range's commits are checked from clean
+  clones at scratch commits of the same trees, each check alone on the
+  workstation; each commit's message gives them.
+- **The planning lines.** The owner session brought up to date the lines
+  that M18's accepted result and M21's accepted plan had left saying
+  "proposed", and two more lines of the roadmap that a sub-agent on
+  `claude-opus-5.5`, reading the planning pages read-only for MVP 2.0's
+  release, had found stale: the status line of Revision 7 of the
+  security model, and the risk row on the verifier's inputs, which still
+  called the MVP README's open item 133 open.
+- **The limit.** Before the work began, the owner session set the
+  sub-agents' stops, among them 600 counted lines of test tools. When
+  the estimates passed it, the number went to the responsible human
+  before the excess was written; he set the limit at 3,200 counted lines
+  on 2026-12-14. The range's first code commit passes 600, and its
+  message states the limit.
+- **The held results.** Nothing of them is in this range, and no
+  sub-agent had them.
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| The range's design | A sub-agent, reading the tree read-only; read whole by the owner session, which decided its choices | The MVP README's item 191, on the responsible human's decision (2026-12-14) |
+| The park, the image checker's rules for it, and the test switches | The design's sub-agent, in two parts; every line read by the owner session | The design |
+| The rows, their judge, the capture checker's reading of them, and the run tool's and the bundle's parts | A second sub-agent, started from the design and the owner's files, in three parts; every line read by the owner session | The design |
+| The review round | A further sub-agent on `gpt-6.2-sol` at `max`, with its long-context tier, read-only, one round | The project's rule of one review round |
+| The review's fixes | The second sub-agent; every line read by the owner session | The review round's answers |
+| The README's and the guide's words | The owner session, from the coding sub-agents' drafts | The design |
+| The planning lines, the range's composition, the commit messages, the ledger's notes, and this section | The owner session | The MVP README's item 191 |
+| Every sign-off, every re-set limit, and every push to the public repository | The responsible human alone | Each his own act |
+
+No AI system accepted a result, re-set a limit, changed the claim's
+words, added a `Signed-off-by`, or pushed.

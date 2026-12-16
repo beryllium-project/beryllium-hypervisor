@@ -1608,15 +1608,16 @@ holds:
 
 | Path | Contents |
 | --- | --- |
-| `bundle.txt` | `schema`, `kind=development`, the source commit and tree state (`clean`, or `dirty changed=<n>`), the lock's and the closure's SHA-256, the lock check's status, one `scenario=` line per scenario with its SHA-256 (and, for `te-poc` and `anchor`, the report's and the policy's), the image count, the count of listed outputs that name the commit (`images_commit_named=`), the reference and export counts (`references=`, `log_exports=`), the capture checker's self-test and mutation lines, the policy check's lines, the QEMU totals, and the U-Boot rehearsal's lines: `rehearsal=` (its summary's last line, or `absent` or `stale`) and one `rehearsal_<case>=` line per case; where the build has `io-service` (M15-3f), its test suite's totals (`io_tests=`) and the twins' verdict (`io_test_twins=`), and since M15-4 its counts' last line (`io_counts=`); where it has `remap` (M16), its test suite's totals (`remap_tests=`) and its counts' last line (`remap_counts=`); where it has `restart` (M18), its test suite's totals with their `MARGIN` total (`restart_tests=`) and its counts' last line (`restart_counts=`), and among the QEMU totals the suite's `BE_MVP_QEMU_MARGIN` total |
+| `bundle.txt` | `schema`, `kind=development`, the source commit and tree state (`clean`, or `dirty changed=<n>`), the lock's and the closure's SHA-256, the lock check's status, one `scenario=` line per scenario with its SHA-256 (and, for `te-poc` and `anchor`, the report's and the policy's), the image count, the count of listed outputs that name the commit (`images_commit_named=`), the reference and export counts (`references=`, `log_exports=`), the capture checker's self-test and mutation lines, the policy check's lines, the QEMU totals, and the U-Boot rehearsal's lines: `rehearsal=` (its summary's last line, or `absent` or `stale`) and one `rehearsal_<case>=` line per case; where the build has `io-service` (M15-3f), its test suite's totals (`io_tests=`) and the twins' verdict (`io_test_twins=`), and since M15-4 its counts' last line (`io_counts=`); where it has `remap` (M16), its test suite's totals (`remap_tests=`) and its counts' last line (`remap_counts=`); where it has `restart` (M18), its test suite's totals with their `MARGIN` total (`restart_tests=`) and its counts' last line (`restart_counts=`), and among the QEMU totals the suite's `BE_MVP_QEMU_MARGIN` total; where it has `anchor`'s management test rows (the MVP README's item 191), their suite's totals (`anchor_tests=`) |
 | `tool-record.txt`, `tool-lock.conf` | The lock check's output while bundling, and the lock |
 | `scenario/` | `two-guests`' `scenario.json` and expectation files, and `scenario/te-poc/`, `scenario/anchor/`, and, where the build has them, `scenario/io-service/` (M15), `scenario/remap/` (M16), and `scenario/restart/` (M18), each with its `scenario.json`, `policy.te`, `authority-report.json`, and expectation files, each bound by SHA-256 to the generator's `SCENARIO.txt` |
 | `images.sha256` | The image manifest: every image and guest input, by SHA-256 and path relative to `build/mvp/` |
-| `records/` | The checks' outputs: the image checker on the images, variants, and probes with its mutation tests; the budgets; the platform probe's layout rule; the partition tool's self-test; the board tools' dry run; the capture checker's self-test and mutations; and `records/policy/`, the policy check on each scenario with its report, its self-test and mutations, and the build-time negatives; and `records/platform/`, the platform description's checks (M15-3a), where `check` made them. Where the build has `io-service` (M15-3f), the test images' check (`image-check-io-tests.txt`) and the twins' comparison (`io-test-twins.txt`). Where the build has `io-service`, also its own image check's record (`image-check-io-service.txt`) and, since M15-4, its counts' record (`io-counts.txt`). Where the build has `remap` (M16), its own image check's record (`image-check-remap.txt`), its test images' check (`image-check-remap-tests.txt`), and its counts' record (`remap-counts.txt`). Where it has `restart` (M18), the same three of its own (`image-check-restart.txt`, `image-check-restart-tests.txt`, and `restart-counts.txt`). The QEMU-only image check's record and the rehearsal driver's self-test stay under `build/mvp/records/`; the bundle does not keep them |
+| `records/` | The checks' outputs: the image checker on the images, variants, and probes with its mutation tests; the budgets; the platform probe's layout rule; the partition tool's self-test; the board tools' dry run; the capture checker's self-test and mutations; and `records/policy/`, the policy check on each scenario with its report, its self-test and mutations, and the build-time negatives; and `records/platform/`, the platform description's checks (M15-3a), where `check` made them. Where the build has `io-service` (M15-3f), the test images' check (`image-check-io-tests.txt`) and the twins' comparison (`io-test-twins.txt`). Where the build has `io-service`, also its own image check's record (`image-check-io-service.txt`) and, since M15-4, its counts' record (`io-counts.txt`). Where the build has `remap` (M16), its own image check's record (`image-check-remap.txt`), its test images' check (`image-check-remap-tests.txt`), and its counts' record (`remap-counts.txt`). Where it has `restart` (M18), the same three of its own (`image-check-restart.txt`, `image-check-restart-tests.txt`, and `restart-counts.txt`). Where it has `anchor`'s management test rows (item 191), their images' check (`image-check-anchor-tests.txt`). The QEMU-only image check's record and the rehearsal driver's self-test stay under `build/mvp/records/`; the bundle does not keep them |
 | `qemu/` | Every QEMU attempt's capture, checker output, checker record, and oracle record, with `attempts.tsv` and `summary.txt`, and the log's export, `<stem>.log.json`, beside each checker record that has one (below), and each `remap` attempt's judge record, `<stem>.remap.txt` (M16), and each `restart` attempt's, `<stem>.restart.txt`, a `MARGIN` one's too (M18) |
 | `qemu/io-tests/` | Where the build has `io-service` (M15-3f): its test runs (section 12), as `qemu/` holds its suite, `summary.txt`, `attempts.tsv`, and each attempt's capture, checker output, checker record, oracle record, boundary record, and judge's record (`<stem>.io.txt`), with a hooked image's hook record (`<stem>.breach.txt`) and its plan under `qemu/io-tests/breach/`; no disk image and no log export |
 | `qemu/remap-tests/` | Where the build has `remap` (M16): its test runs (section 14), as `qemu/io-tests/` holds `io-service`'s, with each attempt's judge's record (`<stem>.remap.txt`), an `UNMET` one's too, and a hooked image's hook record and its plan under `qemu/remap-tests/breach/`; no log export |
 | `qemu/restart-tests/` | Where the build has `restart` (M18): its test runs (section 15), likewise, with each attempt's judge's record (`<stem>.restart.txt`), a `MARGIN` one's too, and a hooked image's hook record and its plan under `qemu/restart-tests/breach/`; no log export |
+| `qemu/anchor-tests/` | Where the build has `anchor`'s management test rows (item 191): their runs (section 15), likewise, with each attempt's judge's record (`<stem>.mgmt.txt`); no log export |
 | `sessions/` | M7's typed sessions: `sessions.txt`, `sessions.tsv`, and each attempt's capture, checker output, checker record, oracle record, keys, nonce, session record, and waits, and its export, `log.json` (below), under `<toolchain>/<image>/attempt-<n>/` |
 | `references/` | Every post-link reference manifest with its pin, `<toolchain>/<image>.json` and `.sha256`, as `build/mvp/references/` holds them |
 | `restart-tests/references/gcc/` | Where the build has `restart` (M18-4): the log reference of each row that an `n` line of `records/restart-counts.txt` names, `<row>.json`, with its pin, `<row>.sha256`, as `build/mvp/restart-tests/references/gcc/` holds them, each the file whose SHA-256 the line's `reference_sha256=` gives; no other row's |
@@ -4571,6 +4572,53 @@ on `k3-like`, and on each further machine that the row names (four on
 capture checker under the row's end (`c-canary`'s, which declares two,
 under the one that its console shows), and by the judge with its row,
 whose verdict must be `PASS`.
+
+### `anchor`'s management test rows (the MVP README's item 191)
+
+A VS-domain hart that waits for the answer to its own management call
+may take, in one pass of its inbound ring, the answer and a peer's pause
+or terminate of it. `restart`'s images park such a hart in the dispatch
+after the call (M18-3c); since the range that closes the MVP README's
+item 191, every image whose run accepts a management call does,
+`anchor`'s and `io-service`'s among them.
+`mvp/scenarios/anchor/tests.json` declares four rows that make that
+crossing certain. They run scripted roles in `anchor`'s images, not
+`anchor`'s own programs: each VS domain's init runs `restart`'s roles
+with the row's script in its boot arguments (`be.steps=`). In each row
+VS domain 1 calls for a pause of VS domain 0, which is refused, and VS
+domain 0, after a handshake, orders VS domain 1 paused and terminated
+(`t-crossing-pause`) or terminated (`t-crossing-terminate`). The test
+switch ORDER_QUEUE makes hart 0 take both requests before it serves
+either and step VS domain 1's first, so that the order reaches VS domain
+1's hart in the same pass as its own answer. The tests pass because the
+hart parks; their controls, built without the park (NOPARK), fail at the
+guest's next exit after its call returns, a supervisor timer interrupt
+pending at its entry, before any further guest line (`BE_MVP:FAIL
+exception`, `BE_MVP:DETAIL domain=1 hart=2 cause=0x8000000000000005`).
+
+What a run is held to is derived from the row's two lists
+(`mvp/tests/check-mgmt.py`): the requester that does not wait before its
+call makes the first request; the floor of the VS domains' lines'
+alternations is 2, which the handshake and the calls fix; the capture
+checker holds the tests' runs to it, and the controls', which fail, to
+none. The capture checker reads a row's expectation by its mark
+(`mgmt_test`) and holds hart 0's management lines to the row's
+templates; the judge holds the calls, the answers, VS domain 1's silence
+after its call, the end, and, in the pause rows, that VS domain 1's two
+transitions have one `exits=`, no exit counted between them. Its record
+also states the order in which the two first requests were posted, with
+the gap in ticks, against the declared first. A test's run alone does
+not show where its hart took the order, in its call's wait or at its
+next tick, whose park prints the same lines; a control fails only if its
+hart takes the order in its call's wait, so the tests and their
+controls, run together in each check, show the crossing.
+
+`./mvp/mvp check` builds them (`anchor-tests`), checks each image
+(`anchor-test-image-check`), and runs each once (`anchor-test-check`): 4
+runs on `k3-like`. Not in the CHERI-aware monitor's check. The bundle
+holds each attempt's judge's record to its run and kind, each passing
+attempt's to `PASS findings=0`, and the rows' images' check to each
+row's image once; a plain monitor's build without the rows is refused.
 
 ### The hostile-monitor rows
 
