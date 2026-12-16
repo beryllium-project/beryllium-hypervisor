@@ -2771,6 +2771,15 @@ read-only. None had the board, and nothing ran on one.
   The writing sub-agent made the fixes, as a part of their own; the
   owner session read every line and asked for two changes of words. The
   fixes are in the commits that they correct.
+- **`restart`'s row.** The range also closes the MVP README's open item
+  206: one of `restart`'s test rows, `r15-10-restarting`, whose VS
+  domain 0 could end before its hart took a restart's notice, now waits
+  for the notice itself. The design's sub-agent proposed the change in
+  the design; the second sub-agent wrote it, as a part of its own after
+  the rows, and ran the row alone five times and in a run of `restart`'s
+  test rows; the owner session read it and the runs' lines before it
+  accepted it. It is the range's last commit, so that the responsible
+  human may leave it out.
 - **The checks.** The parts' checks ran in the sub-agents' clones, one
   QEMU run at a time, among them five runs of each row alone and runs of
   the four rows together. The range's commits are checked from clean
@@ -2799,6 +2808,7 @@ read-only. None had the board, and nothing ran on one.
 | The rows, their judge, the capture checker's reading of them, and the run tool's and the bundle's parts | A second sub-agent, started from the design and the owner's files, in three parts; every line read by the owner session | The design |
 | The review round | A further sub-agent on `gpt-6.2-sol` at `max`, with its long-context tier, read-only, one round | The project's rule of one review round |
 | The review's fixes | The second sub-agent; every line read by the owner session | The review round's answers |
+| The change of `r15-10-restarting`'s list, and its runs | The second sub-agent, a part of its own; read by the owner session | The MVP README's item 206 |
 | The README's and the guide's words | The owner session, from the coding sub-agents' drafts | The design |
 | The planning lines, the range's composition, the commit messages, the ledger's notes, and this section | The owner session | The MVP README's item 191 |
 | Every sign-off, every re-set limit, and every push to the public repository | The responsible human alone | Each his own act |

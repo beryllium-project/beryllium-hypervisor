@@ -15679,7 +15679,37 @@ M5's reset rule.
     whose receiver ended first. A row that waited for the notice itself
     (a take call, then `D` with bit 63, as in `t-notify-restarting`)
     would exclude the race by construction; that is a later change of
-    the rows, not M18's. Open.
+    the rows, not M18's. The range that closes item 191 makes that
+    change, in a commit of its own: that row's VS domain 0 list takes
+    its notices first and, after its call, waits for the notice itself
+    in place of the second
+    (`C5=0,S1,A1,I1,S2,A2,C3:1=-10,D0x8000000000000000,E`), as
+    `t-notify-restarting`'s list waits. The take, `C5`, is answered on
+    VS domain 0's own hart, with no request to hart 0, so the stages,
+    the switch's steps, and its hold do not move; the guests' grammar
+    requires a take before a `D`. The `D` polls once a millisecond of
+    the guest's own time until the run's bits hold bit 63, the restart's
+    notice's, and VS domain 0 ends only then. A notice that comes late
+    is waited for, up to the stall bound of VS domain 0's waits (10 s of
+    its own time, about 24 s of the time counter, below the row's run
+    budget of 2^28 ticks); past it, VS domain 0's stall line and its
+    failure end the run, the notice `not-delivered` at its shutdown, and
+    the judge fails the run. VS domain 1's list does not change. The
+    build makes again, for that row alone, VS domain 0's tree, its
+    expected launch register, which the row's monitor holds, the row's
+    expectation and reference, and the monitor's flat and boot images;
+    no other row's file changes, and neither the judge's rules nor the
+    capture checker's do. The row keeps its one switch, so it stays
+    apart from the counts, whose figures do not move. In five runs of
+    the row alone, outside any check, on the workstation's efficiency
+    cores, and in that row's run of a whole run of `restart`'s test rows
+    there, each run passed, one at its second attempt, its first over
+    the margin by its restart's path alone (item 200). In each of the
+    seven attempts hart 0's `BE_MVP:NOTICE` line said `pending`, VS
+    domain 0's guest took the notice before it printed its call's
+    answer, the `D` line came after the take with its bit held, and VS
+    domain 0's `DOMAIN_SHUTDOWN` line came 50,082 to 121,682 ticks (5.0
+    to 12.2 ms) after the notice's line. Closed.
 207. **`restart`'s park after a management call has no image rule (found
     in item 191's range).** The image checker's rules for the management
     call's park (item 191) apply to every image that links the request
