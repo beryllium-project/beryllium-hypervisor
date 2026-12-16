@@ -740,6 +740,10 @@ export default defineConfig({
             link: '/mvp-m21-plan'
           },
           {
+            text: 'MVP M21 design: a signed report of the launch, from a simulated root (proposed 2026-12-16)',
+            link: '/mvp-m21-design'
+          },
+          {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',
             link: '/h57-scaling-analysis'
           },
@@ -1536,6 +1540,10 @@ export default defineConfig({
             link: '/mvp-m21-plan'
           },
           {
+            text: 'MVP M21 design: a signed report of the launch, from a simulated root (proposed 2026-12-16)',
+            link: '/mvp-m21-design'
+          },
+          {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',
             link: '/h57-scaling-analysis'
           },
@@ -2215,6 +2223,10 @@ export default defineConfig({
           {
             text: 'MVP M21 plan: a signed report of the launch, from a simulated root (proposed 2026-12-14)',
             link: '/mvp-m21-plan'
+          },
+          {
+            text: 'MVP M21 design: a signed report of the launch, from a simulated root (proposed 2026-12-16)',
+            link: '/mvp-m21-design'
           },
           {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',

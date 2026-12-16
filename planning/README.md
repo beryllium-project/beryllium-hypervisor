@@ -2221,6 +2221,33 @@ public push now.
   scratch and the writing of the design with Revision 8, and no
   committed code. Proposed 2026-12-14, and accepted on 2026-12-15 at
   `04c263d3`.
+- `mvp-m21-design.md`: M21's design (its work package M21-2), the
+  second of the plan's three decisions, with the trial's record. It
+  comes with security model v1 Revision 8, on a signed report of the
+  launch from a simulated root, which the commit before the design's
+  appends to `security-model-v1.md`. It proposes two programs and a
+  module that they share, in Python 3.14 with its standard library
+  alone: a lab root that takes a verifier's challenge, reserves a
+  launch-attempt count durably, launches an enrolled build itself under
+  emulation by the harness's own commands for its row, appraises the
+  whole run with the accepted tools, replays the log, reads stream 0's
+  ranges from the stopped machine, and only then signs one report; and
+  a verifier that appraises it in the plan's order. It proposes the
+  report as an EAT in CBOR under a profile of the project's own, signed
+  as COSE_Sign1 with ESP256 by Fedora 44's `openssl` command, which
+  joins the tool lock as M21's one change to a bound input, a point of
+  re-proof. Under it, each store is a private directory named
+  explicitly, the count has two records, each scenario's name has a
+  floor, and a canary blob is released only after the root's appraisal
+  of the launch has passed. The page has the facts that it rests on,
+  the trial's record among them; the fourteen decisions that the plan
+  leaves to it; the runs and the cases that would show each invariant
+  of Revision 8, each case with its passing pair; the claim's words
+  proposed for the result; the build's work packages, gates, and soft
+  limits; what its sign-off decides by name; and eight questions. Its
+  acceptance would authorize M21-3, the build, and M21-4, the words and
+  the gates, under emulation, and nothing on a board. Proposed
+  2026-12-16.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its
