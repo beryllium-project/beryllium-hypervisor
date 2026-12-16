@@ -4289,3 +4289,477 @@ security_model_v1_revision_7_code_change=none
 security_model_v1_revision_7_model_change=none
 security_model_v1_revision_7_claim_change=none
 ```
+
+## Revision 8 (2026-12-16): a signed report of the launch, from a simulated root
+
+**Status.** Proposed by the commit that adds this section, on the public
+development line, where each commit is prepared unsigned and the
+responsible human signs it off and pushes it. If the commit that adds
+this section is on the public `main` with the responsible human's
+`Signed-off-by`, this revision is accepted as written. Any other answer
+needs a revised commit before the sign-off. The signed commit differs
+from the one reviewed only by that line and its committer date; if it
+must be rebased first, the internal record says so. The project's
+internal records keep both commit IDs and the instruction. This
+document's decision record, above, is not updated for a revision
+accepted this way: the signed commit on the public `main` is the
+record.
+
+This section belongs to the seventh of MVP 2.0's seven steps in the
+[MVP plan](mvp-plan.md) (S3-C.2): "attestation over M9's log with a
+simulated root of trust (D20), after M9's event semantics, the
+verifier's trust boundary, key custody, freshness, and replay rules are
+fixed". It is part of work package M21-2 of the accepted
+[M21 plan](mvp-m21-plan.md), whose acceptance decided, by name:
+"Security model v1 Revision 8 is admitted, by name, to the exception of
+the MVP plan's stop condition 1". It comes before M21's design, which is
+the next commit.
+
+- It is appended to this document's accepted text, which it quotes and
+  does not edit. Every change below is an addition to a named part, or
+  a reading of an accepted sentence; R8.7 lists the readings. Parts 1
+  to 7, Revisions 1 to 7, and the analyses, instances, claims, and
+  status records above keep their text. One pin of the claim ledger
+  changes with it (R8.8).
+- To Part 1 it adds two object classes and instances of a third, twelve
+  invariants, one attacker, what the new objects hold against the
+  accepted attackers, and seven rows of the trusted computing base. To
+  Parts 2 to 7 it adds nothing; R8.6 says how they read.
+- It selects no design. The M21 plan fixes the roles, the report's
+  envelope, and its one algorithm (its sections 5.1 and 5.3, and its
+  Q3); M21's design fixes the rest. This text speaks of a report, what
+  it binds, and the decisions about it, and of no encoding.
+- It implements, runs, proves, and tests nothing. Its invariants are
+  specification, asserted of no run: no accepted lab root, report, or
+  verifier exists.
+
+**Terms.** S3-D.2's, Revisions 3 to 7's, the M21 plan's, and these.
+
+- The **lab root**, called "the root" in this revision (a G-stage root
+  is always named in full), is a program on the workstation that holds
+  a key, a launch-attempt count, an enrolment, and sealed blobs, in a
+  store of its own. It is the MVP plan's "simulated" root of S3-C.5,
+  "scoped to storage and reporting". It launches and it reports; it is
+  not the target, and it is outside the machine.
+- The **verifier** is the role that RFC 9334 (the RATS architecture)
+  names, which appraises the root's reports: a second program, with a
+  store of its own. It is not M8's verifier image (`./mvp/mvp verify`).
+- The **target** is the emulated machine. The monitor is its measuring
+  part, as M9 made it, and its log is a self-report (R3.1). The
+  **relying party** reads the verifier's result.
+- A **challenge** names an enrolled build and carries a nonce that the
+  verifier draws. A **launch** is one run of that build, which the root
+  starts itself under emulation from the artifacts enrolled for it.
+- The **root's appraisal** is what the root checks of a launch before it
+  signs; a **report** is what it signs; the **verifier's appraisal** is
+  what the verifier checks of a report. Only the verifier's acceptance
+  is a positive appraisal.
+- **Enrolment** is an administrative act, apart from every report: it
+  tells the root and the verifier, each in a store of its own, which
+  key, and which builds, each may accept. A **build** is enrolled under
+  a scenario's stable name with a version number; a store's **floor**
+  for that name is the lowest version that it accepts; a build or a key
+  may be **retired**.
+- A **counter context** is a key with its count. The **launch-attempt
+  count** is reserved, one number for each challenge that the root
+  takes, before the launch. A number reserved and never used is allowed.
+- A **blob** is data that the root holds under a **policy**: a
+  scenario's name, a minimum version, and the measured values that a
+  launch must give. A **release** hands a blob's bytes to the caller of
+  a launch, on the workstation.
+- The **emulator's read** is the root's read of stream 0's ranges from
+  the stopped emulated machine at the end of a run (the M21 plan's Q5).
+
+**Facts.** *Fact* marks what a source shows. The sources: the accepted
+M21 plan's facts (its section 3.1, each with its own source); the log
+profile, version 1 (`mvp/docs/log-profile.md`); and the MVP line at the
+plan's commit, `04c263d3`, which this revision does not change. A trial
+under emulation, in scratch outside the project's repositories,
+informed this text and is not evidence for it.
+
+- *Fact*: in a run of the `complete` run class with Linux guests, hart 0
+  writes the log before any VS-domain hart starts; it prints the block
+  and the barrier's registers line before `BE_MVP:07`, and a terminal
+  registers line immediately before `BE_MVP:14` (the log profile, 3.2
+  and 4.5). The control hart's activation comes after the first two
+  (Revision 4's terms: the end of its boot work). The other run classes
+  differ (the same 3.2 and 4.5): a failure before the measurement prints
+  none of these lines, a failed gate or a log failure no registers line,
+  and a failure after the launch its terminal registers line before
+  hart 0's first `BE_MVP:FAIL` line, or none; `self-report-flip` prints
+  them all, with a self-report unlike the reference. None of them is
+  eligible (I56 (a)).
+- *Fact*: the checker takes lines from hart 0's unprefixed stream alone.
+  A `BE_MVP:19` or `BE_MVP:20` text in a VS domain's stream is that VS
+  domain's line, never a record (the log profile, 4.6; I18).
+- *Fact*: the log does not name what was launched. Two images'
+  reference manifests may expect one log, and `anchor`'s and
+  `self-report-flip`'s expect the same four registers (the M21 plan,
+  3.1, item 6), while their runs differ in `r0` and in the page.
+- *Fact*: nothing carries a challenge into the monitor before its log is
+  closed (the M21 plan, 3.1, item 7).
+- *Fact*: under emulation the harness's oracle reads the machine only
+  after it stops, through the emulator's private control channel
+  (`mvp/tests/qemu_oracle.py`).
+- *Fact*: ECDSA's verification accepts (r, n - s) wherever it accepts
+  (r, s), over the same bytes, so one report has more than one valid
+  signature; and whether a signer draws a new random value for each
+  signature or derives it deterministically is its implementation's
+  (RFC 9053, 2.1.1). A report's bytes therefore do not identify it.
+
+### R8.1 Part 1, object classes: the lab root and the report
+
+Part 1's table gains two rows, and one accepted row grows in its
+instances column. The other rows are unchanged.
+
+| Class | Instances today | Authority recorded in |
+| --- | --- | --- |
+| `lab root` (new) | none accepted. Under M21's design, one for each counter context, on the workstation, outside the machine | its enrolment, an administrative act. It holds no authority over any VS domain, and the policy names it nowhere |
+| `report` (new) | none accepted | none: a report grants nothing. It is the root's evidence of what it launched and observed, and the verifier's acceptance appraises it |
+| `measurement` (instances column, added) | … and, of a launch that a lab root reports, the log's page and registers as the report binds them | as Revision 3 reads the row. The report adds no authority |
+
+Four things about these classes.
+
+- **A report is not authority.** No `allow` rule names a report, a root,
+  a verifier, or a blob, and no type is added. A key identifier, a
+  count, and a build's name are identifiers, and identifiers are not
+  authority (S1 H03).
+- **The root is outside the machine.** It holds the key, the count, its
+  enrolment, the blobs, and the registers that it replays. The monitor
+  maps, places, and measures nothing of it, and nothing of the protocol
+  reaches a VS domain (I54).
+- **A blob is not a channel.** A release goes to the caller of a launch,
+  on the workstation, and never into the machine.
+- **A report is the evidence that Part 1's assets look ahead to.** Part
+  1 lists, among the assets, "when they exist, channels' direction and
+  rights, measurements, and attestation evidence" (R8.7).
+
+### R8.2 Part 1, invariants: I54 to I65
+
+Part 1's invariant table gains twelve rows after Revision 7's I53. I54
+to I63 are M21-R1 to M21-R10 of the M21 plan, in its order; I64 is its
+enrolment (its section 5.5), and I65 its emulator's read (its section
+5.7). M21-R11 and M21-R12, its checks and its claim, are not invariants.
+
+- **Scope.** The protocol's operations, under emulation: each
+  challenge; each launch that a lab root starts for one, whether it ends
+  signed, refused, unreported, or interrupted; a store's provisioning
+  and its recovery; each enrolment, retirement, and release; and each
+  of the verifier's appraisals and cancellations. Each invariant speaks
+  of the operations that it names. No accepted implementation of them
+  exists: a trial in scratch informed this text and is not evidence for
+  it, and M21's design defines the first. Of every image and run outside
+  them, the accepted text holds as it stands.
+- **Fixed-instance status:** "not applicable". No Model 0.1 or 0.2
+  obligation speaks of a report.
+- **Evidence:** none. R8.3 says what would show each. Until a result of
+  M21's is accepted, nothing here is claimed of any run.
+
+| # | Invariant | Fixed-instance obligation | Status beyond the fixed instance |
+| --- | --- | --- | --- |
+| I54 | **The machine and the log stand.** Nothing of the protocol reaches the monitor or a VS domain, and no target image changes: clauses (a) to (c) | not applicable | none; M21. I19, I20, and I53 hold as written |
+| I55 | **One challenge, one launch.** The count is durable before the launch, and a challenge drives at most one: clauses (a) to (d) | not applicable | none; M21 |
+| I56 | **The root signs only after its appraisal**: clauses (a) to (d) | not applicable | none; M21 |
+| I57 | **The root's own registers.** The root computes the four registers itself, by the log profile's replay of the block from hart 0's unprefixed stream, and compares them with the barrier's registers line and with the terminal one; a difference ends the challenge with no report. The page that it reports is the one printed at the barrier | not applicable | none; M21. R3.2 says what the registers bind |
+| I58 | **The report's binding**: clauses (a) to (e) | not applicable | none; M21 |
+| I59 | **Freshness and replay**: clauses (a) to (e) | not applicable | none; M21 |
+| I60 | **The verifier's appraisal**: clauses (a) to (d) | not applicable | none; M21 |
+| I61 | **Key custody**: clauses (a) to (d) | not applicable | none; M21 |
+| I62 | **The counters and the floor**: clauses (a) to (d) | not applicable | none; M21 |
+| I63 | **The release of a blob**: clauses (a) to (d) | not applicable | none; M21 |
+| I64 | **Enrolment.** Enrolment is an explicit administrative act, apart from every report. For a scenario's stable name, it records each build's version number, rising within that name, the SHA-256 of its reference manifest, and its launched artifacts' identities, one to one. The root and the verifier each keep their own, and each refuses a build that it does not hold, holds below its floor, or holds as retired, so that a disagreement between them can only refuse | not applicable | none; M21 |
+| I65 | **The emulator's read**: clauses (a) to (d) | not applicable | none; M21. S3-C.5's "independent text checks", in the one form that an emulator gives |
+
+**The clauses.**
+
+| Clause | Text |
+| --- | --- |
+| I54 (a) | No file under the paths of the M21 plan's M21-R1 changes, and every target image (the boot images, the monitors, the guests, and the firmware) stays byte for byte |
+| I54 (b) | Nothing of a challenge, a nonce, a report, a key, or a blob is typed, written, placed, or mapped into the machine. The root reads the console as data and writes nothing to it |
+| I54 (c) | The protocol adds no record to the log and extends no register beyond the launch's own measurements, which the monitor makes as in any boot; I19, I20, and I53 keep their scope. The root's replay and its read are not measurements, and add nothing to the log |
+| I55 (a) | A challenge names an enrolled build and carries a nonce of 32 bytes from the verifier's random source, drawn for that challenge alone |
+| I55 (b) | The root takes an exclusive lock on its store, reserves the next count, and makes it durable before anything of the launch |
+| I55 (c) | The root launches the build itself, under emulation, with copies of its enrolled artifacts alone, each checked against its enrolment first, and reads the console from the launch's first byte |
+| I55 (d) | A challenge drives at most one launch. A launch that ends without a report ends the challenge, whose nonce is never used again; a refused boot is not launched again |
+| I56 (a) | Only a run of the `complete` run class of a scenario with Linux guests is eligible |
+| I56 (b) | The root signs only after the run has ended as its run class declares, and the accepted capture checker has passed the whole capture, with the log profile's acceptance rule, against the enrolled expectation and reference |
+| I56 (c) | A refused boot, a truncated or an unexpected end, a second block, a block that the rule refuses, or a terminal registers line unlike the barrier's ends the challenge with no report |
+| I56 (d) | The root signs at most one report of each launch |
+| I58 (a) | A report binds the challenge's nonce and the enrolled build that the challenge named |
+| I58 (b) | It binds the launch-attempt count |
+| I58 (c) | It binds the identity of each artifact that the root gave the emulator: the boot ELF, the firmware, the firmware's device tree, the machine's options, and the emulator itself |
+| I58 (d) | It binds the four registers, the SHA-256 of the canonical page, and the SHA-256 of the capture that the root appraised; and, with the emulator's read, each range as read (I65) |
+| I58 (e) | It binds the origin, emulation; the root's key identifier; and its tool's identification of itself, marked as its own report. The reporter's fields are kept apart from the target's |
+| I59 (a) | The verifier keeps one challenge outstanding for each enrolled root |
+| I59 (b) | It refuses a report whose nonce is not the outstanding challenge's; one that arrives after its policy's time limit since the challenge, by its own clock; and one whose count is not above the last that it accepted under the same enrolled key |
+| I59 (c) | A challenge ends by acceptance, refusal, expiry, or cancellation. Its nonce is then consumed, and is never used again |
+| I59 (d) | Only an accepted report advances the count's mark, in the same durable step that consumes its nonce |
+| I59 (e) | A report's bytes are not its identity: a replay is refused by the nonce and the count, never by a digest of the report |
+| I60 (a) | The verifier checks, in order: the signature, under the enrolled key that the key identifier names; the profile, the algorithm, the origin, the debug state, and the tool's identification, against its policy; the nonce, the time limit, and the count (I59); the launched artifacts against the build that the challenge named, and that build's enrolment, floor, and retirement; the capture against the report's digest of it, then the log that the checker rebuilds from that capture against the page's digest and the registers; each record against the build's reference manifest, by the checker's comparison, where a self-report that differs is a refusal; and the emulator's read, whose absence is a refusal |
+| I60 (b) | Each step's result is recorded |
+| I60 (c) | Any failure is a refusal. Only a report that passes every step is accepted |
+| I60 (d) | A signed report is the root's evidence of what it launched and observed. Only the verifier's acceptance is a positive appraisal |
+| I61 (a) | The root makes its key once, in its private store on the workstation, outside every repository |
+| I61 (b) | The private key is never printed, or copied into a record, a log, a mount, an image, or a fixture, or committed. Tests use stores and keys made for each run alone |
+| I61 (c) | The verifier holds the root's public key by direct trust (RFC 9334, 7.4), through an administrative enrolment made after a check of that root. A public key carried with evidence is data, never a trust anchor |
+| I61 (d) | A new key is a new root, with a counter context of its own, enrolled anew. Retiring a key is an administrative act, after which the verifier refuses its reports |
+| I62 (a) | The count is reserved and made durable before each launch, under an exclusive lock on the store. It never decreases and never wraps, and unused numbers are allowed |
+| I62 (b) | On a fault that it can detect (a record missing, partial, malformed, or out of step, or the count exhausted), the root refuses to launch until it is provisioned again, explicitly, with a new key and counter context. It never starts again from zero on its own |
+| I62 (c) | Each store keeps a version floor for each scenario's name, raised only by enrolment, atomically and durably, and never lowered. The verifier refuses a report of a build below its floor; the root launches no such build and releases nothing to one |
+| I62 (d) | A rollback of the root's whole store is beyond what the root can detect, and (a) holds of a store that has not been rolled back. Against an old report, the verifier's outstanding nonce, its time limit, and its mark decide together (I59) |
+| I63 (a) | The root releases a blob only on a request made inside a launch's transaction, by that transaction's own caller |
+| I63 (b) | It releases it only if its own appraisal of the launch passed, as it must before it signs (I56, I57); the launch's build is enrolled, not retired, and at or above both the blob's minimum and the floor; and the launch's measured values (the page's digest and the four registers) equal the blob's |
+| I63 (c) | A refusal releases no byte |
+| I63 (d) | A release goes to the caller on the workstation, never into the machine. A blob is protected against a launch that does not meet its policy, and against nothing that holds the workstation's account |
+| I65 (a) | The root reads under emulation alone, after the run ends, from the stopped machine, through the harness's own reader |
+| I65 (b) | It reads at each base and length that the enrolled reference manifest names for stream 0, never at an address that the measured party gives |
+| I65 (c) | It binds each digest to its range, and compares it with the record of that range rebuilt from the console log, whose page digest the report binds, and with the build's. A missing or partial read is a refusal |
+| I65 (d) | The read shows equality at that stopped moment alone: not that the text was the same throughout the run, nor which instructions ran. Streams 1 to 3 stay the monitor's digests, checked against the build |
+
+**Readings that keep these exact.**
+
+| Of | Reading |
+| --- | --- |
+| I55 (c), "reads the console from the launch's first byte" | The console is the emulator's serial output into a file that the root makes empty before the emulator starts, and reads whole after the run |
+| I56 (a), "the `complete` run class" | The run class that the enrolled reference manifest declares. A probe image starts no Linux guest, and is not eligible |
+| I56 (b), "the accepted capture checker" | The checker as accepted, run unchanged. How the root runs it (its interpreter's flags, its environment) is the design's, which shows that its verdicts equal the harness's |
+| I57, "the one printed at the barrier" | A report says what the log said at the barrier, in a run that then ended as declared. It does not say that the register memory stayed unchanged to the end, which no line shows |
+| I58 (c), "the emulator itself" | Its executable, by its digest, as the tool lock pins it |
+| I59 (b), "by its own clock" | A clock that the verifier reads itself and that no message sets. The design names it |
+| I59 (c), "refusal" | The refusal of a report whose signature verified under the enrolled key. A message refused before its signature has verified is no report of that root and changes no state, so that a holder of records cannot end a challenge with a forgery (R8.4): the challenge stays outstanding until a report of the root's ends it, or it expires or is cancelled |
+| I60 (a), "in order" | After a preflight that reads the envelope's form, its key identifier, and whether a challenge is outstanding for that key, and that changes no state (I59 (c)'s reading). The design names it |
+| I62 (b), "out of step" | Among such faults, a crash between two of the root's own durable writes, which leaves them out of step: the root refuses, as for any other |
+| I63 (a), "inside a launch's transaction" | From the reservation of the launch's count until the command that made it has finished its optional release and dropped the store's lock, in one process that holds the lock throughout. Its caller is the one who ran that command |
+
+### R8.3 What would show each invariant
+
+No row here is evidence. Each says what kind of evidence a design is to
+name, in the claim ledger's vocabulary.
+
+| Invariant | What would show it |
+| --- | --- |
+| I54 | Every target image compared with the base's, byte for byte, and every path of M21-R1 unchanged; the log's checker on each reported run, with the log as the build expects |
+| I55 | Adversarial tests of the store: a root held after its durable reservation and killed there, then the next challenge's count above it; a challenge delivered twice; two at once |
+| I56 | Adversarial tests on runs that must not be signed (a refused boot, a truncated run, an unexpected end, a second block, a block that the rule refuses, a look-alike line in a VS domain's stream, a terminal line unlike the barrier's), each ending with no signature, beside a passing pair |
+| I57 | The same, with a record's digest changed and the printed registers kept; the root's replay of the log profile's test vector |
+| I58 | Two reports of one build that differ only in their nonce, count, capture's digest, and signature; the verifier's refusal of a report whose binding differs from its capture |
+| I59 | Adversarial tests at the verifier: another nonce, a nonce used twice, a late report, a count equal to or below the mark, each refused with the mark unchanged; and a message whose signature does not verify, refused with no change to any state (I59 (c)'s reading) |
+| I60 | Adversarial tests at the verifier, each validly signed report breaking one rule, and broken envelopes; each refused, with each step recorded |
+| I61 | A scan of every record and bundle for each test key's private material, with a seeded leak as its control; a store refused outside its private mode or inside a repository |
+| I62 | Adversarial tests of the store: each fault of I62 (b), with a root held between its two writes; a build below its floor |
+| I63 | Adversarial tests of the release: another build, below the blob's minimum, a retired build, outside a transaction, a run whose values differ; each releasing no byte |
+| I64 | Adversarial tests of enrolment: a build not held, below its floor, and retired, each refused by the store that does not accept it |
+| I65 | Adversarial tests on the read's records: a range missing, and a range short; a run whose read differs from the build (`self-report-flip`) |
+
+No run shows durability against a loss of power, the register memory
+after the barrier, or anything of a board.
+
+### R8.4 Part 1, threat model: the protocol, against each attacker
+
+The lists of Part 1's threat model gain what follows. Nothing in them is
+removed or reworded.
+
+- **Attackers** (added): **a holder of records.** Whoever holds the
+  published reports, captures, and public keys, and can deliver messages
+  to the root and to the verifier: late, twice, out of order, altered,
+  or signed by keys of its own. It holds neither the root's key nor the
+  workstation's account.
+  - It can deliver a challenge to the root, which launches for any
+    well-formed challenge that names an enrolled build. It can so make
+    the root launch and use up a count. The verifier refuses the report
+    of such a launch unless its challenge was the verifier's outstanding
+    one for that root (I59); delivering it adds nothing to the report.
+  - It can present any report to the verifier, at any time, among them
+    a genuine and current report of the root's, which the verifier
+    appraises as if the root had presented it: who presents a report is
+    not what the verifier checks. Only a report that the root signed
+    for the outstanding challenge, and that passes every step, is
+    accepted (I59, I60). A message refused before its signature has
+    verified is no report of the root's, and changes no state: a forgery
+    cannot end a root's challenge (I59 (c)'s reading).
+- **The accepted attackers, read against the protocol.** None of them
+  reaches the root, its store, its key, or the verifier. The root takes
+  two things from the machine, as data that it appraises and never as
+  commands: the console, and, once the run has ended, the stopped
+  machine's memory at the enrolled ranges, which the root reads through
+  the emulator (I65).
+  - **Code in VS or VU mode.** It can make its run fail, or print a line
+    that the checker refuses (a look-alike of a log line among them),
+    and so deny a report. It cannot make the root sign a run that did
+    not pass the root's appraisal, or have a record taken from its own
+    stream (I18).
+  - **Revision 4's attacker on a VS-domain hart.** The same; and it can
+    change its VS domain's memory after the launch, which the log does
+    not see (R3.3).
+  - **Revision 4's attacker on the control hart**, after its activation.
+    R4.3 has it: "What a breached control hart prints of them is
+    evidence of nothing." A report binds the block and the barrier's
+    registers line, which boot code prints before that activation. The
+    root's comparison of the terminal line with the barrier's is a check
+    of consistency, and shows nothing against this attacker, which can
+    also end the run early and so deny a report.
+  - **Code able to alter the monitor** stays outside the model's
+    attackers, as Part 1 defers "a firmware-hostile launch" and R4.3
+    keeps it. Its effect is named and not defended: the root signs what
+    such a monitor printed if the whole capture passes. The emulator's
+    read compares stream 0 with the build at the stopped moment alone
+    (I65), and streams 1 to 3 stay the monitor's own digests.
+- **The workstation's account** is trusted whole. Whoever holds it holds
+  the root's key and store, the blobs, the emulator, and the verifier's
+  store. It is not an attacker that this model defends against, and the
+  limit of every claim on a report names it.
+- **Trusted inputs** (added): the enrolled reference manifests and
+  artifacts, as Revision 3's reference manifest; the emulator, as the
+  machine of each run and as the reader of I65; the signing
+  implementation; and the workstation's random source, clock, and file
+  system.
+- **Assets** (added): the root's private key (confidentiality and
+  integrity); its count, its journal, and its enrolment (integrity, and
+  the count's rule that it never goes back); the blobs (integrity, and
+  confidentiality against a launch that does not meet the policy); the
+  verifier's store, with its marks, outstanding challenges, consumed
+  nonces, and enrolments (integrity); and a report (integrity; no
+  secrecy).
+- **Allowed effects** (added): a VS domain, a breached hart, or a holder
+  of records can deny a report; a challenge that ends without a report
+  uses up a count; a launch takes as long as its run; a holder of
+  records can make the verifier refuse a report, and can present the
+  root's genuine, current report, which the verifier appraises as the
+  root's; it can make the verifier accept nothing else.
+- **Required containment** (added), for each attacker and each
+  combination of them, on the workstation; the machine's own isolation
+  is the accepted text's, unchanged (I54):
+  - no report of a launch whose run did not pass the root's appraisal;
+  - no acceptance of a report but with its challenge's outstanding
+    nonce, within the time limit, with a count above the mark, under an
+    enrolled key that is not retired, of an enrolled build at or above
+    its floor that is not retired, and with every step passed;
+  - no byte of a blob to a launch that does not meet its policy;
+  - no byte of the private key outside the root's store;
+  - nothing of the protocol into the machine.
+- **Deferred, unchanged**, with these additions: hardware behind the
+  root, and a root of trust for measurement; any board; physical access;
+  durability against a loss of power; a rollback of the root's whole
+  store, against the root; the workstation's own security; and the
+  register memory after the barrier.
+
+### R8.5 Part 1, trusted computing base: what a report trusts
+
+The TCB table gains the rows below. The existing rows are unchanged,
+and Revision 3's distinction applies. None of these executes in HS mode.
+
+| Trusted element | Evidence class today | Note |
+| --- | --- | --- |
+| The lab root's program: its reservation, its launch, its appraisal and replay, its comparison of the read, its release's checks, and its signing | none; M21 | offline evidence TCB: a defect can sign a run that failed, which weakens the report, or release a blob to a launch that does not meet its policy, which weakens R8.4's containment on the workstation; it never weakens the machine's isolation, which nothing of the protocol reaches (I54) |
+| The accepted capture checker, log module, oracle, and boundary judge, as the root and the verifier run them | as R3.4's row for the checker's log module, with M21's cases | offline evidence TCB, now for a signature and for an acceptance |
+| The signing implementation, and the project's conversion of its signatures | none; M21 | offline evidence TCB |
+| The verifier's program and its store | none; M21 | offline evidence TCB: its acceptance is the only positive appraisal |
+| The stores' files | none; M21 | protected by the account's file modes alone |
+| The emulator | as every emulation result trusts it | the machine of each run, and the reader of I65; trusted with the workstation |
+| The workstation: its file system's durable writes and renames, its random source, its clock, and its account | assumed | whoever holds the account holds every element above |
+
+### R8.6 Parts 2 to 7
+
+- **Part 2.** No class and no permission: no rule names a root, a
+  verifier, a report, or a blob.
+- **Part 3.** No analysis is added, and none reads otherwise.
+- **Part 4.** Unchanged. The configuration identity reaches a report
+  only through the log's records and registers.
+- **Part 5.** Neither trigger is evaluated anew. Nothing in the machine
+  changes; enrolment and a key's retirement are administrative acts
+  outside it, which give a VS domain nothing and take nothing from one.
+- **Parts 6 and 7.** Unchanged.
+
+### R8.7 Scope, and what this revision does not say
+
+- **The readings.** This revision reads these accepted texts, and edits
+  none of them.
+
+  | Accepted text | Reading |
+  | --- | --- |
+  | Part 1's assets: "when they exist, channels' direction and rights, measurements, and attestation evidence" | A report of the root's is attestation evidence in that sense, within this revision's scope |
+  | Part 1's deferred list, which ends "physical attacks; compromised vendor roots; a firmware-hostile launch." | Kept |
+  | The claim boundary: this document does not "select a runtime mechanism, a protected service, an SBI or firmware boundary, a specification tool, or an encoding" | Kept. The report's envelope is the M21 plan's, and its details the design's |
+  | R3.1: "the log is a local identity, not attestation, with no key, nonce, freshness, or root of trust" | Kept, of the log. The key, the nonce, the freshness, and the simulated root are the root's, outside the machine |
+  | R3.2: "Quoting the four registers therefore does not authenticate the log" | Kept: the registers alone still do not. The root replays the log itself and binds the page's digest beside them (I57, I58); the verifier compares the log with the reference (I60) |
+  | R3.3's deferred "a root of trust, a key, a nonce, freshness, and attestation" | For the monitor and for any board, still deferred. Outside the machine and under emulation, the root supplies a key, a nonce's binding, freshness, and a simulated root, with no hardware behind it |
+  | R3.3: the three kinds of evidence are "never one chain" | Kept. A report binds the log and the launched artifacts by digest, as the root observed them, and makes none of them evidence for another |
+  | R3.4: the running TCB and the offline evidence TCB | The root and the verifier are of the second (R8.5) |
+  | I18, and the log profile's acceptance rule | The root takes records from hart 0's unprefixed stream alone |
+  | I19, I20, and I53 | Kept (I54 (c)) |
+  | R4.3: "What a breached control hart prints of them is evidence of nothing." | Kept, and read in R8.4 |
+  | The MVP plan's S3-C.5: "A signer of monitor-supplied digests notarizes a self-report." | Kept. Every claim on a report states it in its limit; I65 answers it for stream 0, under emulation, at one moment |
+  | Part 5's triggers | Not evaluated anew (R8.6) |
+
+- **What M21's runs would make untrue.** None of the texts above.
+- **No design, and no mechanism.** "Lab root", "report", "challenge",
+  "enrolment", "count", "floor", "blob", and "read" are all that this
+  text assumes. The stores, the messages, the encoding's details, the
+  commands, and the checks are M21's design's.
+- **A simulated root.** The root is the MVP plan's simulated root,
+  scoped as S3-C.5 scopes it: "No lab option is a root of trust for
+  measurement". It has no hardware behind it and no resistance to
+  physical access, and it is not a root of trust for measurement in the
+  sense of RFC 9683 (its appendix A.2).
+- **Under emulation alone.** Nothing here was tried on a board, and
+  nothing here speaks of one.
+- **Not proved.** The invariants are specification. Nothing here is a
+  theorem of the abstract model, which has no report.
+- **CHERI.** Nothing here uses a capability. The CHERI variant's images
+  keep their log, unreported.
+- **Availability and side channels** are outside it, as they are
+  outside the accepted model.
+- **Evidence.** R8.3 says what would show each invariant. What the root
+  or a breached hart records shows nothing beyond what the verifier's
+  appraisal accepts.
+- **Open items.** Durability against a loss of power; a rollback of the
+  root's whole store, against the root; a root with hardware behind it,
+  and the MVP plan's dongle form; the per-VS-domain measurement
+  registers and the crosswalk's adapters (the M21 plan's Q9); a
+  transport between machines; and, as before, the mappings in force and
+  a VS domain's runs after a restart (S3-F.3).
+
+### R8.8 What this revision does not change
+
+The text above this section is byte-identical to its accepted form:
+Parts 1 to 7, Revisions 1 to 7, the decision record, and the status
+records. This section is appended. No code, no model file, no tool, no
+scenario, no claim text, and no other accepted plan changes with it.
+The two policy fixture readers of this file each find a policy by its
+own label and take the first `text` block after it:
+`model/tools/gen-policy-fixtures.mjs` by the heading `### Instance 1`,
+and `mvp/tools/policy-check.py` by the heading `### Instance 2` and by
+the bold label `**Instance 4: one unit`. Each label and its block come
+before this section, so each first match stays as it was; this section
+adds no line that begins with any of those labels, and every block of
+it comes after the last of them.
+
+One accepted document does change, by one pin. Appending this section
+changes this file's SHA-256. The claim ledger records that value as
+evidence for its row on the launch gate (I19 and I20), C-52, in the
+entry for this file's path (`mvp/docs/claim-ledger.json`), and the
+ledger's check compares it. The same commit therefore refreshes that pin
+and its note, as the commits of Revisions 4 to 7 did, and as the M21
+plan's section 13 has it. The row's claim, methods, and non-claim are
+unchanged.
+
+### Status record addendum (Revision 8)
+
+```text
+security_model_v1_revision_8=accepted-if-its-proposing-commit-is-on-the-public-main-with-the-responsible-human's-sign-off;otherwise-proposed
+security_model_v1_revision_8_base=04c263d3ca897647a6b13c5457f209bf981f67c0
+security_model_v1_revision_8_plan=mvp-m21-plan.md;work-package-M21-2;MVP-2.0-step-7-of-S3-C.2;before-the-M21-design
+security_model_v1_revision_8_admitted_by=mvp-m21-plan.md-section-13;admitted-by-name-to-the-exception-of-the-MVP-plan's-stop-condition-1
+security_model_v1_revision_8_scope=the-protocol's-operations-under-emulation;launches-signed-refused-unreported-or-interrupted;provisioning-and-recovery;no-accepted-implementation;every-other-image-and-run-keeps-the-accepted-text
+security_model_v1_revision_8_classes_added=lab-root;report;measurement-instances
+security_model_v1_revision_8_invariants_added=I54,I55,I56,I57,I58,I59,I60,I61,I62,I63,I64,I65
+security_model_v1_revision_8_threat_model_added=one-attacker-a-holder-of-records;the-accepted-attackers-read-against-the-protocol;the-workstation's-account-trusted-whole;trusted-inputs;assets;allowed-effects-a-report-denied-and-a-count-used-up;containment-five-clauses;deferred-hardware-a-board-power-loss-a-whole-store-rollback-the-register-memory-after-the-barrier
+security_model_v1_revision_8_tcb_rows_added=the-lab-root's-program;the-accepted-checker-and-its-kin-as-run;the-signing-implementation;the-verifier's-program-and-store;the-stores'-files;the-emulator;the-workstation
+security_model_v1_revision_8_parts_2_to_7=nothing-added;neither-trigger-evaluated-anew
+security_model_v1_revision_8_readings=Part-1's-assets;Part-1's-deferred-list;the-claim-boundary's-encoding;R3.1;R3.2;R3.3's-deferred-list;R3.3's-never-one-chain;R3.4;I18;I19-I20-I53;R4.3;S3-C.5's-signer-of-monitor-supplied-digests;Part-5
+security_model_v1_revision_8_design=not-selected;the-envelope-the-M21-plan's;the-rest-the-M21-design's
+security_model_v1_revision_8_accepted_text_changed=none-in-this-document;the-claim-ledger's-pin-of-this-file-and-its-note-in-the-same-commit
+security_model_v1_revision_8_code_change=none
+security_model_v1_revision_8_model_change=none
+security_model_v1_revision_8_claim_change=none
+```
