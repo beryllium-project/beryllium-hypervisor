@@ -2815,3 +2815,80 @@ read-only. None had the board, and nothing ran on one.
 
 No AI system accepted a result, re-set a limit, changed the claim's
 words, added a `Signed-off-by`, or pushed.
+
+## 39. After the release: M21's plan, the trial, Revision 8, and M21's design
+
+This section covers the plan of M21, a signed report of the launch from
+a simulated root, of 2026-12-14, and the work that followed it on the
+workstation: a trial under emulation, Revision 8 of the security model,
+and M21's design. The owner sessions ran on `claude-opus-5.5`. Every
+sub-agent that read for the plan, ran the trial, or drafted a text ran
+on `claude-opus-5.5`. The plan's reviewer ran on `gpt-6.2-astra`, and
+the reviewer of the revision and the design on `gpt-6.2-sol`. Each
+sub-agent worked under a brief that named what it might read, and wrote
+only in scratch, outside the project's repositories. None had the board,
+and nothing ran on one.
+
+- **The plan.** Three read-only sub-agents read for it: the project's
+  own texts and code; the standards and practice of attestation; and
+  the reset dongle's public repositories and its chip. The owner session
+  decided the plan's content, and wrote the page and its entries itself.
+  A further sub-agent, which had written none of it, reviewed it once,
+  read-only: 33 findings, five of them blockers and fifteen major. The
+  owner session answered each once, and took all 33. Another read-only
+  sub-agent checked the facts that the answers cited, and found each to
+  hold, two of them in part; no answer changed. The page did not go
+  back to the reviewer. The responsible human signed it off.
+- **The trial (M21-2).** One sub-agent wrote a plan of its runs, which
+  the owner session accepted with two changes. It then ran the trial in
+  a clone of the public line whose pushes were disabled, under
+  emulation: a lab root and a verifier of its own, with keys and stores
+  made for the trial alone, read by `openssl` by their paths and never
+  printed, and deleted at its end. The owner session read its record
+  whole and checked a sample of it against the raw logs. The trial is
+  scratch, and is evidence for no claim.
+- **Revision 8, the design, and this section.** A drafting sub-agent
+  outlined Revision 8 and the design, and set out the questions that the
+  plan leaves open; the owner session answered each. The drafting
+  sub-agent then wrote Revision 8 and the design from those answers, the
+  plan, the trial's record, and the sources. The owner session read
+  every line against the plan, the trial's record, and the sources, and
+  wrote this section.
+- **The limit.** The plan set soft limits of 900 lines for the design
+  and 500 for Revision 8. Each time a page's count showed that it would
+  pass its limit, the drafting sub-agent stopped before writing past it,
+  and the number went to the responsible human; on 2026-12-15 he re-set
+  the design's limit to 1,400, then 1,600, and, once the review's
+  answers were estimated to pass that, to 3,000, and Revision 8's to
+  560. The design has 2,092 lines, and Revision 8 473; the commits'
+  messages state the limits.
+- **The review.** Before the three commits were put together, one review
+  round read Revision 8, the design, and this section's draft: a further
+  sub-agent on `gpt-6.2-sol` at `max`, with its long-context tier,
+  read-only, given scratch commits of the drafts and a read-only copy of
+  the trial's record, and none of the owner session's reviews or the
+  drafting sub-agent's notes. It reported 55 findings: six blockers,
+  thirty-two major, fifteen minor, and two nits. The blockers concerned
+  the verifier's state (one serialized, durable state for each whole
+  command; a key's update that kept its replay state), the builds that a
+  key may report, the verifier's own copies of what it appraises, the
+  root's public records, and the signed report's bytes in the evidence
+  bundle. The owner session checked the blockers' premises in the
+  trial's code and logs and in the tree, and answered each finding once:
+  52 taken, three in part, none refused. The pages did not go back to
+  the reviewer.
+- **The held results.** Nothing of them is in these pages, and no
+  sub-agent had them.
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| The M21 plan | The owner session, from its own decisions, with three readers' notes; one review by a further sub-agent; the answers' cited facts checked by another | S3-F, as the project snapshot's default |
+| The trial | A sub-agent, in scratch; its plan of runs and its record accepted by the owner session | M21-2 |
+| Revision 8 and the design | Drafted by a sub-agent from the owner session's answers; read against the sources by the owner session | M21-2 |
+| This section | The owner session | M21-2 |
+| The review of the revision and the design | A further sub-agent, read-only, in one round | The project's rule of one review round |
+| The answers to the review, and the fixes | The owner session's answers; the fixes written by the drafting sub-agent and read line by line by the owner session, which asked for two more and a nit | The project's rule of one review round |
+| Every sign-off, every re-set limit, and every push to the public repository | The responsible human alone | Each his own act |
+
+No AI system accepted a result, re-set a limit, added a
+`Signed-off-by`, or pushed.
