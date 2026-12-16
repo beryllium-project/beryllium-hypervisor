@@ -1082,6 +1082,17 @@ MVP_CONTROL_MGMT = "be_mvp_control_mgmt"
 # image whose scenario accepts it.
 MGMT_SYMBOLS = (MVP_GRANTS_SYMBOL, MVP_MGMT_STATE_SYMBOL, MVP_REQUEST,
                 MVP_WAIT_SERVE, MVP_CONTROL_MGMT)
+# The management call's park (mvp/README.md, item 191): the hart's phase,
+# the 32-bit word at this offset in its state page (src/mvp-boundary.h);
+# the phases in which a hart parks; the park's function, by its name or a
+# clone's (parked.isra.0); and the last park that check_mgmt_park()
+# judged, for park_mutations().
+BOUNDARY_H = MVP_DIR / "src" / "mvp-boundary.h"
+PHASE_OFFSET = layout_constants(BOUNDARY_H)["BOUNDARY_PHASE_OFFSET"]
+PARK_PHASES = ("PAUSED", "TERMINATED")
+MVP_PARKED = "parked"
+PARKED_NAME = re.compile(r"parked(\.\w+)*")
+PARK_SHAPE = {}
 # Hart 0's own objects, which no code a domain hart runs names ("The
 # measurement"; since M9 the log's page and registers, I19), the domain
 # harts' entries into the monitor, and hart 0's
@@ -1937,6 +1948,7 @@ def floating_point(word, size):
 
 
 CALLER_SAVED = (1, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 28, 29, 30, 31)
+SAVED = (8, 9, *range(18, 28))
 
 
 def decode(word, size, pc):
@@ -2653,7 +2665,8 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
     (restart_tables()), its steps' callers and its atomic words
     (check_restart_steps()), and its code's own rules
     (check_restart_code(), COPIES its pristine copies, LINK_MAP its
-    map)."""
+    map). In an image that links the management call's request and wait
+    but restart's, its park (check_mgmt_park())."""
     require(not boundary or profile == "mvp",
             f"a boundary-on image of profile {profile}: only an MVP "
             f"scenario image has the control role whose rules the "
@@ -2784,6 +2797,12 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
         check_restart_code(elf, flat, functions, decoded_all, found, kinds,
                            symbols, link_map, boundary, copies,
                            breach_map is not None)
+    # The management call's park (mvp/README.md, item 191), after them
+    # too, in every image that links the request and the wait but
+    # restart's.
+    if MVP_REQUEST in symbols and MVP_WAIT_SERVE in symbols and \
+            not restart:
+        check_mgmt_park(functions, decoded_all, found, symbols)
     check_canary(elf, flat, base, found, symbols)
     by_name = {owner: decoded for owner, decoded in decoded_all}
     # beryllium-cheri: the monitor variant's trap entry and resume tail.
@@ -4016,6 +4035,473 @@ def check_restart_code(elf, flat, functions, decoded_all, found, kinds,
         check_restart_copy(flat, functions, found, symbols, map_text)
     if boundary:
         check_restart_files(dict(decoded_all)[RESTART_FILES])
+
+
+def phase_values(path=MVP_H):
+    """enum be_mvp_phase's members and their values, from mvp.h (those
+    under a condition too)."""
+    text = pathlib.Path(path).read_text(encoding="utf-8")
+    body = re.search(r"enum be_mvp_phase \{(.*?)\};", text, re.S)
+    values, value = {}, 0
+    for name, given in re.findall(r"^\s*BE_MVP_PHASE_(\w+)(?:\s*=\s*(\d+))?,",
+                                  body.group(1) if body else "", re.M):
+        value = int(given) if given else value
+        values[name] = value
+        value += 1
+    require({"RUNNING", *PARK_PHASES} <= set(values),
+            f"{path}'s enum be_mvp_phase has no RUNNING, PAUSED, or "
+            f"TERMINATED")
+    return values
+
+
+def park_words():
+    """The words the park's decision may read: each phase's (from mvp.h),
+    then four that no phase is (one past the last, and the 32-bit
+    extremes); and the indexes of those in which a hart parks."""
+    phases = list(phase_values().items())
+    phases += [(f"0x{word:x}", word) for word in (
+        max(value for _, value in phases) + 1, 0x7FFFFFFF, 0x80000000,
+        0xFFFFFFFF)]
+    return phases, frozenset(index for index, (name, _) in
+                             enumerate(phases) if name in PARK_PHASES)
+
+
+PARK_OPS = {"add": lambda a, b: a + b, "sub": lambda a, b: a - b,
+            "xor": lambda a, b: a ^ b, "or": lambda a, b: a | b,
+            "and": lambda a, b: a & b, "sll": lambda a, b: a << (b & 63),
+            "srl": lambda a, b: a >> (b & 63),
+            "sra": lambda a, b: signed(a, 64) >> (b & 63),
+            "slt": lambda a, b: int(signed(a, 64) < signed(b, 64)),
+            "sltu": lambda a, b: int(a < b)}
+
+
+def park_alu(word, width):
+    """One integer instruction as (operation, rd, rs1, rs2, immediate,
+    32-bit), rs2 None for an immediate, a compressed one as its 32-bit
+    form; None for any other (its rd then holds no value the rule
+    follows). Of the 32-bit operations, add and sub alone."""
+    rd, rs2 = word >> 7 & 31, word >> 2 & 31
+    if width == 4:
+        funct3, rs1, rs2 = word >> 12 & 7, word >> 15 & 31, word >> 20 & 31
+        opcode, immediate = word & 0x7F, signed(word >> 20, 12)
+        if opcode == 0x37:
+            return "add", rd, 0, None, signed(word & 0xFFFFF000, 32), False
+        names = {0: "add", 1: "sll", 2: "slt", 3: "sltu", 4: "xor",
+                 5: "sra" if word >> 30 & 1 else "srl", 6: "or", 7: "and"}
+        if opcode == 0x13 or opcode == 0x1B and funct3 == 0:
+            return names[funct3], rd, rs1, None, immediate & 63 if \
+                funct3 in (1, 5) else immediate, opcode == 0x1B
+        if opcode in (0x33, 0x3B) and word >> 25 in (0, 0x20):
+            name = "sub" if word >> 30 & 1 and funct3 == 0 else names[funct3]
+            if word >> 30 & 1 and funct3 not in (0, 5) or \
+                    opcode == 0x3B and name not in ("add", "sub"):
+                return None
+            return name, rd, rs1, rs2, None, opcode == 0x3B
+        return None
+    quadrant, funct3 = word & 3, word >> 13 & 7
+    low, low2 = 8 + (word >> 7 & 7), 8 + (word >> 2 & 7)
+    immediate = signed((word >> 12 & 1) << 5 | rs2, 6)
+    shift = (word >> 12 & 1) << 5 | rs2
+    if quadrant == 1 and funct3 < 3:
+        return "add", rd, 0 if funct3 == 2 else rd, None, immediate, \
+            funct3 == 1
+    if quadrant == 1 and funct3 == 3 and rd != 2:
+        return "add", rd, 0, None, immediate << 12, False
+    if quadrant == 1 and funct3 == 4:
+        kind = word >> 10 & 3
+        if kind < 3:
+            return ("srl", "sra", "and")[kind], low, low, None, \
+                immediate if kind == 2 else shift, False
+        name = (("sub", "xor", "or", "and"),
+                ("sub", "add", None, None))[word >> 12 & 1][word >> 5 & 3]
+        return (name, low, low, low2, None, bool(word >> 12 & 1)) if \
+            name else None
+    if quadrant == 2 and funct3 == 0:
+        return "sll", rd, rd, None, shift, False
+    if quadrant == 2 and funct3 == 4 and rs2:
+        return "add", rd, rd if word >> 12 & 1 else 0, rs2, None, False
+    return None
+
+
+def park_vector(value):
+    """Whether a value is the read word's in each phase."""
+    return isinstance(value, tuple) and value[0] == "p"
+
+
+def park_value(name, narrow, left, right):
+    """An operation over two of the rule's values: a constant, a
+    register's value at the walk's start (("t", register)), or the read
+    word's in each phase (("p", that of its base, the values)); None
+    where the result is none of these."""
+    if not narrow and (name in ("add", "or", "xor", "sub") and right == 0):
+        return left
+    if not narrow and name in ("add", "or", "xor") and left == 0:
+        return right
+
+    def apply(a, b):
+        result = PARK_OPS[name](a, b) & MASK64
+        return signed(result & 0xFFFFFFFF, 32) & MASK64 if narrow else result
+
+    if isinstance(left, int) and isinstance(right, int):
+        return apply(left, right)
+    vectors = [value for value in (left, right) if park_vector(value)]
+    if not vectors or len({value[1] for value in vectors}) > 1 or any(
+            not isinstance(value, int) and not park_vector(value)
+            for value in (left, right)):
+        return None
+    pick = lambda value, index: value[2][index] if park_vector(value) \
+        else value  # noqa: E731
+    return ("p", vectors[0][1], tuple(apply(pick(left, index),
+                                            pick(right, index))
+                                      for index in range(len(vectors[0][2]))))
+
+
+def park_test(test, left, right):
+    """A branch's comparison (its funct3; c.beqz 0, c.bnez 1)."""
+    if test in (4, 5):
+        left, right = signed(left & MASK64, 64), signed(right & MASK64, 64)
+    less = left < right
+    return (left == right, left != right, None, None, less, not less, less,
+            not less)[test]
+
+
+def check_closed(owner, decoded_all, found, starts, returning, done):
+    """A function trusted not to return (OWNER), and each that it trusts
+    in turn (DONE: those held): every path from its entry stays among its
+    instructions, where a call of a function that returns goes on after
+    it and a call of one that does not ends the path, that function held
+    the same; no path branches or jumps out of it, or calls a place out
+    of it that is no function's start, runs past its last instruction,
+    or meets a return, an indirect jump whose target references() does
+    not find, or a word that the decoder does not know."""
+    if owner in done:
+        return
+    done.add(owner)
+    decoded = dict(decoded_all)[owner]
+    words = {pc: (width, word) for pc, width, word in decoded}
+    named = {pc: (at, link) for pc, at, link in found[owner]
+             if link is not None}
+    work, seen = [(decoded[0][0], "starts at")], set()
+    while work:
+        pc, how = work.pop()
+        if pc in seen:
+            continue
+        seen.add(pc)
+        require(pc in words, f"{owner} {how} 0x{pc:x}, outside itself")
+        width, word = words[pc]
+        insn, following = decode(word, width, pc), (pc + width,
+                                                    "runs past its end at")
+        if insn.get("branch") is not None:
+            work += [following, (insn["branch"], f"branches at 0x{pc:x} to")]
+            continue
+        if insn.get("jump") is not None:
+            target, call = insn["jump"], insn.get("call")
+        elif insn.get("indirect") and pc in named:
+            target, call = named[pc][0], named[pc][1] != 0
+        else:
+            require(not insn.get("unknown") and not insn.get("stop") and
+                    not insn.get("indirect"), f"{owner} reaches 0x{pc:x}, "
+                    f"which this rule does not follow")
+            work.append(following)
+            continue
+        if not call or target not in starts:
+            work.append((target, f"{'calls' if call else 'jumps'} at "
+                         f"0x{pc:x} to"))
+        elif starts[target] in returning:
+            work.append(following)
+        else:
+            check_closed(starts[target], decoded_all, found, starts,
+                         returning, done)
+
+
+def argument_root(decoded, call, register):
+    """The saved register (s0 to s11) whose value formed argument
+    REGISTER of the call at CALL, and the instruction (its pc and size)
+    that set that argument: followed back from the call through moves and
+    immediate adds, across a call only while the register followed is a
+    saved one, in the code before it that no branch or jump enters; the
+    register None where none is found."""
+    insns = [(pc, width, decode(word, width, pc), park_alu(word, width))
+             for pc, width, word in decoded]
+    entered = {insn.get("branch", insn.get("jump"))
+               for _, _, insn, _ in insns}
+    writer = None
+    for pc, width, insn, alu in reversed(insns[:[pc for pc, *_ in
+                                                 insns].index(call)]):
+        if insn.get("branch") is not None or insn.get("stop") or \
+                insn.get("call") and register not in SAVED:
+            break
+        if register in (insn.get("rd"), alu and alu[1]):
+            writer = writer or (pc, width)
+            if not alu or alu[0] != "add" or alu[5] or not (
+                    alu[3] is None and alu[2] or alu[2] == 0 and alu[3]):
+                return None, writer
+            register = alu[2] or alu[3]
+        if pc in entered:
+            break
+    return register if register in SAVED else None, writer
+
+
+def check_mgmt_park(functions, decoded_all, found, symbols):
+    """The management call's park (mvp/README.md, item 191), in an image
+    that links the request and the wait but restart's, whose park
+    returns. First parked is one function, which may not return or reach
+    the guest's resume (be_mvp_exec_resume) by any of its references
+    (reachable_functions()), and is closed (check_closed()). Then, in
+    be_mvp_dispatch, every path on from its one call of the request's
+    post, past the last call of a function that returns, reads the
+    hart's phase (a 32-bit load at PHASE_OFFSET) through the saved
+    register whose value formed the post's ring, its second argument
+    (argument_root()), and resumes the guest only where that word is no
+    phase of PARK_PHASES, and calls parked only where it is one of them,
+    with that page as its first argument; a hart in each of those phases
+    parks on some path, and a running hart resumes on some. A function
+    that returns, which a path calls and goes on after, may not reach the
+    guest's resume; a path that enters any other function that does not
+    return ends there, and that function may not reach the guest's resume
+    either, and is closed. The registers are followed
+    along each path as constants, as their values at the walk's start
+    (the callee-saved ones'), or as the read word's value in each word
+    of park_words(); a branch over them splits those words between its
+    two edges, and a store over the word, or a call of a function that
+    returns, forgets them. The rule holds no offset (that the ring and
+    the phase are one page's fields is the layout's), nor where that page
+    comes from before the post, nor any path that does not pass the
+    post."""
+    PARK_SHAPE.clear()
+    starts = {value: name for (value, _, _), (name, _) in
+              zip(functions, decoded_all)}
+    returning = returning_functions(functions, decoded_all, found)
+    resume, reaching = starts[symbols[EXEC_RESUME]], {}
+
+    def reaches_resume(value):
+        """Whether the function at VALUE reaches the guest's resume."""
+        if value not in reaching:
+            reaching[value] = resume in reachable_functions(
+                functions, found, {"start": value}, ["start"], "park")[1]
+        return reaching[value]
+
+    # parked: one function, which may not return, run past its end, or
+    # reach the guest's resume.
+    owners = [(name, next(label for label in labels
+                          if PARKED_NAME.fullmatch(label)), value)
+              for (value, _, labels), (name, _) in zip(functions,
+                                                       decoded_all)
+              if any(PARKED_NAME.fullmatch(label) for label in labels)]
+    require(len(owners) == 1,
+            f"{MVP_PARKED} is {len(owners)} functions, not one")
+    require(owners[0][0] not in returning, f"{MVP_PARKED} may return")
+    body, closed = dict(decoded_all)[owners[0][0]], set()
+    last, last_width, _ = body[-1]
+    require(not reaches_resume(owners[0][2]),
+            f"{MVP_PARKED} reaches {EXEC_RESUME}")
+    check_closed(owners[0][0], decoded_all, found, starts, returning,
+                 closed)
+    phases, parking = park_words()
+    owner = next(name for name in found if MVP_DISPATCH in name.split("/"))
+    decoded = dict(decoded_all)[owner]
+    words = {pc: (width, word) for pc, width, word in decoded}
+    low, high = decoded[0][0], decoded[-1][0] + decoded[-1][1]
+    parks = {value for value, _, names in functions
+             if any(PARKED_NAME.fullmatch(name) for name in names)}
+    named = {pc: (at, link) for pc, at, link in found[owner]
+             if link is not None}
+    posts = [pc for pc, (at, link) in named.items()
+             if at == symbols[MVP_REQUEST] and link]
+    require(len(posts) == 1, f"{owner} calls {MVP_REQUEST} at "
+            f"{[hex(pc) for pc in posts]}, not once")
+    root, ring = argument_root(decoded, posts[0], 11)
+    require(root is not None, f"{owner} posts its request at "
+            f"0x{posts[0]:x} with a ring that no saved register forms")
+    page = ("t", root)
+    read = {False: tuple(signed(word, 32) & MASK64 for _, word in phases),
+            True: tuple(word for _, word in phases)}
+    widths = {pc: width for pc, width, _ in body}
+    shape = {"parks": [], "resumes": [], "ends": [], "ops": {}, "loads": {},
+             "calls": [(pc, widths[pc]) for pc, _, link in
+                       found[owners[0][0]] if link == 1],
+             "ring": ring, "page": None, "returns": [], "trusted": []}
+    seen, parked, resumed = set(), set(), set()
+    work = [(posts[0] + words[posts[0]][0], None, tuple(
+        (register, ("t", register)) for register in
+        (2, 8, 9, *range(18, 28))), None)]
+
+    def fail(text):
+        raise ImageError(f"{MVP_DISPATCH}, after the management call's "
+                         f"wait, {text}")
+
+    def push(pc, cand, regs, decider):
+        work.append((pc, cand, tuple(sorted(
+            (register, value) for register, value in regs.items()
+            if value is not None and register)), decider))
+
+    def forget(regs, caller=True):
+        return {register: value for register, value in regs.items()
+                if not park_vector(value) and
+                (not caller or register not in CALLER_SAVED)}
+
+    def named_phases(indexes):
+        return ", ".join(phases[index][0] for index in sorted(indexes))
+
+    while work:
+        state = work.pop()
+        if state in seen:
+            continue
+        seen.add(state)
+        if len(seen) > 100000:
+            fail("has more paths than this rule follows")
+        pc, cand, regs, decider = state
+        if pc not in words:
+            fail(f"runs past its end at 0x{pc:x}")
+        width, word = words[pc]
+        insn, regs = decode(word, width, pc), dict(regs)
+        value = lambda register: 0 if register == 0 else \
+            regs.get(register)  # noqa: E731
+        following = pc + width
+        if insn.get("unknown"):
+            fail(f"reaches 0x{pc:x}, which this rule does not decode")
+        if insn.get("branch") is not None:
+            test, left, right = (word >> 12 & 7, value(word >> 15 & 31),
+                                 value(word >> 20 & 31)) if width == 4 \
+                else (word >> 13 & 1, value(8 + (word >> 7 & 7)), 0)
+            target = insn["branch"]
+            vectors = [x for x in (left, right) if park_vector(x)]
+            if isinstance(left, int) and isinstance(right, int):
+                push(target if park_test(test, left, right) else following,
+                     cand, regs, decider)
+            elif vectors and all(isinstance(x, int) or park_vector(x) and
+                                 x[1] == vectors[0][1]
+                                 for x in (left, right)):
+                token = vectors[0][1]
+                among = cand[1] if cand and cand[0] == token else \
+                    frozenset(range(len(phases)))
+                pick = lambda x, index: x[2][index] if park_vector(x) \
+                    else x  # noqa: E731
+                taken = frozenset(index for index in among if park_test(
+                    test, pick(left, index), pick(right, index)))
+                split = bool(taken) and bool(among - taken)
+                for edge, chosen in ((target, taken),
+                                     (following, among - taken)):
+                    if chosen:
+                        push(edge, (token, chosen), regs,
+                             (pc, edge == target) if split else decider)
+            else:
+                push(target, cand, regs, decider)
+                push(following, cand, regs, decider)
+            continue
+        if insn.get("jump") is not None or insn.get("indirect"):
+            if insn.get("jump") is not None:
+                target, call = insn["jump"], bool(insn.get("call"))
+            elif pc in named:
+                target, call = named[pc][0], named[pc][1] != 0
+            else:
+                fail(("returns" if word in (0x8067, 0x8082) else
+                      "jumps through a register") + f" at 0x{pc:x}")
+            if not call and low <= target < high:
+                push(target, cand, regs, decider)
+            elif target in parks:
+                if cand is None:
+                    fail(f"parks the hart at 0x{pc:x} before any check of "
+                         f"its phase")
+                if not cand[1] <= parking:
+                    fail(f"parks the hart at 0x{pc:x} in a phase that "
+                         f"does not park: "
+                         f"{named_phases(cand[1] - parking)}")
+                if cand[0] != page:
+                    fail(f"on the phase of another page than the one whose "
+                         f"request it posted, parks the hart at 0x{pc:x}")
+                if value(10) != page:
+                    fail(f"parks at 0x{pc:x} a page other than the one "
+                         f"whose phase it read")
+                shape["page"] = shape["page"] or argument_root(
+                    decoded, pc, 10)[1]
+                parked |= cand[1]
+                shape["parks"].append((pc, width, decider))
+            elif target == symbols[EXEC_RESUME]:
+                if cand is None:
+                    fail(f"resumes the guest at 0x{pc:x} before any check "
+                         f"of the hart's phase")
+                if cand[1] & parking:
+                    fail(f"resumes the guest at 0x{pc:x} in a phase "
+                         f"that parks: {named_phases(cand[1] & parking)}")
+                if cand[0] != page:
+                    fail(f"on the phase of another page than the one whose "
+                         f"request it posted, resumes the guest at "
+                         f"0x{pc:x}")
+                resumed |= cand[1]
+                shape["resumes"].append((pc, width))
+            elif target not in starts:
+                fail(f"jumps to 0x{target:x} at 0x{pc:x}, where no "
+                     f"function starts")
+            elif starts[target] in returning:
+                if not call:
+                    fail(f"returns through {starts[target]} at 0x{pc:x}")
+                if reaches_resume(target):
+                    fail(f"calls {starts[target]} at 0x{pc:x}, which may "
+                         f"return and reaches {EXEC_RESUME}")
+                shape["returns"].append(target)
+                push(following, None, forget(regs), decider)
+            elif reaches_resume(target):
+                fail(f"enters {starts[target]} at 0x{pc:x}, which does not "
+                     f"return but reaches {EXEC_RESUME}")
+            else:
+                check_closed(starts[target], decoded_all, found, starts,
+                             returning, closed)
+                shape["ends"].append((pc, width))
+                shape["trusted"].append(target)
+            continue
+        if insn.get("stop"):
+            fail(f"returns to the guest at 0x{pc:x}")
+        if insn.get("call"):
+            push(following, None, forget(regs), decider)
+            continue
+        alu = park_alu(word, width)
+        if width == 4 and word & 0x707F in (0x2003, 0x6003) and \
+                signed(word >> 20, 12) == PHASE_OFFSET:
+            base = value(word >> 15 & 31)
+            regs[insn["rd"]] = ("p", base if isinstance(base, tuple) and
+                                base[0] == "t" else None,
+                                read[word >> 12 & 7 == 6])
+            shape["loads"][pc] = (width, word)
+        elif alu is not None:
+            name, rd, rs1, rs2, immediate, narrow = alu
+            left = value(rs1)
+            regs[rd] = park_value(name, narrow, left, immediate & MASK64
+                                  if rs2 is None else value(rs2))
+            if rs2 is None and park_vector(left):
+                shape["ops"][pc] = (width, word)
+        elif "rd" in insn:
+            regs[insn["rd"]] = None
+        elif insn.get("base") is not None and \
+                abs(insn["offset"] - PHASE_OFFSET) < 8:
+            cand, regs = None, forget(regs, False)
+        push(following, cand, regs, decider)
+    for index in sorted(parking - parked):
+        fail(f"parks no hart in phase {phases[index][0]}")
+    if not {index for index, (name, _) in enumerate(phases)
+            if name == "RUNNING"} <= resumed:
+        fail("resumes no running hart")
+    def calls_of(value):
+        body = dict(decoded_all)[starts[value]]
+        sizes, calls = {pc: width for pc, width, _ in body}, sorted(
+            pc for pc, _, link in found[starts[value]] if link == 1)
+        if not calls:
+            return None
+        first = list(sizes).index(calls[0])
+        first -= body[first - 1][2] & 0x7F == 0x17
+        return starts[value], body[first - 1][:2], body[-1][0] + \
+            body[-1][1], (calls[-1], sizes[calls[-1]])
+    reached = set().union(*(reachable_functions(
+        functions, found, {"start": value}, ["start"], "park")[1]
+        for value in {owners[0][2], *shape["trusted"]}))
+    deeper = [at for value in shape["trusted"][:1]
+              for _, at, link in sorted(found[starts[value]])
+              if link == 1 and starts.get(at) not in returning | {None}][-1:]
+    shape.update(closed=[calls_of(value) for value in
+                         [owners[0][2], *shape["trusted"][:1], *deeper]],
+                 free=next((value for value in shape["returns"]
+                            if starts[value] not in reached), None))
+    PARK_SHAPE.update(shape, parked=(last, last_width, owners[0][1]))
 
 
 def object_sections(data):
@@ -7891,6 +8377,250 @@ def cheri_block_mutations(elf, flat):
     ]
 
 
+def park_mutations(elf, flat):
+    """The management call's park (mvp/README.md, item 191), from the shape
+    that check_mgmt_park() last judged (PARK_SHAPE). Four defects of the
+    decision, each refused by the walk: the park's calls nops; the branch
+    that decides a park inverted, and made to go to the resume alone; and
+    the decision's constant one more. Then one defect for each of the rules'
+    refusals but the last, refused for its reason: the read made a jump to
+    the resume's call, and to the park's; the park's calls made jumps to the
+    resume's call, and the resume's to the park's; each made a jump to
+    itself; a second post of the request in the dispatch; the calls that end
+    the walk's other paths made calls of be_mvp_hart_main, which reaches the
+    resume; parked's first call made a call of the resume; parked's last
+    instruction a return, and a nop; parked's name moved by a byte, so that
+    no function is parked; the park's calls made jumps to the dispatch's
+    last instruction, made a nop; the phase's read a word that the rule does
+    not decode; the park's calls made returns, jumps into parked, and jumps
+    to the wait; a park's call made a loop that counts; the instruction
+    before parked's first call made a branch out of it, and a word that the
+    decoder does not know; in the first function that the walk trusts not to
+    return, that instruction made a branch out of it, and its last call
+    nops; in the function that its last call trusts in turn, that
+    instruction made a branch out of it; the phase read through another
+    register, with the resume's calls, and with the park's, made jumps to
+    themselves; the park's page from another register; the post's ring from
+    no register; and the first function that the walk calls and goes on
+    after, and that neither parked nor a function that it trusts reaches,
+    made a jump to the resume. The last, a return to the guest (sret or
+    mret), is refused first by the image's rules on those instructions'
+    places. Returns (monitor, elf) mutations."""
+    require(PARK_SHAPE.get("parks") and PARK_SHAPE.get("resumes"),
+            "no park or resume was judged")
+    nop = lambda width: struct.pack("<I", NOP) if width == 4 else \
+        struct.pack("<H", C_NOP)  # noqa: E731
+    pack = lambda value, width: value.to_bytes(width, "little")  # noqa: E731
+
+    def word_at(pc, width):
+        return int.from_bytes(flat[pc - BASE:pc - BASE + width], "little")
+
+    def jump(pc, width, target):
+        """An unconditional jump (jal zero, or c.j) from pc to target."""
+        offset = target - pc
+        require(-(1 << 20) <= offset < 1 << 20 if width == 4 else
+                -(1 << 11) <= offset < 1 << 11,
+                f"no jump reaches 0x{target:x} from 0x{pc:x}")
+        if width == 4:
+            return (offset >> 20 & 1) << 31 | (offset >> 1 & 0x3FF) << 21 | \
+                (offset >> 11 & 1) << 20 | (offset >> 12 & 0xFF) << 12 | 0x6F
+        return 0xA001 | (offset >> 11 & 1) << 12 | (offset >> 4 & 1) << 11 | \
+            (offset >> 8 & 3) << 9 | (offset >> 10 & 1) << 8 | \
+            (offset >> 6 & 1) << 7 | (offset >> 7 & 1) << 6 | \
+            (offset >> 1 & 7) << 3 | (offset >> 5 & 1) << 2
+
+    def one_more(width, value):
+        """An immediate operation's immediate one more."""
+        if width == 4:
+            return (value + (1 << 20)) & 0xFFFFFFFF
+        immediate = ((value >> 12 & 1) << 5 | value >> 2 & 0x1F) + 1
+        return value & ~0x107C | (immediate >> 5 & 1) << 12 | \
+            (immediate & 0x1F) << 2
+
+    def sites(calls):
+        """Each call's bytes, (address, size): an auipc and jalr pair
+        whole, else the call alone."""
+        found = []
+        for pc, width in calls:
+            before = word_at(pc - 4, 4)
+            paired = width == 4 and word_at(pc, 4) & 0x7F == 0x67 and \
+                before & 0x7F == 0x17 and \
+                before >> 7 & 0x1F == word_at(pc, 4) >> 15 & 0x1F
+            site = (pc - 4, 8) if paired else (pc, width)
+            if site not in found:
+                found.append(site)
+        return found
+
+    def jumps(places, target):
+        """Each place a jump to target (to itself where target is None),
+        its other bytes nops."""
+        return [(at, pack(jump(at, min(size, 4),
+                               at if target is None else target),
+                          min(size, 4)) + nop(4) * (size // 4 - 1))
+                for at, size in places]
+
+    def called(places, target, what):
+        """Each place of four or eight bytes a call of target: an auipc
+        and jalr pair, or a jal ra. Two-byte places stay as they are."""
+        places = [(at, size) for at, size in places if size in (4, 8)]
+        require(places, f"no call of four or eight bytes is {what}")
+        return [(at, call_pair(at, target) if size == 8 else
+                 pack(jump(at, 4, target) | 1 << 7, 4))
+                for at, size in places]
+
+    parks = sites([(pc, width) for pc, width, _ in PARK_SHAPE["parks"]])
+    resumes = sites(PARK_SHAPE["resumes"])
+    reads = sorted((pc, width) for pc, (width, _) in
+                   PARK_SHAPE["loads"].items())
+    decider = next((decider for _, _, decider in PARK_SHAPE["parks"]
+                    if decider is not None), None)
+    require(decider is not None, "no branch decides the park")
+    branch, park_taken = decider
+    width = 4 if word_at(branch, 2) & 3 == 3 else 2
+    test = word_at(branch, width)
+    target = decode(test, width, branch)["branch"]
+    ops = [pc for pc in PARK_SHAPE["ops"] if pc < branch]
+    loads = [pc for pc in PARK_SHAPE["loads"] if pc < branch]
+    require(ops and loads, "no constant or read of the phase precedes the "
+            "park's branch")
+    op_width, op = PARK_SHAPE["ops"][max(ops)]
+    _, load = PARK_SHAPE["loads"][max(loads)]
+    last, last_width, label = PARK_SHAPE["parked"]
+    require(len(PARK_SHAPE["closed"]) == 3 and all(PARK_SHAPE["closed"]) and
+            PARK_SHAPE["page"] and PARK_SHAPE["free"] is not None,
+            "no function that the walk trusts, park's page, or free call")
+    (owned, before, end, _), (trusted, inner, after, last_call), (
+        deeper, below, under, _) = PARK_SHAPE["closed"]
+    free, page, ring = PARK_SHAPE["free"], PARK_SHAPE["page"], \
+        PARK_SHAPE["ring"]
+
+    def out_branch(pc, width, target):
+        """A conditional branch (bne zero, zero, or c.bnez s0) to target."""
+        offset = target - pc
+        if width == 4:
+            return (offset >> 12 & 1) << 31 | (offset >> 5 & 63) << 25 | \
+                1 << 12 | (offset >> 1 & 15) << 8 | (offset >> 11 & 1) << 7 | \
+                0x63
+        return 0xE001 | (offset >> 8 & 1) << 12 | (offset >> 3 & 3) << 10 | \
+            (offset >> 6 & 3) << 5 | (offset >> 1 & 3) << 3 | \
+            (offset >> 5 & 1) << 2
+    entries = elf.symbol_entries.get(label, [])
+    require(len(entries) == 1, f"{label} is not one symbol")
+    name = struct.unpack_from("<I", elf.data, entries[0])[0]
+    slot = word_slots(elf, flat, MVP_DISPATCH, BASE, 2)
+    walked = "after the management call's wait"
+    # For two defects below: the dispatch's last instruction (made a nop,
+    # a path that meets it runs past the dispatch's end); and a park's
+    # call of eight bytes made a loop that counts (c.li t0, 0; c.addi
+    # t0, 1; c.j back to the c.addi; c.nop).
+    size_at = lambda pc: 4 if word_at(pc, 2) & 3 == 3 else 2  # noqa: E731
+    final = elf.symbols[MVP_DISPATCH]
+    high = final + symbol_size(elf, MVP_DISPATCH)
+    while final + size_at(final) < high:
+        final += size_at(final)
+    require(final + size_at(final) == high and
+            not any(at <= final < at + size for at, size in parks),
+            f"{MVP_DISPATCH}'s last instruction is not one of its own")
+    eights = [at for at, size in parks if size == 8]
+    require(eights, "no call of eight bytes is a park")
+    loop = struct.pack("<HHHH", 0x4281, 0x0285,
+                       jump(eights[0] + 4, 2, eights[0] + 2), C_NOP)
+    monitor = [
+        ("the park's calls nops, in the dispatch", None,
+         [(at, nop(min(size, 4)) * max(size // 4, 1)) for at, size in parks],
+         walked),
+        ("the park's branch inverted", branch,
+         pack(test ^ (0x1000 if width == 4 else 0x2000), width), walked),
+        ("the park's branch made to go to the resume alone", branch,
+         nop(width) if park_taken else pack(jump(branch, width, target),
+                                            width), walked),
+        ("the park's constant one more", max(ops),
+         pack(one_more(op_width, op), op_width), walked),
+        ("the phase's read a jump to the resume's call", None,
+         jumps(reads, resumes[0][0]),
+         "before any check of the hart's phase"),
+        ("the phase's read a jump to the park's call", None,
+         jumps(reads, parks[0][0]), "before any check of its phase"),
+        ("the park's calls jumps to the resume's call", None,
+         jumps(parks, resumes[0][0]), "in a phase that parks"),
+        ("the resume's calls jumps to the park's call", None,
+         jumps(resumes, parks[0][0]), "in a phase that does not park"),
+        ("the park's calls jumps to themselves", None, jumps(parks, None),
+         "parks no hart in phase"),
+        ("the resume's calls jumps to themselves", None,
+         jumps(resumes, None), "resumes no running hart"),
+        ("a second post of the request, in the dispatch", slot,
+         call_pair(slot, elf.symbols[MVP_REQUEST]),
+         f"calls {MVP_REQUEST} at"),
+        ("the calls that end the walk's other paths calls of "
+         f"{MVP_HART_MAIN}", None,
+         called(sites(PARK_SHAPE["ends"]), elf.symbols[MVP_HART_MAIN],
+                "an end of another path"),
+         "which does not return but reaches"),
+        ("parked's first call a call of the resume", None,
+         called(sites(PARK_SHAPE["calls"]), elf.symbols[EXEC_RESUME],
+                f"made by {MVP_PARKED}")[:1],
+         f"{MVP_PARKED} reaches {EXEC_RESUME}"),
+        ("parked's last instruction a return", last,
+         pack(0x00008067 if last_width == 4 else 0x8082, last_width),
+         f"{MVP_PARKED} may return"),
+        ("parked's last instruction a nop", last, nop(last_width),
+         f"{MVP_PARKED} runs past its end"),
+        ("the park's calls jumps to the dispatch's last instruction, "
+         "made a nop", None, jumps(parks, final) +
+         [(final, nop(high - final))], f"runs past its end at 0x{high:x}"),
+        ("the phase's read a word that the rule does not decode",
+         max(loads), pack(0x0000000B, 4),
+         f"reaches 0x{max(loads):x}, which this rule does not decode"),
+        ("the park's calls returns", None,
+         [(at, pack(0x00008067, 4) + nop(4) * (size // 4 - 1)
+           if size >= 4 else pack(0x8082, 2)) for at, size in parks],
+         "returns at 0x"),
+        ("the park's calls jumps into parked", None,
+         jumps(parks, elf.symbols[label] + 4), "where no function starts"),
+        ("the park's calls jumps to the wait", None,
+         jumps(parks, elf.symbols[MVP_WAIT_SERVE]), "returns through"),
+        ("a park's call a loop that counts", eights[0], loop,
+         "has more paths than this rule follows"),
+        ("parked's instruction before its first call a branch out of it",
+         before[0], pack(out_branch(*before, end), before[1]),
+         f"{owned} branches at 0x"),
+        ("parked's instruction before its first call a word that the "
+         "decoder does not know", before[0],
+         pack(0x8000 if before[1] == 2 else 0xB, before[1]),
+         "which this rule does not follow"),
+        (f"{trusted}'s instruction before its first call a branch out of it",
+         inner[0], pack(out_branch(*inner, after), inner[1]),
+         f"{trusted} branches at 0x"),
+        (f"{deeper}'s instruction before its first call a branch out of it",
+         below[0], pack(out_branch(*below, under), below[1]),
+         f"{deeper} branches at 0x"),
+        (f"{trusted}'s last call nops", None,
+         [(at, nop(min(size, 4)) * max(size // 4, 1))
+          for at, size in sites([last_call])], f"{trusted} runs past its end"),
+        ("the phase read through another register, the resume's calls jumps "
+         "to themselves", None, [(max(loads), pack(load ^ 1 << 15, 4))] +
+         jumps(resumes, None), "it posted, parks the hart at"),
+        ("the phase read through another register, the park's calls jumps "
+         "to themselves", None, [(max(loads), pack(load ^ 1 << 15, 4))] +
+         jumps(parks, None), "it posted, resumes the guest at"),
+        ("the park's page from another register", page[0],
+         pack(word_at(*page) ^ (1 << 15 if page[1] == 4 else 4), page[1]),
+         "a page other than the one whose phase it read"),
+        ("the post's ring from no register", ring[0],
+         pack(0x593 if ring[1] == 4 else 0x4581, ring[1]),
+         "with a ring that no saved register forms"),
+        ("the first function that the walk calls and goes on after, and that "
+         "nothing else that it judges reaches, a jump to the resume", free,
+         pack(jump(free, 4, elf.symbols[EXEC_RESUME]), 4) +
+         nop(2) * (size_at(free) == 2 and size_at(free + 2) == 4),
+         "which may return and reaches"),
+    ]
+    elfs = [("no function parked (its name moved by a byte)", entries[0],
+             struct.pack("<I", name + 1), f"{MVP_PARKED} is 0 functions")]
+    return monitor, elfs
+
+
 def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
                   layout, scenario=TWO_GUESTS):
     elf_data = open(elf_path, "rb").read()
@@ -8423,6 +9153,12 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
              grants + 8 * GRANT_WORDS.index("permissions"),
              quad(MGMT_PERMISSIONS["pause"]), "the linked grants"),
         ]
+        # The management call's park (mvp/README.md, item 191): in every
+        # image of the management path but restart's.
+        if not scenario.restart:
+            placed, moved = park_mutations(elf, flat)
+            monitor += placed
+            elfs += moved
         moved = elf.sections[".mvp.rodata"][3]
         elfs.append(
             ("the management state in the MVP region's constants",

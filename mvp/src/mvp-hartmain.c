@@ -809,7 +809,7 @@ static void parked(struct be_mvp_hart_page *page,
 		   const struct be_mvp_exit *record);
 #else
 static void parked(struct be_mvp_hart_page *page,
-		   const struct be_mvp_exit *record) __attribute__((noreturn));
+		   const struct be_mvp_exit *record) __attribute__((noreturn, noinline));
 #endif
 static void parked(struct be_mvp_hart_page *page,
 		   const struct be_mvp_exit *record)
@@ -1598,12 +1598,12 @@ void be_mvp_dispatch(struct be_mvp_exit *record)
 		exit_fail(page, record, result.failure);
 	}
 	be_mvp_apply_return(&record->frame, &result);
-#if defined(BE_MVP_RESTART)
+#if BE_MVP_RUN_ACCEPT_MGMT && !defined(BE_MVP_MGMT_TEST_NOPARK)
 	/*
-	 * restart (planning/mvp-m18-design.md, 4.4): a hart that its call's
-	 * wait left paused or terminated (the answer and an order taken in
-	 * one pass) parks with the answer in its frame; a resume returns
-	 * here, and the guest takes the answer then.
+	 * A hart that its call's wait left paused or terminated (the answer
+	 * and an order taken in one pass: planning/mvp-m18-design.md, 4.4;
+	 * mvp/README.md, item 191) parks with the answer in its frame; in
+	 * restart's images a resume returns here, and the guest takes it.
 	 */
 	if (page->page.state.phase == BE_MVP_PHASE_PAUSED ||
 	    page->page.state.phase == BE_MVP_PHASE_TERMINATED)
