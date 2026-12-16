@@ -204,6 +204,21 @@
 #define BE_MVP_RUN_TIME_BUDGET		BE_U64_C(0x10000000)
 #endif
 #endif
+#if defined(BE_MVP_MGMT_TEST)
+/*
+ * The management path's test images (mvp/README.md, item 191): their
+ * switches' header, and io-service's test images' run budget, 2^28 ticks,
+ * in place of mvp.h's.
+ */
+#include "mvp-mgmt-test.h"
+#undef BE_MVP_RUN_TIME_BUDGET
+#define BE_MVP_RUN_TIME_BUDGET		BE_U64_C(0x10000000)
+#elif defined(BE_MVP_MGMT_TEST_MASK) || \
+	defined(BE_MVP_MGMT_TEST_ORDER_QUEUE) || \
+	defined(BE_MVP_MGMT_TEST_NOPARK)
+/* A management test image's switches and mask are its alone. */
+#error "a management test image is built with BE_MVP_MGMT_TEST"
+#endif
 
 /*
  * The scenario's header (planning/mvp-m2-plan.md, Q12): a v3 header
@@ -561,6 +576,26 @@ static struct {
 } restart_test MVP_CONTROL_BSS;
 #endif
 #endif
+#if defined(BE_MVP_MGMT_TEST)
+/* A management test image's switches as a mask (mvp-mgmt-test.h), in hart
+ * 0's constants, as restart's: what the image is, which no code of the
+ * monitor reads. */
+const be_u64 be_mvp_mgmt_test MVP_CONTROL_RODATA = BE_MVP_MGMT_TEST_MASK;
+#if defined(BE_MVP_MGMT_TEST_ORDER_QUEUE)
+/*
+ * ORDER_QUEUE's state, hart 0's, acting once in a boot: the request that
+ * hart 0 took first and keeps unstepped, and the VS domain whose ring it
+ * was in; whether VS domain 1's inbound records wait for one publication;
+ * and its progress (0 none kept, 1 one kept, 2 both stepped).
+ */
+static struct {
+	struct be_mvp_record record;
+	be_u32 domain;
+	be_u32 batch;
+	be_u32 stage;
+} mgmt_test MVP_CONTROL_BSS;
+#endif
+#endif
 /*
  * The page and the registers (2.1, 2.6): hart 0's own, in the MVP
  * region's BSS, zero from clear_mvp_bss(), the page 4 KiB aligned;
@@ -803,6 +838,12 @@ _Static_assert(BE_MVP_G1_HART_MAILBOX_HPA - BE_MVP_G0_HART_MAILBOX_HPA ==
  * places, whether a compiler inlines it or not, as remap's are.
  */
 #define RESTART_CONTROL(name) \
+	__attribute__((section(".text.control_loop." #name)))
+#endif
+#if defined(BE_MVP_MGMT_TEST_ORDER_QUEUE)
+/* ORDER_QUEUE's functions of hart 0 (test code), each in a section that
+ * the control text's pattern .text.control_loop.* places, as restart's. */
+#define MGMT_CONTROL(name) \
 	__attribute__((section(".text.control_loop." #name)))
 #endif
 
@@ -3793,6 +3834,13 @@ static void post_inbound(be_u32 domain, enum be_mvp_record_type type,
 		return;
 #endif
 #endif
+#if defined(BE_MVP_MGMT_TEST_ORDER_QUEUE)
+	/* Test code (ORDER_QUEUE): a record to VS domain 1 while the queued
+	 * requests are stepped is published once, after both
+	 * (mgmt_test_keep()). */
+	if (mgmt_test.batch != 0U && domain == 1U)
+		return;
+#endif
 	/* Writer: the record's bytes before the head that admits them. */
 	be_mvp_exec_fence_w_w();
 	if (!be_mvp_ring_publish(inbound))
@@ -5286,6 +5334,52 @@ static void restart_stepped(be_u32 domain)
 #endif
 #endif
 
+#if defined(BE_MVP_MGMT_TEST_ORDER_QUEUE)
+/*
+ * ORDER_QUEUE (test code; mvp-mgmt-test.h): whether hart 0 holds
+ * @domain's ring, whose visits then take nothing, while it keeps the
+ * request that it took from that ring.
+ */
+MGMT_CONTROL(mgmt_test_held)
+static int mgmt_test_held(be_u32 domain)
+{
+	return mgmt_test.stage == 1U && domain == mgmt_test.domain;
+}
+
+/*
+ * ORDER_QUEUE: whether hart 0 keeps, or steps itself, the record that it
+ * has just taken from @domain's ring. The first management request of
+ * either VS domain is kept, and its ring held, until the other's is
+ * taken; then VS domain 1's request is stepped (its answer posted to its
+ * inbound ring), then VS domain 0's (its order to VS domain 1 posted to
+ * the same ring), and what the two posted there is published once, after
+ * both: VS domain 1's hart, which waits for its answer, takes the answer
+ * and the order in one pass. Once in a boot.
+ */
+MGMT_CONTROL(mgmt_test_keep)
+static int mgmt_test_keep(be_u32 domain)
+{
+	if (mgmt_test.stage > 1U ||
+	    be_mvp_record.type != (be_u32)BE_MVP_RECORD_MGMT_REQUEST)
+		return 0;
+	if (mgmt_test.stage == 0U) {
+		mgmt_test.record = be_mvp_record;
+		mgmt_test.domain = domain;
+		mgmt_test.stage = 1U;
+		return 1;
+	}
+	mgmt_test.stage = 2U;
+	mgmt_test.batch = 1U;
+	step(1U, domain == 1U ? &be_mvp_record : &mgmt_test.record);
+	step(0U, domain == 0U ? &be_mvp_record : &mgmt_test.record);
+	mgmt_test.batch = 0U;
+	be_mvp_exec_fence_w_w();
+	if (!be_mvp_ring_publish(&be_mvp_inbound[1]))
+		fail_domain(BE_MVP_CLASS_RING, 1U, BE_MVP_RECORD_MGMT_RESULT);
+	return 1;
+}
+#endif
+
 /*
  * One visit to a domain's outbound ring (Plan revision M0-C.1): acquire
  * its head, take at most one record, release the tail, then step the
@@ -5295,7 +5389,7 @@ static void restart_stepped(be_u32 domain)
  * ring's bytes and head.
  *
  * Return: 1 when the visit took a record; 0 for an empty ring, or a held
- *         one in the ring-full variant.
+ *         one (the ring-full variant's, or a test switch's).
  */
 static int visit(be_u32 domain)
 {
@@ -5319,6 +5413,11 @@ static int visit(be_u32 domain)
 			return held - 1;
 	}
 #endif
+#endif
+#if defined(BE_MVP_MGMT_TEST_ORDER_QUEUE)
+	/* Test code (ORDER_QUEUE): a ring that hart 0 holds. */
+	if (mgmt_test_held(domain))
+		return 0;
 #endif
 	if (be_mvp_ring_acquire(ring) == 0U) {
 		if (ring->failed != 0U)
@@ -5352,6 +5451,11 @@ static int visit(be_u32 domain)
 	if (restart_keep(domain))
 		return 1;
 #endif
+#endif
+#if defined(BE_MVP_MGMT_TEST_ORDER_QUEUE)
+	/* Test code (ORDER_QUEUE): a request that hart 0 keeps or steps. */
+	if (mgmt_test_keep(domain))
+		return 1;
 #endif
 	step(domain, &be_mvp_record);
 #if defined(BE_MVP_RESTART)
