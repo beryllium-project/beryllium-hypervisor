@@ -188,6 +188,15 @@
 # (tests/check-restart.py words and judge) reads each run, a test row's
 # by its row, and judges it; a run's saved window, 64 MiB, is removed
 # once judged.
+# Item 191 (mvp/README.md): anchor's test rows (scenarios/anchor/
+# tests.json), each run only when named, anchor-test/gcc/NAME on te-poc's
+# k3-like row: the boot image BUILD_DIR/gcc/anchor-tests/NAME/, its
+# expectation and authority report (BUILD_DIR/gen/anchor/tests/NAME/
+# expect/NAME.json, and authority-report.json beside its header), and its
+# reference (BUILD_DIR/anchor-tests/references/gcc/NAME.json); the rows'
+# judge (tests/check-mgmt.py judge) judges each run by its row (STEM.
+# mgmt.txt, last its BE_MVP_MGMT: line), and a run whose judge does not
+# pass fails.
 #
 # QEMU's boot hart is a lottery (planning research 2). A boot hart that is
 # a domain hart of its run is refused, as Plan revision M0-A.2 declares:
@@ -270,7 +279,7 @@
 # VARIANT), an io-service run (io-service/TOOLCHAIN/ROW), a remap run
 # (remap/TOOLCHAIN/ROW), or a restart run (restart/TOOLCHAIN/ROW); the
 # default is every one. A test row (io-test/gcc/NAME, remap-test/gcc/NAME,
-# restart-test/gcc/NAME) runs only when named. The
+# restart-test/gcc/NAME, anchor-test/gcc/NAME) runs only when named. The
 # last line is BE_MVP_QEMU: PASS or FAIL, with the numbers of runs,
 # attempts, and refused attempts; a line per toolchain gives its own. A run
 # with unmet attempts has a BE_MVP_QEMU_UNMET line before its own, and
@@ -351,6 +360,7 @@ attempt_failures() {
 	[ -z "$io_failure" ] || [ "$verdict" = REFUSED ] || verdict=FAIL
 	[ -z "$remap_failure" ] || [ "$verdict" = REFUSED ] || verdict=FAIL
 	[ -z "$restart_failure" ] || [ "$verdict" = REFUSED ] || verdict=FAIL
+	[ -z "$mgmt_failure" ] || [ "$verdict" = REFUSED ] || verdict=FAIL
 	[ -z "$halt_failure" ] || [ "$verdict" = REFUSED ] || verdict=FAIL
 	[ -z "$breach_failure" ] || [ "$verdict" = REFUSED ] || verdict=FAIL
 }
@@ -469,6 +479,22 @@ restart_check() {
 	printf '%s\n' "${failure:-no restart record}"
 }
 
+# Item 191: the check of an attempt by anchor's test rows' judge, as
+# restart_check()'s: nothing where the judge's status is 0 and its
+# record's last line is BE_MVP_MGMT: PASS (the word ended by a space or
+# the line's end); else its first finding, else its last line, else that
+# there is no record, or the status after a PASS record.
+mgmt_check() {
+	local text failure
+	text=$(cat -- "$2" 2>/dev/null) || true
+	if tail -n 1 <<<"$text" | grep -q '^BE_MVP_MGMT: PASS\( \|$\)'; then
+		[ "$1" = 0 ] || printf 'the judge exited %s after a PASS record\n' "$1"
+		return 0
+	fi
+	failure=$(grep -m 1 '^finding ' <<<"$text" || tail -n 1 <<<"$text")
+	printf '%s\n' "${failure:-no management record}"
+}
+
 # M16-3d: a remap test row's further run classes, one a line: each
 # distinct class of its expectation's outcomes (remap_test.outcomes,
 # log.run) after the first, in their order. Each has a reference of its
@@ -559,7 +585,8 @@ if [ "${1:-}" = --loop-self-test ]; then
 		local remap_verdict=${5#-} verdict=$6 status=0 oracle_verdict=PASS
 		local oracle_detail=x oracle_failure='' boundary_failure=''
 		local halt_failure='' breach_failure='' io_failure='' remap_failure=''
-		local restart_failure='' monitor=riscv refusals=0 unmet=0 made=no
+		local restart_failure='' mgmt_failure='' monitor=riscv refusals=0
+		local unmet=0 made=no
 		local restart_verdict=${8:-} margins=0 kept ok=no
 		local refused_limit=${refused_limit:-8}
 		case $7 in
@@ -569,6 +596,7 @@ if [ "${1:-}" = --loop-self-test ]; then
 		halt) halt_failure=x ;;
 		breach) breach_failure=x ;;
 		restart) restart_failure=x ;;
+		mgmt) mgmt_failure=x ;;
 		esac
 		[ "${io_verdict:-PASS}" = PASS ] || io_failure="finding io"
 		[ "${remap_verdict:-PASS}" = PASS ] || remap_failure="finding remap"
@@ -631,6 +659,10 @@ if [ "${1:-}" = --loop-self-test ]; then
 		- - REFUSED - MARGIN
 	attempt_case "restart: the judge's FAIL word, every other record passing" \
 		FAIL no - - PASS - FAIL
+	# Item 191: anchor's test rows' judge's failure, as restart's.
+	attempt_case "item 191: the judge's FAIL" FAIL no - - PASS mgmt
+	attempt_case "item 191: the judge's FAIL, a refused capture" REFUSED yes \
+		- - REFUSED mgmt
 	word_case() {
 		local got
 		got=$(remap_word "$2")
@@ -704,6 +736,24 @@ if [ "${1:-}" = --loop-self-test ]; then
 	restart_case "a MARGIN record's first finding" 1 <(printf '%s\n' \
 		"path domain=1 run=2 path=9 window=16" "finding path: a" \
 		"BE_MVP_RESTART: MARGIN findings=1") "finding path: a"
+	mgmt_case() {
+		local got
+		got=$(mgmt_check "$2" "$3")
+		report "$([ "$got" = "$4" ] && echo yes || echo no)" \
+			"item 191: $1: ${got:-passes}"
+	}
+	mgmt_case "a PASS record, the judge's status 0" 0 <(printf '%s\n' \
+		"order first=1 gap=9 order=declared" "BE_MVP_MGMT: PASS findings=0") ""
+	mgmt_case "a PASS record, the judge's status 1" 1 <(printf '%s\n' \
+		"BE_MVP_MGMT: PASS findings=0") \
+		"the judge exited 1 after a PASS record"
+	mgmt_case "a word that begins PASS" 0 <(printf '%s\n' \
+		"BE_MVP_MGMT: PASSED") "BE_MVP_MGMT: PASSED"
+	mgmt_case "a PASS line that is not the record's last" 0 <(printf \
+		'%s\n' "BE_MVP_MGMT: PASS findings=0" "finding a") "finding a"
+	mgmt_case "a FAIL record's first finding" 1 <(printf '%s\n' \
+		"finding a" "finding b" "BE_MVP_MGMT: FAIL findings=2") "finding a"
+	mgmt_case "an absent record" 0 /dev/null/x "no management record"
 	restart_word_case() {
 		local got
 		got=$(restart_word "$2")
@@ -781,6 +831,11 @@ remap_inputs=(--layout "$layout_header"
 restart_checker=$here/check-restart.py
 restart_inputs=(--layout "$layout_header"
 	--restart "$(dirname -- "$here")/src/mvp-restart.h")
+# Item 191: anchor's test rows' judge (tests/check-mgmt.py) and its
+# inputs: the rows' declaration and the switches' header.
+mgmt_checker=$here/check-mgmt.py
+mgmt_inputs=(--tests "$(dirname -- "$here")/scenarios/anchor/tests.json"
+	--mgmt "$(dirname -- "$here")/src/mvp-mgmt-test.h")
 firmware_elf=${firmware%.bin}.elf
 nm_tool=$(sed -n 's/^MVP_TOOL_cross_nm_command=\(\/[^ ]*\)$/\1/p' -- "$lock")
 expect_dir=$build/gen/expect
@@ -947,9 +1002,11 @@ io_rows=()
 [ "$monitor" != riscv ] || [ ! -e "$io_dir/expect/io-service.json" ] ||
 	io_rows=("k3-like $oracle_k3" "k3-like-smepmp $oracle_smepmp")
 io_test_rows=()
-# M16-3d: remap's test rows, likewise; M18-3b: restart's.
+# M16-3d: remap's test rows, likewise; M18-3b: restart's; item 191:
+# anchor's.
 remap_test_rows=()
 restart_test_rows=()
+anchor_test_rows=()
 for name in "${selected[@]}"; do
 	case $monitor:$name in
 	riscv:io-test/gcc/*) io_test_rows+=("${name#io-test/gcc/}") ;;
@@ -957,6 +1014,7 @@ for name in "${selected[@]}"; do
 	riscv:restart-test/gcc/*)
 		restart_test_rows+=("${name#restart-test/gcc/}")
 		;;
+	riscv:anchor-test/gcc/*) anchor_test_rows+=("${name#anchor-test/gcc/}") ;;
 	esac
 done
 # M11-7: the breach rows, each "run image CPU oracle-fields" (the plain
@@ -1135,6 +1193,15 @@ for name in "${restart_test_rows[@]}"; do
 			boundary copy <<<"$entry"
 		[ "$machine_name" != "$want" ] ||
 			runs+=("gcc/$name $build/gcc/restart-tests/$test_row/be-mvp-boot.elf $machine $cpu $machine_class $pmp $menvcfg $mseccfg $boundary base $firmware_sbi $restart_dir/tests/$test_row/expect/$test_row.json $restart_dir/tests/$test_row/authority-report.json -")
+	done
+done
+# Item 191: anchor's test rows, each on te-poc's k3-like row.
+for name in "${anchor_test_rows[@]}"; do
+	for entry in "${te_poc_machines[@]}"; do
+		read -r machine_name machine cpu machine_class pmp menvcfg mseccfg \
+			boundary copy <<<"$entry"
+		[ "$machine_name" != k3-like ] ||
+			runs+=("gcc/$name $build/gcc/anchor-tests/$name/be-mvp-boot.elf $machine $cpu $machine_class $pmp $menvcfg $mseccfg $boundary base $firmware_sbi $anchor_dir/tests/$name/expect/$name.json $anchor_dir/tests/$name/authority-report.json -")
 	done
 done
 for toolchain in "${variant_toolchains[@]}"; do
@@ -1504,6 +1571,7 @@ run() {
 	local remap=no remap_status remap_failure='' remap_verdict='' remap_row=()
 	local remap_name class restart=no restart_status restart_failure=''
 	local restart_row=() restart_name restart_verdict='' margin_paths line
+	local mgmt=no mgmt_status mgmt_failure='' mgmt_row=() mgmt_name
 
 	[ "$report" = - ] || reported=(--report "$report")
 	[ "$inputs" = - ] ||
@@ -1555,6 +1623,14 @@ run() {
 			--row "$restart_name" --kernel "$build/guest/Image"
 			--dtb1 "$restart_dir/tests/$restart_name/mvp-guest-g1.dtb"
 			--elf "${elf%/*}/be-mvp.elf")
+		;;
+	"$anchor_dir"/tests/*)
+		# Item 191: an anchor test row's reference and its row, its
+		# expectation's name.
+		mgmt_name=${expect##*/} mgmt_name=${mgmt_name%.json} mgmt=yes
+		reported+=(--reference "$build/anchor-tests/references/$toolchain/$mgmt_name.json"
+			--image "${elf%.elf}.img")
+		mgmt_row=(--row "$mgmt_name")
 		;;
 	esac
 	# beryllium-cheri: the control runs cap-store's image without the CPU
@@ -1640,6 +1716,7 @@ run() {
 		remap_failure=
 		restart_failure=
 		restart_verdict=
+		mgmt_failure=
 		stem=$output/$toolchain-$name.$attempt
 		# M15-3f: an io-service run's reads join a breach image's words,
 		# after them, in one words file; a boundary-off run's oracle
@@ -1787,6 +1864,17 @@ print(fields.get("boot_hart", "none"))' "$stem.result.json" 2>/dev/null || echo 
 			restart_verdict=$(restart_word "$stem.restart.txt")
 			rm -f -- "$stem.oracle.json.window.bin"
 		fi
+		if [ "$mgmt" = yes ]; then
+			# Item 191: as restart's, the record read the rows' judge's
+			# alone.
+			rm -f -- "$stem.mgmt.txt"
+			mgmt_status=0
+			"$python" -I -B "$mgmt_checker" judge "${mgmt_inputs[@]}" \
+				"${mgmt_row[@]}" --expect "$expect" \
+				--console "$stem.console.log" --out "$stem.mgmt.txt" \
+				>/dev/null 2>&1 || mgmt_status=$?
+			mgmt_failure=$(mgmt_check "$mgmt_status" "$stem.mgmt.txt")
+		fi
 		if [ "$breach" = yes ]; then
 			"$python" -I -B "$boundary_checker" breach --plan "$plan" \
 				--oracle "$stem.oracle.json" \
@@ -1833,6 +1921,8 @@ print(fields.get("boot_hart", "none"))' "$stem.result.json" 2>/dev/null || echo 
 		check="remap: $remap_failure; $check"
 	[ -z "$restart_failure" ] || [ "$verdict" = REFUSED ] ||
 		check="restart: $restart_failure; $check"
+	[ -z "$mgmt_failure" ] || [ "$verdict" = REFUSED ] ||
+		check="mgmt: $mgmt_failure; $check"
 	[ -z "$halt_failure" ] || [ "$verdict" = REFUSED ] ||
 		check="halt: $halt_failure; $check"
 	[ -z "$breach_failure" ] || [ "$verdict" = REFUSED ] ||

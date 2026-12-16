@@ -1,0 +1,53 @@
+{
+ "schema": "be-mvp-mgmt-tests-v1",
+ "scenario": "anchor",
+ "item": 191,
+ "rows": [
+  {
+   "name": "t-crossing-pause",
+   "kind": "test",
+   "switches": [
+    "ORDER_QUEUE"
+   ],
+   "steps": {
+    "0": "S1,A1,W200,C0:1=0,C1:1=0,E",
+    "1": "C0:0=-4,E"
+   }
+  },
+  {
+   "name": "c-crossing-pause",
+   "kind": "control",
+   "switches": [
+    "ORDER_QUEUE",
+    "NOPARK"
+   ],
+   "steps": {
+    "0": "S1,A1,W200,C0:1=0,C1:1=0,E",
+    "1": "C0:0=-4,E"
+   }
+  },
+  {
+   "name": "t-crossing-terminate",
+   "kind": "test",
+   "switches": [
+    "ORDER_QUEUE"
+   ],
+   "steps": {
+    "0": "S1,A1,C1:1=0,E",
+    "1": "W200,C0:0=-4,E"
+   }
+  },
+  {
+   "name": "c-crossing-terminate",
+   "kind": "control",
+   "switches": [
+    "ORDER_QUEUE",
+    "NOPARK"
+   ],
+   "steps": {
+    "0": "S1,A1,C1:1=0,E",
+    "1": "W200,C0:0=-4,E"
+   }
+  }
+ ]
+}

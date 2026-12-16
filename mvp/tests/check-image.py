@@ -1029,6 +1029,17 @@ RESTART_SELECTS = (0x70, 0x72) + tuple(
 RESTART_TEST = {}
 RESTART_H = MVP_DIR / "src" / "mvp-restart.h"
 RESTART_MARKER = "be_mvp_restart_test"
+# Item 191: a management test image's row (--mgmt-test), its
+# switches' header, its marker, ORDER_QUEUE's state and its two functions,
+# and the park's rule's refusal of a NOPARK image's dispatch.
+MGMT_TEST = {}
+MGMT_H = MVP_DIR / "src" / "mvp-mgmt-test.h"
+MGMT_MARKER = "be_mvp_mgmt_test"
+MGMT_QUEUE = ("mgmt_test", "mgmt_test_held", "mgmt_test_keep")
+NOPARK_REFUSAL = re.compile(
+    re.escape(f"{MVP_DISPATCH}, after the management call's wait, resumes "
+              f"the guest at 0x") + r"[0-9a-f]+ before any check of the "
+    r"hart's phase")
 # The log page's bytes in use (src/mvp-log.h): its header and capacity.
 LOG_USED_BYTES = 128 + 41 * 96
 MVP_LAYOUT_SYMBOL = "be_mvp_payload_layout"
@@ -2666,7 +2677,9 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
     (check_restart_steps()), and its code's own rules
     (check_restart_code(), COPIES its pristine copies, LINK_MAP its
     map). In an image that links the management call's request and wait
-    but restart's, its park (check_mgmt_park())."""
+    but restart's, its park (check_mgmt_park()), or in a management test
+    image whose row has NOPARK, that rule's refusal of its dispatch
+    (check_mgmt_nopark())."""
     require(not boundary or profile == "mvp",
             f"a boundary-on image of profile {profile}: only an MVP "
             f"scenario image has the control role whose rules the "
@@ -2802,7 +2815,7 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
     # restart's.
     if MVP_REQUEST in symbols and MVP_WAIT_SERVE in symbols and \
             not restart:
-        check_mgmt_park(functions, decoded_all, found, symbols)
+        check_mgmt_nopark(functions, decoded_all, found, symbols)
     check_canary(elf, flat, base, found, symbols)
     by_name = {owner: decoded for owner, decoded in decoded_all}
     # beryllium-cheri: the monitor variant's trap entry and resume tail.
@@ -3473,6 +3486,72 @@ def select_restart_test(spec, expect, kernel, tree1):
                     item["domain"] == domain) for domain in (0, 1)])
 
 
+def mgmt_switched(name):
+    """Whether the management test image's row (MGMT_TEST) has switch
+    NAME."""
+    return name in MGMT_TEST.get("row", {}).get("switches", [])
+
+
+def check_mgmt_test(elf, flat, symbols):
+    """Item 191: a management test image (MGMT_TEST) holds
+    be_mvp_mgmt_test, whose 8 bytes are its row's mask, and no other image
+    holds it; ORDER_QUEUE's state is linked exactly where the row has
+    ORDER_QUEUE, and so is each of its two functions that the compiler
+    keeps out of line, in the MVP control text."""
+    queue, switches = mgmt_switched("ORDER_QUEUE"), MGMT_TEST.get(
+        "row", {}).get("switches")
+    require((MGMT_MARKER in symbols) == bool(MGMT_TEST), f"{MGMT_MARKER} is "
+            + ("missing from the test image" if MGMT_TEST else "linked in an "
+               "image checked as no management test image (--mgmt-test)"))
+    require((MGMT_QUEUE[0] in symbols) == queue, f"{MGMT_QUEUE[0]} is "
+            f"{'missing from' if queue else 'linked in'} an image whose "
+            f"row's switches are {switches}")
+    low = LAYOUT["MVP_CONTROL_TEXT_HPA"]
+    for name in MGMT_QUEUE[1:]:
+        require(name not in symbols or queue and low <= (
+            symbols[name] or 0) < low + LAYOUT["MVP_CONTROL_TEXT_BYTES"],
+            f"{name} lies outside the MVP control text, or in an image "
+            f"whose row's switches are {switches}")
+    if MGMT_TEST:
+        at, mask = symbols[MGMT_MARKER] - BASE, MGMT_TEST["mask"]
+        require(symbol_size(elf, MGMT_MARKER) == 8 and
+                flat[at:at + 8] == struct.pack("<Q", mask),
+                f"{MGMT_MARKER} holds {flat[at:at + 8].hex()}, not its "
+                f"row's mask 0x{mask:x}")
+
+
+def select_mgmt_test(spec, expect):
+    """MGMT_TEST for --mgmt-test NAME:SWITCHES (mvp/README.md, item 191):
+    NAME a management test row's expectation's image, anchor's scenario's,
+    its mark's row (mgmt_test); SWITCHES its row's and its mark's,
+    src/mvp-mgmt-test.h's names, comma-separated, each once, ORDER_QUEUE
+    among them; its pair anchor's descriptor, as restart's test images
+    have restart's; its trees its expectation's."""
+    name, _, listed = spec.partition(":")
+    switches, bits = listed.split(","), remap_test_bits(MGMT_H, "MGMT")
+    require(expect is not None and expect.get("schema") == EXPECT_PAGES and
+            expect.get("scenario") == "anchor" and expect["image"] == name ==
+            expect.get("mgmt_test", {}).get("row") and expect[
+                "mgmt_test"].get("switches") == switches and
+            set(switches) <= set(bits) and len(set(switches)) ==
+            len(switches) and "ORDER_QUEUE" in switches,
+            f"--mgmt-test {spec}: not a management test row's expectation's "
+            f"image, its switches src/mvp-mgmt-test.h's and its mark's, each "
+            f"once, ORDER_QUEUE among them")
+    global BOUNDARY_IMAGES
+    require("anchor" in BOUNDARY_IMAGES and name not in PAIRING and
+            "anchor" in PARTITION_IDENTITIES, f"test image {name} has no "
+            f"boundary-on pair anchor (--partition-report)")
+    PAIRING[name] = "anchor"
+    BOUNDARY_IMAGES = BOUNDARY_IMAGES | {name}
+    MGMT_TEST.update(
+        row={"name": name, "switches": switches},
+        mask=sum(1 << bits[switch] for switch in switches),
+        trees=[next(item["digest"] for item in expect["log"]["ranges"]
+                    if item["object"] == "device-tree" and
+                    item["domain"] == domain) for domain in (0, 1)])
+
+
 def restart_tables(csr_writers, exempt, expected_sites, boundary):
     """M18-3b (4.2 and 4.7; rules 2 and 3): a restart image's CSR writers,
     its forbidden CSRs' accessors, and its sites, into the tables: the
@@ -4037,10 +4116,11 @@ def check_restart_code(elf, flat, functions, decoded_all, found, kinds,
         check_restart_files(dict(decoded_all)[RESTART_FILES])
 
 
-def phase_values(path=MVP_H):
+def phase_values(path=MVP_H, text=None):
     """enum be_mvp_phase's members and their values, from mvp.h (those
-    under a condition too)."""
-    text = pathlib.Path(path).read_text(encoding="utf-8")
+    under a condition too), or from TEXT where it is given."""
+    if text is None:
+        text = pathlib.Path(path).read_text(encoding="utf-8")
     body = re.search(r"enum be_mvp_phase \{(.*?)\};", text, re.S)
     values, value = {}, 0
     for name, given in re.findall(r"^\s*BE_MVP_PHASE_(\w+)(?:\s*=\s*(\d+))?,",
@@ -4263,8 +4343,10 @@ def check_mgmt_park(functions, decoded_all, found, symbols):
     along each path as constants, as their values at the walk's start
     (the callee-saved ones'), or as the read word's value in each word
     of park_words(); a branch over them splits those words between its
-    two edges, and a store over the word, or a call of a function that
-    returns, forgets them. The rule holds no offset (that the ring and
+    two edges; a store at an offset within 8 bytes of the word's, through
+    any register, or a call of a function that returns, forgets them, and
+    a store at another offset is not seen, even one that writes the word
+    through another register. The rule holds no offset (that the ring and
     the phase are one page's fields is the layout's), nor where that page
     comes from before the post, nor any path that does not pass the
     post."""
@@ -4502,6 +4584,26 @@ def check_mgmt_park(functions, decoded_all, found, symbols):
                  free=next((value for value in shape["returns"]
                             if starts[value] not in reached), None))
     PARK_SHAPE.update(shape, parked=(last, last_width, owners[0][1]))
+
+
+def check_mgmt_nopark(functions, decoded_all, found, symbols):
+    """The park's rules (check_mgmt_park()); in a management test image
+    whose row has NOPARK (item 191), the park's control, built without
+    the park after the management call's wait, their refusal of its
+    dispatch as resuming the guest before any check of the hart's phase,
+    and no other verdict."""
+    if not mgmt_switched("NOPARK"):
+        check_mgmt_park(functions, decoded_all, found, symbols)
+        return
+    try:
+        check_mgmt_park(functions, decoded_all, found, symbols)
+    except ImageError as error:
+        require(NOPARK_REFUSAL.fullmatch(str(error)), f"a NOPARK image's "
+                f"dispatch is refused for another reason: {error}")
+        return
+    raise ImageError(f"{MVP_DISPATCH} checks the hart's phase after the "
+                     f"management call's wait in an image whose row has "
+                     f"NOPARK")
 
 
 def object_sections(data):
@@ -6672,6 +6774,7 @@ def check_monitor(toolchain, elf_data, flat, base, layout, map_text=None,
     check_remap_names(symbols, scenario)
     check_remap_test(elf, flat, symbols)
     check_restart_names(elf, flat, symbols, scenario, boundary)
+    check_mgmt_test(elf, flat, symbols)
     copies = tuple((int(copy["hpa"], 16), int(copy["hpa"], 16) +
                     int(copy["bytes"], 16)) for copy in
                    scenario.expect["restart"]["restartable"]) \
@@ -7283,7 +7386,8 @@ def check_boot(data, text_offset, flat, pins, kernel_expect, variant=None,
     for guest, dtb in enumerate(dtbs):
         dt_variant, bootargs, name = dtb_plan(guest, variant, scenario)
         check_dt(dtb, guest, dt_variant, bootargs, scenario.unit)
-        trees = (IO_TEST or REMAP_TEST or RESTART_TEST).get("trees")
+        trees = (IO_TEST or REMAP_TEST or RESTART_TEST or
+                 MGMT_TEST).get("trees")
         if trees:
             require(sha256(dtb) == trees[guest],
                     f"DTB {guest} differs from its expectation's tree")
@@ -9154,8 +9258,9 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
              quad(MGMT_PERMISSIONS["pause"]), "the linked grants"),
         ]
         # The management call's park (mvp/README.md, item 191): in every
-        # image of the management path but restart's.
-        if not scenario.restart:
+        # image of the management path but restart's and a NOPARK image's,
+        # which is built without it.
+        if not scenario.restart and not mgmt_switched("NOPARK"):
             placed, moved = park_mutations(elf, flat)
             monitor += placed
             elfs += moved
@@ -9293,6 +9398,10 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
         monitor += remap_test_mutations(elf, flat, symbols)
     if RESTART_TEST:
         monitor += restart_test_mutations(symbols)
+    if MGMT_TEST:
+        placed, moved = mgmt_test_mutations(elf, flat, symbols)
+        monitor += placed
+        elfs += moved
     if scenario.restart:
         placed, mapped = restart_mutations(
             elf, flat, symbols, map_text, scenario, on, dispatch_slot,
@@ -9342,6 +9451,13 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
                          lambda: check_image(
                              toolchain, elf_data, flat, boot_img, pins,
                              kernel, layout, map_text, scenario=scenario))
+    if MGMT_TEST:
+        # Item 191: the management test image's cases, and
+        # phase_values()'s guard.
+        results += mgmt_test_cases(
+            elf, flat, symbols, scenario, lambda: check_image(
+                toolchain, elf_data, flat, boot_img, pins, kernel, layout,
+                map_text, scenario=scenario))
     if REMAP_TEST:
         # M16-3d: the test image checked as remap's own (no --remap-test),
         # refused for its marker, or, where its row takes remap_bound away
@@ -9873,15 +9989,15 @@ def select_boundary(images, pairing, reports):
 
 def scenario_image(scenario):
     """The image that a check of SCENARIO's image names: its own, or a
-    test image's row (IO_TEST, REMAP_TEST, RESTART_TEST), which runs
-    under its pair's descriptor."""
+    test image's row (IO_TEST, REMAP_TEST, RESTART_TEST, MGMT_TEST), which
+    runs under its pair's descriptor."""
     return test_row().get("name", scenario.name)
 
 
 def test_row():
     """The row of the test image under check (IO_TEST's, REMAP_TEST's,
-    or RESTART_TEST's), or {}."""
-    return (IO_TEST or REMAP_TEST or RESTART_TEST).get("row", {})
+    RESTART_TEST's, or MGMT_TEST's), or {}."""
+    return (IO_TEST or REMAP_TEST or RESTART_TEST or MGMT_TEST).get("row", {})
 
 
 def remap_test_bits(path=REMAP_H, prefix="REMAP"):
@@ -11275,6 +11391,110 @@ def restart_test_cases():
         for switch, text in texts.items() if switch in switches]
 
 
+def mgmt_test_mutations(elf, flat, symbols):
+    """A management test image's defects (item 191), each refused:
+    its marker's word changed, and its size 4; and in a NOPARK image, a
+    second post of the request in its dispatch, which the park's rules
+    refuse for a reason that is not NOPARK's. Returns (monitor, elf)
+    mutations, each (name, address, bytes, the rule's message)."""
+    monitor = [("the management test marker's word changed",
+                symbols[MGMT_MARKER], struct.pack(
+                    "<Q", MGMT_TEST["mask"] ^ 1), f"{MGMT_MARKER} holds")]
+    if mgmt_switched("NOPARK"):
+        slot = word_slots(elf, flat, MVP_DISPATCH, BASE, 2)
+        monitor.append(("a second post of the request, in a NOPARK image's "
+                        "dispatch", slot, call_pair(slot, symbols[
+                            MVP_REQUEST]), "refused for another reason"))
+    return monitor, [("the management test marker's size 4",
+                      *symbol_size_value(elf, MGMT_MARKER, 4),
+                      f"{MGMT_MARKER} holds")]
+
+
+def mgmt_test_cases(elf, flat, symbols, scenario, check):
+    """A management test image's cases (item 191), each refused by its
+    rule's words, CHECK the image's whole check: the image checked as
+    anchor's own, refused for its marker; under its row without
+    ORDER_QUEUE, for ORDER_QUEUE's state; a test's under its row with
+    NOPARK, its dispatch parking, and a control's without NOPARK, its
+    dispatch resuming the guest before any check of the hart's phase;
+    ORDER_QUEUE's function outside the MVP control text, then in it,
+    accepted; the image's checks named by its row (test_row(),
+    scenario_image()); --mgmt-test (select_mgmt_test()) of another
+    image, of an expectation whose mark names another row, of another
+    scenario's or schema's expectation, with switches not its mark's, a
+    switch twice, a switch of no bit, no ORDER_QUEUE, and of an image
+    already paired; then phase_cases(). Returns their labels."""
+    row, mark = MGMT_TEST["row"], scenario.expect["mgmt_test"]
+    spec = f"{row['name']}:{','.join(row['switches'])}"
+
+    def select(listed, **change):
+        return lambda: select_mgmt_test(
+            f"{row['name']}:{listed}" if listed else "x" + spec,
+            dict(scenario.expect, **change))
+    nopark = "NOPARK" in row["switches"]
+    toggled = [switch for switch in row["switches"] if switch != "NOPARK"] \
+        if nopark else row["switches"] + ["NOPARK"]
+    labels = under(MGMT_TEST, [
+        ("the management test image checked as anchor's own", {},
+         f"{MGMT_MARKER} is linked"),
+        ("the image under its row without ORDER_QUEUE", dict(
+            MGMT_TEST, row=dict(row, switches=[
+                switch for switch in row["switches"]
+                if switch != "ORDER_QUEUE"])), f"{MGMT_QUEUE[0]} is linked"),
+        (f"the image under its row {'without' if nopark else 'with'} NOPARK",
+         dict(MGMT_TEST, row=dict(row, switches=toggled)),
+         "before any check of the hart's phase" if nopark else
+         "in an image whose row has NOPARK")], check)
+    labels += refusals([(
+        "ORDER_QUEUE's function outside the MVP control text", lambda:
+        check_mgmt_test(elf, flat, dict(symbols, mgmt_test_keep=LAYOUT[
+            "MVP_DOMAIN_TEXT_HPA"])), "mgmt_test_keep lies outside the MVP "
+        "control text")])
+    check_mgmt_test(elf, flat, dict(symbols, mgmt_test_keep=LAYOUT[
+        "MVP_CONTROL_TEXT_HPA"]))
+    labels.append("ORDER_QUEUE's function in the MVP control text")
+    require(test_row() == row and scenario_image(scenario) == row["name"],
+            "the management test image's checks do not name its row")
+    labels.append("the image's checks named by its row")
+    labels += refusals([(f"--mgmt-test {what}", call,
+                         "not a management test row's") for what, call in (
+        ("naming another image", select(None)),
+        ("whose mark names another row", select(
+            spec.partition(":")[2], mgmt_test=dict(mark, row="x"))),
+        ("of another scenario's expectation", select(
+            spec.partition(":")[2], scenario="restart")),
+        ("of another schema's expectation", select(
+            spec.partition(":")[2], schema=EXPECT_RESTART)),
+        ("with switches not its mark's", select(",".join(toggled))),
+        ("with a switch twice", select(
+            "ORDER_QUEUE,ORDER_QUEUE", mgmt_test=dict(
+                mark, switches=["ORDER_QUEUE"] * 2))),
+        ("with a switch of no bit", select("ORDER_QUEUE,X", mgmt_test=dict(
+            mark, switches=["ORDER_QUEUE", "X"]))),
+        ("without ORDER_QUEUE", select("NOPARK", mgmt_test=dict(
+            mark, switches=["NOPARK"]))))] + [(
+        "--mgmt-test of an image already paired", select(
+            spec.partition(":")[2]), "has no boundary-on pair anchor")])
+    return labels + phase_cases()
+
+
+def phase_cases():
+    """phase_values()'s guard, on given texts (the park's rules read
+    src/mvp.h's phases by it): the members read with their values, an
+    explicit one among them; and the enum without each of RUNNING, PAUSED,
+    and TERMINATED refused. Returns their labels."""
+    text = ("enum be_mvp_phase {\n\tBE_MVP_PHASE_RUNNING,\n"
+            "\tBE_MVP_PHASE_PAUSED = 3,\n\tBE_MVP_PHASE_TERMINATED,\n};")
+    read = phase_values(text=text)
+    require(read == {"RUNNING": 0, "PAUSED": 3, "TERMINATED": 4},
+            f"phase_values() reads {read} from its case's enum")
+    return ["phase_values() on a given enum"] + refusals([(
+        f"the phases without {name}", lambda name=name: phase_values(
+            text=text.replace(f"_{name}", "_OTHER")),
+        "has no RUNNING, PAUSED, or TERMINATED")
+        for name in ("RUNNING",) + PARK_PHASES])
+
+
 def unit_entry_mutations(elf, flat, symbols):
     """Rules U1's and U4's defects in an io-service monitor, each a monitor
     mutation (name, address, bytes, the rule's message). U1: the owner's
@@ -12034,6 +12254,8 @@ def main(argv):
     parser.add_argument("--objects", action="append", default=[])
     # M18-3b: a restart test image, NAME:SWITCHES (select_restart_test()).
     parser.add_argument("--restart-test")
+    # Item 191: a management test image, NAME:SWITCHES (select_mgmt_test()).
+    parser.add_argument("--mgmt-test")
     args = parser.parse_args(argv[1:])
     if args.unit_state:
         UNIT_STATE_H.append(args.unit_state)
@@ -12079,6 +12301,8 @@ def main(argv):
         if args.restart_test:
             select_restart_test(args.restart_test, expect, kernel,
                                 read(args.dtb1))
+        if args.mgmt_test:
+            select_mgmt_test(args.mgmt_test, expect)
         # The expectation (tools/gen-scenario.py's) declares the boundary
         # exactly where the build put it.
         require(expect is None or ("boundary" in expect) ==
@@ -12090,7 +12314,8 @@ def main(argv):
             check_dt(dtb, guest, scenario.dtb_variant,
                      scenario.bootargs[guest] if scenario.dtb_variant
                      else None, scenario.unit)
-            trees = (IO_TEST or REMAP_TEST or RESTART_TEST).get("trees")
+            trees = (IO_TEST or REMAP_TEST or RESTART_TEST or
+                     MGMT_TEST).get("trees")
             if trees:
                 require(sha256(dtb) == trees[guest],
                         f"the --dtb{guest} file is not its expectation's "

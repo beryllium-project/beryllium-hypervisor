@@ -489,6 +489,14 @@ DOMAIN_RESTARTED's sha256= its VS domain's launch register: it passes,
 its last runs overlapping for less than half the shorter of them, so by
 the floor over the boots; and each of its rules' smallest edits fails for
 its own finding.
+Item 191's test rows (mvp/README.md; tests/check-mgmt.py): a row's
+expectation alone holds a mark, mgmt_test (mgmt_mark()): its row, its
+image, of anchor's scenario, and its switches. Under it each guest's
+lines past its init's second are restart's roles' (guest/mvp-io.c), each
+held to its form alone; hart 0's management lines are held to the row's
+templates, not to the guests' reports, which the roles do not print; and
+the roles keep no channel. The calls and the crossing are the row's
+judge's (tests/check-mgmt.py judge).
 
 The uboot fixtures: until the characterization (M5-6a) and the rehearsal
 (M5-3) record a boot from the Beryllium partition, U-Boot's lines are a
@@ -2359,6 +2367,9 @@ def domain_findings(domain, lines, expect, pins, sbi_time, prefix=False,
     name = f"G{domain}"
     templates = []
     own = expect["domain_lines"]
+    # Item 191's test rows (mgmt_mark()): the roles' lines, each by its form.
+    if "mgmt_test" in expect:
+        optional = tuple(optional) + RESTART_GUEST_FORMS
     # v1 lists one set for both domains; v2 gives each domain its own.
     if isinstance(own, dict):
         own = own.get(str(domain), [])
@@ -3228,6 +3239,42 @@ def judged_under(expect, entry):
                 log=dict(expect["log"], **entry["log"]))
 
 
+# Item 191's test rows: the mark's keys (mgmt_mark()), and the rows'
+# declaration, which names each row and its switches.
+MGMT_MARK_KEYS = {"row", "switches"}
+MGMT_TESTS = MVP_DIR / "scenarios" / "anchor" / "tests.json"
+
+
+def mgmt_mark(expect):
+    """What refuses an expectation's item-191 mark (mgmt_test), or None:
+    its keys; anchor's scenario; its row its image, which is not anchor's;
+    its switches names, each once, ORDER_QUEUE among them; its row one
+    that the rows' declaration (MGMT_TESTS) names, with those switches."""
+    if "mgmt_test" not in expect:
+        return None
+    mark = expect["mgmt_test"]
+    rules = (
+        ("its keys", lambda: type(mark) is dict and
+         set(mark) == MGMT_MARK_KEYS),
+        ("its scenario, image, and row", lambda: expect["scenario"] ==
+         "anchor" != expect["image"] == mark["row"]),
+        ("its switches", lambda: type(mark["switches"]) is list and len(set(
+            mark["switches"])) == len(mark["switches"]) and "ORDER_QUEUE" in
+         mark["switches"] and all(re.fullmatch(r"[A-Z_]+", name)
+                                  for name in mark["switches"])),
+        ("its row, declared", lambda: [row["switches"] for row in json.loads(
+            MGMT_TESTS.read_text(encoding="utf-8"))["rows"] if row["name"] ==
+            mark["row"]] == [mark["switches"]]))
+    for what, rule in rules:
+        try:
+            held = rule()
+        except (KeyError, TypeError, AttributeError, OSError, ValueError):
+            held = False
+        if not held:
+            return f"the management test row's expectation: {what}"
+    return None
+
+
 def restart_outcomes(expect):
     """(a restart test row's two ends, as test_entry() takes a mark's, or
     None; what refuses the expectation, or None): two entries, each
@@ -3383,8 +3430,11 @@ def remap_guest_findings(domain, lines, expect, pins, how, unmet):
 
 def channel_findings(capture, expect):
     """Data crosses the channel from the writer to the reader: equal
-    MVPINIT 07 digests, and the reader's match=1."""
+    MVPINIT 07 digests, and the reader's match=1. Item 191's test rows'
+    roles keep none (mgmt_mark())."""
     findings, digests = [], {}
+    if "mgmt_test" in expect:
+        return findings
     for domain, binding in enumerate(expect["domains"]):
         role = binding.get("role")
         lines = [match for match in (CHANNEL_REPORT.fullmatch(line.text)
@@ -3809,8 +3859,11 @@ def mgmt_findings(capture, state, expect, mgmts, facts, prefix=()):
     Ci's function, target, and result, between d's :10 and :12, and
     before Ci's line; a delivered request's line follows its target's
     transition, which names d. Another FID's call is answered on d's hart
-    (-2) with no line, and hart 0 never logs one."""
+    (-2) with no line, and hart 0 never logs one. Under item 191's mark
+    (mgmt_mark()) the roles report no call: Mi is held to Ei alone, and the
+    calls are the row's judge's."""
     findings, parsed = [], {}
+    reported = "mgmt_test" not in expect
     for line in mgmts:
         match = MGMT.fullmatch(line.text)
         if not match:
@@ -3842,15 +3895,19 @@ def mgmt_findings(capture, state, expect, mgmts, facts, prefix=()):
                      call[3] != SBI_NOT_SUPPORTED]
         expected = expect["mgmt"].get(str(domain), [])
         facts[f"mgmt_g{domain}"] = str(len(log))
-        if len(log) != len(named) or len(log) > len(expected) or (
-                domain not in prefix and len(log) != len(expected)):
+        if (reported and len(log) != len(named)) or len(log) > len(
+                expected) or (domain not in prefix and len(log) != len(
+                    expected)):
             findings.append(f"{name}: {len(log)} BE_MVP:MGMT lines, "
-                            f"{len(named)} reported calls, and "
-                            f"{len(expected)} expected requests differ")
+                            f"{len(named) if reported else 'no'} reported "
+                            f"calls, and {len(expected)} expected requests "
+                            f"differ")
         entered = state.matched.get(("BE_MVP:10", domain))
         stopped = stop_line(state, domain)
         for index, ((line, values), call, entry) in enumerate(
-                zip(log, named, expected), 1):
+                zip(log, named, expected) if reported else (
+                    (item, None, entry) for item, entry in zip(log, expected)),
+                1):
             where = f"line {line.number}: {name} request {index}"
             if not re.fullmatch(entry["line"]["regex"], line.text) or \
                     int(values["hart"]) != binding["hart"]:
@@ -3858,13 +3915,13 @@ def mgmt_findings(capture, state, expect, mgmts, facts, prefix=()):
                                 f"{entry['line']['template'][:70]!r}")
             if int(values["seq"]) != index:
                 findings.append(f"{where}: seq={values['seq']}, not {index}")
-            if (values["fid"], int(values["target"]), int(
-                    values["result"])) != call[1:]:
+            if call is not None and (values["fid"], int(values["target"]),
+                                     int(values["result"])) != call[1:]:
                 findings.append(f"{where}: fid={values['fid']} target="
                                 f"{values['target']} result="
                                 f"{values['result']} is not the call "
                                 f"{name} reports at line {call[0].number}")
-            if line.number > call[0].number:
+            if call is not None and line.number > call[0].number:
                 findings.append(f"{where}: follows the report of its call "
                                 f"at line {call[0].number}")
             if entered is None or line.number < entered.number or (
@@ -5527,6 +5584,8 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
     # A restart test row of two ends, judged as a test row's mark
     # is, under the end that its console shows.
     twofold, wrong = (None, wrong) if wrong else restart_outcomes(expect)
+    # Item 191's test rows: the mark's form.
+    wrong = wrong or mgmt_mark(expect)
     if wrong:
         return "FAIL", {
             "result": "FAIL", "boot_marker": "FAIL", "terminal": "none",
@@ -7363,6 +7422,147 @@ def current_m9_fixture_cases(expects, reports, root):
                               report=report_for(expects["restart"],
                                                 reports)), "PASS"))
     return cases
+
+
+def mgmt_cases(pins, anchor):
+    """Item 191's mark (mgmt_mark()) and what it changes, each on a
+    synthetic expectation and stream: the roles' lines admitted
+    (domain_findings()), no channel (channel_findings()), the management
+    lines held to their templates without the guests' reports
+    (mgmt_findings()), and a mark not of its form refused, and by
+    evaluate() on ANCHOR, anchor's expectation: each passes, and each
+    rule's smallest edit fails for its own finding: (name, ok, detail)
+    each, a case that raises failing as itself."""
+    def row(template):
+        return {"line": {"template": template, "regex": "^" + re.escape(
+            template).replace(re.escape("<T>"), HEX) + "$"}}
+
+    def mgmt(domain, seq, fid, target, result, state, tick="<T>"):
+        return (f"BE_MVP:MGMT hart={domain + 1} domain={domain} seq={seq} "
+                f"fid={fid} target={target} result={result} target_state="
+                f"{state} ticks={tick} service={tick}")
+    marked = {"scenario": "anchor", "image": "t-crossing-pause",
+              "rejected": [], "mgmt_test": {"row": "t-crossing-pause",
+                                            "switches": ["ORDER_QUEUE"]},
+              "domains": [{"hart": domain + 1, "prefix": f"BE_MVP_G{domain}: ",
+                           "role": ("host", "prot")[domain],
+                           "bytes": 0x4000000} for domain in (0, 1)],
+              "domain_lines": {"0": ["MVPINIT 01 START guest=<g> pid=1"],
+                               "1": ["MVPINIT 01 START guest=<g> pid=1"]},
+              "mgmt": {"0": [row(mgmt(0, 1, "pause", 1, 0, "paused")), row(
+                  mgmt(0, 2, "terminate", 1, 0, "terminated"))],
+                       "1": [row(mgmt(1, 1, "pause", 0, -4, "-"))]}}
+    own = {key: value for key, value in marked.items() if key != "mgmt_test"}
+    entered = [f"BE_MVP:10 DOMAIN_ENTERED hart={domain + 1} domain={domain} "
+               f"pc=0x80200000 a0=0x0 a1=0x83e00000 ticks=0x100"
+               for domain in (0, 1)]
+    stream = entered + [
+        mgmt(1, 1, "pause", 0, -4, "-", "0x200"),
+        "BE_MVP:12 DOMAIN_PAUSED hart=2 domain=1 by=0 exits=9 ticks=0x210",
+        mgmt(0, 1, "pause", 1, 0, "paused", "0x1f0"),
+        f"BE_MVP:12 DOMAIN_TERMINATED hart=2 domain=1 by=0 exits=9 sha256="
+        f"{'ab' * 32} ticks=0x300",
+        mgmt(0, 2, "terminate", 1, 0, "terminated", "0x2f0"),
+        "BE_MVP:12 DOMAIN_SHUTDOWN hart=1 domain=0 exits=9 ticks=0x400"]
+
+    def managed(texts, expect=marked):
+        lines = [Line(number, text) for number, text in enumerate(texts, 1)]
+        state = argparse.Namespace(sequence=[
+            (key_of(line.text), line) for line in lines
+            if re.match(r"BE_MVP:1[02] ", line.text)])
+        state.matched = dict(reversed(state.sequence))
+        return mgmt_findings(argparse.Namespace(domains=[[], []]), state,
+                             expect, [line for line in lines if line.text.
+                                      startswith(MGMT_PREFIX)], {})[0]
+
+    def swap(texts, first, second):
+        out = list(texts)
+        out[first], out[second] = out[second], out[first]
+        return out
+    call = "MVPINIT 23 CALL n=1 fid=0 target=0 bits=0x0 count=0 time=1"
+    role = [Line(1, "MVPINIT 01 START guest=1 pid=1"), Line(2, call)]
+    cases = [
+        ("the management lines without the guests' reports",
+         lambda: managed(stream) == [], lambda: managed(stream)),
+        ("the same lines without the mark", lambda: any(
+            "reported calls" in text for text in managed(stream, own)),
+         lambda: managed(stream, own)),
+        ("a management line not its template's", lambda: any(
+            "is not" in text for text in managed([text.replace(
+                "result=0", "result=-3", 1) for text in stream])),
+         "result=-3"),
+        ("a management line fewer", lambda: any(
+            "1 BE_MVP:MGMT lines, no reported calls, and 2" in text
+            for text in managed(stream[:-2] + stream[-1:])), "fewer"),
+        ("VS domain 1's line after its transition", lambda: any(
+            "not between its BE_MVP:10 and :12" in text
+            for text in managed(swap(stream, 2, 3))), "after"),
+        ("an order's line before its target's transition", lambda: any(
+            "without its target's transition" in text
+            for text in managed(swap(stream, 3, 4))), "before"),
+        ("the roles' lines under the mark", lambda: domain_findings(
+            1, role, marked, pins, False) == [], lambda: domain_findings(
+                1, role, marked, pins, False)),
+        ("the roles' lines without the mark", lambda: any(
+            "unexpected G1 init line" in text for text in domain_findings(
+                1, role, own, pins, False)), "unexpected"),
+        ("no channel under the mark", lambda: channel_findings(
+            argparse.Namespace(domains=[[], []]), marked) == [], "channel"),
+        ("the channel without the mark", lambda: len(channel_findings(
+            argparse.Namespace(domains=[[], []]), own)) == 2, "channel")]
+
+    def refused(expect, words):
+        return mgmt_mark(expect) == (f"the management test row's "
+                                     f"expectation: {words}")
+    for name, change, words in (
+            ("a key more", {"x": 1}, "its keys"),
+            ("another scenario", {"scenario": "restart"},
+             "its scenario, image, and row"),
+            ("anchor's own image", {"row": "anchor", "image": "anchor"},
+             "its scenario, image, and row"),
+            ("an image not its row", {"row": "t-y"},
+             "its scenario, image, and row"),
+            ("no ORDER_QUEUE", {"switches": ["NOPARK"]}, "its switches"),
+            ("a switch twice", {"switches": ["ORDER_QUEUE"] * 2},
+             "its switches"),
+            ("the switches a word", {"switches": "ORDER_QUEUE"},
+             "its switches"),
+            ("the switches an object of the name", {"switches": {
+                "ORDER_QUEUE": 1}}, "its switches"),
+            ("a switch not a name", {"switches": ["ORDER_QUEUE", "x"]},
+             "its switches"),
+            ("a switch not a string", {"switches": [1, "ORDER_QUEUE"]},
+             "its switches"),
+            ("an ordinary variant's, fully formed", {
+                "image": "no-grant-check", "row": "no-grant-check"},
+             "its row, declared"),
+            ("a declared row's, with its control's switches", {
+                "switches": ["ORDER_QUEUE", "NOPARK"]}, "its row, declared")):
+        expect = dict(marked, mgmt_test=dict(marked["mgmt_test"]))
+        for key, value in change.items():
+            (expect if key in ("scenario", "image") else expect[
+                "mgmt_test"])[key] = value
+        cases.append((f"the mark, {name}", lambda expect=expect,
+                      words=words: refused(expect, words), words))
+    cases.append(("the mark, a list of its keys", lambda: refused(
+        dict(marked, mgmt_test=sorted(MGMT_MARK_KEYS)), "its keys"),
+                  "its keys"))
+    cases.append(("the mark, none", lambda: mgmt_mark(own) is None and
+                  mgmt_mark(marked) is None, "none"))
+    cases.append(("the mark refused by evaluate()", lambda: evaluate(
+        "", dict(anchor, mgmt_test={"row": "anchor"}))[1]["findings"] == [
+            "the management test row's expectation: its keys"],
+                  lambda: evaluate("", dict(anchor, mgmt_test={
+                      "row": "anchor"}))[1]["findings"][:3]))
+    out = []
+    for name, test, detail in cases:
+        try:
+            ok = bool(test())
+            detail = detail() if callable(detail) and not ok else detail
+        except Exception as error:  # a case that raises: a finding
+            ok, detail = False, f"{type(error).__name__}: {error}"
+        out.append((name, ok, detail))
+    return out
 
 
 def remap_expect(states, changes, last):
@@ -9539,6 +9739,12 @@ def self_test(expects, pins, reports, measured, current, prior, latest,
         checks += 1
         failed += not ok
         print(f"{'ok  ' if ok else 'FAIL'} restart: {name}"
+              f"{'' if ok else ' ' + str(detail)[:300]}")
+    # Item 191's mark on a synthetic stream (mgmt_cases()).
+    for name, ok, detail in mgmt_cases(pins, expects["anchor"]):
+        checks += 1
+        failed += not ok
+        print(f"{'ok  ' if ok else 'FAIL'} item 191: {name}"
               f"{'' if ok else ' ' + str(detail)[:300]}")
     # The stopped board run: every rule holds but the alternation floor.
     _, board = evaluate(fixture(BOARD_STOP6), expects["two-guests"], "kexec",

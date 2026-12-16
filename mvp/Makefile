@@ -2408,6 +2408,178 @@ evidence: $(RESTART_TEST_CHECKS)
 endif
 endif
 
+# Item 191 (mvp/README.md): the management path's test rows, declared in
+# scenarios/anchor/tests.json, which tests/check-mgmt.py reads, for the
+# plain monitor and GCC alone. Each row's image is anchor's monitor with
+# BE_MVP_MGMT_TEST, a define for each of its switches, and their bits as
+# its mask (src/mvp-mgmt-test.h), from the row's own header (each launch
+# register the row's) and trees (anchor's pinned trees with the init's
+# arguments of restart's roles and the row's scripts: check-mgmt.py dtb),
+# with its expectation and its reference. anchor-tests builds them;
+# anchor-test-image-check checks each image; anchor-test-check runs each
+# row under QEMU and judges each run; the budgets measure them.
+ifneq ($(MVP_MONITOR),cheri)
+ANCHOR_TESTS := $(MVP_DIR)/scenarios/anchor/tests.json
+ANCHOR_TEST_CHECK_PY := $(MVP_DIR)/tests/check-mgmt.py
+ANCHOR_TEST_CHECK := $(PYTHON) -I -B $(ANCHOR_TEST_CHECK_PY)
+ANCHOR_TEST_H := $(MVP_DIR)/src/mvp-mgmt-test.h
+ANCHOR_TEST_ROWS := $(shell $(ANCHOR_TEST_CHECK) rows --tests \
+	$(ANCHOR_TESTS) --mgmt $(ANCHOR_TEST_H))
+$(if $(ANCHOR_TEST_ROWS),,$(error $(ANCHOR_TESTS) gives no rows))
+ANCHOR_TEST_REFERENCES := $(BUILD)/anchor-tests/references/gcc
+# What the judge's build commands read: the declaration, the judge, the
+# switches' header, and tests/check-io.py and tests/check-restart.py,
+# whose tools the judge loads; and its expect, tests/check-capture.py,
+# with src/mvp.h, whose console line it reads (ANCHOR_TEST_LINE: a long
+# command line's template is its first piece).
+ANCHOR_TEST_TOOLS := $(ANCHOR_TESTS) $(ANCHOR_TEST_CHECK_PY) \
+	$(ANCHOR_TEST_H) $(MVP_DIR)/tests/check-io.py \
+	$(MVP_DIR)/tests/check-restart.py
+ANCHOR_TEST_LINE := $(MVP_DIR)/tests/check-capture.py $(MVP_DIR)/src/mvp.h
+ANCHOR_TEST_COMMA := ,
+# A row's token (check-mgmt.py rows: NAME:KIND:SWITCHES:MASK) and its
+# parts; $(2) a VS domain.
+anchor_test_name = $(word 1,$(subst :, ,$(1)))
+anchor_test_switches = $(subst $(ANCHOR_TEST_COMMA), ,$(word 3,$(subst \
+	:, ,$(1))))
+anchor_test_dir = $(BUILD)/gcc/anchor-tests/$(call anchor_test_name,$(1))
+anchor_test_gen = $(ANCHOR_GEN)/tests/$(call anchor_test_name,$(1))
+anchor_test_dtb = $(call anchor_test_gen,$(1))/mvp-guest-g$(2).dtb
+anchor_test_dtbs = $(call anchor_test_dtb,$(1),0) $(call \
+	anchor_test_dtb,$(1),1)
+anchor_test_expect = $(call anchor_test_gen,$(1))/expect/$(call \
+	anchor_test_name,$(1)).json
+anchor_test_reference = $(ANCHOR_TEST_REFERENCES)/$(call \
+	anchor_test_name,$(1)).json
+anchor_test_flags = -iquote $(call anchor_test_gen,$(1)) $(ANCHOR_FLAGS) \
+	-DBE_MVP_MGMT_TEST $(addprefix -DBE_MVP_MGMT_TEST_,$(call \
+	anchor_test_switches,$(1))) -DBE_MVP_MGMT_TEST_MASK=$(word 4,$(subst \
+	:, ,$(1)))
+anchor_test_args = --tests $(ANCHOR_TESTS) --mgmt $(ANCHOR_TEST_H) \
+	--row $(call anchor_test_name,$(1))
+anchor_test_inputs = --scenario-header $(ANCHOR_SCENARIO_H) \
+	--kernel $(MVP_GUEST_IMAGE) --pinned0 $(ANCHOR_DTB0) \
+	--pinned1 $(ANCHOR_DTB1) $(foreach d,0 1,--dtb$(d) $(call \
+	anchor_test_dtb,$(1),$(d)))
+# A row's trees, its header's directory (with anchor's mvp-config.c and
+# authority report), its expectation, and its reference: $(1) its token.
+define anchor_test_rules
+$(call anchor_test_dtbs,$(1)): $(call \
+		anchor_test_gen,$(1))/mvp-guest-g%.dtb: \
+		$(dir $(ANCHOR_DTB0))mvp-guest-g%-anchor.dtb $(ANCHOR_TEST_TOOLS)
+	mkdir -p $$(@D)
+	rm -f -- $$@
+	$$(ANCHOR_TEST_CHECK) dtb $(call anchor_test_args,$(1)) --domain $$* \
+		--pinned $$< --dtc $$(MVP_TOOL_dtc_command) --out $$@
+$(addprefix $(call anchor_test_gen,$(1))/,mvp-scenario.h mvp-config.c \
+		authority-report.json) &: $(ANCHOR_SCENARIO_H) \
+		$(ANCHOR_GEN)/mvp-config.c $(ANCHOR_REPORT) $(MVP_GUEST_IMAGE) \
+		$(ANCHOR_DTB0) $(ANCHOR_DTB1) $(call anchor_test_dtbs,$(1)) \
+		$(ANCHOR_TEST_TOOLS)
+	rm -f -- $(addprefix $(call anchor_test_gen,$(1))/,mvp-scenario.h \
+		mvp-config.c authority-report.json)
+	$$(ANCHOR_TEST_CHECK) header $(call anchor_test_args,$(1)) \
+		$(call anchor_test_inputs,$(1)) --config $(ANCHOR_GEN)/mvp-config.c \
+		--report $(ANCHOR_REPORT) --out $(call anchor_test_gen,$(1))
+$(call anchor_test_expect,$(1)): $(ANCHOR_EXPECT) $(ANCHOR_SCENARIO_H) \
+		$(MVP_GUEST_IMAGE) $(ANCHOR_DTB0) $(ANCHOR_DTB1) \
+		$(call anchor_test_dtbs,$(1)) $(ANCHOR_TEST_TOOLS) \
+		$(ANCHOR_TEST_LINE)
+	mkdir -p $$(@D)
+	rm -f -- $$@
+	$$(ANCHOR_TEST_CHECK) expect $(call anchor_test_args,$(1)) \
+		$(call anchor_test_inputs,$(1)) \
+		--expect $(ANCHOR_EXPECT_DIR)/anchor.json --out $$@
+$(call anchor_test_reference,$(1)): $(call anchor_test_expect,$(1)) \
+		$(call anchor_test_dir,$(1))/be-mvp.elf \
+		$(call anchor_test_dir,$(1))/be-mvp-boot.img \
+		$(call anchor_test_dtbs,$(1)) \
+		$(call anchor_test_gen,$(1))/authority-report.json
+	$$(GEN_REFERENCE) --toolchain gcc --build-root $(BUILD) \
+		--out $(ANCHOR_TEST_REFERENCES) --image $(call \
+		anchor_test_name,$(1)):$(call anchor_test_expect,$(1)):$(call \
+		anchor_test_dir,$(1))/be-mvp.elf:$(call \
+		anchor_test_dir,$(1))/be-mvp-boot.img:$(MVP_GUEST_IMAGE):$(call \
+		anchor_test_dtb,$(1),0):$(call anchor_test_dtb,$(1),1)
+$(call anchor_test_dir,$(1))/obj/mvp/mvp-runtime.o: $(ANCHOR_TEST_H)
+endef
+$(foreach r,$(ANCHOR_TEST_ROWS),$(eval $(call anchor_test_rules,$(r))))
+$(foreach r,$(ANCHOR_TEST_ROWS),$(eval $(call mvp_monitor,$(call \
+	anchor_test_dir,$(r)),gcc,$(call anchor_test_flags,$(r)),,$(call \
+	anchor_test_gen,$(r))/mvp-scenario.h,,,$(call \
+	boundary_identity,anchor,anchor))))
+$(foreach r,$(ANCHOR_TEST_ROWS),$(eval $(call mvp_boot,$(call \
+	anchor_test_dir,$(r)),gcc,$(BOOT_TEXT_OFFSET),$(call \
+	anchor_test_dir,$(r))/be-mvp.bin,$(MVP_GUEST_IMAGE),$(call \
+	anchor_test_dtb,$(r),0),$(call anchor_test_dtb,$(r),1),$(call \
+	boundary_shim,anchor,anchor))))
+anchor_test_files = $(call anchor_test_dir,$(1))/be-mvp-boot.elf \
+	$(call anchor_test_dir,$(1))/be-mvp-boot.img \
+	$(call anchor_test_expect,$(1)) $(call anchor_test_reference,$(1))
+.PHONY: anchor-tests anchor-test-image-check anchor-test-check
+anchor-tests: $(foreach r,$(ANCHOR_TEST_ROWS),$(call anchor_test_files,$(r)))
+# Each test image's check (tests/check-image.py --mgmt-test: its row's
+# switches against its mask; the park's rules, which a control's image,
+# built without the park, must fail as a resume before any check of the
+# hart's phase; its trees as its expectation binds them), and the
+# mutation test on a row of each kind, each held at the parse to be a
+# row: t-crossing-pause and its control, c-crossing-pause. The checker
+# reads every scenario's partition report (IMAGE_CHECK), which
+# partition-descriptors makes.
+anchor_test_spec = gcc:$(call anchor_test_dir,$(1))/be-mvp.elf:$(call \
+	anchor_test_dir,$(1))/be-mvp.bin:$(call \
+	anchor_test_dir,$(1))/be-mvp-boot.elf:$(call \
+	anchor_test_dir,$(1))/be-mvp-boot.img
+ANCHOR_TEST_NAMES := $(foreach r,$(ANCHOR_TEST_ROWS),$(call \
+	anchor_test_name,$(r)))
+ANCHOR_TEST_MUTATED := t-crossing-pause c-crossing-pause
+$(if $(filter-out $(ANCHOR_TEST_NAMES),$(ANCHOR_TEST_MUTATED)),$(error \
+	$(ANCHOR_TESTS) has no row $(filter-out \
+	$(ANCHOR_TEST_NAMES),$(ANCHOR_TEST_MUTATED))))
+# One recipe line a row, each appending to the record, as restart's.
+define anchor_test_image_line
+	set -o pipefail; $(IMAGE_CHECK) --base $(MVP_BASE) \
+		--pins $(MVP_GUEST_PINS) --kernel $(MVP_GUEST_IMAGE) \
+		--dtb0 $(call anchor_test_dtb,$(1),0) --dtb1 $(call \
+		anchor_test_dtb,$(1),1) --expect $(call anchor_test_expect,$(1)) \
+		--report $(call anchor_test_gen,$(1))/authority-report.json \
+		--mgmt-test $(call anchor_test_name,$(1)):$(word 3,$(subst \
+		:, ,$(1))) \
+		--image $(call anchor_test_spec,$(1)) $(if $(filter $(call \
+		anchor_test_name,$(1)),$(ANCHOR_TEST_MUTATED)),--mutation-test \
+		$(call anchor_test_spec,$(1))) 2>&1 | \
+		tee -a $(RECORDS)/image-check-anchor-tests.txt
+
+endef
+anchor-test-image-check: anchor-tests partition-descriptors port-check
+	mkdir -p $(RECORDS)
+	rm -f -- $(RECORDS)/image-check-anchor-tests.txt
+	$(foreach r,$(ANCHOR_TEST_ROWS),$(call anchor_test_image_line,$(r)))
+# Each row under QEMU (tests/run-qemu.sh's anchor-test/gcc/NAME, on
+# te-poc's k3-like row), each boundary-on run's gate reading the partition
+# checker's record of anchor's tree, and each run judged by the rows' judge
+# (tests/check-mgmt.py judge).
+anchor-test-check: anchor-tests image firmware $(PARTITION_CHECK_RECORDS)
+	QEMU=$(QEMU) PYTHON=$(PYTHON) $(MVP_DIR)/tests/run-qemu.sh $(BUILD) \
+		$(FIRMWARE_BIN) $(BUILD)/qemu/anchor-tests $(addprefix \
+		anchor-test/gcc/,$(ANCHOR_TEST_NAMES))
+# Both join check, after restart's, before the budgets (whose images
+# include the test images: ANCHOR_TEST_BUDGETS) and the evidence bundle,
+# which follows the runs.
+ANCHOR_TEST_CHECKS := anchor-test-image-check anchor-test-check
+ifneq ($(filter check,$(MAKECMDGOALS)),)
+evidence: $(ANCHOR_TEST_CHECKS)
+endif
+# The budgets measure the test images too (ANCHOR_TEST_BUDGETS), as
+# restart's.
+ANCHOR_TEST_BUDGETS = $(foreach r,$(ANCHOR_TEST_ROWS),--image \
+	gcc/anchor-test/$(call anchor_test_name,$(r)):$(call \
+	anchor_test_dir,$(r))/be-mvp.elf:$(call \
+	anchor_test_dir,$(r))/be-mvp.bin:$(call \
+	anchor_test_dir,$(r))/be-mvp-boot.img)
+budgets: anchor-tests
+endif
+
 # M11-7: tests/run-qemu.sh, tests/session-typist.py, and
 # tests/uboot-rehearsal.sh admit a boundary-on run's tree only by the
 # checker's record of it (tests/check-boundary.py gate); the board tools'
@@ -3014,7 +3186,7 @@ budgets: image variants probes \
 		$(foreach t,$(VARIANT_TOOLCHAINS),$(foreach o,$(MVP_OFF_COPIES),--image $(t)/variant/$(o):$(call off_dir,$(t),$(o))/be-mvp.elf:$(call off_dir,$(t),$(o))/be-mvp.bin:$(call off_dir,$(t),$(o))/be-mvp-boot.img)) \
 		$(foreach t,$(PROBE_TOOLCHAINS),$(foreach p,$(MVP_PROBES),--image $(t)/$(p):$(BUILD)/probes/$(t)/$(p)/be-mvp.elf:$(BUILD)/probes/$(t)/$(p)/be-mvp.bin:$(BUILD)/probes/$(t)/$(p)/be-mvp-boot.img)) \
 		$(REMAP_BUDGETS) \
-		$(RESTART_BUDGETS) \
+		$(RESTART_BUDGETS) $(ANCHOR_TEST_BUDGETS) \
 		$(foreach t,$(MEASURE_TOOLCHAINS),--measure $(t):$(BUILD)/budgets/$(t)/be-mvp-measure.elf) \
 		2>&1 | tee $(RECORDS)/budgets.txt
 
@@ -3324,7 +3496,8 @@ check: tool-lock-check opensbi firmware firmware-test lint layout-source-check \
 	guest-pin-check host-test target-check reference-boot image-check \
 	partition-check \
 	variants probes reference-check $(TOOLS_CHECKS) $(IO_TEST_CHECKS) \
-	$(REMAP_TEST_CHECKS) $(RESTART_TEST_CHECKS) budgets $(TOOLS_EVIDENCE) \
+	$(REMAP_TEST_CHECKS) $(RESTART_TEST_CHECKS) $(ANCHOR_TEST_CHECKS) \
+	budgets $(TOOLS_EVIDENCE) \
 	claim-ledger-check
 	@echo "BE_MVP_CHECK: PASS"
 

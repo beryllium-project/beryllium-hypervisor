@@ -42,7 +42,9 @@ the last step of `check`) holds:
                     with its counts' last line (remap_counts=), where the
                     build has remap (M16), restart's on restart_tests=
                     lines, with its counts' last line (restart_counts=),
-                    where it has restart (M18), and the QEMU
+                    where it has restart (M18), anchor's test rows' on
+                    anchor_tests= lines, where the build made them
+                    (mvp/README.md, item 191), and the QEMU
                     suite's UNMET total, where it has one, and its MARGIN
                     total, where it has a restart run (M18-3c)
   tool-record.txt   tools/lock/tool-lock.py check, run while bundling
@@ -66,7 +68,9 @@ the last step of `check`) holds:
                     gcc/remap-tests/NAME/, a directory for each row of
                     scenarios/remap/tests.json, and none other), restart's
                     (M18: gcc/restart-tests/NAME/, likewise for
-                    scenarios/restart/tests.json),
+                    scenarios/restart/tests.json), anchor's test rows'
+                    (item 191: gcc/anchor-tests/NAME/, likewise for
+                    scenarios/anchor/tests.json),
                     and the guest inputs and separately pinned userland
                     outputs (the Image, the init, the management module,
                     BusyBox, musl's libc archive, and every DTB), plus
@@ -110,7 +114,9 @@ the last step of `check`) holds:
                     counts of the design's 5.5 from its runs
                     (restart-counts.txt), its head this tree's inputs and
                     restart's expectation, and each run that a unit names
-                    an attempt that passed; then the totals
+                    an attempt that passed; where it made anchor's test
+                    rows (item 191), their images' check
+                    (image-check-anchor-tests.txt); then the totals
   qemu/             every QEMU attempt's capture, checker output, checker
                     record, oracle record (a full read, or CHERI's fixed
                     NOT-ATTACHED record), and boundary record
@@ -152,6 +158,11 @@ the last step of `check`) holds:
                     where the build has restart, as qemu/remap-tests/ holds
                     remap's: each attempt's records and its judge's; no
                     log export
+  qemu/anchor-tests/ anchor's test rows' runs (item 191; make
+                    anchor-test-check), where the build made the rows, as
+                    qemu/restart-tests/ holds restart's: each attempt's
+                    records and its judge's (STEM.mgmt.txt,
+                    tests/check-mgmt.py's); no log export
   sessions/         M7-4's typed sessions (tests/session-typist.py,
                     planning/mvp-m7-plan.md, D-11): sessions.txt and
                     sessions.tsv, and each attempt's capture, checker
@@ -268,7 +279,9 @@ scenarios/remap/tests.json on its first machine (NAME) or its second
 (NAME-smepmp); and an attempt of restart's (M18): its image under
 gcc/restart-tests/, its run a row of scenarios/restart/tests.json on its
 first machine (NAME) or a further one (NAME-smepmp, NAME-rva23, or
-NAME-plic). A board run's
+NAME-plic); and an attempt of anchor's test rows (item 191): its image
+under gcc/anchor-tests/, its run a row of scenarios/anchor/tests.json, on
+k3-like (NAME). A board run's
 expectation is looked up by its checked file name among the generated
 scenarios' expectations (BUILD/gen/expect, BUILD/gen/te-poc/expect,
 BUILD/gen/anchor/expect, and BUILD/gen/io-service/expect,
@@ -501,6 +514,24 @@ RESTART_TEST_ELF_FORM = re.compile(r"^gcc/restart-tests/"
 # M18-3f: and the counts of 5.5 from those runs and restart's own
 # (tests/check-restart.py counts), held by restart_counts().
 RESTART_TEST_RECORDS = ("image-check-restart-tests", "restart-counts")
+# Item 191 (mvp/README.md): anchor's test rows (tests/run-qemu.sh's
+# anchor-test/gcc/NAME, make anchor-test-check) under
+# BUILD/qemu/anchor-tests: their runs the rows of ANCHOR_TESTS, each on
+# k3-like (NAME), the declaration held by the rows' judge's own loader;
+# every attempt judged, its judge's record (tests/check-mgmt.py judge)
+# last its verdict line; beside the checks' records, the test images'
+# check. The CHERI variant's build makes no rows; the development bundle
+# of a build with restart must have them (development()).
+ANCHOR_TESTS = MVP_DIR / "scenarios" / "anchor" / "tests.json"
+ANCHOR_TEST_HEADER = MVP_DIR / "src" / "mvp-mgmt-test.h"
+ANCHOR_JUDGE = MVP_DIR / "tests" / "check-mgmt.py"
+ANCHOR_TEST_ELF_FORM = re.compile(r"^gcc/anchor-tests/"
+                                  r"([a-z0-9][a-z0-9.-]{0,63})"
+                                  r"/be-mvp-boot\.elf$")
+ANCHOR_TEST_RECORDS = ("image-check-anchor-tests",)
+ANCHOR_CHECKED = ("BE_MVP_IMAGE_CHECK: PASS t-a-gcc mutations=1\n"
+                  "BE_MVP_IMAGE_CHECK: PASS c-a-gcc\n")
+MGMT_LINE = re.compile(r"BE_MVP_MGMT: (?:PASS|FAIL) findings=\d+")
 TWINS_LINE = re.compile(r"BE_MVP_IO_TWINS: (?:PASS|FAIL) rows=\d+ failed=\d+")
 # The counts' record's last line (tests/check-io.py counts): PASS alone,
 # with its six counts; the recipe stops at a FAIL (set -o pipefail).
@@ -708,18 +739,23 @@ def source_state():
 
 
 def image_manifest(build, remap=(REMAP_TESTS, REMAP_CASES),
-                   restart=(RESTART_TESTS, RESTART_CASES)):
+                   restart=(RESTART_TESTS, RESTART_CASES),
+                   anchor=(ANCHOR_TESTS,)):
     """(SHA-256, path relative to BUILD) of every image, firmware binary,
     guest input, and deterministic partition output, and of every output
     that check makes for the board under k3/check/ (M11-B); io-service's
-    test images among the images (M15-3f), and remap's (M16) and
-    restart's (M18): those of each row of its declaration REMAP or RESTART
-    (tests, cases), and no other."""
+    test images among the images (M15-3f), and remap's (M16), restart's
+    (M18), and anchor's test rows' (item 191): those of each row of its
+    declaration REMAP, RESTART, or ANCHOR (tests, cases; tests), and no
+    other. A build that made no rows of anchor's lists none of theirs,
+    and is not refused for it here: a board record may be made before
+    check makes them."""
     families = [(family, sorted(set((lister(build, *declared) or {})
                                     .values())))
                 for family, lister, declared in (
                     ("remap-tests", remap_test_runs, remap),
-                    ("restart-tests", restart_test_runs, restart))]
+                    ("restart-tests", restart_test_runs, restart),
+                    ("anchor-tests", anchor_test_runs, anchor))]
     paths = []
     for toolchain in TOOLCHAINS:
         directories = [build / toolchain] + [build / toolchain / name
@@ -733,7 +769,8 @@ def image_manifest(build, remap=(REMAP_TESTS, REMAP_CASES),
                               (build / toolchain / "io-tests").glob("*")
                               if path.is_dir())
         # M16: remap's (make remap-test-image-check), gcc's alone; M18:
-        # restart's (make restart-test-image-check), likewise.
+        # restart's (make restart-test-image-check), likewise; item 191:
+        # anchor's rows' (make anchor-test-image-check), likewise.
         for family, rows in families:
             own = rows * (toolchain == "gcc")
             stale = sorted({path.name for path in (
@@ -1046,6 +1083,40 @@ def restart_test_runs(build, tests=RESTART_TESTS, cases=RESTART_CASES):
     return runs
 
 
+@functools.cache
+def anchor_judge():
+    """The rows' judge (ANCHOR_JUDGE, tests/check-mgmt.py) as a module,
+    loaded once."""
+    spec = importlib.util.spec_from_file_location("mvp_check_mgmt",
+                                                  ANCHOR_JUDGE)
+    judge = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(judge)
+    return judge
+
+
+def anchor_test_runs(build, tests=ANCHOR_TESTS):
+    """Item 191: {run: its row} of anchor's test rows (TESTS), each on
+    k3-like (NAME), the declaration loaded by the judge's own loader
+    (load_tests(), which holds each name to its form); or None where
+    BUILD made no rows (it has no gen/anchor/tests), as
+    restart_test_runs() gives None where BUILD has no restart. That a
+    build with restart may not lack the rows is development()'s rule,
+    not this function's: image_manifest() calls this function for every
+    record, and a board record may be made from a build in which check
+    has not yet made the rows (the board tools' dry run, run-tool-check,
+    comes before them)."""
+    if not (build / "gen" / "anchor" / "tests").is_dir():
+        return None
+    judge = anchor_judge()
+    try:
+        return {name: name for name in judge.load_tests(
+            tests, ANCHOR_TEST_HEADER)}
+    except (judge.Refused, OSError, ValueError, KeyError, TypeError,
+            AttributeError) as error:
+        raise Refused(f"{tests} is not a declaration that the judge loads "
+                      f"({error})") from error
+
+
 def remap_counts(path, tests, cases, expect, own, test_suite, rewrite):
     """M16: the counts' record at PATH (tests/check-remap.py counts) held
     to this tree and to the bundle, read a second time apart from the
@@ -1247,9 +1318,10 @@ def restart_references(build, path, attempts, rewrite):
 
 def qemu_attempts(build, runs=None, images=(), facts=None):
     """The suite's attempts, each bound to its image now; with RUNS
-    (test_runs(), remap_test_runs(), restart_test_runs()) and FACTS
-    (IO_TEST_SUITE, REMAP_TEST_SUITE, RESTART_TEST_SUITE), a test suite's
-    (M15-3f, M16, M18): its runs exactly
+    (test_runs(), remap_test_runs(), restart_test_runs(),
+    anchor_test_runs()) and FACTS (IO_TEST_SUITE, REMAP_TEST_SUITE,
+    RESTART_TEST_SUITE, ANCHOR_TEST_SUITE), a test suite's (M15-3f, M16,
+    M18, item 191): its runs exactly
     RUNS, each attempt's boot ELF its row's test image at its SHA-256 in
     IMAGES (image_manifest()), every attempt judged (FACTS' judge), and a
     hooked image's record its plan's (breach_row())."""
@@ -1313,6 +1385,7 @@ def qemu_attempts(build, runs=None, images=(), facts=None):
         attempt["remap"] = remap_row(attempt, row, suite, judge is remap_row)
         attempt["restart"] = restart_row(attempt, row, suite,
                                          judge is restart_row)
+        attempt["mgmt"] = mgmt_row(attempt, row, suite, judge is mgmt_row)
         attempts.append(attempt)
     if not attempts:
         raise Refused("attempts.tsv has no attempt")
@@ -1429,6 +1502,26 @@ def restart_row(attempt, row, suite, tests=False):
     return judged
 
 
+def mgmt_row(attempt, row, suite, tests=False):
+    """Item 191: in anchor's test suite (TESTS) every attempt has its
+    judge's record (tests/check-mgmt.py judge), whose first line names the
+    attempt's run and its kind (a t- run's test, a c- run's control) and
+    whose last line is BE_MVP_MGMT:'s, PASS with no finding where the
+    attempt was written PASS; no other attempt has one."""
+    record = suite / f"{attempt['stem']}.mgmt.txt"
+    text = record.read_text(encoding="utf-8") if record.is_file() else ""
+    lines = text.splitlines() or [""]
+    kind = "kind=test" if attempt["run"].startswith("t-") else "kind=control"
+    if tests and not (MGMT_LINE.fullmatch(lines[-1]) and lines[0].split()[
+            :3] == ["row", attempt["run"], kind] and (
+                attempt["verdict"] != "PASS" or
+                lines[-1] == "BE_MVP_MGMT: PASS findings=0")) or \
+            not tests and record.exists():
+        raise Refused(f"attempts.tsv row {row!r} and its judge's record "
+                      f"{record.name} do not agree")
+    return tests
+
+
 # A test suite's facts for qemu_attempts(): its directory under BUILD/qemu,
 # its images' ELF form, the make target that makes it, and its judge.
 IO_TEST_SUITE = ("io-tests", TEST_ELF_FORM, "io-test-check", io_row)
@@ -1436,6 +1529,8 @@ REMAP_TEST_SUITE = ("remap-tests", REMAP_TEST_ELF_FORM, "remap-test-check",
                     remap_row)
 RESTART_TEST_SUITE = ("restart-tests", RESTART_TEST_ELF_FORM,
                       "restart-test-check", restart_row)
+ANCHOR_TEST_SUITE = ("anchor-tests", ANCHOR_TEST_ELF_FORM,
+                     "anchor-test-check", mgmt_row)
 
 
 def boundary_row(attempt, row, record, table="attempts.tsv"):
@@ -1718,20 +1813,32 @@ def log_export(result, known, label):
 
 def development(build, out, home, tests=IO_TESTS, cases=IO_CASES,
                 remap_tests=REMAP_TESTS, remap_cases=REMAP_CASES,
-                restart_tests=RESTART_TESTS, restart_cases=RESTART_CASES):
+                restart_tests=RESTART_TESTS, restart_cases=RESTART_CASES,
+                anchor_tests=ANCHOR_TESTS):
     expect_dir = build / "gen" / "expect"
     # M15-3f: io-service's test runs (TESTS's rows) and their records,
     # where the build has io-service; M16: remap's (REMAP_TESTS's rows),
     # with its own image check's record, where the build has remap; M18:
-    # restart's (RESTART_TESTS's rows) likewise.
+    # restart's (RESTART_TESTS's rows) likewise; item 191: anchor's test
+    # rows' (ANCHOR_TESTS's), where the build made them.
     declared = test_runs(build, tests, cases)
     remapped = remap_test_runs(build, remap_tests, remap_cases)
     restarted = restart_test_runs(build, restart_tests, restart_cases)
+    anchored = anchor_test_runs(build, anchor_tests)
+    # Item 191: mvp/Makefile makes anchor's test rows in every build but
+    # the CHERI-aware monitor's, which has no restart, and check makes them
+    # before this bundle; so a build with restart that lacks them is
+    # refused. The rule is here, not in anchor_test_runs(), since a board
+    # record (board_record()) may be made before check makes the rows.
+    if restarted is not None and anchored is None:
+        raise Refused("a build with restart has no anchor's test rows; "
+                      "run make -C mvp anchor-tests")
     records = RECORDS + (IO_SERVICE_RECORDS + IO_TEST_RECORDS) * (
         declared is not None) + (REMAP_RECORDS + REMAP_TEST_RECORDS) * (
             remapped is not None) + (
                 RESTART_RECORDS + RESTART_TEST_RECORDS) * (
-                    restarted is not None)
+                    restarted is not None) + ANCHOR_TEST_RECORDS * (
+                        anchored is not None)
     missing = [name for name in records
                if not (build / "records" / f"{name}.txt").is_file()]
     missing += [f"capture/{name}" for name in CAPTURE_RECORDS
@@ -1741,9 +1848,17 @@ def development(build, out, home, tests=IO_TESTS, cases=IO_CASES,
     if missing:
         raise Refused("records missing: " + " ".join(missing)
                       + "; run make -C mvp check")
+    if anchored is not None and sorted(re.findall(
+            r"^BE_MVP_IMAGE_CHECK: (\S+) (\S+)-gcc\b", (
+                build / "records" / "image-check-anchor-tests.txt").read_text(
+                    encoding="utf-8"), re.M)) != sorted(
+                        ("PASS", name) for name in anchored):
+        raise Refused("the rows' images' check does not pass each of "
+                      "anchor's test rows once; run make -C mvp "
+                      "anchor-test-image-check")
     generated = scenarios(build)
     images = image_manifest(build, (remap_tests, remap_cases),
-                            (restart_tests, restart_cases))
+                            (restart_tests, restart_cases), (anchor_tests,))
     suite, summary, attempts = qemu_attempts(build)
     boundary_trees(attempts, images)
     runs = qemu_runs(attempts)
@@ -1759,6 +1874,10 @@ def development(build, out, home, tests=IO_TESTS, cases=IO_CASES,
         build, restarted, images, RESTART_TEST_SUITE) \
         if restarted is not None else (None, "", [])
     boundary_trees(restart_attempts, images)
+    anchor_suite, anchor_summary, anchor_attempts = qemu_attempts(
+        build, anchored, images, ANCHOR_TEST_SUITE) \
+        if anchored is not None else (None, "", [])
+    boundary_trees(anchor_attempts, images)
     twins = (build / "records" / "io-test-twins.txt").read_text(
         encoding="utf-8").rstrip().rpartition("\n")[2] \
         if declared is not None else ""
@@ -1846,16 +1965,19 @@ def development(build, out, home, tests=IO_TESTS, cases=IO_CASES,
         writer.copy(f"records/platform/{record.name}", record)
     plans = {}
     # The QEMU suite under qemu/, and io-service's test suite (M15-3f)
-    # under qemu/io-tests/, remap's (M16) under qemu/remap-tests/, and
-    # restart's (M18) under qemu/restart-tests/, each attempt's records by
-    # one rule.
+    # under qemu/io-tests/, remap's (M16) under qemu/remap-tests/,
+    # restart's (M18) under qemu/restart-tests/, and anchor's test rows'
+    # (item 191) under qemu/anchor-tests/, each attempt's records by one
+    # rule.
     for base, directory, items in (("qemu", suite, attempts),
                                    ("qemu/io-tests", test_suite,
                                     test_attempts),
                                    ("qemu/remap-tests", remap_suite,
                                     remap_attempts),
                                    ("qemu/restart-tests", restart_suite,
-                                    restart_attempts)):
+                                    restart_attempts),
+                                   ("qemu/anchor-tests", anchor_suite,
+                                    anchor_attempts)):
         if directory:
             writer.copy(f"{base}/summary.txt", directory / "summary.txt")
             writer.copy(f"{base}/attempts.tsv", directory / "attempts.tsv")
@@ -1863,7 +1985,8 @@ def development(build, out, home, tests=IO_TESTS, cases=IO_CASES,
             for suffix in ATTEMPT_FILES + ("halt.txt",) * attempt["halt"] + \
                     ("io.txt",) * attempt["io"] + \
                     ("remap.txt",) * attempt["remap"] + \
-                    ("restart.txt",) * attempt["restart"]:
+                    ("restart.txt",) * attempt["restart"] + \
+                    ("mgmt.txt",) * attempt["mgmt"]:
                 writer.copy(f"{base}/{attempt['stem']}.{suffix}",
                             directory / f"{attempt['stem']}.{suffix}")
             if attempt["breach"]:
@@ -1963,6 +2086,10 @@ def development(build, out, home, tests=IO_TESTS, cases=IO_CASES,
                    "BE_MVP_QEMU_TOOLCHAIN[", "BE_MVP_QEMU: "))]
     totals += [f"restart_counts={restart_counted}"] * (
         restarted is not None)
+    # Item 191: anchor's test rows' suite's totals.
+    totals += [f"anchor_tests={line}" for line in anchor_summary
+               .splitlines() if line.startswith((
+                   "BE_MVP_QEMU_TOOLCHAIN[", "BE_MVP_QEMU: "))]
     totals.append("sessions=" + sessions_summary.rstrip().splitlines()[-1])
     bundle = [
         f"schema={SCHEMA}",
@@ -1991,6 +2118,7 @@ def development(build, out, home, tests=IO_TESTS, cases=IO_CASES,
           f"io_test_attempts={len(test_attempts)} "
           f"remap_test_attempts={len(remap_attempts)} "
           f"restart_test_attempts={len(restart_attempts)} "
+          f"anchor_test_attempts={len(anchor_attempts)} "
           f"session_attempts={len(sessions)} "
           f"rehearsals={sum(state == 'current' for state, _, _ in made.values())} "
           f"log_exports={len(exported)} references={len(known)}")
@@ -4021,6 +4149,7 @@ def self_test(scratch):
     io_test_cases(scratch / "io-tests", first, case, refused)
     remap_cases(scratch / "remap", first, case, refused)
     restart_bundle_cases(scratch / "restart", first, case, refused)
+    anchor_bundle_cases(scratch / "anchor-tests", first, case, refused)
 
     campaign = scratch / "campaign" / "20261024T000000Z"
     campaign.mkdir(parents=True)
@@ -4900,6 +5029,7 @@ def restart_bundle_cases(scratch, plain, case, refused):
                      "restart_test", *RESTART_RECORDS,
                      *RESTART_TEST_RECORDS)))
     build, home = synthetic_build(scratch), str(scratch)
+    anchors = anchor_rows(build, scratch, True)[0]
     suite, stem = build / "qemu" / "suite", "gcc-restart-k3-like.1"
     expect, elf = build / "gen" / "restart" / "expect", \
         build / "gcc" / "restart" / "be-mvp-boot.elf"
@@ -5002,7 +5132,8 @@ def restart_bundle_cases(scratch, plain, case, refused):
                         "t-a", "t-a-smepmp")] + [
                     f"p {stem} {'0' * 64} domain=1 run=2 restarted=1 "
                     f"entry=2", counted]) + "\n", encoding="utf-8")
-    declared = (IO_TESTS, IO_CASES, REMAP_TESTS, REMAP_CASES, tests, cases)
+    declared = (IO_TESTS, IO_CASES, REMAP_TESTS, REMAP_CASES, tests, cases,
+                anchors)
     out, printed = scratch / "bundle", io.StringIO()
     with contextlib.redirect_stdout(printed):
         missing = refused(development, build, out, home, *declared)
@@ -5048,7 +5179,8 @@ def restart_bundle_cases(scratch, plain, case, refused):
          "restart_counts=", all(
              f"\n{line}\n" in text for line in (
                  "records=" + ",".join(
-                     RECORDS + RESTART_RECORDS + RESTART_TEST_RECORDS),
+                     RECORDS + RESTART_RECORDS + RESTART_TEST_RECORDS +
+                     ANCHOR_TEST_RECORDS),
                  "restart_tests=BE_MVP_QEMU_MARGIN: margin=0 "
                  "restart_attempts=5",
                  "restart_tests=BE_MVP_QEMU_TOOLCHAIN[gcc]: runs=5 "
@@ -5062,12 +5194,35 @@ def restart_bundle_cases(scratch, plain, case, refused):
              f"  gcc/restart-tests/{image}/{item}\n" in listed
              for image in ("t-a", "c-a-off") for item in IMAGE_NAMES[:4])
          and listed == manifest_text(image_manifest(build, (
-             REMAP_TESTS, REMAP_CASES), (tests, cases))))
+             REMAP_TESTS, REMAP_CASES), (tests, cases), (anchors,))))
 
     def bundled():
         with contextlib.redirect_stdout(io.StringIO()):
             return refused(development, build, scratch / "bundle-2", home,
                            *declared) or ""
+    # A build with restart that has none of the rows' outputs: its
+    # development bundle is refused, and its image manifest, which a board
+    # record writes, is not, and lists none of theirs.
+    rowed = [build / "gen" / "anchor" / "tests", build / "gcc" /
+             "anchor-tests", build / "qemu" / "anchor-tests",
+             build / "records" / "image-check-anchor-tests.txt"]
+    aside = scratch / "rows-aside"
+    aside.mkdir()
+    for index, path in enumerate(rowed):
+        path.rename(aside / str(index))
+    case("a build with restart and without anchor's test rows is refused",
+         "a build with restart has no anchor's test rows" in bundled())
+    gone = refused(image_manifest, build, (REMAP_TESTS, REMAP_CASES),
+                   (tests, cases), (anchors,))
+    unrowed = "" if gone else manifest_text(image_manifest(build, (
+        REMAP_TESTS, REMAP_CASES), (tests, cases), (anchors,)))
+    case("a build with restart and without anchor's test rows has its "
+         "image manifest, a board record's, listing none of theirs",
+         gone is None and "anchor-tests/" not in unrowed and all(
+             f"  gcc/restart-tests/{image}/{item}\n" in unrowed
+             for image in ("t-a", "c-a-off") for item in IMAGE_NAMES[:4]))
+    for index, path in enumerate(rowed):
+        (aside / str(index)).rename(path)
 
     def edited(path, old, new=""):
         """The bundle's refusal with OLD in PATH made NEW, or PATH gone
@@ -5233,6 +5388,202 @@ def restart_bundle_cases(scratch, plain, case, refused):
                         [run], scratch, *every)
         case(f"restart's judge record {text!r} of a {verdict} attempt of "
              f"{run}{' in a test suite' * bool(every)}: "
+             + (want and "refused" or "kept"),
+             want in (found or "") if want else found is None)
+
+
+def anchor_rows(build, scratch, checked=False):
+    """Item 191: anchor's test rows in a synthetic BUILD (gen/anchor/tests;
+    SCRATCH/anchor-tests.json, a declaration of a test and its control,
+    t-a and c-a, of the real rows' lists), their test images, their test
+    suite, each attempt's judge's record of its form, and, where CHECKED,
+    their images' check's record; returns the declaration, the suite, its
+    attempts.tsv rows, its summary, and the tree that the runs name."""
+    (build / "gen" / "anchor" / "tests").mkdir()
+    tests, declared = scratch / "anchor-tests.json", json.loads(
+        ANCHOR_TESTS.read_text(encoding="utf-8"))
+    tests.write_text(json.dumps(dict(declared, rows=[
+        dict(row, name=row["name"][:2] + "a")
+        for row in declared["rows"][:2]])) + "\n", encoding="ascii")
+    tree = build / "partition" / "two-guests" / "payload" / "plain" / \
+        "payload.dtb"
+    runs, rows = build / "qemu" / "anchor-tests", {}
+    runs.mkdir()
+    for name in ("t-a", "c-a"):
+        directory, stem = build / "gcc" / "anchor-tests" / name, \
+            f"gcc-{name}.1"
+        directory.mkdir(parents=True)
+        for item in IMAGE_NAMES[:4]:
+            (directory / item).write_bytes(f"{name}/{item}\n".encode())
+        for suffix in ATTEMPT_FILES[:4] + ("log.json",):
+            (runs / f"{stem}.{suffix}").write_text(f"{stem} {suffix}\n",
+                                                   encoding="ascii")
+        (runs / f"{stem}.boundary.txt").write_text(
+            f"BE_MVP_BOUNDARY: PASS image={name} pair=anchor pmp_mode=plain "
+            f"control_hart=confined harts=x\n", encoding="ascii")
+        (runs / f"{stem}.mgmt.txt").write_text(
+            f"row {name} kind={('control', 'test')[name[0] == 't']} crossing="
+            f"pause declared_first=1\nBE_MVP_MGMT: PASS findings=0\n",
+            encoding="ascii")
+        rows[stem] = "\t".join((
+            "gcc", name, "1", "0", "0", "PASS", "0" * 64,
+            f"gcc/anchor-tests/{name}/be-mvp-boot.elf", file_sha(
+                directory / "be-mvp-boot.elf"), "on", "plain",
+            file_sha(tree), "confined"))
+    (runs / "attempts.tsv").write_text("\n".join((
+        "\t".join(ATTEMPT_COLUMNS), *rows.values())) + "\n", encoding="ascii")
+    summary = runs / "summary.txt"
+    summary.write_text(
+        "BE_MVP_QEMU_TOOLCHAIN[gcc]: runs=2 attempts=2 refused=0\n"
+        "BE_MVP_QEMU: PASS runs=2 attempts=2 refused=0\n", encoding="ascii")
+    if checked:
+        (build / "records" / "image-check-anchor-tests.txt").write_text(
+            ANCHOR_CHECKED, encoding="ascii")
+    return tests, runs, rows, summary, tree
+
+
+def anchor_bundle_cases(scratch, plain, case, refused):
+    """Item 191: a synthetic build with anchor's test rows (gen/anchor/tests;
+    a declaration of a test and its control, t-a and c-a, of the real
+    rows' lists), their test images, their test suite, and their images'
+    check: refused without that check's record, and with it bundled, each
+    among the bundle's files; each rule's misbehaving input refused; then
+    mgmt_row(), each way. PLAIN, a bundle of a build without the rows,
+    holds none of it. A case whose bundle raises fails as itself."""
+    text = (plain / "bundle.txt").read_text(encoding="ascii")
+    case("a build without anchor's test rows bundles no test suite of "
+         "theirs and is asked for none of their records",
+         not (plain / "qemu" / "anchor-tests").exists() and not any(
+             word in text for word in ("anchor_test", *ANCHOR_TEST_RECORDS)))
+    build, home = synthetic_build(scratch), str(scratch)
+    tests, runs, rows, summary, tree = anchor_rows(build, scratch)
+    table, judge = runs / "attempts.tsv", "row t-a kind=test crossing=" \
+        "pause declared_first=1\nBE_MVP_MGMT: PASS findings=0\n"
+    checked = build / "records" / "image-check-anchor-tests.txt"
+    given = (IO_TESTS, IO_CASES, REMAP_TESTS, REMAP_CASES, RESTART_TESTS,
+             RESTART_CASES, tests)
+    out, printed = scratch / "bundle", io.StringIO()
+
+    def bundled(target=scratch / "bundle-2"):
+        """The bundle's refusal, or what it raised, as text; "" for a
+        bundle made."""
+        with contextlib.redirect_stdout(printed):
+            try:
+                return refused(development, build, target, home,
+                               *given) or ""
+            except Exception as error:  # a case that raises: a finding
+                return f"raised {type(error).__name__}: {error}"
+    missing = bundled(out)
+    checked.write_text(ANCHOR_CHECKED, encoding="ascii")
+    failed = bundled(out) or None
+    case("a build with anchor's test rows is refused without their images' "
+         "check's record", "records missing: image-check-anchor-tests;" in (
+             missing or ""))
+    copied = out / "qemu" / "anchor-tests"
+    held = sorted(path.relative_to(copied).as_posix() for path in
+                  copied.rglob("*") if path.is_file()) \
+        if failed is None else [failed]
+    case("anchor's test rows' runs join the bundle under qemu/anchor-tests/: "
+         "each attempt's records and its judge's; no export",
+         held == sorted(["summary.txt", "attempts.tsv"] + [
+             f"{stem}.{suffix}" for stem in rows
+             for suffix in (*ATTEMPT_FILES, "mgmt.txt")]))
+    text, listed = ((out / name).read_text(encoding="ascii") if failed is None
+                    else "" for name in ("bundle.txt", "images.sha256"))
+    case("bundle.txt names the rows' records and has their test suite's "
+         "totals, and the last line counts their test attempts; their "
+         "images' check's record joins the bundle", all(
+             f"\n{line}\n" in text for line in (
+                 "records=" + ",".join(RECORDS + ANCHOR_TEST_RECORDS),
+                 "anchor_tests=BE_MVP_QEMU_TOOLCHAIN[gcc]: runs=2 attempts=2 "
+                 "refused=0", "anchor_tests=BE_MVP_QEMU: PASS runs=2 "
+                 "attempts=2 refused=0")) and (
+                     out / "records" / f"{checked.name}").is_file() and
+         " anchor_test_attempts=2 " in printed.getvalue())
+    case("images.sha256 lists each row's test images, and image_manifest() "
+         "with the declaration gives that list", all(
+             f"  gcc/anchor-tests/{name}/{item}\n" in listed
+             for name in ("t-a", "c-a") for item in IMAGE_NAMES[:4]) and
+         listed == manifest_text(image_manifest(build, (
+             REMAP_TESTS, REMAP_CASES), (RESTART_TESTS, RESTART_CASES),
+                                                 (tests,))))
+
+    def edited(path, old, new=""):
+        """The bundle's refusal with OLD in PATH made NEW, or PATH gone
+        where OLD is None; PATH restored after."""
+        original = path.read_bytes()
+        if old is None:
+            path.unlink()
+        else:
+            path.write_bytes(original.replace(old.encode(), new.encode(), 1))
+        try:
+            return bundled()
+        finally:
+            path.write_bytes(original)
+    for name, path, old, new, wanted in (
+            ("no test suite", summary, None, "", "no QEMU test suite"),
+            ("an attempt whose image is anchor's own", table,
+             "gcc/anchor-tests/c-a/", "gcc/anchor/", "is not of its form"),
+            ("a run of another row's image", table, "gcc/anchor-tests/c-a/",
+             "gcc/anchor-tests/t-a/", "not its row's image"),
+            ("a test image changed since", build / "gcc" / "anchor-tests" /
+             "t-a" / "be-mvp-boot.elf", "t-a", "t-x",
+             "now; run make -C mvp anchor-test-check"),
+            ("a PASS attempt with a FAIL judge's record",
+             runs / "gcc-t-a.1.mgmt.txt", "PASS findings=0",
+             "FAIL findings=1", "do not agree"),
+            ("an attempt without its judge's record",
+             runs / "gcc-t-a.1.mgmt.txt", None, "", "do not agree"),
+            ("a declared run that the suite lacks", table,
+             "\n" + rows["gcc-c-a.1"], "", "has no run of c-a; run make -C "
+             "mvp anchor-test-check"),
+            ("a run that no row declares", table, "\tc-a\t", "\tc-z\t",
+             "the test run c-z is not a run"),
+            ("a declaration that the judge refuses", tests,
+             '"ORDER_QUEUE", "NOPARK"', '"ORDER_QUEUE", "X"',
+             "is not a declaration that the judge loads"),
+            ("an attempt on a device tree that no partition output has",
+             table, file_sha(tree), "0" * 64, "that no partition output has"),
+            ("no test images' check record", checked, None, "",
+             "records missing: image-check-anchor-tests"),
+            ("a test images' check without a row", checked,
+             "BE_MVP_IMAGE_CHECK: PASS c-a-gcc\n", "",
+             "does not pass each of anchor's test rows once"),
+            ("two rows' judges' records swapped", runs / "gcc-t-a.1.mgmt.txt",
+             "row t-a kind=test", "row c-a kind=control", "do not agree")):
+        case(f"anchor's test rows' suite: {name} refuses the bundle",
+             wanted in edited(path, old, new))
+    for stale in ("gcc/anchor-tests/old", "clang/anchor-tests/t-a"):
+        (build / stale).mkdir(parents=True)
+        case(f"anchor's test rows' suite: a directory {stale}, no row's, "
+             "refuses the bundle", "which is no row of tests.json" in
+             bundled())
+        (build / stale).rmdir()
+    for run, verdict, text, want, *every in (
+            ("t-a", "PASS", judge, "", True),
+            ("t-a", "FAIL", judge.replace("BE_MVP_MGMT: PASS findings=0",
+                                          "finding x\nBE_MVP_MGMT: FAIL "
+                                          "findings=1"), "", True),
+            ("t-a", "FAIL", judge, "", True), ("t-a", "REFUSED", judge.replace(
+                "PASS findings=0", "FAIL findings=1"), "", True),
+            ("t-a", "PASS", judge.replace("findings=0", "findings=1"),
+             "agree", True),
+            ("t-a", "PASS", "finding x\nBE_MVP_MGMT: FAIL findings=1\n",
+             "agree", True),
+            ("t-a", "PASS", "BE_MVP_MGMT: PASS findings=x\n", "agree", True),
+            ("t-a", "PASS", "BE_MVP_MGMT: PASS findings=0\nx\n", "agree",
+             True), ("t-a", "PASS", None, "agree", True),
+            ("anchor-k3-like", "PASS", judge, "agree"),
+            ("anchor-k3-like", "PASS", None, "")):
+        record = scratch / f"gcc-{run}.1.mgmt.txt"
+        record.unlink(missing_ok=True)
+        if text is not None:
+            record.write_text(text, encoding="ascii")
+        found = refused(mgmt_row, dict(run=run, verdict=verdict, stem=
+                                       record.name[:-len(".mgmt.txt")]),
+                        [run], scratch, *every)
+        case(f"the rows' judge record {text!r} of a {verdict} attempt of "
+             f"{run}{' in their test suite' * bool(every)}: "
              + (want and "refused" or "kept"),
              want in (found or "") if want else found is None)
 

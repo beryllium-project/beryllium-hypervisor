@@ -174,7 +174,7 @@ K3_ENV = K3_KERNEL=$(MVP_GUEST_IMAGE) K3_PINS=$(MVP_GUEST_PINS) \
 .PHONY: tools-check capture-check platform-probe-check partition-tool-check \
 	evidence-check rc-record-check run-tool-check qemu-test evidence \
 	session-typist-check qemu-oracle-check boundary-check breach-check \
-	io-check remap-check restart-check verify-tools-check \
+	io-check remap-check restart-check mgmt-check verify-tools-check \
 	platform-record-check sessions verifier-image verify print-k3-plan \
 	k3-preflight k3-stage k3-env-record k3-env-install k3-env-restore \
 	k3-characterize k3-campaign k3-probe k3-input-characterize board-evidence
@@ -318,6 +318,16 @@ restart-check:
 	$(PYTHON) -I -B $(MVP_DIR)/tests/check-restart.py --self-test \
 		--scratch $(TMPDIR)
 
+# The management path's test rows' judge (tests/check-mgmt.py; mvp/README.md,
+# item 191): each rule of the rows' declaration refuses its case by its own
+# words; what each row's lists give, for each kind of crossing and each
+# form; the floor of alternations on each shape of its rule; and the trees,
+# the header, and the expectation that its build commands make, on small
+# inputs made in the test, never from a run.
+mgmt-check:
+	$(PYTHON) -I -B $(MVP_DIR)/tests/check-mgmt.py --self-test \
+		--scratch $(TMPDIR)
+
 # The M8 verifier's tools (planning/mvp-m8-plan.md, D-5, D-7, D-9, D-10,
 # Q7), each self-test on the host, with no podman and no network: the
 # seeded single-defect mutant generator (verify/tools/mutate.py) on a
@@ -373,7 +383,7 @@ verify-tools-check:
 tools-check: capture-check platform-probe-check partition-tool-check \
 		evidence-check rc-record-check run-tool-check \
 		session-typist-check qemu-oracle-check boundary-check \
-		breach-check io-check remap-check restart-check \
+		breach-check io-check remap-check restart-check mgmt-check \
 		verify-tools-check platform-record-check
 	$(MVP_DIR)/tools/cheri-check.sh --self-test
 	@echo "BE_MVP_TOOLS_CHECK: PASS"
