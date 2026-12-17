@@ -87,23 +87,28 @@ records are authoritative, with the signed commits of this repository's
 >   is a point of re-proof. It writes no eFuse, and runs under emulation
 >   alone, with nothing on a board. Its trial ran in scratch the same
 >   day. Revision 8 of the security model and the
->   [design](mvp-m21-design.md) are proposed (2026-12-16): the root and
->   the verifier as two Python programs with a shared module, each store
->   in a private directory named explicitly; the report an EAT in CBOR,
->   signed as COSE_Sign1 with ESP256 by Fedora 44's `openssl` command,
->   which joins the tool lock with its point of re-proof. Each is
->   accepted when its commit is on this `main` with the responsible
->   human's sign-off.
-> - **The plan of the public demonstration is proposed** (2026-12-17),
->   under Plan revision S3-F, which sets the demonstration's rules
->   (S3-F.6). Its [plan](mvp-demonstration-plan.md) fixes thirteen
+>   [design](mvp-m21-design.md) are accepted (2026-12-17, `1ad56514` and
+>   `25f453bb`): the root and the verifier as two Python programs with a
+>   shared module, each store in a private directory named explicitly;
+>   the report an EAT in CBOR, signed as COSE_Sign1 with ESP256 by
+>   Fedora 44's `openssl` command, which joins the tool lock with its
+>   point of re-proof. They authorize M21-3, the build, and M21-4, the
+>   words and the gates, under emulation; nothing of the build lands on
+>   this `main` before the release before M21's own is cut.
+> - **The plan of the public demonstration is accepted** (2026-12-17,
+>   `5869c255`), under Plan revision S3-F, which sets the
+>   demonstration's rules (S3-F.6). Its
+>   [plan](mvp-demonstration-plan.md) fixes thirteen
 >   scenes of accepted results, each live, a record, or a recording,
 >   with each one's claim page and required limit; the demonstrated
 >   build, the newest candidate whose gates' record is on this `main` at
 >   the freeze date, 2027-01-20; and a sealed kit, with a few scripts,
 >   outside the project's repositories. Board results come from their
->   records alone, and it names no venue. It is accepted when its commit
->   is on this `main` with the responsible human's sign-off.
+>   records alone, and it names no venue.
+> - **The MVP README's item 191 is closed** (2026-12-17, `00eb0f20`):
+>   the park after a management call, which `restart`'s images had,
+>   given to `anchor`'s and `io-service`'s images, with test rows that
+>   make its crossing certain, under emulation. No claim changes.
 > - **M11 is complete.** Each hart that the monitor uses is confined by
 >   a physical access profile that M-mode programs, under a firmware
 >   build of the project's own. Under emulation the M11 candidate passed
@@ -174,10 +179,10 @@ records are authoritative, with the signed commits of this repository's
 >   [result](mvp-m15-result.md) was accepted on 2026-12-04
 >   (`8d823a23`). The [evidence record](mvp-m15-evidence.md) has what
 >   was run.
-> - **Next:** the responsible human's decisions on Revision 8 and M21's
->   design, and on the demonstration's plan; M20-3, the build of M20's
->   design, under emulation; and MVP 2.0's release, once M12 has ended
->   with its last record (S3-F).
+> - **Next:** M20-3 and M21-3, the builds of M20's and M21's designs,
+>   under emulation, each landing after MVP 2.0 is cut; the
+>   demonstration's preparation, outside the repositories; and MVP 2.0's
+>   release, once M12 has ended with its last record (S3-F).
 > - **Step (4), the serialized mapping and invalidation protocol, is
 >   complete** (M16). Every scenario but `remap` keeps its boot
 >   mappings; `remap`'s own runs and its test rows, under emulation, are
@@ -338,10 +343,10 @@ M18: restart, notifications, and a vocabulary ....... complete: plan 2026-12-06 
 M19: the second board's platform record ............. complete: plan 2026-12-09 (9eb466fe); the tools' changes 2026-12-10 (80c94205) and the online form 2026-12-11 (02bc0eed), on the branch mvp-1.0-k3-pico-itx; the campaign 2026-12-11; result 2026-12-12 (d3e774c5)
 M20: the first non-Linux VS domain .................. plan 2026-12-10 (1f80b32e); the design 2026-12-11 (cf202895); its build, under emulation, under way
 The H57 and H58 analyses ............................ accepted 2026-12-01 (a7025418)
-M21: attestation over the measurement log ........... plan 2026-12-15 (04c263d3); the trial 2026-12-15; Revision 8 and the design proposed 2026-12-16  <- YOU ARE HERE
+M21: attestation over the measurement log ........... plan 2026-12-15 (04c263d3); the trial 2026-12-15; Revision 8 and the design 2026-12-17 (25f453bb); its build next  <- YOU ARE HERE
 The compatibility analysis, MVP 2.0's last step ..... planned; after M12; its own plan, and a minor release (S3-F)
 MVP 2.0's release ................................... after M12 has ended with its last record (S3-F)
-The public demonstration (S3-F.6) ................... plan proposed 2026-12-17; the build fixed 2027-01-20; at the end of January 2027
+The public demonstration (S3-F.6) ................... plan 2026-12-17 (5869c255); the build fixed 2027-01-20; at the end of January 2027
 MVP 3.0 and MVP 4.0 ................................. named in the MVP plan; not planned
 ```
 
@@ -434,8 +439,8 @@ repository's `main`.
 | MVP 2.0 | M19: the second board's platform record | Plan accepted 2026-12-09 (`9eb466fe`); M19-2, the tools' changes, accepted 2026-12-10 (`80c94205`), and the partition tool's online form 2026-12-11 (`02bc0eed`), on the branch `mvp-1.0-k3-pico-itx`; the campaign run 2026-12-11; the result, the board's page with the campaign's record, accepted 2026-12-12 (`d3e774c5`) | [Plan](mvp-m19-plan.md), [board's page](k3-pico-itx-board.md) |
 | MVP 2.0 | Plan revision S3-F: MVP 2.0 at step (5), minor releases after it, and the release process | Accepted 2026-12-10, `fee63d03` | [MVP plan](mvp-plan.md) |
 | MVP 2.0 | M20: the first non-Linux VS domain | Plan accepted 2026-12-10 (`1f80b32e`); the design, with the bake-off's record, accepted 2026-12-11 (`cf202895`) | [Plan](mvp-m20-plan.md), [design](mvp-m20-design.md) |
-| MVP 2.0 | M21: attestation over the measurement log, with a simulated root of trust | Plan accepted 2026-12-15 (`04c263d3`); Revision 8 of the security model and the design proposed 2026-12-16, each accepted by the sign-off of its commit on `main` | [Plan](mvp-m21-plan.md), [design](mvp-m21-design.md) |
-| MVP 2.0 | The public demonstration (S3-F.6) | Plan proposed 2026-12-17, accepted by the sign-off of its commit on `main` | [Plan](mvp-demonstration-plan.md) |
+| MVP 2.0 | M21: attestation over the measurement log, with a simulated root of trust | Plan accepted 2026-12-15 (`04c263d3`); Revision 8 of the security model and the design accepted 2026-12-17 (`1ad56514`, `25f453bb`) | [Plan](mvp-m21-plan.md), [design](mvp-m21-design.md) |
+| MVP 2.0 | The public demonstration (S3-F.6) | Plan accepted 2026-12-17 (`5869c255`) | [Plan](mvp-demonstration-plan.md) |
 | MVP 2.0 | The scaling and residual-risk analyses (H57, H58) | Accepted 2026-12-01 (`a7025418`), as analyses and as of the tree that they read | [Scaling](h57-scaling-analysis.md), [residual risk](h58-residual-risk-analysis.md) |
 
 ## Planned sequence
@@ -456,7 +461,7 @@ at its own commit, and none is authorized until then.
 | (4) | M16: the serialized mapping and invalidation protocol | The implementation plan's milestone 4, which the device path and dynamic management both need, with its proof targets. One control operation at a time is to take the G-stage mappings in force for a VS domain from one declared state to another, under emulation, with the device side specified and not built | Its [plan](mvp-m16-plan.md) was accepted on 2026-12-01 (`dd7eb991`), and Revision 6 of the security model and its [design](mvp-m16-design.md) on 2026-12-04 (`f4b93ba0`, `d7531c0b`); its build, M16-3, under emulation, was accepted in two ranges on 2026-12-06 (`43a41906`, `5416822e`); its result was accepted on 2026-12-07 (`767251e3`), in its [evidence record](mvp-m16-evidence.md) |
 | (5) | M18: dynamic management | Restart, notifications, and a management vocabulary, after the runtime-check (H08) and capability (H09) triggers are evaluated for it. For one named use case, U6, static management, whose rights, notification bindings, and restart attributes are all sealed before boot: in one device-free scenario under emulation, a VS domain restarted on its own hart, with its kernel Image and device tree as measured at launch placed again from a pristine copy, resumed after a pause, and notified by another. M18 is a bounded piece of step (5), not its completion | Its [plan](mvp-m18-plan.md) was accepted on 2026-12-06 (`bbafea38`); Revision 7 of the security model and its [design](mvp-m18-design.md) were accepted on 2026-12-07 (`688121de`, `0c445a97`); its build, M18-3, under emulation, was accepted on 2026-12-11 (`09ff2432`); its result was accepted on 2026-12-13 (`55edb503`), in its [evidence record](mvp-m18-evidence.md) |
 | (6) | M20: the first non-Linux VS domain | Chosen by a bake-off of runtimes, after the service ABI is demonstrated: four tried, Hermit and seL4 with Microkit among them, and LiteBox not tried; by its plan's defaults, a runtime taking `anchor`'s protected VS domain's part in a scenario of its own, beside Linux, under emulation | Its [plan](mvp-m20-plan.md) was accepted on 2026-12-10 (`1f80b32e`); its [design](mvp-m20-design.md), accepted on 2026-12-11 (`cf202895`), takes Hermit and the purpose-built runtime as two workstreams, each its own minor release |
-| (7) | M21: attestation over MVP 1.0's measurement log | A simulated root of trust, after the log's event semantics, the verifier's trust boundary, key custody, freshness, and replay rules are fixed; by its plan's defaults, a program on the workstation that launches the enrolled emulated build itself, appraises the run, replays the log, and only then signs at most one report of the launch, under emulation alone | Its [plan](mvp-m21-plan.md) was accepted on 2026-12-15 (`04c263d3`); Revision 8 of the security model and its [design](mvp-m21-design.md) are proposed; a minor release (S3-F) |
+| (7) | M21: attestation over MVP 1.0's measurement log | A simulated root of trust, after the log's event semantics, the verifier's trust boundary, key custody, freshness, and replay rules are fixed; by its plan's defaults, a program on the workstation that launches the enrolled emulated build itself, appraises the run, replays the log, and only then signs at most one report of the launch, under emulation alone | Its [plan](mvp-m21-plan.md) was accepted on 2026-12-15 (`04c263d3`); Revision 8 of the security model and its [design](mvp-m21-design.md) were accepted on 2026-12-17 (`1ad56514`, `25f453bb`); a minor release (S3-F) |
 | Last | The compatibility analysis | The identity, ownership, measurement, and ABI boundaries of memory protection tables and of CoVE, against MVP 2.0's architecture; it builds on M12 | Planned |
 
 MVP 2.0 also holds Model 0.3, the generalized model
@@ -488,8 +493,9 @@ responsible human's word of that day, and accepted the same day
 Hermit and the purpose-built runtime as two workstreams, each its own
 result and minor release. The plan of step (7), M21, was proposed on
 2026-12-14, and accepted on 2026-12-15 (`04c263d3`). Its design, with
-Revision 8 of the security model, is proposed. The plan of the public
-demonstration, which S3-F.6 sets out, was proposed on 2026-12-17.
+Revision 8 of the security model, was accepted on 2026-12-17
+(`25f453bb`). The plan of the public demonstration, which S3-F.6 sets
+out, was proposed and accepted on 2026-12-17 (`5869c255`).
 
 ## Dropped workstreams
 

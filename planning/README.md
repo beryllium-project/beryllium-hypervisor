@@ -2247,7 +2247,7 @@ public push now.
   limits; what its sign-off decides by name; and eight questions. Its
   acceptance would authorize M21-3, the build, and M21-4, the words and
   the gates, under emulation, and nothing on a board. Proposed
-  2026-12-16.
+  2026-12-16, and accepted on 2026-12-17 at `25f453bb`.
 - `mvp-demonstration-plan.md`: the plan of the public demonstration
   that Plan revision S3-F sets out (its S3-F.6, decision D32, and Q76),
   at the end of January 2027, the responsible human's aim. It fixes
@@ -2263,7 +2263,8 @@ public push now.
   not yet accepted only as its own plan allows. It names no venue. Its
   acceptance would authorize the scene sheet, the kit, and its
   recordings, and no change to a tracked file of the repository but
-  planning lines. Proposed 2026-12-17.
+  planning lines. Proposed 2026-12-17, and accepted the same day at
+  `5869c255`.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its
