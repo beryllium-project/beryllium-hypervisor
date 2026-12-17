@@ -2248,6 +2248,22 @@ public push now.
   acceptance would authorize M21-3, the build, and M21-4, the words and
   the gates, under emulation, and nothing on a board. Proposed
   2026-12-16.
+- `mvp-demonstration-plan.md`: the plan of the public demonstration
+  that Plan revision S3-F sets out (its S3-F.6, decision D32, and Q76),
+  at the end of January 2027, the responsible human's aim. It fixes
+  thirteen scenes of accepted results, each live, a record, or a
+  recording, with each scene's claim page and the sentences of its
+  required limit; the demonstrated build, the newest candidate whose
+  gates' record is on the signed `main` at the freeze date, 2027-01-20,
+  every scene but the live ones showing files of that record; and the
+  scene scripts, kept with a sealed kit outside the project's
+  repositories. Only the three shell scenarios run live, on the
+  responsible human's own machine, each with a recording as its
+  fallback; board results are shown from their records alone, and work
+  not yet accepted only as its own plan allows. It names no venue. Its
+  acceptance would authorize the scene sheet, the kit, and its
+  recordings, and no change to a tracked file of the repository but
+  planning lines. Proposed 2026-12-17.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its

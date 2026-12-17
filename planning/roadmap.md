@@ -3,7 +3,7 @@
 
 # Beryllium roadmap
 
-**Status date:** 2026-12-16. This is the maintained one-page placemat
+**Status date:** 2026-12-17. This is the maintained one-page placemat
 for the public development line: where the project stands, what comes
 next, and the gates. The linked plans, evidence records, and decision
 records are authoritative, with the signed commits of this repository's
@@ -18,7 +18,7 @@ records are authoritative, with the signed commits of this repository's
 > 1.0's milestones, is in Git history: `git show
 > mvp-1.0:planning/roadmap.md`.
 
-> **Current position (2026-12-16):**
+> **Current position (2026-12-17):**
 >
 > - **MVP 1.0 is published** (2026-11-08): the tag `mvp-1.0`, on the
 >   release commit `0b2a4367`. Its milestones M0 to M10 are complete,
@@ -94,6 +94,16 @@ records are authoritative, with the signed commits of this repository's
 >   which joins the tool lock with its point of re-proof. Each is
 >   accepted when its commit is on this `main` with the responsible
 >   human's sign-off.
+> - **The plan of the public demonstration is proposed** (2026-12-17),
+>   under Plan revision S3-F, which sets the demonstration's rules
+>   (S3-F.6). Its [plan](mvp-demonstration-plan.md) fixes thirteen
+>   scenes of accepted results, each live, a record, or a recording,
+>   with each one's claim page and required limit; the demonstrated
+>   build, the newest candidate whose gates' record is on this `main` at
+>   the freeze date, 2027-01-20; and a sealed kit, with a few scripts,
+>   outside the project's repositories. Board results come from their
+>   records alone, and it names no venue. It is accepted when its commit
+>   is on this `main` with the responsible human's sign-off.
 > - **M11 is complete.** Each hart that the monitor uses is confined by
 >   a physical access profile that M-mode programs, under a firmware
 >   build of the project's own. Under emulation the M11 candidate passed
@@ -164,9 +174,10 @@ records are authoritative, with the signed commits of this repository's
 >   [result](mvp-m15-result.md) was accepted on 2026-12-04
 >   (`8d823a23`). The [evidence record](mvp-m15-evidence.md) has what
 >   was run.
-> - **Next:** the responsible human's decision on Revision 8 and M21's
->   design; M20-3, the build of M20's design, under emulation; and MVP
->   2.0's release, once M12 has ended with its last record (S3-F).
+> - **Next:** the responsible human's decisions on Revision 8 and M21's
+>   design, and on the demonstration's plan; M20-3, the build of M20's
+>   design, under emulation; and MVP 2.0's release, once M12 has ended
+>   with its last record (S3-F).
 > - **Step (4), the serialized mapping and invalidation protocol, is
 >   complete** (M16). Every scenario but `remap` keeps its boot
 >   mappings; `remap`'s own runs and its test rows, under emulation, are
@@ -330,6 +341,7 @@ The H57 and H58 analyses ............................ accepted 2026-12-01 (a7025
 M21: attestation over the measurement log ........... plan 2026-12-15 (04c263d3); the trial 2026-12-15; Revision 8 and the design proposed 2026-12-16  <- YOU ARE HERE
 The compatibility analysis, MVP 2.0's last step ..... planned; after M12; its own plan, and a minor release (S3-F)
 MVP 2.0's release ................................... after M12 has ended with its last record (S3-F)
+The public demonstration (S3-F.6) ................... plan proposed 2026-12-17; the build fixed 2027-01-20; at the end of January 2027
 MVP 3.0 and MVP 4.0 ................................. named in the MVP plan; not planned
 ```
 
@@ -423,6 +435,7 @@ repository's `main`.
 | MVP 2.0 | Plan revision S3-F: MVP 2.0 at step (5), minor releases after it, and the release process | Accepted 2026-12-10, `fee63d03` | [MVP plan](mvp-plan.md) |
 | MVP 2.0 | M20: the first non-Linux VS domain | Plan accepted 2026-12-10 (`1f80b32e`); the design, with the bake-off's record, accepted 2026-12-11 (`cf202895`) | [Plan](mvp-m20-plan.md), [design](mvp-m20-design.md) |
 | MVP 2.0 | M21: attestation over the measurement log, with a simulated root of trust | Plan accepted 2026-12-15 (`04c263d3`); Revision 8 of the security model and the design proposed 2026-12-16, each accepted by the sign-off of its commit on `main` | [Plan](mvp-m21-plan.md), [design](mvp-m21-design.md) |
+| MVP 2.0 | The public demonstration (S3-F.6) | Plan proposed 2026-12-17, accepted by the sign-off of its commit on `main` | [Plan](mvp-demonstration-plan.md) |
 | MVP 2.0 | The scaling and residual-risk analyses (H57, H58) | Accepted 2026-12-01 (`a7025418`), as analyses and as of the tree that they read | [Scaling](h57-scaling-analysis.md), [residual risk](h58-residual-risk-analysis.md) |
 
 ## Planned sequence
@@ -475,7 +488,8 @@ responsible human's word of that day, and accepted the same day
 Hermit and the purpose-built runtime as two workstreams, each its own
 result and minor release. The plan of step (7), M21, was proposed on
 2026-12-14, and accepted on 2026-12-15 (`04c263d3`). Its design, with
-Revision 8 of the security model, is proposed.
+Revision 8 of the security model, is proposed. The plan of the public
+demonstration, which S3-F.6 sets out, was proposed on 2026-12-17.
 
 ## Dropped workstreams
 
