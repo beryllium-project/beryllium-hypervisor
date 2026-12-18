@@ -2255,7 +2255,8 @@ public push now.
   recording, with each scene's claim page and the sentences of its
   required limit; the demonstrated build, the newest candidate whose
   gates' record is on the signed `main` at the freeze date, 2027-01-20,
-  every scene but the live ones showing files of that record; and the
+  each scene of a record showing that build's gates' record or the one
+  that its caption names; and the
   scene scripts, kept with a sealed kit outside the project's
   repositories. Only the three shell scenarios run live, on the
   responsible human's own machine, each with a recording as its

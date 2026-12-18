@@ -2757,9 +2757,10 @@ read-only. None had the board, and nothing ran on one.
   nit. The owner session checked each against the tree before it
   answered. It took four: the park's rules close `parked` and the
   functions that the park and the dispatch trust not to return; the mark
-  of a row's expectation is held to a declared row; a plain monitor's
-  build must have the rows; and the rows' reader takes the guests'
-  canonical numbers alone. It took three in part: the phase read is
+  of a row's expectation is held to a declared row; the development
+  bundle of a build that has the `restart` scenario must have the rows;
+  and the rows' reader takes the guests' canonical numbers alone. It
+  took three in part: the phase read is
   bound to the page whose request is posted, by the saved register that
   formed the post's ring, and a returning function that reaches the
   resume is refused, each rule's remaining limits stated in its words;
@@ -2892,3 +2893,91 @@ and nothing ran on one.
 
 No AI system accepted a result, re-set a limit, added a
 `Signed-off-by`, or pushed.
+
+## 40. After the release: the demonstration's plan, and corrections
+
+This section covers the plan of the public demonstration, of
+2026-12-17; the commit of planning lines that recorded its acceptance,
+with M21-2's and that of the range that closed the MVP README's item
+191; and this commit, which corrects sentences that had become inexact
+and adds this section. Two owner sessions made them, one after the
+other, each on `claude-opus-5.5`: the first the plan and the planning
+lines, the second this commit. The three sub-agents that read for the
+plan ran on `claude-opus-5.5`; the two reviewers, the plan's and this
+commit's, ran on `gpt-6.2-sol` at `max`, with its long-context tier.
+Each sub-agent was read-only, under a brief that named what it might
+read, and wrote only its notes or its report, outside the project's
+repositories. None had the board, and nothing ran on one.
+
+- **The plan.** Three read-only sub-agents read for it: the project's
+  accepted results and their records; public practice for live
+  demonstrations, with the terminal tools that Fedora 44 packages; and
+  the accepted board results with the board policy. The owner session
+  checked a sample of each reading's citations against the tree,
+  decided the plan's content, and wrote the page and its planning lines
+  itself. It checked each of the page's 38 quotations against the public
+  `main`, character for character. Nothing was built or run for the
+  plan.
+- **The plan's review.** One review round read the first candidate: a
+  sub-agent on `gpt-6.2-sol` at `max`, with its long-context tier,
+  read-only, given a clean clone of the candidate and none of the
+  readers' notes or the owner session's. It reported 22 findings: five
+  blockers, eleven major, six minor, and no nits. The owner session
+  checked each finding's premise against the tree, and answered each
+  once: 21 taken, and one in part. The largest change answers five of
+  them: the demonstrated build became one gated candidate, and each
+  scene of a record shows that build's gates' record or the one that its
+  caption names, so that nothing is run again. The page did not go back
+  to the reviewer. The responsible human signed it off.
+- **The limit.** The plan sets soft limits of its own: 700 lines for
+  the page, and 200 counted lines for the scene scripts, which are kept
+  outside the project's repositories. The page has 579 lines.
+- **The planning lines.** Once the responsible human had signed off the
+  range of item 191, M21-2, and the plan, the owner session brought the
+  planning index, the glossary, and the roadmap up to date, in a commit
+  of its own: a routine record of the sign-offs, with no review round.
+- **This commit.** Earlier readings had found three sentences inexact:
+  an owner session's, when it staged item 191's range; a reader's, for
+  the plan; and an owner session's review of MVP 2.0's draft release
+  texts. Section 38 said that a plain monitor's build must have item
+  191's rows, where that rule is the development bundle's, for a build
+  that has the `restart` scenario; the guide's section 10 said that no
+  hart had run under the boundary on a board, where M11-B's second
+  sitting had; and the root README dated the difference of `main`'s
+  images from MVP 1.0's from M11's first commits, where the first commit
+  that changed them is `39ea4bd8`, in M11-2. The second owner session
+  corrected them, and wrote this section from the first session's notes
+  and its log of events, the plan's records, and the commits' trailers.
+- **This commit's review.** One review round read its first candidate:
+  a sub-agent on `gpt-6.2-sol` at `max`, with its long-context tier,
+  read-only, given a clean clone of the candidate and none of the owner
+  session's notes. It reported five findings: one major and four minor.
+  The owner session checked each against the tree, and took all five.
+  This section had repeated the plan's commit message in saying that
+  every scene but the live ones shows the candidate's own records, as
+  the planning index's entry for the plan did; the first correction
+  named the rule's trigger as `restart`'s runs, where it is the
+  `restart` scenario, and the guide and the MVP README's table said what
+  section 38 had; the guide's new sentence said that every run of its
+  section 10 was under emulation, where that section's firmware tests
+  also run on the host; and M11's evidence record still said that
+  nothing in it ran on a board, where its later sections record the
+  board's sittings. The fixes are in this commit. It did not go back to
+  the reviewer.
+- **The held results.** Nothing of them is in these pages, and no
+  sub-agent that worked on them had them.
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| The plan's readings | Three sub-agents, read-only; a sample of each one's citations checked by the owner session | Plan revision S3-F, section S3-F.6 |
+| The plan, its planning lines, and its commit message | The owner session, from its own decisions | Plan revision S3-F, section S3-F.6 |
+| The plan's review | A further sub-agent on `gpt-6.2-sol` at `max`, with its long-context tier, read-only, one round | The project's rule of one review round |
+| The answers to the plan's review, and the fixes | The owner session | The project's rule of one review round |
+| The planning lines that recorded the sign-offs | The owner session | The sign-offs |
+| The corrections, this section, and this commit's message | A second owner session | The reading of the public pages before MVP 2.0's release candidate |
+| This commit's review | A further sub-agent on `gpt-6.2-sol` at `max`, with its long-context tier, read-only, one round | The project's rule of one review round |
+| The answers to this commit's review, and the fixes | The second owner session | The project's rule of one review round |
+| Every sign-off and every push to the public repository | The responsible human alone | Each his own act |
+
+No AI system accepted a result, re-set a limit, changed the claim's
+words, added a `Signed-off-by`, or pushed.

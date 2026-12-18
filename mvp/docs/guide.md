@@ -1904,8 +1904,10 @@ This section is about work after MVP 1.0. The release's images have no
 such boundary, and nothing here changes the [claim](claim.md) for the
 release. The boundary's own claim, with its limit, is on a page of its
 own, [claim-boundary.md](claim-boundary.md), and the
-[M11 plan](../../planning/mvp-m11-plan.md) is its design. Everything
-below is emulation: no hart has run under the boundary on a board.
+[M11 plan](../../planning/mvp-m11-plan.md) is its design. Every boot
+in this section is under emulation. The runs on one board, with the
+boundary built off and then on, are section 11's, and their evidence is
+diagnostic, from that board.
 
 ### What it is
 
@@ -4618,7 +4620,8 @@ controls, run together in each check, show the crossing.
 runs on `k3-like`. Not in the CHERI-aware monitor's check. The bundle
 holds each attempt's judge's record to its run and kind, each passing
 attempt's to `PASS findings=0`, and the rows' images' check to each
-row's image once; a plain monitor's build without the rows is refused.
+row's image once; and it refuses a build that has the `restart`
+scenario but not the rows.
 
 ### The hostile-monitor rows
 

@@ -10,8 +10,9 @@ human's sign-off, `77eabce5` on `main`) and its decision record. M11's
 work lands on one working branch from that commit, and this record grows
 with it: one section per work package, each written when the package
 ends. It records what was run, when, on which commit, and what it
-printed; it makes no claim beyond those lines. Every run here is under
-emulation; nothing here ran on a board. Through M11-3 the runs are on
+printed; it makes no claim beyond those lines. Every boot here is under
+emulation, but those of the sittings on one K3 COM260 board that
+M11-B4's and M11-B5's sections record. Through M11-3 the runs are on
 the development host `lx2` (an Intel i7-10610U, 4 cores and 8 threads,
 46 GB, Fedora 44, the performance profile). From 2026-11-15 they are on
 the workstation `l1` (an Intel i9-14900K, 24 cores and 32 threads,

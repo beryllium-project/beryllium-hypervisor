@@ -31,8 +31,8 @@
 > [`mvp/results/20261121-com260-m11b-first/`](mvp/results/20261121-com260-m11b-first/)
 > and
 > [`mvp/results/20261122-com260-m11b-second/`](mvp/results/20261122-com260-m11b-second/).
-> From M11's first commits on, every image that `main` builds
-> differs from MVP 1.0's: the release's images are the tag's.
+> MVP 1.0's images are the tag's: since M11, the MVP's boot prelude
+> needs SBI 3.0, where MVP 1.0's asks for SBI 2.0.
 >
 > **M15, the first device path**, is the third of MVP 2.0's seven
 > steps ([its plan](planning/mvp-m15-plan.md)). In one fixed scenario
