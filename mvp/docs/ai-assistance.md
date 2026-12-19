@@ -2981,3 +2981,118 @@ repositories. None had the board, and nothing ran on one.
 
 No AI system accepted a result, re-set a limit, changed the claim's
 words, added a `Signed-off-by`, or pushed.
+
+## 41. After the release: the fix of `RELEASE.md`'s S-06
+
+This section covers the range that fixes the finding that `RELEASE.md`
+names S-06, on the responsible human's direction of 2026-12-18. It
+holds:
+
+- the hold: a VS-domain hart that waits for the answer to its own
+  management call holds a pause or a terminate that reaches it in that
+  wait, and carries it out once the answer is taken, in every image
+  whose run accepts a management call;
+- the image checker's rule for the function that carries it out;
+- test switches and rows in `anchor`'s and `restart`'s images that make
+  that order certain, with their controls built without the hold, and
+  their judges' rules;
+- the README's and the guide's words, with the MVP README's open item
+  212, which records the range's departures from signed texts.
+
+One owner session made it, on `claude-opus-5.5`. The sub-agent that
+wrote its design, code, tests, tools, and the drafts of its words ran on
+`claude-opus-5.5`, in a clone of its own whose pushes were disabled,
+under a brief that named what it might read. The reviewer ran on
+`gpt-6.2-sol` at `max`, with its long-context tier, read-only. None had
+the board, and nothing ran on one.
+
+- **The design.** The sub-agent read the finding, the M2 plan's
+  management extension, M18's design, and the tree, read-only. It wrote
+  the range's design before any code:
+  - the race's interleavings, traced in the code;
+  - eight ways to remove the failure, from hart 0's side and from the
+    target's;
+  - the one chosen, the order held behind its answer, with its reason:
+    a published order cannot be withdrawn from a ring with one writer,
+    and the guest's call can follow the delivery before its hart's next
+    tick, so the target must take the order;
+  - where the hold is compiled, the image checker's rule, the switches
+    and rows that make the order certain, and the signed texts that the
+    hold departs from.
+
+  The owner session read it whole against the code, and decided each of
+  its choices in writing.
+- **The code, the tests, and the tools.** The same sub-agent wrote four
+  parts, in order: the hold with its host test; the image checker's
+  rule; `anchor`'s switches and rows with their judge's rules; and
+  `restart`'s. The owner session read each part line by line, against
+  the monitor's source and the signed texts, before it said to go on.
+  The sub-agent then set the claim ledger's pins in the commits that
+  change their files, each with a sentence on the change, which the
+  owner session read. The parts' runs were made one QEMU run at a time,
+  in its clone.
+- **The review.** Before the range was put together, one review round
+  read it: a sub-agent on `gpt-6.2-sol` at `max`, with its long-context
+  tier, read-only. It was given a clean clone of the range's last
+  commit, and none of the owner session's reviews or the writer's
+  reports. It reported six findings: no blocker, three major, three
+  minor, and no nits. The owner session checked each against the code
+  before it answered.
+  - It took four:
+    - the split rows' hold, which a record of another kind could end
+      early, now ends only once VS domain 1's inbound tail has passed
+      the order in a test, and only at VS domain 1's FAIL record in a
+      control, with the ring's head read before the order is published;
+    - the rule of the function's one call counts every reference into
+      its extent, not those to its entry alone;
+    - the function's presence is counted by symbol-table entries;
+    - a `restart` test image's switches are bound to its expectation's.
+  - It took one in part: that a passing row does not show which crossing
+    happened. The split rows now fix that by their construction, and the
+    guide and the MVP README state it as the other rows' limit.
+  - The last, that the guide and the README described the old rows, it
+    answered in the words.
+
+  The sub-agent made the fixes, and the owner session read every line.
+  The fixes are in the commits that they correct. The range did not go
+  back to the reviewer.
+- **The owner's mutations.** The owner session changes a sub-agent's new
+  rules and code in copies, to find what its tests miss. For this range
+  it did so after the parts were accepted, and before the landing:
+  23 changes of the hold's code, each built with GCC and with Clang
+  and run by the host tests; and 15 changes of the judges' and the
+  image checker's new rules, each run by their self-tests and
+  mutation tests. Ten were not caught: three of the code, four of the
+  judges' rules, and three of the image checker's. Each of those
+  became a case that the sub-agent wrote and the owner session read,
+  and each case fails under its change.
+- **The checks.** The parts' checks ran in the sub-agent's clone, one
+  QEMU run at a time, among them five runs of each new row alone. The
+  range's commits are checked from clean clones, at scratch commits of
+  the same trees, each check alone on the workstation. Each commit's
+  message gives them.
+- **The limit.** Before the work began, the owner session set the
+  sub-agent's stops, among them 150 counted lines of the monitor and 600
+  of test tools. The design's estimates passed them, and the numbers
+  went to the responsible human before any line past them was written.
+  He set the limits at 180 and 1,600 counted lines on 2026-12-18. The
+  commits that first pass the old limits state the new ones in their
+  messages.
+- **The held results.** Nothing of them is in this range, and no
+  sub-agent that worked on it had them.
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| The range's design | A sub-agent, reading the tree read-only; read whole by the owner session, which decided its choices | The responsible human's direction to fix S-06 (2026-12-18) |
+| The hold, its host test, the image checker's rule, the switches, the rows, and their judges' rules | The design's sub-agent, in four parts; every line read by the owner session | The design |
+| The claim ledger's pins, and their notes' sentences | The design's sub-agent, from its drafts; every sentence read by the owner session | The claim ledger's rule for a pinned file |
+| The review round | A further sub-agent on `gpt-6.2-sol` at `max`, with its long-context tier, read-only, one round | The project's rule of one review round |
+| The review's fixes | The design's sub-agent; every line read by the owner session | The review round's answers |
+| The owner's mutations, and the cases for what they found | The owner session; the cases by the design's sub-agent, every line read by the owner session | The project's rule that the owner session mutates a sub-agent's new rules |
+| The README's and the guide's words, and item 212 | The owner session, from the sub-agent's drafts | The design |
+| The commit messages | The sub-agent's drafts, corrected by the owner session | The design |
+| The range's composition, and this section | The owner session | The responsible human's direction to fix S-06 |
+| Every sign-off, every re-set limit, and every push to the public repository | The responsible human alone | Each his own act |
+
+No AI system accepted a result, re-set a limit, changed the claim's
+words, added a `Signed-off-by`, or pushed.

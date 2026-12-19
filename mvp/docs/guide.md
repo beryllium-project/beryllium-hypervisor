@@ -229,11 +229,12 @@ probe images; since M16-3d also `remap`'s own images and each of its
 test images, and since M18 `restart`'s own and test images, but not
 `io-service`'s (the README's open item 183). `./mvp/mvp host-test` runs
 the host unit tests (`HOST_TESTS` in `mvp/Makefile`), each built with
-GCC and with Clang: sixteen for the plain monitor, and eleven for the
-CHERI variant, which runs neither `unit` and `gstage-io` (M15), nor
-`remap` (M16), nor `restart` and `restart-involved` (M18). The two
-outputs of each must be identical and their counts the ones the
-`Makefile` pins.
+GCC and with Clang: seventeen for the plain monitor, and twelve for
+the CHERI variant, each with `sbi-hold`, the SBI test built with the
+hold of `RELEASE.md`'s S-06 (the MVP README's item 212); the CHERI
+variant runs neither `unit` and `gstage-io` (M15), nor `remap` (M16),
+nor `restart` and `restart-involved` (M18). The two outputs of each
+must be identical and their counts the ones the `Makefile` pins.
 
 `./mvp/mvp check` runs the off-board stages that the `check` target of
 `mvp/Makefile` lists as prerequisites, among them the lock, lint, the
@@ -4545,7 +4546,7 @@ unmet, or `MARGIN` fails, and says which. In the whole check of
 ### The test rows
 
 `mvp/scenarios/restart/tests.json` declares the rows of the design's
-5.3: 94 rows, held to `mvp/tests/restart-cases.json`, one entry for
+5.3: 96 rows, held to `mvp/tests/restart-cases.json`, one entry for
 each of 5.3's 21 rows. Every read of the declaration is held to that
 list: each row's cases are the list's, each case's rows exactly the
 list's, and each row's switches exactly the list's.
@@ -4561,6 +4562,15 @@ list's, and each row's switches exactly the list's.
   reboot, and must end as the table has it.
 - A hostile-monitor row (`h-`): below.
 
+Since the fix of `RELEASE.md`'s S-06 (the MVP README's item 212), a
+test and its control make a pause reach a VS domain's hart while it
+waits for the answer to its own reboot request, before that answer
+(ORDER_FIRST, beside ORDER_HOLD). The test passes: the hart holds the
+order, the reboot is refused as pending (`-10`), and the hart is then
+paused, and resumed. The control, built without the hold (NOHOLD),
+ends `BE_MVP:FAIL tick` at VS domain 1, its cause the call's exit
+(`0xa`).
+
 Each row's image is `restart`'s monitor with `BE_MVP_RESTART_TEST`, a
 define for each switch, and their bits as its mask, which the image
 holds in `be_mvp_restart_test`; the image checker refuses a test image
@@ -4568,35 +4578,60 @@ as `restart`'s own and `restart`'s own as a test image. Its trees carry
 the row's script (`check-restart.py dtb`); its header and expectation
 are the row's (`header`, `expect`).
 
-`./mvp/mvp check` runs every row (`restart-test-check`): 100 runs, each
+`./mvp/mvp check` runs every row (`restart-test-check`): 102 runs, each
 on `k3-like`, and on each further machine that the row names (four on
 `k3-like-smepmp`, one on `rva23`, one on `plic`). Each is judged by the
 capture checker under the row's end (`c-canary`'s, which declares two,
 under the one that its console shows), and by the judge with its row,
 whose verdict must be `PASS`.
 
-### `anchor`'s management test rows (the MVP README's item 191)
+### `anchor`'s management test rows (the MVP README's items 191 and 212)
 
 A VS-domain hart that waits for the answer to its own management call
 may take, in one pass of its inbound ring, the answer and a peer's pause
 or terminate of it. `restart`'s images park such a hart in the dispatch
 after the call (M18-3c); since the range that closes the MVP README's
 item 191, every image whose run accepts a management call does,
-`anchor`'s and `io-service`'s among them.
-`mvp/scenarios/anchor/tests.json` declares four rows that make that
-crossing certain. They run scripted roles in `anchor`'s images, not
+`anchor`'s and `io-service`'s among them. The order may also reach the
+hart before the answer. Since the fix of `RELEASE.md`'s S-06 (the MVP
+README's item 212), the hart then holds the order in its wait, and
+carries it out once the answer is taken; before, its wait refused it,
+and the run failed.
+`mvp/scenarios/anchor/tests.json` declares twelve rows that make those
+crossings certain. They run scripted roles in `anchor`'s images, not
 `anchor`'s own programs: each VS domain's init runs `restart`'s roles
 with the row's script in its boot arguments (`be.steps=`). In each row
 VS domain 1 calls for a pause of VS domain 0, which is refused, and VS
 domain 0, after a handshake, orders VS domain 1 paused and terminated
-(`t-crossing-pause`) or terminated (`t-crossing-terminate`). The test
-switch ORDER_QUEUE makes hart 0 take both requests before it serves
-either and step VS domain 1's first, so that the order reaches VS domain
-1's hart in the same pass as its own answer. The tests pass because the
-hart parks; their controls, built without the park (NOPARK), fail at the
-guest's next exit after its call returns, a supervisor timer interrupt
-pending at its entry, before any further guest line (`BE_MVP:FAIL
-exception`, `BE_MVP:DETAIL domain=1 hart=2 cause=0x8000000000000005`).
+(the pause rows) or terminated (the terminate rows). The test switches
+decide where the order lies against VS domain 1's answer:
+
+- ORDER_QUEUE (`t-crossing-pause`, `t-crossing-terminate`, the
+  answer-first rows) makes hart 0 take both requests before it serves
+  either and step VS domain 1's first, so that the order reaches VS
+  domain 1's hart in the same pass as its own answer, after it. These
+  tests pass because the hart parks; their controls, built without the
+  park (NOPARK), fail at the guest's next exit after its call returns, a
+  supervisor timer interrupt pending at its entry, before any further
+  guest line (`BE_MVP:FAIL exception`, `BE_MVP:DETAIL domain=1 hart=2
+  cause=0x8000000000000005`).
+- ORDER_FIRST too (`t-order-first-pause`, `t-order-first-terminate`, the
+  order-first rows) makes hart 0 step VS domain 0's request first, so
+  that the order comes before the answer in that one pass.
+- APART too (`t-order-apart-pause`, `t-order-apart-terminate`, the split
+  rows) makes hart 0 publish the order alone and keep VS domain 1's
+  request, its ring held, until VS domain 1's inbound tail has passed
+  the order, so that the hart takes the order in one pass of its wait
+  and the answer in a later one.
+
+The order-first and split tests pass because the hart holds the order
+behind its answer: VS domain 1's `-4` line, then its transition, then
+VS domain 0's answer. Their controls, built without the hold (NOHOLD),
+fail at VS domain 1's call, before any transition, VS domain 0's order
+never answered (`BE_MVP:FAIL tick`, `BE_MVP:DETAIL domain=1 hart=2
+cause=0xa`, the call's exit). In a split control, hart 0 holds VS
+domain 1's ring until VS domain 1 has published its FAIL record, which
+hart 0 reads without taking it; no other record ends that hold.
 
 What a run is held to is derived from the row's two lists
 (`mvp/tests/check-mgmt.py`): the requester that does not wait before its
@@ -4606,18 +4641,27 @@ checker holds the tests' runs to it, and the controls', which fail, to
 none. The capture checker reads a row's expectation by its mark
 (`mgmt_test`) and holds hart 0's management lines to the row's
 templates; the judge holds the calls, the answers, VS domain 1's silence
-after its call, the end, and, in the pause rows, that VS domain 1's two
-transitions have one `exits=`, no exit counted between them. Its record
-also states the order in which the two first requests were posted, with
-the gap in ticks, against the declared first. A test's run alone does
-not show where its hart took the order, in its call's wait or at its
-next tick, whose park prints the same lines; a control fails only if its
-hart takes the order in its call's wait, so the tests and their
-controls, run together in each check, show the crossing.
+after its call, the end, in the pause rows that VS domain 1's two
+transitions have one `exits=`, no exit counted between them, and in a
+control without the hold that VS domain 0 has no management line and
+no answer. Its record also states the order in which the two first
+requests were posted, with the gap in ticks, against the declared
+first. No line of a run names the pass in which its hart took the
+order. In the answer-first rows, a test's run alone does not show where
+its hart took the order, in its call's wait or at its next tick, whose
+park prints the same lines; a control fails only if its hart takes the
+order in its call's wait, so the tests and their controls, run together
+in each check, show the crossing. In the order-first and split rows,
+hart 0's switches fix where the order lies: before the answer in one
+pass of the wait, or in an earlier pass than the answer, which hart 0
+publishes only once VS domain 1's inbound tail has passed the order.
+Their controls fail at the call, as that placement requires; that a
+test's hart held the order rests on that placement and on its control,
+not on a line of its run.
 
 `./mvp/mvp check` builds them (`anchor-tests`), checks each image
-(`anchor-test-image-check`), and runs each once (`anchor-test-check`): 4
-runs on `k3-like`. Not in the CHERI-aware monitor's check. The bundle
+(`anchor-test-image-check`), and runs each once (`anchor-test-check`):
+12 runs on `k3-like`. Not in the CHERI-aware monitor's check. The bundle
 holds each attempt's judge's record to its run and kind, each passing
 attempt's to `PASS findings=0`, and the rows' images' check to each
 row's image once; and it refuses a build that has the `restart`
@@ -5037,7 +5081,12 @@ Beryllium MVP lifecycle model (M18): PASS modules=7 statements=222 theorems=44 l
   A failed boot is one of its ends: a full ring, a wait past its bound,
   a readback that fails, and a request that crosses one delivered to its
   maker (kept as today's failure, by the design's 4.4) each fail the
-  boot. The waits' bounds rest on the design's 4.10 and the build's
+  boot. Since the fix of `RELEASE.md`'s S-06, `restart`'s images do not
+  fail at that crossing: a hart that waits for the answer to its own
+  request holds the pause or the terminate, and carries it out once the
+  answer is taken, so the model's `every_action_admitted` and its
+  progress argument do not describe the images there (the MVP README's
+  item 212). The waits' bounds rest on the design's 4.10 and the build's
   measurements, not on the model.
 - **No refinement of the C.** No statement relates the monitor's C to
   the model, and no replay of a monitor run is called a proof of new C;
