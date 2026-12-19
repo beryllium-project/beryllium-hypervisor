@@ -93,7 +93,9 @@
 	(defined(BE_MVP_RESTART_TEST_HOOK_RESTART_BIT) << 41) | \
 	(defined(BE_MVP_RESTART_TEST_HOOK_RESUME) << 42) | \
 	(defined(BE_MVP_RESTART_TEST_HOOK_RESTART) << 43) | \
-	(defined(BE_MVP_RESTART_TEST_HOOK_RESTART_RUN) << 44))
+	(defined(BE_MVP_RESTART_TEST_HOOK_RESTART_RUN) << 44) | \
+	(defined(BE_MVP_RESTART_TEST_ORDER_FIRST) << 45) | \
+	(defined(BE_MVP_RESTART_TEST_NOHOLD) << 46))
 #error "a restart image's switches are its mask's bits"
 #endif
 
@@ -146,11 +148,26 @@
 #error "a reboot decided as not involved is the held order's"
 #endif
 /*
+ * RELEASE.md's S-06: ORDER_FIRST, with ORDER_HOLD, posts VS domain 0's
+ * first order at once, before VS domain 1's own reboot request is answered
+ * (mvp-runtime.c); NOHOLD, ORDER_FIRST's control, the image built without
+ * BE_MVP_MGMT_HOLD (mvp/Makefile).
+ */
+#if defined(BE_MVP_RESTART_TEST_ORDER_FIRST) && \
+	!defined(BE_MVP_RESTART_TEST_ORDER_HOLD)
+#error "the order first is the held order's"
+#endif
+#if defined(BE_MVP_RESTART_TEST_NOHOLD) && \
+	!defined(BE_MVP_RESTART_TEST_ORDER_FIRST)
+#error "the hold left out is the order first's"
+#endif
+/*
  * Row 16's protocol hooks (5.3): a hostile VS-domain hart (HOOK_FAKE,
  * HOOK_RUN, HOOK_BITS: mvp-hartmain.c's restart_hook()) or a hostile hart
  * 0 (the others: mvp-runtime.c's restart_hook()), each acting once. One
  * hook in an image, and no other switch, but the unasked restart's, which
- * stands with STOP: its witness is the completion point's.
+ * stands with STOP: its witness is the completion point's. The hooks are
+ * the mask's bits 36 to 44.
  */
 #if (defined(BE_MVP_RESTART_TEST_HOOK_FAKE) + \
      defined(BE_MVP_RESTART_TEST_HOOK_RUN) + \
@@ -169,7 +186,7 @@
 #error "the unasked restart stops at its completion point"
 #endif
 #if defined(BE_MVP_RESTART_TEST) && \
-	(BE_MVP_RESTART_TEST_MASK >> 36) != 0 && \
+	((BE_MVP_RESTART_TEST_MASK >> 36) & 0x1ffULL) != 0 && \
 	(BE_MVP_RESTART_TEST_MASK & \
 	 (defined(BE_MVP_RESTART_TEST_HOOK_RESTART) ? 0xffffffffeULL : \
 	  0xfffffffffULL)) != 0

@@ -2372,19 +2372,20 @@ restart-tests: $(foreach r,$(RESTART_ROWS),$(call restart_row_files,$(r)))
 # switches against its mask, its hook against its expectation's, its trees
 # as its expectation binds them), and the mutation test (the marker's word
 # changed; the image under its row without each switch whose names that
-# switch alone links; a hook's own defects) on seven rows,
+# switch alone links; a hook's own defects) on eight rows,
 # each held at the parse to be a row: the first, t-canary; the controls of
 # the most switches, c-canary-stop, c-seed-vssip, and c-copy-stop; a failed
-# check's, t-fail-point; the off copy's EXTEND_LOG, c-log-off; and a hooked
-# image's, t-store-peer. The checker reads every scenario's partition
-# report (IMAGE_CHECK), which partition-descriptors makes.
+# check's, t-fail-point; the off copy's EXTEND_LOG, c-log-off; a hooked
+# image's, t-store-peer; and c-order-first, a control built without
+# BE_MVP_MGMT_HOLD (RELEASE.md's S-06). The checker reads every scenario's
+# partition report (IMAGE_CHECK), which partition-descriptors makes.
 restart_row_spec = gcc:$(call restart_row_dir,$(1))/be-mvp.elf:$(call \
 	restart_row_dir,$(1))/be-mvp.bin:$(call \
 	restart_row_dir,$(1))/be-mvp-boot.elf:$(call \
 	restart_row_dir,$(1))/be-mvp-boot.img
 RESTART_ROW_NAMES := $(foreach r,$(RESTART_ROWS),$(call restart_row_name,$(r)))
 RESTART_ROW_MUTATED := t-canary c-canary-stop c-seed-vssip c-copy-stop \
-	t-fail-point c-log-off t-store-peer
+	t-fail-point c-log-off t-store-peer c-order-first
 $(if $(filter-out $(RESTART_ROW_NAMES),$(RESTART_ROW_MUTATED)),$(error \
 	$(RESTART_TESTS) has no row $(filter-out \
 	$(RESTART_ROW_NAMES),$(RESTART_ROW_MUTATED))))

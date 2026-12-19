@@ -4168,9 +4168,11 @@ static void deliver(const struct be_mvp_step_result *result)
 	be_u64 words[BE_MVP_PAUSE_WORDS] = { by, result->target_run };
 	enum be_mvp_record_type type = BE_MVP_RECORD_TERMINATE;
 
-#if defined(BE_MVP_RESTART_TEST_ORDER_HOLD)
+#if defined(BE_MVP_RESTART_TEST_ORDER_HOLD) && \
+	!defined(BE_MVP_RESTART_TEST_ORDER_FIRST)
 	/* Test code (5.3, row 10): VS domain 0's first order kept until VS
-	 * domain 1's own reboot request is stepped (restart_hold()). */
+	 * domain 1's own reboot request is stepped (restart_hold()); under
+	 * ORDER_FIRST, posted at once. */
 	if (restart_test.stage == 0U && by == 0U) {
 		restart_test.order = *result;
 		restart_test.ordered = 1U;
@@ -5217,7 +5219,8 @@ static void restart_kept(be_u32 domain, be_u64 place)
  * VS domain 0's first request has been; then VS domain 0's order kept for
  * it, if that request is still pending on VS domain 1, posted after the
  * reboot's answer and published with it; else dropped, where the reboot's
- * decision settled that request, and what the step posted published.
+ * decision settled that request, and what the step posted published. Under
+ * ORDER_FIRST no order is kept: VS domain 0's was posted before the step.
  */
 RESTART_CONTROL(restart_hold)
 static void restart_hold(const struct be_mvp_record *record, be_u64 place)
@@ -5322,6 +5325,26 @@ static int restart_keep(be_u32 domain)
 #elif defined(BE_MVP_RESTART_TEST_ORDER_HOLD)
 	/* Row 10: VS domain 1's own reboot request kept until VS domain 0's
 	 * first request has been stepped; stepped at once once it has. */
+#if defined(BE_MVP_RESTART_TEST_ORDER_FIRST)
+	/* RELEASE.md's S-06: VS domain 0's first request, taken first, kept
+	 * until VS domain 1's own reboot request is taken; then stepped, its
+	 * order posted at once (deliver()), and the reboot after it. */
+	be_u64 place = be_mvp_ctl.place;
+
+	if (restart_test.stage == 0U && restart_test.kept == 0U &&
+	    domain == 0U && restart_asked(0U, &be_mvp_record)) {
+		restart_kept(0U, place);
+		return 1;
+	}
+	if (restart_test.stage == 0U && restart_test.kept != 0U &&
+	    domain == 1U && restart_asked(1U, &be_mvp_record)) {
+		restart_test.kept = 0U;
+		restart_step(0U, &restart_test.record, restart_test.place);
+		restart_test.stage = 1U;
+		restart_hold(&be_mvp_record, place);
+		return 1;
+	}
+#endif
 	if (restart_test.stage > 1U || domain != 1U ||
 	    !restart_asked(domain, &be_mvp_record))
 		return 0;

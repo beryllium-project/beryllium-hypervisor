@@ -9,8 +9,11 @@ c- a control, r15- a path of 5.3 row 15's table, h- a hostile-monitor row
 of 5.3 row 16; a name that ends -off is an image of the off copy's
 monitor, the boundary off), its kind, its cases (tests/restart-cases.json,
 the list of 5.3's cases, holds every read of the declaration to each
-case's rows and each row's switches), its switches (src/mvp-restart.h's),
-its machines, each VS domain's script (be.steps, in the guests' grammar),
+case's rows and each row's switches), its switches (src/mvp-restart.h's;
+a row with NOHOLD, RELEASE.md's S-06, declares its run's failure at VS
+domain 1's own request, which an order meets: tick, VS domain 1 failed so
+in the oracle's state, and no line of VS domain 0's), its machines,
+each VS domain's script (be.steps, in the guests' grammar),
 its ends, the oracle's witnesses that it names, the capture findings that
 it admits, VS domain 1's further kernel argument, its management lines
 where it declares them, the test scenario whose configuration its image
@@ -121,6 +124,10 @@ FAILS = {"restart": {"register"}, "gstage": {"register"},
          "run": {"domain", "run", "record", "word"},
          "run-timeout": {"domain", "run"},
          "ring": {"domain", "run"}, "tick": {"domain", "run"}}
+# RELEASE.md's S-06: a NOHOLD row's end, the one that it declares, tick at
+# VS domain 1, whose wait refuses the order that meets it; its DETAIL is
+# the reboot call's exit, an ecall from VS mode.
+HOLD_END, HOLD_CAUSE = {"fail": "tick", "domain": 1}, 10
 # M18-3c (4.4; appendix B): the management functions by name, each with
 # the FID that a guest's C step names (a VS domain's own reboot is its
 # reset's, with none), the state that a success shows, and the states
@@ -483,6 +490,13 @@ def row_form(row, bits):
          lambda: type(row["switches"]) is list and set(row["switches"]) <=
          set(bits) and len(set(row["switches"])) == len(row["switches"])
          and (off or "EXTEND_LOG" not in row["switches"])),
+        # RELEASE.md's S-06: the order first and its control, as
+        # src/mvp-restart.h holds them.
+        ("its switches, ORDER_FIRST an ORDER_HOLD row's, NOHOLD an "
+         "ORDER_FIRST row's", lambda: ("ORDER_FIRST" not in row[
+             "switches"] or "ORDER_HOLD" in row["switches"]) and (
+                 "NOHOLD" not in row["switches"] or "ORDER_FIRST" in row[
+                     "switches"])),
         ("its machines", lambda: row["machines"] in (
             OFF_MACHINES if off else MACHINES)),
         ("each VS domain's script", lambda: isinstance(row["steps"], dict)
@@ -525,6 +539,14 @@ def row_form(row, bits):
             not entry.get("hook") or hooked_hart(row) in (1, 2) and
             entry["domain"] == hooked_hart(row) - 1
             for entry in row.get("mgmt", []))),
+        # RELEASE.md's S-06: a NOHOLD row's run fails at VS domain 1's own
+        # request, which an order meets: no line of VS domain 0's.
+        ("a NOHOLD row's end, tick at VS domain 1 and VS domain 1 failed "
+         "so in its witnesses, and no line of VS domain 0's", lambda:
+         "NOHOLD" not in row["switches"] or row["ends"] == [HOLD_END] and
+         {"phase": "failed", "failure": "tick"}.items() <= row.get(
+             "oracle", {}).get("state", {}).get("1", {}).items() and all(
+                 entry.get("domain") != 0 for entry in row.get("mgmt", []))),
     )
     out = []
     for what, check in checks:
@@ -1076,8 +1098,8 @@ def expect_document(base, row, pairs):
     """ROW's expectation from BASE, restart's (or the off copy's), each
     digest and launch register of PAIRS the row's: its run budget, each VS
     domain's bootargs and command line, its trees' sources, its image, its
-    end, its management rows, each VS domain's refused counter, and its
-    mark."""
+    end (a NOHOLD row's with its DETAIL's cause), its management rows, each
+    VS domain's refused counter, and its mark."""
     text = json.dumps(base)
     for old, new in pairs.items():
         text = text.replace(old, new)
@@ -1098,6 +1120,9 @@ def expect_document(base, row, pairs):
                               f"{item['domain']}.dtb")
     expect["image"] = name
     outcome, log = outcome_of(end)
+    if "NOHOLD" in row["switches"]:
+        # RELEASE.md's S-06: the order refused in the reboot call's wait.
+        outcome.update(cause=HOLD_CAUSE, detail="domain")
     expect["outcome"] = outcome
     expect["log"].update(log)
     if end != "pass" and "record" in end:
@@ -3863,6 +3888,35 @@ def self_test(scratch):
                        "state": "running"}] + named(t["rows"], "h-g0-bits")[
                            "mgmt"]), "after a request of its script"),
     )
+    # RELEASE.md's S-06: the order first's switches, and its control's
+    # end, witnesses, and lines, each by its words.
+    nohold = "a NOHOLD row's end"
+    form += (
+        ("ORDER_FIRST without ORDER_HOLD", lambda t: named(
+            t["rows"], "t-order-first").update(switches=["ORDER_FIRST"]),
+         "ORDER_FIRST an ORDER_HOLD row's"),
+        ("NOHOLD without ORDER_FIRST", lambda t: named(
+            t["rows"], "c-order-first").update(switches=[
+                "ORDER_HOLD", "NOHOLD"]), "NOHOLD an ORDER_FIRST row's"),
+        ("a NOHOLD row that passes", lambda t: named(
+            t["rows"], "c-order-first").update(ends=["pass"]), nohold),
+        ("a NOHOLD row's end at VS domain 0", lambda t: named(
+            t["rows"], "c-order-first").update(ends=[
+                {"fail": "tick", "domain": 0}]), nohold),
+        # Its end and a second, the run-timeout that its ends admit after
+        # a failure of a VS domain's run: named by this rule as well as by
+        # its ends' (HOLD_END names no run).
+        ("a NOHOLD row's end and a run-timeout after it", lambda t: named(
+            t["rows"], "c-order-first").update(ends=[dict(HOLD_END), {
+                "fail": "run-timeout", "domain": 1, "run": 1}]), nohold),
+        ("a NOHOLD row without its failed hart", lambda t: named(
+            t["rows"], "c-order-first").pop("oracle"), nohold),
+        ("a NOHOLD row's hart failed otherwise", state(
+            "c-order-first", "1", failure="ring"), nohold),
+        ("a NOHOLD row with VS domain 0's order answered", lambda t: named(
+            t["rows"], "c-order-first")["mgmt"].append(named(
+                t["rows"], "t-order-first")["mgmt"][1]), nohold),
+    )
     for name, change, text in form:
         refused(name, change, text)
     raw = TESTS.read_text(encoding="utf-8")
@@ -3928,6 +3982,10 @@ def self_test(scratch):
           "g1-grants:-" in tokens and "h-g1-stores-off:hostile:-:0x0:k3-like:"
           "1:-:breach" in tokens and f"h-c-restart:hostile:HOOK_RESTART,STOP:"
           f"0x{1 << 43 | 1:x}:k3-like:-:-:-" in tokens, tokens[:3])
+    check("the order first's tokens", f"t-order-first:test:ORDER_HOLD,"
+          f"ORDER_FIRST:0x{1 << 45 | 1 << 30:x}:k3-like:-:-:-" in tokens and
+          f"c-order-first:control:ORDER_HOLD,ORDER_FIRST,NOHOLD:"
+          f"0x{3 << 45 | 1 << 30:x}:k3-like:-:-:-" in tokens)
     refuses("once, absent", lambda: once("x=", "y", "a b"), "not once")
     refuses("once, twice", lambda: once("x=", "y", "x= x="), "not once")
     check("a row's bootargs", row_bootargs(
@@ -4153,6 +4211,11 @@ def self_test(scratch):
           == [{"fail": "ring", "after": "BE_MVP:10", "prefix_domains": [
               0, 1], "domain": 1}, {"fail": "tick", "after": "BE_MVP:10",
                                     "prefix_domains": [0, 1], "domain": 1}])
+    check("the order first's ends, its control's with its DETAIL's cause",
+          made_for("c-order-first")["outcome"] == dict(
+              HOLD_END, after="BE_MVP:10", prefix_domains=[0, 1],
+              cause=HOLD_CAUSE, detail="domain") and made_for(
+                  "t-order-first")["outcome"] == {"pass": True})
     check("an unhooked row's expectation has no hook", "breach" not in
           made_for("t-canary") and "counts" not in made_for("t-canary")[
               "boundary"])
@@ -5412,6 +5475,10 @@ def self_test(scratch):
         cause.write_text(text, encoding="ascii")
         refuses(f"mvp.h's cause of an ecall from VS mode, {name}",
                 lambda: vs_ecall_cause(cause), "not in one of the form")
+    # A NOHOLD row's cause, mvp.h's for an ecall from VS mode, as the
+    # images decode it.
+    check("HOLD_CAUSE, mvp.h's BE_MVP_SCAUSE_VS_ECALL",
+          HOLD_CAUSE == vs_ecall_cause(), HOLD_CAUSE)
     made = made_for("h-g0-bits")
     check("a hook's requests, hart 0's lines in order", [
         (row["seq"], row["bits"], row.get("hook")) for row in made["mgmt"][

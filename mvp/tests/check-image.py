@@ -3460,9 +3460,11 @@ def select_restart_test(spec, expect, kernel, tree1):
     """RESTART_TEST for --restart-test NAME:SWITCHES
     (planning/mvp-m18-design.md, 5.3): NAME a restart test row's
     expectation's image, SWITCHES its row's (src/mvp-restart.h's names,
-    comma-separated, or -), each once. A NAME that ends -off is built with
-    the off copy's monitor, the boundary off, as EXTEND_LOG's must be;
-    any other pairs with restart's descriptor, as remap's test images
+    comma-separated, or -), each once, and its expectation's mark's
+    (restart_test), before the mask and the held order's exemption
+    (held_image()) are read from them. A NAME that ends -off is built
+    with the off copy's monitor, the boundary off, as EXTEND_LOG's must
+    be; any other pairs with restart's descriptor, as remap's test images
     pair with remap's. Its trees are its expectation's. A hooked image's
     hook (RESTART_HOOKS) is its expectation's breach, which only a hooked
     image's has; its copy is the expectation's, filled with KERNEL and
@@ -3474,12 +3476,13 @@ def select_restart_test(spec, expect, kernel, tree1):
     require(expect is not None and expect.get("schema") == EXPECT_RESTART
             and expect["image"] == name == expect.get(
                 "restart_test", {}).get("row") and
+            expect["restart_test"].get("switches") == switches and
             set(switches) <= set(bits) and
             len(set(switches)) == len(switches) and
             (off or "EXTEND_LOG" not in switches),
             f"--restart-test {spec}: not a restart test row's "
-            f"expectation's image, its switches src/mvp-restart.h's, each "
-            f"once, and EXTEND_LOG an -off image's alone")
+            f"expectation's image, its switches src/mvp-restart.h's and its "
+            f"mark's, each once, and EXTEND_LOG an -off image's alone")
     hook, breach = RESTART_HOOKS.get(name), expect.get("breach")
     require(breach is None if hook is None else isinstance(breach, dict) and
             breach.get("domain") == hook, f"--restart-test {spec}: the "
@@ -9719,6 +9722,8 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
                          lambda: check_image(
                              toolchain, elf_data, flat, boot_img, pins,
                              kernel, layout, map_text, scenario=scenario))
+        # RELEASE.md's S-06: --restart-test's switches its mark's.
+        results += restart_select_cases(scenario.expect)
     if MGMT_TEST:
         # Item 191: the management test image's cases, and
         # phase_values()'s guard.
@@ -11659,6 +11664,27 @@ def restart_test_cases():
                 other for other in switches if other != switch])), text)
         for switch, text in texts.items() if switch in switches] + [
         hold_toggled(RESTART_TEST, row)]
+
+
+def restart_select_cases(expect):
+    """select_restart_test()'s binding of --restart-test's switches to its
+    EXPECT's mark's (RELEASE.md's S-06): NOHOLD on the command line alone,
+    and in the mark alone, each refused before the image's mask and its
+    held order's exemption are read from them. Returns their labels."""
+    row, mark = RESTART_TEST["row"], expect["restart_test"]
+    without = [switch for switch in row["switches"] if switch != "NOHOLD"]
+
+    def select(listed, switches):
+        return lambda: select_restart_test(
+            f"{row['name']}:{','.join(listed) or '-'}",
+            dict(expect, restart_test=dict(mark, switches=switches)),
+            None, None)
+    return refusals([(f"--restart-test {what}", call, "not a restart test "
+                      "row's") for what, call in (
+        ("with NOHOLD, its mark's switches without it",
+         select(without + ["NOHOLD"], without)),
+        ("without NOHOLD, its mark's switches with it",
+         select(without, without + ["NOHOLD"])))])
 
 
 def hold_toggled(test, row):

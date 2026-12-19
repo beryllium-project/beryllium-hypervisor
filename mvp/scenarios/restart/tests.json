@@ -1862,6 +1862,102 @@
    ]
   },
   {
+   "name": "t-order-first",
+   "kind": "test",
+   "cases": [
+    "pending-decision",
+    "self-reboot"
+   ],
+   "switches": [
+    "ORDER_HOLD",
+    "ORDER_FIRST"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,C0:1=0,C2:1=0,I1,S2,E",
+    "1": "T1:0=-10,N4,E"
+   },
+   "ends": [
+    "pass"
+   ],
+   "mgmt": [
+    {
+     "domain": 1,
+     "run": 1,
+     "fid": "reboot",
+     "target_run": 1,
+     "result": -10,
+     "state": "pending"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "pause",
+     "target": 1,
+     "target_run": 1,
+     "result": 0,
+     "state": "paused"
+    },
+    {
+     "domain": 0,
+     "run": 1,
+     "fid": "resume",
+     "target": 1,
+     "target_run": 1,
+     "result": 0,
+     "state": "running"
+    }
+   ]
+  },
+  {
+   "name": "c-order-first",
+   "kind": "control",
+   "cases": [
+    "pending-decision",
+    "self-reboot"
+   ],
+   "switches": [
+    "ORDER_HOLD",
+    "ORDER_FIRST",
+    "NOHOLD"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,C0:1=0,C2:1=0,I1,S2,E",
+    "1": "T1:0=-10,N4,E"
+   },
+   "ends": [
+    {
+     "fail": "tick",
+     "domain": 1
+    }
+   ],
+   "mgmt": [
+    {
+     "domain": 1,
+     "run": 1,
+     "fid": "reboot",
+     "target_run": 1,
+     "result": -10,
+     "state": "pending"
+    }
+   ],
+   "oracle": {
+    "state": {
+     "1": {
+      "phase": "failed",
+      "failure": "tick",
+      "run": 1,
+      "bits": "0x0"
+     }
+    }
+   }
+  },
+  {
    "name": "t-resume-states",
    "kind": "test",
    "cases": [
