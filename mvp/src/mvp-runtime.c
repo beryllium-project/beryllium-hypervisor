@@ -215,7 +215,9 @@
 #define BE_MVP_RUN_TIME_BUDGET		BE_U64_C(0x10000000)
 #elif defined(BE_MVP_MGMT_TEST_MASK) || \
 	defined(BE_MVP_MGMT_TEST_ORDER_QUEUE) || \
-	defined(BE_MVP_MGMT_TEST_NOPARK)
+	defined(BE_MVP_MGMT_TEST_NOPARK) || \
+	defined(BE_MVP_MGMT_TEST_ORDER_FIRST) || \
+	defined(BE_MVP_MGMT_TEST_APART) || defined(BE_MVP_MGMT_TEST_NOHOLD)
 /* A management test image's switches and mask are its alone. */
 #error "a management test image is built with BE_MVP_MGMT_TEST"
 #endif
@@ -602,13 +604,28 @@ const be_u64 be_mvp_mgmt_test MVP_CONTROL_RODATA = BE_MVP_MGMT_TEST_MASK;
  * ORDER_QUEUE's state, hart 0's, acting once in a boot: the request that
  * hart 0 took first and keeps unstepped, and the VS domain whose ring it
  * was in; whether VS domain 1's inbound records wait for one publication;
- * and its progress (0 none kept, 1 one kept, 2 both stepped).
+ * and its progress (0 none kept, 1 one kept, 2 both stepped). Under
+ * APART, stage 3: VS domain 0's request stepped, VS domain 1's kept in
+ * @record; @end the published end of VS domain 1's inbound ring, its
+ * order's. In a control (NOHOLD), @seen the bytes that VS domain 1's
+ * outbound ring held for hart 0 before the order was published, and
+ * @look and @looked a copy of hart 0's view of that ring and the record
+ * that the copy took last, by which hart 0 reads the records published
+ * since without taking them.
  */
 static struct {
 	struct be_mvp_record record;
 	be_u32 domain;
 	be_u32 batch;
 	be_u32 stage;
+#if defined(BE_MVP_MGMT_TEST_APART)
+	be_u64 end;
+#if defined(BE_MVP_MGMT_TEST_NOHOLD)
+	be_u64 seen;
+	struct be_mvp_ring look;
+	struct be_mvp_record looked;
+#endif
+#endif
 } mgmt_test MVP_CONTROL_BSS;
 #endif
 #endif
@@ -5354,11 +5371,45 @@ static void restart_stepped(be_u32 domain)
 /*
  * ORDER_QUEUE (test code; mvp-mgmt-test.h): whether hart 0 holds
  * @domain's ring, whose visits then take nothing, while it keeps the
- * request that it took from that ring.
+ * request that it took from that ring. Under APART, VS domain 1's ring is
+ * held while hart 0 keeps VS domain 1's request (stage 3): in a test,
+ * until VS domain 1's inbound tail has passed the order's end, its wait
+ * having taken the order in a pass without the answer; in a control
+ * (NOHOLD), until VS domain 1 has published a FAIL record since the
+ * order, which a copy of hart 0's view reads without taking it, and no
+ * other record ends the hold. Then hart 0 steps that request, its answer
+ * published, and holds the ring no more.
  */
 MGMT_CONTROL(mgmt_test_held)
 static int mgmt_test_held(be_u32 domain)
 {
+#if defined(BE_MVP_MGMT_TEST_APART)
+	if (mgmt_test.stage == 3U && domain == 1U) {
+#if defined(BE_MVP_MGMT_TEST_NOHOLD)
+		int failed = 0;
+
+		mgmt_test.look = be_mvp_outbound[1];
+		mgmt_test.look.cursor += mgmt_test.seen;
+		if (be_mvp_ring_acquire(&mgmt_test.look) != 0U) {
+			/* Reader: the head, then the records it admits. */
+			be_mvp_exec_fence_r_r();
+			while (failed == 0 &&
+			       be_mvp_ring_take(&mgmt_test.look,
+						&mgmt_test.looked) ==
+				       BE_MVP_RING_RECORD)
+				failed = mgmt_test.looked.type ==
+					 (be_u32)BE_MVP_RECORD_FAIL;
+		}
+		if (failed == 0)
+			return 1;
+#else
+		if (be_mvp_ring_taken(&be_mvp_inbound[1]) < mgmt_test.end)
+			return 1;
+#endif
+		mgmt_test.stage = 2U;
+		step(1U, &mgmt_test.record);
+	}
+#endif
 	return mgmt_test.stage == 1U && domain == mgmt_test.domain;
 }
 
@@ -5370,7 +5421,10 @@ static int mgmt_test_held(be_u32 domain)
  * inbound ring), then VS domain 0's (its order to VS domain 1 posted to
  * the same ring), and what the two posted there is published once, after
  * both: VS domain 1's hart, which waits for its answer, takes the answer
- * and the order in one pass. Once in a boot.
+ * and the order in one pass. Under ORDER_FIRST, VS domain 0's request is
+ * stepped first, so that VS domain 1 takes the order before its answer;
+ * under APART, VS domain 1's request is kept (mgmt_test_held()), and the
+ * order is published alone. Once in a boot.
  */
 MGMT_CONTROL(mgmt_test_keep)
 static int mgmt_test_keep(be_u32 domain)
@@ -5386,12 +5440,32 @@ static int mgmt_test_keep(be_u32 domain)
 	}
 	mgmt_test.stage = 2U;
 	mgmt_test.batch = 1U;
+#if defined(BE_MVP_MGMT_TEST_ORDER_FIRST)
+	step(0U, domain == 0U ? &be_mvp_record : &mgmt_test.record);
+#if defined(BE_MVP_MGMT_TEST_APART)
+	if (domain == 1U)
+		mgmt_test.record = be_mvp_record;
+	mgmt_test.stage = 3U;
+#else
+	step(1U, domain == 1U ? &be_mvp_record : &mgmt_test.record);
+#endif
+#else
 	step(1U, domain == 1U ? &be_mvp_record : &mgmt_test.record);
 	step(0U, domain == 0U ? &be_mvp_record : &mgmt_test.record);
+#endif
 	mgmt_test.batch = 0U;
+#if defined(BE_MVP_MGMT_TEST_APART) && defined(BE_MVP_MGMT_TEST_NOHOLD)
+	/* A control's mark: VS domain 1's outbound head, read before the head
+	 * that publishes the order. */
+	mgmt_test.seen = be_mvp_ring_acquire(&be_mvp_outbound[1]);
+	be_mvp_exec_fence_r_w();
+#endif
 	be_mvp_exec_fence_w_w();
 	if (!be_mvp_ring_publish(&be_mvp_inbound[1]))
 		fail_domain(BE_MVP_CLASS_RING, 1U, BE_MVP_RECORD_MGMT_RESULT);
+#if defined(BE_MVP_MGMT_TEST_APART)
+	mgmt_test.end = be_mvp_ring_published(&be_mvp_inbound[1]);
+#endif
 	return 1;
 }
 #endif

@@ -2556,16 +2556,17 @@ anchor-tests: $(foreach r,$(ANCHOR_TEST_ROWS),$(call anchor_test_files,$(r)))
 # built without the park, must fail as a resume before any check of the
 # hart's phase; its trees as its expectation binds them), and the
 # mutation test on a row of each kind, each held at the parse to be a
-# row: t-crossing-pause and its control, c-crossing-pause. The checker
-# reads every scenario's partition report (IMAGE_CHECK), which
-# partition-descriptors makes.
+# row: t-crossing-pause and its control, c-crossing-pause, and
+# c-order-first-pause, a control built without BE_MVP_MGMT_HOLD
+# (RELEASE.md's S-06). The checker reads every scenario's partition
+# report (IMAGE_CHECK), which partition-descriptors makes.
 anchor_test_spec = gcc:$(call anchor_test_dir,$(1))/be-mvp.elf:$(call \
 	anchor_test_dir,$(1))/be-mvp.bin:$(call \
 	anchor_test_dir,$(1))/be-mvp-boot.elf:$(call \
 	anchor_test_dir,$(1))/be-mvp-boot.img
 ANCHOR_TEST_NAMES := $(foreach r,$(ANCHOR_TEST_ROWS),$(call \
 	anchor_test_name,$(r)))
-ANCHOR_TEST_MUTATED := t-crossing-pause c-crossing-pause
+ANCHOR_TEST_MUTATED := t-crossing-pause c-crossing-pause c-order-first-pause
 $(if $(filter-out $(ANCHOR_TEST_NAMES),$(ANCHOR_TEST_MUTATED)),$(error \
 	$(ANCHOR_TESTS) has no row $(filter-out \
 	$(ANCHOR_TEST_NAMES),$(ANCHOR_TEST_MUTATED))))

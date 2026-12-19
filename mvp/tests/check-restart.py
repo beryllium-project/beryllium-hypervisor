@@ -1333,6 +1333,22 @@ def mvp_enums(path=MVP_H):
     return out
 
 
+def vs_ecall_cause(path=MVP_H):
+    """mvp.h's cause of an ecall from VS mode, BE_MVP_SCAUSE_VS_ECALL, by
+    which the MVP's images decode a VS domain's exits: its one line of
+    definition, BE_U64_C of a number, read as that number. The judges'
+    self-tests tie their HOLD_CAUSE to it (RELEASE.md's S-06)."""
+    lines = [line for line in pathlib.Path(path).read_text(
+        encoding="utf-8").split("\n") if re.match(
+            r"\s*#\s*define\s+BE_MVP_SCAUSE_VS_ECALL\b", line)]
+    form = [re.fullmatch(r"#define BE_MVP_SCAUSE_VS_ECALL\t+BE_U64_C\("
+                         r"([0-9]+)\)", line) for line in lines]
+    require(len(lines) == 1 and form[0], f"mvp.h defines "
+            f"BE_MVP_SCAUSE_VS_ECALL in {len(lines)} lines, not in one of "
+            f"the form BE_U64_C(number)")
+    return int(form[0][1])
+
+
 def state_findings(facts, record):
     """The oracle's read of each VS-domain hart's own state words that the
     row names (M18-3f; 5.3, row 16), outside hart 0's console: its phase,
@@ -5385,6 +5401,17 @@ def self_test(scratch):
               "restarting"] == 5 and table["class"]["none"] == 0 and {
                   "tick", "run", "restart", "ring"} <= set(table["class"]),
           table)
+    # RELEASE.md's S-06: mvp.h's cause of an ecall from VS mode, to which
+    # the judges' self-tests tie their HOLD_CAUSE, refused where a header
+    # defines it twice, not at all, or not as BE_U64_C of a number.
+    cause = work / "cause.h"
+    for name, text in (
+            ("twice", "#define BE_MVP_SCAUSE_VS_ECALL\t\tBE_U64_C(10)\n" * 2),
+            ("not at all", "#define BE_MVP_SCAUSE_U_ECALL\t\tBE_U64_C(8)\n"),
+            ("not as BE_U64_C", "#define BE_MVP_SCAUSE_VS_ECALL\t\t10\n")):
+        cause.write_text(text, encoding="ascii")
+        refuses(f"mvp.h's cause of an ecall from VS mode, {name}",
+                lambda: vs_ecall_cause(cause), "not in one of the form")
     made = made_for("h-g0-bits")
     check("a hook's requests, hart 0's lines in order", [
         (row["seq"], row["bits"], row.get("hook")) for row in made["mgmt"][

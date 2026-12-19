@@ -11,9 +11,12 @@ anchor's own programs. VS domain 0 writes stage 1 and waits for VS domain
 1's acknowledgement, then orders VS domain 1 paused and terminated, or
 terminated; VS domain 1 makes one management call of its own, which hart
 0 refuses; the one of the two that waits (W) before its call makes the
-later request. A control is its test with NOPARK. Nothing else is
-declared: the reader derives it from the two lists (derive()), so that
-the declaration and what a run is held to cannot drift apart.
+later request. A control is its test with one switch more: NOPARK, or,
+for a test with ORDER_FIRST (RELEASE.md's S-06: VS domain 1 takes the
+order before its answer, in one pass, or under APART in two), NOHOLD, its
+image built without the hold. Nothing else is declared: the reader
+derives it from the two lists (derive()), so that the declaration and
+what a run is held to cannot drift apart.
 
 The build's commands, each refusing a declaration not of its form: `rows`
 prints one token a row, NAME:KIND:SWITCHES:MASK, as mvp/Makefile reads
@@ -36,16 +39,18 @@ after it, of its function and target, and VS domain 0's each answered
 after that line as it says; VS domain 1's call answered by no line, and
 the last line of its guest; a test's VS domain 0 ends RESULT pass; in a
 test whose orders are a pause and a termination, VS domain 1's two
-transitions have one exits=, no exit counted between them; a control
-fails after VS domain 1's transition. And the order in which the two
-first requests were posted, by their management lines' ticks= (each
-request's own time, taken before it is posted), with the gap, against
-the row's declared first: no verdict. The record's last line is its
-verdict. A test's run alone does not show where its hart took the order
-(in its call's wait, or at its next tick, whose park prints the same
-lines): a control fails only if its hart takes the order in its call's
-wait, so a check whose tests pass and whose controls fail as declared
-shows the crossing in that build.
+transitions have one exits=, no exit counted between them; a NOPARK
+control fails after VS domain 1's transition; a NOHOLD control fails
+before any transition of VS domain 1, its VS domain 0's order never
+answered (no management line and no answer of VS domain 0's). And the
+order in which the two first requests were posted, by their management
+lines' ticks= (each request's own time, taken before it is posted), with
+the gap, against the row's declared first: no verdict. The record's last
+line is its verdict. A test's run alone does not show where its hart took
+the order (in its call's wait, or at its next tick, whose park prints the
+same lines): a control fails only if its hart takes the order in its
+call's wait, so a check whose tests pass and whose controls fail as
+declared shows the crossing in that build.
 """
 
 import argparse
@@ -84,10 +89,14 @@ ORDERS = ([("pause", 1, 0), ("terminate", 1, 0)], [("terminate", 1, 0)])
 # Each delivered order's transition, a line of hart 0's about its target.
 TRANSITIONS = {"pause": "BE_MVP:12 DOMAIN_PAUSED ",
                "terminate": "BE_MVP:12 DOMAIN_TERMINATED "}
-# A control's end: the guest's next exit after its call returns, before
-# any further guest line, is the supervisor timer interrupt that the
-# wait's last tick left pending at its entry (mvp/README.md, item 191).
+# A NOPARK control's end: the guest's next exit after its call returns,
+# before any further guest line, is the supervisor timer interrupt that
+# the wait's last tick left pending at its entry (mvp/README.md, item 191).
 CONTROL_CAUSE = 1 << 63 | 5
+# A NOHOLD control's end (RELEASE.md's S-06): VS domain 1's wait refuses
+# the order that meets it, a tick failure whose DETAIL is its management
+# call's exit, an ecall from VS mode.
+HOLD_CAUSE = 10
 SECRET_HEX = re.compile(r'^#define BE_MVP_SCENARIO_SECRET_HEX \\\n'
                         r'\t"([0-9a-f]{64})"$', re.M)
 HEADER_KEYS = ("--row", "--scenario-header", "--kernel", "--pinned0",
@@ -201,12 +210,13 @@ def derive(row):
     first, its kind of crossing); the requester whose request comes
     first, the one that does not wait before its call; each VS domain's
     requests, (function, target, result); the end, a test's pass, or a
-    control's failure at the crossed VS domain's next exit after its call
-    returns; and the alternations that they fix, a test's floor
-    (alternations(): VS domain 0 prints after its first call returns, the
-    crossed VS domain, whose answer and order come in one pass, never
-    does, and the handshake that VS domain 0's list opens with). Refused
-    where the lists are not of the rows' form."""
+    control's failure at the crossed VS domain: a NOPARK control's at its
+    next exit after its call returns, a NOHOLD control's in its call's
+    wait, which refuses the order (tick); and the alternations that they
+    fix, a test's floor (alternations(): VS domain 0 prints after its
+    first call returns, the crossed VS domain, whose answer and order come
+    in one pass, never does, and the handshake that VS domain 0's list
+    opens with). Refused where the lists are not of the rows' form."""
     name, steps = row["name"], row["steps"]
     host, prot = HOST_LIST.fullmatch(steps["0"]), \
         PROT_LIST.fullmatch(steps["1"])
@@ -233,7 +243,8 @@ def derive(row):
     crossed = calls[0][0][1]
     return {"crossing": calls[0][0][0], "first": 0 if prot[1] else 1,
             "calls": calls, "end": "pass" if row["kind"] == "test" else
-            {"fail": "exception", "domain": crossed},
+            {"fail": "exception" if "NOPARK" in row["switches"] else
+             "tick", "domain": crossed},
             "alternations": alternations({0: True, 1: False}, True)}
 
 
@@ -248,9 +259,14 @@ def row_form(row, bits):
         ("its switches, src/mvp-mgmt-test.h's, each once", lambda: type(
             row["switches"]) is list and set(row["switches"]) <= set(bits)
          and len(set(row["switches"])) == len(row["switches"])),
-        ("its switches, ORDER_QUEUE in each, NOPARK a control's alone",
-         lambda: "ORDER_QUEUE" in row["switches"] and (
-             "NOPARK" in row["switches"]) == (row["kind"] == "control")),
+        ("its switches, ORDER_QUEUE in each, NOPARK or NOHOLD a control's "
+         "alone, one of them", lambda: "ORDER_QUEUE" in row["switches"] and
+         ("NOPARK" in row["switches"]) + ("NOHOLD" in row["switches"]) ==
+         (row["kind"] == "control")),
+        ("its switches, APART and NOHOLD ORDER_FIRST's, and ORDER_FIRST not "
+         "NOPARK's", lambda: ("ORDER_FIRST" in row["switches"] or not {
+             "APART", "NOHOLD"} & set(row["switches"])) and not {
+             "ORDER_FIRST", "NOPARK"} <= set(row["switches"])),
         ("each VS domain's script", lambda: isinstance(row["steps"], dict)
          and set(row["steps"]) == {"0", "1"} and all(
              isinstance(text, str) for text in row["steps"].values())),
@@ -268,7 +284,8 @@ def row_form(row, bits):
 def load_tests(path, mgmt):
     """The declaration at PATH, {name: row}: each row of its form and its
     lists the rows' (derive()); each test with its control and each
-    control with its test (c- for t-), of the same lists."""
+    control with its test (c- for t-), of the same lists, the control's
+    switches the test's and one more."""
     tests = shared("check-restart", "read_json", path)
     require(isinstance(tests, dict) and set(tests) == {
         "schema", "scenario", "item", "rows"} and tests["schema"] ==
@@ -289,6 +306,10 @@ def load_tests(path, mgmt):
             name[2:]
         require(other in rows and rows[other]["steps"] == row["steps"],
                 f"row {name}: no {other} of its lists")
+        test, control = (row, rows[other]) if row["kind"] == "test" else (
+            rows[other], row)
+        require(control["switches"][:-1] == test["switches"], f"row "
+                f"{control['name']}: not its test's switches and one more")
     return rows
 
 
@@ -473,7 +494,8 @@ def expect_document(base, row, pairs):
     expect["image"] = name
     outcome, log = shared("check-restart", "outcome_of", derived["end"])
     if derived["end"] != "pass":
-        outcome.update(cause=CONTROL_CAUSE, detail="domain")
+        outcome.update(cause=CONTROL_CAUSE if derived["end"]["fail"] ==
+                       "exception" else HOLD_CAUSE, detail="domain")
     expect["outcome"] = outcome
     expect["log"].update(log)
     del expect["requests"]
@@ -566,12 +588,14 @@ def judged(row, expect, text):
     """(facts, findings) of a run of ROW: EXPECT its expectation (refused
     where it is not the row's), TEXT its capture; the rules of the module's
     docstring, each fact once. A control's VS domain 0 may end after its
-    first call (its run fails); each call of it that it made is judged."""
+    first call (its run fails); each call of it that it made is judged,
+    a NOHOLD control's never answered."""
     require(expect.get("image") == row["name"] and expect.get(
         "mgmt_test") == {"row": row["name"], "switches": row["switches"]},
         f"the expectation is not row {row['name']}'s")
     derived, fids = derive(row), tool("check-restart").FUNCTIONS
     test, word = row["kind"] == "test", MOVED_WORDS[derived["crossing"]]
+    nohold = not test and derived["end"]["fail"] == "tick"
     calls, mgmts, answers = ({0: [], 1: []} for _ in range(3))
     last, ended, took, failed, detail = {}, [], {}, None, None
     for number, owner, body in run_lines(expect, text):
@@ -603,7 +627,12 @@ def judged(row, expect, text):
             findings.append(f"VS domain {domain}'s calls (place, FID, "
                             f"target) {got}, not its list's {want}" +
                             ("" if whole else " or a first part of them"))
-        if len(mgmts[domain]) != len(got):
+        if nohold and domain == 0:
+            if mgmts[0] or answers[0]:
+                findings.append(f"VS domain 0's order answered in a NOHOLD "
+                                f"control: {len(mgmts[0])} management lines "
+                                f"and {len(answers[0])} answer lines")
+        elif len(mgmts[domain]) != len(got):
             findings.append(f"VS domain {domain}: {len(got)} call lines and "
                             f"{len(mgmts[domain])} management lines")
         for (at, call), (where, line) in zip(calls[domain], mgmts[domain]):
@@ -639,9 +668,13 @@ def judged(row, expect, text):
                         f"exits= {pair}, not one value: an exit between its "
                         f"pause and its termination")
     moved = took.get(word, (None,))[0]
-    if not test and not (failed and moved and failed[0] > moved):
+    if not test and not nohold and not (failed and moved and
+                                        failed[0] > moved):
         findings.append(f"the run did not fail after VS domain 1's DOMAIN_"
                         f"{word} line")
+    if nohold and not (failed and not took):
+        findings.append("the run did not fail at VS domain 1's call, before "
+                        "any transition of it")
     firsts = [mgmts[domain][0][1] if mgmts[domain] else None
               for domain in (0, 1)]
     if None in firsts:
@@ -800,9 +833,10 @@ def fixture_run(row, ticks=None):
     its guests' (prefixed), in an order that a run prints them: VS domain
     1's call and VS domain 0's first, VS domain 1's management line, the
     transition and VS domain 0's line of each order, VS domain 0's
-    answers; then a test's RESULT pass and shutdown, or a control's FAIL
-    and DETAIL after its first order. TICKS, each VS domain's first
-    request's; by default the row's declared first the earlier."""
+    answers; then a test's RESULT pass and shutdown, or a NOPARK control's
+    FAIL and DETAIL after its first order, or a NOHOLD control's before
+    any. TICKS, each VS domain's first request's; by default the row's
+    declared first the earlier."""
     derived, names = derive(row), ("pause", "terminate")
     places = [call_places(row["steps"][str(domain)]) for domain in (0, 1)]
     ticks = ticks or [0x100 + 0x10 * (domain != derived["first"])
@@ -818,6 +852,9 @@ def fixture_run(row, ticks=None):
                 f"target_state={state} ticks={tick:#x} service=0x1")
     out = [call(1, *places[1][0]), call(0, *places[0][0]),
            line(1, 1, *places[1][0][1:], -4, "-", ticks[1])]
+    if "NOHOLD" in row["switches"]:
+        return out + ["BE_MVP:FAIL tick",
+                      f"BE_MVP:DETAIL domain=1 hart=2 cause={HOLD_CAUSE:#x}"]
     for seq, (place, fid, target) in enumerate(places[0], 1):
         if seq > 1:
             out.append(call(0, place, fid, target))
@@ -877,15 +914,19 @@ def judge_cases(rows, work, check, refuses, attempt):
     call0, call1 = g0 + "MVPINIT 23 CALL", g1 + "MVPINIT 23 CALL"
     done0, line1 = g0 + "MVPINIT 23 DONE", mgmt + "hart=2"
     for name in rows:
-        test = name.startswith("t-")
-        check(f"the judge, {name}'s run", lambda: judge(
-            name, runs[name], None, "order=declared")[0] and (test or all(
-                judge(name, runs[name], None, fact)[0] for fact in (
-                    "BE_MVP:FAIL exception",
-                    "BE_MVP:DETAIL domain=1 hart=2"))),
+        test, nohold = name.startswith("t-"), "NOHOLD" in rows[name][
+            "switches"]
+        facts = ["order=declared"] if test else [
+            "posted order unseen" if nohold else "order=declared",
+            "BE_MVP:FAIL " + ("tick" if nohold else "exception"),
+            "BE_MVP:DETAIL domain=1 hart=2"]
+        check(f"the judge, {name}'s run", lambda: all(
+            judge(name, runs[name], None, fact)[0] for fact in facts),
             lambda: judge(name, runs[name])[1])
     pause, ended = runs["t-crossing-pause"], runs["t-crossing-terminate"]
     control, stopped = runs["c-crossing-pause"], runs["c-crossing-terminate"]
+    first_c, first_t = runs["c-order-first-pause"], runs[
+        "t-order-first-pause"]
     check("the judge, a run with the console's line ends", lambda: judge(
         "t-crossing-pause", [text + "\r" for text in pause], None,
         "order=declared")[0], lambda: judge("t-crossing-pause", [
@@ -983,7 +1024,24 @@ def judge_cases(rows, work, check, refuses, attempt):
              "exits= [9, None], not one value", None),
             ("both transitions missing", "t-crossing-pause", drop(drop(
                 pause, "BE_MVP:12 DOMAIN_TERMINATED"), "BE_MVP:12 DOMAIN_"),
-             "exits= [None, None], not one value", None)):
+             "exits= [None, None], not one value", None),
+            ("a NOHOLD control's order delivered", "c-order-first-pause",
+             first_c[:3] + [next(text for text in first_t if text.startswith(
+                 mgmt + "hart=1"))] + first_c[3:],
+             "VS domain 0's order answered in a NOHOLD control", None),
+            ("a NOHOLD control's order answered", "c-order-first-pause",
+             first_c + [next(text for text in first_t
+                             if text.startswith(done0))],
+             "VS domain 0's order answered in a NOHOLD control", None),
+            ("a NOHOLD control's transition", "c-order-first-pause",
+             first_c[:3] + [next(text for text in first_t if text.startswith(
+                 "BE_MVP:12"))] + first_c[3:],
+             "did not fail at VS domain 1's call", None),
+            ("a NOHOLD control that passes", "c-order-first-pause", first_t,
+             "did not fail at VS domain 1's call", None),
+            ("a NOHOLD control without FAIL", "c-order-apart-terminate",
+             drop(runs["c-order-apart-terminate"], "BE_MVP:FAIL"),
+             "did not fail at VS domain 1's call", None)):
         check(f"the judge, {name}", lambda: judge(row, lines, words, fact)[
             0], lambda: judge(row, lines, words, fact)[1])
     for name, change in (
@@ -1100,21 +1158,32 @@ def self_test(scratch):
     def declared():
         rows.update(load_tests(TESTS, MGMT_H))
         return list(rows) == [row["name"] for row in tests["rows"]] and \
-            len(rows) == 4
+            len(rows) == 12
     check("the declaration's rows", declared)
     check("the switches' bits", lambda: switch_bits(MGMT_H) == {
-        "ORDER_QUEUE": 0, "NOPARK": 1})
+        "ORDER_QUEUE": 0, "NOPARK": 1, "ORDER_FIRST": 2, "APART": 3,
+        "NOHOLD": 4})
+    # RELEASE.md's S-06: a NOHOLD control's cause, mvp.h's for an ecall
+    # from VS mode, as the images decode it.
+    check("HOLD_CAUSE, mvp.h's BE_MVP_SCAUSE_VS_ECALL", lambda:
+          HOLD_CAUSE == shared("check-restart", "vs_ecall_cause"))
     for name, text in (("a bit skipped", "(defined(BE_MVP_MGMT_TEST_A) << 1)"),
                        ("a switch twice", "(defined(BE_MVP_MGMT_TEST_A) << 0)"
                         " | (defined(BE_MVP_MGMT_TEST_A) << 1)")):
         (work / "switches.h").write_text(text + "\n", encoding="ascii")
         refuses(f"the switches' header, {name}", lambda: switch_bits(
             work / "switches.h"), "are not bits 0 to n - 1, once each")
+    ahead, apart = "ORDER_QUEUE,ORDER_FIRST", "ORDER_QUEUE,ORDER_FIRST,APART"
     check("the tokens", lambda: row_tokens(rows, switch_bits(MGMT_H)) == [
         "t-crossing-pause:test:ORDER_QUEUE:0x1",
         "c-crossing-pause:control:ORDER_QUEUE,NOPARK:0x3",
         "t-crossing-terminate:test:ORDER_QUEUE:0x1",
-        "c-crossing-terminate:control:ORDER_QUEUE,NOPARK:0x3"])
+        "c-crossing-terminate:control:ORDER_QUEUE,NOPARK:0x3"] + [
+            token for kind in ("pause", "terminate") for token in (
+                f"t-order-first-{kind}:test:{ahead}:0x5",
+                f"c-order-first-{kind}:control:{ahead},NOHOLD:0x15",
+                f"t-order-apart-{kind}:test:{apart}:0xd",
+                f"c-order-apart-{kind}:control:{apart},NOHOLD:0x1d")])
 
     def refused(name, change, text, raw=None):
         copy = json.loads(json.dumps(tests))
@@ -1127,7 +1196,13 @@ def self_test(scratch):
 
     def steps(index, domain, text):
         return lambda t: t["rows"][index]["steps"].update({domain: text})
+
+    def both(switch):
+        return lambda t: [t["rows"][index]["switches"].insert(1, switch)
+                          for index in (0, 1)]
     form = "is not the management path's tests' declaration"
+    alone, ahead_only = ("NOPARK or NOHOLD a control's alone",
+                         "APART and NOHOLD ORDER_FIRST's")
     for name, change, text in (
             ("a key more", lambda t: t.update(x=1), form),
             ("another item", lambda t: t.update(item=190), form),
@@ -1148,11 +1223,32 @@ def self_test(scratch):
             ("a switch twice", lambda t: t["rows"][0]["switches"].append(
                 "ORDER_QUEUE"), "src/mvp-mgmt-test.h's, each once"),
             ("a test with NOPARK", lambda t: t["rows"][0]["switches"].append(
-                "NOPARK"), "NOPARK a control's alone"),
+                "NOPARK"), alone),
+            ("a test with NOHOLD", lambda t: t["rows"][4]["switches"].append(
+                "NOHOLD"), alone),
             ("a control without NOPARK", lambda t: t["rows"][1].update(
-                switches=["ORDER_QUEUE"]), "NOPARK a control's alone"),
+                switches=["ORDER_QUEUE"]), alone),
+            ("a control with NOPARK and NOHOLD", lambda t: t["rows"][5][
+                "switches"].append("NOPARK"), "one of them"),
             ("a row without ORDER_QUEUE", lambda t: t["rows"][1].update(
                 switches=["NOPARK"]), "ORDER_QUEUE in each"),
+            ("ORDER_FIRST with NOPARK", both("ORDER_FIRST"),
+             "ORDER_FIRST not NOPARK's"),
+            ("APART without ORDER_FIRST", both("APART"), ahead_only),
+            ("NOHOLD without ORDER_FIRST", lambda t: t["rows"][1].update(
+                switches=["ORDER_QUEUE", "NOHOLD"]), ahead_only),
+            ("a control's switches not its test's and one more", lambda t: t[
+                "rows"][7].update(switches=["ORDER_QUEUE", "ORDER_FIRST",
+                                            "NOHOLD"]),
+             "c-order-apart-pause: not its test's switches and one more"),
+            ("a control's switches its test's with one more inside",
+             lambda t: t["rows"][5].update(switches=[
+                 "ORDER_QUEUE", "ORDER_FIRST", "APART", "NOHOLD"]),
+             "c-order-first-pause: not its test's switches and one more"),
+            ("a control's switches its test's in another order", lambda t: t[
+                "rows"][7].update(switches=["ORDER_QUEUE", "APART",
+                                            "ORDER_FIRST", "NOHOLD"]),
+             "c-order-apart-pause: not its test's switches and one more"),
             ("a third VS domain", lambda t: t["rows"][0]["steps"].update(
                 {"2": "E"}), "each VS domain's script"),
             ("a script not a string", steps(0, "1", 7),
@@ -1215,7 +1311,12 @@ def self_test(scratch):
              {"fail": "exception", "domain": 1}),
             ("t-crossing-terminate", "terminate", 0, pause[1:], "pass"),
             ("c-crossing-terminate", "terminate", 0, pause[1:],
-             {"fail": "exception", "domain": 1})):
+             {"fail": "exception", "domain": 1}),
+            ("t-order-apart-pause", "pause", 1, pause, "pass"),
+            ("c-order-first-pause", "pause", 1, pause,
+             {"fail": "tick", "domain": 1}),
+            ("c-order-apart-terminate", "terminate", 0, pause[1:],
+             {"fail": "tick", "domain": 1})):
         check(f"what {name}'s lists give", lambda: derive(rows[name]) == {
             "crossing": crossing, "first": first, "calls": [
                 orders, [("pause", 0, -4)]], "end": end,
@@ -1382,11 +1483,13 @@ def self_test(scratch):
                   "image"] == name and "requests" not in expect and expect[
                   "mgmt_test"] == {"row": name, "switches": row["switches"]})
         test, pausing = name.startswith("t-"), name.endswith("-pause")
+        nohold = "NOHOLD" in row["switches"]
         check(f"{name}'s end", lambda: (expect["outcome"], expect["log"].get(
             "run"), expect["log"].get("terminal")) == ((
                 {"pass": True}, "complete", "before-shutdown") if test else (
-                {"fail": "exception", "after": "BE_MVP:10", "domain": 1,
-                 "prefix_domains": [0, 1], "cause": CONTROL_CAUSE,
+                {"fail": "tick" if nohold else "exception", "after":
+                 "BE_MVP:10", "domain": 1, "prefix_domains": [0, 1],
+                 "cause": HOLD_CAUSE if nohold else CONTROL_CAUSE,
                  "detail": "domain"}, "post-launch-failure", "before-fail")),
               lambda: expect["outcome"])
         orders = [("pause", 1, 0, "paused"), ("terminate", 1, 0,
