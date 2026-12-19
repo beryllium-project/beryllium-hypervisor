@@ -407,6 +407,22 @@ HOST_SOURCES_log := src/mvp-log.c src/mvp-sha256.c src/mvp-sbi.c \
 HOST_SOURCES_probe := src/mvp-sbi.c src/mvp-ring.c src/mvp-gstage.c
 HOST_INPUTS_probe := $(addprefix $(MVP_DIR)/src/,mvp-probe.c mvp-probe.h \
 	mvp-executor.h mvp-platform.h) $(MVP_SCENARIO_H)
+# The SBI test built with BE_MVP_MGMT_HOLD (tests/sbi-hold-test.c;
+# RELEASE.md's S-06), as anchor's and io-service's monitors build their
+# SBI core, the CHERI-aware monitor's anchor among them: an order that
+# meets the requester's wait held, in place of the wait's refusal of it,
+# and the crossing through hart 0's loop.
+HOST_TESTS += sbi-hold
+HOST_PREFIX_sbi-hold := $(HOST_PREFIX_sbi)
+HOST_SCENARIOS_sbi-hold := 158
+HOST_ASSERTIONS_sbi-hold := 16798
+ifeq ($(MVP_MONITOR),cheri)
+HOST_ASSERTIONS_sbi-hold := 16800
+endif
+HOST_SOURCES_sbi-hold := $(HOST_SOURCES_sbi)
+HOST_INPUTS_sbi-hold := $(MVP_DIR)/tests/sbi-test.c
+$(foreach t,$(TOOLCHAINS),$(BUILD)/host/$(t)/sbi-hold-test): \
+	HOST_FLAGS += -DBE_MVP_MGMT_HOLD
 # io-service's tests (M15; planning/mvp-m15-design.md, section 8, item 3),
 # built with its define, for the plain monitor alone (the device path is
 # off for the CHERI variant): the unit test (BAR0's leaves in the owner's
@@ -447,32 +463,34 @@ $(foreach t,$(TOOLCHAINS),$(BUILD)/host/$(t)/remap-test): \
 # own restart at its hart (the reboot's request, RESTART, the run words,
 # RESTARTED) and at hart 0 (the run gate, the decision, the marks,
 # RESTARTED's checks, the stale requests), and the notifications (NOTIFY
-# and its decision, the raise, the take, a restart's notices).
+# and its decision, the raise, the take, a restart's notices); with
+# BE_MVP_MGMT_HOLD, as restart's monitors (RELEASE.md's S-06), an order
+# held in the wait for its own reboot's answer.
 ifneq ($(MVP_MONITOR),cheri)
 ifneq ($(filter restart,$(MVP_SCENARIOS)),)
 HOST_TESTS += restart restart-involved
 endif
 endif
 HOST_PREFIX_restart := BE_MVP_RESTART_CHECK
-HOST_SCENARIOS_restart := 215
-HOST_ASSERTIONS_restart := 8941
+HOST_SCENARIOS_restart := 220
+HOST_ASSERTIONS_restart := 9088
 HOST_SOURCES_restart := src/mvp-sbi.c src/mvp-ring.c src/mvp-hart.c \
 	src/mvp-gstage.c
 HOST_INPUTS_restart := $(MVP_DIR)/src/mvp-restart.h \
 	$(GEN)/restart/mvp-scenario.h
 $(foreach t,$(TOOLCHAINS),$(BUILD)/host/$(t)/restart-test): \
-	HOST_FLAGS += -DBE_MVP_RESTART
+	HOST_FLAGS += -DBE_MVP_RESTART -DBE_MVP_MGMT_HOLD
 # The same test with row 10's test switches (planning/mvp-m18-design.md,
 # 5.3): a VS domain's own reboot decided once as if it were not involved,
 # so that hart 0's guard is reached by the protocol's steps.
 HOST_PREFIX_restart-involved := $(HOST_PREFIX_restart)
-HOST_SCENARIOS_restart-involved := 217
-HOST_ASSERTIONS_restart-involved := 9025
+HOST_SCENARIOS_restart-involved := 222
+HOST_ASSERTIONS_restart-involved := 9172
 HOST_SOURCES_restart-involved := $(HOST_SOURCES_restart)
 HOST_INPUTS_restart-involved := $(MVP_DIR)/tests/restart-test.c \
 	$(HOST_INPUTS_restart)
 $(foreach t,$(TOOLCHAINS),$(BUILD)/host/$(t)/restart-involved-test): \
-	HOST_FLAGS += -DBE_MVP_RESTART -DBE_MVP_RESTART_TEST \
+	HOST_FLAGS += -DBE_MVP_RESTART -DBE_MVP_MGMT_HOLD -DBE_MVP_RESTART_TEST \
 	-DBE_MVP_RESTART_TEST_MASK=0x50000000 \
 	-DBE_MVP_RESTART_TEST_SKIP_INVOLVED -DBE_MVP_RESTART_TEST_ORDER_HOLD
 # The config test (M6): the MVP port's widened R1 validator and state
@@ -902,11 +920,17 @@ endef
 # hart's confined entry, kept by the linker script and calling a function
 # only a boundary-on runtime defines, so no boundary-off monitor may link
 # it (the main two-guests monitor's object is the toolchain's shared one).
+# A monitor whose $(3) holds BE_MVP_MGMT_HOLD (RELEASE.md's S-06) rebuilds
+# src/mvp-sbi.c with $(3) too, once (monitor_shared). A test row's flags,
+# $(1), lose the define where its switches, $(2), name NOHOLD: a control's,
+# whose SBI core holds no order (mgmt_hold_flags).
+monitor_shared = $(sort $(1) $(if $(filter -DBE_MVP_MGMT_HOLD,$(2)),mvp-sbi.c))
+mgmt_hold_flags = $(filter-out $(if $(filter NOHOLD,$(2)),-DBE_MVP_MGMT_HOLD),$(1))
 define mvp_monitor
 $(foreach c,$(MVP_RUNTIME_C),$(eval $(call mvp_monitor_object,$(1),$(2),$(3) \
 	$(if $(8),-DBE_MVP_BOUNDARY -iquote $(1)/boundary),$(c),$(5) \
 	$(if $(8),$(1)/boundary/mvp-partition-identity.h))))
-$(foreach c,$(6),$(eval $(call \
+$(foreach c,$(call monitor_shared,$(6),$(3)),$(eval $(call \
 	mvp_monitor_object,$(1),$(2),$(3),$(c),$(5))))
 $(foreach a,$(7) mvp-hartentry.S,$(eval $(call \
 	mvp_monitor_asm_object,$(1),$(2),$(3) $(if $(8),-DBE_MVP_BOUNDARY),$(a))))
@@ -916,12 +940,13 @@ $(1)/obj/mvp/mvp-config.o: $(dir $(5))mvp-config.c $(MVP_RUNTIME_HEADERS) \
 	mkdir -p $$(@D)
 	$$(CC_$(2)) $$(TARGET_FLAGS) $(3) -c $$< -o $$@
 
-$(1)/be-mvp.elf: $(call monitor_link,$(1),$(2),$(4),$(6),$(7) \
-		mvp-hartentry.S) $(PORT_STAMP) $(MVP_LDS)
+$(1)/be-mvp.elf: $(call monitor_link,$(1),$(2),$(4),$(call \
+		monitor_shared,$(6),$(3)),$(7) mvp-hartentry.S) $(PORT_STAMP) \
+		$(MVP_LDS)
 	$$(CC_$(2)) $$(LD_$(2)) $$(TARGET_FLAGS) $$(LINK_FLAGS) \
 		-Wl,-Map,$(1)/be-mvp.map \
-		$(call monitor_link,$(1),$(2),$(4),$(6),$(7) \
-		mvp-hartentry.S) -o $$@
+		$(call monitor_link,$(1),$(2),$(4),$(call \
+		monitor_shared,$(6),$(3)),$(7) mvp-hartentry.S) -o $$@
 	$$(OBJDUMP) -d -S $$@ > $(1)/be-mvp.dis
 	$$(CROSS_COMPILE)size -A -x $$@ > $(1)/be-mvp.size.txt
 
@@ -1051,11 +1076,14 @@ te_poc_dtb0 = $(or $(TE_POC_DTB0_$(1)),$(MVP_GUEST_DTB_G0_TE_POC))
 # (BE_MVP:FAIL measurement); and no-grant-check (M2-3), whose hart 0
 # decides each management request without the sealed grants
 # (src/mvp-runtime.c), so that it delivers every well-formed one, under a
-# run budget of 2^27 ticks (src/mvp.h; BE_MVP:FAIL run-timeout).
+# run budget of 2^27 ticks (src/mvp.h; BE_MVP:FAIL run-timeout). Each
+# takes BE_MVP_MGMT_HOLD (RELEASE.md's S-06), as every image whose run
+# accepts a management call does: its monitor rebuilds src/mvp-sbi.c with
+# it (mvp_monitor).
 ANCHOR_DTB0 := $(MVP_GUEST_DTB_G0_ANCHOR)
 ANCHOR_DTB1 := $(MVP_GUEST_DTB_G1_ANCHOR)
 ANCHOR_PINS := $(MVP_GUEST_PINS)
-ANCHOR_FLAGS := -iquote $(ANCHOR_GEN)
+ANCHOR_FLAGS := -iquote $(ANCHOR_GEN) -DBE_MVP_MGMT_HOLD
 ANCHOR_IMAGE_VARIANTS := $(ANCHOR_VARIANTS)
 $(foreach t,$(TOOLCHAINS),$(eval ANCHOR_DIR_$(t) := $(BUILD)/$(t)/anchor))
 $(foreach t,$(TOOLCHAINS),$(eval ANCHOR_ELF_$(t) := $(ANCHOR_DIR_$(t))/be-mvp.elf))
@@ -1204,14 +1232,16 @@ off_spec = --variant $(2):$(call off_dir,$(1),$(2))/be-mvp.elf:$(call \
 # (mvp-gstage.c) and trap assembly (mvp-trap.S) rebuilt with the define;
 # and its boot image, with its VS domains' trees (guest.mk). It has no
 # image variant: its seeded defects are its policy's, which the generator
-# refuses before any header (scenarios/io-service/negatives/).
+# refuses before any header (scenarios/io-service/negatives/). It takes
+# BE_MVP_MGMT_HOLD, as anchor's images do.
 ifneq ($(filter io-service,$(MVP_SCENARIOS)),)
 IO_SERVICE_GEN := $(MVP_SCENARIO_GEN_io-service)
 IO_SERVICE_SCENARIO_H := $(IO_SERVICE_GEN)/mvp-scenario.h
 IO_SERVICE_EXPECT := $(IO_SERVICE_GEN)/expect/SCENARIO.txt
 IO_SERVICE_EXPECT_DIR := $(IO_SERVICE_GEN)/expect
 IO_SERVICE_REPORT := $(IO_SERVICE_GEN)/authority-report.json
-IO_SERVICE_FLAGS := -iquote $(IO_SERVICE_GEN) -DBE_MVP_IO_SERVICE
+IO_SERVICE_FLAGS := -iquote $(IO_SERVICE_GEN) -DBE_MVP_IO_SERVICE \
+	-DBE_MVP_MGMT_HOLD
 IO_SERVICE_DTB0 := $(MVP_GUEST_DTB_G0_IO_SERVICE)
 IO_SERVICE_DTB1 := $(MVP_GUEST_DTB_G1_IO_SERVICE)
 $(foreach t,$(TOOLCHAINS),$(eval IO_SERVICE_DIR_$(t) := $(BUILD)/$(t)/io-service))
@@ -1269,13 +1299,14 @@ endif
 # its VS domains' trees (guest.mk), and its off copy, restart-off (the
 # boundary off; its variant in scenario.json), whose monitor rebuilds the
 # same shared objects and so is made here, not by MVP_OFF_COPIES' rules.
+# Each takes BE_MVP_MGMT_HOLD, as anchor's images do.
 ifneq ($(filter restart,$(MVP_SCENARIOS)),)
 RESTART_GEN := $(MVP_SCENARIO_GEN_restart)
 RESTART_SCENARIO_H := $(RESTART_GEN)/mvp-scenario.h
 RESTART_EXPECT := $(RESTART_GEN)/expect/SCENARIO.txt
 RESTART_EXPECT_DIR := $(RESTART_GEN)/expect
 RESTART_REPORT := $(RESTART_GEN)/authority-report.json
-RESTART_FLAGS := -iquote $(RESTART_GEN) -DBE_MVP_RESTART
+RESTART_FLAGS := -iquote $(RESTART_GEN) -DBE_MVP_RESTART -DBE_MVP_MGMT_HOLD
 RESTART_SHARED_C := mvp-sbi.c mvp-ring.c mvp-hart.c mvp-input.c mvp-log.c
 RESTART_DTB0 := $(MVP_GUEST_DTB_G0_RESTART)
 RESTART_DTB1 := $(MVP_GUEST_DTB_G1_RESTART)
@@ -2218,7 +2249,8 @@ restart_row_base = $(if $(call restart_row_scenario,$(1)),$(call \
 restart_row_base_expect = $(call restart_row_base,$(1))/expect/restart$(if \
 	$(call restart_row_scenario,$(1)),-$(call restart_row_scenario,$(1)))$(if \
 	$(call restart_row_off,$(1)),-off).json
-restart_row_flags = -iquote $(call restart_row_gen,$(1)) $(RESTART_FLAGS) \
+restart_row_flags = -iquote $(call restart_row_gen,$(1)) $(call \
+	mgmt_hold_flags,$(RESTART_FLAGS),$(call restart_row_field,$(1),3)) \
 	-DBE_MVP_RESTART_TEST $(addprefix -DBE_MVP_RESTART_TEST_,$(call \
 	restart_row_field,$(1),3)) -DBE_MVP_RESTART_TEST_MASK=$(word 4,$(subst \
 	:, ,$(1))) $(if $(call restart_row_hook,$(1)),-DBE_MVP_BREACH \
@@ -2451,7 +2483,8 @@ anchor_test_expect = $(call anchor_test_gen,$(1))/expect/$(call \
 	anchor_test_name,$(1)).json
 anchor_test_reference = $(ANCHOR_TEST_REFERENCES)/$(call \
 	anchor_test_name,$(1)).json
-anchor_test_flags = -iquote $(call anchor_test_gen,$(1)) $(ANCHOR_FLAGS) \
+anchor_test_flags = -iquote $(call anchor_test_gen,$(1)) $(call \
+	mgmt_hold_flags,$(ANCHOR_FLAGS),$(call anchor_test_switches,$(1))) \
 	-DBE_MVP_MGMT_TEST $(addprefix -DBE_MVP_MGMT_TEST_,$(call \
 	anchor_test_switches,$(1))) -DBE_MVP_MGMT_TEST_MASK=$(word 4,$(subst \
 	:, ,$(1)))

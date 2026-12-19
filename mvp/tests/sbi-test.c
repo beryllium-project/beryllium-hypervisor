@@ -38,7 +38,11 @@
  *          MGMT_REQUEST, MGMT_RESULT, PAUSE, TERMINATE, PAUSED, and
  *          TERMINATED records and their refusals; the requester's wait in
  *          HS, serving PINGs; the paused and terminated waits; SHUTDOWN's
- *          management word; and hart 0's loop taking each record.
+ *          management word; and hart 0's loop taking each record. Built
+ *          with BE_MVP_MGMT_HOLD (tests/sbi-hold-test.c; RELEASE.md's
+ *          S-06), an order that meets the requester's wait is held and
+ *          carried out after its answer, in place of the wait's refusal
+ *          of it, and the crossing runs through hart 0's loop.
  * Trust:   host evidence only. No CSR, guest entry, IPI, second hart, QEMU,
  *          or hardware behaviour is exercised. The windows and channel
  *          leaves come from the MVP G-stage builder and walker, run in host
@@ -3622,7 +3626,8 @@ static void test_mgmt_records(void)
 		expect_wait_failed(EXIT_TIME + 3U, BE_MVP_CLASS_TICK);
 	}
 	/* Another request's answer (sequence 0 or 2), one of another size,
-	 * or an order while it waits: tick. */
+	 * or, in an image that holds no order, an order while it waits:
+	 * tick (test_mgmt_hold() has the order where one is held). */
 	for (index = 0U; index < BE_ARRAY_SIZE(bad_counts); ++index) {
 		SCENARIO();
 		waiting();
@@ -3630,6 +3635,7 @@ static void test_mgmt_records(void)
 			bad_words[index], bad_counts[index]);
 		expect_wait_failed(EXIT_TIME + 3U, BE_MVP_CLASS_TICK);
 	}
+#if !defined(BE_MVP_MGMT_HOLD)
 	for (index = 0U; index < 2U; ++index) {
 		SCENARIO();
 		waiting();
@@ -3637,6 +3643,7 @@ static void test_mgmt_records(void)
 			      BE_MVP_RECORD_TERMINATE, 0U, EXIT_TIME + 2U);
 		expect_wait_failed(EXIT_TIME + 3U, BE_MVP_CLASS_TICK);
 	}
+#endif
 	/* A malformed inbound ring, or a full outbound one: ring. */
 	SCENARIO();
 	waiting();
@@ -3963,6 +3970,303 @@ static void test_mgmt_records(void)
 				EXIT_TIME + 6U, EXIT_TIME + 7U, &index) == 1);
 	CHECK(index == 0U && harts[0].awaiting == 0U && harts[0].answer == 0U);
 }
+
+#if defined(BE_MVP_MGMT_HOLD)
+/* Hart 0's loop under anchor's grant, as test_mgmt_records() opens it:
+ * each VS domain's READY, ENTERED, a line, and a PONG, taken. */
+static void entered_loop(struct be_mvp_control *control,
+			 struct be_mvp_mgmt_state *mgmt)
+{
+	struct be_mvp_controls controls = armed_controls();
+	struct be_mvp_step_result step;
+	struct be_mvp_exit record;
+	be_u64 pong[BE_MVP_PONG_WORDS] = { 0U, 0U, 1U };
+	be_u32 domain;
+
+	open_harts();
+	harts[0] = mgmt_state();
+	harts[1] = mgmt_state();
+	be_mvp_control_init(control, ENTRY_TIME - 0x100U, BE_MVP_RUN_BUDGET,
+			    BE_MVP_READY_TICKS);
+	CHECK(be_mvp_control_mgmt(control, mgmt, anchor_grant, 1U, 1) == 1);
+	for (domain = 0U; domain < 2U; ++domain) {
+		CHECK(be_mvp_control_started(control, domain, domain + 1U) ==
+		      1);
+		CHECK(be_mvp_post_ready(&harts[domain], &outbound[domain],
+					&controls, ENTRY_TIME) == 1);
+		be_mvp_entry_frame(&record, BE_MVP_KERNEL_GPA,
+				   BE_MVP_GUEST_HART, BE_MVP_DTB_GPA);
+		CHECK(be_mvp_post_entered(&harts[domain], &outbound[domain],
+					  &record, ENTRY_TIME + 1U) == 1);
+		(void)be_mvp_console_feed(&harts[domain], &outbound[domain],
+					  (const be_u8 *)"up\n", 3U,
+					  ENTRY_TIME + 2U);
+		CHECK(be_mvp_ring_post_words(&outbound[domain],
+					     BE_MVP_RECORD_PONG,
+					     ENTRY_TIME + 3U, pong,
+					     BE_MVP_PONG_WORDS) == 1);
+		CHECK(be_mvp_ring_publish(&outbound[domain]) == 1);
+		(void)be_mvp_ring_acquire(&drain_view[domain]);
+		while (be_mvp_ring_take(&drain_view[domain], &taken) ==
+		       BE_MVP_RING_RECORD)
+			CHECK(be_mvp_control_record(control, domain, &taken,
+						    &step) !=
+			      BE_MVP_STEP_INVALID);
+	}
+}
+
+/*
+ * RELEASE.md's S-06, in an image that holds an order (BE_MVP_MGMT_HOLD):
+ * a PAUSE or a TERMINATE that meets the requester's wait is held, nothing
+ * posted, until its MGMT_RESULT, whose result the hart keeps; then PAUSED
+ * or TERMINATED, as for an order taken just after it, the hart's partial
+ * line first; one held at most; a malformed order, another request's
+ * answer, a full ring, a ring without room for a failure (at its
+ * boundary too), and a console that the flush refuses, refused as before;
+ * and the crossing through hart 0's loop.
+ */
+static void test_mgmt_hold(void)
+{
+	static const long accepted[] = { 0, NO_DOMAIN, DENIED, BAD_STATE };
+	static const be_u64 malformed[2] = { 0U, 0U };
+	struct be_mvp_control control;
+	struct be_mvp_mgmt_state mgmt;
+	struct be_mvp_step_result step;
+	be_u64 cursor;
+	be_u64 index;
+
+	/* Held at one wake, its requester kept; a wake with nothing waits
+	 * on; the answer at the next wake, kept, then PAUSED or TERMINATED
+	 * naming the call's exit and the order's requester. */
+	for (index = 0U; index < 2U; ++index) {
+		enum be_mvp_record_type type = index == 0U ?
+			BE_MVP_RECORD_PAUSE : BE_MVP_RECORD_TERMINATE;
+
+		SCENARIO();
+		waiting();
+		harts[1].by = 1U;
+		order_to_hart(type, 0U, EXIT_TIME + 2U);
+		CHECK(wait_once(EXIT_TIME + 3U) == 0U);
+		CHECK(harts[1].phase == BE_MVP_PHASE_RUNNING &&
+		      harts[1].awaiting == 1U &&
+		      harts[1].answer == (be_u64)type && harts[1].by == 0U);
+		CHECK(be_mvp_ring_release(&inbound) == 1);
+		CHECK(wait_once(EXIT_TIME + 4U) == 0U &&
+		      harts[1].awaiting == 1U &&
+		      harts[1].answer == (be_u64)type);
+		result_to_hart(DENIED, 1U, EXIT_TIME + 5U);
+		CHECK(wait_once(EXIT_TIME + 6U) == 1U);
+		CHECK(harts[1].awaiting == 0U &&
+		      harts[1].answer == (be_u64)DENIED &&
+		      harts[1].phase == (index == 0U ? BE_MVP_PHASE_PAUSED :
+					 BE_MVP_PHASE_TERMINATED));
+		take_answer(BE_MVP_RECORD_MGMT_REQUEST,
+			    BE_MVP_MGMT_REQUEST_WORDS, EXIT_TIME + 1U);
+		take_from(1U, index == 0U ? BE_MVP_RECORD_PAUSED :
+			  BE_MVP_RECORD_TERMINATED, BE_MVP_PAUSED_WORDS * 8U,
+			  EXIT_TIME + 6U);
+		CHECK(be_mvp_record_word(&taken, BE_MVP_PAUSED_EXITS) == 1U &&
+		      be_mvp_record_word(&taken, BE_MVP_PAUSED_BY) == 0U);
+		CHECK(be_mvp_ring_take(&drain_view[1], &taken) ==
+		      BE_MVP_RING_EMPTY);
+	}
+	/* The order and its answer at one wake, with each result that hart
+	 * 0 answers: the result kept, then PAUSED. */
+	for (index = 0U; index < BE_ARRAY_SIZE(accepted); ++index) {
+		SCENARIO();
+		waiting();
+		order_to_hart(BE_MVP_RECORD_PAUSE, 0U, EXIT_TIME + 2U);
+		result_to_hart(accepted[index], 1U, EXIT_TIME + 3U);
+		CHECK(wait_once(EXIT_TIME + 4U) == 1U);
+		CHECK(harts[1].awaiting == 0U &&
+		      harts[1].answer == (be_u64)accepted[index] &&
+		      harts[1].phase == BE_MVP_PHASE_PAUSED);
+		take_answer(BE_MVP_RECORD_MGMT_REQUEST,
+			    BE_MVP_MGMT_REQUEST_WORDS, EXIT_TIME + 1U);
+		take_from(1U, BE_MVP_RECORD_PAUSED, BE_MVP_PAUSED_WORDS * 8U,
+			  EXIT_TIME + 4U);
+	}
+	/* A PING, the order, and the answer at one wake: the PONG, then
+	 * PAUSED. */
+	SCENARIO();
+	waiting();
+	CHECK(be_mvp_ring_post(&inbound_writer, BE_MVP_RECORD_PING,
+			       EXIT_TIME + 2U, (const be_u8 *)0, 0U) == 1);
+	order_to_hart(BE_MVP_RECORD_PAUSE, 0U, EXIT_TIME + 3U);
+	result_to_hart(0, 1U, EXIT_TIME + 4U);
+	CHECK(wait_once(EXIT_TIME + 5U) == 2U &&
+	      harts[1].phase == BE_MVP_PHASE_PAUSED);
+	take_answer(BE_MVP_RECORD_MGMT_REQUEST, BE_MVP_MGMT_REQUEST_WORDS,
+		    EXIT_TIME + 1U);
+	take_from(1U, BE_MVP_RECORD_PONG, 24U, EXIT_TIME + 5U);
+	take_from(1U, BE_MVP_RECORD_PAUSED, BE_MVP_PAUSED_WORDS * 8U,
+		  EXIT_TIME + 5U);
+	/* The hart's partial line, from before its call, goes before
+	 * TERMINATED. */
+	SCENARIO();
+	open_harts();
+	harts[1] = mgmt_state();
+	open_inbound(1U);
+	CHECK(be_mvp_console_feed(&harts[1], &outbound[1],
+				  (const be_u8 *)"part", 4U, EXIT_TIME) == 0U);
+	call_mgmt(1U, MGMT_PAUSE, 0U, EXIT_TIME + 1U);
+	order_to_hart(BE_MVP_RECORD_TERMINATE, 0U, EXIT_TIME + 2U);
+	result_to_hart(0, 1U, EXIT_TIME + 3U);
+	CHECK(wait_once(EXIT_TIME + 4U) == 1U &&
+	      harts[1].phase == BE_MVP_PHASE_TERMINATED &&
+	      harts[1].console.length == 0U && harts[1].counts.lines == 1U);
+	take_answer(BE_MVP_RECORD_MGMT_REQUEST, BE_MVP_MGMT_REQUEST_WORDS,
+		    EXIT_TIME + 1U);
+	take_from(1U, BE_MVP_RECORD_LINE, 4U, EXIT_TIME + 4U);
+	CHECK(memcmp(taken.payload, "part", 4U) == 0);
+	take_from(1U, BE_MVP_RECORD_TERMINATED, BE_MVP_PAUSED_WORDS * 8U,
+		  EXIT_TIME + 4U);
+	/* One held at most: a second order, at the same wake or a later
+	 * one, is tick. */
+	for (index = 0U; index < 2U; ++index) {
+		SCENARIO();
+		waiting();
+		order_to_hart(BE_MVP_RECORD_PAUSE, 0U, EXIT_TIME + 2U);
+		if (index == 1U) {
+			CHECK(wait_once(EXIT_TIME + 3U) == 0U);
+			CHECK(be_mvp_ring_release(&inbound) == 1);
+		}
+		order_to_hart(BE_MVP_RECORD_TERMINATE, 0U, EXIT_TIME + 4U);
+		expect_wait_failed(EXIT_TIME + 5U, BE_MVP_CLASS_TICK);
+	}
+	/* A malformed order is not held: one of another size, or naming no
+	 * VS domain, is tick. */
+	SCENARIO();
+	waiting();
+	to_hart(BE_MVP_RECORD_PAUSE, EXIT_TIME + 2U, malformed, 2U);
+	expect_wait_failed(EXIT_TIME + 3U, BE_MVP_CLASS_TICK);
+	waiting();
+	order_to_hart(BE_MVP_RECORD_TERMINATE, 2U, EXIT_TIME + 2U);
+	expect_wait_failed(EXIT_TIME + 3U, BE_MVP_CLASS_TICK);
+	/* Another request's answer while an order is held: tick, and the
+	 * order is not carried out. */
+	SCENARIO();
+	waiting();
+	order_to_hart(BE_MVP_RECORD_PAUSE, 0U, EXIT_TIME + 2U);
+	result_to_hart(0, 2U, EXIT_TIME + 3U);
+	expect_wait_failed(EXIT_TIME + 4U, BE_MVP_CLASS_TICK);
+	take_answer(BE_MVP_RECORD_MGMT_REQUEST, BE_MVP_MGMT_REQUEST_WORDS,
+		    EXIT_TIME + 1U);
+	CHECK(be_mvp_ring_take(&drain_view[1], &taken) == BE_MVP_RING_EMPTY);
+	/* At the carry-out, a ring with room for PAUSED but not for a
+	 * failure after it, or with no room for PAUSED: ring, nothing
+	 * posted. */
+	for (index = 0U; index < 2U; ++index) {
+		be_u64 lines = index == 0U ? 10U : 14U;
+
+		SCENARIO();
+		harts[1] = mgmt_state();
+		open_inbound(1U);
+		open_outbound(1U, BE_MVP_RING_MIN_BYTES);
+		call_mgmt(1U, MGMT_PAUSE, 0U, 1U);
+		fill(lines);
+		order_to_hart(BE_MVP_RECORD_PAUSE, 0U, EXIT_TIME + 2U);
+		CHECK(wait_once(EXIT_TIME + 3U) == 0U);
+		result_to_hart(0, 1U, EXIT_TIME + 4U);
+		expect_wait_failed(EXIT_TIME + 5U, BE_MVP_CLASS_RING);
+		CHECK(outbound[1].cursor == 40U + lines * 32U);
+	}
+	/* At the carry-out's room boundary: room for PAUSED and the failure
+	 * room after it exactly, PAUSED posted; one word less, ring, nothing
+	 * posted. */
+	for (index = 0U; index < 2U; ++index) {
+		SCENARIO();
+		waiting();
+		cursor = reserve_cursor(BE_MVP_PAUSED_WORDS * 8U, index * 8U);
+		place_writer(BE_MVP_PAUSED_WORDS * 8U, index * 8U);
+		order_to_hart(BE_MVP_RECORD_PAUSE, 0U, EXIT_TIME + 2U);
+		CHECK(wait_once(EXIT_TIME + 3U) == 0U);
+		result_to_hart(0, 1U, EXIT_TIME + 4U);
+		if (index == 0U) {
+			CHECK(wait_once(EXIT_TIME + 5U) == 1U &&
+			      harts[1].phase == BE_MVP_PHASE_PAUSED);
+			CHECK(outbound[1].cursor == cursor +
+			      be_mvp_ring_record_bytes(BE_MVP_PAUSED_WORDS *
+						       8U));
+		} else {
+			expect_wait_failed(EXIT_TIME + 5U, BE_MVP_CLASS_RING);
+			room_failed(cursor);
+		}
+	}
+	/* At the carry-out, a console that the flush refuses (its length
+	 * past its buffer): ring, nothing posted. The flush's other refusal,
+	 * a full ring, has already failed the hart as ring, and a failure
+	 * keeps its first class; this one's class is the carry-out's own. */
+	SCENARIO();
+	waiting();
+	order_to_hart(BE_MVP_RECORD_PAUSE, 0U, EXIT_TIME + 2U);
+	CHECK(wait_once(EXIT_TIME + 3U) == 0U);
+	harts[1].console.length = BE_MVP_CONSOLE_LINE_BYTES + 1U;
+	cursor = outbound[1].cursor;
+	result_to_hart(0, 1U, EXIT_TIME + 4U);
+	expect_wait_failed(EXIT_TIME + 5U, BE_MVP_CLASS_RING);
+	room_failed(cursor);
+	/* At the carry-out, the partial line from before the call with room
+	 * for its LINE but not for the failure room after it: the flush fails
+	 * the hart as ring, and the carry-out posts nothing after it. */
+	SCENARIO();
+	open_harts();
+	harts[1] = mgmt_state();
+	open_inbound(1U);
+	CHECK(be_mvp_console_feed(&harts[1], &outbound[1],
+				  (const be_u8 *)"part", 4U, EXIT_TIME) == 0U);
+	call_mgmt(1U, MGMT_PAUSE, 0U, EXIT_TIME + 1U);
+	cursor = reserve_cursor(4U, 8U);
+	place_writer(4U, 8U);
+	order_to_hart(BE_MVP_RECORD_PAUSE, 0U, EXIT_TIME + 2U);
+	CHECK(wait_once(EXIT_TIME + 3U) == 0U);
+	result_to_hart(0, 1U, EXIT_TIME + 4U);
+	expect_wait_failed(EXIT_TIME + 5U, BE_MVP_CLASS_RING);
+	CHECK(harts[1].console.length == 4U);
+	room_failed(cursor);
+
+	/* The crossing through hart 0's loop: the host VS domain's pause of
+	 * the protected VS domain stepped before the latter's own request,
+	 * which hart 0 then answers at once (refused: no grant, and a pause
+	 * is pending on its maker); the order held in the wait, PAUSED after
+	 * the answer, and the host VS domain's pause answered 0. */
+	SCENARIO();
+	entered_loop(&control, &mgmt);
+	open_inbound(1U);
+	call_mgmt(1U, MGMT_TERMINATE, 0U, EXIT_TIME);
+	call_mgmt(0U, MGMT_PAUSE, 1U, EXIT_TIME + 1U);
+	CHECK(be_mvp_ring_publish(&outbound[0]) == 1);
+	(void)be_mvp_ring_acquire(&drain_view[0]);
+	take_from(0U, BE_MVP_RECORD_MGMT_REQUEST, 24U, EXIT_TIME + 1U);
+	CHECK(be_mvp_control_record(&control, 0U, &taken, &step) ==
+	      BE_MVP_STEP_DELIVER);
+	order_to_hart(BE_MVP_RECORD_PAUSE, step.requester, EXIT_TIME + 2U);
+	CHECK(wait_once(EXIT_TIME + 3U) == 0U &&
+	      harts[1].answer == BE_MVP_RECORD_PAUSE);
+	CHECK(be_mvp_ring_release(&inbound) == 1);
+	take_answer(BE_MVP_RECORD_MGMT_REQUEST, BE_MVP_MGMT_REQUEST_WORDS,
+		    EXIT_TIME);
+	CHECK(be_mvp_control_record(&control, 1U, &taken, &step) ==
+	      BE_MVP_STEP_MGMT);
+	CHECK(step.answer == 1U && step.requester == 1U && step.seq == 1U &&
+	      step.result == DENIED);
+	result_to_hart(step.result, step.seq, EXIT_TIME + 4U);
+	CHECK(wait_once(EXIT_TIME + 5U) == 1U &&
+	      harts[1].answer == (be_u64)DENIED &&
+	      harts[1].phase == BE_MVP_PHASE_PAUSED);
+	take_answer(BE_MVP_RECORD_PAUSED, BE_MVP_PAUSED_WORDS, EXIT_TIME + 5U);
+	CHECK(be_mvp_control_record(&control, 1U, &taken, &step) ==
+	      BE_MVP_STEP_PAUSED);
+	CHECK(step.answer == 1U && step.requester == 0U && step.seq == 1U &&
+	      step.result == 0 && control.domain[1].phase ==
+	      BE_MVP_DOMAIN_PAUSED);
+	open_inbound(0U);
+	result_to_hart(step.result, step.seq, EXIT_TIME + 6U);
+	CHECK(be_mvp_wait_serve(&harts[0], &inbound, &outbound[0],
+				EXIT_TIME + 6U, EXIT_TIME + 7U, &index) == 1);
+	CHECK(index == 0U && harts[0].awaiting == 0U && harts[0].answer == 0U);
+}
+#endif
 
 static void test_hsm(void)
 {
@@ -4646,6 +4950,9 @@ int main(void)
 	test_mgmt_decide();
 	test_mgmt_calls();
 	test_mgmt_records();
+#if defined(BE_MVP_MGMT_HOLD)
+	test_mgmt_hold();
+#endif
 	test_hsm();
 	test_hsm_census();
 	test_line_builder();

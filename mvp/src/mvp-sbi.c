@@ -860,6 +860,54 @@ static int answerable(be_u64 code)
 	       code == (be_u64)BE_MVP_SBI_ERR_INVALID_STATE;
 }
 
+#if defined(BE_MVP_MGMT_HOLD)
+/*
+ * RELEASE.md's S-06: the order that serve_record() held while the hart
+ * waited for the answer to its own request, @held its type, carried out
+ * once that answer is taken, as an order taken just after the answer is:
+ * the phase, the hart's partial line, then PAUSED or TERMINATED naming the
+ * hart's exits and the order's requester (@by, kept at the hold), and in
+ * restart's images the hart's run, which the hold checked. A function of
+ * its own, never inlined, whose one caller is serve_record()'s MGMT_RESULT.
+ *
+ * Return: 1 when it posted the answer, or SERVE_FAILED with the hart
+ *         FAILED.
+ */
+static be_u64 serve_held(struct be_mvp_state *state,
+			 struct be_mvp_ring *outbound, be_u64 held,
+			 be_u64 now) __attribute__((noinline));
+static be_u64 serve_held(struct be_mvp_state *state,
+			 struct be_mvp_ring *outbound, be_u64 held,
+			 be_u64 now)
+{
+	be_u64 answer[BE_MVP_PAUSED_WORDS];
+	enum be_mvp_record_type type = BE_MVP_RECORD_TERMINATED;
+	be_u64 flushed;
+
+	state->phase = BE_MVP_PHASE_TERMINATED;
+	if (held == BE_MVP_RECORD_PAUSE) {
+		state->phase = BE_MVP_PHASE_PAUSED;
+		type = BE_MVP_RECORD_PAUSED;
+	}
+	/* The VS domain's unterminated line, with its prefix, before the
+	 * transition (planning/mvp-m7-plan.md, Q9). */
+	flushed = be_mvp_console_flush(state, outbound, now);
+	if (flushed == BE_MVP_CONSOLE_INVALID ||
+	    flushed == BE_MVP_CONSOLE_FULL)
+		return refuse(state, BE_MVP_CLASS_RING);
+#if defined(BE_MVP_RESTART)
+	answer[BE_MVP_PAUSED_RUN] = state->run;
+#endif
+	answer[BE_MVP_PAUSED_EXITS] = state->counts.exits;
+	answer[BE_MVP_PAUSED_BY] = state->by;
+	if (!failure_room(state, outbound, sizeof(answer)) ||
+	    !be_mvp_ring_post_words(outbound, type, now, answer,
+				    BE_MVP_PAUSED_WORDS))
+		return refuse(state, BE_MVP_CLASS_RING);
+	return 1U;
+}
+#endif
+
 /*
  * One record from the hart's inbound ring, by the hart's phase: a PING
  * while running, answered with a PONG; the MGMT_RESULT the hart waits for,
@@ -867,9 +915,13 @@ static int answerable(be_u64 code)
  * that accepts the management extension, a PAUSE while running and not
  * waiting, answered with PAUSED, and a TERMINATE then or while paused,
  * answered with TERMINATED (Q15), each naming the hart's exits and the
- * order's requester. Anything else fails the hart as ipi.
+ * order's requester. In an image that holds an order (BE_MVP_MGMT_HOLD), a
+ * PAUSE or a TERMINATE taken while the hart waits is held until it takes
+ * its MGMT_RESULT, then carried out (serve_held()). Anything else fails
+ * the hart as tick.
  *
- * Return: 1 when it posted an answer, 0 when it took the MGMT_RESULT, or
+ * Return: 1 when it posted an answer (with its MGMT_RESULT, the held
+ *         order's), 0 when it took the MGMT_RESULT or held an order, or
  *         SERVE_FAILED with the hart FAILED.
  */
 static be_u64 serve_record(struct be_mvp_state *state,
@@ -886,6 +938,28 @@ static be_u64 serve_record(struct be_mvp_state *state,
 		      be_mvp_record_word(record, BE_MVP_PAUSE_BY) <
 			      BE_MVP_DOMAINS;
 
+#if defined(BE_MVP_MGMT_HOLD)
+	/*
+	 * RELEASE.md's S-06: a PAUSE or a TERMINATE that hart 0 delivered
+	 * before it took the hart's own request, met while the hart waits
+	 * for its answer. Held, one at most, of the hart's run: its type in
+	 * @answer, which be_mvp_post_mgmt_request() zeroed and nothing reads
+	 * before the MGMT_RESULT, and its requester in @by.
+	 */
+	if ((record->type == BE_MVP_RECORD_PAUSE ||
+	     record->type == BE_MVP_RECORD_TERMINATE) && running &&
+	    state->awaiting != 0U) {
+		if (!ordered || state->answer != 0U)
+			return refuse(state, BE_MVP_CLASS_TICK);
+#if defined(BE_MVP_RESTART)
+		if (be_mvp_record_word(record, BE_MVP_PAUSE_RUN) != state->run)
+			return refuse(state, BE_MVP_CLASS_RUN);
+#endif
+		state->answer = record->type;
+		state->by = be_mvp_record_word(record, BE_MVP_PAUSE_BY);
+		return 0U;
+	}
+#endif
 	if (record->type == BE_MVP_RECORD_PING) {
 		if (!running || record->length != 0U)
 			return refuse(state, BE_MVP_CLASS_TICK);
@@ -893,6 +967,12 @@ static be_u64 serve_record(struct be_mvp_state *state,
 		answer[BE_MVP_PONG_RECEIVED] = received;
 		answer[BE_MVP_PONG_SPV] = spv;
 	} else if (record->type == BE_MVP_RECORD_MGMT_RESULT) {
+#if defined(BE_MVP_MGMT_HOLD)
+		/* An order held while the hart waited, carried out once its
+		 * answer is kept. */
+		be_u64 held = state->answer;
+
+#endif
 		if (!running || state->awaiting == 0U ||
 		    record->length != BE_MVP_MGMT_RESULT_WORDS * 8U ||
 		    be_mvp_record_word(record, BE_MVP_MGMT_RESULT_SEQ) !=
@@ -909,6 +989,10 @@ static be_u64 serve_record(struct be_mvp_state *state,
 		state->answer = be_mvp_record_word(record,
 						   BE_MVP_MGMT_RESULT_CODE);
 		state->awaiting = 0U;
+#if defined(BE_MVP_MGMT_HOLD)
+		if (held != 0U)
+			return serve_held(state, outbound, held, now);
+#endif
 		return 0U;
 	} else if (record->type == BE_MVP_RECORD_PAUSE) {
 		if (!ordered || !running || state->awaiting != 0U)

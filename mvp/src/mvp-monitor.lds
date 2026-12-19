@@ -564,6 +564,7 @@ SECTIONS
 			.text.sbi_srst .text.sbi_srst.*
 			.text.sbi_take .text.sbi_take.*
 			.text.serve .text.serve.*
+			.text.serve_held .text.serve_held.*
 			.text.serve_record .text.serve_record.*
 			.text.totals .text.totals.*
 			.text.terminal .text.terminal.*)

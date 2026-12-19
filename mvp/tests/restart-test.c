@@ -23,7 +23,10 @@
  *          5 at the hart; NOTIFY in each phase, the word, and the raise
  *          that it and RESUME owe; step 2's reset, which disarms; the
  *          sealed bindings; the decision on a notify; NOTIFIED at hart 0;
- *          and the restart's notice, its receipt, and its drop.
+ *          and the restart's notice, its receipt, and its drop. Built with
+ *          BE_MVP_MGMT_HOLD, as restart's monitors are (RELEASE.md's
+ *          S-06): an order held in the wait for the hart's own reboot,
+ *          and reported with its run after the answer.
  * Trust:   host evidence only. No CSR, fence, IPI, guest entry, second
  *          hart, QEMU, or hardware behaviour is exercised; the restart's
  *          own steps (the clearing, the copy, the hashes, the entry) are
@@ -3775,6 +3778,122 @@ static void test_notify_control(void)
 	CHECK(result.notices == 0U && mgmt.domain[0].notice == 0U);
 }
 
+#if defined(BE_MVP_MGMT_HOLD)
+/* Hart 0's answer @code to the hart's request 1 of its run @run. */
+static void answer_hart(long code, be_u64 run)
+{
+	be_u64 words[BE_MVP_MGMT_RESULT_WORDS];
+
+	words[BE_MVP_MGMT_RESULT_CODE] = (be_u64)code;
+	words[BE_MVP_MGMT_RESULT_SEQ] = 1U;
+	words[BE_MVP_MGMT_RESULT_RUN] = run;
+	words[BE_MVP_MGMT_RESULT_TARGET_RUN] = run;
+	to_hart(BE_MVP_RECORD_MGMT_RESULT, words, BE_MVP_MGMT_RESULT_WORDS);
+}
+
+/*
+ * RELEASE.md's S-06 in restart's images (BE_MVP_MGMT_HOLD): a PAUSE or a
+ * TERMINATE met in the wait for the answer to the hart's own reboot is
+ * held, of the hart's own run, and reported with that run once the answer
+ * is taken; a NOTIFY is served meanwhile; a RESTART is taken as in any
+ * wait for its own reboot, and its step 2 drops the order held (hart 0
+ * has answered that order's requester itself: 4.8); and an order that
+ * follows a RESTART in one wait, or a second order while one is held, is
+ * refused, as before.
+ */
+static void test_hold(void)
+{
+	struct be_mvp_counts earlier;
+	be_u64 posted;
+	be_u32 type;
+
+	/* Its reboot refused, a pause or a termination held: the report
+	 * after the answer, naming the run; another run's order refused. */
+	for (type = BE_MVP_RECORD_PAUSE; type <= BE_MVP_RECORD_TERMINATE;
+	     ++type) {
+		SCENARIO();
+		open_hart();
+		hart.run = 3U;
+		reboot(BE_MVP_SRST_TYPE_COLD_REBOOT, 0x500U);
+		order((enum be_mvp_record_type)type, 0U, 3U);
+		CHECK(wait_once(&posted) == 1 && posted == 0U &&
+		      hart.phase == BE_MVP_PHASE_RUNNING &&
+		      hart.awaiting == 1U && hart.answer == type);
+		answer_hart(INVALID_STATE, 3U);
+		CHECK(wait_once(&posted) == 1 && posted == 1U &&
+		      hart.awaiting == 0U &&
+		      hart.answer == (be_u64)INVALID_STATE);
+		CHECK(hart.phase == (type == BE_MVP_RECORD_PAUSE ?
+				     BE_MVP_PHASE_PAUSED :
+				     BE_MVP_PHASE_TERMINATED));
+		next(1U, BE_MVP_RECORD_MGMT_REQUEST,
+		     BE_MVP_MGMT_REQUEST_WORDS * WORD);
+		next(1U, type == BE_MVP_RECORD_PAUSE ? BE_MVP_RECORD_PAUSED :
+		     BE_MVP_RECORD_TERMINATED, BE_MVP_PAUSED_WORDS * WORD);
+		CHECK(word(BE_MVP_PAUSED_RUN) == 3U &&
+		      word(BE_MVP_PAUSED_BY) == 0U &&
+		      word(BE_MVP_PAUSED_EXITS) == hart.counts.exits);
+		none_left(1U);
+		open_hart();
+		hart.run = 3U;
+		reboot(BE_MVP_SRST_TYPE_COLD_REBOOT, 0x500U);
+		order((enum be_mvp_record_type)type, 0U, 2U);
+		CHECK(wait_once(&posted) == 0);
+		failed(CLASS_RUN);
+	}
+
+	/* A NOTIFY while a pause is held: NOTIFIED, the order still held;
+	 * then the answer, and PAUSED. */
+	SCENARIO();
+	open_hart();
+	bound(LOW_BITS, 0U);
+	reboot(BE_MVP_SRST_TYPE_COLD_REBOOT, 0x500U);
+	next(1U, BE_MVP_RECORD_MGMT_REQUEST, BE_MVP_MGMT_REQUEST_WORDS * WORD);
+	order(BE_MVP_RECORD_PAUSE, 0U, 1U);
+	notify(0U, 1U, 0x2U, 1U, BE_MVP_NOTIFY_TAG_SENDER);
+	CHECK(wait_once(&posted) == 1 && posted == 1U && hart.awaiting == 1U &&
+	      hart.answer == BE_MVP_RECORD_PAUSE && hart.bits == 0x2U);
+	notified(0U, 1U, 0x2U, BE_MVP_NOTIFY_TAG_SENDER);
+	answer_hart(INVALID_STATE, 1U);
+	CHECK(wait_once(&posted) == 1 && posted == 1U &&
+	      hart.phase == BE_MVP_PHASE_PAUSED);
+	next(1U, BE_MVP_RECORD_PAUSED, BE_MVP_PAUSED_WORDS * WORD);
+	none_left(1U);
+
+	/* A RESTART while a pause is held: taken, nothing posted; its step
+	 * 2 drops the order. */
+	SCENARIO();
+	open_hart();
+	reboot(BE_MVP_SRST_TYPE_COLD_REBOOT, 0x500U);
+	order(BE_MVP_RECORD_PAUSE, 0U, 1U);
+	order(BE_MVP_RECORD_RESTART, 1U, 2U);
+	CHECK(wait_once(&posted) == 1 && posted == 0U &&
+	      hart.phase == BE_MVP_PHASE_RESTARTING && hart.run == 2U &&
+	      hart.answer == BE_MVP_RECORD_PAUSE);
+	be_mvp_restart_reset(&hart, &earlier);
+	CHECK(hart.answer == 0U && hart.awaiting == 0U);
+	next(1U, BE_MVP_RECORD_MGMT_REQUEST, BE_MVP_MGMT_REQUEST_WORDS * WORD);
+	none_left(1U);
+	/* A PAUSE after a RESTART in one wait: refused, not held. */
+	open_hart();
+	reboot(BE_MVP_SRST_TYPE_COLD_REBOOT, 0x500U);
+	order(BE_MVP_RECORD_RESTART, 1U, 2U);
+	order(BE_MVP_RECORD_PAUSE, 0U, 2U);
+	CHECK(wait_once(&posted) == 0);
+	failed(CLASS_TICK);
+
+	/* A second order of the hart's run in one wait, while one is held:
+	 * tick, one held at most. */
+	SCENARIO();
+	open_hart();
+	reboot(BE_MVP_SRST_TYPE_COLD_REBOOT, 0x500U);
+	order(BE_MVP_RECORD_PAUSE, 0U, 1U);
+	order(BE_MVP_RECORD_TERMINATE, 0U, 1U);
+	CHECK(wait_once(&posted) == 0);
+	failed(CLASS_TICK);
+}
+#endif
+
 int main(void)
 {
 	test_constants();
@@ -3814,6 +3933,9 @@ int main(void)
 	test_control_notify();
 	test_notify_decide();
 	test_notify_control();
+#if defined(BE_MVP_MGMT_HOLD)
+	test_hold();
+#endif
 	printf("BE_MVP_RESTART_CHECK: PASS\n");
 	printf("BE_MVP_RESTART_CHECK: scenarios=%lu\n", scenarios);
 	printf("BE_MVP_RESTART_CHECK: assertions=%lu\n", assertions);

@@ -219,6 +219,22 @@
 /* A management test image's switches and mask are its alone. */
 #error "a management test image is built with BE_MVP_MGMT_TEST"
 #endif
+/*
+ * RELEASE.md's S-06: every image whose run accepts a management call holds
+ * a PAUSE or a TERMINATE that meets its VS-domain hart's wait for its own
+ * answer (mvp-sbi.c, BE_MVP_MGMT_HOLD), and no other image does; a test
+ * image's NOHOLD switch, a control's, leaves the hold out (mvp/Makefile).
+ */
+#if BE_MVP_RUN_ACCEPT_MGMT && !defined(BE_MVP_MGMT_HOLD) && \
+	!defined(BE_MVP_MGMT_TEST_NOHOLD) && \
+	!defined(BE_MVP_RESTART_TEST_NOHOLD)
+#error "an image that accepts the management extension holds an order"
+#endif
+#if defined(BE_MVP_MGMT_HOLD) && (!BE_MVP_RUN_ACCEPT_MGMT || \
+	defined(BE_MVP_MGMT_TEST_NOHOLD) || \
+	defined(BE_MVP_RESTART_TEST_NOHOLD))
+#error "only an image that accepts the management extension holds an order"
+#endif
 
 /*
  * The scenario's header (planning/mvp-m2-plan.md, Q12): a v3 header

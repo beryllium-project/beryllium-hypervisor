@@ -1020,7 +1020,9 @@ struct be_mvp_console {
  * @awaiting: while the hart waits for the answer to its management
  *            request, the request's sequence number; else 0
  * @answer: the result of the hart's latest MGMT_RESULT, a two's-complement
- *          SBI error
+ *          SBI error; while the hart waits, in an image that holds an
+ *          order (BE_MVP_MGMT_HOLD), the type of the PAUSE or TERMINATE
+ *          held, else 0
  */
 struct be_mvp_state {
 	be_u64 exit_ceiling;
@@ -1417,10 +1419,13 @@ int be_mvp_ipi_serve(struct be_mvp_state *state,
  * MGMT_RESULT takes a PING, answered with a PONG whose SPV is 0 (the tick
  * arrived in HS), and the MGMT_RESULT of its request's sequence number,
  * whose result becomes @state's @answer and which ends the wait (@state's
- * @awaiting becomes 0); a PAUSED hart takes only a TERMINATE, answered
- * with TERMINATED; a TERMINATED hart takes nothing. Any other record is
- * refused, as be_mvp_ipi_serve() refuses one; an empty ring is not. The
- * caller's fences are
+ * @awaiting becomes 0); in an image that holds an order
+ * (BE_MVP_MGMT_HOLD; RELEASE.md's S-06), it also takes one PAUSE or
+ * TERMINATE, held until that MGMT_RESULT, and then answered with PAUSED
+ * or TERMINATED, as one taken just after the MGMT_RESULT is; a PAUSED hart
+ * takes only a TERMINATE, answered with TERMINATED; a TERMINATED hart
+ * takes nothing. Any other record is refused, as be_mvp_ipi_serve()
+ * refuses one; an empty ring is not. The caller's fences are
  * be_mvp_ipi_serve()'s.
  *
  * Return: 1, with @posted set; or 0, with the hart FAILED as tick (a record

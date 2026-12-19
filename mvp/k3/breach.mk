@@ -92,6 +92,9 @@ $(K3B_BREACH_OBJECTS): $(K3B_BREACH_WORK)/k3-breach-%/mvp-breach.o: \
 		$(call breach_table_dir,breach-$*),$(@D),$(call \
 		breach_flags,breach-$*)) -c $< -o $@
 
+# The board's monitor links the variant's own objects, those that the
+# variant's flags rebuild among them (monitor_shared: the SBI core under
+# BE_MVP_MGMT_HOLD), as the variant's link does.
 $(K3B_BREACH_ELFS): $(K3B_BREACH_OUT)/gcc/k3-breach-%/be-mvp.elf: \
 		$(K3B_BREACH_WORK)/k3-breach-%/mvp-breach.o \
 		$(BUILD)/variants/gcc/breach-%/be-mvp.elf
@@ -100,7 +103,8 @@ $(K3B_BREACH_ELFS): $(K3B_BREACH_OUT)/gcc/k3-breach-%/be-mvp.elf: \
 		-Wl,-Map,$(<D)/be-mvp.map $(subst \
 		$(BUILD)/variants/gcc/breach-$*/obj/mvp/mvp-breach.o,$<,$(call \
 		monitor_link,$(BUILD)/variants/gcc/breach-$*,gcc,$(call \
-		breach_objects,gcc,breach-$*),,mvp-hartentry.S)) \
+		breach_objects,gcc,breach-$*),$(call monitor_shared, \
+		$(ANCHOR_VARIANT_OBJECTS_breach-$*),$(ANCHOR_FLAGS)),mvp-hartentry.S)) \
 		-o $(<D)/be-mvp.elf
 	cp $(<D)/be-mvp.elf $@
 	$(OBJCOPY) -O binary --pad-to=$$(($(MVP_BASE) + $(MVP_IMAGE_BYTES))) \
