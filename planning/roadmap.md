@@ -3,7 +3,7 @@
 
 # Beryllium roadmap
 
-**Status date:** 2026-12-17. This is the maintained one-page placemat
+**Status date:** 2026-12-19. This is the maintained one-page placemat
 for the public development line: where the project stands, what comes
 next, and the gates. The linked plans, evidence records, and decision
 records are authoritative, with the signed commits of this repository's
@@ -18,7 +18,7 @@ records are authoritative, with the signed commits of this repository's
 > 1.0's milestones, is in Git history: `git show
 > mvp-1.0:planning/roadmap.md`.
 
-> **Current position (2026-12-17):**
+> **Current position (2026-12-19):**
 >
 > - **MVP 1.0 is published** (2026-11-08): the tag `mvp-1.0`, on the
 >   release commit `0b2a4367`. Its milestones M0 to M10 are complete,
@@ -105,6 +105,16 @@ records are authoritative, with the signed commits of this repository's
 >   the freeze date, 2027-01-20; and a sealed kit, with a few scripts,
 >   outside the project's repositories. Board results come from their
 >   records alone, and it names no venue.
+> - **The plan of M22, formalization, is proposed** (2026-12-19), under
+>   Plan revision S3-F, which makes it a minor release of its own. Its
+>   [plan](mvp-m22-plan.md) takes stage 2 for the denial decision and
+>   the management decision, contract proofs in Rocq related to the
+>   models, and stage 3 for the trap vector and the resume tail, a
+>   cut-point theorem for each in four monitor ELFs, in a pinned
+>   `sail-riscv` release's semantics; its baseline is MVP 2.0's release
+>   commit. It changes no monitor source, and runs nothing on a board.
+>   It is accepted when its commit is on this `main` with the
+>   responsible human's sign-off.
 > - **The MVP README's item 191 is closed** (2026-12-17, `00eb0f20`):
 >   the park after a management call, which `restart`'s images had,
 >   given to `anchor`'s and `io-service`'s images, with test rows that
@@ -179,10 +189,11 @@ records are authoritative, with the signed commits of this repository's
 >   [result](mvp-m15-result.md) was accepted on 2026-12-04
 >   (`8d823a23`). The [evidence record](mvp-m15-evidence.md) has what
 >   was run.
-> - **Next:** M20-3 and M21-3, the builds of M20's and M21's designs,
->   under emulation, each landing after MVP 2.0 is cut; the
->   demonstration's preparation, outside the repositories; and MVP 2.0's
->   release, once M12 has ended with its last record (S3-F).
+> - **Next:** the responsible human's decision on M22's plan; M20-3
+>   and M21-3, the builds of M20's and M21's designs, under emulation,
+>   each landing after MVP 2.0 is cut; the demonstration's
+>   preparation, outside the repositories; and MVP 2.0's release, once
+>   M12 has ended with its last record (S3-F).
 > - **Step (4), the serialized mapping and invalidation protocol, is
 >   complete** (M16). Every scenario but `remap` keeps its boot
 >   mappings; `remap`'s own runs and its test rows, under emulation, are
@@ -343,7 +354,8 @@ M18: restart, notifications, and a vocabulary ....... complete: plan 2026-12-06 
 M19: the second board's platform record ............. complete: plan 2026-12-09 (9eb466fe); the tools' changes 2026-12-10 (80c94205) and the online form 2026-12-11 (02bc0eed), on the branch mvp-1.0-k3-pico-itx; the campaign 2026-12-11; result 2026-12-12 (d3e774c5)
 M20: the first non-Linux VS domain .................. plan 2026-12-10 (1f80b32e); the design 2026-12-11 (cf202895); its build, under emulation, under way
 The H57 and H58 analyses ............................ accepted 2026-12-01 (a7025418)
-M21: attestation over the measurement log ........... plan 2026-12-15 (04c263d3); the trial 2026-12-15; Revision 8 and the design 2026-12-17 (25f453bb); its build next  <- YOU ARE HERE
+M21: attestation over the measurement log ........... plan 2026-12-15 (04c263d3); the trial 2026-12-15; Revision 8 and the design 2026-12-17 (25f453bb); its build, under emulation, under way  <- YOU ARE HERE
+M22: formalization .................................. plan proposed 2026-12-19; a minor release of its own (S3-F)
 The compatibility analysis, MVP 2.0's last step ..... planned; after M12; its own plan, and a minor release (S3-F)
 MVP 2.0's release ................................... after M12 has ended with its last record (S3-F)
 The public demonstration (S3-F.6) ................... plan 2026-12-17 (5869c255); the build fixed 2027-01-20; at the end of January 2027
@@ -441,6 +453,7 @@ repository's `main`.
 | MVP 2.0 | M20: the first non-Linux VS domain | Plan accepted 2026-12-10 (`1f80b32e`); the design, with the bake-off's record, accepted 2026-12-11 (`cf202895`) | [Plan](mvp-m20-plan.md), [design](mvp-m20-design.md) |
 | MVP 2.0 | M21: attestation over the measurement log, with a simulated root of trust | Plan accepted 2026-12-15 (`04c263d3`); Revision 8 of the security model and the design accepted 2026-12-17 (`1ad56514`, `25f453bb`) | [Plan](mvp-m21-plan.md), [design](mvp-m21-design.md) |
 | MVP 2.0 | The public demonstration (S3-F.6) | Plan accepted 2026-12-17 (`5869c255`) | [Plan](mvp-demonstration-plan.md) |
+| MVP 2.0 | M22: formalization, stage 2 for the decision functions and stage 3 for the trap vector and the resume tail | Plan proposed 2026-12-19, accepted by the sign-off of its commit on `main` | [Plan](mvp-m22-plan.md) |
 | MVP 2.0 | The scaling and residual-risk analyses (H57, H58) | Accepted 2026-12-01 (`a7025418`), as analyses and as of the tree that they read | [Scaling](h57-scaling-analysis.md), [residual risk](h58-residual-risk-analysis.md) |
 
 ## Planned sequence
@@ -495,7 +508,8 @@ result and minor release. The plan of step (7), M21, was proposed on
 2026-12-14, and accepted on 2026-12-15 (`04c263d3`). Its design, with
 Revision 8 of the security model, was accepted on 2026-12-17
 (`25f453bb`). The plan of the public demonstration, which S3-F.6 sets
-out, was proposed and accepted on 2026-12-17 (`5869c255`).
+out, was proposed and accepted on 2026-12-17 (`5869c255`). The plan
+of formalization, M22, was proposed on 2026-12-19.
 
 ## Dropped workstreams
 
@@ -638,7 +652,7 @@ work may proceed; and `run` means execution evidence exists. These states are
 independent, and none implies another.
 
 ```text
-roadmap_status_date=2026-12-16
+roadmap_status_date=2026-12-19
 roadmap_maintained_on=the-public-development-line-from-2026-11-23
 roadmap_earlier_version=git-show-mvp-1.0:planning/roadmap.md
 mvp_1_0=published-2026-11-08;tag-mvp-1.0;release-commit-0b2a4367;milestones-M0-M10-accepted
@@ -662,9 +676,11 @@ m17=complete;MVP-2.0;Model-0.3-the-generalized-model;apart-from-the-seven-steps;
 m18=complete;MVP-2.0-step-5;restart-notifications-and-a-management-vocabulary;under-emulation;plan-bbafea38-2026-12-06;revision-7-688121de-and-design-0c445a97-2026-12-07;build-M18-3-09ff2432-2026-12-11;claim-mvp/docs/claim-restart.md;result-55edb503-2026-12-13
 m19=complete;MVP-2.0;the-second-board's-platform-record;apart-from-the-seven-steps;one-K3-Pico-ITX;the-MVP-1.0-release's-images;plan-9eb466fe-2026-12-09;M19-2-the-tools-80c94205-2026-12-10;the-online-form-02bc0eed-2026-12-11;on-the-branch-mvp-1.0-k3-pico-itx;campaign-2026-12-11-13-runs-each-as-declared-31-resets;result-d3e774c5-2026-12-12
 m20=MVP-2.0-step-6;the-first-non-Linux-VS-domain;under-emulation;a-bake-off-then-a-design;plan-1f80b32e-2026-12-10;design-cf202895-2026-12-11;two-workstreams-Hermit-and-the-purpose-built-runtime;two-results;seL4-with-Microkit-set-aside;rests-on-S3-F;LiteBox's-port-not-in-M20
-m21=MVP-2.0-step-7;attestation-over-the-measurement-log;a-simulated-root-of-trust-the-lab-root;under-emulation;a-minor-release-under-S3-F;plan-04c263d3-2026-12-15;trial-in-scratch-2026-12-15;revision-8-and-design-proposed-2026-12-16;no-monitor-change;no-eFuse
+m21=MVP-2.0-step-7;attestation-over-the-measurement-log;a-simulated-root-of-trust-the-lab-root;under-emulation;a-minor-release-under-S3-F;plan-04c263d3-2026-12-15;trial-in-scratch-2026-12-15;revision-8-1ad56514-and-design-25f453bb-accepted-2026-12-17;its-build-under-way;no-monitor-change;no-eFuse
+m22=formalization;S3-C.2's-stage-2-and-stage-3;a-minor-release-under-S3-F;plan-proposed-2026-12-19;no-monitor-change;nothing-on-a-board
+demonstration=plan-accepted-2026-12-17-5869c255;the-build-fixed-2027-01-20;names-no-venue
 h57_h58_analyses=MVP-2.0;apart-from-the-seven-steps;accepted-2026-12-01-a7025418;no-finding-decided
-next=the-decision-on-Revision-8-and-the-M21-design;M20-3;MVP-2.0's-release-after-M12-has-ended
+next=the-decision-on-M22's-plan;M20-3-and-M21-3;the-demonstration's-preparation;MVP-2.0's-release-after-M12-has-ended
 board_results=diagnostic-evidence-from-one-board;not-hardware-validation
 kvm0=dropped-2026-10-08-records-retained
 r8_h1_h4=dropped-2026-10-08-never-authorized

@@ -748,6 +748,10 @@ export default defineConfig({
             link: '/mvp-demonstration-plan'
           },
           {
+            text: 'MVP M22 plan: formalization, for the decision functions, the trap vector, and the resume tail (proposed 2026-12-19)',
+            link: '/mvp-m22-plan'
+          },
+          {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',
             link: '/h57-scaling-analysis'
           },
@@ -1552,6 +1556,10 @@ export default defineConfig({
             link: '/mvp-demonstration-plan'
           },
           {
+            text: 'MVP M22 plan: formalization, for the decision functions, the trap vector, and the resume tail (proposed 2026-12-19)',
+            link: '/mvp-m22-plan'
+          },
+          {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',
             link: '/h57-scaling-analysis'
           },
@@ -2239,6 +2247,10 @@ export default defineConfig({
           {
             text: 'The public demonstration plan (proposed 2026-12-17)',
             link: '/mvp-demonstration-plan'
+          },
+          {
+            text: 'MVP M22 plan: formalization, for the decision functions, the trap vector, and the resume tail (proposed 2026-12-19)',
+            link: '/mvp-m22-plan'
           },
           {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',

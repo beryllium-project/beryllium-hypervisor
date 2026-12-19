@@ -2266,6 +2266,26 @@ public push now.
   recordings, and no change to a tracked file of the repository but
   planning lines. Proposed 2026-12-17, and accepted the same day at
   `5869c255`.
+- `mvp-m22-plan.md`: the plan of M22, the formalization that S3-C.2
+  of the MVP plan names and that Plan revision S3-F makes a minor
+  release of its own (its S3-F.3, the row "Formalization", and Q74).
+  It takes stage 2 for the two decisions that the claim's required
+  limit names among what nothing else covers, the denial decision and
+  the management decision (in its plain form and in `restart`'s):
+  contract proofs in Rocq, each related to a model, and the word
+  refinement only where a corollary states S3-C.4's relational target;
+  and stage 3 for the trap vector and the resume tail: a cut-point
+  theorem for each symbol in each of the four monitor ELFs that the
+  verifier's litmus record pins, in a pinned `sail-riscv` release's
+  semantics qualified on the project's locked Rocq. Its specifications
+  are drafted apart from the targets' source and frozen by hash; every
+  route is qualified, on M8's controls and the open-tooling scorecard,
+  before any is chosen; and its baseline is MVP 2.0's release commit.
+  It changes no monitor source, target image, or accepted model file,
+  and runs nothing on a board. Its acceptance would authorize M22-2,
+  the characterization, the qualification, and the drafting of the
+  specifications, in scratch, and the preparation of its next three
+  proposals, each for a sign-off of its own. Proposed 2026-12-19.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its
