@@ -183,6 +183,14 @@ Monitor (ELF and its flat image):
   domain hart's request and wait (be_mvp_post_mgmt_request,
   be_mvp_wait_serve) and hart 0's setup (be_mvp_control_mgmt) linked. An
   image of any other scenario links none of these;
+- RELEASE.md's S-06: in an image that links that request and wait, but a
+  test row's built with NOHOLD (a control's), the held order's function
+  (serve_held, or a clone's name, GCC's serve_held.constprop.0 among
+  them) is one function, the one symbol-table entry of that name's form,
+  in the MVP VS-domain-hart text, and the one reference into its extent
+  from other code, by a jump, a branch, or a formed address, is a call
+  of its entry from serve_record, or from serve, its one caller, where
+  the compilers inline it; no other image has a symbol of that name;
 - the code a domain hart runs ("The measurement"): every function the
   hart entry and the vector reach through the calls and addresses their
   instruction words form, transitively, names no byte of hart 0's
@@ -1104,6 +1112,18 @@ PARK_PHASES = ("PAUSED", "TERMINATED")
 MVP_PARKED = "parked"
 PARKED_NAME = re.compile(r"parked(\.\w+)*")
 PARK_SHAPE = {}
+# RELEASE.md's S-06: the order that a VS-domain hart takes in its
+# management call's wait, held until the answer and then carried out by a
+# function of its own (src/mvp-sbi.c, under BE_MVP_MGMT_HOLD), by its name
+# or a clone's (GCC's serve_held.constprop.0); the functions that may call
+# it, serve_record() or serve(), its one caller, into which both compilers
+# inline it; and the forms of its name that the builds give (Clang's,
+# GCC's) with GCC's other clone forms, each of which the rule takes.
+MVP_HELD = "serve_held"
+HELD_NAME = re.compile(r"serve_held(\.\w+)*")
+HELD_CALLER = re.compile(r"(serve_record|serve)(\.\w+)*")
+HELD_FORMS = ("serve_held", "serve_held.constprop.0", "serve_held.isra.0",
+              "serve_held.part.0")
 # Hart 0's own objects, which no code a domain hart runs names ("The
 # measurement"; since M9 the log's page and registers, I19), the domain
 # harts' entries into the monitor, and hart 0's
@@ -2679,7 +2699,8 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
     map). In an image that links the management call's request and wait
     but restart's, its park (check_mgmt_park()), or in a management test
     image whose row has NOPARK, that rule's refusal of its dispatch
-    (check_mgmt_nopark())."""
+    (check_mgmt_nopark()). In an image that holds an order (RELEASE.md's
+    S-06; held_image()), the held order's one call (check_mgmt_hold())."""
     require(not boundary or profile == "mvp",
             f"a boundary-on image of profile {profile}: only an MVP "
             f"scenario image has the control role whose rules the "
@@ -2775,6 +2796,8 @@ def check_instructions(elf, flat, base, extents, symbols, profile="mvp",
     check_sites(sites, writers, csr_writers, expected_sites)
     found = check_references(functions, decoded_all, symbols, install_extra,
                              install_callers, inject_sites, boundary, unit)
+    # RELEASE.md's S-06: the held order's call, before the role rules.
+    check_mgmt_hold(functions, decoded_all, found, symbols)
     if form:
         check_remap_form(found, symbols, dict(decoded_all), form)
     check_remap_serve(found)
@@ -4604,6 +4627,39 @@ def check_mgmt_nopark(functions, decoded_all, found, symbols):
     raise ImageError(f"{MVP_DISPATCH} checks the hart's phase after the "
                      f"management call's wait in an image whose row has "
                      f"NOPARK")
+
+
+def check_mgmt_hold(functions, decoded_all, found, symbols):
+    """RELEASE.md's S-06: in an image that holds an order (held_image()),
+    the held order's function, which check_mgmt_held() found one, has one
+    reference into its extent from the other functions' code, by a jump,
+    a branch, or a formed address (FOUND's references, which take no
+    branch, and DECODED_ALL's branches): a call of its entry from the
+    function that holds serve_record()'s code (HELD_CALLER). Checked once
+    the references are found and before the role rules, so that a defect
+    of its call is refused in these words."""
+    if not held_image(symbols):
+        return
+    held = [(value, size, names) for value, size, names in functions
+            if any(HELD_NAME.fullmatch(name) for name in names)]
+    require(len(held) == 1, f"{MVP_HELD} is {len(held)} functions, not one")
+    value, size, names = held[0]
+    own = "/".join(names)
+    named = sorted(((owner, pc, target, link) for owner, decoded in
+                    decoded_all if owner != own
+                    for pc, target, link in found[owner] + [
+                        (pc, insn["branch"], "branch") for pc, insn in (
+                            (pc, decode(word, width, pc))
+                            for pc, width, word in decoded)
+                        if insn.get("branch") is not None]
+                    if value <= target < value + size),
+                   key=lambda item: item[:2])
+    listed = [(owner, hex(pc), hex(target), link)
+              for owner, pc, target, link in named]
+    require(len(named) == 1 and named[0][2:] == (value, 1) and any(
+        HELD_CALLER.fullmatch(name) for name in named[0][0].split("/")),
+        f"{own}'s references {listed} are not one call of its entry, from "
+        f"serve_record or serve")
 
 
 def object_sections(data):
@@ -6446,6 +6502,51 @@ def check_mgmt_placement(elf, scenario):
     return count
 
 
+def held_image(symbols):
+    """RELEASE.md's S-06: whether the image holds an order that meets its
+    VS-domain hart's management wait: it links the management call's
+    request and wait, restart's among them, and no row of it names NOHOLD
+    (a control's, built without BE_MVP_MGMT_HOLD)."""
+    return MVP_REQUEST in symbols and MVP_WAIT_SERVE in symbols and \
+        not mgmt_switched("NOHOLD") and not restart_switched("NOHOLD")
+
+
+def held_entries(elf):
+    """RELEASE.md's S-06: every symbol-table entry whose name has the held
+    order's form (HELD_NAME), defined or not and of any type, each (name,
+    value, size), for check_mgmt_held()."""
+    return sorted((name, *struct.unpack_from("<QQ", elf.data, entry + 8))
+                  for name, entries in elf.symbol_entries.items()
+                  if HELD_NAME.fullmatch(name) for entry in entries)
+
+
+def check_mgmt_held(functions, symbols, entries):
+    """RELEASE.md's S-06: in an image that holds an order (held_image()),
+    the held order's function (HELD_NAME) is one function, and the one
+    symbol-table entry of its name's form, so that no other entry,
+    whatever its type, has the form; and its extent lies in the MVP
+    VS-domain-hart text; in any other image no entry has that form.
+    FUNCTIONS (value, size, name), SYMBOLS, and ENTRIES (held_entries())
+    the image's. Checked before the code's rules, so that the function's
+    presence and place are refused in these words, as the management
+    objects' are (check_mgmt_placement())."""
+    if not held_image(symbols):
+        require(not entries, f"{', '.join(name for name, _, _ in entries)} "
+                f"linked in an image that holds no order")
+        return
+    held = [(value, size, name) for value, size, name in functions
+            if HELD_NAME.fullmatch(name)]
+    require(len(held) == 1 and len(entries) == 1, f"{MVP_HELD}'s form "
+            f"names {len(held)} functions and {len(entries)} symbol-table "
+            f"entries, not one function's one entry, in an image that "
+            f"holds an order")
+    value, size, name = held[0]
+    low = LAYOUT["MVP_DOMAIN_TEXT_HPA"]
+    require(low <= value and value + size <= low + LAYOUT[
+        "MVP_DOMAIN_TEXT_BYTES"], f"{name} at 0x{value:x}-"
+        f"0x{value + size:x} lies outside the MVP VS-domain-hart text")
+
+
 def check_mgmt_record(elf, flat, base, scenario):
     """An image of a scenario with the management extension
     (planning/mvp-m2-plan.md): the linked grants, by their own rules and
@@ -6775,6 +6876,8 @@ def check_monitor(toolchain, elf_data, flat, base, layout, map_text=None,
     check_remap_test(elf, flat, symbols)
     check_restart_names(elf, flat, symbols, scenario, boundary)
     check_mgmt_test(elf, flat, symbols)
+    # RELEASE.md's S-06: the held order's function, before the code's rules.
+    check_mgmt_held(elf.functions, symbols, held_entries(elf))
     copies = tuple((int(copy["hpa"], 16), int(copy["hpa"], 16) +
                     int(copy["bytes"], 16)) for copy in
                    scenario.expect["restart"]["restartable"]) \
@@ -8725,6 +8828,162 @@ def park_mutations(elf, flat):
     return monitor, elfs
 
 
+def hold_mutations(elf, flat, dispatch_slot):
+    """RELEASE.md's S-06's defects in an image that holds an order, each
+    refused: the held order's function under no name of its form (its
+    name moved by a byte), and its symbol moved into the MVP control
+    text, past the confined entry's slot (C1's); its call made a call of
+    the wait; a second call of it, at DISPATCH_SLOT; and a call there of
+    its second instruction, inside its extent. Returns (monitor, elf)
+    mutations."""
+    label = next(name for _, _, name in elf.functions
+                 if HELD_NAME.fullmatch(name))
+    entries = elf.symbol_entries.get(label, [])
+    require(len(entries) == 1, f"{label} is not one symbol")
+    name = struct.unpack_from("<I", elf.data, entries[0])[0]
+    site = call_site(elf, flat, label)
+    value, size = function_start(elf, label)
+    inside = instructions(flat, value, value + size, BASE)[1][0]
+    called = "are not one call of its entry, from serve_record or serve"
+    control = LAYOUT["CONTROL_CONFINED_ENTRY_HPA"] + \
+        LAYOUT["CONTROL_CONFINED_ENTRY_BYTES"]
+    return [
+        ("the held order's call a call of the wait", site,
+         call_pair(site, elf.symbols[MVP_WAIT_SERVE]), called),
+        ("a second call of the held order's function, from the dispatch",
+         dispatch_slot, call_pair(dispatch_slot, elf.symbols[label]),
+         called),
+        ("a call of the held order's function's second instruction, from "
+         "the dispatch", dispatch_slot, call_pair(dispatch_slot, inside),
+         called),
+    ], [
+        ("the held order's function under no name of its form (its name "
+         "moved by a byte)", entries[0], struct.pack("<I", name + 1),
+         "names 0 functions"),
+        ("the held order's function moved into the MVP control text",
+         *symbol_value(elf, label, control),
+         "lies outside the MVP VS-domain-hart text"),
+    ]
+
+
+def hold_cases(functions, symbols, entries):
+    """check_mgmt_held()'s cases on an image's own FUNCTIONS, SYMBOLS, and
+    ENTRIES (held_entries()): in an image that holds an order, its
+    function under each name of HELD_FORMS, accepted; under a name of no
+    such form, beside a second function of the form, and beside a second
+    symbol-table entry of its name that is no second function, refused;
+    then hold_graph_cases() and hold_place_cases(); in any other image, a
+    function of the form added in the MVP VS-domain-hart text, refused.
+    Returns their labels."""
+    low = LAYOUT["MVP_DOMAIN_TEXT_HPA"]
+    if not held_image(symbols):
+        return refusals([(
+            "a function of the held order's form in an image that holds no "
+            "order", lambda: check_mgmt_held(
+                functions + [(low, 4, MVP_HELD)], dict(symbols, **{
+                    MVP_HELD: low}), entries + [(MVP_HELD, low, 4)]),
+            "linked in an image that holds no order")])
+    value, size, label = next(item for item in functions
+                              if HELD_NAME.fullmatch(item[2]))
+
+    def renamed(name):
+        return [(at, length, name if other == label else other)
+                for at, length, other in functions], {
+            name if other == label else other: at
+            for other, at in symbols.items()}, [
+            (name, value, size)] * bool(HELD_NAME.fullmatch(name))
+    for form in HELD_FORMS:
+        check_mgmt_held(*renamed(form))
+    return [f"the held order's function named {form}"
+            for form in HELD_FORMS] + refusals([
+        (f"the held order's function named {name}", lambda name=name:
+         check_mgmt_held(*renamed(name)), "names 0 functions")
+        for name in ("serve_helds", "serve_held_", "xserve_held",
+                     "serve_held.")] + [
+        ("a second function of the held order's form", lambda:
+         check_mgmt_held(functions + [(value + size, 2, "serve_held.cold")],
+                         dict(symbols, **{"serve_held.cold": value + size}),
+                         entries + [("serve_held.cold", value + size, 2)]),
+         "names 2 functions"),
+        ("a second symbol-table entry of the held order's function's name, "
+         "with no second function", lambda: check_mgmt_held(
+             functions, symbols, entries + [(label, value, 0)]),
+         "and 2 symbol-table entries")]) + hold_graph_cases() + \
+        hold_place_cases()
+
+
+def hold_graph_cases():
+    """check_mgmt_hold()'s cases on a graph of its own, each refused but
+    the first: serve_held called once, from serve_record, accepted; that
+    call beside a conditional branch from another function to serve_held's
+    second word, which no reference of references() is; that call made a
+    call of serve_held's second word, and made a jump to its entry;
+    serve_held called once, from another function alone; and, where
+    serve_held ends in a compressed instruction, that call beside a branch
+    from another function into that last instruction. Returns their
+    labels."""
+    def branch(pc, target):
+        delta = (target - pc) & 0x1FFF
+        return (delta >> 12) << 31 | (delta >> 5 & 0x3F) << 25 | \
+            (delta >> 1 & 0xF) << 8 | (delta >> 11 & 1) << 7 | 0x63
+
+    def jal(pc, target, link):
+        delta = (target - pc) & 0x1FFFFF
+        return (delta >> 20) << 31 | (delta >> 1 & 0x3FF) << 21 | \
+            (delta >> 11 & 1) << 20 | (delta >> 12 & 0xFF) << 12 | \
+            link << 7 | 0x6F
+    ret, nop = 0x00008067, 0x00000013
+    symbols = {MVP_REQUEST: 0x2000, MVP_WAIT_SERVE: 0x2010}
+
+    def check(record, other, held=((0x1010, 4, nop), (0x1014, 4, ret))):
+        decoded_all = [("serve_record", [(0x1000, 4, record),
+                                         (0x1004, 4, ret)]),
+                       (MVP_HELD, list(held)),
+                       ("other", [(0x1020, 4, other), (0x1024, 4, ret)])]
+        functions = [(words[0][0], sum(width for _, width, _ in words),
+                      [owner]) for owner, words in decoded_all]
+        found = {owner: references(words, owner)
+                 for owner, words in decoded_all}
+        return lambda: check_mgmt_hold(functions, decoded_all, found,
+                                       symbols)
+    check(jal(0x1000, 0x1010, 1), nop)()
+    return ["serve_held called once, from serve_record"] + refusals([
+        (label, check(record, other, *held), "are not one call of its entry")
+        for label, record, other, *held in (
+            ("serve_held's call beside a branch into its extent from "
+             "another function", jal(0x1000, 0x1010, 1),
+             branch(0x1020, 0x1014)),
+            ("serve_held's call made a call of its second word",
+             jal(0x1000, 0x1014, 1), nop),
+            ("serve_held's call made a jump to its entry",
+             jal(0x1000, 0x1010, 0), nop),
+            ("serve_held called once, from another function alone", nop,
+             jal(0x1020, 0x1010, 1)),
+            ("serve_held's call beside a branch into its last instruction, "
+             "a compressed one, from another function",
+             jal(0x1000, 0x1010, 1), branch(0x1020, 0x1014),
+             ((0x1010, 4, nop), (0x1014, 2, 0x8082))))])
+
+
+def hold_place_cases():
+    """check_mgmt_held()'s place of the held order's function on a graph of
+    its own: at the MVP VS-domain-hart text's first byte, accepted; and
+    across the text's end, its first bytes in the text, refused. Returns
+    their labels."""
+    low = LAYOUT["MVP_DOMAIN_TEXT_HPA"]
+    symbols = {MVP_REQUEST: 0x2000, MVP_WAIT_SERVE: 0x2010}
+
+    def placed(value):
+        return lambda: check_mgmt_held(
+            [(value, 4, MVP_HELD)], dict(symbols, **{MVP_HELD: value}),
+            [(MVP_HELD, value, 4)])
+    placed(low)()
+    return ["serve_held at the MVP VS-domain-hart text's first byte"] + \
+        refusals([("serve_held across the MVP VS-domain-hart text's end",
+                   placed(low + LAYOUT["MVP_DOMAIN_TEXT_BYTES"] - 2),
+                   "lies outside the MVP VS-domain-hart text")])
+
+
 def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
                   layout, scenario=TWO_GUESTS):
     elf_data = open(elf_path, "rb").read()
@@ -9264,6 +9523,12 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
             placed, moved = park_mutations(elf, flat)
             monitor += placed
             elfs += moved
+        # RELEASE.md's S-06: in every image of the management path that
+        # holds an order, restart's among them, but a NOHOLD row's.
+        if held_image(symbols):
+            placed, moved = hold_mutations(elf, flat, dispatch_slot)
+            monitor += placed
+            elfs += moved
         moved = elf.sections[".mvp.rodata"][3]
         elfs.append(
             ("the management state in the MVP region's constants",
@@ -9441,6 +9706,9 @@ def mutation_test(toolchain, elf_path, bin_path, boot_path, pins, kernel,
     results = run_mutations(toolchain, elf_data, flat, boot_img, pins,
                             kernel, layout, mutations, map_text=map_text,
                             scenario=scenario)
+    # RELEASE.md's S-06: the held order's function's names, entries, and
+    # presence, and a branch into its extent (hold_cases()).
+    results += hold_cases(elf.functions, symbols, held_entries(elf))
     if scenario.remap:
         results += object_mutations(toolchain) + remap_symbol_cases(symbols)
     if scenario.restart:
@@ -11364,8 +11632,9 @@ def restart_test_cases():
     the image under its row without each switch that alone links its own
     helpers or constant (STOP, the one seed, EXTEND_LOG), each refused by
     the presence rule, or alone takes the copy away (SKIP_CLEAR,
-    SKIP_DIGEST), refused by the placement's. Returns (label, the test's
-    value, the refusal's text)."""
+    SKIP_DIGEST), refused by the placement's; and under its row with
+    NOHOLD toggled (hold_toggled()). Returns (label, the test's value,
+    the refusal's text)."""
     row = RESTART_TEST["row"]
     switches = row["switches"]
     skips = [name for name in ("SKIP_CLEAR", "SKIP_DIGEST")
@@ -11388,7 +11657,24 @@ def restart_test_cases():
         (f"the image under its row without {switch}", dict(
             RESTART_TEST, row=dict(row, switches=[
                 other for other in switches if other != switch])), text)
-        for switch, text in texts.items() if switch in switches]
+        for switch, text in texts.items() if switch in switches] + [
+        hold_toggled(RESTART_TEST, row)]
+
+
+def hold_toggled(test, row):
+    """RELEASE.md's S-06's case of a test image under its ROW with NOHOLD
+    toggled, TEST its MGMT_TEST or RESTART_TEST (under()): an image that
+    holds an order, under its row with NOHOLD, refused for linking the
+    held order's function; a NOHOLD row's, under its row without, refused
+    for lacking it. Returns (label, the test's value, the refusal's
+    text)."""
+    nohold = "NOHOLD" in row["switches"]
+    return (f"the image under its row {'without' if nohold else 'with'} "
+            f"NOHOLD", dict(test, row=dict(row, switches=[
+                switch for switch in row["switches"] if switch != "NOHOLD"]
+                if nohold else row["switches"] + ["NOHOLD"])),
+            "names 0 functions" if nohold else
+            "linked in an image that holds no order")
 
 
 def mgmt_test_mutations(elf, flat, symbols):
@@ -11417,6 +11703,7 @@ def mgmt_test_cases(elf, flat, symbols, scenario, check):
     ORDER_QUEUE, for ORDER_QUEUE's state; a test's under its row with
     NOPARK, its dispatch parking, and a control's without NOPARK, its
     dispatch resuming the guest before any check of the hart's phase;
+    under its row with NOHOLD toggled (hold_toggled());
     ORDER_QUEUE's function outside the MVP control text, then in it,
     accepted; the image's checks named by its row (test_row(),
     scenario_image()); --mgmt-test (select_mgmt_test()) of another
@@ -11444,7 +11731,8 @@ def mgmt_test_cases(elf, flat, symbols, scenario, check):
         (f"the image under its row {'without' if nopark else 'with'} NOPARK",
          dict(MGMT_TEST, row=dict(row, switches=toggled)),
          "before any check of the hart's phase" if nopark else
-         "in an image whose row has NOPARK")], check)
+         "in an image whose row has NOPARK"),
+        hold_toggled(MGMT_TEST, row)], check)
     labels += refusals([(
         "ORDER_QUEUE's function outside the MVP control text", lambda:
         check_mgmt_test(elf, flat, dict(symbols, mgmt_test_keep=LAYOUT[
