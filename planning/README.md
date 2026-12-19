@@ -2285,7 +2285,8 @@ public push now.
   and runs nothing on a board. Its acceptance would authorize M22-2,
   the characterization, the qualification, and the drafting of the
   specifications, in scratch, and the preparation of its next three
-  proposals, each for a sign-off of its own. Proposed 2026-12-19.
+  proposals, each for a sign-off of its own. Proposed 2026-12-19, and
+  accepted the same day at `c9042f84`.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its
