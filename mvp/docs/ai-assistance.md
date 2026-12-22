@@ -3096,3 +3096,160 @@ the board, and nothing ran on one.
 
 No AI system accepted a result, re-set a limit, changed the claim's
 words, added a `Signed-off-by`, or pushed.
+
+## 42. After the release: M22's plan, the characterization, the qualification, and the specifications
+
+This section covers the plan of M22, the formalization, of 2026-12-19,
+with the commit of planning lines that recorded its acceptance, and the
+work that followed it, M22-2: the characterization (the layer table and
+the inventory), the qualification of the candidate routes and tools, and
+the drafting of the specifications. The qualification is scratch,
+outside the project's repositories, and evidence for no claim (the
+plan's rule 9); the characterization is scratch until it runs again at
+the baseline (its section 4.6); and the specifications are proposed at a
+commit of their own, frozen by hash, with the responsible human their
+reviewer of record. Two owner sessions made them, one after the other,
+each on `claude-opus-5.5`: the first the plan, its commits, the layer
+table, and the qualification until its third probe had run as frozen;
+the second the rest of M22-2 and this section. The sub-agents that
+drafted, designed, ran probes, or wrote tools and scripts ran on
+`claude-opus-5.5`, and so did the plan's readers but one, which ran on
+`gpt-6.3-astra`; the reviewers and the specifications' second reader are
+named below. Each sub-agent worked under a brief that named what it
+might read, and wrote only in scratch. None had the board, and nothing
+ran on one.
+
+- **The plan.** Three read-only sub-agents read for it, each into one
+  notes file, on a detached copy of the public line: the work's
+  definition in the accepted pages, and the targets in the tree (each on
+  `claude-opus-5.5`); and the tools, with their projects' public pages
+  (on `gpt-6.3-astra`). A drafting sub-agent on `claude-opus-5.5` wrote
+  the page from the notes and the owner session's ten defaults for the
+  draft; the owner session read it whole, and revised it in three places.
+  The owner session checked each of the page's 100 quotations, character
+  for character, against the public `main` and one fetched opam entry,
+  and wrote the plan's index and navigation entries, its glossary row,
+  and its roadmap lines. Nothing was built or run for the plan.
+- **The plan's review.** One review round read the draft: a further
+  sub-agent on `gpt-6.3-astra` at `max`, with its long-context tier,
+  read-only. It reported 18 findings: two blockers, nine major, six minor,
+  and one nit. The owner session checked each premise in the tree, and
+  took all 18. The blockers: the contract and relation theorems alone did
+  not establish S3-C.4's relational target, so the word "refinement" now
+  applies only where a corollary that states that target closes for the
+  function; and builds of four images could not give the inventory of
+  the C, which now lists every compile context of the unit. The page did
+  not go back to the reviewer. Its first draft proposed a soft limit of
+  950 lines; the answers brought the page to 1,028, and its Q13 to 1,050,
+  which the responsible human's sign-off set. He signed off the plan, and
+  later the commit of planning lines that recorded its acceptance, which
+  the first owner session made.
+- **The layer table.** A read-only sub-agent classified 47 files, 30,273
+  lines of C and assembly, by layer: each file, and each file that mixes
+  layers by its functions (M22-R2, Q8). The owner session answered it.
+- **The qualification.** Four sub-agents, one after the other, each
+  from the files of the one before, designed it, ran its probes, and
+  wrote their reports and its report. They tried each candidate route
+  for stage 2 on its controls and the open-tooling scorecard, under the
+  plan's rule 5, and the pinned `sail-riscv` release's Rocq output on the
+  project's locked Rocq for stage 3; and they recorded each route's
+  verdicts, each tool's pins and licence, and the measured rates. On the
+  workstation they did text work alone. The builds and probes ran in
+  containers of their own on two other hosts, from sources that the owner
+  session fetched and pinned by digest, with no network while anything
+  built or ran. The owner session accepted the design with its choices,
+  read each probe's report against its records, and, on the responsible
+  human's word, ran one probe's case again on the faster of the two
+  hosts, in a longer time box. Two questions went to him as the plan's
+  stop 5, and he answered both: the instruction-set model's undefined
+  functions became named premises, by a tool that the qualification's
+  sub-agents wrote and qualified first; and, when the method that the
+  qualification froze did not close its known-pass cases over that
+  model, stage 3 left M22. He re-set M22-2's time bound, Q12, from ten
+  active days to thirteen. No route was chosen.
+- **The succession plan for Cerberus.** The qualification found that no
+  route that uses Cerberus could be qualified until a succession plan for
+  it was adopted, and the owner session drafted one. On the responsible
+  human's request, one read-only review of the question and its draft
+  ran: a further sub-agent on `gpt-6.3-astra` at `max`, with its
+  long-context tier. It reported eight findings: one blocker, five major,
+  and two minor. The owner session checked each against the tree, took
+  all eight, and withdrew its first recommendation. He adopted the
+  revised plan.
+- **The inventory.** A sub-agent designed it, wrote its scripts, and,
+  for the specifications' drafter, a fact sheet of the targets'
+  declarations, types, and layouts. The owner session read every line,
+  and ran the scripts on one of the two hosts, in the evaluator's image,
+  by a driver of its own. Three runs: the first stopped in its build on
+  a defect of the inventory's own build step; the second left out six
+  host tests, and gave each compile an identity that followed the run's
+  directory. The sub-agent fixed both and a third defect, with a case for
+  each; the owner session tried twelve changes of its own to the fixes,
+  and the two that the cases did not catch became cases too. The third
+  run was complete for what stage 2 needs: the 352 images of the plain
+  monitor that link the decision functions' unit, its 290 compiles for
+  them, for the host tests, and for the verifier, with their distinct
+  contexts, and the C constructs of the three stage-2 targets. The
+  CHERI-aware monitor's compiles were listed and not captured, and the
+  inventory of the four ELFs for stage 3 ended uncollected when stage 3
+  left M22. The owner session checked the inventory's findings on the raw
+  files.
+- **The specifications.** A drafting sub-agent that never opened the
+  targets' source wrote them under the plan's D22, from the plans, the
+  M16 and M18 designs, security model v1, M8's specifications, and the
+  claim. It read the models for the relations' targets, and no clause of
+  a contract rests on them. Two exceptions are recorded: the fact sheet;
+  and eight facts about the C, which the owner session gave it without
+  the C's text after stop 4, below, and which the project's internal
+  records keep. One review round read the frozen draft against its
+  sources alone, never the C: a further sub-agent on `gpt-6.3-astra` at
+  `max`, with its long-context tier, read-only. It reported 16 findings:
+  three blockers, nine major, and four minor. The owner session checked
+  each, and took all 16. A second reader, a sub-agent on
+  `claude-opus-5.5` that had drafted none of the page, compared each
+  marked statement with the C's contract comments and callers, in three
+  passes. Its first found four disagreements, and its second a further
+  case of one; the owner session confirmed them in the tree, and put them
+  to the responsible human as the plan's stop 4. On his answer, the
+  specifications follow the C on check 2 and on the staleness, where it
+  departs from a sentence of the M18 design's 4.4, whose text is
+  unchanged. The drafter revised the page, and the second reader's third
+  pass found each of its twenty marks to agree, and each of the eight
+  facts to hold, at the tree that it read. The page's soft limit was 700
+  lines; when the revision's projection passed it, the number went to him
+  before any line past it was written, and he re-set it to 800. The page
+  has 743 lines.
+- **This section.** The owner session wrote it from the two sessions'
+  logs of events and usage, the plan's records, and the commits'
+  trailers. One review round reviewed its draft, with the
+  specifications' index and navigation entries, but not the
+  specifications page, which it read for the index alone: a further
+  sub-agent on `gpt-6.2-sol` at `max`, with its long-context tier,
+  read-only, given a clean clone of the scratch commits and none of the
+  owner session's notes. It reported 11 findings: three major and eight
+  minor. The owner session checked each against the tree and the
+  records, took all 11, and made the fixes. It did not go back to the
+  reviewer.
+- **The held results.** Nothing of them is in these pages, and no
+  sub-agent that worked on them had them.
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| The plan's readings | Three sub-agents, read-only, two on `claude-opus-5.5` and one on `gpt-6.3-astra` | Plan revision S3-F |
+| The plan | Drafted by a sub-agent from the readings and the owner session's defaults; read and revised by the owner session, which checked its quotations | Plan revision S3-F |
+| The plan's planning lines, and those that recorded its acceptance | The owner session | Plan revision S3-F, and the sign-off |
+| The plan's review | A further sub-agent on `gpt-6.3-astra` at `max`, with its long-context tier, read-only, one round | The project's rule of one review round |
+| The answers to the plan's review, and the fixes | The owner session | The project's rule of one review round |
+| The layer table | A sub-agent, read-only; answered by the owner session | M22-2, Q8 |
+| The qualification's design, probes, tool, and reports | Four sub-agents in turn; their builds and probes on two other hosts; each report read by the owner session against its records | M22-2: Q4, Q6, and rule 5 |
+| The succession plan for Cerberus, and its review | Drafted by the owner session; reviewed once by a further sub-agent on `gpt-6.3-astra`, read-only; revised by the owner session | M22-2, and the responsible human's request for the review |
+| The inventory, its scripts, and the fact sheet | A sub-agent; every line read by the owner session, which ran the scripts on another host and tried changes of its own to their fixes | M22-2, M22-R3 |
+| The specifications | A drafting sub-agent that never opened the targets' source; two recorded exceptions, the fact sheet and the owner session's eight facts after stop 4 | M22-2, under D22 |
+| The specifications' review | A further sub-agent on `gpt-6.3-astra` at `max`, with its long-context tier, read-only, one round | The project's rule of one review round |
+| The second reading | A sub-agent on `claude-opus-5.5` that drafted none of the page, in three passes | The plan's section 4.5 |
+| This section, the specifications' index and navigation entries, and the answers to their review | The owner session | M22-3 |
+| Their review | A further sub-agent on `gpt-6.2-sol` at `max`, with its long-context tier, read-only, one round | The project's rule of one review round |
+| Every sign-off, every answer at a stop, every re-set limit, and every push to the public repository | The responsible human alone | Each his own act |
+
+No AI system accepted a result, chose a route, re-set a limit, changed
+the claim's words, added a `Signed-off-by`, or pushed.
