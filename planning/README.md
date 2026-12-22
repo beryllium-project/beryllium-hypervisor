@@ -2287,6 +2287,21 @@ public push now.
   specifications, in scratch, and the preparation of its next three
   proposals, each for a sign-off of its own. Proposed 2026-12-19, and
   accepted the same day at `c9042f84`.
+- `mvp-m22-specifications.md`: M22's specifications, the plan's
+  M22-R4: the per-call contracts of the denial decision and of the
+  management decision, in its plain form and in `restart`'s, each
+  with a formal reading, and their relations to the project's Rocq
+  models: to stage 1's functions for the first two, each with a
+  corollary that states S3-C.4's relational target, and to the
+  lifecycle model's decision for the third, in the plan's form (a).
+  Drafted apart from the targets' source, with the two exceptions that
+  the page records, and compared clause by clause with the C by a
+  second reader. On the responsible human's decision at the plan's
+  stop 4, it follows the code where the M18 design's 4.4 differs on
+  check 2 and on the staleness; on his decision at its stop 5, stage 3
+  left M22, and it states no contract of the trap vector or the resume
+  tail. Frozen by hash; its acceptance is the sign-off of the commit
+  that adds it. Proposed 2026-12-22.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its
