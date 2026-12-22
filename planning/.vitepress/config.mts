@@ -756,6 +756,10 @@ export default defineConfig({
             link: '/mvp-m22-specifications'
           },
           {
+            text: 'MVP M22 design: qualifying a proof method for the C decision functions (proposed 2026-12-22)',
+            link: '/mvp-m22-design'
+          },
+          {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',
             link: '/h57-scaling-analysis'
           },
@@ -1568,6 +1572,10 @@ export default defineConfig({
             link: '/mvp-m22-specifications'
           },
           {
+            text: 'MVP M22 design: qualifying a proof method for the C decision functions (proposed 2026-12-22)',
+            link: '/mvp-m22-design'
+          },
+          {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',
             link: '/h57-scaling-analysis'
           },
@@ -2263,6 +2271,10 @@ export default defineConfig({
           {
             text: 'MVP M22 specifications: the contracts of the decision functions, and their relations to the models (proposed 2026-12-22)',
             link: '/mvp-m22-specifications'
+          },
+          {
+            text: 'MVP M22 design: qualifying a proof method for the C decision functions (proposed 2026-12-22)',
+            link: '/mvp-m22-design'
           },
           {
             text: 'The scaling risks (H57): an analysis for MVP 2.0 (proposed 2026-12-01)',

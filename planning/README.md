@@ -2302,6 +2302,22 @@ public push now.
   left M22, and it states no contract of the trap vector or the resume
   tail. Frozen by hash; its acceptance is the sign-off of the commit
   that adds it. Proposed 2026-12-22.
+- `mvp-m22-design.md`: M22's design, the third of M22-3's commits,
+  with the fifteen decisions of the plan's section 6. On the
+  responsible human's decision of 2026-12-22, it sets a rule for
+  selecting the proof method, not a selection now. The proposed
+  method uses proofs in Rocq over a restricted-C semantics that reads
+  C through Cerberus. After design sign-off, M22-4a, the tooling
+  package, must complete qualification on controls, including an
+  independent check of how the C was read. No method is chosen and
+  no target work starts unless every condition passes; failure
+  returns to him. The design gives the new model modules and the
+  gate's extension, the checks, what each result binds, the claim
+  ledger's terms, the claim's proposed words, what is left, and the
+  build's work packages, soft limits, and bounds; and it records the
+  succession plan for Cerberus as adopted. Stage 3 is left. Its
+  sign-off authorizes M22-4, the build, and M22-5, the words and the
+  gates. Proposed 2026-12-22.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its
