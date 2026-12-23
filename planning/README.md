@@ -2300,8 +2300,8 @@ public push now.
   stop 4, it follows the code where the M18 design's 4.4 differs on
   check 2 and on the staleness; on his decision at its stop 5, stage 3
   left M22, and it states no contract of the trap vector or the resume
-  tail. Frozen by hash; its acceptance is the sign-off of the commit
-  that adds it. Proposed 2026-12-22.
+  tail. Frozen by hash. Proposed 2026-12-22 and accepted on 2026-12-23
+  at `82de7cf5`, after the disclosure's section 42 (`551a18ca`).
 - `mvp-m22-design.md`: M22's design, the third of M22-3's commits,
   with the fifteen decisions of the plan's section 6. On the
   responsible human's decision of 2026-12-22, it sets a rule for
@@ -2317,7 +2317,7 @@ public push now.
   build's work packages, soft limits, and bounds; and it records the
   succession plan for Cerberus as adopted. Stage 3 is left. Its
   sign-off authorizes M22-4, the build, and M22-5, the words and the
-  gates. Proposed 2026-12-22.
+  gates. Proposed 2026-12-22 and accepted on 2026-12-23 at `d45966bf`.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its
