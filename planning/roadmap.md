@@ -134,14 +134,15 @@ records are authoritative, with the signed commits of this repository's
 > - **The verifier is on hold.** The project has not established the
 >   permissions it requires for C draft text in the diagnostic library
 >   that CN and M22's tools use. The [maintenance plan](mvp-verifier-inputs-plan.md)
->   was accepted on 2026-12-24 (`908c8a90`). Selection stopped before
->   the trial: the check found matching draft text outside the two
->   files the plan allows changing, in a required Cerberus source and
->   in CN's pinned archive. No source or tool has changed. CN remains
->   required for MVP 2.0. M22's own qualification stays separate.
+>   was accepted on 2026-12-24 (`908c8a90`).
 >   [Revision 1](mvp-verifier-inputs-plan.md#revision-1-selecting-both-source-inputs)
->   proposes selecting both inputs at the same upstream revisions.
->   It keeps the interfaces and requires fresh checks before use.
+>   was accepted the same day (`be1123f9`). It reopened selection for
+>   both Cerberus and CN. A required Cerberus header, `ctype.h`, has
+>   declarations matching the draft in optional parameter names and
+>   order. The project has not established an independent source for
+>   those choices with its terms. Selection stopped under R1.2 before
+>   either trial. No tool has changed. CN remains required for MVP 2.0.
+>   M22's own qualification stays separate.
 > - **The MVP README's item 191 is closed** (2026-12-17, `00eb0f20`):
 >   the park after a management call, which `restart`'s images had,
 >   given to `anchor`'s and `io-service`'s images, with test rows that
@@ -385,7 +386,7 @@ M20: the first non-Linux VS domain .................. plan 2026-12-10 (1f80b32e)
 The H57 and H58 analyses ............................ accepted 2026-12-01 (a7025418)
 M21: attestation over the measurement log ........... plan 2026-12-15 (04c263d3); the trial 2026-12-15; Revision 8 and the design 2026-12-17 (25f453bb); its build, under emulation, under way
 M22: formalization .................................. plan 2026-12-19 (c9042f84); M22-2 delivered 2026-12-22; stage 3 left 2026-12-22; specifications and design accepted 2026-12-23 (82de7cf5, d45966bf); qualification on hold; a minor release of its own (S3-F)
-Verifier maintenance ................................ plan accepted 2026-12-24 (908c8a90); selection stopped before the trial; Revision 1 proposed 2026-12-24  <- YOU ARE HERE
+Verifier maintenance ................................ plan and Revision 1 accepted 2026-12-24 (908c8a90, be1123f9); selection stopped at a required header before either trial  <- YOU ARE HERE
 The compatibility analysis, MVP 2.0's last step ..... planned; after M12; its own plan, and a minor release (S3-F)
 MVP 2.0's release ................................... needs the verifier and M12's end with its last record (S3-F)
 The public demonstration (S3-F.6) ................... plan 2026-12-17 (5869c255); the build fixed 2027-01-20; at the end of January 2027
@@ -637,7 +638,7 @@ planned; they are diagnostic bring-up evidence.
 | Devices' memory accesses | The K3's documents describe nine IOPMPs and an IOMMU; no device tree that this board boots with declares either. M13's record shows no mechanism on this board that bounds a device's memory accesses: as booted the IOMMU is in `Off` mode and three PCIe ports bypass it, and no IOPMP's state is established (the results of two probes are held). | Revision 5 of the security model (M14) says what has to bound them, without naming a mechanism, and gives no VS domain a device whose memory accesses nothing confines (I30 (d)). The [M15 plan](mvp-m15-plan.md), step (3)'s, starts the first device path under emulation, where an IOMMU model can be put in the path of a device's requests, and plans nothing on this board: by [M14's result](mvp-m14-result.md), M13's record alone leaves no unit with a bus master there that could be given to a VS domain ([M13's result](mvp-m13-result.md), section 3, has what the record shows). A device path on the board needs a plan of its own. |
 | The firmware below the boundary | The boundary rests on M-mode code: OpenSBI at a pinned commit, with a small series of the project's own additions. | Keep the firmware pinned and its additions small and reviewed, and name it in every board result (the M11 plan and its board addendum). |
 | Open audit findings | Low-severity findings S5-S8 and S10 remain open; R4's 3 s QEMU budget fails on slow hosts. | Fix under separate direction (the MVP plan's D11). |
-| The verifier's inputs | The package closure's fetch was fixed in debt sweep 6 (`291f7e94`, MVP README item 133). Separately, draft text in Cerberus and CN blocks the full verifier. | Keep the closure's sources and self-test current. The [proposed revision](mvp-verifier-inputs-plan.md#revision-1-selecting-both-source-inputs) requires a check of both selections and their terms, then two isolated trials before the repair. |
+| The verifier's inputs | The package closure's fetch was fixed in debt sweep 6 (`291f7e94`, MVP README item 133). Separately, the origin of optional choices in a required header remains unresolved. | Keep the closure's sources and self-test current. The [accepted revision](mvp-verifier-inputs-plan.md#revision-1-selecting-both-source-inputs) requires a check of both selections and their terms, then two isolated trials before the repair. |
 | Generated-asset reproducibility | Browser, link, and static gates work; independent byte identity remains open. | Pin and compare generator inputs, or define a bounded semantic reproducibility claim. |
 | Publication and provenance | The development line is public, and every commit on it carries the responsible human's sign-off. | Keep the publication gate on every push, and the AI-assistance disclosure (`mvp/docs/ai-assistance.md`) current. |
 
@@ -712,7 +713,7 @@ m19=complete;MVP-2.0;the-second-board's-platform-record;apart-from-the-seven-ste
 m20=MVP-2.0-step-6;the-first-non-Linux-VS-domain;under-emulation;a-bake-off-then-a-design;plan-1f80b32e-2026-12-10;design-cf202895-2026-12-11;two-workstreams-Hermit-and-the-purpose-built-runtime;two-results;seL4-with-Microkit-set-aside;rests-on-S3-F;LiteBox's-port-not-in-M20
 m21=MVP-2.0-step-7;attestation-over-the-measurement-log;a-simulated-root-of-trust-the-lab-root;under-emulation;a-minor-release-under-S3-F;plan-04c263d3-2026-12-15;trial-in-scratch-2026-12-15;revision-8-1ad56514-and-design-25f453bb-accepted-2026-12-17;its-build-under-way;no-monitor-change;no-eFuse
 m22=formalization;S3-C.2's-stage-2;stage-3-left-2026-12-22-at-the-plan's-stop-5;a-minor-release-under-S3-F;plan-c9042f84-accepted-2026-12-19;M22-2-delivered-2026-12-22;specifications-82de7cf5-and-design-d45966bf-accepted-2026-12-23;qualification-to-complete-in-M22-4a;no-route-selected;no-monitor-change;nothing-on-a-board
-verifier_inputs=full-verifier-and-M22-qualification-on-hold;plan-accepted-908c8a90-2026-12-24;selection-stopped-before-trial;revision-1-proposed-2026-12-24;no-change-of-tool-role
+verifier_inputs=full-verifier-and-M22-qualification-on-hold;plan-accepted-908c8a90-2026-12-24;revision-1-accepted-be1123f9-2026-12-24;selection-stopped-before-trials-required-header;no-change-of-tool-role
 demonstration=plan-accepted-2026-12-17-5869c255;the-build-fixed-2027-01-20;names-no-venue
 h57_h58_analyses=MVP-2.0;apart-from-the-seven-steps;accepted-2026-12-01-a7025418;no-finding-decided
 next=verifier-maintenance-before-MVP-2.0-and-M22-4a;M20-3-and-M21-3;the-demonstration's-preparation;MVP-2.0's-release-after-M12-has-ended
