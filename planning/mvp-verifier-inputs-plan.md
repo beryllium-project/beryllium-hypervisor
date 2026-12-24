@@ -475,3 +475,333 @@ single run shares, the archive encoding, coverage of the other source
 archives and the scope of the new context identifiers. The owner
 checked the answers. This was a reading of the proposal and public
 sources, not an assessment of permission or a trial of the repair.
+
+## Revision 1: selecting both source inputs
+
+**Proposed, 2026-12-24.** The responsible human accepted the plan
+above at `908c8a90`. Section 2 stopped before the trial. This revision
+is appended to that text. It takes effect only if the commit adding
+it is on the public `main` with his `Signed-off-by`.
+
+**Decision.** Keep both upstream revisions. Make a separate, smaller
+source archive for **each** of Cerberus and CN. Omit unneeded files.
+In required files allow removal of draft prose from ordinary comments
+and replacement of diagnostic quotations by clause references, under
+the rules below. Keep the interfaces, the C semantics and the checks.
+Do not treat a count of matching words as a licence test.
+
+Sign-off would reopen **selection**, not clear any file. The owner
+can decide every occurrence within these rules, in one inventory.
+Only after selection and the terms pass may the two scratch trials
+run. Only a recorded pass of both opens section 3. The alternative is
+to leave the stop in force. Neither choice permits use of the old
+verifier, its image or the two full upstream archives.
+
+Two choices go with this sign-off. **Optional names and order need
+independent evidence** (R1.2), even if that stops selection again.
+**Uncleared text stays out of model sessions** (R1.4); the later
+review cannot repeat the reading of removed text. Counting optional
+names and order as functional notation, or granting wider access,
+would require a different proposal before sign-off.
+
+### R1.1 Why both inputs
+
+In the first selection a passage in comments in both of these files
+matched 427 characters of the working paper, including prose and
+punctuation, after folding whitespace alone:
+
+| At the revision in section 1 | Why the old rule stops |
+| --- | --- |
+| Cerberus, `frontend/model/undefined.lem` | The top-level `Makefile` names it in `LEM_CABS`, an input to the generation for `prelude-src`, which the verifier's `Containerfile` runs before building CN. It is outside the two files of section 2 item 3. |
+| CN, `coq/Cerberus/Undefined.v` | Section 2 item 1 covers the whole archive, whether or not this file is compiled. The plan allows no change to that archive. |
+
+The paper is WG14 N1570, PDF page 586 counted from the start of
+the file, PDF SHA-256
+`208969fec021e4f4ce87a1873765298c73e7bbb5209b1c5868967c7adfc8492e`.
+The comparison used two layouts. The passage in the second, with
+whitespace runs replaced by single spaces, has SHA-256
+`2042e4d94882cd6a4ef94b39b8eca367ccc99b99d8b17937b65ca967b2f4e23d`.
+No use of a passage in an executable is inferred.
+
+There is more to check than comments. In Cerberus the first search
+also found matching text inside a string in `quote` in
+`ocaml_frontend/pprinters/pp_std.ml`, and matches in runs of C
+declarations. It flagged 28 of 367 provisional Cerberus files, three
+files in CN, two in `herdtools7` and none in `monomorphic`. These are
+leads, not decisions on 33 files. A match alone establishes neither
+origin nor rights. No match does not establish absence.
+
+### R1.2 What counts as an extract
+
+For this project an extract is wording or editorial material taken
+from the draft, including a copied sentence or fragment, a quotation
+split across literals, a note, example, caption, or a table or list
+reproducing the draft's presentation. A different encoding, spelling
+of whitespace, container, file type or intended use makes no exception.
+Treat matching substantive prose as an extract unless the review
+establishes an independent origin. Do not paraphrase it to pass a
+search. This is an input rule, not a ruling on copyright.
+
+For **every** candidate file and notice, record the origin, purpose,
+evidence and outcome. For every input proposed for use, record the
+exact terms. Leave unaffected bytes unchanged. For each flagged
+span in a required file name the file and its digest, byte range,
+reference, reason and disposition. Decide omissions first, then
+each match:
+
+1. **Omit** a file not needed by the build, installation, use or
+   notices. Record the path and reason, and bind earlier leads on
+   omitted files to this exclusion. Do not fetch an omitted file to
+   repeat a match. Do not omit the evidence of a licence or exception.
+2. **Keep unchanged** a bare identifier, filename, clause or paragraph
+   number, or incidental common words shown not to be a quotation.
+   For an interface, account for the sequence as well as each
+   declaration. Keep matching notation only where the interface
+   requires it or its independent origin is established. Text in
+   or beside a declaration still needs a decision. Never change a
+   declaration to clear a match.
+3. **Remove or replace** an extract only as R1.3 permits, keeping
+   the evidence of its location and the disposition, not its text.
+4. **Stop** for anything else: an unresolved attribution, unclear
+   rights, necessary draft wording, a notice that would have to change,
+   or an edit not shown to preserve the operation of the tool.
+
+**Required by the interface** means a specific rule or dependency
+forces that spelling or relative order. Cite the rule or the use
+that would break, such as a public name, a type needed before use
+or the layout of a structure. If a parameter could be renamed or
+neighbouring declarations exchanged without changing the interface,
+that choice is not forced. For matching optional names, ordering or
+grouping, require evidence of a separate source for that choice and
+the sequence, with its terms, or stop. A package licence or another
+copy of the same sequence is not evidence of independent origin.
+This test is by inspection, not permission to try different source.
+
+Every retained input must separately meet [open tooling](open-tooling.md),
+including the required uses, modification and redistribution. Check
+the authority to make the proposed edits **before making them**.
+Before building, check component exceptions and the terms for
+generation, linking, installation and the combination. Check the
+actual outputs as they become available. A file's main licence,
+public availability or the decision to omit a passage does not
+supply missing permission.
+
+### R1.3 Permitted changes to the two upstream inputs
+
+The scope is the two commits in section 1 only. In each, use a
+positive list of individual regular files, including the applicable
+notices and the package, generation and installation metadata.
+Keep the reference implementation and runtime, CN's library and
+solver choices and CN's declared dependency on the Cerberus revision.
+No package-manager resolution. Document the dependency of each file
+and check the build's actual reads and installed outputs against the
+selection. A file needed only for a notice still belongs.
+
+- **Cerberus.** The three `tools/` files excluded by section 2 stay
+  excluded. Keep both changes to `util/dune` and
+  `util/cerb_diagnostic.ml` specified there. Include
+  `frontend/model/undefined.lem` only after removing the draft
+  passage and dealing with every other extract. Treat the printer
+  separately from the table loader.
+- **CN.** Propose to omit the Coq tree and test inputs, including
+  `coq/Cerberus/Undefined.v` and `coq/Cerberus/Implementation.v`.
+  Establish from the pinned rules that the exclusions are possible;
+  stop if a required input would be lost. Keep the exception list,
+  the applicable notices and the original rules for all required
+  targets. Neither its verification logic nor its tests may be
+  rewritten. The project's CN fixtures all stay.
+
+The only additional edits in a required file are these two classes.
+Each must be authorized by its **use**, not a filename match:
+
+| Kind | Permitted operation | Required check before building |
+| --- | --- | --- |
+| Ordinary prose comments in the selected sources of either project | Blank just the recorded prose bytes. Keep the comment delimiters, nesting, byte positions, tabs and line endings. | Establish comment boundaries under the actual language and preprocessing rules. Compare tokens and locations outside the prose. Exclude annotations, contracts, directives, line continuations, generator instructions, notices and comments interpreted as data. |
+| Quotation strings used only for diagnostics in the Cerberus front end, its printers and reference driver, or CN's diagnostics | Change only the payload to its clause and paragraph reference, with the same association to the error. Keep the keys, delimiters, control flow, interface and format arguments. | Trace each source use and each generation rule. Check literal boundaries and escapes. Require a known reference and display-only use. No change to lookup, comparison, control, parsing, reporting of a cause or machine-readable results. |
+
+Merely copying a comment into another ordinary comment is not
+interpreting it. Check that property in the rule first and again
+in the generated file. If a role cannot be established from the
+source and rules before building, stop. A build is not permission
+to find out by running uncertain input.
+
+For example, the match in `pp_std.ml` requires checking the callers
+of `quote`, not just reading its definition. A quoted string that is
+also a key, a constraint, a return value used in a decision or a
+protocol field cannot be treated as display text. A match in a
+runtime description, a model or a header that is not removable under
+the table and cannot be kept under R1.2 stops the work. No other
+source, build rule, generated file, binary or test expectation may
+be edited to make the selection work.
+
+### R1.4 How the owner checks a selection
+
+1. **Name before reading.** Verify each pinned commit object and its
+   tree, including the Cerberus tree in section 2. Derive and bind
+   CN's tree from its full commit, not from an archive name. Check the
+   modes and object IDs down each path. Inspect only named candidates,
+   never the three draft files, omitted files or a whole checkout.
+   Check every member and link target in the original `herdtools7`
+   and `monomorphic` inputs. Resolve both earlier `herdtools7` flags.
+   Neither of these two archives may be edited or reduced.
+2. **Find and account.** In the owner's source assessment alone,
+   compare with the paper identified in R1.1, in memory. Check the
+   document digest before use. Repeat the first search: consecutive
+   runs of at least twelve case-sensitive ASCII letter, digit or
+   underscore tokens on a page after Unicode NFKC normalization.
+   A token is a maximal run of those characters. Check candidate
+   matches independently against the page layout. Also inspect across
+   page and line breaks, hyphenation, comment markup, escapes and
+   adjacent strings. Account for shorter or interrupted passages in
+   all prose, quotations, examples and tables. Check generator inputs
+   and rules now, generated output only when it exists. Account for
+   every prior lead by a decision or documented omission, and every
+   new lead. A missed known match in a selected file or incomplete
+   inspection fails. Twelve is a search aid, never a minimum length
+   for exclusion.
+3. **Separate inspection from admission.** Only local, non-logging
+   programs on the owner's workstation may handle the paper and raw
+   candidate text, transiently in memory, for comparison, checks and
+   permitted transformations. Obtain a named file requiring edits
+   directly from its immutable public source. Never execute uncleared
+   input. Neither an owner nor a reviewer may put uncleared text in
+   a model session, prompt, tool output, log, worktree, cache, mirror,
+   patch, test or onward transfer. This includes errors and traces.
+   Retain no paper text or index of its contents. Neither the paper
+   nor a document reader becomes a build, suite or restore dependency.
+
+   The owner judges from cleared material and non-text evidence:
+   locations, token kinds, delimiters, dependencies, identities,
+   comparison results and reasons, not the removed words. Record
+   the local procedure, tools, coverage and limitations. A negative
+   search alone cannot clear prose. If these facts cannot decide a
+   case, stop; do not assume access by another reader or a manual
+   step by the responsible human.
+4. **Fix the exact changes.** Before either preparation, freeze the
+   inventory and the comparisons to perform. For every edit record
+   project, pin, path, original blob and SHA-256, byte range and its
+   digest, class, replacement operation, reason, check and expected
+   whole output SHA-256, calculated separately in memory from those
+   ranges. Bind all edits to the original offsets, disjoint and ordered.
+   Check the resulting file independently: every byte outside those
+   spans identical, the exact replacement at each span and all
+   notices intact. Refuse a missing, extra, repeated or ambiguous
+   operation. Do not run a general text stripper.
+5. **Before either build**, check the complete proposed files again,
+   not just changed spans. Check every source, metadata object,
+   inventory, edit and classification. Freeze the exact checks,
+   including the diagnostic expectations, before the trials.
+6. **During each trial and later build**, compare generated material
+   with the rules already read. Check each generated use, actual
+   dependency, installed file, receipt, layer, log and program. Apply
+   R1.2 to the four sources and what comes from them. Retain section
+   3's inspection of **all** layers: check the pinned base and RPMs
+   by their own digests, licences and inventories, and check for
+   unexpected content, including the excluded table. This is not a
+   new source assessment of every base package. An unexpected read,
+   unresolved use, remaining extract or licence gap stops the run.
+   Do not promote the trial's code or products.
+
+**Trust and review.** The independent implementation review checks
+the permitted retained material, coverage of the inventory, spans,
+digests, checks and reasons for each decision. It cannot independently
+read what was removed or establish that no passage was missed. Those
+judgements rely on the owner's local assessment and its bound evidence.
+Neither reviewer nor owner can grant missing rights.
+
+Check the original against the upstream object in each of the two
+independent preparations. Keep the clean member bytes, original and
+resulting identities, path trees, exact recipe, notices and checked
+change record. Bind the record and every resulting member digest to
+the inventory pinned in `sources.txt`. At a cache hit, on a seed
+and in an offline restore, check those bindings, reconstruct both
+archives from the clean members and check each archive against its
+pin. Never obtain an original excerpt to complete a restore. The
+initial binding of original to edited bytes remains trusted; a
+restore cannot recover the removed material.
+
+### R1.5 What must pass
+
+The two independent preparations and the second archive reader in
+section 2 item 4 apply to **both** subsets. Require identical members
+and identical archive bytes per project. Both complete trial builds
+must use those inputs and pass the first exit of section 2. No old
+binary serves as an oracle. At fixed inputs compare the actual
+programs, installed libraries, runtime and dependency lists, and
+account for every difference. Test a valid input and each changed
+diagnostic path against expectations fixed in advance, exercising
+the library, the driver and CN. Check each changed printer mapping
+directly, even where a driver does not reach it. Require the same
+source location, category, clause, cause and status, with the
+reference instead of quoted text. A missing warning, an extra line,
+a wrong clause or a different outcome is a failure.
+
+Use synthetic data only, with the expected outcome and reason fixed
+before each exercise. Keep two records:
+
+- **Assessment, before selecting.** Exercise the search and the
+  owner's decisions on a short passage, a page break, a quotation
+  split across strings, a notice, an annotation, a copied comment,
+  a string used for a decision, a bare reference and a declaration
+  sequence. Require the distinctions in R1.2 and R1.3.
+- **Automated refusals, section 3.** Check the handling of the
+  recorded dispositions, byte ranges, hashes and synthetic markers,
+  not the truth of a licence or a judgement about language. Refuse
+  crossed project identities, an unlisted member, stale input or
+  output, an overlapping edit, an edit of a protected range, a
+  changed declaration or token, a retained marker, either old
+  archive form under a new name or a seed or restore missing its
+  provenance. Require the intended reason and a passing unchanged
+  control for each. Passing is not evidence that the owner identified
+  every extract.
+
+### R1.6 Decisions that replace earlier ones
+
+All provisions in the 477 lines accepted at `908c8a90` stand **except
+for these specific changes**. Apply the same rules to both derivatives
+where the original speaks of one. In particular, the original ban on
+committing external source or executables, the fixed tar and gzip
+encoding, the second reader, the checked backup, the first exit and
+every requirement to repeat checks stand.
+
+| Provision above | Only change if signed |
+| --- | --- |
+| Section 2 item 1, the whole-archive check, the stop on a hit and the three unchanged inputs | Select CN by file like Cerberus. Inspect `monomorphic` and `herdtools7` whole and keep them byte for byte. R1.2 decides what is an extract. An extract must be excluded before admission. A lead can be resolved under R1.2 to R1.4; an unremovable extract or uncertainty still stops. |
+| Section 2 item 2, acquisition from a checked copy | A checked copy may supply an unchanged, cleared file. For material needing removal use R1.4's transient inspection only. Neither full archive may serve. |
+| Section 2 item 3, two files only and no change to CN's source | Add only R1.3's omissions and two classes of edits. The two original diagnostic changes remain mandatory, including refusal of supplied tables and no substitute document. Outside these operations require unchanged bytes, including in runtime and model files. No change of semantics or solver choices. |
+| Section 2 item 4, the two edited files and the upstream bytes of all others | Bind **every** changed file before and after and check every edit exactly once. Require upstream bytes for each other selected file. |
+| Section 2 custody and section 6's maintenance decision | The Beryllium owner maintains both selections, the original edits and only the added operations above. Keep both full archives held separately. |
+| Section 3, the single changed row and the three unchanged rows | Four six-field rows. Give `cerberus` and `cn` distinct derivative identities, each with its full upstream commit and version suffix, fixed local recipe identifier, archive name and SHA-256. The other two rows stay unchanged. No URL fall-back for either derivative. Bind both inventories and the assembler by digest; check both on fresh preparation, cache hit, seed and restore. |
+| Sections 4 and 6, the common repair and M8's D-7 item 1 and D-10 | Substitute the two derivatives in the one image. Use the files already named in section 6: `cerberus-files.tsv` and `cerberus-source.py` cover both projects, with the project in each key. `verifier-record.py` checks both receipts. `test-verifier-inputs.py` holds the new cases. No additional project file or tool role. |
+| Section 5, keeping every other refusal unchanged | For any refusal whose **display** R1.3 changes, freeze its exact reference-only form before execution, with the same checks as for the store through a pointer to `const` data. All other forms and every required outcome, cause and location stay fixed. |
+| Sections 5 and 6, the limited change of M22's tool inputs | Apply the same amendment to both source identities and the new image in the named provisions of M22's plan and design, including succession, custody and the baseline comparison. Bind both in the manifest, host record and restore. The suite builds the translator against the image's libraries and stages the Cerberus derivative for the reference driver. CN runs as the earlier regression, not a new proof method. |
+
+**Limits and order.** Keep section 6's separate limits of 2,800
+program lines and 3,600 test lines and the same unit of count. Each
+hand-written inventory or edit rule counts as program text. A row
+generated from those rules is data only if regenerated and checked,
+not if a hand-written choice is merely reformatted. Per-file assessment
+records outside the change are evidence, not a source of hidden rules.
+The two sources share one recipe format and one checker. Section 6's
+high estimates leave 650 program and 800 test lines to the limits.
+Those margins may not suffice. Project the count, including tests
+and likely review fixes, from the actual inventory before writing
+the counted changes. Stop before a projected excess.
+No change to the reviews of the common repair and M22, to section 4's
+comparison and re-proof, or to the separate sign-offs.
+The full verifier remains required for MVP 2.0. The release still
+waits for the end of M12, the supervisor-domain work, and the signed
+refresh. M22's qualification and selection remain separate. No result
+transfers.
+
+### R1.7 Review record
+
+One independent automated reading of this revision raised four
+material points and three minor ones. All seven were addressed.
+The changes define the rule for optional names and order, restrict
+access to uncleared material, specify which earlier requirements
+change, separate the checks before and during each build, distinguish
+judgements from automated tests, correct the description of the
+suite and authorization, and retain the original counting rule.
+The owner checked the changes without a second round. The reading
+covered the plan, not the external inputs or their terms.

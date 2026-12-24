@@ -2324,6 +2324,11 @@ public push now.
   before MVP 2.0, then a separate qualification on M22's examples.
   No change to a tool role or a claim. Proposed and accepted on
   2026-12-24 at `908c8a90`. The old archive and image stay on hold.
+  [Revision 1](mvp-verifier-inputs-plan.md#revision-1-selecting-both-source-inputs),
+  proposed on 2026-12-24 after selection stopped, covers both
+  Cerberus and CN. It would reopen selection, then two isolated
+  trials if the inputs and terms pass, then the common repair only
+  if both trials pass.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its
