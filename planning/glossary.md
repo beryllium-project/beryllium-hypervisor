@@ -221,7 +221,7 @@ status and the [roadmap](roadmap.md) for the live decision queue.
 | **bounded proof** | Proof restricted to a declared abstract model, finite configuration, selected bytes, or exact obligations | Model 0.1/0.2 and R7 use bounded proof claims | Do not shorten this to "Beryllium is formally verified" |
 | **Rocq / Coq** | Rocq Prover, formerly Coq | Primary open proof ecosystem for Beryllium models and future refinement work | Current Rocq results do not prove runtime C or hardware |
 | **Sail** | Language and ecosystem for executable ISA semantics | Reference for supported RISC-V behavior; mainline H-extension semantics remain incomplete | Do not claim complete H-extension validation from incomplete upstream semantics |
-| **Cerberus** | Cambridge REMS executable C semantics reference | Long-term restricted-C semantics reference | Not a current fixed-TE, Model 0.2, or R0-R8 execution dependency |
+| **Cerberus** | Cambridge REMS executable C semantics reference | Long-term restricted-C semantics reference; CN also uses its library. The [verifier maintenance plan](mvp-verifier-inputs-plan.md) proposes a build without draft text | Not a current fixed-TE, Model 0.2, or R0-R8 execution dependency |
 | **CN** | C verification workflow associated with Cerberus/Rocq research | Research/pilot candidate | It is not a load-bearing current proof |
 | **CBMC / Frama-C** | Bounded model checker and C analysis/verification framework | Research pool and possible future bounded checks | Neither proves the current runtime or hardware |
 | **exact-byte proof** | R7 proof/evidence over selected linked words, relocations, and finite transitions | Accepted at exact R7 target | It is not source-level refinement, compiler correctness, or whole-image proof |

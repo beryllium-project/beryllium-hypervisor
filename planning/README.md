@@ -2318,6 +2318,11 @@ public push now.
   succession plan for Cerberus as adopted. Stage 3 is left. Its
   sign-off authorizes M22-4, the build, and M22-5, the words and the
   gates. Proposed 2026-12-22 and accepted on 2026-12-23 at `d45966bf`.
+- `mvp-verifier-inputs-plan.md`: [verifier maintenance without C draft
+  text](mvp-verifier-inputs-plan.md). A source subset for the common
+  library, a clean build and repeat of the existing verifier checks
+  before MVP 2.0, then a separate qualification on M22's examples.
+  No change to a tool role or a claim. Proposed 2026-12-24.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its
