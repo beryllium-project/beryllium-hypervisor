@@ -2328,6 +2328,10 @@ public push now.
   accepted on 2026-12-24 at `be1123f9`, reopened selection for both
   Cerberus and CN. Selection stopped at a required Cerberus header
   under the rule for optional names and order. Neither trial ran.
+  [Revision 2](mvp-verifier-inputs-plan.md#revision-2-independent-inputs),
+  proposed on 2026-12-24, would assess both selections together and
+  allow independent whole files under two rules, without changing
+  an upstream declaration in place. No input is cleared by the proposal.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its

@@ -805,3 +805,486 @@ judgements from automated tests, correct the description of the
 suite and authorization, and retain the original counting rule.
 The owner checked the changes without a second round. The reading
 covered the plan, not the external inputs or their terms.
+
+## Revision 2: independent inputs
+
+**Proposed, 2026-12-24.** The responsible human accepted Revision 1
+at `be1123f9`. This proposal leaves the signed text above intact.
+It takes effect only on his sign-off of the commit adding it on the
+public `main`. Until then selection stays stopped.
+
+**Decision in brief.** When a required file cannot be cleared, keep
+it out. Try to replace **the whole file** from an independent, open
+source. Do not edit the disputed declaration, drop the check that
+needs it or infer permission from similarity. Keep both tools at
+their named revisions. There are two narrow ways to supply a file:
+a traced original with the same operative bytes, or a new
+declaration-only header made from an independent interface. Neither
+allows a different implementation. **A list of blocked paths is a
+likely result**, particularly for files containing active code.
+
+Signing would authorize **one assessment across both selections**
+under these rules, bounded at 80 elapsed hours from its start.
+Report the obstacles together. If every input, use, term and cost
+check passes, proceed to both offline trials without another decision.
+This keeps the **shared trial**: a file needed only by the reference
+driver can still stop the repair needed for MVP 2.0. Both trials
+must pass before section 3. No source is approved by the signature.
+The common repair still needs its own review, checks and sign-off.
+The alternative is to keep the hold. No working replacement has
+been established.
+
+### R2.1 Why a whole file
+
+The verifier's `Containerfile` builds the install target including
+`cerberus-lib`, then installs that package. The second install rule
+in `runtime/dune` at the Cerberus commit in section 1 requires
+`runtime/libc/include/ctype.h`. The header is 326 bytes, SHA-256
+`d6cb7480fc8903910c119f878766cc128b365b5d83f2e22545d12d71a68938ed`.
+It has an include guard and 14 function declarations. No ordinary
+comment or diagnostic string can be changed to resolve the issue.
+
+Two groups of complete declarations, four and two, match the paper
+in R1.1 on PDF page 495, including punctuation, in both layouts
+after folding whitespace alone. The groups occupy bytes 37 to 116
+and 257 to 297, from zero with the end excluded. The parameter
+names and the order of the independent declarations are optional.
+An alphabetical order is not evidence of origin. The notices and
+the history examined did not establish a separate source with terms
+for those choices. Selection stopped under R1.2. Neither trial ran.
+This says nothing about infringement.
+
+The earlier search still has 394 ranges in 27 other Cerberus files
+not decided under Revision 1. They are not 394 extracts. Nor have
+the three proposed CN omissions been established. Solving one header
+does not clear a package.
+
+### R2.2 One inventory before a build
+
+1. **Start again with the assessment exercises** in R1.5 and R2.6.
+   Then make a single inventory keyed by project, full commit and
+   path. Start from the four pins in `mvp/tools/verifier/sources.txt`
+   at `be1123f9`. Check their identities again. For CN the tree at
+   the full commit is `6a280271b89631433c028ca3e6df95ed7975619b`.
+   The short reference to **Cerberus** in `cn.opam` must agree with
+   the full Cerberus pin in section 1, which governs. Neither full
+   archive of Cerberus or CN is a source. Keep the three excluded
+   files out.
+2. **Account for all uses**, not just compilation: generation,
+   installation, both tools' runtime searches, preprocessing,
+   checks, diagnostics, licences and notices. Trace from the pinned
+   rules for the common image and the separate driver. Mark each
+   path as image only, driver only, or both. Take the items with no
+   replacement route first. Record the reason for each omission;
+   do not read omitted files. Keep the two mandatory diagnostic
+   changes. Apply R1.2 to R1.4 to each file, including notices,
+   and account for every previous lead and new one. Repeat the
+   whole checks of `monomorphic` and `herdtools7`.
+3. **Separate a refusal from the end of the inventory.** For a file
+   with unresolved origin or unclear terms, refuse that input and
+   every use that depends on it. Record the exact obstacle, affected
+   paths and roles. Only independent, non-executing assessment of
+   other items and the alternatives below may continue. Where a
+   missing rule obscures its dependencies, mark the entire affected
+   part unknown. A failure of the comparison, confidentiality,
+   identity or coverage controls themselves stops the assessment
+   immediately. Return the failure and what was reached. No repair,
+   repeat or inference from the missing results under this decision.
+4. **Make one return.** For each required path record exactly one
+   outcome: original, edit under section 2 or Revision 1, independent
+   file, new header or blocked. A replacement resolves a path, never
+   the refusal of the old file. Record omissions separately. List
+   every alternative considered and the reason for its outcome.
+   Include the counts and projection in R2.7 even on a stop, with
+   unmeasurable work identified rather than counted as zero. One
+   unresolved path, notice, use, term or inventory gap blocks **both**
+   trials. Return the whole list and impact to the responsible human,
+   not a request to decide each match. A changed dependency or role
+   outside these rules needs a new decision. Do not build a partial
+   selection to see whether the missing part matters.
+
+The scope of substitution is a required regular file of Cerberus or
+CN whose original cannot be used under R1.2 and R1.3. No substitution
+for licences, notices, build rules, package metadata, the two files
+of section 2 item 3, test inputs, approved project sources or
+expectations, or anything in the two unchanged archives, the base or
+the package closure. A blocked item of any of these kinds goes on
+the same list. No move of an upstream commit or of CN's library or
+solver choices. No new executable dependency.
+
+**Bound.** Start the clock at the first work on the new exercises
+after sign-off. Record UTC start and finish. Allow ten eight-hour
+days, counting elapsed time including waits, overlapping work once,
+with no reset on resumption. The bound ends at the recorded freeze
+of the complete selection, terms, comparisons, cases and projection,
+before the two preparations. It is a point for reconsideration, not
+a measured rate: the first inspection did not cover all the paths.
+At 80 hours without that exit, stop and return the incomplete list,
+costs and projected finish. No abridgement or automatic extension.
+
+**Why one set.** Section 2's first exit already requires the library,
+CN and the reference driver. Keep one Cerberus derivative and one
+trial of all three in each preparation. The driver is built apart,
+not installed in the common verifier image. The common repair does
+not wait for M22's qualification, proof code or release. Splitting
+the inputs so a driver-only failure could be set aside would need
+another decision on the pins, custody and re-proof.
+
+### R2.3 Where a replacement may come from
+
+**Identify before reading.** Use only individually named regular
+files from an open, independently maintained public Git source at
+an immutable commit. The same rule applies to the interface source
+for a new header. Record the project, public locator, release if
+any, full commit, tree, path, mode, blob, length, SHA-256, purpose,
+history of the relevant choices and exact terms. Check the Git
+objects down the path as in section 2 item 2. Include the sources
+of generated material and every applicable licence and exception.
+No checkout, floating reference, package resolution or search using
+the original text. Ordinary acquisition only; no contact with
+authors or submission to another project.
+
+**Inspect without disclosure.** R1.4 applies to **both** sides. Only
+the owner's non-logging processes on the workstation see uncleared
+bytes. Assess each notice and item of history separately first,
+using public identities, non-text facts, exact comparisons to already
+cleared notices and the inspections of R1.4. Release only what that
+evidence positively clears for the intended use; a search miss never
+suffices. Use cleared records and non-text evidence for the file
+assessment. If the origin or terms cannot be decided that way, refuse
+the source. Never execute an uncleared input, including its compiler
+directives, build rules, generator or tests. Compare the original
+as data only. No old image or program as an oracle.
+
+**Rights before use.** Establish the authority for each operation
+before it, including inspection, copying, modification, generation,
+linking and redistribution. Apply [open tooling](open-tooling.md)
+to the source, the supplied file and the combination, with commercial
+and government use. Preserve every required notice, including those
+of the surrounding package and the new input. Record where each
+notice travels in the archive, installation and retained materials.
+If a notice cannot be kept in the permitted form or the combined
+terms do not work, refuse the input. No licence is assigned to
+someone else's work by the recipe.
+
+**Fix the need.** For B below, before ranking suppliers, make an
+unordered set of required public names and their complete function
+types and linkage. For each fact cite the independently cleared rule
+or use that forces it, by source identity and byte range. Include
+an externally required guard on the same terms. The assessor may
+pass **only** these forced facts, with their citations, the public
+path and the role. No facts derived solely from the refused file,
+no prototype parameter names or original sequence. The set must
+cover the entire public interface, not just current calls. An
+unexplained entry or incomplete coverage blocks B.
+
+**Bound the search.** From documented origins, coverage of the
+required facts or role, maintenance and terms, rank at most two
+sources per path, breaking ties by public locator in byte order.
+Record the ranking before comparison with the refused file. Freeze
+the two candidates independently before either comparison, if there
+are two. Take the first that meets all requirements. No source found,
+or neither usable, leaves the path blocked. No repeated search or
+change of a candidate driven by the comparison.
+
+**Establish independence, not just difference.** Following a
+specified interface is distinct from taking the paper's expression
+of it. Apply R1.2 to each supplier and its inputs. For each
+non-forced choice record the introducing commit, author, source
+and terms. Follow imports to their sources. If a choice matches the
+paper or the refused file, also require a supplier record showing
+who made that choice and from what independent material. This
+includes a single optional name in the same role, any pair of
+corresponding declarations in the same relative order, even with
+intervening entries, and any shared grouping of two or more.
+One record can cover a complete sequence if it explains the
+sequence and all those choices. No word-count threshold.
+
+An earlier date, different repository, fork, permissive label or
+matching digest alone does not suffice. Refuse an untraced common
+copy and any derivation from the refused material or the paper's
+expression. For A a documented source **from which** the upstream
+project imported its file may qualify; the reverse does not.
+
+**Keep the two sides apart.** The preparer is an isolated local
+program with an input list and no network. Give it the applicable
+construction rule, the cleared independent inputs, and the limited
+facts above, not this page with R2.1, earlier outputs, patches or
+session history. No human or model supplies a missing token or
+reconstructs a declaration from memory. Record the program, inputs,
+separation, method and dates. Freeze each replacement, its contract
+and independent test oracles before comparing with the original.
+Only the assessor performs that comparison and checks for matching
+choices against the refused material. Do not feed the differences
+back to the preparer. If separation cannot be shown, refuse it.
+
+### R2.4 Two tests for a whole file
+
+Keep the exact destination, mode, installation path and consumers.
+Do not overlay files on an extracted tree. The refused member has
+no place in either archive. Supply the selected member once at its
+original path. There is no partial replacement or second source
+for the same path.
+
+**A. An independent file.** This is deliberately narrow. For
+example, a supplier's traced original might predate a same-length
+change of ordinary prose in a copy we lack permission to edit. Use that
+original only if the differences fit the following rule; no general
+alternative for active code is offered. Take the complete file
+unchanged from its independent pin. Establish that every byte and
+position is the same except for ordinary comment prose, assessed on
+both sides under R1.3. Require the same comment boundaries, nesting,
+line endings, tabs, lengths, tokens and token locations. Every
+notice and interpreted comment must agree and remain lawful. No
+changed literal, directive, annotation, declaration, operation, data
+table, model choice or control flow. Check each generator and use.
+The file must pass in its own right, not as another copy. Do not
+apply a second edit to it. If even identical operative text lacks
+evidence of independent origin where required, this route fails.
+
+**B. A new interface header.** For a header under Cerberus's
+`runtime/libc/include/` or CN's `runtime/libcn/include/` only, make
+the whole file afresh from a separately sourced interface. The
+original and the generated header, not the supplying document,
+must each contain only an ordinary include guard, blank lines,
+ordinary comments, the notices of R2.5 and independent, fully typed,
+non-variadic external function prototypes using built-in scalar
+types. Apart from the guard reject definitions, directives, macros,
+annotations, attributes, conditional contents, type and object
+declarations, and any unrecognized construct. Do not edit names
+or reorder lines in a vendor file.
+
+- From the cleared source alone derive a positive table of public
+  names, linkage, result types and ordered parameter types. Require
+  one explicit entry per required name and no implicit type or
+  conversion. Select by equality to the forced facts. Extract each
+  row by program from named byte ranges of the cleared supplier;
+  resolve neither ambiguity nor a missing fact by hand. Use the
+  supplier's independently documented order restricted to that set.
+  Generate no optional parameter names. Bind the table, its
+  derivation, rendering rules, provenance, notices and
+  full output. Generate from an empty output, never from old tokens.
+  A separately written checker reads the generated file back
+  against the independent source, not just the table. It shares
+  no parser, table construction or rendering code with the generator.
+  A reviewer must be able to repeat both steps on cleared inputs.
+- Preserve an externally required guard exactly from the forced facts.
+  Otherwise derive a private name from the project and path by one
+  frozen rule. For a different name, check **both** names in every
+  context, including generated uses, token construction and macro
+  inventories. Refuse a collision, a predefined name, a test,
+  definition, removal or expansion outside the guard, or any other
+  observation by a consumer. Require identical protection against
+  repeated inclusion. No other macro change.
+- Compare the complete original and supplied interfaces locally
+  before either preparation. Require the same public names, types,
+  linkage, arity, parameter order, calling convention and
+  visible preprocessor effects. Account for every token. The only
+  permitted differences are the private guard above, optional
+  prototype parameter names, order of independent declarations,
+  non-operative spacing, ordinary prose and notices under R2.5.
+  Establish the absence of an ordering dependency by inspection;
+  no changed name binding, scope or lookup outside the prototypes.
+  For a choice that matches the paper, including order, require the
+  independent evidence of R1.2. A sorting rule alone does not
+  supply it. Never permute until a search passes.
+- Check every use, including indirect and repeated inclusion and
+  use as generator data. Account for predefined and caller macros,
+  substitutions in names and types, includes, source positions and
+  any observable order or spelling, including in diagnostics. A
+  consumer that depends on a permitted difference, an unknown
+  context, or a case that cannot be checked statically without
+  running the original blocks replacement. The comparison is for
+  these tools and uses, not general interchangeability of C headers.
+
+Dependence includes any change to acceptance, type, value, generated
+translation, error category, clause, cause, status, or a reported
+location. Preserve **all** existing diagnostic checks, even inside
+the header. A position change that would move any such report is
+a refusal. For the new header probes alone, fix positions inside
+the new header from its frozen bytes before execution; compare them
+exactly. No exemption for a location outside it. R1.6's allowance
+for the display of a quotation remains confined to R1.3.
+
+For the required file of R2.1, B is a candidate rule only. Its
+shape alone establishes neither a supply of the necessary facts nor
+agreement in every use. A file mixing declarations with active code
+cannot take B. For a blocked runtime, generator input, diagnostic,
+model or implementation that cannot take A or B, record the exact
+operation, the independent source if one exists, what must be
+compared, and why the present rule fails. No rewriting a library,
+replacing the C semantics or retiring CN by this decision.
+
+### R2.5 Bind the independent inputs
+
+Keep R1.6's four rows. The two derivatives are identified as
+project derivatives, **not** the originals. In `cerberus-files.tsv`
+bind for each replacement:
+
+1. the original project, full pin, path, mode, blob, length and
+   digest, the refused ranges with their digests and reasons, and
+   the rule requiring this member;
+2. a distinct source identity for every supplier, its Git and
+   notice records under R2.3, the relationship to the destination,
+   A or B, and the evidence of origin, separation and rights;
+3. the frozen comparison, all roles and contexts, expected interface
+   and behaviour, method, tools, outputs and recorded decision;
+4. the construction, all of its cleared inputs and the expected
+   mode, length and SHA-256 of the final member. Bind every record
+   by digest, not a reference to a mutable assessment directory.
+
+**Terms and notices.** The project's new header text is
+`GPL-3.0-only`, subject to the rights check above. Keep separately
+the terms on everything used to generate it. In B allow required,
+cleared notices as intact, non-interpreted comments, not ordinary
+editable prose. Never edit or discard an existing notice. For A
+and B allow additional required notices as regular members only,
+one per distinct notice in that derivative, under `BE-NOTICES/`
+inside the single archive root, named by the SHA-256 of their
+unaltered bytes. Bind their sources and each association. Refuse
+collisions, links, missing or extra notices, and any use as code
+or generator input. Install them with the package under its prefix
+in `share/doc/beryllium-verifier/` by project and digest. Check them
+in both trials, the image and driver installations and every restore.
+If the terms require another form not provided here, refuse the file.
+
+For the two derivative rows the single licence field in `sources.txt`
+is an inventory key, `LicenseRef-Be-Cerberus` or `LicenseRef-Be-CN`,
+not an assertion of one licence. Require the corresponding complete
+terms, exceptions, component mapping and notice digests in the bound
+inventory. Check that resolution on the host, in the image and in
+M22's manifest. Do not change the two other rows.
+
+The working paper and raw inspection data never become build inputs.
+Only cleared material, non-text decisions and public identities may
+be required for reproduction. Store no external source in the
+project. Use `cerberus-source.py` for both selections, the independent
+read-back and assembly, `verifier-record.py` for the receipt and
+comparisons and `test-verifier-inputs.py` for tests. Keep the two
+derivatives' full identities and bind their inventories and assembler
+in `sources.txt`. A supplier's change is a pin change even if its
+output bytes do not change. No implicit updates or network fall-back.
+
+For the assessment and trials use disposable comparison programs
+only; retain their source and synthetic cases as evidence. In the
+repair write the original-side structural comparison afresh in
+`cerberus-source.py`, for local preparation only, with its synthetic
+cases in `test-verifier-inputs.py`. Never pass the original to the
+builder, a cache, the image, a test or a restore. The comparison
+returns non-text facts only. The owner's separate assessment of
+provenance, prose and terms is not a feature of the build tool.
+
+In each independent preparation check the original binding as in
+R1.4 and separately check the entire independent source chain and
+recreate each member. Retain only cleared source bytes, the approved
+construction, path objects, notices, evidence and resulting files
+in the new holdings. Include every supplier in the separate backup,
+restore and succession rules. On a seed, cache hit or offline restore,
+verify the records and independently recreate every replacement from
+the cleared sources, not from a previously generated header. Compare
+with the pinned product, rebuild both archives, check them with the
+second reader and verify both complete digests. Never retrieve or
+reconstruct the refused bytes to restore. As in R1.4, the original
+inspection and origin judgements remain trusted. A missing source,
+notice, origin record or ability to reproduce stops the affected use.
+
+### R2.6 What must pass
+
+**Assessment exercises before selection.** In addition to R1.5, fix
+the expected decisions and reasons on synthetic inputs: a genuine
+independent supply, a common ancestor behind a renamed copy, missing
+terms, a preparer given an old spelling, an interpreted comment, a
+matched optional sequence without evidence, an independent header
+with the same complete interface, a changed guard, a parameter
+macro, a use sensitive to order or position and a mixed header.
+Include a traced original, a fact without a source range, one name
+too many and one too few, a private guard and an externally tested
+one, a required supplier notice and a notice used as data.
+Include two blocked files in different packages. Both must be
+reported and neither may reach a build. These exercise judgement;
+no program establishes legal rights.
+
+**Before both trials.** Complete R1.4's pre-build steps and freeze
+one set, including all new cases and exact expectations, before
+building anything. Fix positive uses and refusals for each from the
+independent contract, and check coverage against the real consumers.
+No unknown or implicit dependency. For B specify cases for every
+declaration and type, repeated inclusion, macro interactions and the
+expected refusal of incompatible calls. Distinguish a C constraint
+violation from a permitted conversion. Run the cases in each trial.
+
+**In each trial**, on fresh inputs in isolation, keep section 2's
+first exit and R1.5. Trace actual reads through generation, build,
+installation and execution to the new inventory. Verify actual
+search paths, include resolution, macro effects, typed signatures,
+and every affected call and diagnostic against the freeze. Exercise
+the installed library, CN and the separate reference driver, not a
+system header or a stand-in. Where a tool does not use a member,
+show that from its rules and observed reads and test the member in
+its declared role. For A check generated uses again. No changed
+meaning, location, category, clause, cause, result or status. Two
+matching builds alone give no evidence of correct behaviour. Failure
+of a trial or a required control returns to the responsible human,
+with the evidence; no repeat or switch to another supplier.
+
+**Section 3, after both trials pass.** Also test rejection of a
+supplier swap, a false path or mode, an unbound source or notice,
+an old member or a second provider, a stale table, a missed or
+extra declaration, a different type or parameter order, a changed
+macro outside the guard rule, a changed operative byte, a forged
+disposition, reuse of a receipt across inventories, and a restore
+with just the output.
+Include the two name-count errors, missing source range, guard
+collision, changed diagnostic position, invalid licence key and
+missing notice at installation and restore.
+Use synthetic inputs, each with a passing unchanged control and
+the intended refusal reason. Test every approved difference too.
+For a replacement the baseline for R1.5's tampering cases is the
+frozen **new** member. Test the enforcement of recorded decisions,
+not claims of origin.
+Repeat the interface and behaviour checks on the actual repair and
+its fresh restore, never borrowing evidence from the trials.
+
+### R2.7 Exact changes to the earlier decisions
+
+Everything in the signed 807 lines above stands except as follows.
+In particular **uncleared text stays out of model sessions**, the
+old holdings stay out of use, and the accepted tests and limits do
+not move.
+
+| Earlier provision | Only change on sign-off |
+| --- | --- |
+| Section 2 items 1 to 4, section 6's stop on missing permission, R1.2 to R1.4 and the corresponding rows of R1.6 | A refused required input still stops its use. Permit one inventory across independent items and the two whole-file routes of R2.4. No in-place change to any declaration. A replacement has its own identity, not an edit of the original. For it check the full file against R2.4 and R2.5 instead of applying byte-range edits. Keep every check on unchanged and edited members. |
+| Section 2 custody, section 3, R1.4's preparations, R1.5 and R1.6's admission and maintenance | The Beryllium owner maintains the selections, supplier pins, generic construction of B and checks in the same named files. Add R2.5's notice members, their installation, the two licence keys, supplier and construction bindings and R2.6's checks. No further upstream maintenance. Retain both independent preparations and both trials. |
+| Sections 4 to 6, R1.6's provisions for the [M8 pilot](mvp-m8-plan.md) and [M22 formalization](mvp-m22-design.md) | Include the independently supplied members in the relevant derivatives, manifests, comparisons, custody and restores. For M8 D-7 item 1 and D-10 and M22 rule 6, design 4.2 to 4.4, 4.7, 4.10, 5.2, 5.3 and section 6 decision 2, this is the limited additional source authority under the same upstream pins and named project paths. No other change of premise under stops 8 and 15. |
+
+Project the combined cost from the inventory **before the trials**
+and again before writing counted changes. Count each hand-written
+selection, declaration, derivation, notice and comparison rule with
+programs and the added fixtures and cases with tests, under R1.6.
+Include the independent reader and likely review fixes. The old
+margins of 650 and 800 lines have not been shown sufficient. At a
+projected excess stop and return the figures and remaining work
+together. Only the responsible human may change the 2,800 program
+or 3,600 test line limit. No new project path, package, tool
+lock, closure, model, solver, target, image of the monitor or claim.
+
+Keep the full comparison and point of re-proof in section 4, every
+suite and both CN solver choices. No earlier result transfers. After
+the common repair is signed, M22 needs its own fresh qualification
+and restore on controls before a method or target can be selected.
+The release still waits for the end of M12, the supervisor-domain
+work, the signed refresh and every gate at the candidate. No release
+step, board work or publication by this decision.
+
+### R2.8 Review record
+
+One independent automated reading raised two blockers, six other
+material points and three suggestions. The owner checked and
+addressed all eleven. The blockers were the source of required names
+and the guard, and the absence of a place for supplier notices.
+The changes also bound the assessment, separate the preparer from
+the comparison, define the evidence of independent origin, retain
+the shared trial and distinguish the new header probes from existing
+diagnostics. This was a review of the proposal alone. No input or
+licence was assessed in the review.

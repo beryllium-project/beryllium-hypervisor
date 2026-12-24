@@ -760,7 +760,7 @@ export default defineConfig({
             link: '/mvp-m22-design'
           },
           {
-            text: 'Verifier maintenance: building without C draft text (proposed 2026-12-24; Revision 1 proposed 2026-12-24)',
+            text: 'Verifier maintenance: building without C draft text (proposed 2026-12-24; Revision 1 proposed 2026-12-24; Revision 2 proposed 2026-12-24)',
             link: '/mvp-verifier-inputs-plan'
           },
           {
@@ -1580,7 +1580,7 @@ export default defineConfig({
             link: '/mvp-m22-design'
           },
           {
-            text: 'Verifier maintenance: building without C draft text (proposed 2026-12-24; Revision 1 proposed 2026-12-24)',
+            text: 'Verifier maintenance: building without C draft text (proposed 2026-12-24; Revision 1 proposed 2026-12-24; Revision 2 proposed 2026-12-24)',
             link: '/mvp-verifier-inputs-plan'
           },
           {
@@ -2285,7 +2285,7 @@ export default defineConfig({
             link: '/mvp-m22-design'
           },
           {
-            text: 'Verifier maintenance: building without C draft text (proposed 2026-12-24; Revision 1 proposed 2026-12-24)',
+            text: 'Verifier maintenance: building without C draft text (proposed 2026-12-24; Revision 1 proposed 2026-12-24; Revision 2 proposed 2026-12-24)',
             link: '/mvp-verifier-inputs-plan'
           },
           {
