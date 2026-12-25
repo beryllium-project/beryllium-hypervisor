@@ -2333,6 +2333,13 @@ public push now.
   independent whole files. The inventory is complete. Neither route
   established a usable selection. No build or trial ran. The verifier
   and M22's qualification remain on hold.
+  [Revision 3](mvp-verifier-inputs-plan.md#revision-3-a-verifier-without-cn-for-one-release),
+  proposed on 2026-12-25, would suspend the CN contract regression
+  for MVP 2.0 alone. Keep the source copy check and all other suites,
+  check the remaining inputs first, and record the loss of coverage.
+  The remaining archive is not cleared. The exception would lapse
+  on a change to the denial code. No earlier result transfers and
+  M22 would need a separate design decision at its baseline.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its

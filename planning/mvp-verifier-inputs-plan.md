@@ -1288,3 +1288,591 @@ the comparison, define the evidence of independent origin, retain
 the shared trial and distinguish the new header probes from existing
 diagnostics. This was a review of the proposal alone. No input or
 licence was assessed in the review.
+
+## Revision 3: a verifier without CN for one release
+
+**Proposed, 2026-12-25. For MVP 2.0 only.** The responsible human
+accepted Revision 2 at `d4ba2623`. Its inventory is complete. It did
+not establish a set of inputs the project can use. Neither trial ran.
+The existing verifier is still required and still on hold. The
+remaining source archive, for the ordering tests, **is not cleared**.
+
+**Decision.** Give up one independent check of the monitor's C for
+this release rather than wait for a usable supply of CN and Cerberus.
+CN checks the denial decision and its helpers. At the M18 restart
+candidate it closed five of 55 goals, all on helpers. All 44 goals
+on the decision itself stayed open. Of 24 planted changes, the one
+it caught was not unique to CN. But CN alone formed the required
+Z3 and cvc5 solver pair. We would lose that independent comparison,
+not a completed proof. No other tool takes its place. A change to
+the code or interface under that check ends this exception.
+Record CN as **unavailable, not run**, never as passed or as a new
+open result. Make no new claim.
+
+Only the proposing commit on public `main` with the responsible
+human's `Signed-off-by` would authorize this attempt. First assess
+the remaining inputs within 80 elapsed hours. Only if they qualify,
+try the smaller image twice. Only if both trials pass, implement and
+check the change below. Keep the limits of 2,800 program and 3,600
+test lines, with little room for growth. No further instruction
+between passes. Signing the plan would not approve an input,
+accept that implementation or release
+MVP 2.0. The implementation needs its own sign-off. The alternative
+is to wait for evidence of rights or a usable open supply and a new
+decision. Neither choice permits use of the old builds. **M22,
+formalization, stays stopped** and would need a revised design at
+its baseline. M20, the non-Linux runtimes, and M21, the launch report,
+would need a new verifier decision before their landings.
+
+### R3.1 Why the two uses separate here
+
+The release needs the regression checks in `./mvp/mvp verify`. It
+does not need M22's new C reader or executable reference. But CN in
+the release verifier uses the same Cerberus library. Of the 396
+earlier Cerberus matches in the inventory, 394 were on paths shared
+by the image and the separate driver. These include both `ctype.h`
+ranges and exclude one each in the driver's `stdio.c` and `string.c`.
+R2.1's 394 instead exclude the two in `ctype.h`. The inventory first
+stopped under R2.2 item 3: after the controls, the tool tracing uses
+failed on import. On 2026-12-24 the responsible human authorized one
+correction in a copy and one start to finish the static inventory
+only, with no repeat of completed controls or change of bound.
+
+The library's install rules include all eleven flagged headers.
+Only `ctype.h` fit the initial
+shape for R2.4 B, and even there the independent interface facts
+were missing. No source met the conditions for ranking. The problems
+also include prose, strings and operative uses outside the headers.
+Splitting off the driver alone would not help. These are obstacles
+to establishing origin, use and terms, not findings of infringement.
+
+The [first verification plan](mvp-m8-plan.md), M8, tried CN. Its
+D-10 fallback concerned a build that could not be made in the
+pilot's time box. The build succeeded then. Neither that fallback
+nor CN's limited role under [open tooling](open-tooling.md) makes a
+required release check optional. The [M22 design](mvp-m22-design.md),
+4.2, requires a separate decision to change the role. This is that
+proposal, under [the MVP plan](mvp-plan.md), S3-F.4.
+
+For this release, use **one fixed verifier**. No switch to skip a
+suite, automatic fallback on a missing tool, choice by host, or
+second acceptable set of results. The inputs and checks below apply
+together or not at all. An old invocation missing CN cannot satisfy
+them.
+
+**Condition on the code.** The signed commit `55cef26c` has the
+M18 candidate's tree `8a3e3456`. Through `d4ba2623` the text of
+`mvp/src/mvp-sbi.c` from the start through `be_mvp_denial_decide`
+is identical, including `access_fault`, `htinst_accepted`, `inside`
+and `leaf_at`. So are the annotated copy and fixtures. The changes
+in `mvp.h` are comments. This is not equality of the whole unit,
+Makefile or tool lock: management code later in the file, builds
+with a hold and the host tools have changed.
+
+At the first assessment, each move of the base, integration, the
+signed refresh and the candidate, enforce these conditions:
+
+- Compare that whole prefix through the end of the fifth function
+  and the complete annotated copy and fixtures with `55cef26c` by
+  digest. Bind the reference digests in `verifier-inputs.tsv` and
+  check the five functions themselves by name and tokens. Changing
+  both copies together is not allowed.
+- Keep the transitive header set of Leaf A, the denial test and
+  specification, the include order, definitions, target and host
+  flags and compile recipe of that reference. Compare header digests,
+  with exactly one difference allowed: `mvp/src/mvp.h` must have
+  `d4ba2623`'s bytes. Account for the two comment edits, including
+  any effects of changed line numbers. Check the build rules and
+  inputs statically first, then the actual port headers, resolved
+  includes and flags in each new build. Bind the plain context,
+  not a management or restart variant. Check the host tool change
+  separately, including the unchanged mutant selection.
+
+An unexplained input or a difference outside this allowance ends
+the exception. Stop for the responsible human even if a run without
+CN would agree. This is **in addition** to re-proof, not a way to
+accept stale digests.
+
+### R3.2 First exit: eligibility before execution
+
+Start from the signed tree. Fix the controls of item 5 and run them
+first. Confirm the premises below against `d4ba2623`, including
+the exact files, consumers, settings and
+comparison record. Report any drift before proceeding. The earlier
+inventory is a list of leads, not clearance. Do not continue its
+clock, repeat the search for a substitute or reopen either selection.
+
+1. **Exclude the three source inputs together.** No `cn`, `cerberus`
+   or `monomorphic` archive, subset, generated module, program or
+   library from them, including any copy of the quotation table.
+   No retrieval, staging, build, installation, execution or restore
+   of those inputs. Keep the old holdings and records apart, unused
+   as inputs. Do not inspect the old image to check the new one.
+   The project's own annotated C copy, fixtures and historical records
+   are distinct from those third-party inputs.
+2. **One source archive.** The `herdtools7` 7.58 row of
+   `mvp/tools/verifier/sources.txt` stays byte for byte, SHA-256
+   `1b72798457e678dec781ce914c4bd84dc6bae3c3c044cf4257d0974bf7f066ad`
+   for the archive. The verifier needs `herd7` and `riscv.cat` for
+   the ordering tests. Check the entire archive at this pin, including
+   all 3,733 entries, directories and links included, and the two
+   earlier matches in `asllib/bitvector.ml` and `tools/alpha.ml`.
+   Revision 2 found the symbol lists incidental but marked **all
+   3,733 entries blocked** for the terms of the archive or its
+   combination: 3,642 files, 83 directories and eight links. That
+   is not 3,733 adverse findings. Neither the individual notices
+   nor the terms of generation, linking and distribution of the
+   combination were established in full. This attempt must establish
+   a positive source and terms record for each member and the smaller
+   combination. A missing or incompatible grant still blocks it.
+   No edits, omissions or new upstream version.
+3. **Keep the base and package closure.** Check the base by digest
+   and all 481 RPMs against the unchanged `closure.txt`. Revision 2
+   carried these as fixed inputs, not a fresh qualification. Do not
+   re-resolve, upgrade or trim the closure. Some tools installed for
+   the former build may thus remain, including Lem. Account for them.
+   Check for excluded inputs in the base and packages, including
+   their files and dependencies, not just their names. Distinguish
+   the package files from the installed inventory, 613 packages in
+   the comparison record. Keep the workstation's tool lock and the
+   evaluator unchanged.
+4. **Establish permission and reproducibility.** Apply the hard
+   requirements and scorecard of open tooling to the remaining tools
+   in their actual roles. Check origins, notices, exceptions and the
+   terms for the sources, generated material, installation, linking
+   and combination, including modification, redistribution and
+   commercial and government use. Bind the base and RPMs by their
+   exact digests, inventories and terms as in R1.4 item 6. Check the
+   source archive per member, with R1.2's extract rule and R1.4's
+   inspection and confidentiality rules. Only local non-logging
+   processes on the workstation may handle uncleared text, transiently.
+   Establish permission for each operation before it. Keep uncleared
+   text out of model sessions and records. No input is run to settle its
+   eligibility. Public availability, a package label, no search hit
+   or an earlier run does not suffice. The owner's local inspection
+   and judgement remain trusted. No external submission or contact.
+5. **Freeze before trying it.** Keep the exact identities, uses,
+   required notices and terms, archive member and link checks, expected
+   outputs and allowed differences, cases, controls and cost by kind.
+   Resolve the dependencies from the build and use rules. For the
+   initial checks use invented inputs: ordinary symbols versus a
+   quotation, an interrupted passage, a notice, missing terms and a
+   link outside the archive. Record the decisions
+   and reasons in advance. An unexpected result stops the assessment.
+
+**Pass rule for tools.** Score the tools used to judge results,
+by pin and role: Frama-C/WP and Why3, Alt-Ergo, Z3, cvc5, CBMC with
+its SAT solver, `herd7` and its model, the Rocq checker and standard
+library, the compilers and binutils for the sequences and host tests,
+Python on host and in image, and the project's own checkers. Bind
+the build tools, libraries, container engine and all other dependencies
+in the closure of the roles using them. Check each of open tooling's
+ten criteria, with evidence and a reason for the judgement:
+
+- Require the rights and complete dependency inventory (1), a
+  reproducible open build (5), an explicit trust boundary and
+  checks of outputs (6), and repeatable automation (9). The other
+  criteria also require an affirmative assessment for this use:
+  governance, maintenance and evidence of use (2 to 4), relevance
+  to the platforms and familiarity in the Linux community (7 and 8),
+  and a usable exit strategy (10). Distinguish the history of a
+  project from evidence for its pin. Do not claim a broader role
+  for a tool whose use is limited to controls or debugging.
+- A gap on any criterion stops the work. Before execution require
+  the evidence for the existing tools and a complete, checkable
+  recipe, expected output and refusal rules. Only observations
+  requiring the proposed build itself await the trials; name them
+  before building and require them in both. For new project checks
+  assess the project's own record and the specified design first,
+  then require the completed checks and their evidence before
+  integration. Never mark an unmade observation as a pass.
+- Apply all the specialized-tool conditions to `herd7`. Establish
+  the need over broadly adopted open alternatives, its narrow role
+  and a replacement path; record the risks. The small trusted checker
+  for this regression belongs in `verifier-record.py`, not another
+  run of `herd7`.
+  In addition to `litmus.py`'s binding of tests to the compiled
+  sequences, check the raw outputs against the ordered, frozen
+  expectations, independently of `qualify.py`'s parser. Check the
+  exact test, model, exit, states, observation and positive and
+  negative witness counts. Require a nonempty execution set except
+  for the deliberately empty `vacuity-requires` qualification case.
+  Test rejection of altered or missing fields and of `not-run`
+  despite a successful summary. The trials use a disposable check
+  against the same frozen expectations.
+  These checks judge the recorded observations, not the correctness
+  of `herd7`'s search or the memory model. Both remain trusted. If
+  this independent check is insufficient for the role, stop.
+
+One new assessment, limited to 80 elapsed hours from the first work
+on those controls through the freeze, waits included. This is a new
+bound for the smaller set, not an extension of Revision 2. Return
+the obstacles and costs together. Unclear rights, an unexplained
+member or use, a missing control, an exceeded bound or a projected
+excess under R3.7 means **no build**. There is no alternative tool,
+licence exception or permission to proceed with fewer ordering tests.
+
+### R3.3 What must run and what is lost
+
+The comparison is the retained verifier record for the M18 restart
+candidate, `mvp/results/20261213-verify-m18-candidate/`, not a run
+on `d4ba2623`. Check the differences in the current tree, including
+the stale records in section 4. Read the candidate's `verify.txt`,
+`qualification.txt` and `qualification.json`, `litmus.txt`, the
+per-arm files and [the evidence](mvp-m18-evidence.md). Use them to
+fix the expectations, never to supply an outcome. Freeze **before**
+the first new run. The only subtractions are these:
+
+| Removed | Consequence |
+| --- | --- |
+| CN's Z3 and cvc5 pairs, five qualification cases each | Ten fewer cases, two fewer qualified pairs. CN was the only tool qualified with Z3 in this matrix and the only Leaf A arm forming M8 D-7 item 7's pair. Z3 remains in qualification, not as a qualified substitute. No remaining arm can give a positive result under D-7. |
+| `cn-arm` on Leaf A, `be_mvp_denial_decide` and its helpers | No CN comparison of the 55 goals (5 closed at M18), the ownership premise, the checks under its own options, the annotation rounds, vacuity or the 24 mutant classifications. No CN run logs or six-file result. |
+| `qualify-cn`, `cn` and `cn-qualify` in the near-limit list | Nine kinds instead of twelve. No zero, dummy or borrowed run for a missing kind. |
+
+The CN record's sole catch, `m01` in `access_fault`, also failed
+the host test. CBMC caught it and WP classified it as caught on
+timeouts. Of the 24, CN left 14 unchecked and seven masked; one was
+unobservable and one had a compile error. See `leaf-a/` in the
+record, each arm's `mutants.txt`, and `cn/goals.txt`. That history
+does not establish that the other checks will catch every difference
+CN might detect.
+
+Keep these **ten suites in order**, without renaming a successful
+subset as the old run. Require each once with its own exit status,
+one matching result and its complete records. A suite exit of zero
+alone does not establish its result.
+
+1. `sequences`: the compiled sequences against the current record,
+   both plain monitors (`two-guests` and `remap`), GCC and Clang.
+2. `digests`: both leaves, thirteen files, flags and pins. Export the
+   frozen specification through `specification-text.sh` as in section
+   4. Keep the `93a8d136` specification pin distinct from the earlier
+   `ade32fa6` digest in qualification and litmus.
+3. `token-equal`: the token checker's own cases.
+4. `token-equal-cn`: require the project's `mvp/verify/cn/mvp-sbi-leaf.c`
+   and compare its tokens with `mvp/src/mvp-sbi.c` as before. This
+   uses Python, not CN. No inference about the annotations. Do not
+   drop the suite if the file is missing. WP uses the ACSL importer,
+   not a second C copy.
+5. `qualify`: the 35 cases below, not just whichever pairs appear
+   in a file or have a tool installed.
+6. `litmus`: all 22 named ordering cases, including the mapping
+   changes. Keep ten `Never` observations and twelve `Sometimes`
+   controls, each at its own test and digest. No missing invocation.
+7. `wp-arm`: Frama-C/WP with Alt-Ergo on Leaf A, including its own
+   qualification. Keep the open goals. No promotion of this arm.
+8. `cbmc-leaf-a`: the bounded model check of Leaf A, `sat` and cvc5,
+   unwind 4, all 336 properties successful.
+9. `cbmc-ring`: the bounded checks of the ring, the same solvers,
+   bounds and capacities. Keep the open result, 13,547 of 14,931
+   properties checked, the coverage checks and witness.
+10. `near-limit`: account for all remaining runs from this invocation,
+    including runs over nine tenths of their limit, crossings and
+    untimed records. Keep the limits and the reason for each omission
+    from timing. Reject missing groups and unclassified logs. A count
+    of runs is not a verdict.
+
+For each of the following seven pairs keep `known-pass`, `known-fail`,
+`vacuity-requires`, `vacuity-ensures` and `wrong-implementation` with
+the same paths, bytes, order, options, expectations and judgement as
+in `mvp/verify/qualify/expectations.json` and `qualify.py` at the base.
+Compare every observed decision with the retained record, including
+the failures to qualify. Require `arms=7 qualified=4 not_run=0`.
+
+| Tool | Qualified | Not qualified: cases that missed their expectation |
+| --- | --- | --- |
+| WP | Alt-Ergo | Z3: known-fail, vacuity-ensures and wrong-implementation; cvc5: known-pass and vacuity-requires |
+| CBMC | `sat`, cvc5 | Z3: vacuity-ensures, the recorded timeout |
+| Litmus | `herd7` | None |
+
+Keep section 4 item 4's comparison rule on **every retained result**,
+including each goal's status, each mutant, witness, finding and
+vacuity check, and the distinction between an internal non-result and
+a failed suite. WP's four open goals stay open. Keep the time limits
+of the [M11 plan](mvp-m11-plan.md)'s decision of 2026-11-13. Read
+each limit hit. No new error or change of verdict in either direction.
+The allowed variation in WP's unproved subgoals is not a change to
+its qualification decisions. Preserve both raw runs and comparisons.
+No C contract proof, new ordering claim or coverage of other images.
+
+### R3.4 Enforce the boundary
+
+- **Inputs.** Replace the four-row list by the one row in R3.2,
+  retaining the six fields. Bind the eligibility record and required
+  notice digests in checked metadata. On host and in image enforce
+  exactly that set, not a nonempty list. No old source cache. Stage
+  only the named checked bytes, with provenance separate. Refuse
+  stale, mixed, renamed, missing or extra inputs, unexpected links,
+  unsafe extraction, overwrites and redirection to a different
+  source. Use fresh directories under the owner's control. Keep all
+  notices required for the remaining inputs. No external source or
+  executable committed to the project.
+- **Image.** Keep section 3's fresh build context, receipt and
+  admission checks and section 4 item 2's isolated offline restore,
+  for one archive and no CN installation. No old workspace, install
+  prefix, library search path, version probe or CN environment. Pin
+  the actual image ID throughout, including record reads and both
+  single-command helpers. Verify the base, closure, source list,
+  recipe, tools, installed files and notices. No reliance on labels
+  or tags. Inspect every layer and staged input as well as the final
+  installation. No old cache, history, earlier output or excluded
+  material mounted into the suites. A fresh run must not erase an
+  earlier record. The image-only command and helpers cannot supply
+  a gate result.
+- **Tools.** Remove the ten CN rows, not the project's fixtures.
+  Refuse a request to run CN, including `qualify.py --arm cn` and
+  `cn-arm.py --run`, and refuse `cn-arm.py --retain`. Remove the live
+  invocation paths; do not discover another installation. Keep the
+  non-executing parser, copy and judgement self-tests. Require the
+  full matrix in the loader, including a check for a whole missing
+  pair. No arm selection in a gate. Keep the interfaces used by WP
+  and the litmus runner. Remove the three CN timing kinds and their
+  live collectors, not the requirements for the others.
+- **Result.** Require `profile=mvp-2.0-without-cn` and
+  `cn=unavailable` with reason `source-terms` in `verify.txt`, both
+  qualification records and the verifier's summary. Give the JSON
+  record a new schema. The zero not-run count concerns the **seven**
+  pairs only. No `cn-arm` result, CN qualification row or probe,
+  `cn/` run directory or CN timing entry is allowed. Distinguish the
+  required copy check by its exact suite name. Reject a mixed, stale,
+  partial or old-format return. Validate the profile, identities,
+  sequence and detailed records together before reporting success.
+  The completion line means the specified suites ran and recorded
+  results. Acceptance of a comparison also requires the reading in
+  R3.5. Neither says every goal closed.
+
+Test each rule with a passing unchanged control and a case that must
+fail for the intended reason. Use invented inputs, never held bytes.
+Exercise both wrapper and direct paths, normal and restore modes, and
+the helpers. Include an extra archive under another name, a stale seed,
+a changed recipe, an old or relabelled image, a changed installed file,
+a missing notice, a network attempt in restore, a dropped restore
+argument and an injected CN command that must never run. Keep section
+3's applicable refusals. Include a missing copy, a missing pair, one
+case swapped for another at the same counts, a partial `--arm` report,
+an extra or duplicate suite, a stale CN directory, a false CN pass,
+a missing run or time record, an altered witness, an open goal called
+closed, both C copies changed together, a new define or include and
+changed qualification decisions with an unchanged total.
+Check the comparison against actual records, not just invented ones.
+
+In `verify-tools-check` use stand-ins for the store, network and
+image commands, on host and in the evaluator, with no Podman or
+network. Separately run the real image, receipt, helper, isolation
+and restore cases in `test-verifier-inputs.py` on the workstation,
+in private disposable stores, before the maintenance re-proof. Test
+denial of network access locally, without contacting a service. Keep
+the commands, statuses and reasons with the maintenance run, apart
+from the ten suites. Retain the actual positive restore below.
+
+### R3.5 Order and evidence
+
+1. **Instead of the shared trials**, after R3.2 alone passes, make
+   two independent, offline feasibility builds in disposable scratch,
+   each from the admitted base, packages and one pinned archive, with
+   empty stores. No CN, reader or reference driver. Check the actual
+   inputs and outputs against the freeze, the installed inventories,
+   `herd7` and model files by digest, all remaining tool versions and
+   the seven-pair qualification on the frozen cases. Require the
+   R3.3 case decisions and counts, including the three pairs that
+   do not qualify. Require identical tool and model files, explain
+   all differences and retain both records. Use a disposable runner,
+   not the held verifier. Both trials must
+   pass before implementation. No scratch code, image or result enters
+   the implementation. Stop on failure, without a retry.
+2. **Maintenance, before integration.** One independent review round
+   on the complete change. Answer it before the checks of record.
+   Apply section 4 items 2 to 4 at the exact integration tree. In
+   separate clean clones run the complete R3.3 `./mvp/mvp verify`
+   twice: normal admission with an independent fresh build, and
+   through the clean restore. Prepare the host prerequisites below
+   in each clone. No network, verifier seed or cache, existing verifier
+   image or previous build layer in the restore. Before each run derive
+   the two stale records in place as scratch, never to commit. Use
+   `MVP_VERIFIER_SPECIFICATION` for the export. Run `./be model-check`
+   and re-read the stage 1 source bindings. Compare the installed
+   tools, runtime and model files byte for byte. Apply R3.3 between
+   runs and against the frozen expectations. Do not run the previous
+   verifier for the comparison.
+3. **Separate maintenance sign-off.** Keep section 4 item 3's
+   whole check and model check from a clean clone at every label,
+   evaluator and CHERI check at the tip and comparison with the signed
+   parent. No monitor image, boot image or device tree may move. Name
+   the lost coverage, all changed bindings and every difference for
+   review. This range can precede the end of M12, the supervisor-domain
+   work. No M22 code in it.
+4. **Separate signed refresh.** Only after the maintenance sign-off,
+   M12's end with its last record and the last change of a bound input,
+   apply section 4 item 5. Derive from that signed tree at the gates'
+   own path. Check equality of all inputs including both verifier
+   pins and the full `litmus.py` `INPUTS`, not just what the digest
+   writer checks. Refresh the ledger pins and notes with their files,
+   including C-56 (ring properties) and M16-C06 (ordering of mapping
+   changes) for `sequences.txt`; render and check.
+   A moved input requires fresh re-proof and derivation. The tracked
+   records stay visibly stale until then. Sign the refresh apart.
+5. **At the release candidate.** No tool change in the candidate.
+   Keep S3-F.4's text-only candidate and all ten gates, from clean
+   checkouts on the workstation. Run the complete R3.3 verifier
+   afresh there. No run or result reused. The release commit alone
+   adds the gates' records and citations. Retain beside the other
+   records the M18 layout less the six `leaf-a/cn/` files: 26 data
+   files plus the reading note. State the profile and loss there and
+   on the release page. Keep raw evidence privately. Distinguish an
+   old CN result from this absence everywhere the record is read.
+
+**Host prerequisites for a full run.** The `verify` target in
+`mvp/tools.mk` requires the port and four monitor ELFs. Scenario
+generation needs the guest Image and device trees. Before entering
+the restore, in that same clean clone build the prerequisites from
+the signed source inputs with the existing locked rules. Use the
+local Linux mirror at the pinned tag object and commit, BusyBox and
+musl tarballs and signatures checked against `mvp/guest/pins.txt`
+and its keys, and any required pinned build RPMs, all supplied
+offline. Record the sources, local inputs, configuration, tool and
+output digests, including the port, generated files and four ELFs.
+Do not copy in built outputs. The restore can read these fresh host
+products, not a previous verifier product. Check the prerequisites
+and their identities again under isolation: no fetch on a Make
+re-entry. Keep section 4 item 2's network denial over the entire
+restore, including the host, and its separate empty store. An
+unavailable input or unaccounted rebuild fails.
+
+**Reading of every full run.** Automate the profile, input and
+output identities, completeness checks and fixed comparisons,
+including the independent ordering check. As for M18, the owner
+also compares the retained files row by row, recording each
+difference, its reason and its disposition under section 4 item 4.
+This includes the limits, witnesses and non-results. No automated
+summary replaces that record. A missing comparison is a stop.
+
+Keep a run interrupted from outside (for example, by loss of power)
+as a non-result. A full run of record interrupted that way before
+any failure runs again whole at the same inputs after the workstation
+checks, never by joining attempts. Unclear cause, any actual failure,
+a trial interruption or an exceeded limit returns to the responsible
+human. No reset of the assessment clock.
+
+The ledger's C-54 to C-58, the concrete model properties, cite a
+combined record, not a CN proof. M16-C06, ordering of mapping changes,
+cites the litmus record. Reassess the bindings; preserve the historical
+references and limits. Do not rewrite a previous result, elevate WP
+or CBMC, or narrow the limit on the implementation. If any claim
+would need changing, stop. If this candidate is the demonstrated
+build, [scene 11](mvp-demonstration-plan.md), what was checked,
+cannot say CN ran with open goals. Hold that scene and return its
+wording to the responsible human before the 2027-01-20 freeze.
+Do not substitute an older record or change that plan here.
+
+### R3.6 Exact changes of authority
+
+Only the responsible human's sign-off of the commit adding this
+revision would make the following changes. The earlier texts stand
+as signed. No current release, claim page or result changes.
+
+| Earlier requirement | Limited departure for MVP 2.0 |
+| --- | --- |
+| MVP plan S3-C.4; M8 D-4, D-5, D-7 and D-10; the [M10 plan](mvp-m10-plan.md)'s D-2 comparison | Suspend the CN regression and its two qualification pairs and replace the source list and image as above. Keep the copy check. No new decision on the pilot's outcome or the C semantics. |
+| S3-F.4 step 3 and the [M18 design](mvp-m18-design.md)'s 7.3 | For this maintenance and release only, every verifier suite means exactly R3.3. No change to another gate, its host, stop (s) on incomplete release gates or the requirement to repeat every gate. |
+| Sections 1 to 3, R1.6 and R2.7 | No derivatives, editing, suppliers or quotation tests for the excluded tools. R3.2 to R3.5 replace their selection, the shared trials and the four-source admission. Retain all other applicable checks on the remaining inputs, including custody, backup and restore. |
+| Sections 4 to 6 | Apply the comparison and re-proof to R3.3 with exactly the stated subtractions, new identity and record format. R3.7 replaces the maintenance file list. The signed refresh stays before the candidate. The common repair no longer opens section 5. |
+| M22 design 4.2, succession | Record CN unavailable for this release only. Change the required list in advance, never skip a required suite. This is not a solution for either Cerberus role or for M22's own CN regression. |
+
+**Consequence for M22.** Its accepted design could not be carried
+out as written on its own baseline, MVP 2.0's release commit. The
+image, recipe, source list, suites and expectations in 4.7 and 5.2
+would differ and the image would lack `cerberus-lib`. This is a
+changed premise under [M22's plan](mvp-m22-plan.md), stop 15, and
+the pin and verdict stops 8 and 7 stand. A separate design decision
+must settle the baseline, tool inputs, custody and comparisons.
+Keep the old three pins for custody only in the historical
+`mvp/tools/verifier/sources.txt` at `d4ba2623`, SHA-256
+`36eaf6d2362b9532d61390c1b4fed451463cbec0aed3b7886d7928e2a1e1fde0`.
+Preserve the separate holdings and their backup without use or
+transfer. This proposal lifts none of M22's stops.
+
+**No automatic extension.** Preserve the profile to reproduce the
+MVP 2.0 record. Before another result or release can rely on
+it, or a later point of re-proof can use it, return the verifier scope
+to the responsible human. This includes [M20](mvp-m20-design.md),
+the non-Linux runtimes, and [M21](mvp-m21-design.md), the launch
+report. Their checks do not inherit this exception. Reinstating CN
+needs admissible pinned inputs, a separate decision, fresh qualification,
+restore and comparison. There is no fallback to the previous image.
+M22 needs a new decision and fresh qualification of its own, including
+the source reader and executable reference, before method selection
+or any work on a target. No earlier result transfers.
+
+### R3.7 Files, cost and stops
+
+Under S3-C's stop (e), the only gate changes proposed are the
+following, confined to these paths under `mvp/`:
+
+- `tools/verifier/`: `sources.txt`, `fetch-sources.py`, `Containerfile`,
+  `build-image.sh`, `verify.sh`; new `verifier-inputs.tsv` for the
+  admissible inventory, terms and notice references, `verifier-record.py`
+  for admission, receipts, comparison and retention checks,
+  `restore-verifier.sh` and `test-verifier-inputs.py`. No other
+  dependency or package change.
+- `verify/qualify/expectations.json` and `verify/tools/qualify.py`,
+  `cn-arm.py`, `near-limit.py`, `in-image.sh` and `in-image-ring.sh`
+  in that tools directory. No change to the fixtures, annotated copy,
+  WP or CBMC arms, order tests, token checker, specifications, digest
+  tools, limits of execution or model.
+- `mvp` and `tools/make-control.py` only for the explicit restore
+  argument `MVP_VERIFY_RESTORE=DIR` of section 4 item 2 on `verify`
+  alone, with refusals there and in `tests/run-tool-dry-run.sh`;
+  `tools.mk` for self-tests and
+  the description of the verifier.
+- `README.md` and `docs/guide.md` for the hold, operating procedure,
+  exact coverage, stale-record warning and timing correction of
+  section 6; `docs/ai-assistance.md` for disclosure. Keep MVP 1.0's
+  statements historical. The separate refresh is confined to section
+  6's two records and the ledger's JSON, notes and renderings. Keep
+  S3-C's stop (i) on re-proof before a merge. No change to monitor,
+  model, guest, firmware, lock, closure or solver.
+
+Keep section 6's separate **2,800 program and 3,600 test lines**,
+counted once over the maintenance diff as in R1.6. Estimates including
+review fixes, not measured costs:
+
+| Work | Programs | Tests |
+| --- | ---: | ---: |
+| One archive, notices, receipt and image admission | 400 to 700 | 550 to 950 |
+| Clean restore, entry points and isolation | 500 to 800 | 650 to 1,000 |
+| Qualification, disabled CN paths and timing | 200 to 400 | 300 to 650 |
+| Record checks, comparison and retention | 400 to 700 | 500 to 850 |
+| Total | 1,500 to 2,600 | 2,000 to 3,450 |
+
+The basis is section 6's existing tools and estimates, without the
+two derivatives, plus the 667-line `qualify.py` and the 1,472-line
+`near-limit.py` for the changed checks. At the high estimates only
+200 and 150 lines remain. The [M8 plan](mvp-m8-plan.md)'s erratum 3
+records an underestimate by about four times. A stop is a real risk.
+Even for one release the change must prevent use of the held image,
+preserve the remaining evidence and allow reproduction. Reuse the
+existing checks, with a recorded reading of differences rather than
+a second implementation of each judge. The MVP plan's stop 6 on
+unjustified growth applies even within the limits. Count
+hand-written rules and bindings as programs, cases and fixtures as
+tests. Project again at the freeze and before each part, including
+likely fixes. No borrowing, trimming or automatic increase. Only the
+responsible human can reset a limit.
+
+Stop on a failed control or trial, any new dependency, missing right,
+unexplained difference, changed verdict, new path or wider scope.
+Preserve the records and return the impact before any dependent work
+or repeat. No board action, change of release order, external action
+or publication. The remaining decisions and stops of S3-F stand.
+
+### R3.8 Review record
+
+One independent automated reading raised eight material points and
+five minor ones. The owner checked all thirteen. The revision states
+the archive's unresolved status, the actual losses, the condition
+on the denial code, the scorecard rule and the host prerequisites.
+It retains the limits with the cost risk explicit, explains the
+effect on M22's baseline and the authority for completing the earlier
+inventory, and addresses the later releases, demonstration, external
+interruptions, places to run tests and the two counts of 394. The
+reading covered the proposal, not the external inputs or a build.
