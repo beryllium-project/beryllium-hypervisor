@@ -1876,3 +1876,289 @@ effect on M22's baseline and the authority for completing the earlier
 inventory, and addresses the later releases, demonstration, external
 interruptions, places to run tests and the two counts of 394. The
 reading covered the proposal, not the external inputs or a build.
+
+## Revision 4: the remaining tools on their declared licences
+
+**Proposed, 2026-12-28.** The responsible human accepted Revision 3 at
+`cdd7fb4d`. Its assessment ended on 2026-12-26 without a set of inputs
+that met its test, and neither trial ran. On 2026-12-28 he decided the
+question that had stopped it: the remaining tools are accepted on their
+declared open-source licences, for use on his own machines, with nothing
+of theirs redistributed. CN and Cerberus stay out. He also directed that
+tools be updated as needed.
+
+This revision records that decision and cuts the work to what taking CN
+out needs. On the same decision and direction, the trials, the change of
+the tools and their checks are made before this is signed, not after it,
+as Revision 3 had it. None of them accepts anything. One line of commits
+goes to him: the refresh of the host's tool lock, this revision, and the
+change. His sign-off of that line, on the public `main`, accepts all
+three. The change does not land without this revision.
+
+**What it gives up.** Revision 3 asked for the origin and terms of every
+file, and for a fresh judgement of every tool on ten points. The project
+does not have that evidence, and this revision does not say that it
+does. It is a decision about the project's own use, not legal advice,
+and it says nothing about anyone's rights. R4.4 lists the other things
+given up.
+
+### R4.1 Why the strict test is not repeated
+
+The assessment showed that the inputs are the pinned ones: the 147
+packages of the base image, the 481 of the package list, and all 3,733
+entries of the one source archive. It reported no licence that forbids
+this use. It could not show the origin of every member and of every
+short match with the draft, nor some facts about how each tool is kept
+up. Reading the same files again would not supply that.
+
+R3.2 took its test from Revisions 1 and 2. They were about inputs that
+held text of the C draft and had to be edited or replaced. The inputs
+that remain are used unchanged. A search of the packages for the draft's
+table found nothing, and in the archive no whole match with the draft was
+longer than five tokens. The evaluator, the project's other gate image,
+is built from the same base by the same digest, and from Fedora packages
+pinned in the same way.
+
+So the test for these inputs is the first hard requirement of
+[open tooling](open-tooling.md): an open licence that permits commercial
+and government use, modification and redistribution. It is read from what
+each package or archive declares, and the sign-off accepts that reading
+in place of R3.2's evidence. The other rules of that policy stand, on
+what the project has:
+
+- the exact revision, recipe, dependencies and configuration, in the pins;
+- builds from source: `herdtools7` in this recipe, the packages by Fedora;
+- why each tool is needed, its narrow role and its risks, as the
+  [first verification plan](mvp-m8-plan.md), M8, and the plans after it
+  recorded them;
+- results that repeat, which the runs of R4.5 check.
+
+No tool's role is new or wider, and none is scored again.
+
+### R4.2 What is accepted, and on what
+
+| Input | Its pin | Its declared licence |
+| --- | --- | --- |
+| The Fedora base image, 147 packages | The digest in `Containerfile`, `daf897be...` | Each package's own, in its header |
+| The package list, 481 packages | Each exact version and file digest in `closure.txt`, unchanged | Each package's own, in its header |
+| `herdtools7` 7.58, for the ordering tests | The archive's digest in `sources.txt`, `1b727984...`, unchanged | CeCILL-B; its `asllib` directory, BSD-3-Clause |
+
+These are 628 packages as inputs. The built image holds 613, since 15 of
+the list replace one of the base. The 628 declare 169 licences between
+them. Read against Fedora's own catalogue (`fedora-license-data` 1.76),
+three are ones that Fedora does not allow in general:
+
+- `Artistic-1.0-Perl`, on 60 Perl packages. Each also offers the GPL, and
+  that is the one taken.
+- `OPUBL-1.0`, for documentation, in three Vim packages. Fedora allows it
+  for Vim by name. `why3` needs one of them for its editor files; the
+  other two are in the base.
+- `LicenseRef-MIT-CRL-Xim`, in `netpbm`. Fedora allows it for `netpbm` by
+  name. A graphics library that `graphviz` needs brings it in.
+
+The last two do not meet R4.1's test, and his decision did not name them.
+**By signing, the responsible human accepts these two for this use.** No
+suite runs a program of Vim or of `netpbm`.
+
+The acceptance is for running these inputs on his machines. It does not
+cover giving anyone the image, a layer of it, or the archive. The project
+publishes its own recipe, and names, versions and digests. A changed pin
+of any of the three needs a decision of its own.
+
+### R4.3 What stays out, and what holds it out
+
+R3.2 item 1 stands: no `cn`, `cerberus` or `monomorphic`, in any form,
+and no use of the old archives or the held image.
+
+The losses are those of R3.3, no more: the one comparison of the denial
+decision and its helpers with their C contracts by both Z3 and cvc5. It
+was never complete. At the M18 candidate five of its 55 goals had closed,
+all in helpers, and none of the decision's own 44. No other suite takes
+its place. CN's result is recorded as unavailable, never as passed,
+failed or run.
+
+R3.1 allows this only while the code that CN checked, and what fixes its
+meaning, stays as it was. That condition stands. Most of it is now a
+check, not a reading:
+
+- **`./mvp/mvp check`** compares with fixed digests the source from its
+  start through the denial decision; every header of the tree that it
+  includes; the annotated copy; CN's five qualification cases; the
+  decision's host test; and the record of what the build makes of that
+  source, which is the generated headers, the flags, the recipe, the
+  specification and the package list. The digests are the M18
+  candidate's, with R3.1's one exception, the comments of `mvp.h`. They
+  are in `cn-arm.py`, in place of R3.7's `verifier-inputs.tsv`, so a
+  refresh of the records cannot move them.
+- **`verify`** makes the same comparison before it starts. Its second
+  suite compares that record with the tree.
+- **The full run's comparison** shows that the 24 planted changes are the
+  same ones, since WP and CBMC still use them.
+- **The owner** compares the plain build itself, at each point that R3.1
+  names. On this line the four plain monitors that `verify` builds, two
+  scenarios by each compiler, have the M18 candidate's code byte for
+  byte. Where later work moves them, the compiled code of the decision
+  and its helpers is compared alone.
+
+If any of these moves, the exception ends until the responsible human
+decides.
+
+### R4.4 The change
+
+The files are among those that R3.7 names, under `mvp/`:
+
+- `tools/verifier/`: `sources.txt` has one row. `fetch-sources.py`
+  accepts that archive alone, by name and digest, and refuses a cache
+  that holds anything else. `build-image.sh` makes the same check with no
+  network, and gives the build a copy of that archive alone.
+  `Containerfile` has no CN stage, checks the archive again, and stops if
+  it finds a `cn` or `cerberus` command, or the directory that held them.
+  It leaves out the OCaml library of `herdtools7`, which nothing here
+  uses and one file of which holds the build's time.
+  `verify.sh` runs R3.3's ten suites in order. Each passes only with exit
+  status 0 and exactly one result line of its form, and the lines of the
+  qualification and of the ordering tests have fixed counts. It records
+  the profile and CN's reason. Building the image alone leaves a record
+  of its own, which is never a pass.
+- `verify/tools/`: `qualify.py` fixes the 35 cases and their files by
+  digest. It fails if any case is decided otherwise than at the M18
+  candidate, in either direction, the six that miss their expectation
+  among them. `cn-arm.py` refuses to run or to retain, and holds R4.3's
+  digests. `near-limit.py` lists nine kinds, refuses any record of CN,
+  and wants a run for each case recorded. The two helpers run an image
+  only with its right labels. CN's fixtures and the readers of its output
+  stay, for its return.
+- `verify/qualify/expectations.json` loses CN's ten rows, and no other
+  row changes. `tools.mk` and the pages describe the result.
+
+**Not built:** R3.4's eligibility record, receipts and restore tool, its
+separate record checker, and R3.2's second reader of `herd7`'s output.
+R3.7 put the three groups of work that they belong to at 1,300 to 2,200
+lines of programs and 1,700 to 2,800 of tests. The change does a small
+part of that work. What the rest would have added is given up:
+
+- **No rehearsed restore, and one full run, not two.** The archive, the
+  packages and the base stay on the workstation. A second copy, on
+  another machine, was checked by digest when it was made, and nothing
+  has been restored from it. The recipe builds with no network, from
+  inputs whose digests it checks on the host and again in the image, and
+  each trial below starts from an empty image store.
+- **The local image store is trusted, as before.** An image is found by a
+  name that holds the first digits of the digests of its package list,
+  recipe and source list, and its labels must hold them whole. The held
+  image has another name. Beyond the two commands and the directory
+  above, nothing looks inside an image for traces of the excluded tools:
+  what keeps them out is that no build is given them.
+- **`herd7`'s output has one reader**, as at every release so far: a
+  function of `qualify.py`, which `litmus.py` uses for the 22 tests. The
+  two check a test's name, that it ran, and its expected answer. They do
+  not refuse an answer only because `herd7` also reported a failure, so
+  the comparison below reads the exit statuses too. `herd7`'s search and
+  its memory model stay trusted.
+
+### R4.5 Order and evidence
+
+This replaces R3.5 items 1 to 3.
+
+1. **Two trial builds** of the reviewed change, each from an empty image
+   store and from caches of its own that hold the accepted inputs alone,
+   shown to be whole with the network off. The base is imported first,
+   from one copy fetched by its digest. The builds and the runs have no
+   network. By rules fixed before the first build, these are the M18
+   candidate's: the 613 installed packages, by digest; the tools' version
+   lines, less the four for CN and its sources; the seven pairs; and the
+   decision of each of the 35 cases. The two images hold the same
+   installed files, path by path and byte for byte, `herd7` and its model
+   among them. A trial of an earlier recipe does not count.
+2. **One review** of this revision and one of the change, each answered
+   before the checks below.
+3. **The integration tree.** Each of the two commits that change `mvp/`,
+   the lock's refresh and the change, has a whole check and the model
+   check from a clean clone. This one has the text and documentation
+   checks. The last also has the evaluator, the board's build gate and
+   the CHERI check. No flat image, boot image or device tree moves from
+   the signed parent's.
+4. **One full `verify` there**, all ten suites, in a clean clone that
+   builds its own prerequisites as R3.5 has it. The two stale records are
+   derived first, in scratch, as section 4 item 3 has it, and the model
+   check runs over them. The comparison with the M18 candidate's record
+   is section 4 item 4's: by a program fixed before the run, for every
+   case, goal, property, planted change, vacuity check, ordering outcome,
+   exit status and time record; then by the owner, row by row. Anything
+   missing stops the work, and so does any difference that section 4
+   item 4 does not allow.
+5. **One sign-off** of the line. Then, at their appointed times, the
+   separate signed refresh of the two records and every gate at the
+   candidate, as R3.5 items 4 and 5 have them.
+
+A failed trial, check or comparison stops the work and returns to the
+responsible human.
+
+### R4.6 Which releases
+
+MVP 2.0; the two results and releases of [M20](mvp-m20-design.md), the
+non-Linux runtimes; and those of [M21](mvp-m21-design.md), the launch
+report, with the points of re-proof that their designs put before each.
+There "every suite" means R3.3's ten, compared with the last accepted
+record less CN's part. Every other gate and stop of those designs stands.
+
+At each of these points R4.3's checks must pass on the actual tree, and
+the three pins of R4.2 must stand. Otherwise the scope returns to the
+responsible human. As built today, none of that work touches the code
+that CN checked or the verifier's tools. That is checked again after each
+rebase, not assumed.
+
+It does not cover M22, formalization. That work's own tools include the
+Cerberus code. It stays stopped, and needs a decision of its own. R3.6's
+rules on CN's return stand too.
+
+**The demonstration.** If the build that is shown is any candidate that
+was checked without CN, [scene 11](mvp-demonstration-plan.md), what was
+checked, cannot say that CN ran. Its words then return to the responsible
+human before the freeze of 2027-01-20, and no older record stands in.
+
+### R4.7 Exact changes of authority
+
+Only the responsible human's sign-off of the commit that adds this
+revision makes these changes. The earlier texts stand as signed.
+
+| Earlier provision | Change |
+| --- | --- |
+| Revision 3's opening: MVP 2.0 only, and its order of assessment, trials and work | R4.5 and R4.6 take their place |
+| R3.1, the condition on the code | Stands, checked as R4.3 has it |
+| R3.2, its opening, items 2 to 5, the pass rule for tools, and the 80 hours | R4.1 and R4.2 take their place. Item 1 stands |
+| R3.3, what must run | Stands |
+| R3.4, enforcement | R4.4 takes its place |
+| R3.5 items 1 to 3; and, in the text after its items, the restore, the network denial over the host, and the independent ordering check | R4.5 takes their place. Items 4 and 5 stand, and so do the prerequisites built in the run's own clone, the comparison row by row, the rule on an interrupted run, and the ledger's limits |
+| R3.6: this maintenance and release only; custody, backup and restore; no automatic extension | R4.6 for M20 and M21, and R4.4 for custody. The rest stands, M22's part with it |
+| R3.7, files and limits | Fewer files, and the limits stand. Its bar on a change of the host's lock does not cover the lock's own refresh, below |
+| Sections 2 and 3, on receipts, image IDs, custody and restore; section 4 item 2, and item 3's use of it | Not for these uses. Section 4 items 1, 3, 4 and 5 stand otherwise |
+
+### R4.8 Cost and stops
+
+Section 6's limits stand: 2,800 lines of programs and 3,600 of tests,
+counted as section 6 has it. The change as written counts about 350 lines
+of programs and 220 of tests. R3.2's 80 hours ended on 2026-12-28, were
+not extended, and have no successor, since the assessment that they
+bounded is not repeated.
+
+Stop on a failed trial, control or comparison, a changed verdict, a new
+dependency, a moved pin, or a wider scope. This revision changes no
+monitor, model, guest, firmware, solver, specification or claim, nothing
+on a board, and no package of the verifier's list.
+
+The host's tool lock is refreshed on the same direction, in a commit of
+its own, first on the line. It moves Git's version, four packages of the
+evaluator's list, and the lines and ledger notes that record them.
+
+### R4.9 Review record
+
+One independent automated reading of this revision, by a different model
+family, raised two blockers, seven major and three minor points. All
+twelve are taken. The draft had kept rules for checks that it gave up,
+and its check of the code was narrower than R3.1's condition. The check
+was widened; the condition was not narrowed. A second reading, of the
+change, raised one blocker, seven major and three minor points. All
+eleven are taken, two of them in part, and R4.4 states the checks as they
+stand after it. The owner checked the answers. Neither reading judged a
+licence or ran a tool.

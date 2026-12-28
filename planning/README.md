@@ -2331,15 +2331,22 @@ public push now.
   [Revision 2](mvp-verifier-inputs-plan.md#revision-2-independent-inputs),
   accepted on 2026-12-24 at `d4ba2623`, allowed one assessment of
   independent whole files. The inventory is complete. Neither route
-  established a usable selection. No build or trial ran. The verifier
-  and M22's qualification remain on hold.
+  established a usable selection. No build or trial ran, and the
+  verifier and M22's qualification stayed on hold.
   [Revision 3](mvp-verifier-inputs-plan.md#revision-3-a-verifier-without-cn-for-one-release),
-  proposed on 2026-12-25, would suspend the CN contract regression
-  for MVP 2.0 alone. Keep the source copy check and all other suites,
-  check the remaining inputs first, and record the loss of coverage.
-  The remaining archive is not cleared. The exception would lapse
-  on a change to the denial code. No earlier result transfers and
-  M22 would need a separate design decision at its baseline.
+  accepted on 2026-12-25 at `cdd7fb4d`, permitted one attempt without
+  the CN contract regression for MVP 2.0 alone, keeping the separate
+  source copy check and the other suites. The static assessment ended
+  on 2026-12-26 without establishing the required permissions for the
+  remaining inputs together. No verifier build or trial followed.
+  No earlier result transfers. M22 needs a separate design decision.
+  [Revision 4](mvp-verifier-inputs-plan.md#revision-4-the-remaining-tools-on-their-declared-licences),
+  proposed on 2026-12-28 on the responsible human's decision of that
+  day, would accept the remaining tools on their declared open-source
+  licences, for use on his own machines and with nothing redistributed,
+  and cuts the work to what taking CN out needs. It would cover MVP 2.0
+  and the results and releases of M20 and M21, while the code that CN
+  checked and the pinned inputs stay as they are.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its
