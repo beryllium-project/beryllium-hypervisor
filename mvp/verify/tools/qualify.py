@@ -12,7 +12,7 @@ self-contained files under mvp/verify/qualify/ (and the litmus arm's under
 mvp/verify/litmus/qualify/), never the leaf: known-pass (a correct
 function with a provable contract), known-fail (a false contract),
 vacuity-requires (a contradictory precondition, which the tool's own check
-must detect: WP's -wp-smoke-tests; for CBMC and CN an assert(false) after
+must detect: WP's -wp-smoke-tests; for CBMC an assert(false) after
 it, which verifies only if no state reaches it; for herd7 a filter no
 execution satisfies), vacuity-ensures (`ensures \\false`, or the litmus
 "never" claim on an allowed outcome, under a satisfiable precondition),
@@ -20,23 +20,27 @@ and wrong-implementation (a planted defect against a true contract). The
 arms: WP (frama-c -wp -wp-rte, the LP64 machdep gcc_x86_64) with
 Alt-Ergo, Z3, and cvc5 through Why3; CBMC (bounds, pointer, signed and
 unsigned overflow, and unwinding checks, --unwind 5) with its SAT solver
-and its --z3 and --cvc5 SMT back ends; CN (cn verify) with
---solver-type=z3 and cvc5; and herd7 with the RISC-V model riscv.cat.
+and its --z3 and --cvc5 SMT back ends; and herd7 with the RISC-V model
+riscv.cat. CN's arm is suspended (SUSPENDED; planning/
+mvp-verifier-inputs-plan.md, Revision 4): its fixtures and the reader of
+its output stay for its return, a row that names it is refused, and the
+records name it with the reason, never as run.
 Every case runs under a limit of 120 s per goal, twice the M8 plan's D-7
-limit (WP's -wp-timeout; CBMC, CN, and herd7 runs are killed after 120 s).
+limit (WP's -wp-timeout; CBMC and herd7 runs are killed after 120 s).
 Inputs: expectations.json (schema be-mvp-qualify-v1): one row per arm,
 solver, and case, naming its file and its expected verdict, which must be
 the case's rule: known-pass proved, known-fail unproved, vacuity-requires
 detected, vacuity-ensures unproved, wrong-implementation failed, so that
-no expectation can be loosened to match an outcome. The tools come from
-PATH (the verifier image's, tools/verifier/Containerfile); WHY3CONFIG and
-CERB_INSTALL_PREFIX from the environment.
+no expectation can be loosened to match an outcome, and every pair of ARMS
+must have its five, so that none can be left out; a run needs the rows and
+their files as CASES_SHA256 fixes them. The tools come from
+PATH (the verifier image's, tools/verifier/Containerfile); WHY3CONFIG
+from the environment.
 Verdicts observed: proved (every goal closed; CBMC VERIFICATION
-SUCCESSFUL; every CN function pass; herd7 Never over at least one
-execution); unproved (a goal left open: WP's Timeout, Unknown,
-Unsuccess, or Failed status); failed (refuted: CBMC VERIFICATION FAILED,
-a CN fail, herd7 Sometimes or Always); detected and undetected (the
-vacuity-requires check); error (no verdict: the run timed out, crashed, or
+SUCCESSFUL; herd7 Never over at least one execution); unproved (a goal
+left open: WP's Timeout, Unknown, Unsuccess, or Failed status); failed
+(refuted: CBMC VERIFICATION FAILED, herd7 Sometimes or Always); detected
+and undetected (the vacuity-requires check); error (no verdict: the run timed out, crashed, or
 printed none). The judgement: proved needs proved, detected needs
 detected, and unproved and failed (the contract must not prove) each
 accept unproved or failed, the record keeping which; error is never
@@ -47,13 +51,16 @@ cases are right; a pair whose tool is not in the image is not run, with
 the reason.
 Outputs: in DIR (default build/mvp/verify): qualification.txt (the
 probes: tool versions, the provers Why3 detects, the ACSL importer, the
-machdeps; a line per case, a line per pair; last `BE_MVP_QUALIFY: PASS
-arms=N qualified=M not_run=K`, N counting (arm, solver) pairs),
+machdeps; a line per suspended arm, per case, and per pair; last
+`BE_MVP_QUALIFY: PASS arms=N qualified=M not_run=K`, N counting (arm,
+solver) pairs),
 qualification.json, and qualify/ARM/SOLVER/CASE/ with each run's command
-and output. PASS means the qualification ran and is recorded, whatever its
-outcome; the outcome is the qualified count and the lines.
-Exit status: 0 PASS; 1 the runner failed (the expectations, a fixture, a
-record); 2 usage.
+and output. PASS means the qualification ran, is recorded, and decided each
+case as M18's candidate did, the misses in MISSED among them; the outcome is
+the qualified count and the lines. FAIL ends with changed=, the cases that
+it decided otherwise, in either direction.
+Exit status: 0 PASS; 1 FAIL, or the runner failed (the expectations, a
+fixture, a record); 2 usage.
 """
 
 import argparse
@@ -66,6 +73,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 REPO = pathlib.Path(__file__).resolve().parents[3]
@@ -83,8 +91,22 @@ RULE = {"known-pass": "proved", "known-fail": "unproved",
         "wrong-implementation": "failed"}
 NOT_PROVED = ("unproved", "failed")
 ARMS = {"wp": ("alt-ergo", "z3", "cvc5"), "cbmc": ("sat", "z3", "cvc5"),
-        "cn": ("z3", "cvc5"), "litmus": ("herd7",)}
-TOOL = {"wp": "frama-c", "cbmc": "cbmc", "cn": "cn", "litmus": "herd7"}
+        "litmus": ("herd7",)}
+TOOL = {"wp": "frama-c", "cbmc": "cbmc", "litmus": "herd7"}
+# An arm that is out, and why. cn-arm.py refuses to run by it too.
+SUSPENDED = {"cn": "source-terms"}
+# identity() of the 35 cases of ARMS, as M18's candidate (55cef26c) ran them.
+CASES_SHA256 = ("1d0c1cec4d0ef11e829ef49e7f0ed75f5570ef214ecddc9b"
+                "da383974ce4122a1")
+# The cases that missed their expectation there, each with what was observed:
+# the three pairs that do not qualify (planning/
+# mvp-verifier-inputs-plan.md, R3.3).
+MISSED = {("wp", "z3", "known-fail"): "proved",
+          ("wp", "z3", "vacuity-ensures"): "proved",
+          ("wp", "z3", "wrong-implementation"): "proved",
+          ("wp", "cvc5", "known-pass"): "unproved",
+          ("wp", "cvc5", "vacuity-requires"): "undetected",
+          ("cbmc", "z3", "vacuity-ensures"): "error"}
 # WP's prover name, and the label its summary gives the prover's goals.
 WP_PROVERS = {"alt-ergo": ("alt-ergo", "Alt-Ergo"), "z3": ("z3", "Z3"),
               "cvc5": ("cvc5", "CVC5")}
@@ -109,8 +131,8 @@ def sha256(data):
 def load(text, root=QUALIFY):
     """The expectation rows, each (arm, solver, case, path, expected), once
     the document is the schema's, every row's verdict is its case's rule,
-    every file exists inside mvp/verify, and every (arm, solver) pair has
-    each case exactly once."""
+    every file exists inside mvp/verify, and every (arm, solver) pair of
+    ARMS has each case exactly once."""
     try:
         document = json.loads(text)
     except ValueError as error:
@@ -129,6 +151,9 @@ def load(text, root=QUALIFY):
             raise Refusal(f"case {number} is not arm, solver, case, file, "
                           "expected")
         arm, solver, case = row["arm"], row["solver"], row["case"]
+        if arm in SUSPENDED:
+            raise Refusal(f"case {number}: arm {arm!r} is suspended "
+                          f"({SUSPENDED[arm]})")
         if arm not in ARMS or solver not in ARMS[arm]:
             raise Refusal(f"case {number}: no arm {arm!r} with solver "
                           f"{solver!r}")
@@ -149,12 +174,31 @@ def load(text, root=QUALIFY):
         rows.append((arm, solver, case, path, row["expected"]))
     if not rows:
         raise Refusal("expectations.json has no case")
-    for arm, solver in sorted({(a, s) for a, s, *_ in rows}):
+    for arm, solver in ((a, s) for a in ARMS for s in ARMS[a]):
         missing = sorted(set(RULE) - {c for a, s, c, *_ in rows
                                       if (a, s) == (arm, solver)})
         if missing:
             raise Refusal(f"{arm} {solver} lacks {', '.join(missing)}")
     return rows
+
+
+def identity(rows):
+    """The SHA-256 of ROWS in order, each with its file's bytes."""
+    return sha256("".join(
+        f"{arm} {solver} {case} {path.relative_to(VERIFY)} {expected} "
+        f"{sha256(path.read_bytes())}\n"
+        for arm, solver, case, path, expected in rows).encode())
+
+
+def changed(results):
+    """The cases of RESULTS that did not end as MISSED has it: a new miss,
+    another observation in one of its misses, or one of them met."""
+    found = []
+    for result in results:
+        key = result["arm"], result["solver"], result["case"]
+        if (None if result["ok"] else result["observed"]) != MISSED.get(key):
+            found.append("/".join(key))
+    return found
 
 
 # ------------------------------------------------------------------ parsers
@@ -213,7 +257,8 @@ def parse_cbmc(output, case):
 
 
 def parse_cn(output, case):
-    """(observed, detail, exercised) of a cn verify run's output."""
+    """(observed, detail, exercised) of a cn verify run's output; kept for
+    the arm's return."""
     results = re.findall(r"^\[(\d+)/(\d+)\]: (\S+) -- (pass|fail)$", output,
                          re.M)
     if not results:
@@ -277,9 +322,6 @@ def command_for(arm, solver, case, path, scratch):
     if arm == "cbmc":
         return ["cbmc", *CBMC_CHECKS, *CBMC_SOLVERS[solver],
                 str(path)], GOAL_SECONDS
-    if arm == "cn":
-        return ["cn", "verify", f"--solver-type={solver}",
-                str(path)], GOAL_SECONDS
     return ["herd7", "-model", "riscv.cat", str(path)], GOAL_SECONDS
 
 
@@ -297,7 +339,6 @@ def run_case(arm, solver, case, path, directory):
         return "error", f"killed after {seconds} s", None, elapsed
     parser = {"wp": lambda: parse_wp(output, solver, case),
               "cbmc": lambda: parse_cbmc(output, case),
-              "cn": lambda: parse_cn(output, case),
               "litmus": lambda: parse_herd(output, case)}[arm]
     observed, detail, exercised = parser()
     if observed == "error":
@@ -320,7 +361,7 @@ def probes():
             ("alt-ergo", ["alt-ergo", "--version"]),
             ("z3", ["z3", "--version"]), ("cvc5", ["cvc5", "--version"]),
             ("cbmc", ["cbmc", "--version"]),
-            ("herd7", ["herd7", "-version"]), ("cn", ["cn", "--version"])):
+            ("herd7", ["herd7", "-version"])):
         found[f"version_{name}"] = (first_line(command) if shutil.which(
             command[0]) else "not in the image")
     if shutil.which("why3"):
@@ -374,8 +415,21 @@ def prepare(out):
     return runs
 
 
-def run(out, only):
-    rows = load(EXPECTATIONS.read_text(encoding="utf-8"))
+def outcome(summary, moved):
+    """(the last line, the exit status) for the pairs of SUMMARY and the
+    cases in MOVED, which changed() found."""
+    states = [item["qualified"] for item in summary]
+    return (f"{TAG}: {'FAIL' if moved else 'PASS'} arms={len(states)} "
+            f"qualified={states.count('yes')} "
+            f"not_run={states.count('not-run')}" +
+            (f" changed={','.join(moved)}" if moved else ""),
+            1 if moved else 0)
+
+
+def run(out, only, expectations=EXPECTATIONS):
+    rows = load(expectations.read_text(encoding="utf-8"))
+    if identity(rows) != CASES_SHA256:
+        raise Refusal("the cases or their files are not M18's candidate's")
     if only:
         rows = [row for row in rows if row[0] == only]
     out.mkdir(parents=True, exist_ok=True)
@@ -418,17 +472,16 @@ def run(out, only):
             reason = ",".join(wrong)
         summary.append({"arm": arm, "solver": solver, "qualified": state,
                         "reason": reason})
-    qualified = sum(item["qualified"] == "yes" for item in summary)
-    not_run = sum(item["qualified"] == "not-run" for item in summary)
-    final = (f"{TAG}: PASS arms={len(summary)} qualified={qualified} "
-             f"not_run={not_run}")
-    expectations_sha = sha256(EXPECTATIONS.read_bytes())
+    final, status = outcome(summary, changed(results))
+    expectations_sha = sha256(expectations.read_bytes())
     lines = [f"# MVP M8 qualification (planning/mvp-m8-plan.md, D-7 item 2)",
              f"specification_sha256={SPECIFICATION_SHA256}",
              f"expectations_sha256={expectations_sha}",
              f"started={stamp} seconds={round(time.monotonic() - started)}",
              f"goal_seconds={GOAL_SECONDS}"]
     lines += [f"probe {key}={value}" for key, value in facts.items()]
+    lines += [f"suspended arm={arm} reason={reason}"
+              for arm, reason in SUSPENDED.items()]
     lines += [f"case arm={r['arm']} solver={r['solver']} case={r['case']} "
               f"expected={r['expected']} observed={r['observed']} ok="
               f"{'not-run' if r['ok'] is None else 'yes' if r['ok'] else 'no'}"
@@ -443,7 +496,8 @@ def run(out, only):
     (out / "qualification.txt").write_text("\n".join(lines) + "\n",
                                            encoding="utf-8")
     (out / "qualification.json").write_text(json.dumps(
-        {"schema": "be-mvp-qualification-record-v1",
+        {"schema": "be-mvp-qualification-record-v2",
+         "suspended": SUSPENDED,
          "specification_sha256": SPECIFICATION_SHA256,
          "expectations_sha256": expectations_sha, "started": stamp,
          "goal_seconds": GOAL_SECONDS, "probes": facts, "cases": results,
@@ -453,7 +507,7 @@ def run(out, only):
               f"qualified={item['qualified']}"
               + (f" ({item['reason']})" if item["reason"] else ""))
     print(final)
-    return 0
+    return status
 
 
 # ---------------------------------------------------------------- self-test
@@ -527,12 +581,62 @@ def self_test():
         case("the committed expectations load", False, why)
         rows = []
     pairs = sorted({(arm, solver) for arm, solver, *_ in rows})
-    case("the committed expectations load", len(rows) == 45 and pairs == sorted(
+    case("the committed expectations load", len(rows) == 35 and pairs == sorted(
         (arm, solver) for arm, solvers in ARMS.items() for solver in solvers),
          (len(rows), pairs))
     case("every pair has its four cases (vacuity's two checks)", all(
         sorted(c for a, s, c, *_ in rows if (a, s) == pair) == sorted(RULE)
         for pair in pairs))
+    case("the committed cases and their files are the ones fixed",
+         identity(rows) == CASES_SHA256, identity(rows))
+    document = json.loads(text)
+    document["cases"][0]["file"] = document["cases"][1]["file"]
+    with tempfile.TemporaryDirectory() as scratch:
+        other = pathlib.Path(scratch) / "expectations.json"
+        other.write_text(json.dumps(document), encoding="utf-8")
+        try:
+            why = run(pathlib.Path(scratch) / "out", None, other)
+        except Refusal as error:
+            why = str(error)
+        case("a run with another file for a case is refused", why ==
+             "the cases or their files are not M18's candidate's" and
+             not (pathlib.Path(scratch) / "out").exists(), why)
+    as_before = [{"arm": arm, "solver": solver, "case": name,
+                  "ok": (arm, solver, name) not in MISSED,
+                  "observed": MISSED.get((arm, solver, name), "as expected")}
+                 for arm, solver, name, *_ in rows]
+    record = REPO / "mvp/results/20261213-verify-m18-candidate" / \
+        "qualification.txt"
+    case("the misses are those of M18's candidate's record", MISSED == {
+        tuple(key): observed for *key, observed in re.findall(
+            r"^case arm=(\S+) solver=(\S+) case=(\S+) \S+ observed=(\S+) "
+            r"ok=no ", record.read_text(encoding="utf-8"), re.M)}, MISSED)
+    case("the recorded decisions are no change",
+         len(MISSED) == 6 and changed(as_before) == [], changed(as_before))
+    for name, key, update in (
+            ("a new miss in a pair that does not qualify",
+             "wp/z3/known-pass", {"ok": False, "observed": "error"}),
+            ("a recorded miss that is met",
+             "cbmc/z3/vacuity-ensures", {"ok": True, "observed": "failed"}),
+            ("another observation in a recorded miss",
+             "wp/cvc5/known-pass", {"observed": "error"}),
+            ("a case that did not run",
+             "litmus/herd7/known-pass", {"ok": None,
+                                         "observed": "not-run"})):
+        case(f"{name} is seen", changed([
+            {**row, **update} if "/".join(
+                (row["arm"], row["solver"], row["case"])) == key else row
+            for row in as_before]) == [key])
+    pairs = [{"qualified": "no" if any(key[:2] == (arm, solver)
+                                       for key in MISSED) else "yes"}
+             for arm, solvers in ARMS.items() for solver in solvers]
+    line = f"{TAG}: PASS arms=7 qualified=4 not_run=0"
+    case("the recorded decisions pass, by the line that verify.sh requires",
+         outcome(pairs, []) == (line, 0) and f"suite qualify '{line}$' " in (
+             REPO / "mvp/tools/verifier/verify.sh").read_text(
+                 encoding="utf-8"), outcome(pairs, []))
+    case("a changed decision fails", outcome(pairs, ["wp/z3/known-pass"]) == (
+        line.replace("PASS", "FAIL") + " changed=wp/z3/known-pass", 1))
     document = json.loads(text)
     first = json.dumps(document["cases"][0])
 
@@ -547,6 +651,12 @@ def self_test():
     refused("an expectation loosened", edited(
         lambda d: d["cases"][1].update(expected="proved")),
         "expects 'proved', not its rule's 'unproved'")
+    refused("a whole pair missing", edited(lambda d: d.update(cases=[
+        c for c in d["cases"] if (c["arm"], c["solver"]) != ("wp", "z3")])),
+        "wp z3 lacks known-fail, known-pass, vacuity-ensures")
+    refused("a suspended arm's case", edited(lambda d: d["cases"].append(
+        dict(d["cases"][0], arm="cn", solver="z3"))),
+        "arm 'cn' is suspended (source-terms)")
     refused("an unknown arm", edited(
         lambda d: d["cases"][0].update(arm="vst")), "no arm 'vst'")
     refused("an unknown solver", edited(

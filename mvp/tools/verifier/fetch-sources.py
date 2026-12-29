@@ -4,7 +4,8 @@
 """Fetch the MVP verifier's source archives into a verified local cache.
 
   fetch-sources.py [--cache DIR]   every archive of sources.txt, verified
-  fetch-sources.py --check         sources.txt's form, offline
+  fetch-sources.py --check         sources.txt's form and archives, offline
+  fetch-sources.py --admit DIR     DIR's archives, verified, offline: paths
   fetch-sources.py --self-test     parsing, admission, refusals, offline
 
 Purpose: the source half of the verifier image's pins (planning/
@@ -20,7 +21,11 @@ too). SOURCES.tsv in the cache records which source served each file.
 Trust: a file enters the cache only when it is a regular file whose
 SHA-256 is the line's; a mismatch, from a source or in the cache, and an
 archive no source has, fail closed, and nothing unverified enters the
-cache. The archive's name is a plain file name, never a path. This
+cache. sources.txt must name ARCHIVES, by name and SHA-256, no more and no
+fewer, and a cache that holds any other file is refused, so that an archive
+that is out (planning/mvp-verifier-inputs-plan.md, Revision 4) reaches no
+build: build-image.sh passes on what --admit prints and nothing else. The
+archive's name is a plain file name, never a path. This
 fetch, the closure's (tools/verifier/closure.py fetch), and the base
 image's pull are the verifier's only network use.
 Scope: the verifier. Scratch stays in the cache and under build/, never in
@@ -46,6 +51,12 @@ RECORD = "SOURCES.tsv"
 PARTIAL = ".partial"
 TAG = "BE_MVP_VERIFIER_SOURCES"
 FIELDS = ("name", "version", "url", "file", "sha256", "licence")
+# The archives that the image is built from, by name and SHA-256: another
+# list, or another archive under a name here, needs a decision first
+# (planning/mvp-verifier-inputs-plan.md, Revision 4). CN, the Cerberus
+# library, and monomorphic are out.
+ARCHIVES = {"herdtools7": "1b72798457e678dec781ce914c4bd84dc6bae3c3c044cf42"
+                          "57d0974bf7f066ad"}
 FORMS = {
     "name": re.compile(r"^[a-z][a-z0-9-]{0,31}$"),
     "version": re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"),
@@ -104,6 +115,18 @@ def parse(text):
     return entries
 
 
+def exactly(entries):
+    """ENTRIES, once they are ARCHIVES in order, by name and SHA-256."""
+    def shown(pairs):
+        return ", ".join(f"{name} {digest[:12]}" for name, digest in pairs)
+
+    named = [(entry["name"], entry["sha256"]) for entry in entries]
+    if named != list(ARCHIVES.items()):
+        raise Refused(f"sources.txt names {shown(named)}, not "
+                      f"{shown(ARCHIVES.items())} alone")
+    return entries
+
+
 def admit(entry, path):
     """PATH's SHA-256, once it is a regular file whose SHA-256 is ENTRY's."""
     if path.is_symlink() or not path.is_file():
@@ -113,6 +136,26 @@ def admit(entry, path):
         raise Refused(f"{entry['file']}: sha256 {digest}, not sources.txt's "
                       f"{entry['sha256']}")
     return digest
+
+
+def alone(entries, cache):
+    """Refuse a CACHE that holds a file that ENTRIES do not name."""
+    named = {entry["file"] for entry in entries} | {
+        RECORD, f"{RECORD}.new", PARTIAL}
+    others = sorted(path.name for path in cache.iterdir()
+                    if path.name not in named)
+    if others:
+        raise Refused(f"{cache} holds {', '.join(others)}, which "
+                      "sources.txt does not name: use a fresh cache")
+
+
+def admitted(entries, cache):
+    """The paths of ENTRIES' archives in CACHE, each verified, once CACHE
+    holds no other."""
+    alone(entries, cache)
+    for entry in entries:
+        admit(entry, cache / entry["file"])
+    return [cache / entry["file"] for entry in entries]
 
 
 def seed_source(directory):
@@ -154,8 +197,10 @@ def sources_in_order(seed=None, runner=FETCH.run):
 
 
 def fetch(entries, cache, sources):
-    """Every entry's archive in CACHE; {file: origin}."""
+    """Every entry's archive in CACHE, which may hold nothing else;
+    {file: origin}."""
     cache.mkdir(parents=True, exist_ok=True)
+    alone(entries, cache)
     partial = cache / PARTIAL
     shutil.rmtree(partial, ignore_errors=True)
     partial.mkdir()
@@ -199,7 +244,7 @@ def fetch(entries, cache, sources):
 
 
 def main_fetch(cache):
-    entries = parse(SOURCES_TXT.read_text(encoding="utf-8"))
+    entries = exactly(parse(SOURCES_TXT.read_text(encoding="utf-8")))
     result = fetch(entries, cache,
                    sources_in_order(os.environ.get("MVP_SRC_CACHE")))
     origins = {}
@@ -239,9 +284,18 @@ def self_test():
         cases_in(scratch, expect, require)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
-    expect("the committed sources.txt parses", lambda: require(
-        [entry["name"] for entry in parse(SOURCES_TXT.read_text(
-            encoding="utf-8"))][:1] == ["herdtools7"], "sources.txt"))
+    committed = SOURCES_TXT.read_text(encoding="utf-8")
+    expect("the committed sources.txt names herdtools7 alone",
+           lambda: exactly(parse(committed)))
+    other = ("cerberus 1.0 https://example.org/cerberus-1.0.tar.gz "
+             "cerberus-1.0.tar.gz " + "0" * 64 + " MIT\n")
+    expect("an archive that is out, added to it", lambda: exactly(
+        parse(committed + other)), "cerberus 000000000000, not herdtools7")
+    expect("an archive that is out, in its place", lambda: exactly(
+        parse(other)), "names cerberus 000000000000, not")
+    expect("another archive under the accepted name", lambda: exactly(parse(
+        committed.replace(ARCHIVES["herdtools7"], "0" * 64))),
+        "names herdtools7 000000000000, not")
     for failure in failures:
         print(f"{TAG}_SELF_TEST: FAIL {failure}")
     print(f"{TAG}_SELF_TEST: {'FAIL' if failures else 'PASS'} cases={cases}")
@@ -328,6 +382,22 @@ def cases_in(scratch, expect, require):
     expect("an archive in no source", lambda: fetch(
         entries, cache, sources_in_order(None, curl({}))),
         "dep-2.0.tar.gz is in no source")
+    (cache / "cn-old.tar.gz").write_bytes(b"an archive that is out")
+    expect("an archive in the cache that the list does not name",
+           lambda: fetch(entries[:1], cache, []),
+           "holds cn-old.tar.gz, which sources.txt does not name")
+    (cache / "cn-old.tar.gz").unlink()
+    expect("the same cache without it", lambda: fetch(
+        entries[:1], cache, []))
+    expect("the archive, admitted for a build", lambda: require(
+        admitted(entries[:1], cache) == [cache / "tool-1.0.tar.gz"],
+        "paths"))
+    (cache / ".cn-old.tar.gz").write_bytes(b"an archive that is out")
+    expect("a hidden archive beside it", lambda: admitted(
+        entries[:1], cache), "holds .cn-old.tar.gz, which")
+    (cache / ".cn-old.tar.gz").unlink()
+    expect("no archive to admit", lambda: admitted(entries, cache),
+           "dep-2.0.tar.gz is not a regular file")
     (cache / "tool-1.0.tar.gz").write_bytes(b"tampered")
     expect("a corrupted file in the cache", lambda: fetch(
         entries[:1], cache, []), "not sources.txt's")
@@ -343,9 +413,15 @@ def main(argv):
         return self_test()
     try:
         if args == ["--check"]:
-            entries = parse(SOURCES_TXT.read_text(encoding="utf-8"))
+            entries = exactly(parse(SOURCES_TXT.read_text(
+                encoding="utf-8")))
             log(f"PASS archives={len(entries)} sources_sha256="
                 f"{FETCH.file_sha256(SOURCES_TXT)}")
+            return 0
+        if args[:1] == ["--admit"] and len(args) == 2:
+            print(*admitted(exactly(parse(SOURCES_TXT.read_text(
+                encoding="utf-8"))), pathlib.Path(args[1]).resolve()),
+                  sep="\n")
             return 0
         cache = DEFAULT_CACHE
         if args[:1] == ["--cache"] and len(args) == 2:

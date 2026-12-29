@@ -4,7 +4,19 @@
 """
 cn-arm.py --run [--out DIR] [--jobs N]
 cn-arm.py --retain DIR [--out DIR]
+cn-arm.py --suspended
 cn-arm.py --self-test
+
+Suspended (planning/mvp-verifier-inputs-plan.md, Revision 4): --run and
+--retain refuse before they start anything, since the verifier image
+holds no CN. The rest stays for the arm's return, which needs a decision,
+CN's ten qualification rows, and a check of its results again; its
+self-test still runs. The suspension rests on the code that this arm
+checked staying as it was when the arm last ran: CHECKED holds its digests.
+The self-test, which ./mvp/mvp check runs, fails when one moves, and so
+does --suspended, without whose line, `profile=without-cn cn=unavailable
+reason=source-terms`, ./mvp/mvp verify does not start. Then the suspension
+ends, and the responsible human decides.
 
 Purpose: the pilot's CN arm on Leaf A (planning/mvp-m8-plan.md, D-4, D-5,
 D-7, M8-6; the arm that can give a positive result under decision A;
@@ -48,10 +60,14 @@ usage.
 import argparse
 import collections
 import concurrent.futures
+import contextlib
+import hashlib
 import importlib.util
+import io
 import pathlib
 import re
 import sys
+import tempfile
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -84,10 +100,91 @@ CONTRADICTION = {
     "leaf_at": "gpa < 1 && gpa > 1",
     "be_mvp_denial_decide": "is_null(state) && !is_null(state)"}
 MAX_ROUNDS = 4
+# The code that this arm checked, at M18's candidate (55cef26c), where it
+# last ran, and what fixes its meaning, by the SHA-256 of each file's bytes
+# or of the part that kept() takes: the decision's source, each header of
+# the tree that it includes, the annotated copy, CN's qualification cases,
+# the decision's host test, and the record of what the build makes of the
+# source, which verify's digests suite compares with the tree. mvp.h is
+# d4ba2623's, which differs from the candidate's in comments alone.
+CHECKED = {
+    "mvp/src/mvp-sbi.c":
+        "de61fa4839fedca89b8219f224357ac67b6742fa852b89691dd2c035e03a4ee2",
+    "mvp/src/mvp.h":
+        "4a094f3e73e16379ab1fea8e0519e61070803ec32260a8d01914f10da489317d",
+    "mvp/src/mvp-gstage.h":
+        "24fd5681ec63a839dcf05596f553a9cbc8d6d1adae1a71b70115103a8fce3634",
+    "mvp/src/mvp-layout.h":
+        "954585062acdd496443faa86b12753fe5bb8ba0d96ad2015af380fe370641be0",
+    "mvp/src/mvp-ring.h":
+        "0db53a2d1484244bad033c0963ad9ac619c36c24ec90c0b4eb79ba4024533148",
+    "mvp/src/mvp-sbi.h":
+        "12f02187a9b07b135ab44c9954c633c995b2184db97ef37bf7dff3cab128f594",
+    "include/be/manifest.h":
+        "0f2220138bd55406191c5675764f5ac5eeaa9f380619513bf20a7d979f881867",
+    "include/be/r2.h":
+        "348ec6ba84d978e06c0c2c1c0b9a78cabd90a16348e3e58878ffa635de932e07",
+    "include/be/r3.h":
+        "0dbb0fc012c22e5110c73d370792f1e0004e79f68f1d54c6e24e768f4f886e1c",
+    "include/be/r4.h":
+        "61265a300d734dd0066692f2e31adf92f4031222df785f7959dbab4adf6e906d",
+    "include/be/state.h":
+        "206a5e1df4abfab7177a7ee04b63c2f4747e379cc57ff617c144f37d9c9370a7",
+    "include/be/types.h":
+        "9977f54f8dd0cfb119c9eedbb03105f53b9d1a6f249caa8ad94ea4b13754597c",
+    "mvp/verify/cn/mvp-sbi-leaf.c":
+        "b7938ec2f5e262fe298fac7a9a35cbaf7a4ebf099a159b198548f79c68427457",
+    "mvp/tests/deny-test.c":
+        "7af77c41767e0bfe951db839e60881c0481b24251ddb2c7e528da0aa72733f1b",
+    "mvp/verify/qualify/cn/known-pass.c":
+        "fe37a01d2650baace8972f019432dc7277d307615256819be769606e6b08ef55",
+    "mvp/verify/qualify/cn/known-fail.c":
+        "1b92941f473c99ef2135fc547b1a37acaf7c1aa2a3a2ffed76fc0d66e1745a84",
+    "mvp/verify/qualify/cn/vacuity-requires.c":
+        "c221730f8ef20270ec50fd8ddffcc3e4c405ca87d5a1b6ab74f49c85ce310cd6",
+    "mvp/verify/qualify/cn/vacuity-ensures.c":
+        "14e822a59625acec4ded2afc3d3c83a86e2a035c252b2a3d4cbd3403f71bb9ba",
+    "mvp/verify/qualify/cn/wrong-implementation.c":
+        "01c4eb6c187b83f4f5023ecc2b996d17d2e31b23a601a0f19899e9acb15aff6f",
+    "mvp/verify/target-digests.txt":
+        "c59403cece06483d66f2a9b09d2f16ec5c4c0d4c0d50fb4695a21a10d0686041"}
 
 
 class Refusal(Exception):
     """A copy whose tags or functions this runner cannot read."""
+
+
+def kept(name, data):
+    """What CHECKED fixes of the file NAME, whose bytes are DATA: of
+    mvp-sbi.c, its start through be_mvp_denial_decide; of the target
+    digests, the generated headers, the flags, the recipe, the
+    specification, and the package list, not the lines that a signed
+    refresh moves (the target commit, the whole of mvp-sbi.c, mvp.h, and
+    sources.txt)."""
+    if name == "mvp/src/mvp-sbi.c":
+        start = data.find(b"\nint be_mvp_denial_decide(")
+        return data[:data.find(b"\n}\n", start) + 3]
+    if name == LIB.relative(LIB.DIGESTS):
+        return b"\n".join(re.findall(
+            rb"^(?!header file=mvp/src/mvp\.h |pin verifier_sources )"
+            rb"(?:header|flag|pin) .*$", data, re.M))
+    return data
+
+
+def moved(root=REPO):
+    """The names in CHECKED of which that is no longer what it was, in the
+    tree at ROOT."""
+    return [name for name, digest in CHECKED.items() if hashlib.sha256(
+        kept(name, (root / name).read_bytes())).hexdigest() != digest]
+
+
+def suspended(found):
+    """(exit status, line) of --suspended, FOUND the names that moved."""
+    if found:
+        return 1, (f"{TAG}: FAIL moved={','.join(found)}: the suspension "
+                   "ends (planning/mvp-verifier-inputs-plan.md, Revision 4)")
+    return 0, (f"profile=without-cn cn=unavailable "
+               f"reason={QUALIFY.SUSPENDED['cn']}")
 
 
 # --------------------------------------------------------------- the copy
@@ -525,10 +622,72 @@ def self_test():
          goals)
     passed, line = LIB.LEXER.compare(COPY, LIB.LEAF, LIB.FUNCTIONS)
     case("the committed copy passes the token gate", passed, line)
+    case("the code that CN checked has not moved while it is suspended",
+         suspended(moved()) == (0, "profile=without-cn cn=unavailable "
+                                "reason=source-terms"), suspended(moved())[1])
+    case("--suspended fails once it has", suspended(["mvp/src/mvp.h"])[0] == 1
+         and "moved=mvp/src/mvp.h:" in suspended(["mvp/src/mvp.h"])[1])
+    record = LIB.relative(LIB.DIGESTS)
+    names = {LIB.relative(LIB.LEAF), LIB.relative(COPY), record,
+             "mvp/tests/deny-test.c"} | {
+                 LIB.relative(path)
+                 for path in (QUALIFY.QUALIFY / "cn").iterdir()}
+    for line in LIB.DIGESTS.read_text(encoding="utf-8").splitlines():
+        header = re.match(r"header file=(?:build/mvp/port/)?(\S+) .*"
+                          r"included_by=(\S+)", line)
+        if header and "A" in header[2].split(","):
+            names.add(header[1])
+    case("that is the decision's unit, its headers, the copy, CN's cases, "
+         "the host test, and the record", set(CHECKED) == names and
+         len(names) == 20, set(CHECKED) ^ names)
+    with tempfile.TemporaryDirectory() as scratch:
+        moves(pathlib.Path(scratch), record, case)
+    for arguments in (["--run"], ["--retain", "retained"]):
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            status = main(["cn-arm.py", *arguments])
+        case(f"{arguments[0]} refuses while the arm is suspended",
+             status == 1 and printed.getvalue() ==
+             f"{TAG}: FAIL suspended (source-terms)\n", printed.getvalue())
     print(f"{TAG}_SELF_TEST: {'PASS' if all(results) else 'FAIL'} "
           f"cases={len(results)}"
           f"{'' if all(results) else f' failed={results.count(False)}'}")
     return 0 if all(results) else 1
+
+
+def moves(root, record, case):
+    """The cases of moved() on a copy, at ROOT, of what CHECKED names."""
+    for name in CHECKED:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_bytes((REPO / name).read_bytes())
+
+    def after(name, change):
+        data = (root / name).read_bytes()
+        (root / name).write_bytes(change(data))
+        found = moved(root)
+        (root / name).write_bytes(data)
+        return found
+    for name in CHECKED:
+        case(f"a change to {name} is seen", after(name, lambda data: (
+            data.replace(b"MVP_OPT=-Os", b"MVP_OPT=-O2") if name == record
+            else b"/* moved */\n" + data)) == [name])
+        case(f"another end of line in {name} is seen", after(
+            name, lambda data: data.replace(b"\n", b"\r\n")) == [name])
+    case("a change after the decision is not", not after(
+        "mvp/src/mvp-sbi.c", lambda data: data + b"/* later */\n"))
+    for line, seen in ((b"# Target commit: ", False),
+                       (b"unit leaf=A file=mvp/src/mvp-sbi.c sha256=", False),
+                       (b"header file=mvp/src/mvp.h sha256=", False),
+                       (b"pin verifier_sources file=mvp/tools/verifier/"
+                        b"sources.txt sha256=", False),
+                       (b"header file=mvp/src/mvp-ring.h sha256=", True),
+                       (b"pin verifier_closure file=mvp/tools/verifier/"
+                        b"closure.txt sha256=", True)):
+        case(f"a refresh that moves the record's {line.decode()!r} "
+             f"{'is' if seen else 'is not'} seen", after(
+                 record, lambda data: data.replace(line, line + b"0", 1)) ==
+             ([record] if seen else []) and
+             (REPO / record).read_bytes().count(line) == 1)
 
 
 def main(argv):
@@ -540,14 +699,22 @@ def main(argv):
                         default=REPO / "build" / "mvp" / "verify" / "cn")
     parser.add_argument("--jobs", type=int, default=8)
     parser.add_argument("--retain", type=pathlib.Path)
+    parser.add_argument("--suspended", action="store_true")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv[1:])
-    if sum((args.run, args.self_test, args.retain is not None)) != 1 or \
-            args.jobs < 1:
-        parser.error("give --run [--out DIR] [--jobs N], --retain DIR, or "
-                     "--self-test")
+    if sum((args.run, args.self_test, args.suspended,
+            args.retain is not None)) != 1 or args.jobs < 1:
+        parser.error("give --run [--out DIR] [--jobs N], --retain DIR, "
+                     "--suspended, or --self-test")
     if args.self_test:
         return self_test()
+    if args.suspended:
+        status, line = suspended(moved())
+        print(line)
+        return status
+    if "cn" in QUALIFY.SUSPENDED:
+        print(f"{TAG}: FAIL suspended ({QUALIFY.SUSPENDED['cn']})")
+        return 1
     try:
         if args.retain:
             names = LIB.retain(args.out.resolve(), args.retain.resolve())

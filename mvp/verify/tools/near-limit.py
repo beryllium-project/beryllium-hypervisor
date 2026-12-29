@@ -15,8 +15,10 @@ Frama-C jobs. Capability probes that record no time and keep their limit
 as a literal inside an arm are not suite runs and are not listed.
 
 Inputs: DIR is a verify record directory, normally build/mvp/verify.
-The tool reads the qualification, litmus, WP, CN, CBMC Leaf A, and CBMC
-ring records. It never writes under DIR except for the output FILE,
+The tool reads the qualification, litmus, WP, CBMC Leaf A, and CBMC
+ring records. CN's arm is suspended (planning/mvp-verifier-inputs-plan.md,
+Revision 4), so a record that holds a run of it is refused. The tool
+never writes under DIR except for the output FILE,
 whose default is DIR/near-limit.txt.
 
 Output: a deterministic UTF-8 list with one summary per fixed kind,
@@ -59,21 +61,17 @@ def load(name, filename):
 QUALIFY = load("near_limit_qualify", "qualify.py")
 LITMUS = load("near_limit_litmus", "litmus.py")
 WP = load("near_limit_wp_arm", "wp-arm.py")
-CN = load("near_limit_cn_arm", "cn-arm.py")
 CBMC_LEAF_A = load("near_limit_cbmc_leaf_a", "cbmc-leaf-a.py")
 CBMC_RING = load("near_limit_cbmc_ring", "cbmc-ring.py")
 
 KIND_ORDER = (
     "qualify-wp-job",
     "qualify-cbmc",
-    "qualify-cn",
     "qualify-litmus",
     "litmus",
     "wp-prover",
     "wp-job",
     "wp-qualify-job",
-    "cn",
-    "cn-qualify",
     "cbmc-leaf-a",
     "cbmc-ring",
 )
@@ -119,14 +117,11 @@ def derive_limits():
     return {
         "qualify-wp-job": number_text(QUALIFY.WP_RUN_SECONDS),
         "qualify-cbmc": number_text(QUALIFY.GOAL_SECONDS),
-        "qualify-cn": number_text(QUALIFY.GOAL_SECONDS),
         "qualify-litmus": number_text(QUALIFY.GOAL_SECONDS),
         "litmus": number_text(LITMUS.QUALIFY.GOAL_SECONDS),
         "wp-prover": prove,
         "wp-job": number_text(WP.RUN_SECONDS),
         "wp-qualify-job": number_text(WP.QUALIFY.WP_RUN_SECONDS),
-        "cn": number_text(CN.LIB.GOAL_SECONDS),
-        "cn-qualify": number_text(CN.LIB.GOAL_SECONDS),
         "cbmc-leaf-a": number_text(CBMC_LEAF_A.RUN_SECONDS),
         "cbmc-ring": number_text(CBMC_RING.RUN_SECONDS),
     }
@@ -141,10 +136,9 @@ def configure_limits():
 
 
 GROUP_KINDS = {
-    "qualify": KIND_ORDER[:4],
+    "qualify": KIND_ORDER[:3],
     "litmus": ("litmus",),
     "wp": ("wp-prover", "wp-job", "wp-qualify-job"),
-    "cn": ("cn", "cn-qualify"),
     "cbmc-leaf-a": ("cbmc-leaf-a",),
     "cbmc-ring": ("cbmc-ring",),
 }
@@ -313,6 +307,9 @@ LEAF_ORACLE_LOG = re.compile(
 RING_GENERATOR_LOG = "mutants/generate.log"
 RING_HOST_LOG = re.compile(
     r"^mutants/[^/]+/host/(?:build|run)(?:-no-werror)?\.log$")
+# A case that qualify.py's record says it ran, so not one left not-run.
+QUALIFY_CASE = re.compile(
+    r"^case arm=(\S+) solver=(\S+) case=(\S+) .*\bok=(?:yes|no)\b", re.M)
 RING_SOLVER_LOG = re.compile(
     r"^(?:logs/[^/]+|mutants/[^/]+/logs/[^/]+)\.log$")
 
@@ -333,7 +330,6 @@ def collect_qualify(inventory):
     mapping = {
         "wp": "qualify-wp-job",
         "cbmc": "qualify-cbmc",
-        "cn": "qualify-cn",
         "litmus": "qualify-litmus",
     }
     for path in sorted(directory.rglob("command.txt")):
@@ -347,6 +343,13 @@ def collect_qualify(inventory):
         if not SUITE_OUTPUT_LOG.fullmatch(relative) or not (
                 path.parent / "command.txt").is_file():
             unclassified(inventory, path)
+    record = inventory.root / "qualification.txt"
+    if record.is_file():
+        ran = {path.relative_to(directory).parts[:3]
+               for path in directory.rglob("command.txt")}
+        if ran != set(QUALIFY_CASE.findall(
+                record.read_text(encoding="utf-8", errors="replace"))):
+            inventory.problem(record, "its cases are not qualify/'s runs")
 
 
 def collect_litmus(inventory):
@@ -530,59 +533,6 @@ def collect_wp(inventory):
         collect_wp_qualification(inventory, vacuity)
 
 
-def collect_cn_qualification(inventory, path):
-    text = read_text(inventory, path)
-    if text is None:
-        return
-    lines = [line for line in text.splitlines()
-             if line.startswith("qualify ")]
-    if not lines:
-        inventory.problem(path, "has no CN qualification run lines")
-        return
-    for line in lines:
-        fields = qualification_fields(
-            inventory, path, line,
-            ("solver", "case", "observed", "seconds"))
-        if fields is None:
-            continue
-        solver, case = fields["solver"], fields["case"]
-        seconds_text = fields["seconds"]
-        name = (f"{inventory.display(path)}#qualify-{solver}-{case}")
-        if fields["observed"] == "error" and " exit timeout " in \
-                f" {line} ":
-            inventory.add("cn-qualify", name, "crossed", source=path)
-            continue
-        seconds = decimal_field(inventory, path, "seconds", seconds_text)
-        if seconds is not None:
-            inventory.add("cn-qualify", name, "complete",
-                          seconds_text, seconds, path)
-
-
-def collect_cn(inventory):
-    directory = inventory.root / "cn"
-    if not directory.is_dir():
-        inventory.mark_absent("cn", directory)
-        return
-    require_file(inventory, directory / "rounds.txt",
-                 "the CN final record")
-    vacuity = directory / "vacuity.txt"
-    require_file(inventory, vacuity, "the CN vacuity record")
-    runs = directory / "runs"
-    if not runs.is_dir():
-        inventory.problem(runs, "the CN runs directory is absent")
-        return
-    for path in sorted(runs.rglob("*.log")):
-        relative = path.relative_to(runs).as_posix()
-        if path.name.endswith((".z3.log", ".cvc5.log")):
-            collect_log(inventory, path, "cn", ARM_HEADER)
-        elif LEAF_ORACLE_LOG.fullmatch(relative):
-            continue
-        else:
-            unclassified(inventory, path)
-    if vacuity.is_file():
-        collect_cn_qualification(inventory, vacuity)
-
-
 def collect_cbmc_leaf_a(inventory):
     directory = inventory.root / "cbmc-leaf-a"
     if not directory.is_dir():
@@ -638,7 +588,9 @@ def inventory(root):
     collect_qualify(found)
     collect_litmus(found)
     collect_wp(found)
-    collect_cn(found)
+    for arm in QUALIFY.SUSPENDED:
+        for path in sorted(root.glob(f"{arm}*")):
+            found.problem(path, "a record of a suspended arm")
     collect_cbmc_leaf_a(found)
     collect_cbmc_ring(found)
     return found
@@ -778,12 +730,11 @@ def arm_record(status, seconds, command="checker"):
 
 def build_tree(root, delta=Decimal(0)):
     root.mkdir(parents=True)
-    write(root / "qualification.txt", "BE_MVP_QUALIFY: PASS\n")
     write(root / "qualification.json", "{}\n")
+    cases = []
     for arm, kind in (
             ("wp", "qualify-wp-job"),
             ("cbmc", "qualify-cbmc"),
-            ("cn", "qualify-cn"),
             ("litmus", "qualify-litmus")):
         limit = KIND_LIMITS[kind][0]
         for name, seconds, status in samples(kind, delta):
@@ -791,6 +742,10 @@ def build_tree(root, delta=Decimal(0)):
             write(directory / "command.txt",
                   command_record(limit, status, seconds))
             write(directory / "output.log", "captured tool output\n")
+            cases.append(f"case arm={arm} solver=solver case={name} "
+                         "expected=proved observed=proved ok=yes\n")
+    write(root / "qualification.txt", "".join(cases) +
+          "BE_MVP_QUALIFY: PASS\n")
 
     write(root / "litmus.txt", "BE_MVP_LITMUS: PASS\n")
     for name, seconds, status in samples("litmus", delta):
@@ -837,21 +792,6 @@ def build_tree(root, delta=Decimal(0)):
         write(base.with_suffix(".json"), json.dumps([entry]) + "\n")
     write(root / "wp" / "runs" / "mutants" / "oracle" / "m01" /
           "run.log", "host equivalence-test output\n")
-
-    write(root / "cn" / "rounds.txt", "rounds=1\n")
-    cn_vacuity = []
-    for name, seconds, status in samples("cn-qualify", delta):
-        suffix = ("observed=error ok=no exit timeout" if status == "timeout"
-                  else "observed=proved ok=yes")
-        cn_vacuity.append(
-            f"qualify solver=z3 case={name} expected=proved {suffix} "
-            f"seconds={seconds}")
-    write(root / "cn" / "vacuity.txt", "\n".join(cn_vacuity) + "\n")
-    for name, seconds, status in samples("cn", delta):
-        write(root / "cn" / "runs" / "round-0" / f"{name}.z3.log",
-              arm_record(status, seconds, "cn verify"))
-    write(root / "cn" / "runs" / "oracle" / "m01" / "run.log",
-          "host equivalence-test output\n")
 
     write(root / "cbmc-leaf-a" / "rounds.txt", "rounds=1\n")
     for name, seconds, status in samples("cbmc-leaf-a", delta):
@@ -1110,7 +1050,6 @@ def self_test(requested):
                  "qualify/wp/solver/below/other.log"),
                 ("unclassified-litmus-log", "litmus/below/other.log"),
                 ("unclassified-wp-log", "wp/runs/other.log"),
-                ("unclassified-cn-log", "cn/runs/other.log"),
                 ("unclassified-leaf-log",
                  "cbmc-leaf-a/runs/other.log"),
                 ("unclassified-ring-log", "cbmc-ring/other.log")):
@@ -1212,23 +1151,48 @@ def self_test(requested):
                     if not word.startswith(prefix))
             write(path, "\n".join(lines) + "\n")
 
-        for arm, fields in (("wp", ("case", "observed", "seconds")),
-                            ("cn", ("solver", "case", "observed",
-                                    "seconds"))):
-            for field in fields:
-                refused(f"{arm}-qualify-missing-{field}",
-                        lambda tree, arm=arm, field=field:
-                        qualification_change(tree, arm, field, False),
-                        f"no {field}= field")
-                refused(f"{arm}-qualify-duplicate-{field}",
-                        lambda tree, arm=arm, field=field:
-                        qualification_change(tree, arm, field, True),
-                        f"2 {field}= fields")
-        for arm in ("wp", "cn"):
-            refused(f"{arm}-vacuity-without-qualification",
-                    lambda tree, arm=arm: write(
-                        tree / arm / "vacuity.txt", "vacuity=ok\n"),
-                    f"{arm.upper()} qualification run lines")
+        for field in ("case", "observed", "seconds"):
+            refused(f"wp-qualify-missing-{field}",
+                    lambda tree, field=field:
+                    qualification_change(tree, "wp", field, False),
+                    f"no {field}= field")
+            refused(f"wp-qualify-duplicate-{field}",
+                    lambda tree, field=field:
+                    qualification_change(tree, "wp", field, True),
+                    f"2 {field}= fields")
+        refused("wp-vacuity-without-qualification",
+                lambda tree: write(
+                    tree / "wp" / "vacuity.txt", "vacuity=ok\n"),
+                "WP qualification run lines")
+
+        # A record of the suspended arm is refused wherever it lies.
+        refused("suspended-arm-directory",
+                lambda tree: write(tree / "cn" / "rounds.txt",
+                                   "rounds=1\n"),
+                "a record of a suspended arm")
+        refused("suspended-arm-log",
+                lambda tree: write(tree / "cn-arm.log", "an old run\n"),
+                "a record of a suspended arm")
+        refused("suspended-arm-case",
+                lambda tree: write(
+                    tree / "qualification.txt",
+                    "case arm=cn solver=z3 case=known-pass expected=proved "
+                    "observed=proved ok=yes\n" + (
+                        tree / "qualification.txt").read_text(
+                            encoding="utf-8")),
+                "its cases are not qualify/'s runs")
+        refused("missing-qualification-run",
+                lambda tree: shutil.rmtree(
+                    tree / "qualify" / "cbmc" / "solver" / "below"),
+                "its cases are not qualify/'s runs")
+        refused("suspended-arm-link",
+                lambda tree: (tree / "cn").symlink_to("absent"),
+                "a record of a suspended arm")
+        refused("suspended-arm-qualification",
+                lambda tree: write(
+                    tree / "qualify" / "cn" / "z3" / "known-pass" /
+                    "command.txt", command_record("120", "0", "1.0")),
+                "is not ARM/SOLVER/CASE/command.txt")
 
         # Each final record and runs/logs directory is required.
         for name, relative in (
@@ -1237,8 +1201,6 @@ def self_test(requested):
                 ("missing-litmus-record", "litmus.txt"),
                 ("missing-wp-rounds", "wp/rounds.txt"),
                 ("missing-wp-vacuity", "wp/vacuity.txt"),
-                ("missing-cn-rounds", "cn/rounds.txt"),
-                ("missing-cn-vacuity", "cn/vacuity.txt"),
                 ("missing-leaf-rounds", "cbmc-leaf-a/rounds.txt"),
                 ("missing-ring-summary", "cbmc-ring/summary.json")):
             refused(name, lambda tree, relative=relative:
@@ -1246,8 +1208,6 @@ def self_test(requested):
         for name, relative, wanted in (
                 ("missing-wp-runs", "wp/runs",
                  "the WP runs directory is absent"),
-                ("missing-cn-runs", "cn/runs",
-                 "the CN runs directory is absent"),
                 ("missing-leaf-runs", "cbmc-leaf-a/runs",
                  "the CBMC Leaf A runs directory is absent"),
                 ("missing-ring-logs", "cbmc-ring/logs",
@@ -1258,11 +1218,18 @@ def self_test(requested):
                 lambda tree: (tree / "cbmc-ring" / "logs" /
                               "show-loops.log").unlink(),
                 "the untimed show-loops record is absent")
-        for group in ("qualify", "litmus", "wp", "cn", "cbmc-leaf-a",
+        for group in ("qualify", "litmus", "wp", "cbmc-leaf-a",
                       "cbmc-ring"):
             refused(f"missing-{group}-directory",
                     lambda tree, group=group: shutil.rmtree(tree / group),
                     "expected directory is absent")
+            absent = [field_map(line)["kind"] for line in (
+                scratch / f"listed-missing-{group}-directory.txt").read_text(
+                    encoding="utf-8").splitlines()
+                      if line.startswith("kind=") and "absent=yes" in line]
+            case(f"missing-{group}-directory marks its own kinds",
+                 absent == [kind for kind in KIND_ORDER if kind == group or
+                            kind.startswith(f"{group}-")], repr(absent))
 
         refused("qualify-command-at-wrong-depth",
                 lambda tree: write(
@@ -1270,12 +1237,11 @@ def self_test(requested):
                     command_record("120", "0", "1.0")),
                 "is not ARM/SOLVER/CASE/command.txt")
         refused("non-utf8-log",
-                lambda tree: (tree / "cn" / "runs" / "round-0" /
-                              "below.z3.log").write_bytes(b"\xff"),
+                lambda tree: leaf_log(tree).write_bytes(b"\xff"),
                 "cannot read UTF-8 text")
 
         def broken_log(tree):
-            path = tree / "cn" / "runs" / "round-0" / "broken.z3.log"
+            path = leaf_log(tree).with_name("broken-sat.log")
             path.symlink_to(path.parent / "absent")
 
         refused("unreadable-log", broken_log, "cannot read UTF-8 text")

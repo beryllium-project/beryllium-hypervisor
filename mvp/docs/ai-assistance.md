@@ -3253,3 +3253,64 @@ ran on one.
 
 No AI system accepted a result, chose a route, re-set a limit, changed
 the claim's words, added a `Signed-off-by`, or pushed.
+
+## 43. After the release: M22's design, the verifier's plans, and `verify` without CN
+
+This section covers M22's design (`d45966bf`), which was signed after
+section 42's commit; the maintenance plan for the verifier's inputs and
+its four revisions, with the commits of planning lines between them; the
+tool lock's refresh of 2026-12-28; and the change that takes CN out of
+`./mvp/mvp verify`. Three owner sessions made them, one after the other.
+The first began on `claude-opus-5.5` and went on, from the design's
+revision, on `gpt-6.3-astra`. The second ran on `gpt-6.3-astra`, and the
+third on `claude-opus-5.6`, each as the responsible human selected.
+Every reviewer below was a separate sub-agent, read-only, in one round.
+Nothing here ran on a board.
+
+- **M22's design.** A sub-agent on `claude-opus-5.5` drafted it. Its
+  reviewer, on `gpt-6.3-astra`, reported 26 findings: four blockers, 18
+  major, and four minor. The owner session took all 26 and finished the
+  page.
+- **The verifier's plan and Revisions 1 to 3.** The second owner session
+  drafted all four pages itself, on `gpt-6.3-astra`. Each had its own
+  reviewer on `claude-opus-5.6`, who reported 17, 7, 11, and 13 points.
+  The owner session answered each. A further sub-agent, on
+  `claude-fable-5.2`, gave advice at the assessments' stops. It reviewed
+  nothing and decided nothing.
+- **The assessments under them** were scratch, by programs that the
+  owner session wrote and ran on the workstation. Where the terms of a
+  text were in doubt, those programs alone read it, and no model was
+  given it.
+- **Revision 4.** The responsible human chose, among three courses that
+  the third owner session put to him, to take the remaining tools on
+  their declared licences. That session then drafted the revision. Its
+  reviewer, on `gpt-6.3-astra`, reported 12 findings: two blockers,
+  seven major, and three minor. The owner session took all 12, and wrote
+  the page again.
+- **The tool lock's refresh.** Mechanical work by the lock's own tools,
+  with the lines that record it, on his direction. It had no reviewer.
+- **`verify` without CN.** The third owner session wrote the change, its
+  test cases, and the pages' words. The reviewer, on `gpt-6.2-sol`,
+  reported 11 findings: one blocker, seven major, and three minor. The
+  owner session took all 11, two of them in part, and wrote the fixes.
+  It then changed the rules of the Python tools and of `verify.sh` one at
+  a time in a copy, 59 changes, to see that a self-test notices each. One
+  was not noticed at first, and got a case. The refusals of the image's
+  recipe and of the image lookup were tried in containers, beside the
+  trial builds.
+- **This section.** The third owner session wrote it from the sessions'
+  logs of events, the plans' records, and the commits' trailers. The
+  change's reviewer read an earlier version of it, with the change.
+
+| Work | Made by | Under |
+| --- | --- | --- |
+| M22's design | Drafted by a sub-agent on `claude-opus-5.5`; revised by the owner session on `gpt-6.3-astra` | The M22 plan |
+| Its review | A sub-agent on `gpt-6.3-astra` | The project's rule of one review round |
+| The verifier's plan, Revisions 1 to 3, and the planning lines | The owner session, on `gpt-6.3-astra` | Plan revision S3-F, and the responsible human's directions |
+| Their four reviews | Four sub-agents on `claude-opus-5.6` | The project's rule of one review round |
+| Revision 4, the lock's refresh, and `verify` without CN | The owner session, on `claude-opus-5.6` | The responsible human's decision and direction of 2026-12-28 |
+| The reviews of Revision 4 and of the change | Two sub-agents, on `gpt-6.3-astra` and `gpt-6.2-sol` | The project's rule of one review round |
+| The choice among the three courses, every sign-off, every answer at a stop, and every push to the public repository | The responsible human alone | Each his own act |
+
+No AI system accepted a result or a licence, re-set a limit, changed the
+claim's words, added a `Signed-off-by`, or pushed.

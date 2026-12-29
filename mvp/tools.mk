@@ -347,7 +347,8 @@ mgmt-check:
 # outputs and the committed annotations; the post-run near-limit list on
 # synthetic logs and reports; the verifier closure's resolver and fetch
 # (tools/verifier/closure.py) and the source fetch with a planted wrong
-# digest (tools/verifier/fetch-sources.py); then the verifier's shell scripts
+# digest (tools/verifier/fetch-sources.py); verify.sh's reading of a suite's
+# result, and the suites that it runs; then the verifier's shell scripts
 # (bash -n, shellcheck) and Python (parsed), which the lint target's lists do
 # not reach.
 VERIFIER_SHELL := $(wildcard $(MVP_DIR)/tools/verifier/*.sh \
@@ -374,6 +375,7 @@ verify-tools-check:
 		--scratch $(TMPDIR)/near-limit-self-test
 	$(PYTHON) -I -B $(MVP_DIR)/tools/verifier/closure.py --self-test
 	$(PYTHON) -I -B $(MVP_DIR)/tools/verifier/fetch-sources.py --self-test
+	$(MVP_DIR)/tools/verifier/verify.sh --self-test $(TMPDIR)/verify-self-test
 	set -e; for script in $(VERIFIER_SHELL); do bash -n "$$script"; done
 	shellcheck $(VERIFIER_SHELL)
 	$(PYTHON) -I -B -c 'import ast, sys; [ast.parse(open(f).read(), f) \
@@ -400,9 +402,13 @@ tools-check: capture-check platform-probe-check partition-tool-check \
 # objcopy, which the image lacks; D-2, D-9); then, in
 # the image, the target digests, which read the port's headers (so the
 # port first), the token-stream gate, the qualification, and the ordering
-# premises' litmus tests (M8-4); records in $(BUILD)/verify. The first two
+# premises' litmus tests (M8-4), then the arms; CN's arm is suspended
+# (planning/mvp-verifier-inputs-plan.md, Revision 4); records in
+# $(BUILD)/verify. The first two
 # bind the proofs to the bytes at verification time: a changed source or
-# compile fails verify, not check. MVP_RPM_CACHE and MVP_SRC_CACHE, from
+# compile fails verify, not check, but for the code that CN checked and
+# what fixes its meaning, which cn-arm.py's self-test holds in check too
+# while CN is suspended. MVP_RPM_CACHE and MVP_SRC_CACHE, from
 # the wrapper, seed the fetches. Neither is part of check: the image needs
 # podman and, once, the network.
 verifier-image:

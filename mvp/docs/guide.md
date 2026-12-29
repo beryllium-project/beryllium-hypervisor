@@ -1810,19 +1810,23 @@ podman; and it does not cover the board.
 ```
 
 runs `mvp/tools/verifier/verify.sh`: it builds, or finds, the pinned
-verifier image (Frama-C/WP with Alt-Ergo, CN with Z3 and cvc5, CBMC,
-herd7, Rocq; its closure and sources pinned under `mvp/tools/verifier/`)
-and runs the M8 suites in it in order: the litmus sequences' record
-against the built monitors (since M16, where the build makes `remap`,
+verifier image (Frama-C/WP with Alt-Ergo, CBMC, herd7, Rocq; its closure
+and its one source archive pinned under `mvp/tools/verifier/`)
+and runs ten suites in order. The first, on the host, compares the
+litmus sequences' record with
+the built monitors (since M16, where the build makes `remap`,
 `verify` builds `remap`'s monitors too, whose set the record holds
-once the tree holds its excerpts: section 14), the target digests of
-the two proved leaves
+once the tree holds its excerpts: section 14). The others run in the
+image: the target digests of the two leaves of M8's pilot
 (`mvp/verify/target-digests.txt`: their translation units, headers, and
-flags, which a merge may not move without the re-proof rule), the
-token-equality of the CN copy with `mvp/src/mvp-sbi.c`, the solver
-qualification, the five litmus tests (L1 to L5, `Never` under RVWMO), and
-the three arms on the two leaves (WP, CN, CBMC on the denial decision;
-CBMC on the ring). Its closure's RPMs come into
+flags, which a merge may not move without the re-proof rule), the token
+gate's own cases, the token-equality of the CN copy with
+`mvp/src/mvp-sbi.c`, the solver qualification (seven pairs of a tool and
+a solver, on five cases each), the 22 ordering tests under RVWMO (ten
+outcomes that herd7 must never find, and twelve controls that it must),
+the arms on the two leaves (WP and CBMC on the denial decision; CBMC on
+the ring), and the list of the solver runs near their time limits. Its
+closure's RPMs come into
 `build/mvp-verifier/rpms` as the evaluator's do (from `MVP_RPM_CACHE`
 when it is set, Fedora's repositories, and the updates archive), with
 Fedora's codec repository asked before koji for the codec package that
@@ -1830,9 +1834,25 @@ only it serves as the closure pins it; a file is admitted only by the
 closure's SHA-256. About four hours; its records land under
 `build/mvp/verify/`, and the retained ones are
 `mvp/results/<date>-verify*/`. Its outcome at M8 was inconclusive under
-the M8 plan's decision rule, and it is re-run verdict for verdict at each
+the M8 plan's decision rule, and it is re-run verdict for verdict, but
+for CN's part, at each
 release candidate's tree (the M10 plan's D-2); it proves no monitor
-function's C-level contract, and the claim says so.
+function's C-level contract, and the claim says so. Its `digests` suite
+fails between a change of a file or a pin that the records name and the
+signed refresh that derives them again; it does so now, until MVP 2.0's
+(the README's items 194, 212, and 213).
+
+CN, the third arm on the denial decision, is suspended since 2026-12-28
+([Revision 4](../../planning/mvp-verifier-inputs-plan.md#revision-4-the-remaining-tools-on-their-declared-licences)
+of the verifier's maintenance plan; the README's item 213): the library
+that it is built with holds text for which the project found no open
+licence. `verify` records it as unavailable, never as run. Its annotated
+copy, whose tokens are still compared with the source, and its fixtures
+stay for its return. The suspension holds only while the code that CN
+checked, and what fixes its meaning, stay as they were, which `./mvp/mvp
+check` compares, and `verify` before it starts. The image and
+its inputs are for use on the machine that builds them: the MVP
+distributes none of them.
 
 The WP arm sizes its parallelism from the host's physical cores, which
 it counts in `/proc/cpuinfo` (or takes as `os.cpu_count()` when that file
@@ -1844,8 +1864,9 @@ the first Frama-C job, records the counts in `build/mvp/verify/wp-arm.log`.
 
 Every solver run has a time limit, twice the M8 plan's since M11 (the
 [M11 plan](../../planning/mvp-m11-plan.md)'s decision record): 120 s for
-a WP goal, a CN run, a qualification case, and a herd7 run; 600 s for a
-CBMC run on the denial decision; and 1,200 s for a CBMC run on the ring.
+a WP goal, in its qualification too, for a CBMC qualification case, and
+for a herd7 run; 600 s for a CBMC run on
+the denial decision; and 1,200 s for a CBMC run on the ring.
 A run that reaches its limit is a non-result.
 
 ### The licence manifest

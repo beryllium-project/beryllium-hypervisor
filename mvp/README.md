@@ -15373,15 +15373,18 @@ M5's reset rule.
     more, which make that order certain, their controls built without
     the hold. The rows
     run scripted roles in `anchor`'s images, not `anchor`'s own
-    programs, which cannot make the crossing. The range changes paths
+    programs, which cannot make the crossing. This item's own range
+    changes paths
     that the verifier's records bind (item 194): `mvp/src`,
     `mvp/Makefile`, and `mvp/scenarios`. The litmus record's and the
     target digests' target lines still name `28cada46` and say that its
-    paths equal the tree's, which is no longer so. The range changes
+    paths equal the tree's, which is no longer so. That range changes
     neither what the sequences check compares (the `two-guests` and
     `remap` monitors, whose images it leaves equal) nor any file that
-    the target digests name; the records are derived again at MVP 2.0's
-    candidate, as item 194 binds them. Closed.
+    the target digests name (item 212's changes two); the records are
+    derived again in the
+    signed refresh before MVP 2.0's candidate, as item 194 binds them.
+    Closed.
 192. **M11's firmware test `d6-vs-first` takes every hart to have
     entered the firmware within about a second (M18-3).** Its rule
     (`mvp/firmware/tests/fwtest.py`, `judge_final()`) holds each of the
@@ -15872,10 +15875,58 @@ M5's reset rule.
     inputs (`mvp/src`, `mvp/Makefile`, `mvp/scenarios`): with the
     verifier's records, whose target lines name `28cada46`,
     `./mvp/mvp verify`'s digests suite fails from the hold's commit
-    until MVP 2.0's candidate derives the records again, as item 194
-    binds them; `./mvp/mvp check` runs neither of `verify`'s suites.
+    until the signed refresh before MVP 2.0's candidate derives the
+    records again, as item 194 binds them; `./mvp/mvp check` runs neither
+    of `verify`'s suites.
     The plain guest's Image does not change, and the `two-guests` and
     `remap` images' loaded files are as before. Open.
+213. **`./mvp/mvp verify` runs without CN (2026-12-28).** CN, which tried
+    the denial decision's C contract beside WP, is built with the
+    Cerberus library. That library holds text of a C standard draft for
+    which the project found no open licence. The verifier image no longer
+    holds CN, Cerberus, or `monomorphic`, and no older image is used. The
+    responsible human decided it in the
+    [verifier's maintenance plan](../planning/mvp-verifier-inputs-plan.md#revision-4-the-remaining-tools-on-their-declared-licences),
+    Revisions 3 and 4, for MVP 2.0 and for the results and releases of
+    M20 and M21. He took the image's other inputs, whose pins do not
+    change, on their declared licences, for use on his own machines.
+
+    **What is lost:** the only comparison of the decision and its helpers
+    with their C contracts by both Z3 and cvc5. It had closed five of its
+    55 goals, all in helpers, and none of the decision's own 44. WP and
+    CBMC still run on the decision, and neither takes its place. The ten
+    suites left run in their order. The qualification has seven pairs in
+    place of nine, four of them qualified, and `near-limit` nine kinds in
+    place of twelve. The record says `profile=without-cn cn=unavailable
+    reason=source-terms`, never that CN passed, failed, or ran.
+
+    **What it rests on:** the code that CN checked, and what fixes its
+    meaning, staying as they were at M18's candidate (`55cef26c`).
+    `verify/tools/cn-arm.py` holds their digests: `src/mvp-sbi.c` through
+    `be_mvp_denial_decide`; each header of the tree that it includes; the
+    annotated copy; CN's five qualification cases; `tests/deny-test.c`;
+    and what `verify/target-digests.txt` records of the generated
+    headers, the flags, the recipe, the specification, and the package
+    list. When one of them moves, its self-test fails in `./mvp/mvp
+    check`, and `verify` does not start. Then the suspension ends, and
+    what takes its place is his decision. The copy, its token gate, the
+    fixtures, and the readers of CN's output stay for CN's return, which
+    needs inputs whose terms are known, a decision, and a fresh
+    qualification.
+
+    **What `verify` also requires since:** the one archive, by its name
+    and digest, in a source cache that holds nothing else, so an older
+    clone's `build/mvp-verifier/sources` is removed first; of each suite,
+    exit status 0 and exactly one result line; of the qualification, each
+    of the 35 cases decided as at M18's candidate, the six that miss
+    their expectation among them; and of the ordering tests, all 22.
+    `make -C mvp verifier-image` leaves its record in
+    `build/mvp/verify-image`, and never a PASS.
+
+    `sources.txt` is a pin of `verify/target-digests.txt`, so that record
+    is stale for this too, and `verify`'s `digests` suite fails until the
+    signed refresh before MVP 2.0's candidate derives it again (items 194
+    and 212). Open, until CN returns or a decision retires it.
 
 
 ## Non-claims
