@@ -1,10 +1,11 @@
 # Planning
 
-> **Reading note (MVP 1.0's public release).** This page is part of the
-> planning record as it stood at this repository's source commit, before
-> the repository existed; its statements of status, repositories, and
-> publication are as of the source commit (2026-11-05). The release itself is described by
-> `README.md` and `RELEASE.md` at the repository's root.
+> **Reading note.** At MVP 1.0's public release this page was part of
+> the planning record as it stood at this repository's source commit
+> (2026-11-05), before the repository existed, and its statements of
+> repositories and publication, above "Documents", are as of then. On
+> `main` the list of documents has been kept up since. MVP 1.0 is
+> described by `README.md` and `RELEASE.md` at the repository's root.
 
 Returning after time away? Read the
 [project orientation guide](project-orientation.md) first, use the
@@ -1890,10 +1891,10 @@ public push now.
   this `main` with the responsible human's sign-off.
 - `mvp-m16-plan.md`: the bounded plan of milestone M16: the serialized
   mapping and invalidation protocol, step (4) of MVP 2.0's seven
-  (S3-C.2), which is the implementation plan's milestone 4. Today no
-  G-stage mapping changes after boot. M16 is to specify one control
-  operation at a time, which takes the mappings in force from one
-  declared state to another: it withdraws; it has every hart, and
+  (S3-C.2), which is the implementation plan's milestone 4. When it was
+  written, no G-stage mapping changed after boot. M16 is to specify one
+  control operation at a time, which takes the mappings in force from
+  one declared state to another: it withdraws; it has every hart, and
   every enforcing element, that may hold a translation of what was
   withdrawn discard it; it takes each hart's own record that it did;
   and only then does it give anything. M16 is also to state the
@@ -2022,10 +2023,11 @@ public push now.
 - `mvp-m18-plan.md`: the bounded plan of milestone M18: restart,
   notifications, and a management vocabulary, step (5) of MVP 2.0's
   seven (S3-C.2), which is the dynamic part of the implementation plan's
-  milestone 3. Today a VS domain runs once in a boot: a paused VS domain
-  never resumes, a guest's reboot request ends the boot, no VS domain
-  notifies another in M2's management protocol and its shared pages, and
-  the management vocabulary is M2's two verbs, `pause` and `terminate`.
+  milestone 3. When it was written, a VS domain ran once in a boot: a
+  paused VS domain never resumed, a guest's reboot request ended the
+  boot, no VS domain notified another in M2's management protocol and its
+  shared pages, and the management vocabulary was M2's two verbs, `pause`
+  and `terminate`.
   M18 is to name one use case, U6, static management, in which every
   right to ask for an action on a VS domain, every notification binding,
   and every restart attribute and start state is a record of the sealed

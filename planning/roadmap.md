@@ -44,12 +44,12 @@ records are authoritative, with the signed commits of this repository's
 >   ended with its last record; it is declared by his sign-off of a
 >   release commit and his signed tag `mvp-2.0`. Each later item, steps
 >   (6) and (7), formalization, and the compatibility analysis, is a
->   minor release of its own (2.1, 2.2, and so on, in the order of
->   release), developed in parallel and landed on `main` one release at
->   a time. It places the release process for MVP 2.0 and its minor
->   releases, with MVP 1.0's release record unchanged, and sets the
->   rules of a public demonstration at the end of January 2027. It
->   builds nothing.
+>   minor release of its own, but step (6), whose design gives two (M20,
+>   below): 2.1, 2.2, and so on, in the order of release, developed in
+>   parallel and landed on `main` one release at a time. It places the
+>   release process for MVP 2.0 and its minor releases, with MVP 1.0's
+>   release record unchanged, and sets the rules of a public
+>   demonstration at the end of January 2027. It builds nothing.
 > - **The plan of step (6), the first non-Linux VS domain, is accepted**
 >   (M20, 2026-12-10, `1f80b32e`), and its design is accepted
 >   (2026-12-11, `cf202895`), after its bake-off in scratch. It rests
@@ -629,10 +629,10 @@ planned; they are diagnostic bring-up evidence.
   contribution policy. Every offer is the responsible human's, in his
   own name.
 - **Development kernel and BSP:** not selected, and not needed so far:
-  the guests see no device, and use the pinned upstream Linux as a test
-  input. The [M15 plan](mvp-m15-plan.md) keeps that Linux for the first
-  device path, under emulation, with the options that the device
-  needs. A device path on the board would reopen the question.
+  the guests use the pinned upstream Linux as a test input. The first
+  device path (M15), one emulated NVMe function given to one VS domain,
+  uses that Linux too, with the options that the device needs. A device
+  path on the board would reopen the question.
 - **Root integration:** `bringup/` and `tests/unit` stay outside the
   root `Makefile`, `be`, and `scripts/check-be.sh`, which carry
   predecessor acceptance pins.

@@ -324,9 +324,10 @@ internal repository's history is not part of it.
   2026-11-06: every file of the source byte for byte but 101, excluded
   with their reasons in `RELEASE.md`, and fresh history.
 
-The commit IDs that the planning record, the claim ledger, and the
-results cite are the private internal repository's, and they do not
-resolve here. `RELEASE.txt` is the machine-readable marker of this
+The planning record, the claim ledger, and the results cite commit IDs
+from before this repository existed. Those are the private internal
+repository's, and they do not resolve here; later ones are this
+repository's own. `RELEASE.txt` is the machine-readable marker of this
 provenance, which the claim ledger's commit check reads; `RELEASE.md` is
 the release record: the copy commit, each adaptation with its reason, the
 exclusions, the scans and their classification, the fixes made after
@@ -374,16 +375,19 @@ among the gates above, and the root wrapper does not run them:
 
 ## The planning record
 
-`planning/` is the project's planning record as it stood at the source
-commit: the plans, the decisions with their exact commits, the review and
-acceptance records, the evidence records, and the roadmap. Its status pages
-describe the private internal repository and the public review snapshot
-as they were then: in particular
+At the tag `mvp-1.0`, `planning/` is the project's planning record as it
+stood at the source commit: the plans, the decisions with their exact
+commits, the review and acceptance records, the evidence records, and the
+roadmap. Its status pages describe there the private internal repository
+and the public review snapshot as they were then: in particular
 [`planning/README.md`](planning/README.md) and
-[`planning/roadmap.md`](planning/roadmap.md) give the position at the
-source commit, before this repository existed, and
+[`planning/roadmap.md`](planning/roadmap.md) give, at the tag, the
+position at the source commit, before this repository existed, and
 [`planning/project-orientation.md`](planning/project-orientation.md) the
-position of 2026-10-17. This page and `RELEASE.md` describe the release. The internal session handoff is not part of this
+position of 2026-10-17. On `main`, after the tag, the index and the
+roadmap are kept up to date, and the record goes on with the later plans,
+designs, evidence records, and results. This page and `RELEASE.md`
+describe the release. The internal session handoff is not part of this
 repository; a stub stands at its path.
 
 ## Identifying strings

@@ -24,9 +24,12 @@ reviewed. Contributions are welcome on those terms.
   (<https://developercertificate.org/>), with `git commit --signoff` and
   your real name.
 - A contribution is made under the licence of the files it changes:
-  `GPL-3.0-only`, or `GPL-2.0-only` for the guest management module,
-  [`mvp/guest/mgmt/be-mgmt.c`](mvp/guest/mgmt/be-mgmt.c). Keep each file's
-  SPDX line, and give a new file one.
+  `GPL-3.0-only`; `GPL-2.0-only` for the two guest kernel modules,
+  [`mvp/guest/mgmt/be-mgmt.c`](mvp/guest/mgmt/be-mgmt.c) and
+  [`mvp/guest/cheri/be-cheri-store.c`](mvp/guest/cheri/be-cheri-store.c);
+  or `BSD-2-Clause` for the firmware's patches,
+  `mvp/firmware/patches/*.patch`. [`COPYING`](COPYING) has each
+  exception. Keep each file's SPDX line, and give a new file one.
 - Say in the pull request, and in the commit message, whether AI
   assistance was used, with which tools and for which parts, as the
   project discloses its own
