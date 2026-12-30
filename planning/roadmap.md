@@ -3,7 +3,7 @@
 
 # Beryllium roadmap
 
-**Status date:** 2026-12-28. This is the maintained one-page placemat
+**Status date:** 2026-12-30. This is the maintained one-page placemat
 for the public development line: where the project stands, what comes
 next, and the gates. The linked plans, evidence records, and decision
 records are authoritative, with the signed commits of this repository's
@@ -18,7 +18,7 @@ records are authoritative, with the signed commits of this repository's
 > 1.0's milestones, is in Git history: `git show
 > mvp-1.0:planning/roadmap.md`.
 
-> **Current position (2026-12-28):**
+> **Current position (2026-12-30):**
 >
 > - **MVP 1.0 is published** (2026-11-08): the tag `mvp-1.0`, on the
 >   release commit `0b2a4367`. Its milestones M0 to M10 are complete,
@@ -131,10 +131,10 @@ records are authoritative, with the signed commits of this repository's
 >   In M22-4a, the tooling package, the tool assessments, independent
 >   translation checks, controls and clean offline restore must all
 >   pass before selection or work on a target.
-> - **A verifier without CN is proposed.** CN and M22's tools are built
->   with the Cerberus library, which holds text of a C standard draft
->   for which the project found no open licence. `verify` has been on
->   hold for it since 2026-12-24. The
+> - **`./mvp/mvp verify` runs without CN** (2026-12-30, `32bfe459`). CN
+>   and M22's tools are built with the Cerberus library, which holds
+>   text of a C standard draft for which the project found no open
+>   licence. `verify` was on hold for it from 2026-12-24. The
 >   [maintenance plan](mvp-verifier-inputs-plan.md) and its Revisions 1
 >   and 2 (accepted 2026-12-24: `908c8a90`, `be1123f9`, `d4ba2623`)
 >   looked for inputs without that text, and found no usable selection.
@@ -144,14 +144,14 @@ records are authoritative, with the signed commits of this repository's
 >   were shown. The inputs matched their pins, but that evidence was not
 >   to be had, and the assessment ended on 2026-12-26 with nothing built.
 >   [Revision 4](mvp-verifier-inputs-plan.md#revision-4-the-remaining-tools-on-their-declared-licences)
->   (proposed 2026-12-28), on the responsible human's decision of that
->   day, would accept the remaining tools on their declared open-source
->   licences, for use on his own machines and with nothing
+>   (accepted 2026-12-30, `79c254f7`), on the responsible human's
+>   decision of 2026-12-28, accepts the remaining tools on their declared
+>   open-source licences, for use on his own machines and with nothing
 >   redistributed, for MVP 2.0 and for the results and releases of M20
->   and M21. CN would be recorded as unavailable, and every other suite
->   stays. That holds only while the code that CN checked and the pinned
->   inputs stay as they are. The change of the tools follows on the same
->   line. M22 stays stopped, since its own tools include that library.
+>   and M21. CN is recorded as unavailable, and every other suite stays.
+>   That holds only while the code that CN checked and the pinned inputs
+>   stay as they are. The MVP README's item 213 says what is lost. M22
+>   stays stopped, since its own tools include that library.
 > - **The MVP README's item 191 is closed** (2026-12-17, `00eb0f20`):
 >   the park after a management call, which `restart`'s images had,
 >   given to `anchor`'s and `io-service`'s images, with test rows that
@@ -226,11 +226,16 @@ records are authoritative, with the signed commits of this repository's
 >   [result](mvp-m15-result.md) was accepted on 2026-12-04
 >   (`8d823a23`). The [evidence record](mvp-m15-evidence.md) has what
 >   was run.
-> - **Next:** the verifier without CN; M12's end with its last record,
->   and then MVP 2.0's release (S3-F); the demonstration's preparation,
->   outside the repositories; M20-3 and M21-3, the builds of M20's and
->   M21's designs, under emulation, each landing after MVP 2.0 is cut;
->   and, apart from these, a decision on M22's tools.
+> - **Next:** M12's end with its last record, on the responsible human's
+>   word. Then the proofs' two records, derived again at a signed commit,
+>   as the MVP README's item 194 binds them, and MVP 2.0's release
+>   candidate with its gates of record (S3-F.4). Beside it, the
+>   demonstration's preparation, outside the repositories: if it shows a
+>   candidate that was checked without CN, scene 11's words return to
+>   the responsible human before the freeze of 2027-01-20 (the
+>   verifier's maintenance plan, R4.6); M20-3 and M21-3, the builds of
+>   M20's and M21's designs, under emulation, each landing after MVP 2.0
+>   is cut; and, apart from these, a decision on M22's tools.
 > - **Step (4), the serialized mapping and invalidation protocol, is
 >   complete** (M16). Every scenario but `remap` keeps its boot
 >   mappings; `remap`'s own runs and its test rows, under emulation, are
@@ -393,9 +398,9 @@ M20: the first non-Linux VS domain .................. plan 2026-12-10 (1f80b32e)
 The H57 and H58 analyses ............................ accepted 2026-12-01 (a7025418)
 M21: attestation over the measurement log ........... plan 2026-12-15 (04c263d3); the trial 2026-12-15; Revision 8 and the design 2026-12-17 (25f453bb); its build, under emulation, under way
 M22: formalization .................................. plan 2026-12-19 (c9042f84); M22-2 delivered 2026-12-22; stage 3 left 2026-12-22; specifications and design accepted 2026-12-23 (82de7cf5, d45966bf); qualification on hold; a minor release of its own (S3-F)
-Verifier maintenance ................................ plan and Revisions 1 and 2 accepted 2026-12-24 (908c8a90, be1123f9, d4ba2623); Revision 3 accepted 2026-12-25 (cdd7fb4d), its assessment ended 2026-12-26; Revision 4 proposed 2026-12-28  <- YOU ARE HERE
+Verifier maintenance ................................ plan and Revisions 1 and 2 accepted 2026-12-24 (908c8a90, be1123f9, d4ba2623); Revision 3 accepted 2026-12-25 (cdd7fb4d), its assessment ended 2026-12-26; Revision 4 accepted 2026-12-30 (79c254f7), and verify without CN with it (32bfe459)
 The compatibility analysis, MVP 2.0's last step ..... planned; after M12; its own plan, and a minor release (S3-F)
-MVP 2.0's release ................................... needs the verifier and M12's end with its last record (S3-F)
+MVP 2.0's release ................................... needs M12's end with its last record (S3-F)  <- YOU ARE HERE
 The public demonstration (S3-F.6) ................... plan 2026-12-17 (5869c255); the build fixed 2027-01-20; at the end of January 2027
 MVP 3.0 and MVP 4.0 ................................. named in the MVP plan; not planned
 ```
@@ -645,7 +650,7 @@ planned; they are diagnostic bring-up evidence.
 | Devices' memory accesses | The K3's documents describe nine IOPMPs and an IOMMU; no device tree that this board boots with declares either. M13's record shows no mechanism on this board that bounds a device's memory accesses: as booted the IOMMU is in `Off` mode and three PCIe ports bypass it, and no IOPMP's state is established (the results of two probes are held). | Revision 5 of the security model (M14) says what has to bound them, without naming a mechanism, and gives no VS domain a device whose memory accesses nothing confines (I30 (d)). The [M15 plan](mvp-m15-plan.md), step (3)'s, starts the first device path under emulation, where an IOMMU model can be put in the path of a device's requests, and plans nothing on this board: by [M14's result](mvp-m14-result.md), M13's record alone leaves no unit with a bus master there that could be given to a VS domain ([M13's result](mvp-m13-result.md), section 3, has what the record shows). A device path on the board needs a plan of its own. |
 | The firmware below the boundary | The boundary rests on M-mode code: OpenSBI at a pinned commit, with a small series of the project's own additions. | Keep the firmware pinned and its additions small and reviewed, and name it in every board result (the M11 plan and its board addendum). |
 | Open audit findings | Low-severity findings S5-S8 and S10 remain open; R4's 3 s QEMU budget fails on slow hosts. | Fix under separate direction (the MVP plan's D11). |
-| The verifier's inputs | The package closure's fetch was fixed in debt sweep 6 (`291f7e94`, MVP README item 133). The [assessment of the remaining inputs](mvp-verifier-inputs-plan.md#revision-3-a-verifier-without-cn-for-one-release) could not show the origin and terms of every file. | [Revision 4](mvp-verifier-inputs-plan.md#revision-4-the-remaining-tools-on-their-declared-licences), proposed, would take them on their declared licences, for local use only. Keep the closure's sources and self-test current, the excluded archives and the old image out of use, and the code that CN checked as it was. |
+| The verifier's inputs | The package closure's fetch was fixed in debt sweep 6 (`291f7e94`, MVP README item 133). The [assessment of the remaining inputs](mvp-verifier-inputs-plan.md#revision-3-a-verifier-without-cn-for-one-release) could not show the origin and terms of every file. | [Revision 4](mvp-verifier-inputs-plan.md#revision-4-the-remaining-tools-on-their-declared-licences), accepted on 2026-12-30 (`79c254f7`), takes them on their declared licences, for local use only. Keep the closure's sources and self-test current, the excluded archives and the old image out of use, and the code that CN checked as it was. |
 | Generated-asset reproducibility | Browser, link, and static gates work; independent byte identity remains open. | Pin and compare generator inputs, or define a bounded semantic reproducibility claim. |
 | Publication and provenance | The development line is public, and every commit on it carries the responsible human's sign-off. | Keep the publication gate on every push, and the AI-assistance disclosure (`mvp/docs/ai-assistance.md`) current. |
 
@@ -694,7 +699,7 @@ work may proceed; and `run` means execution evidence exists. These states are
 independent, and none implies another.
 
 ```text
-roadmap_status_date=2026-12-28
+roadmap_status_date=2026-12-30
 roadmap_maintained_on=the-public-development-line-from-2026-11-23
 roadmap_earlier_version=git-show-mvp-1.0:planning/roadmap.md
 mvp_1_0=published-2026-11-08;tag-mvp-1.0;release-commit-0b2a4367;milestones-M0-M10-accepted
@@ -720,10 +725,10 @@ m19=complete;MVP-2.0;the-second-board's-platform-record;apart-from-the-seven-ste
 m20=MVP-2.0-step-6;the-first-non-Linux-VS-domain;under-emulation;a-bake-off-then-a-design;plan-1f80b32e-2026-12-10;design-cf202895-2026-12-11;two-workstreams-Hermit-and-the-purpose-built-runtime;two-results;seL4-with-Microkit-set-aside;rests-on-S3-F;LiteBox's-port-not-in-M20
 m21=MVP-2.0-step-7;attestation-over-the-measurement-log;a-simulated-root-of-trust-the-lab-root;under-emulation;a-minor-release-under-S3-F;plan-04c263d3-2026-12-15;trial-in-scratch-2026-12-15;revision-8-1ad56514-and-design-25f453bb-accepted-2026-12-17;its-build-under-way;no-monitor-change;no-eFuse
 m22=formalization;S3-C.2's-stage-2;stage-3-left-2026-12-22-at-the-plan's-stop-5;a-minor-release-under-S3-F;plan-c9042f84-accepted-2026-12-19;M22-2-delivered-2026-12-22;specifications-82de7cf5-and-design-d45966bf-accepted-2026-12-23;qualification-to-complete-in-M22-4a;no-route-selected;no-monitor-change;nothing-on-a-board
-verifier_inputs=without-CN-proposed;plan-accepted-908c8a90-2026-12-24;revision-1-accepted-be1123f9-2026-12-24;revision-2-accepted-d4ba2623-2026-12-24;no-usable-selection;revision-3-accepted-cdd7fb4d-2026-12-25;its-assessment-ended-2026-12-26;revision-4-proposed-2026-12-28-declared-licences-local-use-MVP-2.0-M20-M21;M22-qualification-on-hold
+verifier_inputs=without-CN;plan-accepted-908c8a90-2026-12-24;revision-1-accepted-be1123f9-2026-12-24;revision-2-accepted-d4ba2623-2026-12-24;no-usable-selection;revision-3-accepted-cdd7fb4d-2026-12-25;its-assessment-ended-2026-12-26;revision-4-accepted-79c254f7-2026-12-30-declared-licences-local-use-MVP-2.0-M20-M21;verify-without-CN-accepted-32bfe459-2026-12-30;M22-qualification-on-hold
 demonstration=plan-accepted-2026-12-17-5869c255;the-build-fixed-2027-01-20;names-no-venue
 h57_h58_analyses=MVP-2.0;apart-from-the-seven-steps;accepted-2026-12-01-a7025418;no-finding-decided
-next=the-verifier-without-CN;M12's-end;MVP-2.0's-release;the-demonstration's-preparation;M20-3-and-M21-3;M22's-tools-a-separate-decision
+next=M12's-end;the-proofs'-records-derived-again;MVP-2.0's-candidate-and-its-gates-of-record;the-demonstration's-preparation;M20-3-and-M21-3;M22's-tools-a-separate-decision
 board_results=diagnostic-evidence-from-one-board;not-hardware-validation
 kvm0=dropped-2026-10-08-records-retained
 r8_h1_h4=dropped-2026-10-08-never-authorized

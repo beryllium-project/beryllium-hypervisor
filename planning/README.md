@@ -2344,11 +2344,13 @@ public push now.
   No earlier result transfers. M22 needs a separate design decision.
   [Revision 4](mvp-verifier-inputs-plan.md#revision-4-the-remaining-tools-on-their-declared-licences),
   proposed on 2026-12-28 on the responsible human's decision of that
-  day, would accept the remaining tools on their declared open-source
-  licences, for use on his own machines and with nothing redistributed,
-  and cuts the work to what taking CN out needs. It would cover MVP 2.0
-  and the results and releases of M20 and M21, while the code that CN
-  checked and the pinned inputs stay as they are.
+  day, and accepted on 2026-12-30 at `79c254f7`, accepts the remaining
+  tools on their declared open-source licences, for use on his own
+  machines and with nothing redistributed, and cuts the work to what
+  taking CN out needed: `verify` without CN, accepted the same day at
+  `32bfe459`. It covers MVP 2.0 and the results and releases of M20 and
+  M21, while the code that CN checked and the pinned inputs stay as they
+  are.
 - `h57-scaling-analysis.md`: the first of the two analyses that the
   MVP plan lists among MVP 2.0's contents (S3-C.2): the synthesis's
   row H57, the ten risks that the pathfinder saw in growing beyond its
