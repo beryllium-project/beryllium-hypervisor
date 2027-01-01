@@ -36,6 +36,10 @@
 >   brought to `make check` and that judge the CHERI variant's own build
 >   (`layout-source-check`, `qemu-oracle-check`, `boundary-check`,
 >   `breach-check`, and `partition-descriptor-tools-check`).
+> - Part 2 sets aside, and counts, the images of the test rows that a
+>   record lists (`gcc/anchor-tests/`, `gcc/io-tests/`,
+>   `gcc/remap-tests/`, and `gcc/restart-tests/`), which the plain
+>   reference does not build. It compares the record's other images.
 > - The other planning pages are the release's, as they stood at the
 >   release's source commit.
 > - The CHERI research repository, beryllium-cheri, has joined this
