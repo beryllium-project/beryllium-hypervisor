@@ -3535,3 +3535,251 @@ s3_revision_s3f_claim=unchanged;the-release-texts-pre-authorized
 s3_revision_s3f_review=one-round-on-candidate-1;16-findings-all-taken
 s3_revision_s3f_authorization_if_accepted=write-the-2.x-plans;write-the-demonstration-plan;prepare-release-commits-and-run-their-gates;nothing-else
 ```
+
+## Plan revision S3-G: MVP 2.0 on hardware, its release candidate, and the Supervisor Domains workstream
+
+**Status.** Directed by the responsible human on 2027-01-01 (UTC), and
+proposed by the commit that adds this section. If that commit is on the
+public `main` with his `Signed-off-by`, this revision is accepted as
+written, with Q79 to Q83 at their defaults. Any other answer needs a
+revised commit before the sign-off.
+
+His directions, in his words of that day, each an excerpt:
+
+> this project is for hardware, we only use qemu where there is no h/w.
+> it is part of mvp 2.0
+
+> MVP 2.0 release will be pending my full review, which we would call
+> -rc1 ?
+
+> it should not be, MVP = minimum viable product. We will push M12 to
+> some MVP 2.x, where we would have a distinct deliverable like
+> demonstrating Be with SD in Qemu. We will continue M12 as a parallel
+> workstream, like CHERI, as "Supervisor Domains" or SD.
+
+The third is about M12 as a condition of MVP 2.0. "Be" is this project,
+and "SD" is supervisor domains.
+
+**In short:**
+
+| | Before | Now |
+| --- | --- | --- |
+| Hardware | MVP 2.0's gates run nothing on a board | Its images run on a K3 board before its release candidate is cut |
+| Review | His sign-off, and then the tag `mvp-2.0` | His sign-off, the tag `mvp-2.0-rc1`, his full review, and then the tag `mvp-2.0` |
+| M12 | It ends before MVP 2.0 is declared | MVP 2.0 does not wait for it. It is a workstream of its own, with a minor release of its own |
+
+This revision builds nothing and changes no claim page. It is appended
+to this plan and rewrites no accepted line: the table "Accepted lines
+this revision supersedes" says where one no longer holds.
+
+### S3-G.1 Why
+
+- **Hardware.** MVP 1.0's release candidate 4 ran on a K3 COM260 on
+  2026-11-05, and M11's boundary ran there on 2026-11-22. What came
+  after them, M15, M16, and M18, has run under emulation alone.
+  Emulation hides some faults. One example: QEMU empties a hart's whole
+  translation cache at every translation fence, whatever its operands
+  (the M16 design's fact F-1), so a fence that is too narrow shows
+  nothing there.
+- **The review.** S3-F.4 gives the release that he reviews no name, and
+  his review no place.
+- **M12.** It became a condition from his words of 2026-12-10, "I will
+  also finalize M12 before declaring MVP 2.0". No build, gate, or claim
+  of MVP 2.0 rests on M12's results; M14's plan and the H57 analysis
+  take a few facts from its records. What is left of it waits for
+  others.
+
+### S3-G.2 Hardware (D33)
+
+1. **The rule.** A result is shown on a board where a board of the
+   project's can run it. Emulation comes first. It stands alone where no
+   board can run the thing shown, or where the responsible human has
+   decided so. Each plan from here on says which of its results run on a
+   board, and why any other does not.
+2. **MVP 2.0's board runs.** Before the release candidate is cut, these
+   images, as built by GCC, run on one K3 COM260 with M11's boundary on,
+   booted from a microSD card with the project's firmware:
+   - `two-guests`, `te-poc`, `anchor`, `remap` (M16), and `restart`
+     (M18);
+   - the shell images of the first three, with a typed session;
+   - the board's two hostile-monitor images.
+3. **A plan of its own comes first**, `mvp-2.0-board-plan.md`. It names
+   each file that it would change, the sessions, what a pass is, what
+   each run shows and does not show, and its stops. By M11-B's rules
+   nothing is typed while a card is in, so the typed sessions are that
+   plan's to propose, under the board policy's item 8. Until it is
+   accepted, work on its builds and tools stays in scratch: none of it
+   lands on `main`, and no board is touched.
+4. **The order.** The accepted plan's changes, and any fix of the
+   monitor that the board needs, are signed on `main`. The runs are made
+   at a signed commit, and their record is signed. Then come the refresh
+   of the verifier's two records (S3-G.4) and the candidate.
+5. **The candidate's images are the ones that ran.** The candidate adds
+   texts alone, so its board build gate must give the boot images, the
+   firmware, and the card images that ran, byte for byte. An image for
+   which one of them differs runs again.
+6. **A pass** is an image that met its checker's verdict in a session
+   that was closed as the plan has it. A failed run passes nothing, and
+   the plan says what it stops. Once its fix is signed, each image that
+   the fix changes runs again. Every attempt stays in the record.
+7. **The words.** The runs are diagnostic evidence from one board, with
+   the limits that the boundary's claim page
+   (`mvp/docs/claim-boundary.md`) and M11-B's B-11 give such runs:
+   nothing reads the machine from outside, for one. The release page
+   says which of its statements rest on a board, and which on emulation.
+
+**What stays under emulation in MVP 2.0:**
+
+| What | Why |
+| --- | --- |
+| M15's device path, `io-service` | M14's result finds, on M13's record, no unit with a bus master on that board that could be given to a VS domain. M15's driver and tests are for the emulator's devices (Q80) |
+| The boundary under Smepmp | The K3's device tree lists no Smepmp |
+| The boundary on the K3 Pico-ITX | It needs the project's firmware. That board has no microSD slot to start it from, and M19's plan allows none of the project's firmware there |
+| The CHERI-aware monitor | The project has no CHERI hardware |
+| The images built by Clang, the negatives, the probes, and the scenarios' test rows | Not chosen, for the number of sessions (Q79). Many also need a reading from outside the machine, which a board run does not have |
+
+### S3-G.3 The release candidate, and his review (D34)
+
+1. **The candidate is cut** once the board's runs have passed, their
+   record is signed, and the verifier's two records are refreshed.
+   S3-F.4's steps 1 to 5 then hold as they are.
+2. **`mvp-2.0-rc1` is his signed tag on the signed release commit.** It
+   names what he reviews, and declares nothing.
+3. **He reviews it whole.** If he accepts it, his signed tag `mvp-2.0`,
+   on the same commit, declares MVP 2.0.
+4. **If he asks for a change**, it is made over that commit, and what
+   comes before a candidate is done again as far as the change reaches:
+   its checks; the board's runs of each image that it changes; the
+   refresh, if it changes what the verifier's records bind. Then a new
+   candidate, every gate again, and the tag `mvp-2.0-rc2`. No tag is
+   moved.
+5. **MVP 2.0 "is cut", for stop (t), when `mvp-2.0` is on the public
+   repository.** Until then nothing that the stop names lands on `main`
+   for a later release. Plans and planning records still do.
+
+**The demonstration.** If the freeze date of its
+[plan](mvp-demonstration-plan.md) comes while `mvp-2.0-rc1` is on the
+public repository and `mvp-2.0` is not, that plan's section 4 gives the
+candidate's build. It is then called release candidate 1 of MVP 2.0,
+never MVP 2.0. A live scene on a board needs a plan (that plan's Q7):
+MVP 2.0's board plan may propose one.
+
+### S3-G.4 M12, the Supervisor Domains workstream (D35)
+
+- **It is no item of MVP 2.0, and no condition of it.** MVP 2.0 holds
+  the other items of S3-F.2's table, M19 among them: its result was
+  accepted on 2026-12-12 (`d3e774c5`; Q68).
+- **It goes on beside the releases**, as the CHERI platform work does,
+  as the **Supervisor Domains** workstream. Its number stays M12, and
+  its pages stay as they are.
+- **It gets a minor release of its own**, as a new item of S3-F.3's
+  table:
+
+| Item | What it is | Depends on | Its plan |
+| --- | --- | --- | --- |
+| Supervisor Domains, M12 | A demonstration of this project's monitor with supervisor domains, under emulation in QEMU: no hardware of the project's has them | MVP 2.0's release; and what its plan names, others' patches to the emulator and the firmware among it | Authorized by this revision, once MVP 2.0 is released |
+
+- **Its plan is its next step.** It fixes what is shown, with whose
+  patches, and what is claimed. Nothing of the demonstration is built
+  before it is accepted. Until then the M12 plan's revision 2 stands,
+  with its steps and its stops.
+- **No other release waits for it but the compatibility analysis's**,
+  which S3-F.3 puts after "M12's end". That is read as the last record
+  of the M12 plan's revision 2. The workstream's plan may propose
+  another order. Stop (r) stands.
+- **The verifier's two records do not wait for it.** They are
+  `mvp/verify/target-digests.txt` and
+  `mvp/verify/litmus/sequences.txt`, with the claim ledger's pins of
+  them. The [verifier's plan](mvp-verifier-inputs-plan.md) has them
+  derived "Only after the maintenance sign-off, M12's end with its last
+  record and the last change of a bound input" (R3.5, item 4). M12's end
+  is struck from that. The rest stands.
+- **M12's rules stand**: S3-D.4, D27, and stops (k), (l), and (o).
+  Nothing goes to another project but through the responsible human.
+
+### S3-G.5 Decisions D33 to D35, and stop (u)
+
+| ID | Open item and its source | Decision |
+| --- | --- | --- |
+| D33 | What of MVP 2.0 runs on hardware (S3-F.2; S3-F.4, step 3) | S3-G.2: its images on one K3 COM260 before its candidate, under a plan of its own |
+| D34 | How MVP 2.0 is reviewed (S3-F.4, steps 5 and 6) | S3-G.3: as `mvp-2.0-rc1`, whole, by the responsible human, before his tag `mvp-2.0` |
+| D35 | M12 (S3-F.2; D29; Q69) | S3-G.4: no part of MVP 2.0 and no condition of it; a workstream with a minor release of its own |
+
+**Stop (u):** the tag `mvp-2.0-rc1` or `mvp-2.0` without a pass on the
+board (S3-G.2, item 6) for each image that S3-G.2 lists, of the bytes
+that the release names; or a public statement that an image passed
+there, without that pass. The work returns to the responsible human. If
+he decides to release without one, the release page says which image,
+and why.
+
+### Accepted lines this revision supersedes
+
+| Where | Text | Now |
+| --- | --- | --- |
+| S3-F.2, its first paragraph | "Its code runs under emulation; the boundary has also run on one board" | It runs under emulation and on one board, as S3-G.2 has it |
+| S3-F.2, "Its declaration"; S3-F.4, step 6 | The sign-off of the release commit, and then the tag `mvp-2.0` | `mvp-2.0-rc1` and his full review come between them (S3-G.3) |
+| S3-F, its opening | "He will end M12 before MVP 2.0 is declared" | His direction of 2026-12-10, as history |
+| S3-F.2, the table's M12 row | "it ends before MVP 2.0 is declared" | M12 is not an item of MVP 2.0 |
+| S3-F.2, "Its declaration"; D29; Q69; S3-F's "What acceptance would authorize" | "and M12 has ended"; "M12 ended with its last record" | Struck. The board's runs are the condition in its place (S3-G.3) |
+| S3-F's reading of S3-D.3, of D23, and of the M12 plan's section 1 | "M12's end also comes before MVP 2.0's declaration (S3-F.2)" | Struck. It comes before the compatibility analysis alone |
+| S3-F.3, "Developed in parallel, landed in release order"; stop (t) | "the release before its own is cut" | For MVP 2.0: its tag `mvp-2.0` is on the public repository (S3-G.3, item 5) |
+| S3-D's reading of S3-C.2's MVP 3.0 row | "Memory protection tables under emulation are MVP 2.0's M12" | They are the workstream's, for a minor release of MVP 2.0's line |
+| The verifier's maintenance plan: section 4, item 5; section 6; R1.6; R2.7; R3.5, item 4 | "M12's end"; "The release still waits for the end of M12"; "The candidate still waits for that end, its last record and the signed refresh" | The candidate waits for the board's runs and the signed refresh, and not for M12. That plan is not edited |
+| The M20 plan, section 9; M18's evidence record | "MVP 2.0's release candidate is cut when M18's result is accepted and M12 has ended"; "MVP 2.0 is declared once M18's result is accepted and M12 has ended" | S3-F.2's old condition, repeated. Neither page is edited |
+
+Not superseded: every other line of S3-F, with its gates, its texts, and
+its stops (r) to (t); the board policy, S3-A.1 and S3-E; the M12 pages;
+and every claim page and record.
+
+### Open questions and defaults
+
+The numbering continues S3-F's (Q68 to Q78).
+
+| ID | Question | Default | Alternative |
+| --- | --- | --- | --- |
+| Q79 | Which images run on the board | S3-G.2's list, built by GCC | More or fewer, in the board plan |
+| Q80 | M15's device path | It stays in MVP 2.0 as a result under emulation alone, and the release page says so: the responsible human's answer of 2027-01-01. A device path on a board stays unscheduled (Q75) | MVP 2.0 waits for one, under a plan of its own that first finds what on the board could confine a device; or MVP 2.0 leaves M15's result out of what it names |
+| Q81 | The later releases, M21's and M20's, whose plans are of emulation alone | Before its release, each gets a board addendum to its plan, or the reason why it has none | Released on emulation alone, as their plans have them |
+| Q82 | The number of the workstream's release | The next in the order of release, when it is released (Q70) | A number fixed now |
+| Q83 | The workstream's name | Supervisor Domains, with M12 as its number | The responsible human's |
+
+### What acceptance would authorize
+
+Accepting this revision would record D33 to D35, stop (u), the
+superseded lines and their readings, and Q79 to Q83 at their defaults.
+It would authorize:
+
+- the writing of MVP 2.0's board plan, as a proposal at its own exact
+  commit, and scratch work on its builds and tools before it is
+  accepted;
+- the refresh of the verifier's two records, derived from a signed tree
+  after the board's runs, for his sign-off;
+- MVP 2.0's release candidate and release commit, by S3-F.4 as S3-G.3
+  changes it, for his sign-off, with `verify` in the profile that the
+  verifier's plan gives MVP 2.0 (its R4.6);
+- the writing of the Supervisor Domains workstream's plan, as a proposal
+  at its own exact commit, once MVP 2.0 is released.
+
+It would authorize no step on a board, no command to a reset dongle, and
+no microSD card; no change of the monitor, a tool, or a gate on `main`,
+which the board plan names for his sign-off; nothing sent to another
+project; no claim change beyond S3-F.4's release texts; and no push,
+tag, publication, or announcement, each of which stays the responsible
+human's.
+
+### Status record addendum
+
+```text
+s3_revision_s3g=accepted-if-its-proposing-commit-is-on-the-public-main-with-the-responsible-human's-sign-off;otherwise-proposed
+s3_revision_s3g_base=7dd9e48318299e812de7804b48743aa825e22dc8
+s3_revision_s3g_directed=2027-01-01;hardware-is-part-of-MVP-2.0;full-review-as-rc1;M12-not-a-blocker-and-a-parallel-workstream
+s3_revision_s3g_hardware=before-the-candidate;one-K3-COM260;boundary-on;two-guests-te-poc-anchor-remap-restart;three-shells-typed;two-hostile-monitor;GCC;a-board-plan-first
+s3_revision_s3g_candidate=after-the-signed-board-record-and-the-signed-refresh;its-images-the-bytes-that-ran;tag-mvp-2.0-rc1;his-full-review;then-mvp-2.0-on-the-same-commit;a-change-makes-rc2
+s3_revision_s3g_m12=not-in-MVP-2.0;the-Supervisor-Domains-workstream;a-minor-release-of-its-own;its-plan-after-MVP-2.0's-release
+s3_revision_s3g_refresh=the-verifier's-plan-R3.5-item-4-without-M12's-end;the-rest-of-it-stands
+s3_revision_s3g_decisions=D33-hardware;D34-the-release-candidate-and-his-review;D35-M12
+s3_revision_s3g_stops=u-added;none-lifted;t-read-for-MVP-2.0
+s3_revision_s3g_open_questions=Q79-Q83;defaults
+s3_revision_s3g_claim=unchanged
+s3_revision_s3g_authorization_if_accepted=write-the-board-plan;scratch-work-on-its-builds;the-refresh;the-candidate-and-the-release-commit;write-the-workstream's-plan;no-board-step
+```
