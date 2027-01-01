@@ -1,7 +1,62 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- Copyright (C) 2026 James Morris <jmorris@namei.org> -->
 
-# Beryllium MVP 1.0
+# Beryllium
+
+Beryllium is an open-source defensive security project for Linux-oriented
+systems: a small RISC-V monitor that runs in HS mode and keeps each domain
+in its own G-stage (second-stage) address space. Its security properties
+are stated as a declarative, default-deny policy in the Type Enforcement
+family, checked offline against each scenario's configuration; the monitor
+enforces the configuration that check accepted, through the G-stage page
+tables, and holds no policy engine. Rich services belong outside the core.
+
+It is a demonstrator for security research, not a workload platform. You
+can run it under QEMU, below; "The releases" says what each release adds,
+where it ran, and what it does not claim. Each claim is a statement about
+the exact artifacts and records that it names, read with its required
+limit.
+
+Beryllium is maintained by James Morris, its responsible human: the
+person who reviews and decides every plan, result, and release of the
+project, and who alone approves what is published. AI systems assist with
+the work under that review, as the [AI-assistance disclosure](mvp/docs/ai-assistance.md)
+describes. Security reports go to him as [`SECURITY.md`](SECURITY.md)
+says, and contributions as [`CONTRIBUTING.md`](CONTRIBUTING.md) says.
+
+## See it run
+
+In a clone of this repository, on an x86_64 Linux host with git, rootless
+podman 4 or later, and at least 8 GiB of memory and swap together (tried
+on Fedora 44 and 45, Ubuntu 24.04 and 26.04, and Debian 13):
+
+```sh
+mvp/tools/try-it.sh
+```
+
+The first run builds the monitor, its firmware, and a Linux guest from
+pinned public sources: about 7 minutes on eight CPUs, and 6 GB of disk
+while it works. It builds them in a container: a Fedora base named by its
+digest, with the packages of the project's tool lock, each checked against
+its SHA-256. Then it boots two Linux guests under QEMU, each in a VS
+domain of its own, over one console. Wait for both shells (`MVPINIT 11
+SHELL`). At the start of a line, `~0` or `~1` chooses the guest that you
+type to; `exit` in each guest ends the run.
+
+That first scenario, `two-guests`, has no policy. The other two have one,
+and show a few accesses that it does not allow:
+
+| Command | What to try in it |
+| --- | --- |
+| `mvp/tools/try-it.sh te-poc` | Two guests share one page, which one of them may only read. `~0`, then `be-chan write hello`; `~1`, then `be-chan read`. The reader's own write, `be-deny store-shared`, is denied, logged, and delivered to it as a fault. |
+| `mvp/tools/try-it.sh anchor` | A Linux host that is not trusted, and a protected guest that has no shell. `~0`, then `be-anchor request 7`, which the protected guest answers; `be-deny load-unmapped`, a read of its secret page, is denied; `be-anchor terminate` ends it, and `exit` ends the run. |
+
+A session is a demonstration, never evidence. The script says at its head
+what it needs, fetches, checks, and leaves behind; `--build` stops before
+the boot. It also says whether each image and its device tree are, byte
+for byte, those of the newest gates' record in the clone.
+
+## The releases
 
 > **This is `main`, the development line after MVP 1.0.** MVP 1.0 is
 > the tag `mvp-1.0`, which this README describes. Since then, `main`
@@ -109,13 +164,7 @@
 >   firmware, which the tools in [`cheri/`](cheri/README.md) build from
 >   the pins there. It is one of the M11 candidate's gates.
 
-Beryllium is an open-source defensive security project for Linux-oriented
-systems: a small RISC-V monitor that runs in HS mode and keeps each domain
-in its own G-stage (second-stage) address space. Its security properties
-are stated as a declarative, default-deny policy in the Type Enforcement
-family, checked offline against each scenario's configuration; the monitor
-enforces the configuration that check accepted, through the G-stage page
-tables, and holds no policy engine. Rich services belong outside the core.
+## MVP 1.0
 
 This repository holds **MVP 1.0 release candidate 4**: the source,
 results, and planning record of the project's first minimum viable
@@ -123,14 +172,7 @@ product. It was copied byte for byte from the selected tree of the
 project's private internal repository and adapted by eight commits so that
 its gates run here; `RELEASE.md` records how.
 
-Beryllium is maintained by James Morris, its responsible human: the
-person who reviews and decides every plan, result, and release of the
-project, and who alone approves what is published. AI systems assist with
-the work under that review, as the [AI-assistance disclosure](mvp/docs/ai-assistance.md)
-describes. Security reports go to him as [`SECURITY.md`](SECURITY.md)
-says, and contributions as [`CONTRIBUTING.md`](CONTRIBUTING.md) says.
-
-## What MVP 1.0 is
+### What MVP 1.0 is
 
 MVP 1.0 runs on three harts of an eight-hart RISC-V platform, assigned
 statically before any domain runs. Hart 0 is the control hart: it
@@ -253,17 +295,19 @@ closure's fetch does not yet try (item 106 of
 
 ## What you can run
 
-The gates, and every build and QEMU run behind them, run only on a host
-that satisfies the tool lock: Fedora 44 on x86_64, with the exact
-packages and executables that
+The three scenarios' shell images can be built and booted on another
+x86_64 Linux host, with rootless podman ("See it run", above): a
+demonstration, never evidence. The gates, and every build and QEMU run
+behind them, run only on a host that satisfies the tool lock: Fedora 44 on
+x86_64, with the exact packages and executables that
 [`mvp/tools/lock/tool-lock.conf`](mvp/tools/lock/tool-lock.conf) and
 [`mvp/tools/lock/closure.txt`](mvp/tools/lock/closure.txt) name; the
 abstract model's gates have their own lock,
 [`model/toolchain.conf`](model/toolchain.conf). On a host that does not
 satisfy the lock, `./mvp/mvp check` stops at its first step, the lock
-check, by design, and the evaluator runs the same check first. Results from a host whose lock
-was refreshed to its own tools are that host's, not the project's
-evidence. A way to reproduce the QEMU evidence on other hosts is future
+check, by design, and the evaluator runs the same check first. Results
+from a host whose lock was refreshed to its own tools are that host's, not
+the project's evidence. A way to run the gates on other hosts is future
 work.
 
 On any host you can:

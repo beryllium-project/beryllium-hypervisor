@@ -251,6 +251,20 @@ of every image and guest input, by path relative to `build/mvp/`
 
 ## 3. Run in QEMU
 
+On another host than the tool lock's, `mvp/tools/try-it.sh` builds the
+three scenarios' shell images and boots one of them at your terminal. It
+needs an x86_64 Linux host with git, rootless podman 4 or later, and at
+least 8 GiB of memory and swap together. It builds the evaluator's own
+container (section 8) from the lock's package closure; builds in it, from
+the pinned public sources, the files that the QEMU commands of
+`./mvp/mvp live` name; holds the firmware to the lock's pin; says whether
+each boot image and its device tree are, byte for byte, those of the
+newest gates' record in the clone; and starts the container's QEMU
+itself. It runs no gate, and keeps no gate's record and no capture: such
+a session is a demonstration, never evidence. No gate runs the script,
+either: it was tried by hand, on Fedora 44 and 45, Ubuntu 24.04 and
+26.04, and Debian 13. In the clone it writes `build/try/` alone.
+
 ```sh
 ./mvp/mvp qemu
 ```
