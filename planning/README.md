@@ -2268,6 +2268,12 @@ public push now.
   recordings, and no change to a tracked file of the repository but
   planning lines. Proposed 2026-12-17, and accepted the same day at
   `5869c255`.
+- `mvp-2.0-board-plan.md`: the plan of MVP 2.0's runs on one K3 COM260
+  board, which Plan revision S3-G asks for before the release candidate:
+  ten images, 25 boots on two days, from two microSD cards, with the
+  boundary on; the fixes for what emulation hides, and the board's
+  builds and tools, each with its files; what each run shows and does
+  not; and what a pass, a failure, and a stop are. Proposed 2027-01-02.
 - `mvp-m22-plan.md`: the plan of M22, the formalization that S3-C.2
   of the MVP plan names and that Plan revision S3-F makes a minor
   release of its own (its S3-F.3, the row "Formalization", and Q74).

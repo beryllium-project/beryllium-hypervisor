@@ -171,10 +171,9 @@ records are authoritative, with the signed commits of this repository's
 >   review** ([Plan revision S3-G](mvp-plan.md#plan-revision-s3-g-mvp-2-0-on-hardware-its-release-candidate-and-the-supervisor-domains-workstream),
 >   on his directions of 2027-01-01). Its images are to run on one K3
 >   COM260, with the boundary on, before its release candidate is cut.
->   They run under a board plan of their own, which is the next thing to
->   be written and accepted. The signed release commit is then to be
->   tagged `mvp-2.0-rc1` for his review, and `mvp-2.0` after it. MVP 2.0
->   no longer waits for M12.
+>   They run under a board plan of their own (below). The signed release
+>   commit is then to be tagged `mvp-2.0-rc1` for his review, and
+>   `mvp-2.0` after it. MVP 2.0 no longer waits for M12.
 > - **M12 goes on as a workstream of its own, Supervisor Domains**
 >   (Plan revision S3-G, above), beside the releases as the CHERI work
 >   is, toward a minor release of its own: a demonstration, under
@@ -238,9 +237,14 @@ records are authoritative, with the signed commits of this repository's
 >   [result](mvp-m15-result.md) was accepted on 2026-12-04
 >   (`8d823a23`). The [evidence record](mvp-m15-evidence.md) has what
 >   was run.
-> - **Next:** MVP 2.0's board plan, for the responsible human's sign-off.
->   On its acceptance, the builds and tools that it names, and then the
->   runs on the K3 COM260. After them, the verifier's two records,
+> - **MVP 2.0's board plan is proposed** (2027-01-02): its
+>   [page](mvp-2.0-board-plan.md) has ten images run on one K3 COM260 on
+>   two days, after fixes for what emulation hides, with the builds and
+>   tools that they need. The commits that follow it on this `main` make
+>   those changes.
+> - **Next:** the changes that the board plan names, and their checks;
+>   the cards; and then the visit to the K3 COM260, on the responsible
+>   human's word. After it, the verifier's two records,
 >   derived again at a signed commit, as the MVP README's item 194 binds
 >   them; and then MVP 2.0's release candidate with its gates of record
 >   (S3-G.3, S3-F.4). Beside it, the demonstration's preparation, outside
@@ -415,7 +419,7 @@ M21: attestation over the measurement log ........... plan 2026-12-15 (04c263d3)
 M22: formalization .................................. plan 2026-12-19 (c9042f84); M22-2 delivered 2026-12-22; stage 3 left 2026-12-22; specifications and design accepted 2026-12-23 (82de7cf5, d45966bf); qualification on hold; a minor release of its own (S3-F)
 Verifier maintenance ................................ plan and Revisions 1 and 2 accepted 2026-12-24 (908c8a90, be1123f9, d4ba2623); Revision 3 accepted 2026-12-25 (cdd7fb4d), its assessment ended 2026-12-26; Revision 4 accepted 2026-12-30 (79c254f7), and verify without CN with it (32bfe459)
 The compatibility analysis .......................... planned; after the end of M12's revision 2; its own plan, and a minor release (S3-F, S3-G)
-MVP 2.0's release ................................... waits for its board plan, its runs on the K3 COM260, the verifier's two records, its candidate's gates, and the full review of mvp-2.0-rc1 (S3-F, S3-G)  <- YOU ARE HERE
+MVP 2.0's release ................................... waits for its runs on the K3 COM260 (the board plan, 2027-01-02), the verifier's two records, its candidate's gates, and the full review of mvp-2.0-rc1 (S3-F, S3-G)  <- YOU ARE HERE
 The public demonstration (S3-F.6) ................... plan 2026-12-17 (5869c255); the build fixed 2027-01-20; at the end of January 2027
 MVP 3.0 and MVP 4.0 ................................. named in the MVP plan; not planned
 ```
@@ -511,6 +515,7 @@ repository's `main`.
 | MVP 2.0 | Plan revision S3-G: MVP 2.0 on hardware, its release candidate, and the Supervisor Domains workstream | 2027-01-01, accepted by the sign-off of the commit that adds it | [MVP plan](mvp-plan.md#plan-revision-s3-g-mvp-2-0-on-hardware-its-release-candidate-and-the-supervisor-domains-workstream) |
 | MVP 2.0 | M20: the first non-Linux VS domain | Plan accepted 2026-12-10 (`1f80b32e`); the design, with the bake-off's record, accepted 2026-12-11 (`cf202895`) | [Plan](mvp-m20-plan.md), [design](mvp-m20-design.md) |
 | MVP 2.0 | M21: attestation over the measurement log, with a simulated root of trust | Plan accepted 2026-12-15 (`04c263d3`); Revision 8 of the security model and the design accepted 2026-12-17 (`1ad56514`, `25f453bb`) | [Plan](mvp-m21-plan.md), [design](mvp-m21-design.md) |
+| MVP 2.0 | The runs on the K3 COM260, before the release candidate (S3-G.2) | Plan 2027-01-02, accepted by the sign-off of the commit that adds it | [Board plan](mvp-2.0-board-plan.md) |
 | MVP 2.0 | The public demonstration (S3-F.6) | Plan accepted 2026-12-17 (`5869c255`) | [Plan](mvp-demonstration-plan.md) |
 | MVP 2.0 | M22: formalization, stage 2 for the decision functions (stage 3, for the trap vector and the resume tail, left on 2026-12-22) | Plan accepted 2026-12-19 (`c9042f84`); specifications and design accepted 2026-12-23 (`82de7cf5`, `d45966bf`) | [Plan](mvp-m22-plan.md), [specifications](mvp-m22-specifications.md), [design](mvp-m22-design.md) |
 | MVP 2.0 | The scaling and residual-risk analyses (H57, H58) | Accepted 2026-12-01 (`a7025418`), as analyses and as of the tree that they read | [Scaling](h57-scaling-analysis.md), [residual risk](h58-residual-risk-analysis.md) |
@@ -750,7 +755,7 @@ m22=formalization;S3-C.2's-stage-2;stage-3-left-2026-12-22-at-the-plan's-stop-5;
 verifier_inputs=without-CN;plan-accepted-908c8a90-2026-12-24;revision-1-accepted-be1123f9-2026-12-24;revision-2-accepted-d4ba2623-2026-12-24;no-usable-selection;revision-3-accepted-cdd7fb4d-2026-12-25;its-assessment-ended-2026-12-26;revision-4-accepted-79c254f7-2026-12-30-declared-licences-local-use-MVP-2.0-M20-M21;verify-without-CN-accepted-32bfe459-2026-12-30;M22-qualification-on-hold
 demonstration=plan-accepted-2026-12-17-5869c255;the-build-fixed-2027-01-20;names-no-venue
 h57_h58_analyses=MVP-2.0;apart-from-the-seven-steps;accepted-2026-12-01-a7025418;no-finding-decided
-next=MVP-2.0's-board-plan;its-builds-and-its-runs-on-the-K3-COM260;the-verifier's-two-records-derived-again-and-signed;MVP-2.0's-candidate-and-its-gates;the-full-review-of-mvp-2.0-rc1;the-demonstration's-preparation;M20-3-and-M21-3;the-Supervisor-Domains-workstream's-plan;M22's-tools-a-separate-decision
+next=the-board-plan's-changes-and-checks;the-cards;the-visit-to-the-K3-COM260;the-verifier's-two-records-derived-again-and-signed;MVP-2.0's-candidate-and-its-gates;the-full-review-of-mvp-2.0-rc1;the-demonstration's-preparation;M20-3-and-M21-3;the-Supervisor-Domains-workstream's-plan;M22's-tools-a-separate-decision
 board_results=diagnostic-evidence-from-one-board;not-hardware-validation
 kvm0=dropped-2026-10-08-records-retained
 r8_h1_h4=dropped-2026-10-08-never-authorized

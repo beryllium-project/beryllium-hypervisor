@@ -748,6 +748,10 @@ export default defineConfig({
             link: '/mvp-demonstration-plan'
           },
           {
+            text: 'MVP 2.0 on the K3 COM260: the board plan (proposed 2027-01-02)',
+            link: '/mvp-2.0-board-plan'
+          },
+          {
             text: 'MVP M22 plan: formalization, for the decision functions, the trap vector, and the resume tail (proposed 2026-12-19)',
             link: '/mvp-m22-plan'
           },
@@ -1568,6 +1572,10 @@ export default defineConfig({
             link: '/mvp-demonstration-plan'
           },
           {
+            text: 'MVP 2.0 on the K3 COM260: the board plan (proposed 2027-01-02)',
+            link: '/mvp-2.0-board-plan'
+          },
+          {
             text: 'MVP M22 plan: formalization, for the decision functions, the trap vector, and the resume tail (proposed 2026-12-19)',
             link: '/mvp-m22-plan'
           },
@@ -2271,6 +2279,10 @@ export default defineConfig({
           {
             text: 'The public demonstration plan (proposed 2026-12-17)',
             link: '/mvp-demonstration-plan'
+          },
+          {
+            text: 'MVP 2.0 on the K3 COM260: the board plan (proposed 2027-01-02)',
+            link: '/mvp-2.0-board-plan'
           },
           {
             text: 'MVP M22 plan: formalization, for the decision functions, the trap vector, and the resume tail (proposed 2026-12-19)',
