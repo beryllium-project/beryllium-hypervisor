@@ -95,7 +95,15 @@
 	(defined(BE_MVP_RESTART_TEST_HOOK_RESTART) << 43) | \
 	(defined(BE_MVP_RESTART_TEST_HOOK_RESTART_RUN) << 44) | \
 	(defined(BE_MVP_RESTART_TEST_ORDER_FIRST) << 45) | \
-	(defined(BE_MVP_RESTART_TEST_NOHOLD) << 46))
+	(defined(BE_MVP_RESTART_TEST_NOHOLD) << 46) | \
+	(defined(BE_MVP_RESTART_TEST_SC_CODE) << 47) | \
+	(defined(BE_MVP_RESTART_TEST_VSTIP_LAG) << 48) | \
+	(defined(BE_MVP_RESTART_TEST_VSTIP_STUCK) << 49) | \
+	(defined(BE_MVP_RESTART_TEST_COPY_DIRTY) << 50) | \
+	(defined(BE_MVP_RESTART_TEST_FILES_SHORT) << 51) | \
+	(defined(BE_MVP_RESTART_TEST_FILES_CONST) << 52) | \
+	(defined(BE_MVP_RESTART_TEST_FILES_ODD) << 53) | \
+	(defined(BE_MVP_RESTART_TEST_FILES_SINK) << 54))
 #error "a restart image's switches are its mask's bits"
 #endif
 
@@ -114,7 +122,11 @@
 	 defined(BE_MVP_RESTART_TEST_OMIT7_SSTATEEN0) || \
 	 defined(BE_MVP_RESTART_TEST_SEED_LOCAL13) || \
 	 defined(BE_MVP_RESTART_TEST_SEED_FILES) || \
-	 defined(BE_MVP_RESTART_TEST_SEED_SSTATEEN0))
+	 defined(BE_MVP_RESTART_TEST_SEED_SSTATEEN0) || \
+	 defined(BE_MVP_RESTART_TEST_FILES_SHORT) || \
+	 defined(BE_MVP_RESTART_TEST_FILES_CONST) || \
+	 defined(BE_MVP_RESTART_TEST_FILES_ODD) || \
+	 defined(BE_MVP_RESTART_TEST_FILES_SINK))
 #error "step 7's hvien, files, and sstateen0 are the boundary-on image's"
 #endif
 #if defined(BE_MVP_RESTART_TEST_RESEED_VSSIP) && \
@@ -160,6 +172,40 @@
 #if defined(BE_MVP_RESTART_TEST_NOHOLD) && \
 	!defined(BE_MVP_RESTART_TEST_ORDER_FIRST)
 #error "the hold left out is the order first's"
+#endif
+/*
+ * What a board may give that the emulator does not: step 8's
+ * store-conditional's result another nonzero code (SC_CODE, mvp-trap.S);
+ * at step 13, VSTIP still pending at the arm helper's sample, cleared by
+ * the time that a later read comes (VSTIP_LAG) or never (VSTIP_STUCK,
+ * its control: mvp-hartmain.c); and the pristine copy's RAM not zero
+ * before hart 0 fills it (COPY_DIRTY: mvp-runtime.c). The two VSTIP
+ * switches stand apart.
+ */
+#if defined(BE_MVP_RESTART_TEST_VSTIP_LAG) && \
+	defined(BE_MVP_RESTART_TEST_VSTIP_STUCK)
+#error "a lagging VSTIP and a stuck one are two rows"
+#endif
+/*
+ * Step 7's files on a file of another size than the emulator's, whose
+ * four words are QEMU's alone (mvp-trap.S): FILES_SHORT starts every
+ * file's registers, and the probe's count, at its last eip (eip6), so
+ * that the file looks one word long, as one of 63 identities that traps
+ * past its words would; FILES_CONST, its control, gives each file a
+ * count of four in place of the probe's, as before the probe; FILES_ODD
+ * starts the count at 0x81, no register on RV64, whose read traps at
+ * once; FILES_SINK reads a CSR that no hart has before the count, under
+ * the sink. FILES_CONST is FILES_SHORT's; FILES_ODD and FILES_SINK stand
+ * alone.
+ */
+#if defined(BE_MVP_RESTART_TEST_FILES_CONST) && \
+	!defined(BE_MVP_RESTART_TEST_FILES_SHORT)
+#error "the constant count is the short file's control"
+#endif
+#if (defined(BE_MVP_RESTART_TEST_FILES_SHORT) + \
+     defined(BE_MVP_RESTART_TEST_FILES_ODD) + \
+     defined(BE_MVP_RESTART_TEST_FILES_SINK)) > 1
+#error "a short file, an odd count, and a trap under the sink are three rows"
 #endif
 /*
  * Row 16's protocol hooks (5.3): a hostile VS-domain hart (HOOK_FAKE,
@@ -361,10 +407,11 @@ _Static_assert(BE_MVP_SCENARIO_PRISTINE_DTB_OFFSET ==
  * the steps' checks, step by step, then the doorbell's route and its raise
  * (4.7); at step 17, each control that the tail checks, in that step's
  * order (sscratch, satp, stvec, sie, hstatus, hedeleg, hideleg, hie, hvip,
- * hcounteren, htimedelta, henvcfg, hgeie, hgatp, sstatus); the stop; and
- * console input, which no VS domain of restart's images is granted. Step
- * 9's are each word of the reset's readback, in struct be_r3_hs_state's
- * order. be_mvp_detail_line() names them.
+ * hcounteren, htimedelta, henvcfg, hgeie, hgatp, sstatus); the stop;
+ * console input, which no VS domain of restart's images is granted; and
+ * hip, step 13's sample at a restart (below). Step 9's are each word of
+ * the reset's readback, in struct be_r3_hs_state's order.
+ * be_mvp_detail_line() names them.
  */
 #define BE_MVP_REGISTER_RESTART	(BE_MVP_REGISTER_VCSR + BE_MVP_VCSR_COUNT)
 #define BE_MVP_RESTART_RESETS	33U
@@ -382,6 +429,7 @@ enum be_mvp_restart_register {
 	BE_MVP_RESTART_POINT,
 	BE_MVP_RESTART_STOP = BE_MVP_RESTART_POINT + BE_MVP_RESTART_POINTS,
 	BE_MVP_RESTART_INPUT,
+	BE_MVP_RESTART_HIP,
 	BE_MVP_RESTART_REGISTERS,
 };
 
@@ -391,6 +439,30 @@ enum be_mvp_restart_register {
  */
 #define BE_MVP_RESTART_VSSI		(BE_U64_C(1) << 2)
 #define BE_MVP_RESTART_HIDELEG		(BE_MVP_HIDELEG_VSTI | BE_MVP_RESTART_VSSI)
+
+/*
+ * Step 13's sample of hip at a restart (register hip): Sstc has VSTIP
+ * follow a change of vstimecmp "eventually", and the restart changes it
+ * (the earlier run's deadline has passed; step 10 sets STCE again; the
+ * arm helper writes all ones, then samples hip at once). While the sample
+ * is VSTIP alone, hip is read again, another read started only while
+ * less than this many ticks of time have passed, 2.73 ms at 24 MHz, far
+ * below the restart's own: the bound is on starting a read, not on the
+ * clear that the last read sees, which may come after it. A VSTIP that
+ * stays, or any other bit, fails the restart.
+ */
+#define BE_MVP_RESTART_VSTIP		(BE_U64_C(1) << 6)
+#define BE_MVP_RESTART_VSTIP_TICKS	BE_MVP_C(0x10000)
+
+/*
+ * Step 7's files (register files): each file's even-numbered eip
+ * registers, and as many eie, as the probe finds on the hart (mvp-trap.S,
+ * be_mvp_arch_restart_words()), from 1 to this many, eip62's, the largest
+ * file that the AIA allows; a count outside that range fails the restart,
+ * its DETAIL the file's number and the count (0: the first register's
+ * read trapped; all ones: another trap came).
+ */
+#define BE_MVP_RESTART_EI_MAX		32U
 
 /*
  * The hart's private words (I15): written by its hart alone after the

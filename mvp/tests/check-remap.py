@@ -5,6 +5,8 @@
   check-remap.py words INPUTS [--tests T --row NAME] --out WORDS
   check-remap.py judge INPUTS [--tests T --row NAME] --oracle RECORD
       --console LOG --out RECORD
+  check-remap.py judge --capture-only --expect EXPECT [--layout mvp-layout.h
+      --remap mvp-remap.h] --console LOG --out RECORD
   check-remap.py rows --tests T --remap mvp-remap.h
   check-remap.py dtb --tests T --remap mvp-remap.h --row NAME
       --domain 0|1 --pinned DTB --dtc DTC --out DTB
@@ -134,7 +136,27 @@ findings are printed by its name, and the verdict is `BE_MVP_REMAP: FAIL
 alternatives held=<n> of <m>`, or UNMET where the attempt is unmet and
 several hold. A run that cannot be judged (among them, one whose oracle
 record's own verdict is not PASS) has the one line
-`BE_MVP_REMAP: FAIL <why>`.
+`BE_MVP_REMAP: FAIL <why>`. Since the review of 2027-01-01, an input
+of the judge's that cannot be read (the expectation, a header, the row
+that --tests and --row name, or the console: a file missing or not of
+its form) is no run's fault but the tools': the judge writes no record
+and no verdict, gives its reason on its standard error, and exits 2, as
+it does for its options; what the console shows wrongly, and the
+oracle's record, the run's own, are judged as before.
+`judge --capture-only` judges remap's own run (no --tests, --row, or
+--oracle) on its console alone, as a run on a board is judged, with no
+witness outside the machine (an expectation of a test row, its
+remap_test, refused, exit 2: a row's run is judged with the oracle's
+record): the rules that the guests' and hart 0's
+lines support (account, w1, w2, and given, which a run with no failed
+step passes, and of w3 the handoff, the reader's first value the
+writer's last stored, which both guests print), each guest's every step
+done by hart 0's BE_MVP:21 RECORD lines in place of the record's words;
+a fact line names what reads the oracle's record as not judged: the rest
+of w3 (the page's last contents), w4, reach, extents, and words.
+Every verdict's line, the one line of a run that cannot be judged too,
+then ends ` witness=capture`. Its --layout and --remap are the tree's own
+headers unless given.
 Trust: a test harness reader. It reads only the files that it is given,
 with the list of 5.3's cases wherever it reads T (the self-test: this
 tree's inputs, the list, and the design page), and writes only --out
@@ -454,6 +476,29 @@ REQUEST_LINE = re.compile(
     r"(?:withdraw|give) state=\d+ number=\d+ tick=\d+ ticks=0x[0-9a-f]+")
 
 
+# Hart 0's line for a record that it takes (src/mvp-runtime.c,
+# remap_take(): marker_record), the step's number the record's.
+RECORD_LINE = re.compile(
+    r"BE_MVP:21 RECORD change=\d+ step=\d+ domain=(\d+) hart=\d+ state=\d+ "
+    r"number=(\d+) hgatp=0x[0-9a-f]+ position=0x[0-9a-f]+ waited=\d+ "
+    r"ticks=0x[0-9a-f]+")
+# The rules that read the oracle's record, which a capture alone has not.
+ORACLE_RULES = ("w3", "w4", "reach", "extents", "words")
+
+
+def taken_numbers(console):
+    """{VS domain: the number of the last record of its hart that hart 0
+    took}, by hart 0's RECORD lines: on a capture alone, the record word
+    that the oracle reads (g<d>-record-number)."""
+    out = {}
+    for line in console.splitlines():
+        taken = RECORD_LINE.fullmatch(line)
+        if taken:
+            out[int(taken[1])] = max(out.get(int(taken[1]), 0),
+                                     int(taken[2]))
+    return out
+
+
 def asked_first(console, domain):
     """Whether hart 0 printed its first REQUEST line that names VS domain
     DOMAIN before that guest's first load or store line. It prints a
@@ -655,14 +700,16 @@ def fault_form(entry, domains):
             entry.get("error") in STEPS)
 
 
-def judge(facts, row, record, console, shown):
+def judge(facts, row, record, console, shown, capture=False):
     """{rule: [findings]}, [facts], the rules that find and that the row
     declares, the unmet guests, whether the run ended as one of the row's
     `ends`, and those ends (a run that is to end whole: `changes`), of one
-    run; SHOWN, the run's end as its console shows it (console_end())."""
+    run; SHOWN, the run's end as its console shows it (console_end()).
+    CAPTURE: the console alone, no oracle's record; ORACLE_RULES not
+    judged."""
     bad = form(row, None, facts.limits)
     require(not bad, f"{', '.join(bad)} not of its form")
-    values, ranges = oracle_reads(record)
+    values, ranges = ({}, {}) if capture else oracle_reads(record)
     oracle = row.get("oracle", {})
     findings = {rule: [] for rule in RULES}
     notes = []
@@ -686,9 +733,12 @@ def judge(facts, row, record, console, shown):
     # changes (no row, or a row whose ends are `changes` alone).
     whole_run = not row.get("fails") and admitted in ([], ["changes"])
     # Every step done, whatever the row's ends: each VS-domain hart's
-    # record its last step's.
+    # record its last step's (on a capture alone, the last that hart 0
+    # took).
+    numbers = taken_numbers(console) if capture else {
+        d: values.get(f"g{d}-record-number") for d in facts.domains}
     done = not row.get("fails") and all(
-        values.get(f"g{d}-record-number") == max(
+        numbers.get(d, 0) == max(
             (step["number"] for step in facts.steps if step["domain"] == d),
             default=0) for d in facts.domains)
     for d in facts.domains:
@@ -758,6 +808,13 @@ def judge(facts, row, record, console, shown):
                                   f"lines, seen={max(counts, default=0)}")
     unmet = [f"unmet g{d}" for d, acc in accounts.items() if acc["unmet"]]
     notes += unmet
+    if capture:
+        notes.append(f"not judged: the rest of w3 (the page's last "
+                     f"contents), {', '.join(ORACLE_RULES[1:])} (the "
+                     f"oracle's reads)")
+    # From here to `given`, each rule of ORACLE_RULES, none on a capture
+    # but w3's handoff, which both guests' lines show: on a board, the one
+    # witness that the reader saw what the writer stored.
     writer, reader = accounts[facts.writer], accounts[facts.reader]
     refused = [line for line in writer["store"] if not line["ok"]]
     taken = [line for line in reader["load"] if line["ok"]]
@@ -770,8 +827,9 @@ def judge(facts, row, record, console, shown):
                 f"g{facts.reader}'s first value "
                 f"{taken[0]['fields']['value']}, not {stored}")
     frame = ranges.get("p-frame")
-    require(frame is not None, "the record has no read of P's frame")
-    if writer["end"] is not None:
+    require(capture or frame is not None, "the record has no read of P's "
+            "frame")
+    if writer["end"] is not None and not capture:
         # P's frame whole, the writer ended: word 0 its last value stored
         # (0 for none: P is cleared at boot), every other word zero. Where
         # the writer has not ended, its last store is in no line (a store
@@ -785,7 +843,7 @@ def judge(facts, row, record, console, shown):
                 f"word {index} {value}" for index, value in frame["nonzero"])
                 or "zero") + f", not {stored} and zero")
     ends = {}
-    for d in facts.domains:
+    for d in () if capture else facts.domains:
         hart = facts.hart[d]
         value = values.get(f"hgatp-{hart}")
         require(value is not None, f"the record has no hgatp of hart {hart}")
@@ -804,12 +862,13 @@ def judge(facts, row, record, console, shown):
                     line["ok"] for line in accounts[d][kind]):
                 findings["reach"].append(f"g{d}: a successful {kind}")
     hart0 = values.get("hgatp-0")
-    require(hart0 is not None, "the record has no hgatp of hart 0")
-    if hart0 != 0:
+    require(capture or hart0 is not None, "the record has no hgatp of hart "
+            "0")
+    if hart0 != 0 and not capture:
         findings["reach"].append("hart 0's hgatp is not zero")
     seeds = {(int(d), hexint(offset)): hexint(value) for d, offset, value in
              oracle.get("seeds", [])}
-    for extent in [] if boot else facts.extents:
+    for extent in [] if boot or capture else facts.extents:
         read = ranges.get(f"extent-{extent['domain']}")
         require(read is not None, f"no read of extent {extent['domain']}")
         data = facts.extent(extent, seeds)
@@ -823,7 +882,7 @@ def judge(facts, row, record, console, shown):
             findings["extents"].append(
                 f"extent {extent['domain']}: words differ at " +
                 ", ".join(f"+0x{8 * index:x}" for index in differ[:8]))
-    expected = expected_words(facts, oracle)
+    expected = {} if capture else expected_words(facts, oracle)
     for name, want in expected.items():
         got = recorded(values, name)
         if want in FORMS:
@@ -831,7 +890,7 @@ def judge(facts, row, record, console, shown):
                 findings["words"].append(f"{name}: 0x{got:x}")
         elif got != want:
             findings["words"].append(f"{name}: 0x{got:x}, not 0x{want:x}")
-    for d in facts.domains:
+    for d in () if capture else facts.domains:
         hart = facts.hart[d]
         value = values.get(f"hgatp-{hart}")
         state = next((s for s in range(len(facts.states))
@@ -1231,22 +1290,39 @@ def given(facts, fails, accounts, values, ends):
 
 def run_judge(args, row=None):
     """The judge's record of one run; ROW, the self-test's own row in place
-    of the declaration's (test_row())."""
+    of the declaration's (test_row()). With --capture-only, remap's own
+    run on its console alone, each verdict's line ending witness=capture.
+    Its inputs read first: one that cannot be read, or an expectation of a
+    test row (remap_test) on the capture alone, is no run's fault, and
+    the judge writes no record, gives its reason on stderr, and returns 2.
+    """
+    capture = getattr(args, "capture_only", False)
+    tail = " witness=capture" if capture else ""
     try:
-        facts = Facts(read_json(args.expect), defines(args.layout),
-                      defines(args.remap))
+        expect = read_json(args.expect)
+        require(not capture or "remap_test" not in expect,
+                "an expectation of a test row (remap_test), whose run is "
+                "judged with the oracle's record, on the capture alone")
+        facts = Facts(expect, defines(args.layout), defines(args.remap))
         row = test_row(args) if row is None else row
-        require(isinstance(row, dict), "a row that is not an object")
-        record = read_json(args.oracle)
         console = pathlib.Path(args.console).read_text(encoding="utf-8",
                                                        errors="replace")
+    except (Refused, KeyError, IndexError, TypeError, ValueError,
+            StopIteration, OSError, AttributeError, struct.error) as error:
+        print(f"BE_MVP_REMAP_JUDGE: not judged, an input not read: "
+              f"{type(error).__name__}: {error}", file=sys.stderr)
+        return 2
+    try:
+        require(isinstance(row, dict), "a row that is not an object")
+        require(not capture or not row, "a row's run on its capture alone")
+        record = None if capture else read_json(args.oracle)
         shown, end = console_end(console)
-        results = [(name, judge(facts, alt, record, console, shown))
+        results = [(name, judge(facts, alt, record, console, shown, capture))
                    for name, alt in alternatives(row)]
     except (Refused, KeyError, IndexError, TypeError, ValueError,
             StopIteration, OSError, AttributeError, struct.error) as error:
         pathlib.Path(args.out).write_text(
-            f"BE_MVP_REMAP: FAIL {type(error).__name__}: {error}\n",
+            f"BE_MVP_REMAP: FAIL {type(error).__name__}: {error}{tail}\n",
             encoding="utf-8")
         return 1
     # An alternative holds where its end is met and its findings are its
@@ -1270,7 +1346,7 @@ def run_judge(args, row=None):
         # The record's and the console's facts, every alternative's alike.
         lines += [f"fact {text}" for text in results[0][1][1]] + summary
         lines += [f"BE_MVP_REMAP: {verdict} alternatives held="
-                  f"{len(held)} of {len(results)}"]
+                  f"{len(held)} of {len(results)}{tail}"]
     else:
         name, (findings, notes, found, declared, unmet, met, ends) = held[0]
         lines = [f"finding {rule}: {text}" for rule in RULES
@@ -1287,7 +1363,7 @@ def run_judge(args, row=None):
                 " not met"
         lines.append(f"BE_MVP_REMAP: {verdict} found="
                      f"{','.join(found) or '-'} declared="
-                     f"{','.join(declared) or '-'}")
+                     f"{','.join(declared) or '-'}{tail}")
     pathlib.Path(args.out).write_text("\n".join(lines) + "\n",
                                       encoding="utf-8")
     return 0 if lines[-1].startswith("BE_MVP_REMAP: PASS") else 1
@@ -1805,13 +1881,21 @@ def main(argv):
     commands = parser.add_subparsers(dest="command")
     for name in ("words", "judge"):
         command = commands.add_parser(name)
-        for key in ("--expect", "--layout", "--remap", "--out"):
+        for key in ("--expect", "--out") + (
+                ("--console",) if name == "judge" else (
+                    "--layout", "--remap")):
             command.add_argument(key, required=True)
         command.add_argument("--tests")
         command.add_argument("--row")
         if name == "judge":
-            command.add_argument("--oracle", required=True)
-            command.add_argument("--console", required=True)
+            # The tree's own headers unless given; the oracle's record,
+            # or --capture-only (run_judge()).
+            command.add_argument("--layout", default=str(
+                REPO / "mvp/src/mvp-layout.h"))
+            command.add_argument("--remap", default=str(
+                REPO / "mvp/src/mvp-remap.h"))
+            command.add_argument("--oracle")
+            command.add_argument("--capture-only", action="store_true")
     rows = commands.add_parser("rows")
     for key in ("--tests", "--remap"):
         rows.add_argument(key, required=True)
@@ -1839,6 +1923,11 @@ def main(argv):
     if args.command == "words":
         return run_words(args)
     if args.command == "judge":
+        if args.capture_only and (args.oracle or args.tests or args.row):
+            parser.error("--capture-only judges remap's own run: no "
+                         "--oracle, --tests, or --row")
+        if not args.capture_only and not args.oracle:
+            parser.error("--oracle, or --capture-only")
         return run_judge(args)
     if args.command in ("rows", "dtb", "header", "expect"):
         return run_build(args)
@@ -2885,16 +2974,28 @@ def named_cases(facts, scratch, inputs):
            "console": scratch / "named.console", "out": scratch / "named.out"}
     run["oracle"].write_text(json.dumps(record), encoding="utf-8")
     run["console"].write_text(fixture_console(), encoding="utf-8")
-    both = "FAIL Refused: --tests and --row go together"
+    # A row that the declaration lacks, or either option alone: an input
+    # not read, no record (since the review of 2027-01-01), its reason on
+    # stderr.
+    both = "NONE Refused: --tests and --row go together"
     judged = ((tests, "c-order", "PASS found=w4 declared=w4"),
               (None, None, "FAIL found=w4 declared=-"),
-              (tests, "c-none", "FAIL Refused: tests.json has no row c-none"),
+              (tests, "c-none", "NONE Refused: tests.json has no row c-none"),
               (None, "c-order", both), (tests, None, both))
     failures = []
     for path, name, want in judged:
-        status = run_judge(argparse.Namespace(**inputs, **{
-            key: str(value) for key, value in run.items()}, row=name,
-            tests=path and str(path)))
+        run["out"].unlink(missing_ok=True)
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            status = run_judge(argparse.Namespace(**inputs, **{
+                key: str(value) for key, value in run.items()}, row=name,
+                tests=path and str(path)))
+        if want.startswith("NONE "):
+            if status != 2 or run["out"].exists() or err.getvalue() != (
+                    f"BE_MVP_REMAP_JUDGE: not judged, an input not read: "
+                    f"{want[5:]}\n"):
+                failures.append(f"--tests {path and path.name} --row "
+                                f"{name}: exit {status}, {err.getvalue()!r}")
+            continue
         got = run["out"].read_text(encoding="utf-8").splitlines()[-1]
         if got != f"BE_MVP_REMAP: {want}" or status != (want[0] == "F"):
             failures.append(f"--tests {path and path.name} --row {name}: "
@@ -3611,6 +3712,8 @@ def self_test(scratch, removals=True):
             "fact end: " + console_end(console)[1]) == 1
         if not good or status != (0 if word == "PASS" else 1):
             failures.append(f"{name}: {out[-1]} (exit {status})")
+    captured, judged_alone = capture_cases(facts, scratch, layout, remap)
+    failures += captured
     shown = {DOWN: fixture_console(), "BE_MVP:FAIL x; BE_MVP:DETAIL y":
              "BE_MVP:FAIL x\nBE_MVP:DETAIL y\n", "BE_MVP:FAIL x; no "
              "BE_MVP:DETAIL line": "BE_MVP:DETAIL y\nBE_MVP:FAIL x\n",
@@ -3691,8 +3794,125 @@ def self_test(scratch, removals=True):
     print(f"BE_MVP_REMAP_SELF_TEST: PASS cases={len(cases)}"
           f" reader={len(reader)} named={count}"
           f" list={len(listing) + len(variants)} build={build}"
-          f" expect={expected} counts={tallied}{copies}")
+          f" expect={expected} counts={tallied} capture={judged_alone}"
+          f"{copies}")
     return 0
+
+
+def capture_cases(facts, scratch, layout, remap):
+    """remap's own run judged on its console alone (--capture-only): the
+    rules of the guests' and hart 0's lines found as with the oracle's
+    record, ORACLE_RULES named as not judged, each guest's every step done
+    by hart 0's RECORD lines; every verdict's line, and that of a run not
+    judged, ending witness=capture; the options held. The failures, and
+    the cases' count."""
+    taken = []
+    for step in facts.steps:
+        d = step["domain"]
+        taken.append(f"BE_MVP:21 RECORD change={step['change']} step="
+                     f"{step['step']} domain={d} hart={facts.hart[d]} "
+                     f"state={step['to']} number={step['number']} hgatp="
+                     f"0x{facts.hgatp(step['to'], d):x} position=0x40 "
+                     f"waited=1 ticks=0x10")
+    plain = fixture_console()
+    # The reader ended at its limit, its last regime not reached: with
+    # every step done, w1 holds its loads whole.
+    short = plain.replace(f"BE_MVP_G1: {REMAP}load r=600 refused seen=0 "
+                          f"t_ms=13500\n", "").replace(
+        f"BE_MVP_G1: {REMAP}end how=changes r=610 changes=2",
+        f"BE_MVP_G1: {REMAP}end how=limit r=610 changes=1")
+    cases = (
+        ("passed", plain, "PASS found=- declared=-"),
+        ("passed, its RECORD lines", "\n".join(taken) + "\n" + plain,
+         "PASS found=- declared=-"),
+        ("a value line", plain.replace(
+            f"BE_MVP_G1: {REMAP}load r=600 ", f"BE_MVP_G1: {REMAP}value "
+            f"k=1 r=400 since=300 now=700 was=699 t_ms=7000\nBE_MVP_G1: "
+            f"{REMAP}load r=600 "), "FAIL found=w2 declared=-"),
+        ("the reader's first value not the refused store's", plain.replace(
+            "load r=300 ok value=699", "load r=300 ok value=698"),
+         "FAIL found=w3 declared=-"),
+        ("a reader at its limit, every step done",
+         "\n".join(taken) + "\n" + short,
+         "FAIL ends=changes not met found=account,w1 declared=-"),
+        ("a reader at its limit, not every step taken", short,
+         "FAIL ends=changes not met found=account declared=-"))
+    failures = []
+    for name, console, last in cases:
+        (scratch / "capture.console").write_text(console, encoding="utf-8")
+        status = run_judge(argparse.Namespace(
+            expect=str(scratch / "expect.json"), layout=str(layout),
+            remap=str(remap), tests=None, row=None, oracle=None,
+            capture_only=True, console=str(scratch / "capture.console"),
+            out=str(scratch / "capture.out")))
+        out = (scratch / "capture.out").read_text(
+            encoding="utf-8").splitlines()
+        if out[-1] != f"BE_MVP_REMAP: {last} witness=capture" or status != (
+                last[0] == "F") or "fact not judged: the rest of w3 (the "\
+                "page's last contents), w4, reach, extents, words (the "\
+                "oracle's reads)" not in out:
+            failures.append(f"on a capture alone, {name}: {out[-1]} "
+                            f"(exit {status})")
+    # Since the review of 2027-01-01: an input that cannot be read (the
+    # console, the expectation, a header), and an expectation of a test
+    # row, remap_test, on the capture alone: no record, no verdict, its
+    # reason on stderr, exit 2.
+    (scratch / "capture.console").write_text(plain, encoding="utf-8")
+    marked = read_json(scratch / "expect.json")
+    marked["remap_test"] = {"row": "c-order"}
+    (scratch / "expect-row.json").write_text(json.dumps(marked),
+                                             encoding="utf-8")
+    (scratch / "expect-cut.json").write_text((scratch / "expect.json").
+                                             read_text(encoding="utf-8")[
+                                                 :-40], encoding="utf-8")
+    unread = (
+        ("no console", {"console": str(scratch / "no-such.console")},
+         "FileNotFoundError: "),
+        ("no expectation", {"expect": str(scratch / "no-such.json")},
+         "FileNotFoundError: "),
+        ("an expectation cut short", {
+            "expect": str(scratch / "expect-cut.json")},
+         "JSONDecodeError: "),
+        ("no layout header", {"layout": str(scratch / "no-such.h")},
+         "FileNotFoundError: "),
+        ("no protocol header", {"remap": str(scratch / "no-such.h")},
+         "FileNotFoundError: "),
+        ("a test row's expectation", {
+            "expect": str(scratch / "expect-row.json")},
+         "Refused: an expectation of a test row (remap_test)"))
+    for name, changed, reason in unread:
+        (scratch / "capture.out").unlink(missing_ok=True)
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            status = run_judge(argparse.Namespace(**dict(dict(
+                expect=str(scratch / "expect.json"), layout=str(layout),
+                remap=str(remap), tests=None, row=None, oracle=None,
+                capture_only=True, console=str(scratch / "capture.console"),
+                out=str(scratch / "capture.out")), **changed)))
+        if status != 2 or (scratch / "capture.out").exists() or not err.\
+                getvalue().startswith("BE_MVP_REMAP_JUDGE: not judged, an "
+                                      "input not read: " + reason):
+            failures.append(f"on a capture alone, {name}: exit {status}, "
+                            f"{err.getvalue()!r}")
+    base = ["judge", "--expect", str(scratch / "expect.json"), "--console",
+            str(scratch / "capture.console"), "--out",
+            str(scratch / "capture-main.out")]
+    options = (
+        ("the tree's headers", base + ["--capture-only"], 0),
+        ("with --oracle", base + ["--capture-only", "--oracle",
+                                  str(scratch / "capture.out")], 2),
+        ("with a row", base + ["--capture-only", "--tests",
+                               str(CASES), "--row", "c-order"], 2),
+        ("neither --oracle nor --capture-only", base, 2))
+    for name, argv, want in options:
+        (scratch / "capture.console").write_text(plain, encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()):
+            try:
+                status = main(argv)
+            except SystemExit as stop:
+                status = stop.code
+        if status != want:
+            failures.append(f"judge --capture-only, {name}: exit {status}")
+    return failures, len(cases) + len(unread) + len(options)
 
 
 def removed(scratch):

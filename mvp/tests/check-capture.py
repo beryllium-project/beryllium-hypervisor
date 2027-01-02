@@ -318,9 +318,11 @@ spv=0 with its received= inside a management wait of its own hart,
 [ticks, ticks + service] of a BE_MVP:MGMT line naming that hart, both
 ticks since the barrier as the monitor prints them: a hart that waits in
 HS for hart 0's MGMT_RESULT serves a PING it finds meanwhile (Q14), and
-its PONG shows SPV 0. Such a probe is recorded among the costs
-(g<d>_ping_in_mgmt_wait=1, and g<d>_ping_mgmt_seq, the seq of the request
-whose wait holds it).
+its PONG shows SPV 0. In restart's form, whose lines name the
+requester's run, the wait is one of the hart's first run, as the probe
+that this rule reads is (a later run's probe is its run's). Such a probe
+is recorded among the costs (g<d>_ping_in_mgmt_wait=1, and
+g<d>_ping_mgmt_seq, the seq of the request whose wait holds it).
 
 M7-4's images with console input (planning/mvp-m7-plan.md, D-3, D-4,
 D-11; an expectation with a console_input section, written from the
@@ -487,8 +489,10 @@ qemu-restart-gcc-m18.log, GCC on k3-like, VS domain 1 restarted twice by
 its own reboots), its log rendered for the current image and each
 DOMAIN_RESTARTED's sha256= its VS domain's launch register: it passes,
 its last runs overlapping for less than half the shorter of them, so by
-the floor over the boots; and each of its rules' smallest edits fails for
-its own finding.
+the floor over the boots; so does it with VS domain 0's first run's PONG
+answered in HS inside its first request's wait; and each of its rules'
+smallest edits fails for its own finding, among them a first run's PONG
+answered in HS outside every wait of that hart's first run.
 Item 191's test rows (mvp/README.md; tests/check-mgmt.py): a row's
 expectation alone holds a mark, mgmt_test (mgmt_mark()): its row, its
 image, of anchor's scenario, and its switches. Under it each guest's
@@ -4076,6 +4080,13 @@ def ping_findings(state, expect, mgmts):
     findings, waited = [], {}
     waits = [dict(zip(MGMT_FIELDS, match.groups())) for match in (
         MGMT.fullmatch(line.text) for line in mgmts) if match]
+    # restart's form names the requester's run: a probe here is a first
+    # run's (a later run's is restart_findings()'), so its wait is one of
+    # run 1.
+    waits += [{"hart": match[1], "domain": match[2], "seq": match[4],
+               "ticks": match[12], "service": match[13]} for match in (
+        RESTART_MGMT.fullmatch(line.text) for line in mgmts)
+        if match and match[3] == "1"]
     for key, line in state.sequence:
         match = probe_match(expect, line.text) if key[0] == "BE_MVP:11" \
             else None
@@ -4110,6 +4121,37 @@ def ping_findings(state, expect, mgmts):
         else:
             waited[domain] = wait
     return findings, waited
+
+
+def later_probe_findings(probe, run, mgmts):
+    """restart's later run RUN's TICK_PROBE line PROBE under the first
+    run's rules (ping_findings()): its times sent <= received <=
+    answered; and spv=0, a PONG answered in HS, only where received= lies
+    inside [ticks, ticks + service] of a BE_MVP:MGMT line (MGMTS) of its
+    hart in that run, which restart's form names (Plan revision M2-A.1).
+    A line of another form is its run's rule's to refuse."""
+    match = TICK_PROBE.fullmatch(probe.text)
+    if match is None:
+        return []
+    findings, hart, domain = [], int(match.group(1)), int(match.group(2))
+    sent, received, answered = (int(value, 16)
+                                for value in match.groups()[2:5])
+    where = f"line {probe.number}: G{domain}'s run {run} BE_MVP:11"
+    if not sent <= received <= answered:
+        findings.append(f"{where} times are not sent <= received <= "
+                        f"answered")
+    waits = [wait for wait in (RESTART_MGMT.fullmatch(line.text)
+                               for line in mgmts)
+             if wait and int(wait[1]) == hart and int(wait[3]) == run]
+    if match.group(6) == "0" and not any(
+            int(wait[12], 16) <= received <=
+            int(wait[12], 16) + int(wait[13], 16) for wait in waits):
+        findings.append(f"{where} spv=0, a PONG answered in HS, but "
+                        f"received=0x{received:x} lies in no management "
+                        f"wait of hart {hart} in its run {run}, [ticks, "
+                        f"ticks + service] of a BE_MVP:MGMT line of that "
+                        f"run (Plan revision M2-A.1)")
+    return findings
 
 
 def budget_of(state, layout_budget):
@@ -5209,8 +5251,10 @@ def restart_findings(capture, state, expect, mgmts, restarts, runs, facts):
     domain's launch register (a restart moves no register), its notices
     none, and its totals the run that ended (lines, exits, the stamps in
     order, and the counters, srst 0 and refused the run's own); each later
-    run's TICK_PROBE after its DOMAIN_RESTARTED; no BE_MVP:RUN in a run
-    that passes. A test row that names the capture finding launch-register
+    run's TICK_PROBE after its DOMAIN_RESTARTED, held to the first run's
+    rules (ping_findings()): its times sent <= received <= answered, and
+    spv=0 only where received= lies inside a management wait of its hart in
+    that run; no BE_MVP:RUN in a run that passes. A test row that names the capture finding launch-register
     (restart_test.capture; planning/mvp-m18-design.md, 5.3, row 19's
     control) has it found, at least once, and no finding of its run."""
     findings, named = [], 0
@@ -5308,6 +5352,7 @@ def restart_findings(capture, state, expect, mgmts, restarts, runs, facts):
                             for regex in control):
                 findings.append(f"line {probe.number}: run {number}'s "
                                 f"TICK_PROBE is not of its run")
+            findings += later_probe_findings(probe, number, mgmts)
         for number, ((start, _), (_, lines)) in enumerate(
                 zip(domain_runs[1:], domain_runs), 2):
             match = RESTARTED.fullmatch(start.text)
@@ -7006,6 +7051,20 @@ def probe_at(text, needle, received):
     return text_of(parts)
 
 
+def answered_in_hs(text, hart, wait=None):
+    """TEXT with the first BE_MVP:11 line of HART answered in HS (spv=0),
+    and, where WAIT is (hart, run, nth), its PING received at the first
+    tick past the start of the NTH BE_MVP:MGMT wait of that hart's run, in
+    restart's form."""
+    needle = f"BE_MVP:11 TICK_PROBE hart={hart} "
+    if wait is not None:
+        waits = [match for match in map(RESTART_MGMT.fullmatch, lines(text))
+                 if match and (match[1], match[3]) == tuple(map(str,
+                                                                wait[:2]))]
+        text = probe_at(text, needle, int(waits[wait[2]][12], 16) + 1)
+    return replace_in(text, needle, " spv=1", " spv=0")
+
+
 def probe_times(text, needle, received, answered):
     """TEXT with one current TICK_PROBE's receipt and answer replaced."""
     parts = lines(text)
@@ -7418,6 +7477,16 @@ def current_m9_fixture_cases(expects, reports, root):
                       "moved", "restart", "direct", current_log_standin(
                           moved, expects["restart"], root,
                           source=RESTART_FIXTURE), dict(
+                              base, sbi_version=FRESH_SBI_VERSION,
+                              report=report_for(expects["restart"],
+                                                reports)), "PASS"))
+        # Plan revision M2-A.1 in restart's form: VS domain 0's first
+        # run's PONG answered in HS inside its first request's wait.
+        cases.append(("M18 stand-in restart, VS domain 0's PONG spv=0 "
+                      "inside its first request's wait", "restart",
+                      "direct", answered_in_hs(standin(
+                          expects, root, "restart", RESTART_FIXTURE), 1,
+                          (1, 1, 0)), dict(
                               base, sbi_version=FRESH_SBI_VERSION,
                               report=report_for(expects["restart"],
                                                 reports)), "PASS"))
@@ -8852,7 +8921,43 @@ def restart_mutations(text, report):
          "srst=1, expected exactly 0"),
         ("a restart's refused not its run's", replace_in(
             text, restarted, " refused=0 ", " refused=1 "), report,
-         "refused=1, expected exactly 0")] + restart_moved(text, report)
+         "refused=1, expected exactly 0"),
+        # Plan revision M2-A.1 in restart's form: a first run's PONG
+        # answered in HS outside its hart's first run's waits.
+        ("VS domain 0's PONG spv=0 before its first request",
+         answered_in_hs(text, 1), report,
+         "lies in no management wait of hart 1"),
+        ("VS domain 1's first run's PONG spv=0 inside VS domain 0's wait",
+         answered_in_hs(text, 2, (1, 1, 0)), report,
+         "lies in no management wait of hart 2"),
+        ("VS domain 1's first run's PONG spv=0 inside its run 2's wait",
+         answered_in_hs(text, 2, (2, 2, 0)), report,
+         "lies in no management wait of hart 2"),
+        # The review's edits of VS domain 1's last run's TICK_PROBE (its
+        # run 6, in which hart 2 asks nothing): received one tick before
+        # sent, and spv=0.
+        ("VS domain 1's last run's PONG received before its PING's send",
+         later_probe_edit(text, "received"), report,
+         "times are not sent <= received <= answered"),
+        ("VS domain 1's last run's PONG spv=0, its run asking nothing",
+         later_probe_edit(text, "spv"), report,
+         "lies in no management wait of hart 2 in its run 6")] + \
+        restart_moved(text, report)
+
+
+def later_probe_edit(text, what):
+    """TEXT with VS domain 1's last TICK_PROBE (its last run's) received
+    one tick before its sent=, or answered in HS (spv=0)."""
+    parts = lines(text)
+    at = [index for index, line in enumerate(parts)
+          if line.startswith("BE_MVP:11 TICK_PROBE hart=2 ")][-1]
+    if what == "spv":
+        parts[at] = parts[at].replace(" spv=1", " spv=0")
+    else:
+        sent = int(TICK_PROBE.fullmatch(parts[at]).group(3), 16)
+        parts[at] = re.sub(r" received=0x[0-9a-f]+ ",
+                           f" received=0x{sent - 1:x} ", parts[at])
+    return text_of(parts)
 
 
 def restart_moved(text, report):

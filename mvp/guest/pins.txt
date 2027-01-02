@@ -99,10 +99,10 @@ file mvp-guest-g0-hostile.dtb sha256=2cee0fc98003e17bbc98684a701a5c1b65752952392
 file mvp-guest-g0-io-service.dtb sha256=112b3507db0a74e1ef48d8077663ce21056ced9b398eb4e8cfa5ea354602c7fc bytes=4096
 file mvp-guest-g1-io-service.dtb sha256=13bc5dc6e3a6bce111dbdcb8255efd25953c841a1958aa2ca05a9e5144c751ed bytes=4096
 file mvp-guest-g1-io-raw.dtb sha256=4a3f6dd011e30fbda5a324b65658366a91b87e727adbdead6c4af9c64d4d8165 bytes=4096
-file mvp-guest-g0-remap.dtb sha256=90284ad03f1b69a152506303b8d68da9c1612285b3fe81968d68ab220207bacf bytes=4096
-file mvp-guest-g1-remap.dtb sha256=219892bac80e07634b8779fda6a38442240ca43af456a32e46873f727e0e9587 bytes=4096
-file mvp-guest-g0-restart.dtb sha256=0a8a8e056299401596e1d9da7fdb8c55e11cb85071038dcb2a64ccd567eed4db bytes=4096
-file mvp-guest-g1-restart.dtb sha256=faccc725e5f2757fcfb6508a7451de4869ef6810e626bcf9adb8aa0e13e4ae56 bytes=4096
+file mvp-guest-g0-remap.dtb sha256=1f26e7d241323307c37a6fa28dac3ca7d53dd57a98e30ba47c2a311b3b2ea0aa bytes=4096
+file mvp-guest-g1-remap.dtb sha256=7baf3f47a5d9501cea210b216e1a377035895ca92972042d21a1f917b327e477 bytes=4096
+file mvp-guest-g0-restart.dtb sha256=3839beedf2e958867f1da0499a8f59450bf8812d9bbedc62e0a256ae68745a12 bytes=4096
+file mvp-guest-g1-restart.dtb sha256=cc88858f74835f08e75e56672cb9d257bbcf7c1b55a316ad4fc91d6cdb74701b bytes=4096
 kernel image_size=0x29aca0
 kernel text_offset=0x200000
 kernel banner=Linux version 7.2.0 (be@beryllium) (riscv64-linux-gnu-gcc (GCC) 16.2.1 20260819 (Red Hat Cross 16.2.1-1), GNU ld version 2.46.1-1.fc44) #1 PREEMPT Sun Aug 16 21:32:26 UTC 2026

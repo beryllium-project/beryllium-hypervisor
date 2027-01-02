@@ -29,8 +29,9 @@ from its focused domain and the text the session expects, a negative's
 BE_MVP:17 INPUT_DROP line (the reason's first) or, for a literal ~~, the
 guest's echo. Then it waits for the run's end, hart 0's BE_MVP:14 or a
 failure. For the plain monitor, the oracle sees the guest's shutdown
-within the run's timeout (300 s by default, inside the run budget of 2^32
-ticks, 429 s at QEMU's timebase), reads all eight harts and the boot ELF's
+within the run's timeout (300 s by default, inside the shell images' run
+budget, 2^35 ticks since 2027-01-01, 3,436 s at QEMU's timebase, 2^32 and
+429 s before), reads all eight harts and the boot ELF's
 first loadable word while the machine is stopped, then quits QEMU. The
 typist runs the checker on console.log with typed.txt, nonce.txt, and the
 session.

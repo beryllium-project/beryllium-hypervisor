@@ -648,6 +648,166 @@
    ]
   },
   {
+   "name": "t-sc-code",
+   "kind": "test",
+   "cases": [
+    "failed-check"
+   ],
+   "switches": [
+    "SC_CODE"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/W1000,E"
+   },
+   "ends": [
+    "pass"
+   ]
+  },
+  {
+   "name": "t-vstip-lag",
+   "kind": "test",
+   "cases": [
+    "failed-check"
+   ],
+   "switches": [
+    "VSTIP_LAG"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/W1000,E"
+   },
+   "ends": [
+    "pass"
+   ]
+  },
+  {
+   "name": "c-vstip-stuck",
+   "kind": "control",
+   "cases": [
+    "failed-check"
+   ],
+   "switches": [
+    "VSTIP_STUCK"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/W1000,E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "hip",
+     "expected": "0x0",
+     "readback": "0x40"
+    }
+   ]
+  },
+  {
+   "name": "t-files-short",
+   "kind": "test",
+   "cases": [
+    "failed-check"
+   ],
+   "switches": [
+    "FILES_SHORT"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/W1000,E"
+   },
+   "ends": [
+    "pass"
+   ]
+  },
+  {
+   "name": "c-files-short",
+   "kind": "control",
+   "cases": [
+    "failed-check"
+   ],
+   "switches": [
+    "FILES_SHORT",
+    "FILES_CONST"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/W1000,E"
+   },
+   "ends": [
+    {
+     "fail": "exception",
+     "domain": 1,
+     "cause": "0x2"
+    }
+   ]
+  },
+  {
+   "name": "c-files-odd",
+   "kind": "control",
+   "cases": [
+    "failed-check"
+   ],
+   "switches": [
+    "FILES_ODD"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/W1000,E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "files",
+     "expected": "0x1",
+     "readback": "0x0"
+    }
+   ]
+  },
+  {
+   "name": "c-files-sink",
+   "kind": "control",
+   "cases": [
+    "failed-check"
+   ],
+   "switches": [
+    "FILES_SINK"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/W1000,E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "files",
+     "expected": "0x1",
+     "readback": "0xffffffffffffffff"
+    }
+   ]
+  },
+  {
    "name": "t-copy",
    "kind": "test",
    "cases": [
@@ -721,6 +881,33 @@
    "ends": [
     "pass"
    ]
+  },
+  {
+   "name": "t-copy-dirty",
+   "kind": "test",
+   "cases": [
+    "copy-changed"
+   ],
+   "switches": [
+    "STOP",
+    "COPY_DIRTY"
+   ],
+   "machines": [
+    "k3-like"
+   ],
+   "steps": {
+    "0": "S1,A1,I1,S2,A2,E",
+    "1": "N1,R/W1000,E"
+   },
+   "ends": [
+    {
+     "fail": "restart",
+     "register": "stop"
+    }
+   ],
+   "oracle": {
+    "dump": "start"
+   }
   },
   {
    "name": "t-store-own",

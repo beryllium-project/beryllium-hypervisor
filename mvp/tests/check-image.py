@@ -269,8 +269,9 @@ SHA-256. M7-4's (planning/mvp-m7-plan.md, D-4 and Q4): hostile,
 G0's DTB with rdinit=/init-hostile; and, against each scenario's
 reference, its console variant SCENARIO-shell, whose monitor must pass the MVP
 profile itself and differ from the reference's only in be_mvp_proposal,
-one grant word from 0 to 1 for each domain a shell runs in, and its
-expected launch registers, and whose
+one grant word from 0 to 1 for each domain a shell runs in, its
+expected launch registers, and, since 2027-01-01, its run budget, 2^35
+ticks in place of 2^32 (shell_budget_sites()), and whose
 DTBs differ only for those domains, each the scenario's with
 rdinit=/init-shell and pinned (the protected domain's is its own, Q27).
 beryllium-cheri: with --monitor cheri, te-poc's channel-cw too
@@ -1003,6 +1004,16 @@ RESTART_SSTATEEN0 = "be_mvp_arch_restart_sstateen0"
 RESTART_FILES = "be_mvp_arch_restart_files"
 RESTART_SC = "be_mvp_arch_restart_sc"
 RESTART_FENCE = "be_mvp_arch_restart_fence_vvma"
+# Step 13's hip, read again at a restart while VSTIP settles
+# (src/mvp-hartmain.c, vstip_settle()), and its executor entry.
+RESTART_HIP = "be_mvp_arch_restart_hip"
+RESTART_HIP_ENTRY = "be_mvp_exec_restart_hip"
+# Step 7's probe of each guest interrupt file's words, in a boundary-on
+# image alone (src/mvp-trap.S, under its own sink), and its executor
+# entry; the reset (step 9), which writes sstatus, after it.
+RESTART_WORDS = "be_mvp_arch_restart_words"
+RESTART_WORDS_ENTRY = "be_mvp_exec_restart_words"
+RESTART_RESET_ENTRY = "be_mvp_exec_reset_hs_state"
 # Rule 10: the executor entries of steps 14, 12, and 8
 # (src/mvp-executor.c), step 12's one word, and steps 5's and 6's
 # functions, local to src/mvp-hartmain.c: a measured range placed, and its
@@ -1019,21 +1030,23 @@ RESTART_SEED = ("be_mvp_exec_restart_seed", "be_mvp_arch_restart_seed")
 RESTART_EXTENSION = "restart_extension"
 LOG_EXTEND = "be_mvp_log_extend"
 RESTART_ALWAYS = (RESTART, RESTART_POST, RESTART_POINT, RESTART_ROUTE,
-                  RESTART_RAISE, RESTART_HVIP, RESTART_SC, RESTART_FENCE)
-RESTART_BOUNDARY = (RESTART_HVIEN, RESTART_SSTATEEN0, RESTART_FILES)
+                  RESTART_RAISE, RESTART_HVIP, RESTART_SC, RESTART_FENCE,
+                  RESTART_HIP, RESTART_HIP_ENTRY)
+RESTART_BOUNDARY = (RESTART_HVIEN, RESTART_SSTATEEN0, RESTART_FILES,
+                    RESTART_WORDS)
 # The doorbell's executor entries, each with its helper (4.7; rule 3).
 RESTART_DOORBELL = (("be_mvp_exec_doorbell_route", RESTART_ROUTE),
                     ("be_mvp_exec_doorbell_raise", RESTART_RAISE))
 RESTART_VS_OBJECT = "mvp-sha256-vs.o"
 RESTART_PERMISSIONS = {"pause": 1, "terminate": 2, "enter": 4, "restart": 8}
 # Step 7's files (src/mvp-trap.S): files 1 to 7, the rows' aia-guests;
-# in each, eidelivery (0x70), eithreshold (0x72), and the 4 eip (from
-# 0x80) and 4 eie (from 0xc0) registers of 256 identities on RV64, the
-# even ones; hstatus.VGEIN (bits 17:12) set to each file's number, and
-# then restored.
+# in each, eidelivery (0x70) and eithreshold (0x72), then the even eip
+# registers from 0x80 and as many eie from 0xc0 as the probe counts on
+# the hart, at most 32 (eip62's, the largest file that the AIA allows);
+# hstatus.VGEIN (bits 17:12) set to each file's number, and then
+# restored.
 RESTART_FILE_COUNT = 7
-RESTART_SELECTS = (0x70, 0x72) + tuple(
-    first + 2 * index for first in (0x80, 0xC0) for index in range(4))
+RESTART_EI_MAX = 32
 RESTART_TEST = {}
 RESTART_H = MVP_DIR / "src" / "mvp-restart.h"
 RESTART_MARKER = "be_mvp_restart_test"
@@ -1602,6 +1615,10 @@ ANCHOR_VARIANTS += BREACH_VARIANTS
 SHELL_DTBS = {"two-guests": "shell", "te-poc": "te-poc-shell",
               "anchor": "anchor-shell"}
 CONSOLE_VARIANTS = tuple(f"{name}-shell" for name in SHELL_DTBS)
+# Since 2027-01-01 (src/mvp-runtime.c), a console variant's run budget:
+# 2^35 ticks in place of LAYOUT's BE_MVP_RUN_BUDGET, 2^32, which a
+# person's session at a board's console would outlast.
+SHELL_RUN_BUDGET = 1 << 35
 SHELL_INIT = "/init-shell"
 # M9's self-report-flip (planning/mvp-m9-plan.md, D-4): anchor's image with
 # one bit of the inert canary flipped after the link.
@@ -2543,7 +2560,8 @@ def check_helpers(elf, flat, base, symbols, profile, unit=False,
     helper, which sets VSSI's bit in hideleg, the raise's, which sets it
     in hvip, and step 7's, which write hvip, and where the boundary is on
     hvien and sstateen0, zero, and read each back (the files' helper:
-    check_restart_files())."""
+    check_restart_files()); and step 13's hip helper, which reads hip
+    alone and writes nothing."""
     helper_writes = dict(HELPER_WRITES)
     helper_reads = dict(HELPER_READS)
     if restart:
@@ -2551,6 +2569,8 @@ def check_helpers(elf, flat, base, symbols, profile, unit=False,
         helper_reads[RESTART_ROUTE] = ["hideleg"] * 2
         helper_writes[RESTART_RAISE] = [("hvip", "s", ("const", 0x04))]
         helper_reads[RESTART_RAISE] = ["hvip"] * 2
+        helper_writes[RESTART_HIP] = []
+        helper_reads[RESTART_HIP] = ["hip"]
         for name, csr in ((RESTART_HVIP, "hvip"),) + (
                 ((RESTART_HVIEN, "hvien"), (RESTART_SSTATEEN0, "sstateen0"))
                 if boundary else ()):
@@ -3429,7 +3449,8 @@ def restart_vs_copy():
 def check_restart_names(elf, flat, symbols, scenario, boundary):
     """M18-3b (4.14; rule 9): restart's own functions exactly in its
     images (RESTART_ALWAYS, and RESTART_BOUNDARY in a boundary-on one
-    alone); the VS-domain copy of SHA-256 where restart_vs_copy() has it;
+    alone, with the probe's entry where the image's row keeps step 7, not
+    SKIP_CLEAR); the VS-domain copy of SHA-256 where restart_vs_copy() has it;
     and its tests' marker, helpers, and constant exactly where the image's
     row (RESTART_TEST) has its switch: the marker in a test image alone,
     holding its row's mask; the dump's helper and entry under STOP; the
@@ -3438,6 +3459,8 @@ def check_restart_names(elf, flat, symbols, scenario, boundary):
         "row", {}).get("switches")
     for name, linked in [(name, restart) for name in RESTART_ALWAYS] + [
             (name, restart and boundary) for name in RESTART_BOUNDARY] + [
+            (RESTART_WORDS_ENTRY, restart and boundary and
+             not restart_switched("SKIP_CLEAR")),
             ("be_mvp_vs_sha256", restart and restart_vs_copy()),
             (RESTART_MARKER, bool(RESTART_TEST)),
             (RESTART_EXTENSION, restart_switched("EXTEND_LOG"))] + [
@@ -3583,8 +3606,9 @@ def restart_tables(csr_writers, exempt, expected_sites, boundary):
     its forbidden CSRs' accessors, and its sites, into the tables: the
     route's helper sets hideleg, and the raise's and step 7's write hvip;
     in a boundary-on image step 7's helpers alone access hvien, sstateen0,
-    vsiselect, and vsireg, and its files' helper writes hstatus too
-    (check_restart_files()); its fence's helper holds the one
+    vsiselect, and vsireg, its files' helper and its probe write hstatus
+    too, and the probe stvec (check_restart_form(),
+    check_restart_probe()); its fence's helper holds the one
     hfence.vvma but a hook's; and a test image's dump (STOP) and seed
     (SEED_*) helpers where their switches put them, the dump reading what
     it reads."""
@@ -3600,13 +3624,15 @@ def restart_tables(csr_writers, exempt, expected_sites, boundary):
         files = {RESTART_FILES} | (
             {seed} if restart_switched("SEED_FILES") else set())
         local = {seed} if restart_switched("SEED_LOCAL13") else set()
+        probe = {RESTART_WORDS}
         writers.update(
             hvien={RESTART_HVIEN} | local, sstateen0={RESTART_SSTATEEN0} | (
                 {seed} if restart_switched("SEED_SSTATEEN0") else set()),
-            vsiselect=files | stop, vsireg=files, hstatus=files | stop)
+            vsiselect=files | probe | stop, vsireg=files,
+            hstatus=files | probe | stop, stvec=probe)
         access = {"hvien": {RESTART_HVIEN} | local | stop,
-                  "vsiselect": files | stop, "vsireg": files | stop,
-                  "hstateen0": stop}
+                  "vsiselect": files | probe | stop,
+                  "vsireg": files | probe | stop, "hstateen0": stop}
     for name, owners in writers.items():
         csr_writers[name] = csr_writers.get(name, set()) | owners
     for name, owners in access.items():
@@ -3661,8 +3687,9 @@ def check_restart_steps(found, symbols, kinds, breach):
 def check_doorbell_entries(found, symbols):
     """M18-3d (4.7; rule 3): each of the doorbell's executor entries
     (RESTART_DOORBELL) names one address, its own helper, by a call or a
-    tail."""
-    for entry, helper in RESTART_DOORBELL:
+    tail; and so does step 13's hip's (RESTART_HIP_ENTRY)."""
+    for entry, helper in RESTART_DOORBELL + ((RESTART_HIP_ENTRY,
+                                              RESTART_HIP),):
         named = [at for _, at, _ in found.get(entry, ())]
         require(named == [symbols[helper]], f"{entry} names "
                 f"{[hex(at) for at in named]}, not {helper} alone, once")
@@ -4058,67 +4085,241 @@ def check_restart_copy(flat, functions, found, symbols, map_text):
             f"{RESTART}")
 
 
-def check_restart_files(decoded):
-    """M18-3b (4.2; rule 3): step 7's files' helper stores nothing (no
-    store word of any width), and writes hstatus only to set VGEIN to
-    each file's number and to restore its saved field, and vsiselect and
-    vsireg only to clear and read each file's registers (RESTART_SELECTS)
-    and restore vsiselect. Its one loop counts t5 from 1, once at its head
-    before it, by one in it, while t5 is at most RESTART_FILE_COUNT; VGEIN
-    is set from t5 shifted to its field; hstatus and vsiselect saved in t3
-    and t4 before the loop and kept to its end."""
-    require(all(width == 4 for _, width, _ in decoded),
-            f"{RESTART_FILES} holds a compressed instruction")
-    words = [word for _, _, word in decoded]
-    stored = [pc for pc, _, word in decoded if word & 0x7F in (0x23, 0x27)]
-    require(not stored, f"{RESTART_FILES} stores at " +
-            ", ".join(f"0x{pc:x}" for pc in stored))
-    writes, reads, _, _ = track(decoded, preserve_at_joins=(28, 29))
-    vgein, field = HSTATUS_VGEIN, ("const", HSTATUS_VGEIN)
-    wanted = [("hstatus", "c", field), ("hstatus", "s", None)] + [
-        write for select in RESTART_SELECTS for write in (
-            ("vsiselect", "w", ("const", select)),
-            ("vsireg", "w", ("const", 0)))] + [
-        ("vsiselect", "w", ("const", select))
-        for select in RESTART_SELECTS] + [
-        ("vsiselect", "w", ("csr", "vsiselect", MASK64)),
-        ("hstatus", "c", field), ("hstatus", "s", ("csr", "hstatus", vgein))]
-    actual = [(csr, operation, value) for _, csr, operation, value in writes]
-    require(actual == wanted and
-            [csr for _, csr in reads] == ["hstatus", "vsiselect", "hstatus",
-                                          "hstatus"] + ["vsireg"] * len(
-                RESTART_SELECTS) + ["hstatus", "hstatus"],
-            f"{RESTART_FILES} writes {actual}, expected {wanted}")
+RV_REGISTERS = {"zero": 0, "ra": 1, "t0": 5, "t1": 6, "t2": 7, "a0": 10,
+                "a1": 11, "a2": 12, "a3": 13, "t3": 28, "t4": 29, "t5": 30,
+                "t6": 31}
+CSR_NUMBERS = {name: number for number, name in CSR_NAMES.items()}
 
-    def setting(register):
-        return [index for index, word in enumerate(words)
-                if (word >> 7) & 0x1F == register and word & 0x7F in (
-                    0x03, 0x13, 0x17, 0x1B, 0x33, 0x37, 0x3B, 0x67, 0x6F) or
-                (word & 0x7F == 0x73 and (word >> 12) & 7 and
-                 (word >> 7) & 0x1F == register)]
-    branches = [index for index, word in enumerate(words)
-                if word & 0x7F == 0x63]
-    jumps = [index for index, word in enumerate(words)
-             if word & 0x7F in (0x67, 0x6F)]
-    head = decode(words[branches[0]], 4, decoded[branches[0]][0]).get(
-        "branch") if len(branches) == 1 else None
-    first = next((index for index, (pc, _, _) in enumerate(decoded)
-                  if pc == head), None)
-    loop_set = writes[1][0] if len(writes) > 1 else None
-    require(first is not None and branches[0] > first and
-            words[branches[0]] & 0x01FFF07F == 7 << 15 | 30 << 20 | 7 << 12 |
-            0x63 and words[branches[0] - 1] == RESTART_FILE_COUNT << 20 |
-            7 << 7 | 0x13 and
-            [words[index] for index in setting(30)] ==
-            [1 << 20 | 30 << 7 | 0x13, 1 << 20 | 30 << 15 | 30 << 7 | 0x13] and
-            setting(30)[0] < first < setting(30)[1] < branches[0] and
-            first <= loop_set < branches[0] and words[loop_set - 1] ==
-            12 << 20 | 30 << 15 | 1 << 12 | 7 << 7 | 0x13 and
-            setting(28)[0] == 0 and len(setting(28)) == 2 and
-            setting(28)[1] > branches[0] and setting(29) == [1] and
-            jumps == [len(words) - 1] and words[-1] == 0x00008067,
-            f"{RESTART_FILES}'s loop does not set VGEIN to 1 to "
-            f"{RESTART_FILE_COUNT}, from t5, with hstatus and vsiselect kept")
+
+def rv_form(lines, start):
+    """The words of LINES placed at START, and its labels' addresses:
+    LINES a helper's instructions in order, each (mnemonic, operands...),
+    or a label's name, in the words that the assemblers give with
+    .option norvc and no relaxation (li of a 12-bit value, or of a
+    multiple of 4096 by lui; la as auipc and addi; mv as addi; a CSR by
+    its name or its number)."""
+    labels, pc = {}, start
+    for line in lines:
+        if isinstance(line, str):
+            labels[line] = pc
+        else:
+            pc += 8 if line[0] == "la" else 4
+
+    def itype(opcode, funct3, rd, rs1, immediate):
+        return (immediate & 0xFFF) << 20 | RV_REGISTERS[rs1] << 15 | \
+            funct3 << 12 | RV_REGISTERS[rd] << 7 | opcode
+
+    def csr(name):
+        return CSR_NUMBERS[name] if isinstance(name, str) else name
+
+    words, pc = [], start
+    for line in lines:
+        if isinstance(line, str):
+            continue
+        op, *args = line
+        delta = labels[args[-1]] - pc if op in (
+            "bltu", "bgeu", "bne", "beq", "j", "la") else 0
+        if op == "csrr":
+            out = [itype(0x73, 2, args[0], "zero", csr(args[1]))]
+        elif op in ("csrw", "csrs", "csrc"):
+            out = [itype(0x73, {"csrw": 1, "csrs": 2, "csrc": 3}[op], "zero",
+                         args[1], csr(args[0]))]
+        elif op == "li" and -0x800 <= args[1] < 0x800:
+            out = [itype(0x13, 0, args[0], "zero", args[1])]
+        elif op == "li":
+            require(args[1] & 0xFFF == 0 and 0 < args[1] < 1 << 31,
+                    f"no form for li of 0x{args[1]:x}")
+            out = [args[1] | RV_REGISTERS[args[0]] << 7 | 0x37]
+        elif op in ("addi", "slli", "mv"):
+            out = [itype(0x13, int(op == "slli"), args[0], args[1],
+                         args[2] if op != "mv" else 0)]
+        elif op == "ld":
+            out = [itype(0x03, 3, args[0], args[2], args[1])]
+        elif op in ("or", "and"):
+            out = [RV_REGISTERS[args[2]] << 20 | RV_REGISTERS[args[1]] << 15 |
+                   {"or": 6, "and": 7}[op] << 12 |
+                   RV_REGISTERS[args[0]] << 7 | 0x33]
+        elif op in ("bltu", "bgeu", "bne", "beq"):
+            out = [(delta >> 12 & 1) << 31 | (delta >> 5 & 0x3F) << 25 |
+                   RV_REGISTERS[args[1]] << 20 | RV_REGISTERS[args[0]] << 15 |
+                   {"beq": 0, "bne": 1, "bltu": 6, "bgeu": 7}[op] << 12 |
+                   (delta >> 1 & 0xF) << 8 | (delta >> 11 & 1) << 7 | 0x63]
+        elif op == "j":
+            out = [(delta >> 20 & 1) << 31 | (delta >> 1 & 0x3FF) << 21 |
+                   (delta >> 11 & 1) << 20 | (delta >> 12 & 0xFF) << 12 |
+                   0x6F]
+        elif op == "la":
+            upper = (delta + 0x800) & ~0xFFF
+            out = [(upper & 0xFFFFF000) | RV_REGISTERS[args[0]] << 7 | 0x17,
+                   itype(0x13, 0, args[0], args[0], delta - upper)]
+        else:
+            require(op == "ret", f"no form for {op}")
+            out = [0x00008067]
+        words += out
+        pc += 4 * len(out)
+    return words, labels
+
+
+def restart_eip_first():
+    """The first eip register of step 7's pairs (0x80), or, in a
+    FILES_SHORT test image, the emulator's last (eip6, 0x86)."""
+    return 0x80 + (6 if restart_switched("FILES_SHORT") else 0)
+
+
+def restart_words_form():
+    """be_mvp_arch_restart_words's instructions (src/mvp-trap.S): hstatus,
+    vsiselect, and stvec saved; VGEIN set to file a0; stvec its own sink;
+    then the count, from the first eip register (0x81 in a FILES_ODD test
+    image; after a read of CSR 0x5c0, which no hart has, in a FILES_SINK
+    one) by two while below eip62's end, each read counted once it
+    returns; the sink: a trap of scause 2 at the count's read ends the
+    count there, any other gives all ones; then stvec, vsiselect, and
+    VGEIN restored, and a return. The labels: "arm" before the la that
+    names the sink, "sink", and "read"."""
+    vgein = ("li", "t2", HSTATUS_VGEIN)
+    return [("csrr", "t3", "hstatus"), ("csrr", "t4", "vsiselect"),
+            ("csrr", "t6", "stvec"), vgein, ("csrc", "hstatus", "t2"),
+            ("slli", "t2", "a0", 12), ("csrs", "hstatus", "t2"), "arm",
+            ("la", "t0", "sink"), ("csrw", "stvec", "t0"),
+            ("li", "a0", 0)] + (
+        [("csrr", "t1", 0x5C0)] if restart_switched("FILES_SINK") else []
+    ) + [("li", "t5", 0x81 if restart_switched("FILES_ODD") else
+          restart_eip_first()), "select", ("csrw", "vsiselect", "t5"),
+         "read", ("csrr", "t1", "vsireg"), ("addi", "a0", "a0", 1),
+         ("addi", "t5", "t5", 2), ("li", "t0", 0x80 + 2 * RESTART_EI_MAX),
+         ("bltu", "t5", "t0", "select"), ("j", "restore"),
+         "sink", ("csrr", "t0", "scause"), ("li", "t1", 2),
+         ("bne", "t0", "t1", "other"), ("csrr", "t0", "sepc"),
+         ("la", "t1", "read"), ("beq", "t0", "t1", "restore"),
+         "other", ("li", "a0", -1),
+         "restore", ("csrw", "stvec", "t6"), ("csrw", "vsiselect", "t4"),
+         vgein, ("csrc", "hstatus", "t2"), ("and", "t3", "t3", "t2"),
+         ("csrs", "hstatus", "t3"), ("ret",)]
+
+
+def restart_files_form():
+    """be_mvp_arch_restart_files's instructions (src/mvp-trap.S):
+    hstatus and vsiselect saved; for each file 1 to RESTART_FILE_COUNT,
+    VGEIN set to its number and its count loaded from a0's words;
+    eidelivery, eithreshold, and that many eip and eie pairs from the
+    first (restart_eip_first()) written zero through vsiselect and
+    vsireg, then each read back and ORed into a1; then vsiselect and
+    VGEIN restored, and a1 returned."""
+    vgein = ("li", "t2", HSTATUS_VGEIN)
+
+    def each(kind):
+        def one(select):
+            return ([("li", "t0", select)] if select is not None else []) + [
+                ("csrw", "vsiselect", "t0")] + (
+                [("csrw", "vsireg", "zero")] if kind == "clear" else
+                [("csrr", "t1", "vsireg"), ("or", "a1", "a1", "t1")])
+        return one(0x70) + one(0x72) + [("li", "a3", 0), kind, (
+            "slli", "t0", "a3", 1), ("addi", "t0", "t0", restart_eip_first())
+        ] + one(None) + [("addi", "t0", "t0", 0x40)] + one(None) + [
+            ("addi", "a3", "a3", 1), ("bltu", "a3", "a2", kind)]
+    return [("csrr", "t3", "hstatus"), ("csrr", "t4", "vsiselect"),
+            ("li", "a1", 0), ("li", "t5", 1), "file", vgein,
+            ("csrc", "hstatus", "t2"), ("slli", "t2", "t5", 12),
+            ("csrs", "hstatus", "t2"), ("ld", "a2", 0, "a0")] + each(
+        "clear") + each("back") + [
+        ("addi", "a0", "a0", 8), ("addi", "t5", "t5", 1),
+        ("li", "t2", RESTART_FILE_COUNT), ("bgeu", "t2", "t5", "file"),
+        ("csrw", "vsiselect", "t4"), vgein, ("csrc", "hstatus", "t2"),
+        ("and", "t3", "t3", "t2"), ("csrs", "hstatus", "t3"),
+        ("mv", "a0", "a1"), ("ret",)]
+
+
+def check_restart_form(decoded, name, lines):
+    """M18-3b (4.2; rule 3) for step 7's files' helper, and its probe's:
+    NAME (DECODED) holds no compressed word and no store of any width,
+    and its words are exactly LINES' (rv_form()), placed at its start.
+    Returns the labels' addresses."""
+    require(all(width == 4 for _, width, _ in decoded),
+            f"{name} holds a compressed instruction")
+    stored = [pc for pc, _, word in decoded if word & 0x7F in (0x23, 0x27)]
+    require(not stored, f"{name} stores at " +
+            ", ".join(f"0x{pc:x}" for pc in stored))
+    wanted, labels = rv_form(lines, decoded[0][0])
+    require(len(decoded) == len(wanted), f"{name} holds {len(decoded)} "
+            f"words, not its form's {len(wanted)}")
+    for (pc, _, word), want in zip(decoded, wanted):
+        require(word == want, f"{name}'s word at 0x{pc:x} is 0x{word:08x}, "
+                f"not its form's 0x{want:08x}")
+    return labels
+
+
+def probe_named(functions, decoded_all, found, symbols):
+    """The references into the probe's extent (be_mvp_arch_restart_words()
+    whole, its sink among its words) from every other function's code, by
+    a jump, a branch, or a formed address (FOUND's references, which take
+    no branch, and DECODED_ALL's branches), as check_mgmt_hold() counts
+    them: [(owner, pc, target, link)], link "branch" for a branch."""
+    value, size, own = next((value, size, "/".join(names))
+                            for value, size, names in functions
+                            if value == symbols[RESTART_WORDS])
+    return sorted(((owner, pc, target, link) for owner, decoded in
+                   decoded_all if owner != own
+                   for pc, target, link in found[owner] + [
+                       (pc, insn["branch"], "branch") for pc, insn in (
+                           (pc, decode(word, width, pc))
+                           for pc, width, word in decoded)
+                       if insn.get("branch") is not None]
+                   if value <= target < value + size),
+                  key=lambda item: item[:2])
+
+
+def check_restart_probe(functions, decoded_all, found, symbols):
+    """Step 7's probe in a boundary-on image (4.2; src/mvp-trap.S,
+    be_mvp_arch_restart_words()): its words its form's
+    (restart_words_form()), in which its own la alone names its sink;
+    and, where the image's row keeps step 7 (not SKIP_CLEAR), its
+    executor entry naming it alone, once, its extent named from the other
+    functions' code by that entry's one call or tail of its start alone,
+    by a jump, a branch, or a formed address (probe_named()), so that no
+    other path reaches its sink, the entry named by be_mvp_restart alone,
+    by calls, and no path of the restart from its call of the reset (step
+    9, which writes sstatus) reaching a call of that entry: the probe runs
+    with sstatus.SIE as the trap into HS left it, clear, since sstatus's
+    other writers (CSR_WRITERS) do not return to the restart; where the
+    row leaves step 7 out, its extent named by nothing."""
+    by_name = dict(decoded_all)
+    check_restart_form(by_name[RESTART_WORDS], RESTART_WORDS,
+                       restart_words_form())
+    kept = not restart_switched("SKIP_CLEAR")
+    if kept:
+        named = [at for _, at, _ in found.get(RESTART_WORDS_ENTRY, ())]
+        require(named == [symbols[RESTART_WORDS]], f"{RESTART_WORDS_ENTRY} "
+                f"names {[hex(at) for at in named]}, not {RESTART_WORDS} "
+                f"alone, once")
+    named = probe_named(functions, decoded_all, found, symbols)
+    listed = [(owner, hex(pc), hex(target), link)
+              for owner, pc, target, link in named]
+    require(len(named) == kept and all(
+        RESTART_WORDS_ENTRY in owner.split("/") and
+        target == symbols[RESTART_WORDS] and link in (0, 1)
+        for owner, _, target, link in named),
+        f"{RESTART_WORDS}'s extent is named by {listed}, not by " + (
+            f"one call or tail of its start from {RESTART_WORDS_ENTRY}"
+            if kept else "nothing, where the image's row leaves step 7 "
+            "out"))
+    if not kept:
+        return
+    by = sorted({(name, link) for name, references_ in found.items()
+                 for _, at, link in references_
+                 if at == symbols[RESTART_WORDS_ENTRY]}, key=repr)
+    require(by == [(RESTART, 1)], f"{RESTART_WORDS_ENTRY} is named by {by}, "
+            f"not called by {RESTART} alone")
+    calls, stops = restart_calls(functions, decoded_all, found)
+    resets = [pc for pc, at in calls.items()
+              if at == symbols[RESTART_RESET_ENTRY]]
+    probes = sorted(pc for pc, at in calls.items()
+                    if at == symbols[RESTART_WORDS_ENTRY])
+    late = sorted({pc for reset in resets for pc in probes
+                   if pc in reach_within(by_name[RESTART], stops, (), reset)})
+    require(not late, f"from its call of {RESTART_RESET_ENTRY}, a path of "
+            f"{RESTART} reaches a call of {RESTART_WORDS_ENTRY} at "
+            f"{[hex(pc) for pc in late]}: the probe after the reset, which "
+            f"writes sstatus")
 
 
 def check_restart_code(elf, flat, functions, decoded_all, found, kinds,
@@ -4128,7 +4329,9 @@ def check_restart_code(elf, flat, functions, decoded_all, found, kinds,
     files' helper): check_restart_steps(), check_doorbell_entries(),
     check_restart_point(), check_restart_orders(), check_restart_reach(),
     check_restart_formed(), check_restart_copy() where the image links the
-    copy, and check_restart_files() where the boundary is on."""
+    copy, and, where the boundary is on, the probe's rules
+    (check_restart_probe()) and the files' helper's form
+    (check_restart_form())."""
     require(map_text is not None, "a restart image needs its link map")
     check_restart_steps(found, symbols, kinds, breach)
     check_doorbell_entries(found, symbols)
@@ -4139,7 +4342,9 @@ def check_restart_code(elf, flat, functions, decoded_all, found, kinds,
     if restart_vs_copy():
         check_restart_copy(flat, functions, found, symbols, map_text)
     if boundary:
-        check_restart_files(dict(decoded_all)[RESTART_FILES])
+        check_restart_probe(functions, decoded_all, found, symbols)
+        check_restart_form(dict(decoded_all)[RESTART_FILES], RESTART_FILES,
+                           restart_files_form())
 
 
 def phase_values(path=MVP_H, text=None):
@@ -7578,12 +7783,42 @@ def own_spans(elf):
     return spans
 
 
-def check_console_grants(elf_data, flat, reference_flat, scenario):
-    """A console variant's monitor: its flat image the reference's but for
-    its own spans (own_spans()) and bytes inside be_mvp_proposal, the MVP
-    core profile's domain requests, each a grant's word going from 0 to 1,
-    one per shell guest (mvp-config.c's BE_MVP_CORE_DOMAIN<d>_CONSOLE)."""
-    elf = Elf(elf_data)
+def shift_fields(word, width):
+    """A shift left by a constant (slli, or c.slli), as (rd, rs1, the
+    shift, the word without it), or None."""
+    if width == 4 and word & 0xFC00707F == 0x00001013:
+        return ((word >> 7) & 0x1F, (word >> 15) & 0x1F, (word >> 20) & 0x3F,
+                word & ~(0x3F << 20))
+    if width == 2 and word & 0xE003 == 0x0002 and (word >> 7) & 0x1F:
+        return ((word >> 7) & 0x1F, (word >> 7) & 0x1F,
+                (word >> 12 & 1) << 5 | (word >> 2) & 0x1F,
+                word & ~(1 << 12 | 0x1F << 2))
+    return None
+
+
+def shifted_by(fields, shift, width):
+    """FIELDS' word (shift_fields()) with the shift SHIFT."""
+    return fields[3] | (shift << 20 if width == 4 else
+                        (shift >> 5) << 12 | (shift & 0x1F) << 2)
+
+
+def set_to_one(words, place, register):
+    """Whether the last word before WORDS[PLACE] that writes REGISTER,
+    with no call between, is li of one (addi, or c.li)."""
+    for pc, width, word in reversed(words[:place]):
+        insn = decode(word, width, pc)
+        if insn.get("call"):
+            return False
+        if insn.get("rd") == register:
+            return word == (0x00100013 | register << 7 if width == 4 else
+                            0x4005 | register << 7)
+    return False
+
+
+def console_changes(elf, flat, reference_flat):
+    """The offsets at which a console variant's monitor (its ELF, its flat
+    image) differs from its scenario's outside its own spans
+    (own_spans()): (those inside be_mvp_proposal, those outside)."""
     entries = elf.symbol_entries.get("be_mvp_proposal", [])
     require(len(entries) == 1, "be_mvp_proposal is not one symbol")
     start = elf.symbols["be_mvp_proposal"] - BASE
@@ -7594,16 +7829,123 @@ def check_console_grants(elf_data, flat, reference_flat, scenario):
     changed = [index for index in range(len(flat))
                if flat[index] != reference_flat[index] and
                not any(at <= index < at + length for at, length in spans)]
-    require(all(start <= index < start + size for index in changed),
+    return ([index for index in changed if start <= index < start + size],
+            [index for index in changed if not start <= index < start + size])
+
+
+def shell_budget_sites(elf, flat, reference_flat, changed):
+    """The sites of a console variant's run budget among CHANGED
+    (console_changes()'s second list): each a shift left (slli or c.slli)
+    of a register by 32 in the scenario's monitor and by 35 in the
+    variant's, the word the same otherwise, of a register that li set to
+    one (set_to_one()): the budget's value materialized; or an aligned
+    data word outside every function that holds LAYOUT's run budget in the
+    scenario's and SHELL_RUN_BUDGET in the variant's. A change of another
+    such materialization of 2^32 is read as the budget's too. Returns
+    (the code sites, the data sites, the first offset that is neither, or
+    None)."""
+    shifts = (LAYOUT["RUN_BUDGET"].bit_length() - 1,
+              SHELL_RUN_BUDGET.bit_length() - 1)
+    extents = sorted((value - BASE, value - BASE + size)
+                     for value, size, _ in elf.functions if size)
+    decoded, code, data = {}, set(), set()
+    for index in changed:
+        extent = next(((start, end) for start, end in extents
+                       if start <= index < end), None)
+        if extent is None:
+            at = index & ~7
+            if [struct.unpack_from("<Q", image, at)[0] for image in (
+                    reference_flat, flat)] != [LAYOUT["RUN_BUDGET"],
+                                               SHELL_RUN_BUDGET]:
+                return code, data, index
+            data.add(at)
+            continue
+        if extent not in decoded:
+            decoded[extent] = instructions(flat, BASE + extent[0],
+                                           BASE + extent[1], BASE)
+        words = decoded[extent]
+        place = next(number for number, (pc, width, _) in enumerate(words)
+                     if pc - BASE <= index < pc - BASE + width)
+        pc, width, word = words[place]
+        old = struct.unpack_from("<I" if width == 4 else "<H",
+                                 reference_flat, pc - BASE)[0]
+        fields = [shift_fields(value, width) for value in (old, word)]
+        if None in fields or fields[0][2] != shifts[0] or \
+                shifted_by(fields[0], shifts[1], width) != word or \
+                not set_to_one(words, place, fields[0][1]):
+            return code, data, index
+        code.add(pc - BASE)
+    return code, data, None
+
+
+def check_console_grants(elf_data, flat, reference_flat, scenario):
+    """A console variant's monitor: its flat image the reference's but for
+    its own spans (own_spans()), bytes inside be_mvp_proposal, the MVP
+    core profile's domain requests, each a grant's word going from 0 to 1,
+    one per shell guest (mvp-config.c's BE_MVP_CORE_DOMAIN<d>_CONSOLE),
+    and, since 2027-01-01, its run budget, 2^35 ticks, at one site at
+    least (shell_budget_sites())."""
+    elf = Elf(elf_data)
+    grants, others = console_changes(elf, flat, reference_flat)
+    code, data, stray = shell_budget_sites(elf, flat, reference_flat, others)
+    require(stray is None,
             f"the console variant's monitor differs from the scenario's "
-            f"outside be_mvp_proposal, at 0x{BASE + changed[0]:x}"
-            if changed else "")
+            f"outside be_mvp_proposal and its run budget, at "
+            f"0x{BASE + stray:x}" if stray is not None else "")
+    require(code or data, "the console variant's monitor holds its "
+            "scenario's run budget, not 2^35 ticks")
     require(all(reference_flat[index] == 0 and flat[index] == 1
-                for index in changed) and
-            len(changed) == len(shell_guests(scenario)),
-            f"the console variant's monitor changes {len(changed)} bytes of "
+                for index in grants) and
+            len(grants) == len(shell_guests(scenario)),
+            f"the console variant's monitor changes {len(grants)} bytes of "
             f"be_mvp_proposal, not one grant word, 0 to 1, for each of its "
             f"{len(shell_guests(scenario))} shell domains")
+
+
+def shell_budget_mutations(elf_data, flat, reference_flat, scenario):
+    """A console variant's run budget (check_console_grants()), each
+    defect refused: its first site in code shifted by 36; every site the
+    scenario's again; and the first other shift by 32 in its code, of a
+    register that li did not set to one, made 35. Returns their number."""
+    elf = Elf(elf_data)
+    code, data, _ = shell_budget_sites(elf, flat, reference_flat,
+                                       console_changes(elf, flat,
+                                                       reference_flat)[1])
+    require(code, "the console variant's run budget has no site in code")
+    width = 4 if flat[min(code)] & 3 == 3 else 2
+    word = struct.unpack_from("<I" if width == 4 else "<H", flat, min(code))[0]
+    widened = bytearray(flat)
+    struct.pack_into("<I" if width == 4 else "<H", widened, min(code),
+                     shifted_by(shift_fields(word, width), 36, width))
+    reverted = bytearray(flat)
+    for at in code:
+        length = 4 if flat[at] & 3 == 3 else 2
+        reverted[at:at + length] = reference_flat[at:at + length]
+    for at in data:
+        reverted[at:at + 8] = reference_flat[at:at + 8]
+    other = next(((pc - BASE, length, fields) for value, size, _ in
+                  elf.functions if size for words in [
+                      instructions(flat, value, value + size, BASE)]
+                  for place, (pc, length, insn) in enumerate(words)
+                  for fields in [shift_fields(insn, length)]
+                  if fields is not None and fields[2] == 32 and
+                  not set_to_one(words, place, fields[1])), None)
+    require(other is not None, "no other shift by 32 in the console "
+            "variant's code")
+    shifted = bytearray(flat)
+    struct.pack_into("<I" if other[1] == 4 else "<H", shifted, other[0],
+                     shifted_by(other[2], 35, other[1]))
+    return len(refusals([
+        ("a site of the run budget shifted by 36", lambda:
+         check_console_grants(elf_data, bytes(widened), reference_flat,
+                              scenario),
+         "outside be_mvp_proposal and its run budget"),
+        ("the scenario's run budget kept", lambda: check_console_grants(
+            elf_data, bytes(reverted), reference_flat, scenario),
+         "holds its scenario's run budget"),
+        ("another shift by 32 made 35", lambda: check_console_grants(
+            elf_data, bytes(shifted), reference_flat, scenario),
+         "outside be_mvp_proposal and its run budget")]))
 
 
 def check_payload_constants(constants, boot):
@@ -11251,8 +11593,11 @@ def restart_mutations(elf, flat, symbols, map_text, scenario, boundary,
     call (each refused first by the VS-domain hart's role rules; 6's own
     arms are restart_symbol_cases()'s), step 7's CSRs accessed or written
     elsewhere, sstateen0's value, and the files' helper's bound, its kept
-    hstatus, and a store of a doubleword or a word in it (3). Returns
-    (monitor, map) mutations."""
+    hstatus, its count's word, and a store of a doubleword or a word in
+    it (3); the probe's scause, its stvec restored from another register,
+    a store in it, its entry called from the dispatch or tailing the
+    files' helper, and its call after the reset's. Returns (monitor, map)
+    mutations."""
     restart_slot = word_slots(elf, flat, RESTART, BASE, 2)
     word = lambda value: struct.pack("<II", value, NOP)  # noqa: E731
     value, size = function_start(elf, RESTART)
@@ -11506,12 +11851,33 @@ def restart_mutations(elf, flat, symbols, map_text, scenario, boundary,
     if boundary:
         bound = RESTART_FILE_COUNT << 20 | 7 << 7 | 0x13
         kept = 7 << 20 | 28 << 15 | 7 << 12 | 28 << 7 | 0x33
-        # The helper's first "or a0, a0, t1" (a file's register read
+        form = f"{RESTART_FILES}'s word at"
+        # The helper's first "or a1, a1, t1" (a file's register read
         # back): a store in its place changes no CSR access.
         accumulate = matching_word(
             elf, flat, RESTART_FILES, BASE,
-            lambda insn: insn == 6 << 20 | 10 << 15 | 6 << 12 | 10 << 7 |
+            lambda insn: insn == 6 << 20 | 11 << 15 | 6 << 12 | 11 << 7 |
             0x33)[0]
+        # ld a2, 0(a0): the file's count.
+        count = 10 << 15 | 3 << 12 | 12 << 7 | 0x03
+        # The probe's li t1, 2 (scause's illegal instruction), its csrw
+        # stvec, t6 (the restore), and its addi a0, a0, 1 (a read
+        # counted).
+        cause = 2 << 20 | 6 << 7 | 0x13
+        restore = 0x105 << 20 | 31 << 15 | 1 << 12 | 0x73
+        counted = 1 << 20 | 10 << 15 | 10 << 7 | 0x13
+        probe = f"{RESTART_WORDS}'s word at"
+        counted_at = matching_word(elf, flat, RESTART_WORDS, BASE,
+                                   lambda insn: insn == counted)[0]
+        # The probe's sink, where its form puts it; and the files' helper's
+        # first branch (bltu a3, a2, back), which a retarget makes a branch
+        # into the sink from the next function's code.
+        sink = rv_form(restart_words_form(), symbols[RESTART_WORDS])[1][
+            "sink"]
+        back = matching_word(elf, flat, RESTART_FILES, BASE,
+                             lambda insn: insn & 0x01FFF07F ==
+                             12 << 20 | 13 << 15 | 6 << 12 | 0x63)[0]
+        extent = f"{RESTART_WORDS}'s extent is named by"
         monitor += [
             ("the restart reaches the confine", restart_slot,
              call_pair(restart_slot, symbols[EXEC_CONFINE]),
@@ -11533,20 +11899,56 @@ def restart_mutations(elf, flat, symbols, map_text, scenario, boundary,
             ("the files' helper's bound 8", matching_word(
                 elf, flat, RESTART_FILES, BASE,
                 lambda insn: insn == bound)[0],
-             struct.pack("<I", with_immediate(bound, 8)),
-             f"{RESTART_FILES}'s loop does not set VGEIN"),
+             struct.pack("<I", with_immediate(bound, 8)), form),
             ("the files' helper's kept hstatus or'd", matching_word(
                 elf, flat, RESTART_FILES, BASE,
                 lambda insn: insn == kept)[0],
-             struct.pack("<I", kept & ~0x7000 | 6 << 12),
-             f"{RESTART_FILES} writes"),
+             struct.pack("<I", kept & ~0x7000 | 6 << 12), form),
+            ("the files' helper's count the next file's", matching_word(
+                elf, flat, RESTART_FILES, BASE,
+                lambda insn: insn == count)[0],
+             struct.pack("<I", with_immediate(count, 8)), form),
             ("a doubleword store in the files' helper", accumulate,
              struct.pack("<I", 6 << 20 | 2 << 15 | 3 << 12 | 0x23),
              f"{RESTART_FILES} stores at 0x{accumulate:x}"),
             ("a word store in the files' helper", accumulate,
              struct.pack("<I", 6 << 20 | 2 << 15 | 2 << 12 | 0x23),
              f"{RESTART_FILES} stores at 0x{accumulate:x}"),
+            ("the probe's sink taking scause 3", matching_word(
+                elf, flat, RESTART_WORDS, BASE,
+                lambda insn: insn == cause)[0],
+             struct.pack("<I", with_immediate(cause, 3)), probe),
+            ("the probe's stvec restored from t5", matching_word(
+                elf, flat, RESTART_WORDS, BASE,
+                lambda insn: insn == restore)[0],
+             struct.pack("<I", restore & ~(0x1F << 15) | 30 << 15), probe),
+            ("a store in the probe", counted_at,
+             struct.pack("<I", 6 << 20 | 2 << 15 | 3 << 12 | 0x23),
+             f"{RESTART_WORDS} stores at 0x{counted_at:x}"),
+            ("a branch of the files' helper into the probe's sink", back,
+             struct.pack("<I", bne_word(back, sink)), extent),
+            ("the probe's sink called from the dispatch", dispatch_slot,
+             call_pair(dispatch_slot, sink), extent),
         ]
+        if not restart_switched("SKIP_CLEAR"):
+            # Step 7 kept: the probe's entry, its call in the restart, and
+            # the reset's.
+            probe_call = call_site_in(elf, flat, RESTART,
+                                      RESTART_WORDS_ENTRY)
+            reset_call = call_site_in(elf, flat, RESTART,
+                                      RESTART_RESET_ENTRY)
+            probe_entry = word_slots(elf, flat, RESTART_WORDS_ENTRY, BASE, 2)
+            monitor += [
+                ("the probe's entry called from the dispatch", dispatch_slot,
+                 call_pair(dispatch_slot, symbols[RESTART_WORDS_ENTRY]),
+                 f"{RESTART_WORDS_ENTRY} is named by"),
+                ("the probe's entry tailing the files' helper", probe_entry,
+                 tail_pair(probe_entry, symbols[RESTART_FILES]),
+                 f"{RESTART_WORDS_ENTRY} names"),
+                ("the probe's call after the reset's", probe_call,
+                 swapped(probe_call, RESTART_WORDS_ENTRY, reset_call,
+                         RESTART_RESET_ENTRY), "the probe after the reset"),
+            ]
     return monitor, maps
 
 
@@ -11649,7 +12051,9 @@ def restart_test_cases():
     # placement's refusal, before the presence rule's.
     copy = "in the MVP region, not"
     texts = {"STOP": f"{RESTART_DUMP[0]} is linked",
-             "EXTEND_LOG": f"{RESTART_EXTENSION} is linked"}
+             "EXTEND_LOG": f"{RESTART_EXTENSION} is linked",
+             **{switch: "not its form's" for switch in (
+                 "FILES_SHORT", "FILES_ODD", "FILES_SINK")}}
     if len(seeds) == 1:
         texts[seeds[0]] = f"{RESTART_SEED[0]} is linked"
     if len(skips) == 1:
@@ -12793,6 +13197,13 @@ def main(argv):
                 print(f"variant {name}: breach rows={rows} mutations "
                       f"rejected: {count}")
                 checked.append(f"variant-{name}-breach-mutations={count}")
+            if name in CONSOLE_VARIANTS and monitor is not None:
+                # Since 2027-01-01: its run budget's rule, each defect
+                # refused.
+                count = shell_budget_mutations(monitor[0], monitor[1],
+                                               against["flat"], scenario)
+                print(f"variant {name}: budget mutations rejected: {count}")
+                checked.append(f"variant-{name}-budget-mutations={count}")
             if name == "shim-rule":
                 # Item 137: its wait's rules, each refusing its mutation.
                 count = shim_rule_mutations(data, pins, kernel, scenario)

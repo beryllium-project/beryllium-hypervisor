@@ -2372,20 +2372,24 @@ restart-tests: $(foreach r,$(RESTART_ROWS),$(call restart_row_files,$(r)))
 # switches against its mask, its hook against its expectation's, its trees
 # as its expectation binds them), and the mutation test (the marker's word
 # changed; the image under its row without each switch whose names that
-# switch alone links; a hook's own defects) on eight rows,
+# switch alone links; a hook's own defects) on eleven rows,
 # each held at the parse to be a row: the first, t-canary; the controls of
 # the most switches, c-canary-stop, c-seed-vssip, and c-copy-stop; a failed
 # check's, t-fail-point; the off copy's EXTEND_LOG, c-log-off; a hooked
-# image's, t-store-peer; and c-order-first, a control built without
-# BE_MVP_MGMT_HOLD (RELEASE.md's S-06). The checker reads every scenario's
-# partition report (IMAGE_CHECK), which partition-descriptors makes.
+# image's, t-store-peer; c-order-first, a control built without
+# BE_MVP_MGMT_HOLD (RELEASE.md's S-06); and, since the review of
+# 2027-01-01, the rows of step 7's probe's three switches, t-files-short,
+# c-files-odd, and c-files-sink, each image refused by the forms without
+# its switch. The checker reads every scenario's partition report
+# (IMAGE_CHECK), which partition-descriptors makes.
 restart_row_spec = gcc:$(call restart_row_dir,$(1))/be-mvp.elf:$(call \
 	restart_row_dir,$(1))/be-mvp.bin:$(call \
 	restart_row_dir,$(1))/be-mvp-boot.elf:$(call \
 	restart_row_dir,$(1))/be-mvp-boot.img
 RESTART_ROW_NAMES := $(foreach r,$(RESTART_ROWS),$(call restart_row_name,$(r)))
 RESTART_ROW_MUTATED := t-canary c-canary-stop c-seed-vssip c-copy-stop \
-	t-fail-point c-log-off t-store-peer c-order-first
+	t-fail-point c-log-off t-store-peer c-order-first t-files-short \
+	c-files-odd c-files-sink
 $(if $(filter-out $(RESTART_ROW_NAMES),$(RESTART_ROW_MUTATED)),$(error \
 	$(RESTART_TESTS) has no row $(filter-out \
 	$(RESTART_ROW_NAMES),$(RESTART_ROW_MUTATED))))
@@ -2997,19 +3001,18 @@ variants: image $(foreach t,$(VARIANT_TOOLCHAINS),$(foreach v,$(MVP_VARIANTS) \
 
 # The live variant (planning/mvp-m7-plan.md, Q12): each scenario's shell
 # images, built and checked by `variants`, for a human at the console, a
-# demonstration and never evidence, which `check` never runs. Q12's run
-# budget of 2^35 ticks needs one more monitor switch beside run-timeout's
-# and no-grant-check's (src/mvp.h, BE_MVP_RUN_TIME_BUDGET), which M7-4
-# does not make: each image keeps the accepted 2^32 ticks (178 s on the
-# board, about 7 minutes at QEMU's timebase). The images' paths and a
-# QEMU command line for each are printed; since M11-7 each boots under its
-# tree in plain PMP (-dtb), which the partition checker passed (step 2
-# since M11-8).
+# demonstration and never evidence, which `check` never runs. Since
+# 2027-01-01 each runs under Q12's budget of 2^35 ticks (src/mvp-runtime.c,
+# under the define that the shell images' build alone sets; 24 minutes on
+# the board, about 57 minutes at QEMU's timebase), where M7-4 had kept the
+# accepted 2^32 ticks. The images' paths and a QEMU command line for each
+# are printed; since M11-7 each boots under its tree in plain PMP (-dtb),
+# which the partition checker passed (step 2 since M11-8).
 .PHONY: live
 live: variants firmware $(PARTITION_CHECK_RECORDS)
 	@$(foreach t,$(VARIANT_TOOLCHAINS),$(foreach s,$(MVP_SHELL_SCENARIOS),echo \
 		"BE_MVP_LIVE: $(t)/$(s) image=$(call shell_dir,$(t),$(s))/be-mvp-boot.img qemu: $(QEMU) -machine virt,aia=aplic-imsic,aia-guests=7 -cpu rv64,h=true,sstc=true,svadu=false,svade=true,sv48=off,sv57=off,smstateen=true -smp 8 -m 8G -bios $(FIRMWARE_BIN) -kernel $(call shell_dir,$(t),$(s))/be-mvp-boot.elf$(if $(filter on,$(MVP_BOUNDARY)), -dtb $(call partition_backend_dtb,$(s),$(s)-shell,plain)) -nographic -monitor none -no-reboot";))
-	@echo "BE_MVP_LIVE: a demonstration, never evidence; run budget 0x100000000 ticks, not Q12's 2^35 (a monitor switch M7-4 does not make)"
+	@echo "BE_MVP_LIVE: a demonstration, never evidence; run budget 0x800000000 ticks, Q12's 2^35"
 
 # ---------------------------------------------------------------- probes
 # The probe images (plan, Platform record: probes): hart 0's prelude and

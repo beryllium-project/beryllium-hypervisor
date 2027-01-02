@@ -231,10 +231,13 @@ IO_ISA, IO_NUM_IDS, COMMAND_LINE_BYTES = "ssaia", 191, 2048
 # remap (planning/mvp-m16-design.md, 4.10): its variant, the plain
 # guest's alone; each VS domain's role and count of changes of regime,
 # which tools/gen-scenario.py derives from the scenario file and requires;
-# and the variant's pace (guest ms) and limit (guest s).
+# and the variant's pace (guest ms) and limit (guest s). At a pace of 100
+# ms the writer's denials in state B, two records and two lines of about
+# 230 bytes a round, take 40 % of a 115,200-baud console; at 20 ms they
+# took twice what it carries, and hart 0's drain never ended.
 REMAP_VARIANTS = ("remap",)
 REMAP_ROLES = {0: ("remap-writer", 0x4), 1: ("remap-reader", 0x2)}
-REMAP_PACE, REMAP_LIMIT = 0x14, 0x3c
+REMAP_PACE, REMAP_LIMIT = 0x64, 0x3c
 # restart (planning/mvp-m18-design.md, 4.13): its variant, the plain
 # guest's alone; each VS domain's role and denied accesses, anchor's
 # without the secret page; and the chain, scenarios/restart/steps.json
@@ -1081,7 +1084,7 @@ def self_test(template, layout_text, plan_text, b6_plan_text, id_header,
     # remap (planning/mvp-m16-design.md, 4.10): each guest's tree is its
     # base with its role's arguments, the plain guest's alone.
     for guest, role, changes in ((0, "writer", 4), (1, "reader", 2)):
-        arguments = (f" be.role=remap-{role} be.page=0x84000000 be.pace=0x14 "
+        arguments = (f" be.role=remap-{role} be.page=0x84000000 be.pace=0x64 "
                      f"be.changes=0x{changes} be.limit=0x3c")
         expect(remap_arguments(layout, guest) == arguments,
                f"G{guest}'s remap arguments are not M16's")

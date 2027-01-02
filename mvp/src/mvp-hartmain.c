@@ -28,11 +28,20 @@
  *          exits, answered from hart 0's copies, and the interrupt file's
  *          identity stores; and the unit's stop (the controller disabled,
  *          the vectors masked) at a pause, a termination, a shutdown, and
- *          the hart's own failure, once.
+ *          the hart's own failure, once. Since M16 and M18, in remap's
+ *          images each change of the hart's mappings that hart 0 asks, to
+ *          a declared state's root, with its record
+ *          (planning/mvp-m16-design.md, 4.4 to 4.7), and in restart's
+ *          images the VS domain's own restart (be_mvp_restart()) and its
+ *          notifications: a notify's call, the take of the bits in its
+ *          word, and the doorbell (planning/mvp-m18-design.md, 4.2 to
+ *          4.7).
  * Trust:   privileged restricted-C orchestration on a domain hart. Every CSR
- *          access, fence, and the SRET tail stay in assembly; the hart's one
+ *          access, fence, and the SRET tail stay in assembly; the hart's
  *          hgatp write and hfence.gvma are the accepted R3 install
- *          function's, called here once. This runtime reaches each of these
+ *          function's alone, called here at the first entry, and again at
+ *          each change of mappings in remap's images and at each restart in
+ *          restart's. This runtime reaches each of these
  *          effects, and each SBI call, only through the executor
  *          (mvp-executor.c; planning/mvp-m6-plan.md, D-5) and performs none
  *          itself. Its fast path reads and writes only its own block: its
@@ -1808,6 +1817,36 @@ static void hash_checked(struct be_mvp_hart_page *page, be_u64 reg,
 #endif
 #endif
 
+/*
+ * Step 13's hip at a restart (mvp-restart.h): the arm helper writes
+ * vstimecmp all ones and samples hip at once, and Sstc has VSTIP follow a
+ * change of vstimecmp "eventually" (the earlier run's deadline has passed,
+ * and step 10 set STCE again). While @hip holds VSTIP alone, it is read
+ * again, another read started only while less than
+ * BE_MVP_RESTART_VSTIP_TICKS of time has passed: the bound is on starting
+ * a read, not on the clear that it sees, which may come after the bound.
+ * The last read is returned, which the caller holds to zero. The emulator
+ * clears VSTIP at once, so the loop runs only where a board's comparison
+ * lags.
+ */
+static be_u64 vstip_settle(be_u64 hip)
+{
+	be_u64 start = be_mvp_exec_read_time();
+
+	while (hip == BE_MVP_RESTART_VSTIP &&
+	       be_mvp_exec_read_time() - start < BE_MVP_RESTART_VSTIP_TICKS) {
+		hip = be_mvp_exec_restart_hip();
+#if defined(BE_MVP_RESTART_TEST_VSTIP_STUCK)
+		/* Test code: a VSTIP that never clears, set by a test that the
+		 * compiler cannot fold (time is never zero here), so that the
+		 * restart's later steps stay in the image. */
+		if (be_mvp_exec_read_time() != 0U)
+			hip |= BE_MVP_RESTART_VSTIP;
+#endif
+	}
+	return hip;
+}
+
 #if defined(BE_MVP_RESTART_TEST_STOP)
 /*
  * Test code (planning/mvp-m18-design.md, 5.3, rows 1, 2, 4, and 17): the
@@ -1817,14 +1856,14 @@ static void hash_checked(struct be_mvp_hart_page *page, be_u64 reg,
  * monitor's failure path, which reports nothing. The read keeps steps 18
  * and 19 in the image's code, so that it is restart's but for the stop;
  * a dump without its magic would let the restart go on, which the row
- * judges a failure.
+ * judges a failure. @files: step 7's counts, which the dump reads by.
  */
-static void restart_stop(struct be_mvp_hart_page *page)
+static void restart_stop(struct be_mvp_hart_page *page, const be_u64 *files)
 {
 	struct be_mvp_restart_dump *dump = (struct be_mvp_restart_dump *)
 		(void *)((be_u64)(void *)page + BE_MVP_RESTART_DUMP_OFFSET);
 
-	be_mvp_exec_restart_dump(dump);
+	be_mvp_exec_restart_dump(dump, files);
 	if (((const volatile struct be_mvp_restart_dump *)dump)->magic ==
 	    BE_MVP_RESTART_DUMP_MAGIC)
 		restart_fail(page, BE_MVP_RESTART_STOP, 0U,
@@ -1879,6 +1918,11 @@ void be_mvp_restart(struct be_mvp_hart_page *page)
 	be_u64 vcsr[BE_MVP_VCSR_COUNT];
 	be_u64 readback[BE_MVP_VCSR_COUNT];
 	be_u64 point[BE_MVP_RESTART_POINTS];
+#if (defined(BE_MVP_BOUNDARY) && !defined(BE_MVP_RESTART_TEST_SKIP_CLEAR)) || \
+	defined(BE_MVP_RESTART_TEST_STOP)
+	/* Step 7's counts, which the dump reads by too (0: none counted). */
+	be_u64 files[BE_MVP_RESTART_DUMP_FILES] = { 0U };
+#endif
 	struct be_mvp_counts earlier;
 	struct be_r3_hs_state hs;
 	enum be_mvp_class failure;
@@ -1965,16 +2009,30 @@ void be_mvp_restart(struct be_mvp_hart_page *page)
 	if (value != 0U)
 		restart_fail(page, BE_MVP_RESTART_SSTATEEN0, 0U, value);
 #endif
+	/* The files' words, counted on this hart (the probe), each 1 to
+	 * BE_MVP_RESTART_EI_MAX, else the restart fails, its DETAIL the file's
+	 * number and the count; then that many pairs of each file cleared and
+	 * read back. */
+	for (index = 0U; index < BE_MVP_RESTART_DUMP_FILES; ++index) {
+		files[index] = be_mvp_exec_restart_words(index + 1U);
+#if defined(BE_MVP_RESTART_TEST_FILES_CONST)
+		/* Test code: four words each, as before the probe. */
+		files[index] = 4U;
+#endif
+		if (files[index] == 0U || files[index] > BE_MVP_RESTART_EI_MAX)
+			restart_fail(page, BE_MVP_RESTART_FILES, index + 1U,
+				     files[index]);
+	}
 #if !defined(BE_MVP_RESTART_TEST_OMIT7_FILES)
-	value = be_mvp_exec_restart_files();
+	value = be_mvp_exec_restart_files(files);
 	if (value != 0U)
 		restart_fail(page, BE_MVP_RESTART_FILES, 0U, value);
 #endif
 #endif
-	/* 8: 0 if it stored, 1 if it did not; nothing else. */
-	value = be_mvp_exec_restart_sc(&private->sc);
-	if (value > 1U)
-		restart_fail(page, BE_MVP_RESTART_SC, 1U, value);
+	/* 8: the reservation dropped, whatever the result: 0 if it stored,
+	 * else not (a nonzero code but 1 is reserved, not impossible), so
+	 * no result fails the restart. */
+	(void)be_mvp_exec_restart_sc(&private->sc);
 #endif
 	/* 9: the entry reset, against the first entry's readback. */
 	be_mvp_exec_reset_hs_state(symbol_address(be_mvp_trap_vector), &hs);
@@ -2000,9 +2058,18 @@ void be_mvp_restart(struct be_mvp_hart_page *page)
 	/* 12 */
 	be_mvp_exec_restart_fence_vvma();
 	/* 13, as the first entry: the controls, the validator, the VCSRs,
-	 * and the doorbell's route. */
+	 * and the doorbell's route; first, the restart's own wait for VSTIP
+	 * to settle (vstip_settle()), which fails the restart with hip. */
 	be_mvp_vcsr_initial(vcsr);
 	be_mvp_exec_arm_controls(&state->controls, top, vcsr, readback);
+#if defined(BE_MVP_RESTART_TEST_VSTIP_LAG) || \
+	defined(BE_MVP_RESTART_TEST_VSTIP_STUCK)
+	/* Test code: the sample with VSTIP, as a comparison that lags. */
+	state->controls.hip |= BE_MVP_RESTART_VSTIP;
+#endif
+	state->controls.hip = vstip_settle(state->controls.hip);
+	if (state->controls.hip != 0U)
+		restart_fail(page, BE_MVP_RESTART_HIP, 0U, state->controls.hip);
 	if (!be_mvp_controls_valid(&state->controls, published->desc.hgatp ^
 				   BE_MVP_RESTART_FLIP_CONTROLS, top))
 		controls_fail(page);
@@ -2037,7 +2104,7 @@ void be_mvp_restart(struct be_mvp_hart_page *page)
 	restart_raise(page);
 #endif
 #if defined(BE_MVP_RESTART_TEST_STOP)
-	restart_stop(page);
+	restart_stop(page, files);
 #endif
 	/* 18: the report; then the new run runs. */
 	if (!be_mvp_post_restarted(&state->state, &page->outbound, &earlier,

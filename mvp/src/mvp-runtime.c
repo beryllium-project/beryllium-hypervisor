@@ -82,6 +82,14 @@
  *          owner's hart first, polls its arming word, decides go or
  *          abandon, and starts the other VS-domain hart on go alone; its
  *          terminal path undoes the unit's state while hart 0 holds it.
+ *          Since M16 (planning/mvp-m16-design.md) and M18
+ *          (planning/mvp-m18-design.md), remap's image steps the changes of
+ *          mappings among its sealed states at their ticks, asking each VS
+ *          domain's request and taking its record; and restart's fills
+ *          each restartable VS domain's pristine copy before the barrier,
+ *          then decides and orders each VS domain's own restart, and
+ *          carries each notification, and each restart's notices, to their
+ *          bound receivers.
  * Trust:   privileged restricted-C orchestration. Every CSR access, the
  *          fences, the HS wfi, and the SRET tail stay in assembly; every
  *          hgatp write and hfence.gvma stays in the accepted R3 functions,
@@ -94,7 +102,11 @@
  *          performs none itself.
  *          After the barrier, hart 0 writes a domain hart's block only
  *          through its own three ring views: the inbound and input rings'
- *          bytes and heads, and the outbound ring's tail; nothing else.
+ *          bytes and heads, and the outbound ring's tail; and, of what a
+ *          domain hart reads beyond its block, in remap's image alone
+ *          each step's request, its state and then its number, in the VS
+ *          domain's control mailbox (remap_ask()), and in io-service's the
+ *          decision word (below); nothing else.
  *          The log page, its registers, and the secret's source stay in
  *          hart 0's data in the MVP region, which no root maps; no domain
  *          hart's code names them, nor the sealed grants, the management
@@ -220,6 +232,20 @@
 	defined(BE_MVP_MGMT_TEST_APART) || defined(BE_MVP_MGMT_TEST_NOHOLD)
 /* A management test image's switches and mask are its alone. */
 #error "a management test image is built with BE_MVP_MGMT_TEST"
+#endif
+/*
+ * The shell images (planning/mvp-m7-plan.md, Q4): each scenario's console
+ * variant, which a person drives at the console, each built with its own
+ * variant's define alone (mvp/Makefile, MVP_SHELL_SCENARIOS). Their run
+ * budget is 2^35 ticks, about 24 minutes on a 24 MHz timebase, in place
+ * of mvp.h's 2^32 (179 s there), so that such a session on a board is not
+ * cut short; every other image keeps its own.
+ */
+#if defined(BE_MVP_VARIANT_TWO_GUESTS_SHELL) || \
+	defined(BE_MVP_VARIANT_TE_POC_SHELL) || \
+	defined(BE_MVP_VARIANT_ANCHOR_SHELL)
+#undef BE_MVP_RUN_TIME_BUDGET
+#define BE_MVP_RUN_TIME_BUDGET		BE_U64_C(0x800000000)
 #endif
 /*
  * RELEASE.md's S-06: every image whose run accepts a management call holds
@@ -1250,7 +1276,7 @@ static const char marker_register_restart[BE_MVP_RESTART_REGISTERS][18]
 	"point-sie", "point-hstatus", "point-hedeleg", "point-hideleg",
 	"point-hie", "point-hvip", "point-hcounteren", "point-htimedelta",
 	"point-henvcfg", "point-hgeie", "point-hgatp", "point-sstatus", "stop",
-	"input",
+	"input", "hip",
 };
 #else
 static const char marker_detail_exit[] = " cause=%x pc=%x tval=%x htval=%x "
@@ -3009,6 +3035,8 @@ static be_u64 first_difference(be_u64 a, be_u64 b, be_u64 bytes)
  * restartable VS domain, its copy checked (4 MiB, naturally aligned,
  * meeting neither the staging nor any window; the Image and the tree
  * within their room, else DETAIL copy-image with the copy and its length);
+ * every word of it written zero and read back (else DETAIL copy-image with
+ * the word's offset and value);
  * the Image from the staging to the copy's start and the tree to its last
  * page, as place() copies them; then each compared with the window's bytes
  * as placed, the first differing offset and the copy's byte in the DETAIL
@@ -3044,6 +3072,31 @@ static void fill_copies(void)
 		    plan->dtb_bytes > BE_MVP_RESTART_PRISTINE_DTB_MAX)
 			restart_boot_fail(domain, BE_MVP_RESTART_COPY_IMAGE,
 					  copy->hpa, copy->bytes);
+#if defined(BE_MVP_RESTART_TEST_COPY_DIRTY)
+		/* Test code: VS domain 1's copy a pattern first, as RAM that
+		 * no one cleared may be on a board; in 32-bit words, whose
+		 * value needs no mergeable constant that the link could place
+		 * beside the VS-domain copy of SHA-256's. */
+		if (domain == 1U)
+			for (at = 0U; at < copy->bytes / sizeof(be_u32); ++at)
+				((volatile be_u32 *)(void *)copy->hpa)[at] =
+					0xa5a5a5a5U;
+#endif
+		/* The copy's every word zero, and read back, before the Image
+		 * and the tree: its form holds every other byte zero
+		 * (mvp-restart.h), which a restart places again and the
+		 * emulator's RAM alone gives. A word that reads back nonzero
+		 * fails, its offset and value in the DETAIL. */
+		for (at = 0U; at < copy->bytes / sizeof(be_u64); ++at)
+			((volatile be_u64 *)(void *)copy->hpa)[at] = 0U;
+		for (at = 0U; at < copy->bytes / sizeof(be_u64); ++at)
+			if (((const volatile be_u64 *)(const void *)
+			     copy->hpa)[at] != 0U)
+				restart_boot_fail(domain,
+						  BE_MVP_RESTART_COPY_IMAGE,
+						  at * sizeof(be_u64),
+						  ((const volatile be_u64 *)
+						   (const void *)copy->hpa)[at]);
 		(void)place(copy->hpa, plan->kernel_source, plan->kernel_bytes);
 		(void)place(dtb, plan->dtb_source, plan->dtb_bytes);
 		at = first_difference(copy->hpa, plan->kernel_target,

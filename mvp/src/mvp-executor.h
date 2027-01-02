@@ -496,16 +496,34 @@ be_u64 be_mvp_exec_restart_hvien(void);
 be_u64 be_mvp_exec_restart_sstateen0(void);
 
 /**
+ * be_mvp_exec_restart_words - be_mvp_arch_restart_words(): step 7's count
+ *                             of guest interrupt file @file's words, in a
+ *                             boundary-on image alone: its even eip
+ *                             registers read from eip0 until one traps,
+ *                             under the helper's own sink; stvec,
+ *                             vsiselect, and hstatus.VGEIN restored, the
+ *                             rest that a trap writes (hstatus.SPV among
+ *                             it) left for the entry reset (step 9)
+ * @file: the file's number, 1 to 7
+ *
+ * Return: the count, 1 to 32 for a file; 0 where eip0's read trapped, all
+ * ones where another trap came.
+ */
+be_u64 be_mvp_exec_restart_words(be_u64 file);
+
+/**
  * be_mvp_exec_restart_files - be_mvp_arch_restart_files(): step 7's guest
  *                             interrupt files 1 to 7, in a boundary-on
- *                             image alone: each register that the helper
- *                             names written zero through vsiselect and
- *                             vsireg, hstatus.VGEIN the file's number, then
- *                             read back; vsiselect and hstatus restored
+ *                             image alone: eidelivery, eithreshold, and as
+ *                             many eip and eie pairs as each file's count,
+ *                             written zero through vsiselect and vsireg,
+ *                             hstatus.VGEIN the file's number, then read
+ *                             back; vsiselect and hstatus.VGEIN restored
+ * @words: each file's count, the probe's, 1 to 32
  *
  * Return: the OR of every register read back.
  */
-be_u64 be_mvp_exec_restart_files(void);
+be_u64 be_mvp_exec_restart_files(const be_u64 *words);
 #endif
 
 /**
@@ -516,6 +534,14 @@ be_u64 be_mvp_exec_restart_files(void);
  * Return: the store-conditional's result, 0 when it stored.
  */
 be_u64 be_mvp_exec_restart_sc(be_u64 *word);
+
+/**
+ * be_mvp_exec_restart_hip - be_mvp_arch_restart_hip(): step 13's hip, read
+ *                           again at a restart while VSTIP settles
+ *
+ * Return: hip as read.
+ */
+be_u64 be_mvp_exec_restart_hip(void);
 
 /**
  * be_mvp_exec_restart_fence_vvma - be_mvp_arch_restart_fence_vvma(): step
@@ -538,8 +564,10 @@ struct be_mvp_restart_dump;
  *                            dump, in a test image with the stop alone
  *                            (planning/mvp-m18-design.md, 5.3)
  * @dump: the hart's dump (mvp-restart.h)
+ * @words: step 7's count of each file's words, which it reads by (0: none)
  */
-void be_mvp_exec_restart_dump(struct be_mvp_restart_dump *dump);
+void be_mvp_exec_restart_dump(struct be_mvp_restart_dump *dump,
+			      const be_u64 *words);
 #endif
 #if defined(BE_MVP_RESTART_TEST_SEED_VSSIP) || \
 	defined(BE_MVP_RESTART_TEST_SEED_LOCAL13) || \

@@ -471,6 +471,10 @@ SECRET_BYTES, REQUEST_BYTES = 32, 64
 PAGE_RIGHTS = {"channel": {"writer": ["read", "write"], "reader": ["read"]},
                "secret": {"reader": ["read"]}}
 MGMT_RUN_BUDGET = 1 << 27
+# The shell images' run budget (src/mvp-runtime.c), 2^35 ticks, in place
+# of the layout's BE_MVP_RUN_BUDGET, which a person's session at a board's
+# console would outlast; no scenario file names it.
+SHELL_RUN_BUDGET = 1 << 35
 # M18 (planning/mvp-m18-design.md, 4.1 and 4.4): the vocabulary's
 # functions by FID, each with the grant that allows it (a notification's
 # is its binding), the target phases that it allows, and the target's
@@ -4920,6 +4924,15 @@ def console_images(scenario, scenario_path, images, binding, layout, dts,
                                 roles[index] or "none")] + lines[index]
             image["control_lines"] = console_control(image["control_lines"],
                                                      grants)
+            # A shell image's run budget (SHELL_RUN_BUDGET), in BE_MVP:07
+            # and in the tick counter's bound.
+            image["control_lines"] = [line(entry["template"].replace(
+                f" budget_ticks=0x{layout['RUN_BUDGET']:x}",
+                f" budget_ticks=0x{SHELL_RUN_BUDGET:x}")) if entry[
+                    "template"].startswith("BE_MVP:07 ") else entry
+                for entry in image["control_lines"]]
+            image["counters"] = runtime_counters(image["counters"],
+                                                 SHELL_RUN_BUDGET, layout)
             # A granted domain's every read is served, so counted in
             # dbcn_input, never refused as dbcn_read (src/mvp-sbi.c).
             for index in (index for index, grant in enumerate(grants)
@@ -5941,6 +5954,18 @@ def log_self_test(scenario, scenario_path, binding, sealed, layout, files,
                         wanted] and logs[shell]["registers"][1] != base[
             "registers"][1] and sealed_lines[name] == sealed_lines[shell]):
         failed.append(f"{shell}: the console grants, r1, or CONFIG_SEALED")
+    cases += 1
+    # The shell variant's run budget (SHELL_RUN_BUDGET) in its BE_MVP:07
+    # line and its tick bound, where the scenario's image has the layout's.
+    budgets = {image: next(entry["template"] for entry in images[image][
+        "control_lines"] if entry["template"].startswith("BE_MVP:07 "))
+        .rpartition(" budget_ticks=")[2] for image in (name, shell)}
+    period = layout["TICK_TICKS"]
+    if budgets != {name: f"0x{layout['RUN_BUDGET']:x}",
+                   shell: f"0x{SHELL_RUN_BUDGET:x}"} or images[shell][
+            "counters"]["tick"]["max"] != (
+                SHELL_RUN_BUDGET + period - 1) // period + 1:
+        failed.append(f"{shell}: its run budget {budgets}")
     cases += 1
     if version == 1:
         # The device-tree variants: each domain whose device tree is the
@@ -7075,8 +7100,8 @@ def self_test_v5(scenario_path, scenario, layout, dts, policy, layout_path,
     def echo(s, l, p):
         own = s["expect"]["domain_lines"]["remap-reader"]
         own[own.index(f"{REMAP_LINE}args role=remap-reader page=0x84000000 "
-                      "pace=0x14 changes=0x2 limit=0x3c")] = (
-            f"{REMAP_LINE}args role=remap-reader page=0x84000000 pace=0x14 "
+                      "pace=0x64 changes=0x2 limit=0x3c")] = (
+            f"{REMAP_LINE}args role=remap-reader page=0x84000000 pace=0x64 "
             "changes=0x3 limit=0x3c")
 
     def rename(old, new):
@@ -7194,7 +7219,7 @@ def self_test_v5(scenario_path, scenario, layout, dts, policy, layout_path,
                     "changes=4", "changes=5")), "does not echo its arguments"),
         ("bootargs other than the tree's", lambda s, l, p: s["domains"][
             0].update(bootargs=s["domains"][0]["bootargs"].replace(
-                "pace=0x14", "pace=0x15")), "bootargs differs"),
+                "pace=0x64", "pace=0x65")), "bootargs differs"),
         ("a management grant", granted, "a management grant or a variant"),
         ("a variant", lambda s, l, p: s["variants"].append({
             "name": "remap-off", "toolchains": ["gcc"], "where": ["qemu"],
@@ -7336,8 +7361,8 @@ def self_test_v5(scenario_path, scenario, layout, dts, policy, layout_path,
         ("the expectation, no denials, its whole text", "denials" not in
          expected and hashlib.sha256(json.dumps(expected, sort_keys=True)
                                      .encode()).hexdigest() ==
-         "52144af02f5d8417b90e4576573a5d4c"
-         "028b241eb739bd7337a4948d809c6b64")]
+         "bafff0c82eb83396c5c2b7c3da36f14b"
+         "b625c026fbf445b19e3343643bbf2684")]
     failed += [f"{name}: wrong" for name, ok in checks if not ok]
     logged, failures = log_self_test(scenario, scenario_path, binding, sealed,
                                      remap, files, policy, dts,

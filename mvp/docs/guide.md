@@ -768,7 +768,10 @@ its session runs under its device tree (step 1's until M11-8, step 2's
 since), in one attempt, judged by
 `mvp/tests/check-boundary.py` too. `./mvp/mvp live` prints the QEMU command
 line, with that device tree, for a human
-session at each shell image: a demonstration, never evidence.
+session at each shell image: a demonstration, never evidence. Since
+2027-01-01 the shell images' run budget is 2^35 ticks (about 24 minutes
+on a 24 MHz timebase, 57 on QEMU's 10 MHz), so that a person's session
+at a board's console is not cut short; every other image keeps its own.
 
 Board evidence for the console path is one typed characterization under
 board policy item 8 (M7-6) and, later, release candidate 4's campaign;
@@ -4191,7 +4194,12 @@ in eleven stages:
 11. G0 takes that reboot's notice; the last run beats and shuts down.
 
 G0 waits for each stage's acknowledgement, each intent, and the bits
-that it takes, and shuts down after the last notice.
+that it takes, and shuts down after the last notice. Since 2027-01-01
+G0 also waits 2,000 ms before stage 1, and 1,250 ms after the
+acknowledgements of stages 7 and 9; and G1 waits 1,250 ms before the
+beats of the run that panics. G1's boot lines then have time to leave a
+115,200-baud console before the pause, the notices, or the restart that
+follows them.
 
 Each guest runs a role program of the plain guest's init, which the
 boot arguments of its device tree select: `be.role=restart-host` on
@@ -4612,7 +4620,7 @@ unmet, or `MARGIN` fails, and says which. In the whole check of
 ### The test rows
 
 `mvp/scenarios/restart/tests.json` declares the rows of the design's
-5.3: 96 rows, held to `mvp/tests/restart-cases.json`, one entry for
+5.3: 104 rows, held to `mvp/tests/restart-cases.json`, one entry for
 each of 5.3's 21 rows. Every read of the declaration is held to that
 list: each row's cases are the list's, each case's rows exactly the
 list's, and each row's switches exactly the list's.
@@ -4637,6 +4645,13 @@ paused, and resumed. The control, built without the hold (NOHOLD),
 ends `BE_MVP:FAIL tick` at VS domain 1, its cause the call's exit
 (`0xa`).
 
+Since 2027-01-01, eight rows give a restart what a board may give and
+this emulator does not: a store-conditional's result that is neither 0
+nor 1; a timer bit that clears late, or never; guest interrupt files of
+one word each; two faults in the count of a file's words; and a saved
+copy that is not zero before hart 0 fills it. The MVP README's row of
+`scenarios/restart/tests.json` says how each of them ends.
+
 Each row's image is `restart`'s monitor with `BE_MVP_RESTART_TEST`, a
 define for each switch, and their bits as its mask, which the image
 holds in `be_mvp_restart_test`; the image checker refuses a test image
@@ -4644,7 +4659,7 @@ as `restart`'s own and `restart`'s own as a test image. Its trees carry
 the row's script (`check-restart.py dtb`); its header and expectation
 are the row's (`header`, `expect`).
 
-`./mvp/mvp check` runs every row (`restart-test-check`): 102 runs, each
+`./mvp/mvp check` runs every row (`restart-test-check`): 110 runs, each
 on `k3-like`, and on each further machine that the row names (four on
 `k3-like-smepmp`, one on `rva23`, one on `plic`). Each is judged by the
 capture checker under the row's end (`c-canary`'s, which declares two,

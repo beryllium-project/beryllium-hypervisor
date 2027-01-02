@@ -363,9 +363,10 @@ be_u64 be_mvp_exec_remap_install_form(be_u64 hgatp, be_u64 gpa_shifted)
  * raise, and the restart's own effects, each one function here, each the
  * one caller of its helper (mvp-trap.S), whose prototype is here alone:
  * step 7's hvip; in a boundary-on image alone, step 7's hvien, sstateen0,
- * and guest interrupt files; step 8's store-conditional; step 12's
- * hfence.vvma; and step 17's reads of the controls. No decision is made
- * here either.
+ * and guest interrupt files, each file's words counted on the hart (the
+ * probe) before its registers are cleared; step 8's store-conditional;
+ * step 12's hfence.vvma; step 13's hip, read again; and step 17's reads
+ * of the controls. No decision is made here either.
  */
 be_u64 be_mvp_arch_doorbell_route(void);
 be_u64 be_mvp_arch_doorbell_raise(void);
@@ -373,13 +374,16 @@ be_u64 be_mvp_arch_restart_hvip(void);
 #if defined(BE_MVP_BOUNDARY)
 be_u64 be_mvp_arch_restart_hvien(void);
 be_u64 be_mvp_arch_restart_sstateen0(void);
-be_u64 be_mvp_arch_restart_files(void);
+be_u64 be_mvp_arch_restart_words(be_u64 file);
+be_u64 be_mvp_arch_restart_files(const be_u64 *words);
 #endif
 be_u64 be_mvp_arch_restart_sc(be_u64 *word);
+be_u64 be_mvp_arch_restart_hip(void);
 void be_mvp_arch_restart_fence_vvma(void);
 void be_mvp_arch_restart_point(be_u64 *words);
 #if defined(BE_MVP_RESTART_TEST_STOP)
-void be_mvp_arch_restart_dump(struct be_mvp_restart_dump *dump);
+void be_mvp_arch_restart_dump(struct be_mvp_restart_dump *dump,
+			      const be_u64 *words);
 #endif
 #if defined(BE_MVP_RESTART_SEEDED)
 void be_mvp_arch_restart_seed(void);
@@ -411,15 +415,25 @@ be_u64 be_mvp_exec_restart_sstateen0(void)
 	return be_mvp_arch_restart_sstateen0();
 }
 
-be_u64 be_mvp_exec_restart_files(void)
+be_u64 be_mvp_exec_restart_words(be_u64 file)
 {
-	return be_mvp_arch_restart_files();
+	return be_mvp_arch_restart_words(file);
+}
+
+be_u64 be_mvp_exec_restart_files(const be_u64 *words)
+{
+	return be_mvp_arch_restart_files(words);
 }
 #endif
 
 be_u64 be_mvp_exec_restart_sc(be_u64 *word)
 {
 	return be_mvp_arch_restart_sc(word);
+}
+
+be_u64 be_mvp_exec_restart_hip(void)
+{
+	return be_mvp_arch_restart_hip();
 }
 
 void be_mvp_exec_restart_fence_vvma(void)
@@ -433,9 +447,10 @@ void be_mvp_exec_restart_point(be_u64 *words)
 }
 #if defined(BE_MVP_RESTART_TEST_STOP)
 
-void be_mvp_exec_restart_dump(struct be_mvp_restart_dump *dump)
+void be_mvp_exec_restart_dump(struct be_mvp_restart_dump *dump,
+			      const be_u64 *words)
 {
-	be_mvp_arch_restart_dump(dump);
+	be_mvp_arch_restart_dump(dump, words);
 }
 #endif
 #if defined(BE_MVP_RESTART_SEEDED)
