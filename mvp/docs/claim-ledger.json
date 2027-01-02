@@ -2346,8 +2346,8 @@
           },
           {
             "path": "mvp/k3/sitting-pins.txt",
-            "sha256": "96c8eda51f291f880c30c862ae7d935701c0441cf33ad84904f9237664db6327",
-            "note": "The SHA-256 and the size of each sitting's firmware build and of each card image, by image. Each build was made on the host and inside the evaluator from the same inputs, with equal bytes. The card's tools refuse a build or an image that is not the pinned one, and the sittings' driver names the file's SHA-256 in its plan."
+            "sha256": "e2475d6f9ac5b4ded81e88d51863b5082ca1f30c7dcf0afb7491c2d4b102ca97",
+            "note": "The SHA-256 and the size of each sitting's firmware build and of each card image, by image. Each build was made on the host and inside the evaluator from the same inputs, with equal bytes. The card's tools refuse a build or an image that is not the pinned one, and the sittings' driver names the file's SHA-256 in its plan. For MVP 2.0's board runs (planning/mvp-2.0-board-plan.md), the file gains the lines of those runs' firmware builds and card images, in a part of its own, and its heading says so. Each line that it had is as it was, and the firmware of anchor and of the two hostile-monitor images is still the one that it names."
           },
           {
             "path": "mvp/firmware/patches/series",

@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 James Morris <jmorris@namei.org>
 #
-# The sittings' pins (planning/mvp-m11-board-addendum.md, B-1): a line
-# `firmware IMAGE sha256=HEX bytes=N` for each image under test, taken
-# from the board gate's announcement and added in the commit that puts
-# the same SHA-256 into the M11 plan's decision record; and at most one
-# line `card IMAGE sha256=HEX bytes=N` for each, the card written for it,
-# from the card's tools' announcement. The card's tools refuse a firmware
+# The sittings' pins (planning/mvp-m11-board-addendum.md, B-1; for MVP
+# 2.0's runs, planning/mvp-2.0-board-plan.md, 2.3): a line `firmware
+# IMAGE sha256=HEX bytes=N` for each image under test, taken from the
+# board gate's announcement; and a line `card IMAGE sha256=HEX bytes=N`
+# for each size of card that the image may go on, its card image for that
+# size, from the card's tools' announcement. Each is added in a commit of
+# its own, before a card is written. The card's tools refuse a firmware
 # or a card without its line here; the board gate never reads this file.
 firmware two-guests-off sha256=d2b4af5d7e246279cbfb7c665ab48c19c440357b13462eec162232636676c9b4 bytes=540600
 card two-guests-off sha256=cbc68f8c01c0389af5040fa6b56e48601539f232096b82ef994ea8effd43dc49 bytes=31927042048
@@ -16,3 +17,29 @@ firmware k3-breach-c sha256=0d0e340e7528f28f97b5a1e0401259a1af2d477a13c02ec1edd4
 card anchor sha256=87696892797cfe960031868a79e278b260caa164f93d84b925857c6fbcb00677 bytes=31927042048
 card k3-breach-g1 sha256=8c633f9b4b0975a060f049221c5a2a795a8990f7975f37ee607c9cc9e3de75f4 bytes=31927042048
 card k3-breach-c sha256=837760367212f2b2d10028ae338434b723d5dfdd5de61fdb2f86dcdd538e0623 bytes=31927042048
+# MVP 2.0's runs, from here on. Of their images, anchor and the two
+# hostile-monitor images have their firmware above, as M11-B had it.
+firmware restart sha256=b6c116b4770206a3baed6db0a039466e7fa87ec475051af466893cf1c37058b8 bytes=540600
+firmware remap sha256=98e0ff3bf6e74de029dec27288416c09b3cf1cf9a8a942b211ce3a44802f29b6 bytes=540600
+firmware two-guests sha256=62f859184cfba4b79aba0fbf60190700a3d657191f354546cf4a355b92bf29e8 bytes=540600
+firmware te-poc sha256=418f9bfe95562e25703874d1947f00c0d7e1451a328868adab77577ec38dc3f8 bytes=540600
+firmware two-guests-shell sha256=4b6f680d3bde720e4efe27f53b75f9424245cd0e825960ca0455e600e69490fb bytes=540600
+firmware te-poc-shell sha256=2d0f87099197a0b67da415e00cb2f13b8c38779a3f2e6573dbae3d34703ce31a bytes=540600
+firmware anchor-shell sha256=b4575b8accb43e76f657794ef6fab154f7dcf820f7ba2be54e159b525ed7920e bytes=540600
+card restart sha256=e193c8e833b7fbf9ec2be5720d9c78f4481b41edcb1efc5d9d96fbfaec73e646 bytes=31927042048
+card remap sha256=6403c2ad1762246389804ffc21a132b1cee6b008446064785a41c4f743b3dbf9 bytes=31927042048
+card two-guests sha256=bbeee862178a61ae3b41a7f5e183cb0b8845fde00c31ba7a432a9d63752d2b93 bytes=31927042048
+card te-poc sha256=4e5bbf4b7b7d6c82b187acaf1f587f326b9142a86063566fa530478a0a308ad3 bytes=31927042048
+card two-guests-shell sha256=767612668424045bd0c062dfc59e60de28d46919f412ea32c34f6d1a887fa576 bytes=31927042048
+card te-poc-shell sha256=e76b64068d73cbe6e787919a7d45a6e58d12503b0767a67d158c053462fd99ac bytes=31927042048
+card anchor-shell sha256=0675d4e3b16e3b85dbec8fde8083e8fcc1a48e355e1ee2ec7e8aa1b105e99776 bytes=31927042048
+card anchor sha256=892a90383c8431348dfd13a49c9c29c3c9ab16cce84ce16d89a7c0e63f62a85d bytes=62599987200
+card restart sha256=a96c72704b9d92e27891582ce238f8bc47d63cc195024cf3af0da432e25feb42 bytes=62599987200
+card remap sha256=eac5a0ce7c7aa57154581237f1e786072821e8c64b73fb65ac6aa1b0bf7917a2 bytes=62599987200
+card k3-breach-g1 sha256=f62e9e9b75a5d8aa0247f68883ce53efe17578d5655dfc6c1d892906d62eaed4 bytes=62599987200
+card k3-breach-c sha256=b93ec74c18b80bf962b33b0290aeed850832ee32caeeb5f8218f67360448a7a2 bytes=62599987200
+card two-guests sha256=927640f97cc0afb210ae8fc8790be68d4aca55e0af54c3b9e73127ed650846af bytes=62599987200
+card te-poc sha256=5c4964050465e9126a728277386213f5fa361abd329415a3ce35933b3d1008c5 bytes=62599987200
+card two-guests-shell sha256=b5c910a89874c3263a1bc1c881e0c4cfbf196019b2239c6b5eb921151fd00e0e bytes=62599987200
+card te-poc-shell sha256=84d81b8a64549bf009d918d23bda5c2f6840f75825798d8aad7844ab82abcefb bytes=62599987200
+card anchor-shell sha256=a3b979388f3a5972bd2ec53fc6ce37971c877f42b8ad87aebad873b04931be64 bytes=62599987200
