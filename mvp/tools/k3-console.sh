@@ -214,11 +214,17 @@
 # bytes, then its BE_MVP:17 INPUT_DROP line, or the literal's echo. Before
 # every piece (at most 60 characters of a line; a repetition of the
 # characterization text) the log must show no banner (SPL, U-Boot,
-# `Autoboot in`) and no terminal line of hart 0's (BE_MVP:14, BE_MVP:FAIL)
-# since `Starting kernel ...`, and end with a line the MVP's hart 0
-# printed (BE_MVP: or BE_MVP_G<d>: ; tools/k3-uboot.py gate): a
-# banner aborts the session, stop 10 (S3-C's stop (b)), and nothing more is
-# typed. Keys go one at a time to picocom's pane by its ID, Enter for a CR,
+# `Autoboot in`, the boot ROM's first line `sys: 0x`) and no terminal line
+# of hart 0's (BE_MVP:14, BE_MVP:FAIL) since `Starting kernel ...`, and end
+# with a line the MVP's hart 0 printed (BE_MVP: or BE_MVP_G<d>: ;
+# tools/k3-uboot.py gate); and before every key, what reached the log
+# since the look before it must hold no such banner at a line's start (a
+# NUL ends a line: the boot ROM's first line follows two), read with no
+# fork from the shell's own descriptor of the log, the end of the last
+# look kept, so that a banner cut between two looks is seen
+# (guest_look()): a banner aborts the session, stop 10 (S3-C's stop
+# (b)), and nothing more is typed. Keys go one at a time to picocom's
+# pane by its ID, Enter for a CR,
 # K3_GUEST_KEY_DELAY (0.01 s) apart (probe-type's fourth repetition 0.001
 # s), each in the keystroke log and OUT/typed.txt in
 # tests/session-typist.py's form; never `s`, Ctrl-C, or C-a, and no retry:
@@ -237,9 +243,21 @@
 # diag, stop-autoboot, guest-type, and probe-type are refused at their
 # entry (exit 5), and press, the one place a key leaves this tool (tmux
 # send-keys), stops (stop 5) before any key; reset, check, start,
-# can-reset, and audit send none. Whatever the card's state, a sitting's
-# run root admits no diag, guest-type, or probe-type, and of the lines
-# typed only the reading's eight (S3-E item 9), each with
+# can-reset, and audit send none. One exception, the board plan's for the
+# shell images (typed into the running monitor alone, never during the
+# boot chain): guest-type SESSION NONCE OUT, with
+# K3_GUEST_TYPING=human-authorized, where the ledger's last line is a whole
+# card=in line of the driver's card-in-S that names SESSION by its path
+# (session_file=, the same string) and by its SHA-256 (session_sha256=),
+# which this tool computes itself from SESSION, a regular file and no link
+# (card_admit()); anything else is refused (exit 5) and nothing is typed.
+# Its keys go only while the ledger's last line is still that line (press,
+# stop 5 otherwise), SESSION is hashed again before its first key (stop 13
+# where it differs), and it types only after `Starting kernel ...` of a
+# boot from a card (k3-uboot.py medium; stop 13 otherwise), under every
+# rule of item 8 above. Whatever the card's state, a sitting's run root
+# admits no diag or probe-type, and no guest-type but that one, and of the
+# lines typed only the reading's eight (S3-E item 9), each with
 # K3_NOR_READ=human-authorized, refused without it and in any other run
 # root:
 #   sf probe   sf read 0x140000000 0x0 0x800000
@@ -299,6 +317,14 @@ guest_echo_seconds=${K3_GUEST_ECHO_SECONDS:-10}
 guest_step_seconds=${K3_GUEST_STEP_SECONDS:-30}
 guest_delay=${K3_GUEST_KEY_DELAY:-0.01}
 guest_lock=$run_root/guest-typing.pid
+# guest-type's session admitted with a card recorded in (card_admit()): the
+# ledger's line that admitted it, and the SHA-256 of its session file.
+guest_slot='' guest_sha256=''
+# The look before each key (guest_look()): the log's descriptor, the end of
+# the last look, and a banner at a line's start (the SPL's, U-Boot's,
+# `Autoboot in`, or the boot ROM's first line).
+guest_log='' guest_seen=''
+guest_banner=$'\n''(\[ *[0-9]+\.[0-9]+\] )?(U-Boot (SPL )?[0-9]|Autoboot in |sys: 0x)'
 # Q14's characterization text: 64 distinct printable bytes.
 probe_text=0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-=
 
@@ -440,11 +466,67 @@ sitting_refuse() {
 }
 
 # press ARGS: the one place a key leaves this tool, to picocom's pane; a
-# stop, nothing sent, while a card is recorded in.
+# stop, nothing sent, while a card is recorded in, but for guest-type's
+# session that card_admit() admitted, while the ledger's last line is still
+# the one that admitted it.
 press() {
-	card_out ||
-		stop 5 "a card is recorded in (planning/mvp-m11-board-addendum.md, B-4); nothing more is sent"
+	if [ -n "$guest_slot" ]; then
+		slot_last && [ "$slot_line" = "$guest_slot" ] ||
+			stop 5 "the card's ledger no longer ends in the line that admitted this session's typing; nothing more is sent"
+	else
+		card_out ||
+			stop 5 "a card is recorded in (planning/mvp-m11-board-addendum.md, B-4); nothing more is sent"
+	fi
 	tmux send-keys -t "$pane_id" "$@"
+}
+
+# slot_last: slot_line, card-slot.txt's last non-empty line, read by the
+# shell alone (no fork, so that a key keeps its pace); failure unless the
+# file is a regular file of this account's, not a link, and readable.
+slot_last() {
+	local slot=$run_root/card-slot.txt line
+
+	slot_line=
+	[ -f "$slot" ] && [ ! -L "$slot" ] && [ -O "$slot" ] && [ -r "$slot" ] ||
+		return 1
+	while IFS= read -r line || [ -n "$line" ]; do
+		[ -z "$line" ] || slot_line=$line
+	done <"$slot"
+	[ -n "$slot_line" ]
+}
+
+# card_admit FILE: guest-type of the session file FILE admitted while a
+# card is recorded in (the header's one exception): the ledger's last line
+# the driver's card=in line of a session, naming FILE, a regular file and
+# no link, by the same path and by the SHA-256 that this tool computes of
+# it; guest_slot, that line, and guest_sha256, that digest. Refused (exit
+# 5) otherwise, and nothing is typed.
+card_admit() {
+	local file=$1 why='' digest=''
+	local form='^card=in session=([1-9]) image=[a-z0-9]+(-[a-z0-9]+)* step=card-in-([1-9]) said=[^ =]+ recorded=[^ =]+ log_offset=[0-9]+ session_file=(/[^ =]+) session_sha256=([0-9a-f]{64})$'
+
+	if ! slot_last; then
+		why="its ledger cannot be read"
+	elif ! [[ $slot_line =~ $form ]] ||
+		[ "${BASH_REMATCH[1]}" != "${BASH_REMATCH[3]}" ]; then
+		why="its ledger's last line names no shell image's session file"
+	elif [ "${BASH_REMATCH[4]}" != "$file" ]; then
+		why="its ledger's last line names the session file ${BASH_REMATCH[4]}, not $file"
+	elif ! [ -f "$file" ] || [ -L "$file" ] || ! [ -r "$file" ]; then
+		why="$file is not a readable regular file"
+	else
+		digest=$(sha256sum -- "$file" | cut -d' ' -f1)
+		[ "$digest" = "${BASH_REMATCH[5]}" ] ||
+			why="$file's SHA-256 $digest is not the one that its ledger's last line names"
+	fi
+	if [ -n "$why" ]; then
+		keys refused "guest-type: a card is recorded in, and $why"
+		printf '%s: REFUSED guest-type: a card is recorded in (planning/mvp-m11-board-addendum.md, B-4), and %s; nothing was typed\n' \
+			"$tag" "$why" >&2
+		exit 5
+	fi
+	guest_slot=$slot_line guest_sha256=$digest
+	keys guest-card "admitted $slot_line"
 }
 
 # reading LINE: the name of one of the reading's eight lines, or failure.
@@ -1000,18 +1082,31 @@ type_line() {
 }
 
 # ------------------------------------------ typing into a running MVP
-# guest_start OUT WHAT: the authorization, the pane, the lock, and OUT's
-# key record; refused (exit 5) without K3_GUEST_TYPING=human-authorized.
+# guest_start OUT WHAT [FILE]: the authorization, the pane, the lock, and
+# OUT's key record; refused (exit 5) without
+# K3_GUEST_TYPING=human-authorized, with a card recorded in but for
+# guest-type of the session file FILE that card_admit() admits, and in a
+# sitting's run root with the card recorded out.
 guest_start() {
+	local card=out
+
 	need_session
-	card_refuse "$2"
-	sitting_refuse "$2"
+	# The card's state read once: recorded out, a sitting's run root
+	# refuses; recorded in, only guest-type's admission may follow.
+	if card_out; then
+		sitting_refuse "$2"
+	elif [ "$2" != guest-type ]; then
+		card_refuse "$2"
+	else
+		card=in
+	fi
 	if [ "${K3_GUEST_TYPING:-}" != human-authorized ]; then
 		keys refused "$2: K3_GUEST_TYPING is not human-authorized"
 		printf '%s: REFUSED %s: typing into the MVP needs K3_GUEST_TYPING=human-authorized; nothing was typed\n' \
 			"$tag" "$2" >&2
 		exit 5
 	fi
+	[ "$card" = out ] || card_admit "$3"
 	if [ -f "$guest_lock" ] && kill -0 "$(cat -- "$guest_lock")" 2>/dev/null; then
 		stop 13 "a guest-typing session is typing already; nothing was typed"
 	fi
@@ -1043,11 +1138,32 @@ guest_note() {
 	printf '%s %s\n' "$guest_when" "$*" >>"$guest_out/steps.txt"
 }
 
-# guest_key STEP HEX WHAT: one key, CR as Enter, to picocom's pane; then
-# the delay.
+# guest_look WHAT: the log's bytes since the last look, from the shell's
+# own descriptor of it (guest_log) with no fork, after the end of the look
+# before (guest_seen): a banner at a line's start (a NUL ends a line) is
+# stop 10, and nothing more is typed.
+guest_look() {
+	local part text=$guest_seen
+
+	while IFS= read -r -d '' -u "$guest_log" part; do
+		text+=$part$'\n'
+	done
+	text+=$part
+	[[ ! $text =~ $guest_banner ]] ||
+		stop 10 "a banner during a guest-typing session (S3-C's stop (b)), before a key of $1; nothing more is typed"
+	if [ "${#text}" -gt 64 ]; then
+		guest_seen=${text: -64}
+	else
+		guest_seen=$text
+	fi
+}
+
+# guest_key STEP HEX WHAT: one key, CR as Enter, to picocom's pane, after
+# the log's look (guest_look); then the delay.
 guest_key() {
 	local char
 
+	guest_look "$3"
 	if [ "$2" = 0d ]; then
 		press Enter
 	else
@@ -1120,6 +1236,15 @@ guest_ready() {
 	guest_cursor=$guest_boot
 	guest_wait boot - - "$guest_ready_seconds" ready-boot 13
 	guest_boot=$guest_cursor
+	# The shell's own descriptor of the log, at the MVP's start, for the
+	# look before each key (guest_look); placed once by a child that
+	# shares it.
+	exec {guest_log}<"$serial_log"
+	"$python" -I -B -c 'import os, sys
+os.lseek(int(sys.argv[1]), int(sys.argv[2]), os.SEEK_SET)' \
+		"$guest_log" "$guest_boot" ||
+		stop 13 "the serial log cannot be read from the MVP's start; nothing was typed"
+	guest_seen=$'\n'
 }
 
 guest_type() {
@@ -1132,7 +1257,7 @@ guest_type() {
 			"$tag" >&2
 		exit 5
 	fi
-	guest_start "$3" guest-type
+	guest_start "$3" guest-type "$file"
 	[ -f "$file" ] && [ -r "$file" ] || stop 13 "no session file $file"
 	plan=$("${uboot[@]}" session "$file" "$nonce") ||
 		stop 13 "the session $file: ${plan:-unreadable}; nothing was typed"
@@ -1141,6 +1266,7 @@ guest_type() {
 		"$(sha256sum -- "$file" | cut -d' ' -f1)" >"$guest_out/session.txt"
 	keys guest-session "$(cat -- "$guest_out/session.txt") nonce=$nonce"
 	guest_ready
+	[ -z "$guest_slot" ] || card_boot
 	guest_wait armed - - "$guest_ready_seconds" ready-armed 13 "$guest_boot"
 	grants=$(sed -n 's/.* grants=\([g0-9,]*\) .*/\1/p' <<<"$guest_line")
 	guest_wait monitor "$(printf 'BE_MVP:16 FOCUS none' | od -An -tx1 |
@@ -1151,6 +1277,10 @@ guest_type() {
 	done
 	plan=$("${uboot[@]}" session "$file" "$nonce" "$grants") ||
 		stop 13 "the session $file with grants=$grants: $plan; nothing was typed"
+	if [ -n "$guest_slot" ] &&
+		[ "$(sha256sum -- "$file" | cut -d' ' -f1)" != "$guest_sha256" ]; then
+		stop 13 "the session $file changed after the card's ledger admitted it; nothing was typed"
+	fi
 	mapfile -t rows <<<"$plan"
 	for row in "${rows[@]}"; do
 		read -r index kind domain typed waits <<<"$row"
@@ -1175,6 +1305,19 @@ guest_type() {
 	keys guest-session "typed steps=${#rows[@]}"
 	printf '%s: PASS guest-type steps=%s keys=%s\n' "$tag" "${#rows[@]}" \
 		"$(grep -c '^+' "$guest_out/typed.txt")"
+}
+
+# card_boot: with a card recorded in, the boot that the session's last
+# reset made came from a card (the boot ROM's lines before its SPL banner,
+# k3-uboot.py medium), else stop 13, and nothing is typed.
+card_boot() {
+	local medium status=0
+
+	medium=$("${uboot[@]}" medium "$serial_log" \
+		"$(state_value reset_offset)" "$guest_boot") || status=$?
+	keys medium "$medium"
+	[ "$status" = 1 ] && [ "${medium%% *}" = medium=card ] ||
+		stop 13 "a card is recorded in, and the boot of the last reset is not a card's ($medium); nothing was typed"
 }
 
 # probe_type OUT: Q14's text four times into probe-console-input's window,

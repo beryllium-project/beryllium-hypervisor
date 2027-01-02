@@ -68,7 +68,11 @@ sfdisk, whose SHA-256 is checked first; card.json (its regions, each
 with its SHA-256, and the identities that it was made from) and
 SHA256SUMS are written beside it. A refusal after the image is written
 removes what this run wrote. The image is the same bytes for the same
-inputs and N, its disk GUID included.
+inputs and N, its disk GUID included. An image has one `card IMAGE` line
+in the sitting pins for each size of card: if there is one of N bytes,
+the card image made must be its card image (it prints `card pin:
+equal`), else it is refused; if there is none, it is made for its pin
+(`card pin: none of this size yet`).
 
 gate is the board gate's step k3-gate-card (mvp/k3/card.mk). For each
 IMAGE, with its staged name, it makes the FIT and the environment as fit
@@ -400,6 +404,28 @@ def pin(path, kind, name):
         raise Refused(f"{path} has {len(found)} `{kind} {name}` lines, "
                       "not one")
     return found[0]
+
+
+def card_pin(path, image, size):
+    """The SHA-256 of PATH's `card IMAGE` line of SIZE bytes, or None if it
+    has none (an image has one for each size of card); every other line is
+    a comment, a blank, or another pin of that form."""
+    found = []
+    text = read_regular(path).decode("utf-8", "replace")
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        match = PIN.fullmatch(line)
+        if not match:
+            raise Refused(f"{path} line {number} is not `KIND NAME "
+                          "sha256=HEX bytes=N`")
+        if match.group(1, 2) == ("card", image) and int(
+                match.group(4)) == size:
+            found.append(match.group(3))
+    if len(found) > 1:
+        raise Refused(f"{path} has {len(found)} `card {image}` lines of "
+                      f"{size} bytes")
+    return found[0] if found else None
 
 
 def gate_sum(path, name):
@@ -1126,6 +1152,12 @@ def make_card(args):
         problems += sfdisk_problems(args.sfdisk, path, size, guid)
         if problems:
             raise Refused(f"{path}: " + "; ".join(problems))
+        # The card image of a size that its image has a pin of must be
+        # that pin's; one of a size not pinned yet is made for its pin.
+        pinned = card_pin(args.sitting_pins, image, size)
+        if pinned not in (None, whole):
+            raise Refused(f"{path} is not the card image that the sitting "
+                          f"pins' `card {image}` line of {size} bytes gives")
         record = {
             "schema": "be-mvp-k3-card-v1", "image": image,
             "sitting": board["sitting"], "card_bytes": size,
@@ -1150,6 +1182,7 @@ def make_card(args):
         for output in made:
             output.unlink()
         raise
+    print(f"card pin: {'equal' if pinned else 'none of this size yet'}")
     print(announced("CARD", image, board["sitting"], build, path, whole,
                     size))
 
@@ -1936,6 +1969,23 @@ def card_tests(scratch, run, put, case, makers, outputs, tools, inputs):
                 "card.img": data, "card.json": (
                     directory / "card.json").read_bytes(),
                 "environment.bin": environment, "firmware.itb": fit}.items())))
+    case("card: no card pin of its size yet, and it says so", status == 0
+         and "\ncard pin: none of this size yet\nBE_MVP_K3_CARD: PASS " in
+         "\n" + output)
+    for label, lines, said in (
+            ("a card pin of its size", f"card anchor sha256={sha(data)} "
+             f"bytes={size}\n", "card pin: equal"),
+            ("a card pin of another size alone", f"card anchor sha256="
+             f"{sha(data)} bytes={2 * size}\n",
+             "card pin: none of this size yet"),
+            ("card pins of two sizes", f"card anchor sha256={sha(data)} "
+             f"bytes={size}\ncard anchor sha256={other} bytes={2 * size}\n",
+             "card pin: equal")):
+        made, printed, _ = card(options={"sitting-pins": put(
+            scratch / f"card-pins-{next(numbers)}.txt",
+            sitting.read_text() + lines)})
+        case(f"card: {label}: made, and `{said}`", made == 0 and
+             f"\n{said}\nBE_MVP_K3_CARD: PASS " in "\n" + printed)
     again = card()[2]
     case("card: the same bytes in another directory", status == 0 and (
         again / "card.json").exists() and (again / "card.json").read_bytes()
@@ -2110,7 +2160,17 @@ def card_tests(scratch, run, put, case, makers, outputs, tools, inputs):
             "published": scratch / "nowhere"}}, "No such file"),
         ("an sfdisk that warns, after the image is written", {"options": {
             "sfdisk": warns, "sfdisk-sha256": sha(warns.read_bytes())}},
-         "stderr 'warning")]
+         "stderr 'warning"),
+        ("a card pin of its size of another card image", {"options": {
+            "sitting-pins": put(scratch / "card-pinned-other.txt",
+                                sitting.read_text() + f"card anchor "
+                                f"sha256={other} bytes={size}\n")}},
+         "is not the card image that the sitting pins' `card anchor` line "
+         f"of {size} bytes gives"),
+        ("two card pins of its size", {"options": {"sitting-pins": put(
+            scratch / "card-pinned-twice.txt", sitting.read_text() + (
+                f"card anchor sha256={other} bytes={size}\n" * 2))}},
+         f"has 2 `card anchor` lines of {size} bytes")]
     refusals += [(f"{name} larger than its area, {area}", {"options": dict(
         zip(("published", "pins"), published({name: made_up(
             length + 1, name)})))}, "more than its area")

@@ -10,3 +10,17 @@
 firmware board sha256=f37f95b6ed6fcd66f17804e672b67feda2060814a38dcffb874e8ad929cd7532 bytes=278456
 firmware first sha256=692004f8933e11100ed346e59682e4b067fce1c7de86fdeb68a81663741f6e46 bytes=278456
 firmware second sha256=d81e6f9c56cdb9fe3dd8226afe00a59f654d840f6caeddd17432bb4cd19948e7 bytes=278456
+# form-IMAGE: the rehearsal's form of each image that the board runs
+# (mvp/k3/firmware.mk's k3-rehearsal, tier 2), the board's configuration
+# with the tree without reset devices of the image's descriptor built in;
+# form-two-guests is second's build.
+firmware form-anchor sha256=d9228c62aa92a034c3fe546ea15762b0158169988b8630ddc07a40aa5c397d47 bytes=278456
+firmware form-restart sha256=164a5316e5cf0689186b05bd5fda2d6facc1a167ea554d05ea0046541d0cf677 bytes=278456
+firmware form-remap sha256=69323a9131e59978bad36bd02888c0ff37f35e5ed6b1e7c62b61073d108d9652 bytes=278456
+firmware form-k3-breach-g1 sha256=50e1b10f7e5f1816364716a52a87c661e53198459844808a2ecbddc8d78b1792 bytes=278456
+firmware form-k3-breach-c sha256=fd9b6e2d917a61db36dbf152d8986473e1fb531bfa3fa004f71ada85c199b799 bytes=278456
+firmware form-two-guests sha256=d81e6f9c56cdb9fe3dd8226afe00a59f654d840f6caeddd17432bb4cd19948e7 bytes=278456
+firmware form-te-poc sha256=20effaece95074e81c3d42a45d46f844acd9fcda0c3f68321ee7ec65fa076e89 bytes=278456
+firmware form-two-guests-shell sha256=ba9ffeb64a2e58ab8a9d7dff676ae816ee43c376ee336d2301bbb6d439877507 bytes=278456
+firmware form-te-poc-shell sha256=b2c99c5dd8ff5af37533a430cb4950144b44f2978a3eac2c4da21754e0e61735 bytes=278456
+firmware form-anchor-shell sha256=a03fc73be4cac075426610b837d386a4480446d28a94db7dfe4cfb469286becd bytes=278456

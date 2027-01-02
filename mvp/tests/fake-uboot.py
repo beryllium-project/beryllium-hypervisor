@@ -46,7 +46,12 @@ Purpose: let the dry run drive tools/k3-console.sh, k3-env.sh, k3-run.sh,
          out): at a reset, serve plays the capture at PATH verbatim, a
          whole boot from a card from its boot ROM's lines on, and then
          writes nothing more, a halt; keys that reach it then are dropped
-         and recorded with "card": true.
+         and recorded with "card": true. A shell image's card
+         ({"image": IMAGE, "capture": PATH, "session": {"expect": its
+         expectation, "nonce": the capture's}}) plays the capture up to
+         its monitor's first line, and then its monitor's lines and
+         M-mode's records as M7-5's sessions (below) play a running MVP's,
+         each key recorded with "card_session": true.
          tmux answers has-session and list-panes -s for the session, by
          its name or its session:window form (a window of its panes), and
          display and send-keys for the console's pane by its pane ID
@@ -117,7 +122,10 @@ Scope:   DIR/config.json: session, panes (the session's panes, each
          digests those of tests/check-capture.py's input_model()), with
          the faults garble_echo (the step whose echo loses its last
          character), banner_after_step (the step after whose lines an
-         SPL banner comes), and unarmed (the MVP prints its lines up to its
+         SPL banner comes; or [STEP, KIND], KIND spl or rom, the boot
+         ROM's first line after its two NULs), banner_after_key ([N,
+         KIND]: that banner at once after the running MVP's Nth key),
+         and unarmed (the MVP prints its lines up to its
          arming line, BE_MVP:15, and then nothing, whatever is typed: it
          never arms input; planning/mvp-m10-plan.md, D-3); a capture with
          probe-console-input's window
@@ -150,6 +158,9 @@ UUID = "66666666-7777-4888-9999-000000000006"
 # (its try of a card, then the NOR), the SPL's banner, its memory's part,
 # and its quick training; the values made up where a line holds one.
 SPL_BANNER = "U-Boot SPL 2022.10 (May 21 2026 - 07:43:32 +0000)"
+# The banners that a fault prints into a running MVP: the SPL's, and the
+# boot ROM's first line after its two NULs, as a board's reset prints them.
+FAULT_BANNERS = {"spl": SPL_BANNER + "\r\n", "rom": "\0\0sys: 0x10000200\r\n"}
 SPL_LINES = ["sys: 0x00000000", "try sd...", "bm:3", "ERROR:   CMD8",
              "ERROR:   sd f! l:90", "bm:4", "nor m:0xc8 d:0x6017", "j...",
              "", SPL_BANNER,
@@ -308,7 +319,7 @@ class Board:
         self.reads = self.sums = 0
         self.feed, self.keys, self.shown = "", 0, None
         self.typed, self.segments, self.probe = "", [], None
-        self.played = False
+        self.played, self.card_typed = False, False
         # The current boot's autoboot window (autoboot.log), None before
         # the first boot; a late prompt's time (late_prompt, split_prompt);
         # and what of that prompt is written already (split_prompt).
@@ -357,13 +368,17 @@ class Board:
         """From reset: the ROM, SPL, and U-Boot, then the autoboot wait;
         DIR/faults.json, when there, over the configuration's faults; or
         the card in the slot's capture."""
-        self.cut = ""
+        self.cut, self.card_typed = "", False
         card = load(self.board / "card.json")
         if card:
             self.counts["boots"] += 1
             self.boot_time, self.window = time.time(), None
             self.fedora(False)
-            self.log.write(pathlib.Path(card["capture"]).read_bytes())
+            data = pathlib.Path(card["capture"]).read_bytes()
+            if card.get("session"):
+                self.card_session(data, card["session"])
+                return
+            self.log.write(data)
             self.state = "card"
             return
         self.faults = dict(self.config.get("faults", {}),
@@ -469,6 +484,12 @@ class Board:
         elif self.state == "mvp" and (kind == "literal" or value == "Enter"):
             self.typed += value if kind == "literal" else "\r"
             record["mvp"] = True
+            if self.card_typed:
+                record["card_session"] = True
+            banner = self.faults.get("banner_after_key")
+            if banner and len(self.typed) == banner[0]:
+                self.write(FAULT_BANNERS[banner[1]])
+                record["banner"] = banner[1]
         elif self.state == "autoboot" and (kind, value) == ("literal", "s"):
             self.counts["stops"] += 1
             if self.counts["stops"] > self.faults.get("miss_s", 0):
@@ -711,6 +732,21 @@ class Board:
                                   nonzero=0, most=0, terminal=terminal.group(0)
                                   + "\n" if terminal else "")
 
+    def card_session(self, data, session):
+        """A boot from a card of a shell image (card.json's session): the
+        capture DATA up to the monitor's first line at once, then its
+        monitor's lines and M-mode's records as a running MVP's session
+        (session()), DIR/faults.json, when there, over the configuration's
+        faults."""
+        self.faults = dict(self.config.get("faults", {}),
+                           **load(self.root / "faults.json", {}))
+        text = data.decode("latin-1")
+        start = re.search(r"(?m)^BE_MVP", text).start()
+        self.write(text[:start])
+        self.state, self.played, self.card_typed = "mvp", True, True
+        self.typed, self.segments, self.probe = "", [], None
+        self.session(text[start:], session)
+
     def login(self):
         """A stand-in Fedora's last lines and its login prompt: up."""
         self.say("", "Fedora Linux 45 (Server Edition)", stamped=False)
@@ -794,9 +830,11 @@ class Board:
             end, _, index = self.segments.pop(0)
             self.feed += self.text[self.released:end]
             self.released = end
-            if index is not None and \
-                    index == self.faults.get("banner_after_step"):
-                self.feed += SPL_BANNER + "\r\n"
+            banner = self.faults.get("banner_after_step")
+            step, banner = banner if isinstance(banner, list) else (
+                banner, "spl")
+            if index is not None and index == step:
+                self.feed += FAULT_BANNERS[banner]
         probe = self.probe
         if probe and not self.feed:
             new, at = self.typed[probe["seen"]:], probe["seen"]

@@ -20,7 +20,8 @@
 #          on the responsible human's direction; the board's session
 #          commands (k3-read among them), which write in the directory that
 #          K3_RUN_ROOT names, some in the private store K3_ENV_STORE names
-#          too, and `k3-card-write` on the card; `board-evidence` and
+#          too, and `k3-card-write` and `k3-card-rewrite` on the card;
+#          `board-evidence` and
 #          `k3-sitting-record`, which add a new board record under
 #          mvp/results/; `claim-ledger render`, which rewrites the ledger's
 #          pages under mvp/docs/ from its JSON source; `rc-record`, which
@@ -85,6 +86,19 @@
 #                                      in DIR, each by its pinned size and
 #                                      SHA-256 (k3/published-pins.txt),
 #                                      then each step of mvp/k3/
+#   ./mvp k3-gate-same K3_ROUND=NAME[,NAME...]
+#                                      at a release's candidate, after its
+#                                      check, board gate, and card images:
+#                                      the gate's record compared with the
+#                                      round of board runs, the sittings'
+#                                      records mvp/results/NAME (k3/frame.mk)
+#   ./mvp k3-rehearsal [BE_MVP_QEMU_CONSOLE_TICKS=N]
+#                                      M11-B's rehearsal under QEMU, never
+#                                      in check: each image that the board
+#                                      runs, in its board form, the last
+#                                      line BE_MVP_K3_REHEARSAL:
+#                                      (k3/firmware.mk); N=2083, a console
+#                                      at the board's rate
 #   ./mvp k3-firmware [FIRMWARE_GIT=...]
 #                                      M11-B's board firmware configuration
 #                                      built without a tree and checked
@@ -94,17 +108,30 @@
 #                                      IMAGE, from the board gate's FIT and
 #                                      environment and the published files
 #                                      in DIR (k3/card.mk), never in check
-#   ./mvp k3-card-write K3_CARD_IMAGE=IMAGE K3_CARD_DEVICE=BYID \
-#       K3_RUN_ROOT=DIR [K3_CARD_CONFIRM=HEX]
+#   ./mvp k3-card-write K3_CARD_IMAGE=IMAGE K3_CARD_BYTES=N \
+#       K3_CARD_DEVICE=BYID K3_RUN_ROOT=DIR [K3_CARD_CONFIRM=HEX] \
+#       [K3_CARD_FIRST_USE=human-authorized]
 #                                      the USB card reader BYID's dry run,
-#                                      or, with the dry run's HEX, the
-#                                      write of the whole card (human)
-#   ./mvp k3-card-readback K3_CARD_IMAGE=IMAGE K3_CARD_DEVICE=BYID \
-#       K3_RUN_ROOT=DIR
+#                                      with what the card holds, or, with
+#                                      the dry run's HEX, the write of the
+#                                      whole card of N bytes (human); a
+#                                      card that holds another's data only
+#                                      with his word, K3_CARD_FIRST_USE
+#   ./mvp k3-card-rewrite K3_CARD_IMAGE=IMAGE K3_CARD_FROM=OLD \
+#       K3_CARD_BYTES=N K3_CARD_DEVICE=BYID K3_RUN_ROOT=DIR \
+#       [K3_CARD_CONFIRM=HEX]
+#                                      a card that holds OLD's card image:
+#                                      the dry run, or, with its HEX, the
+#                                      blocks in which IMAGE's differs
+#                                      compared with OLD's, written, and
+#                                      the whole card read back (human)
+#   ./mvp k3-card-readback K3_CARD_IMAGE=IMAGE K3_CARD_BYTES=N \
+#       K3_CARD_DEVICE=BYID K3_RUN_ROOT=DIR
 #                                      the whole card read back through
 #                                      BYID, each region compared (human)
-#   ./mvp k3-sitting STEP K3_SITTING=first|second K3_RUN_ROOT=DIR
-#                                      M11-B's sittings, one step at a time
+#   ./mvp k3-sitting STEP K3_SITTING=NAME K3_RUN_ROOT=DIR
+#                                      a sitting (mvp/k3/session.mk's), one
+#                                      step at a time
 #                                      (tools/k3-sitting.py; human,
 #                                      present): STEP status, begin,
 #                                      preflight, stage, reading-N,
@@ -114,7 +141,7 @@
 #                                      K3_HUMAN_SAID (when he said it),
 #                                      K3_REHEARSAL, K3_SITTING_RESUME, and
 #                                      K3_CARD_DEVICE
-#   ./mvp k3-sitting-record K3_SITTING=first|second K3_RUN_ROOT=DIR
+#   ./mvp k3-sitting-record K3_SITTING=NAME K3_RUN_ROOT=DIR
 #                                      the sitting's record
 #   ./mvp k3-read K3_RUN_ROOT=DIR      M13-2's read session (human): each
 #                                      read of tools/k3-read-list.txt over
@@ -351,19 +378,33 @@ k3-board-gate)
 	extra=(K3_PUBLISHED)
 	later k3-board-gate M11-B1 "$@"
 	;;
+k3-gate-same)
+	extra=(K3_ROUND)
+	later k3-gate-same M11-B1 "$@"
+	;;
 k3-firmware)
 	later k3-firmware M11-B1 "$@"
+	;;
+k3-rehearsal)
+	extra=(BE_MVP_QEMU_CONSOLE_TICKS)
+	later k3-rehearsal M11-B1 "$@"
 	;;
 k3-card)
 	extra=(K3_CARD_IMAGE K3_CARD_BYTES K3_PUBLISHED)
 	later k3-card M11-B1 "$@"
 	;;
 k3-card-write)
-	extra=(K3_CARD_IMAGE K3_CARD_DEVICE K3_CARD_CONFIRM)
+	extra=(K3_CARD_IMAGE K3_CARD_BYTES K3_CARD_DEVICE K3_CARD_CONFIRM
+		K3_CARD_FIRST_USE)
 	later k3-card-write M11-B1 "$@"
 	;;
+k3-card-rewrite)
+	extra=(K3_CARD_IMAGE K3_CARD_FROM K3_CARD_BYTES K3_CARD_DEVICE
+		K3_CARD_CONFIRM)
+	later k3-card-rewrite M11-B1 "$@"
+	;;
 k3-card-readback)
-	extra=(K3_CARD_IMAGE K3_CARD_DEVICE)
+	extra=(K3_CARD_IMAGE K3_CARD_BYTES K3_CARD_DEVICE)
 	later k3-card-readback M11-B1 "$@"
 	;;
 k3-sitting)

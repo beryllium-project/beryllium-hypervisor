@@ -2168,6 +2168,9 @@ runs of the M11 candidate on the COM260. What exists is the tools, each
 tested under emulation or on files, and the addendum's two sittings,
 each of which was run twice: its first run stopped, and its second
 passed.
+MVP 2.0's runs on that board have a
+[plan of their own](../../planning/mvp-2.0-board-plan.md): ten images in
+two more sittings, `mvp2-a` and `mvp2-b`, with the same tools.
 **The first sitting's first run (2026-11-20) stopped at its first boot
 from the card**, before any line of the project's firmware reached the
 console; `mvp/results/20261120-com260-m11b-first/` is its record.
@@ -2219,9 +2222,10 @@ own sign-off; their records are board records under `mvp/results/`.
 - **Sixteen harts, and plain PMP.** The monitor uses harts 0 to 2; the
   firmware's tree parks harts 3 to 15. The published tree's CPUs list
   no Smepmp.
-- **GCC's images alone**, and four of them: `two-guests-off` in the
-  first sitting (the boundary off), and `anchor` and two hostile-monitor
-  images in the second (the boundary on).
+- **GCC's images alone.** In the addendum's two sittings, four of them:
+  `two-guests-off` in the first (the boundary off), and `anchor` and two
+  hostile-monitor images in the second (the boundary on). In MVP 2.0's
+  two, the ten of its plan, each with the boundary on.
 
 ### The board's firmware
 
@@ -2372,7 +2376,8 @@ clean tree. Its steps, each with a record of its own:
 1. the published files, each by its pinned size and SHA-256;
 2. the recipe on the published tree, made twice and compared;
 3. the board's description against that tree;
-4. the tree of each of the four images;
+4. the tree of each image under test (the table in
+   `mvp/k3/common.mk`);
 5. the firmware in the board's configuration, built once for each
    image with its tree built in;
 6. each image's expected tables and root regions, from its own
@@ -2387,6 +2392,33 @@ Everything that a sitting reads is under
 `build/mvp/k3/gate/images/IMAGE/`. With `MVP_K3_PUBLISHED` set,
 `evaluate` also runs the gate in the evaluator, and requires its
 outputs to equal the host's gate's, byte for byte.
+
+One round of board runs serves a release when each image of the
+release's candidate passed on the board with the candidate's bytes. An
+image may pass in a later sitting than the others, after a fix of that
+image alone. At the candidate, after its `check`, its board gate, and
+its card images (one for each image and size of card that a `card` line
+pins):
+
+```sh
+./mvp/mvp k3-gate-same K3_ROUND=NAME[,NAME...]
+```
+
+Each `NAME` is one of the round's sittings' records under
+`mvp/results/`, whose `mvp/bundle.txt` gives each image's result in
+that sitting (`image=NAME result=PASS`, `FAIL`, or `NOT-RUN`). Each
+record must match its manifest, and its `gate.txt`, tool lock, and
+sitting pins must be the candidate's, the `gate.txt` but for its
+commit. Each image must have passed in at least one of the records; in
+each record where it passed, its outputs in the gate's list must equal
+the record's line for line, and every boot of it must have run its
+board image, with its `board.json`. Each image's firmware, and its card
+image made again for each pinned size, must be of their pins, and its
+board image the one that the candidate's `check` built. A boot of an
+image in a record where the image did not pass is listed as not
+counted, and compared with nothing. Each difference is a `FAIL` line
+that names it, in `build/mvp/k3/gate/same.txt`, whose last line counts
+the images that passed.
 
 ### The hostile-monitor images for the board
 
@@ -2431,18 +2463,33 @@ is written on the board.
    facts, the card's size among them, and writes nothing.
 3. The card image, for that size: `./mvp/mvp k3-card
    K3_CARD_IMAGE=IMAGE K3_CARD_BYTES=N
-   K3_PUBLISHED=/absolute/path/to/published`. Its line goes into
-   `sitting-pins.txt` as `card IMAGE sha256=… bytes=N`, and the pins
-   are committed.
-4. The dry run again. It prints the regions that the write would
-   write, an access rule for this one reader, the one command that
-   installs the rule and the one that removes it, and a confirmation
-   value. The responsible human runs the install command.
+   K3_PUBLISHED=/absolute/path/to/published`, in
+   `build/mvp/k3/card/N/IMAGE/`. Its line goes into `sitting-pins.txt`
+   as `card IMAGE sha256=… bytes=N`, and the pins are committed. An
+   image has one such line for each size of card that it goes on.
+4. The dry run again, with `K3_CARD_BYTES=N`. It prints the regions
+   that the write would write, an access rule for this one reader, the
+   one command that installs the rule and the one that removes it, and
+   a confirmation value. The responsible human runs the install
+   command.
 5. The write: the same command with `K3_CARD_CONFIRM=HEX`. Another
    card, another reader, or the same card taken out and put back gives
    another confirmation, and the write is refused.
-6. The read-back: `./mvp/mvp k3-card-readback …`. Every byte of the
-   card is read and compared.
+6. The read-back: `./mvp/mvp k3-card-readback …`, with
+   `K3_CARD_BYTES=N`. Every byte of the card is read and compared.
+
+A card of ours that holds one image's card image is given another's by
+the blocks in which the two differ, in one insertion: `./mvp/mvp
+k3-card-rewrite K3_CARD_IMAGE=NEW K3_CARD_FROM=OLD K3_CARD_BYTES=N
+K3_CARD_DEVICE=… K3_RUN_ROOT=…`, a dry run, then the same command with
+its `K3_CARD_CONFIRM=HEX`. Both card images must be pinned for that
+size. It reads those blocks from the card and compares them with OLD's
+card image: if any differs, or cannot be read, the rewrite is refused
+and writes nothing. Then it writes NEW's blocks, the backup table last,
+and reads the whole card back against NEW's card image. Every byte
+outside those blocks is the same in both images, so the rewrite's
+record, `rewrite-NEW-K.txt`, stands for OLD's read-back after its
+session and for NEW's before its first use.
 
 The tools refuse to run as root.
 
@@ -2453,14 +2500,15 @@ session is every boot between one card's insertion and its removal.
 `mvp/tools/k3-sitting.py` drives a sitting one step at a time:
 
 ```sh
-./mvp/mvp k3-sitting STEP K3_SITTING=first|second \
+./mvp/mvp k3-sitting STEP K3_SITTING=NAME \
     K3_RUN_ROOT=/absolute/path/to/sitting K3_SERIAL_LOG=/path/to/log
 ```
 
-The steps are `begin`, `preflight`, `stage`, `reading-0`; for each
-session S, `card-in-S`, its boots `boot-S.1` and on, `card-out-S`, and
-`reading-S`; then `end`. `status` shows each step's state and contacts
-nothing.
+`NAME` is a sitting of `mvp/k3/session.mk`: `first` and `second` are
+the addendum's, and `mvp2-a` and `mvp2-b` MVP 2.0's. The steps are
+`begin`, `preflight`, `stage`, `reading-0`; for each session S,
+`card-in-S`, its boots `boot-S.1` and on, `card-out-S`, and `reading-S`;
+then `end`. `status` shows each step's state and contacts nothing.
 
 - `begin` and `card-in-S` take the human's word (`K3_WORD`), and they
   and `card-out-S` the time of his statement (`K3_HUMAN_SAID`).
@@ -2474,17 +2522,60 @@ nothing.
   The digests stay in a private store; the record says `equal` or
   `different`.
 - While a card is recorded as in the slot, the console tool types
-  nothing. Each boot is one reset by the dongle. Its capture is judged
-  before the next reset, by `mvp/tests/check-capture.py --mode card`.
+  nothing, with one exception: for a shell image, the console tool types
+  the lines of the image's session file, and no others, under item 8 of
+  the board policy, into the running monitor alone, never during the
+  boot chain. The plan names that file, `begin` holds it to the one that
+  the image's expectation names, and the card's line in the ledger names
+  it by path and SHA-256, which the console tool computes again before
+  it types a key. Each boot is one reset by the dongle. Its capture is
+  judged before the next reset, by `mvp/tests/check-capture.py --mode
+  card`, with what was typed.
+- A run that never ends is an image's failure, for every image. The
+  form's findings that no commit record followed the monitor's last
+  line, and that no hart committed, say only that nothing printed the
+  records, and are passed over; a record printed, or any other finding
+  of the board, the card, or the chain, is a stop. The next step is the
+  session's next boot, or the card out; no spare boot follows it. A
+  stop's text names the first finding that made it one.
+- In a shell image's boot, after such a run, the typist is stopped
+  first, and seen to have stopped, before the boot is judged; if it
+  cannot be seen to stop, the sitting stops. A banner while it types is
+  a stop of the board; any other stop of the typist is recorded, and the
+  form judges what was typed.
+- An image passes only once its card has been read back. `card-in`
+  records the card that it admits: the write or rewrite record, the
+  card's size, and its SHA-256. After the card is out, the last
+  read-back that names that record, or the last rewrite from the image,
+  of that card, closes the session: equal where it passed, different
+  where it found the card not its image. `end` and `status` print a line
+  for each image, `PASS`, `PENDING`, `FAIL`, or `NOT-RUN`, with `card=`:
+  a pass needs `card=equal`; before the read-back it is `PENDING`
+  (`card=unread`), and a card that differs leaves it `NOT-RUN`
+  (`card=different`). After the last read-backs, `status` gives the
+  sitting's verdicts, and the record takes the same ones; it is refused
+  while a card is unread.
+- He may end a sitting early, after any of its images: once the card
+  is out and the flash has been read, `end` with his word for it,
+  `K3_WORD=human-authorized:end-early`, and its time, `K3_HUMAN_SAID`.
+  Its record keeps `early=card-in-N` beside the images' lines, the
+  images that did not run are `NOT-RUN`, and they run in a later
+  sitting; the sitting's record says `result=closed early=card-in-N`.
+  The word serves nowhere else: within a session, after a stop, once
+  every session has run, or with any other step, it is refused.
 - The workstation's USB bus is read before a card goes in, before a
   reading, and at each boot's judgement. The boot ROM's download
   device there means that the ROM did not take the card; it, or a
   fastboot interface, stops the sitting.
 - A step that stops names its stop of the addendum and leaves the
-  board as it is. A stopped step may be taken up once
-  (`K3_SITTING_RESUME=STEP`); a step that stops twice is not tried a
-  third time. After a stop, what remains is that step again, or the
-  close-out: the card out, the closing reading, and `end`.
+  board as it is. A stop of the board (B and a number, `j`, 10 for a
+  banner while a session types, or 12 for an unexplained banner) is
+  not taken up again, named or not: only the close-out follows (the
+  card out, the closing reading, and `end`), and a close-out step that
+  stops the board is not run again either. Any other stopped step may
+  be taken up once (`K3_SITTING_RESUME=STEP`); a step that stops twice
+  is not tried a third time. After such a stop, what remains is that
+  step again, or the close-out.
 
 **A boot that stops.** A boot from a card can leave the board hung,
 with no prompt and no end. The console tool admits a reset of such a
@@ -2497,15 +2588,17 @@ board only where it reads three things itself:
 
 Its reason is `card-hang` where the boot showed no U-Boot banner, and
 `card-uboot-hang` where it showed one and never started the monitor.
-The driver asks for it, for the closing reading and for a boot taken
-up again, by what the session's last boot showed. A refusal makes no
-reset, stops the step, and returns the sitting to the responsible
-human. That is what happens after a boot that showed the boot ROM's
-lines and no SPL banner: without that banner the tools do not take
-the boot for a card's. The console tool's header says why such a
-reset cuts short nothing that must finish, whichever stage of the
-card's chain is running; the console can fall silent while the boot
-goes on.
+The driver asks for it, for the closing reading, by what the session's
+last boot showed; such a boot is a stop of the board, never taken up
+again. A refusal makes no reset, stops the step, and returns the
+sitting to the responsible human. That is what happens after a boot
+that showed the boot ROM's lines and no SPL banner: without that
+banner the tools do not take the boot for a card's. The stop then says
+what follows: he takes the card out and presses the board's own reset
+button, the board starts its own Linux, and a new sitting begins. The
+console tool's header says why such a reset cuts short nothing that
+must finish, whichever stage of the card's chain is running; the
+console can fall silent while the boot goes on.
 
 The form names a refused boot's stop by the earliest stage that the
 boot did not reach: the boot ROM took the NOR, or no SPL banner (B4);
@@ -2531,7 +2624,9 @@ lines of a boot from a card; the SPL's banner; the firmware's banner,
 with the fields that follow from the build equal to `board.json`'s,
 the root regions line by line, and the PMP's count and grain at the
 plan's thresholds; U-Boot's lines; the load; the monitor's lines, by
-the rules that judge them under QEMU; and M-mode's commit records.
+the rules that judge them under QEMU, a shell image's with the keys
+typed, the nonce, and the session file, as MVP 1.0's typed runs were
+judged; and M-mode's commit records.
 `mvp/tests/test-k3-form.py` tests it on captures built from parts,
 with made-up values and no line of a real log.
 
@@ -2543,7 +2638,7 @@ three boots of the first sitting's second run gave them. The banner's
 heap line must show the description's heap, 256 KiB, with at least its
 floor, 64 KiB, free.
 
-After a sitting, `./mvp/mvp k3-sitting-record K3_SITTING=first|second
+After a sitting, `./mvp/mvp k3-sitting-record K3_SITTING=NAME
 K3_RUN_ROOT=…` makes its record under `mvp/results/`. It judges each
 boot again from the kept inputs, and it refuses a record that holds a
 digest of the flash, a USB ID, the reader's link, or the workstation's
@@ -2568,8 +2663,10 @@ host name or paths.
   Python's `-B` stops a tool writing such files, not reading them.
   Remove them, and run the step again.
 
-`check` runs both sittings whole on stand-ins of the board, the
-dongle, the console, the reader, and the gate (`k3-session-check`).
+`check` runs the addendum's two sittings whole on stand-ins of the
+board, the dongle, the console, the reader, and the gate, and the rules
+that MVP 2.0's sittings add in sittings made for them
+(`k3-session-check`).
 
 ### What this section does not show
 

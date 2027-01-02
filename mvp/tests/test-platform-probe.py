@@ -10,15 +10,23 @@ region, both domain windows, and the shared pages, M1's channel page their
 first) on the COM260's /proc/iomem and FDT reservations as B7 recorded them
 (bringup/k3-b7/results/20261008-com260/preflight.txt) and as M0's board
 record holds them (mvp/results/20261025-com260/preflight.txt), and on
-synthetic overlaps.
+synthetic overlaps; and (the board campaign's audit, F9) the extents of
+the images under test's partition descriptors beyond that list, as
+tools/gen-partition.py makes each descriptor: the same region rule on
+them, on those records and on M11-B's second sitting's, their report, and
+the old list unchanged for M11-B's images; and descriptor_inputs(), each
+file that the descriptors are made from.
 
   test-platform-probe.py"""
 
+import contextlib
 import hashlib
 import importlib.util
+import io
 import pathlib
 import struct
 import sys
+import tempfile
 
 sys.dont_write_bytecode = True
 HERE = pathlib.Path(__file__).resolve().parent
@@ -423,6 +431,228 @@ def probe_reports_the_fdt_reservations():
     assert lines[0] == ("fdt_reserved=0x101000000-0x101001000,"
                         "0x2fe000000-0x300000000"), lines
     assert lines[1].startswith("refusing: machine is x86_64"), lines
+
+
+# M11-B's second sitting's preflight before its sessions (its record's
+# MANIFEST.sha256 pins it), the last board record of the layout's list.
+M11B_PREFLIGHT = HERE.parent / "results" / "20261122-com260-m11b-second" / \
+    "mvp" / "preflight-before.txt"
+M11B_PREFLIGHT_SHA256 = \
+    "b54fa84bea7ea2efe155ea2bb295cf3c46a12cf1d88514807d4ee636d01e353a"
+MVP = HERE.parent
+SPEC = importlib.util.spec_from_file_location(
+    "gen_partition", MVP / "tools" / "gen-partition.py")
+generator = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(generator)
+HELD = [(low, high) for _, low, high in probe.staging_regions(LAYOUT)]
+MORE = probe.named_regions(LAYOUT_HEADER)
+
+
+def descriptor(scenario, image):
+    """IMAGE's descriptor of SCENARIO, made here by the generator."""
+    return generator.descriptor(generator.strict_json(
+        MVP / "scenarios" / scenario / "scenario.json"),
+        generator.parse_layout(LAYOUT_HEADER), image)
+
+
+def rows(value):
+    """(name, low, high, content) of a descriptor's extents."""
+    return [(row["name"], int(row["base"], 16), int(row["base"], 16) +
+             int(row["size"], 16), row["content"]) for row in value["extents"]]
+
+
+def held(low, high):
+    return any(start <= low and high <= end for start, end in HELD)
+
+
+@check
+def the_images_extents_beyond_the_list():
+    """Each image under test's descriptor, made by the generator: every one
+    of its extents is held by one of the layout's list or is one of
+    descriptor_regions()', each of which is an extent of its image's
+    descriptor, held by none of the list, and once; among them every
+    extent of remap's states and of restart's pristine copy."""
+    images = probe.images_under_test(MVP / "k3")
+    found = probe.descriptor_regions(LAYOUT_HEADER)
+    ranges = [(low, high) for _, _, low, high in found]
+    assert len(set(ranges)) == len(ranges) and not any(
+        held(low, high) for low, high in ranges), found
+    made = {image: rows(descriptor(scenario, name))
+            for image, scenario, name in images}
+    for image, extent, low, high in found:
+        assert (extent, low, high) in [row[:3] for row in made[image]], \
+            (image, extent)
+    contents = set()
+    for image, extents in made.items():
+        for name, low, high, content in extents:
+            assert held(low, high) or (low, high) in ranges, (image, name)
+            if not held(low, high):
+                contents.add((image, content))
+    assert {("remap", "gstage-states"), ("restart", "pristine-copy")} <= \
+        contents, contents
+    assert MORE == [(f"{image}:{extent}", low, high)
+                    for image, extent, low, high in found], MORE
+
+
+@check
+def m11b_images_keep_the_old_list():
+    """M11-B's images with a descriptor, anchor and its two hostile-monitor
+    images (the anchor scenario's): every extent held by the layout's list,
+    so theirs is the old list; two-guests-off has none (the boundary
+    off)."""
+    for name in ("anchor", "breach-g1", "breach-c"):
+        assert all(held(low, high) for _, low, high, _ in rows(
+            descriptor("anchor", name))), name
+
+
+def m11b_preflight():
+    """M11-B's second sitting's preflight, pinned."""
+    data = M11B_PREFLIGHT.read_bytes()
+    assert hashlib.sha256(data).hexdigest() == M11B_PREFLIGHT_SHA256, \
+        f"{M11B_PREFLIGHT} differs from its record"
+    return data.decode("utf-8")
+
+
+@check
+def recorded_preflights_leave_the_descriptors_extents_free():
+    """B7's, M0's, and M11-B's preflights pass the region rule with the
+    descriptors' extents, each on its own line, after the old list's."""
+    for name, text in (("B7", recorded_preflight()), ("M0", m0_preflight()),
+                       ("M11-B", m11b_preflight())):
+        findings, report = probe.region_report(text, LAYOUT, MORE)
+        old = probe.region_report(text, LAYOUT)[1]
+        assert not findings and report[:8] == old[:8] and \
+            report[8:-1] == [f"region {region}=0x{low:x}-0x{high:x} "
+                             "result=free" for region, low, high in MORE] \
+            and report[-1] == old[-1], (name, findings, report)
+
+
+@check
+def a_reservation_in_a_descriptors_extent_stops():
+    """For each extent beyond the list (remap's states, restart's pristine
+    copy): a /proc/iomem child or an FDT reservation inside it, or over
+    either edge, stops the rule, naming it, its line busy, where the old
+    list alone passes; just outside, where no extent lies, nothing stops."""
+    everything = HELD + [(low, high) for _, low, high in MORE]
+    for name, low, high in MORE:
+        for start, end in ((low, low + 0x1000), (high - 0x1000, high),
+                           (low - 0x1000, low + 0x1000),
+                           (high - 0x1000, high + 0x1000)):
+            for iomem, reserved in ((with_child(start, end), []),
+                                    (B7_IOMEM, [(start, end)])):
+                findings, report = probe.region_findings(
+                    iomem, reserved, LAYOUT, MORE)
+                assert any(finding.startswith(
+                    f"{name} 0x{low:x}-0x{high:x} holds the ")
+                    for finding in findings), (name, hex(start), findings)
+                assert f"region {name}=0x{low:x}-0x{high:x} result=busy" \
+                    in report, report
+                if not any(begin < end and start < finish
+                           for begin, finish in HELD):
+                    assert not probe.region_findings(
+                        iomem, reserved, LAYOUT)[0], (name, hex(start))
+        for start, end in ((low - 0x1000, low), (high, high + 0x1000)):
+            if any(begin < end and start < finish
+                   for begin, finish in everything):
+                continue
+            assert not region_stops(with_child(start, end)), hex(start)
+            assert not probe.region_findings(
+                B7_IOMEM, [(start, end)], LAYOUT, MORE)[0], hex(start)
+
+
+@check
+def region_check_takes_the_descriptors():
+    """region-check, as k3-preflight.sh runs it: its lines hold the
+    descriptors' extents; descriptors that cannot be made are a stop; and
+    extents prints them, one line each."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        status = probe.main(["platform-probe.py", "region-check",
+                             str(LAYOUT_HEADER), str(B7_PREFLIGHT)])
+    lines = out.getvalue().splitlines()
+    assert status == 0 and lines[-1] == "region_check=PASS" and all(
+        f"region {name}=0x{low:x}-0x{high:x} result=free" in lines
+        for name, low, high in MORE), lines
+    made = probe.named_regions
+
+    def broken(path):
+        raise generator.Refused("a scenario that cannot be read")
+    probe.named_regions, out = broken, io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            status = probe.main(["platform-probe.py", "region-check",
+                                 str(LAYOUT_HEADER), str(B7_PREFLIGHT)])
+    finally:
+        probe.named_regions = made
+    assert status == 1 and out.getvalue().splitlines() == [
+        "stop: the images' descriptors: a scenario that cannot be read",
+        "region_check=STOP"], out.getvalue()
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        status = probe.main(["platform-probe.py", "extents",
+                             str(LAYOUT_HEADER)])
+    assert status == 0 and out.getvalue().splitlines() == [
+        f"{name} 0x{low:x} 0x{high:x}" for name, low, high in MORE], \
+        out.getvalue()
+
+
+@check
+def the_descriptors_inputs_named():
+    """descriptor_inputs() names each file that descriptor_regions() reads
+    beside the layout, once: the generator, common.mk's table, and each
+    image's scenario. In a tree of links to those alone the list is this
+    tree's, and without any one of them it cannot be made."""
+    inputs = probe.descriptor_inputs()
+    assert inputs[:2] == ["tools/gen-partition.py", "k3/common.mk"] and \
+        inputs[2:] == list(dict.fromkeys(
+            f"scenarios/{scenario}/scenario.json" for _, scenario, _ in
+            probe.images_under_test(MVP / "k3"))), inputs
+    with tempfile.TemporaryDirectory() as scratch:
+        def tree(number, left_out=None):
+            root = pathlib.Path(scratch) / str(number)
+            for path in inputs:
+                if path != left_out:
+                    (root / path).parent.mkdir(parents=True, exist_ok=True)
+                    (root / path).symlink_to(MVP / path)
+            return root
+        assert probe.descriptor_regions(LAYOUT_HEADER, tree(0)) == \
+            probe.descriptor_regions(LAYOUT_HEADER)
+        for number, path in enumerate(inputs, 1):
+            try:
+                probe.descriptor_regions(LAYOUT_HEADER, tree(number, path))
+            except OSError:
+                continue
+            raise AssertionError(f"the list made without {path}")
+
+
+@check
+def the_table_is_read_whole():
+    """images_under_test() reads common.mk's table: each image's scenario
+    and descriptor; an image without either, or no images, is refused."""
+    text = (MVP / "k3" / "common.mk").read_text(encoding="utf-8")
+
+    class Table:
+        def __init__(self, source):
+            self.source = source
+
+        def __truediv__(self, name):
+            return self
+
+        def read_text(self, encoding):
+            return self.source
+    images = probe.images_under_test(Table(text))
+    assert images == probe.images_under_test(MVP / "k3") and \
+        ("remap", "remap", "remap") in images and \
+        ("k3-breach-g1", "anchor", "breach-g1") in images, images
+    for old, new in (("K3B_SCENARIO_remap :=", "K3B_SCENARIOX :="),
+                     ("K3B_DESCRIPTOR_restart :=", "K3B_DESCRIPTORX :="),
+                     ("K3B_IMAGES :=", "K3B_IMAGESX :=")):
+        assert old in text, old
+        try:
+            probe.images_under_test(Table(text.replace(old, new)))
+        except ValueError:
+            continue
+        raise AssertionError(f"a table with {new} accepted")
 
 
 def main(argv):

@@ -2,11 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 James Morris <jmorris@namei.org>
 """M11-B's frame: the source policy of mvp/k3/ and of the board's new
-tools, and the board gate's first step and record.
+tools, the board gate's first step and record, and the comparison of a
+candidate's gate with the round of board runs.
 
   k3-frame.py check [--root DIR]
   k3-frame.py published --pins FILE --dir DIR --out FILE
   k3-frame.py record --gate DIR --pins FILE STEP...
+  k3-frame.py same --gate DIR --round DIR [--round DIR...] --pins FILE
+                   --cards DIR --check FILE --lock FILE --out FILE
   k3-frame.py --self-test --scratch DIR
 
 Purpose: planning/mvp-m11-board-addendum.md (B-1, B-10) puts M11-B's
@@ -27,9 +30,15 @@ mvp/k3/, no symbolic link, executable, or script, and outside fixtures/
 only .mk and .txt files with the header and .json files that parse; the
 three pins files present (published-pins.txt, sitting-pins.txt, and
 firmware-pins.txt), their lines of their forms (sitting-pins.txt's
-`firmware` and `card` lines), each name of a kind once, and
+`firmware` and `card` lines), each name of a kind once (a card's name
+once for each size), and
 published-pins.txt pinning at least one file; observed.json named by no
 fragment but session.mk, and sitting-pins.txt by none but card.mk; the
+images under test (common.mk's K3B_IMAGES), distinct, each with its whole
+row, a variable of each of ROWS, assigned once, in common.mk alone, and not
+empty, a session file for a `-shell` image and for no other, a form of
+first or second, and a staged name of the card environment's form
+(tools/k3-env.sh) and its own, and no row for an image not under test; the
 header in each new mvp/tools/k3-* and mvp/tests/test-k3-*; and, in all of
 these but the fixtures, none of the words that the claim's phrasing rules
 keep out.
@@ -40,9 +49,45 @@ as passing, into --out, a new file. record (k3-board-gate) requires each
 named step's record, ending in its PASS line, and no other; then writes
 images.sha256, gate.txt, and MANIFEST.sha256 beside them.
 
+same (k3-gate-same) shows, at a release's candidate, that each image
+that its board gate made passed on the board with the same bytes, in a
+sitting of the round of board runs, whose sittings' records under
+mvp/results/ are the --round directories, so that the round serves the
+candidate. Each record must verify against its MANIFEST.sha256, and the
+gate's record against its own; each output that the gate's images.sha256
+lists must be as it lists it now. In every record: the gate's gate.txt
+equal to the record's mvp/gate/gate.txt but for its one source_commit=
+line; the tool lock (--lock) the record's mvp/tool-lock.conf, byte for
+byte; the sitting pins (--pins) of the SHA-256 that its mvp/bundle.txt
+names; and the gate's outputs that belong to no image that it made
+equal to the record's, in mvp/gate/images.sha256, line for line. A
+record's bundle.txt gives the result of each image of its plan, each
+image once, in a line `image=NAME result=PASS|FAIL|NOT-RUN
+boots=PASSED/PLANNED spares=USED`. For each image that the gate made
+(--gate's images/IMAGE/): at least one record in which it passed; in
+each of those, its outputs (k3/gate/images/IMAGE/) equal to the
+record's, line for line; every boot of its plan passed (PASSED equal to
+PLANNED, at least one), and as many of its boots there of verdict=PASS
+(boot-*/run.txt's) as PLANNED, each of its board.json's board image
+(image_sha256) and of that board.json (board_json_sha256); its boots of
+another verdict, each listed as not counted, as many as USED; its
+firmware (fw_dynamic.bin) of its `firmware IMAGE` pin's SHA-256 and
+size; its card image, made again for each size of card that a `card
+IMAGE` pin names (--cards' SIZE/IMAGE/card.img), of that pin's, and at
+least one such pin; and its board image the one that the candidate's
+check listed (--check, the development bundle's images.sha256), and its
+file, measured under the build, of that SHA-256. A boot of an image in a
+record where the image did not pass is listed as not counted, and
+compared with nothing; a boot of an image that the gate did not make is
+a difference. Each difference
+is a FAIL line that names what differs; the record, --out, a new file
+that names no directory, ends with the verdict and the count of the
+images that passed.
+
 Trust: it opens the published files read-only, without blocking on one
 that is not a regular file, and writes only its outputs and its scratch.
-Scope: M11-B's frame. Exit 0 pass, 1 fail or refused, 2 usage.
+Scope: M11-B's frame, and the board's gate at a candidate. Exit 0 pass, 1
+fail or refused, 2 usage.
 """
 
 import argparse
@@ -50,6 +95,7 @@ import contextlib
 import hashlib
 import importlib.util
 import io
+import itertools
 import json
 import os
 import pathlib
@@ -94,6 +140,27 @@ SKIPPED = re.compile(r" *(?:ifn?eq|ifn?def|else|endif|endef|export|"
                      r"unexport|override|vpath|-?include|sinclude)"
                      r"(?:[ \t(]|$)")
 OPERATOR = re.compile(r":::?=|::?=|[?+!]?=|::?")
+# An image's row (common.mk), K3B_<ROW>_<IMAGE> each, and a shell image's
+# session file; the forms of an image's name and of its staged name.
+ROWS = ("SCENARIO", "DESCRIPTOR", "FORM", "BOARD_IMAGE", "ELF", "EXPECT",
+        "REFERENCE", "STAGED")
+SESSION_FILE = "SESSION_FILE"
+IMAGE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+STAGED = re.compile(r"be-mvp-[a-z0-9]+(?:-[a-z0-9]+)*-gcc\.img")
+ASSIGNED = re.compile(r"(K3B_[A-Za-z0-9_-]+) *::?= *(.*)")
+# k3-gate-same: where a sitting's record keeps the gate's record, the tool
+# lock, and its summary, whose line for each image of its plan gives the
+# image's result and its boots (tools/evidence.py's, by k3-sitting.py's
+# rule); its boots' records; a gate.txt's commit; and an image's output,
+# under k3/gate/images/IMAGE/.
+SAME = "k3-gate-same"
+ROUND_GATE, ROUND_LOCK, ROUND_BUNDLE = "mvp/gate", "mvp/tool-lock.conf", \
+    "mvp/bundle.txt"
+RESULT = re.compile(rf"image=({IMAGE.pattern}) result=(PASS|FAIL|NOT-RUN) "
+                    r"boots=([0-9]+)/([0-9]+) spares=([0-9]+)")
+BOOT = re.compile(r"boot-[0-9.]+-a[0-9]+")
+COMMIT_LINE = re.compile(r"source_commit=[0-9a-f]{40}")
+OUTPUT = re.compile(r"k3/gate/images/([^/]+)/.+")
 
 
 def load(name, file):
@@ -113,8 +180,10 @@ class Refused(Exception):
 
 def pins(path, kind, required=False):
     """{name: (SHA-256, bytes)} of PATH's `KIND NAME sha256=HEX bytes=N`
-    lines, or {(KIND, name): ...} when KIND is a tuple of kinds; comments
-    and blank lines aside, any other line is refused."""
+    lines, or {(KIND, name): ...} when KIND is a tuple of kinds, and then
+    {("card", name, bytes): ...} for a card image, of which a name may
+    have one line for each size; comments and blank lines aside, any other
+    line is refused."""
     kinds, found = kind if isinstance(kind, tuple) else (kind,), {}
     for number, line in enumerate(path.read_text(
             encoding="utf-8").splitlines(), 1):
@@ -127,8 +196,11 @@ def pins(path, kind, required=False):
                 f"`{each} NAME sha256=HEX bytes=N`" for each in kinds))
         key = match.group(1, 2) if isinstance(kind, tuple) else \
             match.group(2)
+        if isinstance(kind, tuple) and key[0] == "card":
+            key += (int(match.group(4)),)
         if key in found:
-            shown = " ".join(key) if isinstance(key, tuple) else key
+            shown = " ".join(key[:2]) + (f" of {key[2]} bytes" if len(
+                key) > 2 else "") if isinstance(key, tuple) else key
             raise Refused(f"{path.name} names {shown} twice")
         found[key] = (match.group(3), int(match.group(4)))
     if required and not found:
@@ -231,6 +303,66 @@ def fragment(path, text):
         if name in text and path.name != owner]
 
 
+def table(fragments):
+    """The problems of the images under test, in FRAGMENTS ({name: text}
+    of mvp/k3/'s fragments): common.mk's K3B_IMAGES and each image's row."""
+    rows, where = {}, {}
+    for name, text in fragments.items():
+        for line in re.sub(r"\\\n", " ", text).split("\n"):
+            found = ASSIGNED.fullmatch(
+                re.split(r"(?<!\\)#", line, maxsplit=1)[0].rstrip())
+            if found:
+                rows.setdefault(found.group(1), []).append(
+                    found.group(2).strip())
+                where.setdefault(found.group(1), set()).add(name)
+    if len(rows.get("K3B_IMAGES", [])) != 1 or \
+            where["K3B_IMAGES"] != {"common.mk"}:
+        return ["mvp/k3/common.mk does not assign K3B_IMAGES once"]
+    listed, problems, staged = rows["K3B_IMAGES"][0].split(), [], {}
+    if not listed or len(set(listed)) != len(listed) or \
+            not all(IMAGE.fullmatch(image) for image in listed):
+        problems.append("K3B_IMAGES is not distinct names of images")
+    kinds = ROWS + (SESSION_FILE,)
+    for name, values in sorted(rows.items()):
+        kind = next((kind for kind in kinds
+                     if name.startswith(f"K3B_{kind}_")), None)
+        if kind is None:
+            continue
+        image = name[len(f"K3B_{kind}_"):]
+        if image not in listed:
+            problems.append(f"assigns {name}, a row of {image}, which is "
+                            "not under test")
+        elif where[name] != {"common.mk"}:
+            problems.append(f"assigns {name} outside common.mk")
+        elif len(values) > 1:
+            problems.append(f"assigns {name} twice")
+        elif not values[0]:
+            continue
+        elif kind == SESSION_FILE and not image.endswith("-shell"):
+            problems.append(f"gives {image} a session file, but it is not "
+                            "a shell image")
+        elif kind == "FORM" and values[0] not in ("first", "second"):
+            problems.append(f"gives {image} the form {values[0]}, not "
+                            "first or second")
+        elif kind == "STAGED" and not (STAGED.fullmatch(values[0]) and
+                                       len(values[0]) <= 44):
+            problems.append(f"gives {image} the staged name {values[0]}, "
+                            "not of its form")
+        elif kind == "STAGED":
+            staged.setdefault(values[0], []).append(image)
+    problems += [f"gives {' and '.join(images)} one staged name, {name}"
+                 for name, images in staged.items() if len(images) > 1]
+    for image in listed:
+        wanted = ROWS + ((SESSION_FILE,) if image.endswith("-shell")
+                         else ())
+        lacking = [f"K3B_{kind}_{image}" for kind in wanted
+                   if not any(rows.get(f"K3B_{kind}_{image}", []))]
+        if lacking:
+            problems.append(f"gives {image} no {', '.join(lacking)}")
+    return [f"mvp/k3/common.mk {problem}" if problem[0].islower() else
+            f"mvp/k3/common.mk: {problem}" for problem in problems]
+
+
 def kept(path, top):
     """The problems of a file under mvp/k3/ but its fixtures; TOP, whether
     it lies in mvp/k3/ itself."""
@@ -290,6 +422,9 @@ def check(root):
             problems += kept(path, path.parent == k3)
         findings += [f"{path.relative_to(root)} {problem}"
                      for problem in problems]
+    if (k3 / "common.mk").is_file():
+        findings += table({path.name: path.read_text(encoding="utf-8")
+                           for path in sorted(k3.glob("*.mk"))})
     tools = [path for path in sorted((mvp / "tools").glob("k3-*")) +
              sorted((mvp / "tests").glob("test-k3-*"))
              if str(path.relative_to(mvp)) not in EARLIER]
@@ -395,6 +530,330 @@ def record(gate, pins_path, steps):
             file.write(text)
     EVIDENCE.write_manifest(directory)
     print(last)
+
+
+def listing(path):
+    """{path: SHA-256} of an images.sha256 PATH, or why it cannot be read,
+    naming no directory."""
+    try:
+        return EVIDENCE.read_manifest(path)
+    except OSError as error:
+        return f"{path.name} cannot be read: {error.strerror}"
+    except (EVIDENCE.Refused, UnicodeDecodeError) as error:
+        return f"{path.name} cannot be read: " + str(error).replace(
+            str(path), path.name)
+
+
+def checked(directory):
+    """EVIDENCE.verify's findings on DIRECTORY, naming no directory, or
+    None."""
+    return "; ".join(finding.replace(f"{directory}/", "") for finding in
+                     EVIDENCE.verify(directory)) or None
+
+
+def text_of(path):
+    """PATH's text, or None if it is not a file that reads as UTF-8."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+class Uncounted(str):
+    """A boot that same lists, and compares with nothing."""
+
+
+def lists_against(ours, theirs):
+    """[a difference] of OURS, the gate's images.sha256 lines of one image
+    or of none, {path: SHA-256} in their order, against THEIRS, the
+    round's lines of the same: line for line."""
+    differences = [f"{path}: " + (
+        "only in the gate's" if path not in theirs else
+        "only in the round's" if path not in ours else
+        f"the gate's {ours[path]}, the round's {theirs[path]}")
+        for path in sorted(set(ours) | set(theirs))
+        if ours.get(path) != theirs.get(path)]
+    if not differences and list(ours) != list(theirs):
+        differences.append("the same lines, in another order")
+    return differences
+
+
+def owners(listed, images):
+    """{IMAGE, or None: {path: SHA-256}} of an images.sha256's LISTED, each
+    in its order: an output under k3/gate/images/IMAGE/ is IMAGE's, for
+    each of the gate's IMAGES, and any other belongs to no image."""
+    found = {}
+    for path, digest in listed.items():
+        match = OUTPUT.fullmatch(path)
+        found.setdefault(match.group(1) if match and match.group(1) in
+                         images else None, {})[path] = digest
+    return found
+
+
+def gates_against(ours, theirs):
+    """[a difference] of the gate's gate.txt text OURS against the round's,
+    THEIRS (None if it cannot be read), but for their source_commit=
+    lines, one in each."""
+    kept = []
+    for whose, text in (("the gate's", ours), ("the round's", theirs)):
+        lines = (text or "").splitlines()
+        commits = [line for line in lines if line.startswith(
+            "source_commit=")]
+        if len(commits) != 1 or not COMMIT_LINE.fullmatch(commits[0]):
+            return [f"{whose} has not one source_commit= line of its form"]
+        kept.append([line for line in lines if line != commits[0]])
+    return [f"line {number}, source_commit= aside: the gate's `{mine}`, "
+            f"the round's `{other}`" for number, (mine, other) in enumerate(
+                itertools.zip_longest(*kept, fillvalue="(none)"), 1)
+            if mine != other]
+
+
+def against_round(record, gate_text, lock, pins_sha):
+    """[(what, a difference, or None for none)] of the gate's GATE_TEXT,
+    the tool lock's SHA-256 LOCK, and the sitting pins' PINS_SHA against
+    the round's sitting record RECORD, which every named round shares."""
+    found = [("gate.txt", difference) for difference in gates_against(
+        gate_text, text_of(record / ROUND_GATE / "gate.txt")) or [None]]
+    theirs = measure(record / ROUND_LOCK)
+    theirs = theirs[1] if isinstance(theirs, tuple) else theirs
+    found.append(("tool lock", None if theirs == lock else "the round's "
+                  f"{ROUND_LOCK} is {theirs}, the candidate's {lock}"))
+    theirs = None
+    if (record / ROUND_BUNDLE).is_file():
+        with contextlib.suppress(OSError, UnicodeDecodeError):
+            theirs = EVIDENCE.run_fields(record / ROUND_BUNDLE).get(
+                "sitting_pins_sha256")
+    found.append(("sitting pins", None if theirs == pins_sha else "the "
+                  f"round's {ROUND_BUNDLE} names sitting_pins_sha256={theirs}"
+                  f", the candidate's pins are {pins_sha}"))
+    return [(f"round {record.name}: {what}", difference)
+            for what, difference in found]
+
+
+def results_of(record):
+    """({image: PASS, FAIL, or NOT-RUN}, {image: (PASSED, PLANNED, USED)},
+    [(what, a difference)]) of the round's sitting record RECORD: its
+    bundle.txt's line for each image of its plan, image=NAME result=RESULT
+    boots=PASSED/PLANNED spares=USED, each image once."""
+    what, found, rows = f"round {record.name}: {ROUND_BUNDLE}", {}, []
+    counts = {}
+    text = text_of(record / ROUND_BUNDLE)
+    for number, line in enumerate((text or "").splitlines(), 1):
+        if not line.startswith("image="):
+            continue
+        match = RESULT.fullmatch(line)
+        if not match:
+            rows.append((what, f"line {number} is not image=NAME "
+                         "result=PASS|FAIL|NOT-RUN boots=PASSED/PLANNED "
+                         "spares=USED"))
+        elif match.group(1) in found:
+            rows.append((what, f"gives {match.group(1)}'s result twice"))
+        else:
+            found[match.group(1)] = match.group(2)
+            counts[match.group(1)] = tuple(map(int, match.group(3, 4, 5)))
+    if not found and not rows:
+        rows.append((what, "cannot be read" if text is None else
+                     "gives no image's result (image=NAME result=)"))
+    return found, counts, rows
+
+
+def boots_of(record):
+    """([(boot, run.txt's fields)], [(what, a difference)]) of the round's
+    sitting record RECORD: each boot's record, boot-S.B-aN/, with its
+    run.txt; one that stopped before its capture has none, and is not
+    counted."""
+    boots, found = [], []
+    for entry in sorted(record.iterdir()):
+        if not entry.name.startswith("boot-"):
+            continue
+        what = f"round {record.name}: {entry.name}"
+        if not BOOT.fullmatch(entry.name) or not entry.is_dir():
+            found.append((what, "is not a boot's record of its form"))
+        elif (entry / "run.txt").is_file():
+            try:
+                boots.append((entry.name, EVIDENCE.run_fields(
+                    entry / "run.txt")))
+            except (OSError, UnicodeDecodeError) as error:
+                found.append((what, "run.txt cannot be read: " + (
+                    error.strerror if isinstance(error, OSError) else
+                    str(error))))
+    return boots, found
+
+
+def image_rows(gate, image, pins_found, cards, check):
+    """([(what, a difference, or None)], BOARD) of the gate's IMAGE: its
+    firmware, and its card image made again for each size of card that it
+    has a pin for, against their pins PINS_FOUND; and its board image
+    against the check's images.sha256 CHECK. BOARD is (the board image's
+    SHA-256, board.json's), or None where board.json gives no board
+    image."""
+    directory = gate / "images" / image
+    sizes = sorted(key[2] for key in pins_found if key[:2] == ("card",
+                                                               image))
+    found = [] if sizes else [(f"image {image}: card", f"no `card {image}` "
+                               "pin")]
+    for what, path, pinned in [
+            ("firmware", directory / "fw_dynamic.bin",
+             pins_found.get(("firmware", image)))] + [
+            (f"card of {size} bytes", cards / str(size) / image / "card.img",
+             pins_found[("card", image, size)]) for size in sizes]:
+        made = measure(path)
+        found.append((f"image {image}: {what}", None if isinstance(
+            made, tuple) and pinned == (made[1], made[0]) else (
+                f"{path.name} is {made}" if isinstance(made, str) else
+                f"sha256={made[1]} bytes={made[0]}, " + (
+                    f"pinned sha256={pinned[0]} bytes={pinned[1]}" if pinned
+                    else f"and no `firmware {image}` pin"))))
+    try:
+        data = (directory / "board.json").read_bytes()
+        entry = json.loads(data)["board_image"]
+        file, digest = entry["file"], entry["sha256"]
+    except (OSError, TypeError, ValueError, KeyError):
+        found.append((f"image {image}: board image", "board.json gives no "
+                      "board image"))
+        return found, None
+    found.append((f"image {image}: board image", None if check.get(
+        file) == digest else f"the check's images.sha256 gives "
+        f"{check.get(file)} for {file}, board.json {digest}"))
+    made = measure(gate.parent.parent / file)
+    made = made[1] if isinstance(made, tuple) else made
+    found.append((f"image {image}: board image's file", None if
+                  made == digest else f"{file} is {made}, board.json gives "
+                  f"{digest}"))
+    return found, (digest, hashlib.sha256(data).hexdigest())
+
+
+def boots_against(image, record, ran, board, counts, others):
+    """[(what, a difference, or None)] of IMAGE's boots in the round's
+    record RECORD, where it passed, by its bundle line's COUNTS (PASSED,
+    PLANNED, USED): every boot of its plan passed, at least one; RAN,
+    [(boot, run.txt's fields)] of its boots of verdict=PASS, as many as
+    PLANNED, each of the gate's BOARD, (the board image's SHA-256,
+    board.json's), where board.json gives one; and OTHERS, the number of
+    its boots of another verdict, USED."""
+    what = f"image {image}: boots in round {record}"
+    passed, planned, spares = counts
+    found = [] if passed == planned > 0 else [
+        f"bundle.txt gives boots={passed}/{planned}: not every boot of its "
+        "plan passed"]
+    if len(ran) != planned:
+        found.append(f"{len(ran)} of its boots there passed, its plan's "
+                     f"{planned}")
+    if others != spares:
+        found.append(f"{others} of its boots there of another verdict, "
+                     f"bundle.txt's spares={spares}")
+    if board is not None:
+        found += [f"{boot}/run.txt gives {key}={fields.get(key)}, not "
+                  f"{want}" for boot, fields in ran for key, want in zip((
+                      "image_sha256", "board_json_sha256"), board)
+                  if fields.get(key) != want]
+    return [(what, difference) for difference in found or [None]]
+
+
+def same(gate, rounds, pins_path, cards, check, lock, out):
+    """k3-gate-same: the gate at GATE against the round's sitting records
+    ROUNDS: each image that it made against the rounds in which the image
+    passed, at least one, and the rest against every round; each
+    difference a FAIL line, and each boot of an image in a round where it
+    did not pass listed as not counted; the record OUT written; True if
+    none differs."""
+    if not rounds or not all(record.is_dir() for record in rounds):
+        raise Refused("each --round is not a sitting's record")
+    if len({record.name for record in rounds}) != len(rounds):
+        raise Refused("a --round is named twice")
+    gate_text = text_of(gate / "record" / "gate.txt")
+    listed = listing(gate / "record" / "images.sha256")
+    if gate_text is None or isinstance(listed, str):
+        raise Refused(f"{gate} holds no gate's record: run k3-board-gate "
+                      "first")
+    pins_found = pins(pins_path, ("firmware", "card"))
+    check_found = listing(check)
+    if isinstance(check_found, str):
+        raise Refused(f"the check's list: {check_found}")
+    lock_sha, pins_sha = EVIDENCE.file_sha(lock), EVIDENCE.file_sha(
+        pins_path)
+    images = sorted(path.name for path in (gate / "images").iterdir()
+                    if path.is_dir())
+    ours = owners(listed, images)
+    rows = [("gate's record", checked(gate / "record"))]
+    for path, digest in sorted(listed.items()):
+        found = measure(gate.parent.parent / path)
+        now = found[1] if isinstance(found, tuple) else found
+        rows.append((f"gate's output {path}", None if now == digest else
+                     f"is {now}, images.sha256 lists {digest}"))
+    results, counts, lists, ran, others = {}, {}, {}, {}, {}
+    for record in rounds:
+        name = record.name
+        rows.append((f"round {name}: record", checked(record)))
+        theirs = listing(record / ROUND_GATE / "images.sha256")
+        if isinstance(theirs, str):
+            rows.append((f"round {name}: images.sha256", theirs))
+        else:
+            lists[name] = owners(theirs, images)
+            rows += [(f"round {name}: outputs of no image", difference)
+                     for difference in lists_against(ours.get(
+                         None, {}), lists[name].get(None, {})) or [None]]
+        rows += against_round(record, gate_text, lock_sha, pins_sha)
+        results[name], counts[name], more = results_of(record)
+        rows += more
+        found, more = boots_of(record)
+        rows += more
+        for boot, fields in found:
+            image = fields.get("image")
+            if image not in images:
+                rows.append((f"round {name}: {boot}", f"is of {image}, "
+                             "which the gate did not make"))
+            elif results[name].get(image) != "PASS":
+                rows.append((f"round {name}: {boot}", Uncounted(
+                    f"{image} did not pass in {name}")))
+            elif fields.get("verdict") != "PASS":
+                verdict = (fields.get("verdict") or "none").split()[0]
+                rows.append((f"round {name}: {boot}", Uncounted(
+                    f"{image}'s boot of verdict {verdict}")))
+                others[(image, name)] = others.get((image, name), 0) + 1
+            else:
+                ran.setdefault((image, name), []).append((boot, fields))
+    passed = 0
+    for image in images:
+        won = [record.name for record in rounds
+               if results[record.name].get(image) == "PASS"]
+        passed += bool(won)
+        rows.append((f"image {image}: a pass on the board" + (
+            f" in {', '.join(won)}" if won else ""), None if won else
+            "no round named passed it"))
+        more, board = image_rows(gate, image, pins_found, cards, check_found)
+        rows += more
+        for name in won:
+            if name in lists:
+                rows += [(f"image {image}: outputs in round {name}",
+                          difference) for difference in lists_against(
+                              ours.get(image, {}), lists[name].get(
+                                  image, {})) or [None]]
+            rows += boots_against(image, name, ran.get((image, name), []),
+                                  board, counts[name][image],
+                                  others.get((image, name), 0))
+    uncounted = sum(isinstance(difference, Uncounted)
+                    for _, difference in rows)
+    failed = sum(difference is not None for _, difference in rows) - \
+        uncounted
+    lines = [f"{what}: " + ("PASS" if difference is None else
+                            f"not counted: {difference}" if isinstance(
+                                difference, Uncounted) else
+                            f"FAIL {difference}")
+             for what, difference in rows] + [
+        f"BE_MVP_K3_GATE[{SAME}]: {'FAIL' if failed else 'PASS'} "
+        f"images={len(images)} passed={passed} rounds={len(rounds)} "
+        f"boots={sum(map(len, ran.values()))} not_counted={uncounted}" +
+        (f" failed={failed}" if failed else "")]
+    text = "\n".join(lines) + "\n"
+    try:
+        with open(out, "x", encoding="utf-8") as file:
+            file.write(text)
+    except FileExistsError as error:
+        raise Refused(f"{out} exists; k3-gate-same removes it first") from \
+            error
+    print(text, end="")
+    return not failed
 
 
 def self_test(scratch):
@@ -544,9 +1003,12 @@ def self_test(scratch):
         ("a firmware pin and a card pin for one image", lambda t: put(
             t / k3 / "sitting-pins.txt",
             head + card.replace("card", "firmware", 1) + card), None),
-        ("a second card pin for one image", lambda t: put(
+        ("a second card pin for one image and size", lambda t: put(
             t / k3 / "sitting-pins.txt", head + card + card),
-         "names card x twice"),
+         "names card x of 1 bytes twice"),
+        ("card pins for one image of two sizes", lambda t: put(
+            t / k3 / "sitting-pins.txt", head + card + card.replace(
+                "bytes=1", "bytes=2")), None),
         ("a card pin among the published ones", lambda t: put(
             t / k3 / "published-pins.txt",
             head + "card" + first[len("published"):] + "\n"),
@@ -563,6 +1025,45 @@ def self_test(scratch):
         ("a word under mvp/k3/", lambda t: edit(
             t / k3 / "tree.mk", "\nendif\n", f"\nendif\n# an {word} card\n"),
          "tree.mk holds"),
+        ("an image under test without a row", lambda t: edit(
+            t / k3 / "common.mk", "K3B_IMAGES := ", "K3B_IMAGES := x "),
+         "gives x no K3B_SCENARIO_x, K3B_DESCRIPTOR_x, K3B_FORM_x"),
+        ("an image's monitor left out", lambda t: edit(
+            t / k3 / "common.mk", "\nK3B_ELF_anchor := ", "\nK3B_ELFX := "),
+         "gives anchor no K3B_ELF_anchor"),
+        ("an image's staged name empty", lambda t: edit(
+            t / k3 / "common.mk", "K3B_STAGED_anchor := be-mvp-anchor-gcc",
+            "K3B_STAGED_anchor := #"), "gives anchor no K3B_STAGED_anchor"),
+        ("a shell image without its session file", lambda t: edit(
+            t / k3 / "common.mk", "\nK3B_SESSION_FILE_anchor-shell := ",
+            "\nK3B_SESSIONX := "), "gives anchor-shell no K3B_SESSION_"),
+        ("a session file for a scenario image", lambda t: edit(
+            t / k3 / "common.mk", "\n\n# The board gate's",
+            "\nK3B_SESSION_FILE_anchor := x\n\n# The board gate's"),
+         "gives anchor a session file, but"),
+        ("a row for an image not under test", lambda t: edit(
+            t / k3 / "common.mk", "\n\n# The board gate's",
+            "\nK3B_ELF_x := x\n\n# The board gate's"),
+         "assigns K3B_ELF_x, a row of x, which is not"),
+        ("a row assigned twice", lambda t: edit(
+            t / k3 / "common.mk", "\n\n# The board gate's",
+            "\nK3B_FORM_anchor := second\n\n# The board gate's"),
+         "assigns K3B_FORM_anchor twice"),
+        ("a row assigned in another fragment", lambda t: edit(
+            t / k3 / "tree.mk", "\nendif\n", "\nendif\nK3B_ELF_remap := x\n"),
+         "assigns K3B_ELF_remap outside common.mk"),
+        ("a form of no sitting", lambda t: edit(
+            t / k3 / "common.mk", "K3B_FORM_anchor := second",
+            "K3B_FORM_anchor := third"), "gives anchor the form third"),
+        ("a staged name not of its form", lambda t: edit(
+            t / k3 / "common.mk", "be-mvp-anchor-gcc.img",
+            "be-mvp-anchor-clang.img"), "gives anchor the staged name"),
+        ("two images with one staged name", lambda t: edit(
+            t / k3 / "common.mk", "be-mvp-remap-gcc.img",
+            "be-mvp-restart-gcc.img"), "gives remap and restart one staged"),
+        ("an image named twice", lambda t: edit(
+            t / k3 / "common.mk", "K3B_IMAGES := ",
+            "K3B_IMAGES := anchor "), "K3B_IMAGES is not distinct"),
     ]
     for label, mutate, expected in mutations:
         top = tree(re.sub(r"\W+", "-", label))
@@ -708,11 +1209,481 @@ def self_test(scratch):
     case("mvp/mvp: an include other than the frame's is refused",
          status == 2 and "BE_MVP_MAKE_CONTROL: FAIL" in output)
 
+    same_tests(scratch / "same", case, put)
     shutil.rmtree(scratch, ignore_errors=True)
     failed = results.count(False)
     print(f"{TAG}_SELF_TEST: {'FAIL' if failed else 'PASS'} "
           f"cases={len(results)}")
     return 1 if failed else 0
+
+
+def same_tests(scratch, case, put):
+    """same on a made-up candidate's gate of two images, with its cards
+    made again, its check's list, the tool lock, and the sitting pins, and
+    two sittings' records of the round, each image passing in one: every
+    comparison holds where the gate.txt files differ in their
+    source_commit= lines alone; an image that failed in one round with
+    other bytes and passed in another with the candidate's passes, its
+    boots in the first listed and not counted; and each difference below
+    fails by its own line. same refuses a gate without its record, a
+    --round that is no directory or is named twice, a check's list that
+    cannot be read, and a record that exists."""
+    def sha(data):
+        return hashlib.sha256(data).hexdigest()
+
+    def listed(gate):
+        return "".join(f"{sha(path.read_bytes())}  "
+                       f"{path.relative_to(gate.parent.parent)}\n"
+                       for path in sorted((gate / "images").rglob("*"))
+                       if path.is_file())
+
+    gate_text = "".join(f"{line}\n" for line in (
+        "schema=be-mvp-k3-gate-v1", "source_commit={}", "source_tree=clean",
+        f"published_pins_sha256={'2' * 64}", "steps=k3-gate-published",
+        "step_k3-gate-published=BE_MVP_K3_GATE[k3-gate-published]: PASS "
+        "files=1", "images=6", "BE_MVP_K3_GATE: PASS steps=1 images=6"))
+    made = {"anchor": b"a", "k3-breach-g1": b"b"}
+    boards = {image: json.dumps({"image": image, "board_image": {
+        "file": f"gcc/{image}/be-mvp-boot.img", "sha256": sha(byte * 64)}})
+        + "\n" for image, byte in made.items()}
+
+    def pinned(sizes):
+        return "# made up\n" + "".join(
+            f"firmware {image} sha256={sha(byte * 100)} bytes=100\n" +
+            "".join(f"card {image} sha256={sha(byte * size)} bytes={size}\n"
+                    for size in sizes) for image, byte in made.items())
+    names = ("20270105-com260-a", "20270105-com260-b")
+    # Each round's plan, with each image's result: anchor passed in the
+    # first, k3-breach-g1 in the second, whose one boot of anchor stopped
+    # before its capture.
+    plans = {names[0]: {"anchor": ("PASS", "boot-1.1-a1")},
+             names[1]: {"k3-breach-g1": ("PASS", "boot-2.1-a1"),
+                        "anchor": ("NOT-RUN", "boot-3.1-a1")}}
+
+    def world(label, sizes=(4096,)):
+        """A candidate and a round whose every comparison holds, with a
+        card image of each of SIZES for each image."""
+        top = scratch / label
+        build = top / "build"
+        gate = build / "k3" / "gate"
+        for image, byte in made.items():
+            directory = gate / "images" / image
+            put(build / f"gcc/{image}/be-mvp-boot.img", byte * 64)
+            put(directory / "fw_dynamic.bin", byte * 100)
+            put(directory / f"{image}.dtb", byte * 10)
+            put(directory / "board.json", boards[image])
+            for size in sizes:
+                put(build / "k3/card" / str(size) / image / "card.img",
+                    byte * size)
+        put(build / "evidence/check/images.sha256", "".join(
+            f"{sha(byte)}  gcc/{image}/be-mvp-boot.img\n" for image, byte in (
+                ("x", b"x"), *((image, byte * 64) for image, byte in
+                               made.items()))))
+        put(gate / "record/steps/k3-gate-published.txt",
+            "BE_MVP_K3_GATE[k3-gate-published]: PASS files=1\n")
+        put(gate / "record/images.sha256", listed(gate))
+        put(gate / "record/gate.txt", gate_text.format("1" * 40))
+        EVIDENCE.write_manifest(gate / "record")
+        pins_text = pinned(sizes)
+        put(top / "pins.txt", pins_text)
+        put(top / "tool-lock.conf", "lock\n")
+        for name, commit in zip(names, "34"):
+            record = top / "results" / name
+            put(record / "mvp/gate/gate.txt", gate_text.format(commit * 40))
+            put(record / "mvp/gate/images.sha256", listed(gate))
+            put(record / "mvp/gate/board-json.sha256", "made up\n")
+            put(record / "mvp/tool-lock.conf", "lock\n")
+            put(record / "mvp/bundle.txt", "schema=be-mvp-evidence-v1\n"
+                f"sitting_pins_sha256={sha(pins_text.encode())}\n" + "".join(
+                    f"image={image} result={result} boots="
+                    f"{int(result == 'PASS')}/1 spares=0\n"
+                    for image, (result, _) in plans[name].items()))
+            for image, (result, boot) in plans[name].items():
+                put(record / boot / "reset.txt", "made up\n")
+                if result == "PASS":
+                    put(record / boot / "run.txt", f"run={boot}\nimage="
+                        f"{image}\nimage_sha256={sha(made[image] * 64)}\n"
+                        "board_json_sha256="
+                        f"{sha(boards[image].encode())}\nverdict=PASS\n")
+            EVIDENCE.write_manifest(record)
+        return top
+
+    def compare(top, rounds=None):
+        """(verdict, the record) of same on TOP's world, or (None, why it
+        was refused); a verdict is None too if the record is not what was
+        printed."""
+        build = top / "build"
+        printed = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(printed):
+                passed = same(build / "k3/gate", rounds or sorted(
+                    (top / "results").iterdir()), top / "pins.txt",
+                    build / "k3/card", build / "evidence/check/images.sha256",
+                    top / "tool-lock.conf", top / "same.txt")
+        except (Refused, OSError) as error:
+            return None, f"refused {error}"
+        text = (top / "same.txt").read_text(encoding="utf-8")
+        return passed if text == printed.getvalue() else None, text
+
+    def change(path, old, new, seal=None):
+        """PATH's text with OLD made NEW, and SEAL's manifest made again."""
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace(old, new), encoding="utf-8")
+        if seal:
+            EVIDENCE.write_manifest(seal)
+        return old in text
+
+    def relisted(top):
+        """TOP's gate record made again from its outputs, as the gate
+        would make it."""
+        gate = top / "build/k3/gate"
+        put(gate / "record/images.sha256", listed(gate))
+        EVIDENCE.write_manifest(gate / "record")
+        return True
+
+    one, two = (f"results/{name}" for name in names)
+    dtb = "build/k3/gate/images/anchor/anchor.dtb"
+    old_dtb, new_dtb = sha(b"a" * 10), sha(b"a" * 9 + b"!")
+    card = "build/k3/card/4096/anchor/card.img"
+    board = f"board.json {sha(b'a' * 64)}"
+    anchor_boot = f"image_sha256={sha(b'a' * 64)}"
+
+    def result(top, where, image, verdict):
+        """IMAGE's result in the round WHERE made VERDICT, its one planned
+        boot passed with PASS, else not."""
+        path = top / where / "mvp/bundle.txt"
+        text = path.read_text(encoding="utf-8")
+        path.write_text(re.sub(
+            rf"(?m)^image={image} result=\S+ boots=[0-9]+/",
+            f"image={image} result={verdict} boots="
+            f"{int(verdict == 'PASS')}/", text), encoding="utf-8")
+        EVIDENCE.write_manifest(top / where)
+        return f"\nimage={image} result=" in text
+
+    def other_bytes(top):
+        """The first round's anchor of other bytes than the candidate's:
+        one of its outputs, and its boot's board image."""
+        return change(top / one / "mvp/gate/images.sha256",
+                      f"{old_dtb}  k3/gate/images/anchor/",
+                      f"{new_dtb}  k3/gate/images/anchor/") and change(
+            top / one / "boot-1.1-a1/run.txt", anchor_boot,
+            f"image_sha256={'0' * 64}", top / one)
+
+    def passed_later(top):
+        """anchor passed in the second round, with the candidate's
+        bytes."""
+        put(top / two / "boot-3.1-a1/run.txt", "run=boot-3.1-a1\nimage="
+            f"anchor\n{anchor_boot}\nboard_json_sha256="
+            f"{sha(boards['anchor'].encode())}\nverdict=PASS\n")
+        return result(top, two, "anchor", "PASS")
+
+    passed, text = compare(world("same-pass"))
+    case("same: each image passed in a round with the gate's bytes, and "
+         "every comparison holds, the gate.txt files differing in their "
+         "source_commit= lines alone", passed is True and text.endswith(
+             f"BE_MVP_K3_GATE[{SAME}]: PASS images=2 passed=2 rounds=2 "
+             "boots=2 not_counted=0\n") and "FAIL" not in text and
+         f"round {names[1]}: gate.txt: PASS\n" in text and
+         f"image anchor: a pass on the board in {names[0]}: PASS\n" in text
+         and f"image anchor: outputs in round {names[0]}: PASS\n" in text
+         and f"image anchor: boots in round {names[0]}: PASS\n" in text and
+         "image anchor: card of 4096 bytes: PASS\n" in text)
+    passed, text = compare(world("same-pass-sizes", (4096, 8192)))
+    case("same: an image's card images of two sizes, each made again and "
+         "of its pin", passed is True and "FAIL" not in text and all(
+             f"image {image}: card of {size} bytes: PASS\n" in text
+             for image in made for size in (4096, 8192)))
+    top = world("passed-with-a-spare")
+    put(top / one / "boot-1.2-a1/run.txt", "run=boot-1.2-a1\nimage=anchor\n"
+        f"{anchor_boot}\nverdict=FAIL class=margin x\n")
+    changed = change(top / one / "mvp/bundle.txt", "anchor result=PASS "
+                     "boots=1/1 spares=0", "anchor result=PASS boots=1/1 "
+                     "spares=1", top / one)
+    passed, text = compare(top)
+    case("same: a spare boot in place of one of another verdict: passes, "
+         "that boot listed, not counted", changed and passed is True and
+         f"round {names[0]}: boot-1.2-a1: not counted: anchor's boot of "
+         "verdict FAIL\n" in text and f"image anchor: boots in round "
+         f"{names[0]}: PASS\n" in text and "image anchor: board image's "
+         "file: PASS\n" in text and text.endswith(
+             " PASS images=2 passed=2 rounds=2 boots=2 not_counted=1\n"))
+    top = world("passed-in-no-round")
+    changed = result(top, one, "anchor", "FAIL")
+    passed, text = compare(top)
+    case("same: an image that passed in no round named: fails, naming it, "
+         "and its boots there listed, not counted", changed and
+         passed is False and "image anchor: a pass on the board: FAIL no "
+         "round named passed it\n" in text and f"round {names[0]}: "
+         f"boot-1.1-a1: not counted: anchor did not pass in {names[0]}\n" in
+         text and text.endswith(" images=2 passed=1 rounds=2 boots=1 "
+                                "not_counted=1 failed=1\n"))
+    top = world("passed-later")
+    changed = other_bytes(top) and result(top, one, "anchor", "FAIL") and \
+        passed_later(top)
+    passed, text = compare(top)
+    case("same: an image that failed in one round with other bytes and "
+         "passed in another with the candidate's: passes, its boots in the "
+         "first not counted", changed and passed is True and
+         f"image anchor: a pass on the board in {names[1]}: PASS\n" in text
+         and f"image anchor: outputs in round {names[1]}: PASS\n" in text and
+         f"round {names[0]}: boot-1.1-a1: not counted: anchor did not pass "
+         f"in {names[0]}\n" in text and text.endswith(
+             " PASS images=2 passed=2 rounds=2 boots=2 not_counted=1\n"))
+    top = world("passed-apart")
+    changed = other_bytes(top) and passed_later(top)
+    passed, text = compare(top)
+    case("same: an image that passed in two rounds with different bytes: "
+         "fails, naming the outputs and the boot of the round with others",
+         changed and passed is False and f"image anchor: a pass on the "
+         f"board in {names[0]}, {names[1]}: PASS\n" in text and
+         f"image anchor: outputs in round {names[0]}: FAIL k3/gate/images/"
+         f"anchor/anchor.dtb: the gate's {old_dtb}, the round's {new_dtb}\n"
+         in text and f"image anchor: boots in round {names[0]}: FAIL "
+         f"boot-1.1-a1/run.txt gives image_sha256={'0' * 64}, not "
+         f"{sha(b'a' * 64)}\n" in text and
+         f"image anchor: outputs in round {names[1]}: PASS\n" in text and
+         text.endswith(" images=2 passed=2 rounds=2 boots=3 not_counted=0 "
+                       "failed=2\n"))
+    for label, mutate, expected in (
+            ("one changed output of the gate", lambda t: put(
+                t / dtb, b"a" * 9 + b"!") and relisted(t),
+             f"image anchor: outputs in round {names[0]}: FAIL k3/gate/"
+             f"images/anchor/anchor.dtb: the gate's {new_dtb}, the round's "
+             f"{old_dtb}"),
+            ("an output changed after the gate listed it", lambda t: put(
+                t / dtb, b"a" * 9 + b"!"),
+             "gate's output k3/gate/images/anchor/anchor.dtb: FAIL is "
+             f"{new_dtb}, images.sha256 lists {old_dtb}"),
+            ("an output of no image only in the round's list", lambda t:
+             change(t / one / "mvp/gate/images.sha256", "/anchor.dtb\n",
+                    f"/anchor.dtb\n{'0' * 64}  k3/gate/images/x.bin\n",
+                    t / one),
+             f"round {names[0]}: outputs of no image: FAIL k3/gate/images/"
+             "x.bin: only in the round's"),
+            ("an output of no image only in the gate's list", lambda t: put(
+                t / "build/k3/gate/images/x.bin", b"x") and relisted(t),
+             f"round {names[1]}: outputs of no image: FAIL k3/gate/images/"
+             "x.bin: only in the gate's"),
+            ("an output of an image that the gate did not make", lambda t:
+             change(t / one / "mvp/gate/images.sha256", "/anchor.dtb\n",
+                    f"/anchor.dtb\n{'0' * 64}  k3/gate/images/te-poc/x.bin\n",
+                    t / one),
+             f"round {names[0]}: outputs of no image: FAIL k3/gate/images/"
+             "te-poc/x.bin: only in the round's"),
+            ("an image's output only in the gate's list", lambda t: put(
+                t / "build/k3/gate/images/anchor/x.bin", b"x") and
+             relisted(t),
+             f"image anchor: outputs in round {names[0]}: FAIL k3/gate/"
+             "images/anchor/x.bin: only in the gate's"),
+            ("the round's list in another order", lambda t: put(
+                t / one / "mvp/gate/images.sha256", "".join(reversed((
+                    t / one / "mvp/gate/images.sha256").read_text(
+                        encoding="utf-8").splitlines(True)))) and
+             EVIDENCE.write_manifest(t / one),
+             f"image anchor: outputs in round {names[0]}: FAIL the same "
+             "lines, in another order"),
+            ("a round's record without the gate's list", lambda t: (
+                t / one / "mvp/gate/images.sha256").unlink() or
+             EVIDENCE.write_manifest(t / one),
+             f"round {names[0]}: images.sha256: FAIL images.sha256 cannot "
+             "be read: No such file or directory\n"),
+            ("a gate.txt that differs beyond source_commit=", lambda t:
+             change(t / two / "mvp/gate/gate.txt", "2" * 64, "5" * 64,
+                    t / two),
+             f"round {names[1]}: gate.txt: FAIL line 3, source_commit= "
+             f"aside: the gate's `published_pins_sha256={'2' * 64}`, the "
+             f"round's `published_pins_sha256={'5' * 64}`"),
+            ("a round's gate.txt without its source_commit=", lambda t:
+             change(t / two / "mvp/gate/gate.txt",
+                    f"source_commit={'4' * 40}\n", "", t / two),
+             f"round {names[1]}: gate.txt: FAIL the round's has not one "
+             "source_commit= line of its form"),
+            ("a round's gate.txt whose source_commit= is no commit",
+             lambda t: change(t / two / "mvp/gate/gate.txt",
+                              f"source_commit={'4' * 40}",
+                              f"source_commit={'4' * 39}", t / two),
+             f"round {names[1]}: gate.txt: FAIL the round's has not one "
+             "source_commit= line of its form"),
+            ("another tool lock", lambda t: change(
+                t / one / "mvp/tool-lock.conf", "lock", "other", t / one),
+             f"round {names[0]}: tool lock: FAIL the round's "
+             f"mvp/tool-lock.conf is {sha(b'other' + bytes([10]))}"),
+            ("other sitting pins", lambda t: change(
+                t / two / "mvp/bundle.txt", "sitting_pins_sha256=",
+                f"sitting_pins_sha256={'0' * 64}#", t / two),
+             f"round {names[1]}: sitting pins: FAIL the round's "
+             "mvp/bundle.txt names sitting_pins_sha256="),
+            ("a round's record that does not verify", lambda t: change(
+                t / one / "mvp/gate/board-json.sha256", "made", "changed"),
+             f"round {names[0]}: record: FAIL mvp/gate/board-json.sha256 "
+             "has changed"),
+            ("a round's record without its manifest", lambda t: (
+                t / one / "MANIFEST.sha256").unlink() is None,
+             f"round {names[0]}: record: FAIL MANIFEST.sha256 is missing"),
+            ("a gate's record that does not verify", lambda t: change(
+                t / "build/k3/gate/record/steps/k3-gate-published.txt",
+                "files=1", "files=2"),
+             "gate's record: FAIL steps/k3-gate-published.txt has changed"),
+            ("a result line not of its form", lambda t: change(
+                t / one / "mvp/bundle.txt", "image=anchor result=PASS",
+                "image=anchor result=pass", t / one),
+             f"round {names[0]}: mvp/bundle.txt: FAIL line 3 is not "
+             "image=NAME result=PASS|FAIL|NOT-RUN boots=PASSED/PLANNED "
+             "spares=USED"),
+            ("a result line without its boots", lambda t: change(
+                t / one / "mvp/bundle.txt", " boots=1/1 spares=0", "",
+                t / one),
+             f"round {names[0]}: mvp/bundle.txt: FAIL line 3 is not "
+             "image=NAME result=PASS|FAIL|NOT-RUN boots=PASSED/PLANNED "
+             "spares=USED"),
+            ("an image's result given twice", lambda t: change(
+                t / two / "mvp/bundle.txt", "image=anchor result=NOT-RUN",
+                "image=anchor result=FAIL boots=0/1 spares=0\n"
+                "image=anchor result=NOT-RUN",
+                t / two),
+             f"round {names[1]}: mvp/bundle.txt: FAIL gives anchor's "
+             "result twice"),
+            ("a record that gives no image's result", lambda t: change(
+                t / one / "mvp/bundle.txt", "image=anchor result=",
+                "result=", t / one),
+             f"round {names[0]}: mvp/bundle.txt: FAIL gives no image's "
+             "result"),
+            ("an image that passed in a round holding no boot of it",
+             lambda t: shutil.rmtree(t / one / "boot-1.1-a1") is None and
+             EVIDENCE.write_manifest(t / one),
+             f"image anchor: boots in round {names[0]}: FAIL 0 of its boots "
+             "there passed, its plan's 1"),
+            ("one boot fewer than planned", lambda t: change(
+                t / one / "mvp/bundle.txt", "anchor result=PASS boots=1/1",
+                "anchor result=PASS boots=2/2", t / one),
+             f"image anchor: boots in round {names[0]}: FAIL 1 of its boots "
+             "there passed, its plan's 2"),
+            ("a boot of another verdict counted", lambda t: change(
+                t / one / "boot-1.1-a1/run.txt", "verdict=PASS",
+                "verdict=FAIL class=image x", t / one),
+             f"image anchor: boots in round {names[0]}: FAIL 0 of its boots "
+             f"there passed, its plan's 1\nimage anchor: boots in round "
+             f"{names[0]}: FAIL 1 of its boots there of another verdict, "
+             "bundle.txt's spares=0"),
+            ("a boot without its verdict counted", lambda t: change(
+                t / one / "boot-1.1-a1/run.txt", "verdict=PASS\n", "",
+                t / one),
+             f"round {names[0]}: boot-1.1-a1: not counted: anchor's boot of "
+             "verdict none"),
+            ("not every boot of the plan passed", lambda t: change(
+                t / one / "mvp/bundle.txt", "anchor result=PASS boots=1/1",
+                "anchor result=PASS boots=0/1", t / one),
+             f"image anchor: boots in round {names[0]}: FAIL bundle.txt "
+             "gives boots=0/1: not every boot of its plan passed"),
+            ("a plan of no boot", lambda t: change(
+                t / one / "mvp/bundle.txt", "anchor result=PASS boots=1/1",
+                "anchor result=PASS boots=0/0", t / one),
+             f"image anchor: boots in round {names[0]}: FAIL bundle.txt "
+             "gives boots=0/0: not every boot of its plan passed"),
+            ("a spare boot used that the bundle does not count", lambda t:
+             put(t / one / "boot-1.2-a1/run.txt", "run=boot-1.2-a1\nimage="
+                 f"anchor\n{anchor_boot}\nverdict=FAIL class=margin x\n")
+             and EVIDENCE.write_manifest(t / one),
+             f"image anchor: boots in round {names[0]}: FAIL 1 of its boots "
+             "there of another verdict, bundle.txt's spares=0"),
+            ("the board image's file changed, both lists unchanged",
+             lambda t: put(t / "build/gcc/anchor/be-mvp-boot.img",
+                           b"a" * 63 + b"!"),
+             "image anchor: board image's file: FAIL gcc/anchor/"
+             f"be-mvp-boot.img is {sha(b'a' * 63 + b'!')}, board.json gives "
+             f"{sha(b'a' * 64)}"),
+            ("the board image's file missing", lambda t: (
+                t / "build/gcc/anchor/be-mvp-boot.img").unlink() is None,
+             "image anchor: board image's file: FAIL gcc/anchor/"
+             f"be-mvp-boot.img is missing, board.json gives "
+             f"{sha(b'a' * 64)}"),
+            ("a firmware of another pin", lambda t: change(
+                t / "pins.txt", sha(b"a" * 100), "0" * 64),
+             f"image anchor: firmware: FAIL sha256={sha(b'a' * 100)} "
+             f"bytes=100, pinned sha256={'0' * 64} bytes=100"),
+            ("a firmware with no pin", lambda t: change(
+                t / "pins.txt", f"firmware anchor sha256={sha(b'a' * 100)} "
+                "bytes=100\n", ""),
+             f"image anchor: firmware: FAIL sha256={sha(b'a' * 100)} "
+             "bytes=100, and no `firmware anchor` pin"),
+            ("a card made again of another card image", lambda t: put(
+                t / card, b"a" * 4095 + b"!"),
+             "image anchor: card of 4096 bytes: FAIL sha256="
+             f"{sha(b'a' * 4095 + b'!')} bytes=4096, pinned sha256="
+             f"{sha(b'a' * 4096)} bytes=4096"),
+            ("a card made again of another size", lambda t: put(
+                t / card, b"a" * 8192),
+             "image anchor: card of 4096 bytes: FAIL sha256="
+             f"{sha(b'a' * 8192)} bytes=8192, pinned"),
+            ("no card made again", lambda t: (t / card).unlink() is None,
+             "image anchor: card of 4096 bytes: FAIL card.img is missing"),
+            ("a card pin of a second size, its card not made", lambda t:
+             change(t / "pins.txt", "# made up\n", "# made up\ncard anchor "
+                    f"sha256={sha(b'a' * 8192)} bytes=8192\n"),
+             "image anchor: card of 8192 bytes: FAIL card.img is missing"),
+            ("an image without a card pin", lambda t: change(
+                t / "pins.txt", f"card anchor sha256={sha(b'a' * 4096)} "
+                "bytes=4096\n", ""),
+             "image anchor: card: FAIL no `card anchor` pin"),
+            ("the check built another board image", lambda t: change(
+                t / "build/evidence/check/images.sha256", sha(b"a" * 64),
+                "0" * 64),
+             f"image anchor: board image: FAIL the check's images.sha256 "
+             f"gives {'0' * 64} for gcc/anchor/be-mvp-boot.img, {board}"),
+            ("a boot of another board image", lambda t: change(
+                t / one / "boot-1.1-a1/run.txt", anchor_boot,
+                f"image_sha256={'0' * 64}", t / one),
+             f"image anchor: boots in round {names[0]}: FAIL boot-1.1-a1/"
+             f"run.txt gives image_sha256={'0' * 64}, not {sha(b'a' * 64)}"),
+            ("a boot with another board.json", lambda t: change(
+                t / two / "boot-2.1-a1/run.txt", "board_json_sha256=",
+                f"board_json_sha256={'0' * 64}#", t / two),
+             f"image k3-breach-g1: boots in round {names[1]}: FAIL "
+             "boot-2.1-a1/run.txt gives board_json_sha256="),
+            ("a boot of an image that the gate did not make", lambda t: put(
+                t / one / "boot-1.2-a1/run.txt", "image=te-poc\n") and
+             EVIDENCE.write_manifest(t / one),
+             f"round {names[0]}: boot-1.2-a1: FAIL is of te-poc, which the "
+             "gate did not make"),
+            ("a boot's record of another form", lambda t: put(
+                t / one / "boot-x/run.txt", "image=anchor\n") and
+             EVIDENCE.write_manifest(t / one),
+             f"round {names[0]}: boot-x: FAIL is not a boot's record of its "
+             "form"),
+            ("a board.json without its board image", lambda t: put(
+                t / "build/k3/gate/images/anchor/board.json", "{}\n") and
+             relisted(t),
+             "image anchor: board image: FAIL board.json gives no board "
+             "image")):
+        top = world(re.sub(r"\W+", "-", label))
+        changed = mutate(top)
+        passed, text = compare(top)
+        case(f"same: {label}: fails, naming it", changed is not False and
+             passed is False and f"\n{expected}" in f"\n{text}" and
+             text.splitlines()[-1].startswith(f"BE_MVP_K3_GATE[{SAME}]: "
+                                              "FAIL ") and
+             str(scratch) not in text)
+    for label, mutate, rounds, expected in (
+            ("a gate without its record", lambda t: (
+                t / "build/k3/gate/record/gate.txt").unlink(), None,
+             "holds no gate's record"),
+            ("a gate's record without its list", lambda t: (
+                t / "build/k3/gate/record/images.sha256").unlink(), None,
+             "holds no gate's record"),
+            ("a --round that is no directory", lambda t: None,
+             lambda t: [scratch / "none"], "is not a sitting's record"),
+            ("a --round named twice", lambda t: None,
+             lambda t: [t / one, t / one], "a --round is named twice"),
+            ("a check's list that cannot be read", lambda t: (
+                t / "build/evidence/check/images.sha256").unlink(), None,
+             "the check's list: images.sha256 cannot be read"),
+            ("a record that exists", lambda t: put(t / "same.txt", ""),
+             None, "exists; k3-gate-same removes it first")):
+        top = world("refused-" + re.sub(r"\W+", "-", label))
+        mutate(top)
+        passed, text = compare(top, rounds and rounds(top))
+        case(f"same: {label}: refused", passed is None and text.startswith(
+            "refused ") and expected in text)
 
 
 def main(argv):
@@ -731,10 +1702,16 @@ def main(argv):
     command.add_argument("--gate", type=pathlib.Path, required=True)
     command.add_argument("--pins", type=pathlib.Path, required=True)
     command.add_argument("steps", nargs="+")
+    command = commands.add_parser("same")
+    for option in ("--gate", "--pins", "--cards", "--check", "--lock",
+                   "--out"):
+        command.add_argument(option, type=pathlib.Path, required=True)
+    command.add_argument("--round", type=pathlib.Path, action="append",
+                         required=True, dest="rounds")
     args = parser.parse_args(argv[1:])
     if args.self_test == bool(args.command) or \
             args.self_test != bool(args.scratch):
-        parser.error("give one of check, published, record, or "
+        parser.error("give one of check, published, record, same, or "
                      "--self-test --scratch DIR")
     try:
         if args.self_test:
@@ -744,6 +1721,9 @@ def main(argv):
         if args.command == "record":
             record(args.gate, args.pins, args.steps)
             return 0
+        if args.command == "same":
+            return 0 if same(args.gate, args.rounds, args.pins, args.cards,
+                             args.check, args.lock, args.out) else 1
     except (Refused, OSError) as error:
         print(f"BE_MVP_K3_GATE: FAIL refused: {error}")
         return 1

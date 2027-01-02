@@ -146,15 +146,18 @@ optional stamp.
   compare      the restore rule on normalized records (below)
   extents      the address ranges of U-Boot's `bdinfo` and `fdt print
                /reserved-memory` outputs against every MVP extent of LAYOUT
-               (tools/platform-probe.py's layout rule); 1 on an overlap
+               (tools/platform-probe.py's layout rule), and every extent of
+               the images under test's descriptors beyond it (its
+               descriptor_regions()); 1 on an overlap
   session      a be-mvp-session-v1 FILE checked (1 and the reason when
                refused); with GRANTS, BE_MVP:15's, its steps as the
                guest-typing mode types and waits for them, NONCE in place
                (session())
   gate         before a piece typed into the MVP: no banner (SPL, U-Boot,
-               `Autoboot in`) since BOOT, the offset after `Starting kernel
-               ...`, no terminal line of hart 0's, and the log's last line
-               the MVP's; 4 at a banner
+               `Autoboot in`, the boot ROM's first line `sys: 0x`, at a
+               line's start, a NUL ending a line) since BOOT, the offset
+               after `Starting kernel ...`, no terminal line of hart 0's,
+               and the log's last line the MVP's; 4 at a banner
   guest-wait   the first line from START of HOW (boot, armed, monitor,
                starts, shell, echo, line, contains), TEXT in hex (or -),
                DOMAIN's for a domain's line: its end offset and text; 3 at
@@ -209,10 +212,11 @@ STARTING = "Starting kernel ..."
 # A line of a sitting's card-slot.txt (tools/k3-sitting.py's ledger): the
 # card's state first, then KEY=VALUE fields, one of them log_offset (the
 # serial log's size when the line was recorded), and no second card= or
-# log_offset=.
-SLOT_LINE = re.compile(r"card=(in|out)(?: (?!card=|log_offset=)[a-z_]+="
-                       r"[^ =]+)* log_offset=([0-9]+)(?: (?!card=|"
-                       r"log_offset=)[a-z_]+=[^ =]+)*")
+# log_offset=; a key a lower-case word (a shell image's session_sha256
+# among them).
+SLOT_LINE = re.compile(r"card=(in|out)(?: (?!card=|log_offset=)[a-z]"
+                       r"[a-z0-9_]*=[^ =]+)* log_offset=([0-9]+)(?: "
+                       r"(?!card=|log_offset=)[a-z][a-z0-9_]*=[^ =]+)*")
 # After `Starting kernel ...`, a line of U-Boot (a prompt, a banner, its
 # three-decimal stamp but on the line booti prints last) or of Fedora
 # (Linux's six-decimal stamp, unprefixed, or a login prompt), which an MVP
@@ -697,7 +701,8 @@ def extents(layout, files):
         "platform_probe", pathlib.Path(__file__).with_name("platform-probe.py"))
     probe = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(probe)
-    regions = probe.staging_regions(probe.read_layout(layout))
+    regions = list(probe.staging_regions(probe.read_layout(
+        layout))) + probe.named_regions(layout)
     ranges = []
     for name in files:
         text = clean(read(name))
@@ -735,7 +740,11 @@ ARMED = re.compile(r"BE_MVP:15 INPUT_ARMED grants=(g[0-9](?:,g[0-9])*) "
                    r"prefix=0x7e")
 SHELL_START = "MVPINIT 11 SHELL tty=/dev/hvc0"
 PAIR = re.compile(r"([a-z_0-9]+)=(\S*)")
-GATE_BANNER = re.compile(LEAD + r"(?:U-Boot (?:SPL )?\d|Autoboot in )", re.M)
+# A banner since the MVP started: the SPL's, U-Boot's, `Autoboot in`, or
+# the boot ROM's first line (`sys: 0x`), each at a line's start, where a
+# NUL ends a line (the ROM's first line follows two): gate(), guest_wait().
+GATE_BANNER = re.compile(LEAD + r"(?:U-Boot (?:SPL )?\d|Autoboot in |"
+                         r"sys: 0x)", re.M)
 
 
 def generator():
@@ -838,7 +847,7 @@ def gate(path, boot):
     banner), or 1 with the reason."""
     rows, tail = mvp_lines(path, boot)
     since = read(path, boot).replace("\r", "")
-    if GATE_BANNER.search(since):
+    if GATE_BANNER.search(since.replace("\0", "\n")):
         print("a banner since the MVP started")
         return 4
     if TERMINAL.search(since):
@@ -870,7 +879,7 @@ def guest_wait(path, start, boot, how, text, domain, seconds):
                 "shell": SHELL_START in match.group(2)}.get(how)
 
     def probe():
-        since = read(path, boot).replace("\r", "")
+        since = read(path, boot).replace("\r", "").replace("\0", "\n")
         if (SPL if how == "boot" else GATE_BANNER).search(since):
             return 4, None
         for line, after in mvp_lines(path, start)[0]:

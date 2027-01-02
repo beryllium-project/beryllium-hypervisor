@@ -17,9 +17,11 @@
 # whether Fedora's boot log detected SBI HSM. Every MVP extent (the
 # accepted image, the pool, the hart region, the MVP region, the staging
 # region, both domain windows, and the three shared pages, M1's channel
-# page their first, planning/mvp-m2-plan.md, "Memory and load paths") must
-# be clear of every /proc/iomem child and FDT reservation (stop 7), its
-# region line `region shared-pages=0x118000000-0x118003000`; the monitor
+# page their first, planning/mvp-m2-plan.md, "Memory and load paths"), and
+# each extent of the images under test's descriptors beyond them (remap's
+# states, restart's pristine copy; tools/platform-probe.py), must be clear
+# of every /proc/iomem child and FDT reservation (stop 7), its region line
+# `region shared-pages=0x118000000-0x118003000`; the monitor
 # needs the firmware of M0's record, by its identity in Fedora's log, `SBI
 # implementation ID=0x1 Version=0x10006` (M1 plan Q13; any other, or none,
 # is stop 8). M5's boot from reset (stop condition 3 otherwise): the

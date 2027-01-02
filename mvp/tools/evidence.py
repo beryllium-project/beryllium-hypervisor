@@ -9,7 +9,7 @@ harness", the Evidence stage; work package M0-4).
   evidence.py --board CAMPAIGN --build BUILD --out DIR --preflight FILE
       --load-checks ROOT [--title TEXT]
       the board record of one campaign
-  evidence.py --sitting RUN_ROOT --name first|second --build BUILD
+  evidence.py --sitting RUN_ROOT --name NAME --build BUILD
       --out DIR [--gate DIR] [--source DIR] [--sitting-pins FILE]
       [--observed FILE] [--store DIR] [--title TEXT]
       the record of one of M11-B's sittings (its docstring: sitting())
@@ -2579,12 +2579,21 @@ def board_record(campaign, build, out, title, home, state):
 SITTING_PLAN = "be-mvp-k3-sitting-plan-v1"
 SITTING_STEP = "be-mvp-k3-sitting-step-v1"
 SITTING_HEAD = (f"schema={SCHEMA}", "kind=board", "record=sitting")
-SITTING_NAMES = ("first", "second")
+# A sitting's name (tools/k3-sitting.py --sitting), and the forms of its
+# images' board.json, which plan.txt's form= names: the earlier sittings'
+# plans have no form=, and their names were their forms.
+SITTING_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+SITTING_FORMS = ("first", "second")
 # tools/k3-env.sh's K3_ENV_STORE, by default under HOME.
 SITTING_STORE = ".local/state/beryllium/k3-env"
 SITTING_PINS = MVP_DIR / "k3" / "sitting-pins.txt"
 GUEST_PINS = MVP_DIR / "guest" / "pins.txt"
-BOOT_FILES = ("run.txt", "load.txt", "check.txt", "result.json", "reset.txt")
+BOOT_FILES = ("run.txt", "load.txt", "check.txt", "result.json", "reset.txt",
+              "judge.txt", "judge.log", "typist.txt", "typed.txt",
+              "nonce.txt", "session.txt", "steps.txt")
+# A shell image's boot: what its typist typed, which the form judged with
+# its session file (the plan's input IMAGE.session), as run.txt names each.
+TYPED_OPTIONS = (("typed", "--typed"), ("nonce", "--nonce"))
 BOOT_INPUTS = (("expect", "expectation"), ("report", "report"),
                ("kernel", "kernel"), ("dtb", "dtb"),
                ("reference", "reference"))
@@ -2667,7 +2676,7 @@ def bytecode_refusal(*trees):
 
 def sitting_options(parser):
     parser.add_argument("--sitting", type=pathlib.Path, metavar="RUN_ROOT")
-    parser.add_argument("--name", choices=SITTING_NAMES)
+    parser.add_argument("--name")
     parser.add_argument("--gate", type=pathlib.Path)
     parser.add_argument("--source", type=pathlib.Path, default=REPO)
     parser.add_argument("--sitting-pins", type=pathlib.Path,
@@ -2679,7 +2688,7 @@ def sitting_options(parser):
 def sitting_plan(root, name):
     """RUN_ROOT's sitting/plan.txt (tools/k3-sitting.py's begin): its path,
     its fields, and {NAME: (path, SHA-256)} of each input it names, the
-    sitting pins among them."""
+    sitting pins among them; the fields' form= the sitting's form."""
     path = root / "sitting" / "plan.txt"
     if path.is_symlink() or not path.is_file():
         raise Refused(f"{root} is not a sitting's run root: no "
@@ -2694,10 +2703,12 @@ def sitting_plan(root, name):
             fields.setdefault(*line.split("=", 1))
     pins = re.fullmatch(r"(/\S+) sha256=([0-9a-f]{64})",
                         fields.get("sitting_pins", ""))
+    fields.setdefault("form", name if name in SITTING_FORMS else "none")
     if fields.get("schema") != SITTING_PLAN or \
-            fields.get("sitting") != name or not pins:
+            fields.get("sitting") != name or not pins or \
+            fields["form"] not in SITTING_FORMS:
         raise Refused(f"{path} is not sitting {name}'s plan "
-                      f"({SITTING_PLAN})")
+                      f"({SITTING_PLAN}, of a form first or second)")
     inputs["sitting-pins"] = (pathlib.Path(pins.group(1)), pins.group(2))
     return path, fields, inputs
 
@@ -2779,13 +2790,18 @@ def sitting_tool_tree(source):
     return tree, SITTING_COMMITS + SITTING_TOOL_TREE[tree]
 
 
-def sitting_steps(root, steps, name, plan):
+def sitting_steps(root, steps, name, plan, sessions=None):
     """[(path, fields)] of each step record in the plan's order, and the
     sitting's state, as the driver's order reads it: closed once end's
     last attempt passed; else stopped at the plan's first step whose last
     attempt stopped. Refused while it is under way (no step stands stopped,
     and end has not passed), for a record without a verdict or of no step,
-    and if plan.txt is not begin's."""
+    and if plan.txt is not begin's. An end that passed with steps before it
+    that have no record (a spare boot that may not run passed over, by the
+    driver's rule and SESSIONS, its parse_plan()'s) and no step stopped is
+    his early end: `closed early=card-in-N`, where end's record names the
+    first of them (early=); refused where it names none or another, where
+    none is missing, or after a stop."""
     directory, records = root / "sitting" / "steps", []
     for index, step in enumerate(steps, 1):
         for attempt in (1, 2):
@@ -2807,14 +2823,41 @@ def sitting_steps(root, steps, name, plan):
             f"sitting/plan.txt sha256={file_sha(plan)}":
         raise Refused("sitting/plan.txt is not the one that begin recorded")
     last = {fields["step"]: fields["verdict"] for _, fields in records}
-    if last.get("end") == "PASS":
-        return records, "closed"
     stopped = next((step for step in steps
                     if last.get(step, "").startswith("STOP ")), None)
+    if last.get("end") == "PASS":
+        end = [fields for _, fields in records if fields["step"] == "end"]
+        early = (end[-1].get("early") or "").split(" ")[0] or None
+        missing = sitting_missing(steps, last, sessions)
+        if stopped or not missing:
+            if early:
+                raise Refused(f"end's record names early={early}, and " + (
+                    f"the sitting stopped at {stopped}: its close-out is no "
+                    "early end" if stopped else "no step before it is "
+                    "missing"))
+            return records, "closed"
+        if early != missing[0]:
+            raise Refused(f"end passed with {missing[0]} not run, and its "
+                          "record names " + (f"early={early}" if early else
+                                             "no early end") +
+                          f": an early end names {missing[0]}")
+        return records, f"closed early={early}"
     if stopped:
         return records, f"stopped step={stopped}"
     raise Refused("the sitting is under way: no step stands stopped, and "
                   "end has not passed")
+
+
+def sitting_missing(steps, last, sessions=None, driver=None):
+    """The steps of STEPS before end with no record in LAST ({step: its
+    last verdict}), a spare boot that may not run (the driver's
+    spare_problem() on SESSIONS) passed over."""
+    driver = driver or sitting_driver()
+    states = {step: driver.state_of([(1, None, f"verdict={last[step]}")])
+              if step in last else "not-run" for step in steps}
+    return [step for step in steps[:steps.index("end")]
+            if step not in last and not (
+                sessions and driver.spare_problem(step, states, sessions))]
 
 
 def sitting_preflights(root, records):
@@ -2854,17 +2897,26 @@ def sitting_readings(root, store):
     return paths, digests
 
 
-def sitting_readbacks(root, name):
-    """[(session, image, read-back, same or different)] of each session
-    whose card went in (card-slot.txt): the last finished read-back of the
-    image that started after the session's card=out (his said= time), the
-    record refused if there is none."""
+def sitting_readbacks(root, records, driver=None):
+    """[(session, image, record, same or different)] of each session whose
+    card went in (card-slot.txt), by the driver's closing evidence
+    (closing(); the board plan's section 5): of the card that the
+    session's card-in admitted (its record's admitted=, card_bytes=, and
+    card_sha256=), after its card-out (his said= time), the last read-back
+    that names the admitted record, or rewrite from the image, of that
+    card's size and SHA-256: same where it was read back equal, different
+    where it was found not its image; the record refused while a card is
+    in, or unread."""
+    driver = driver or sitting_driver()
     ledger = root / "card-slot.txt"
     if not ledger.is_file():
         raise Refused("no card-slot.txt in the run root: begin did not "
                       "finish")
     slot = [dict(word.split("=", 1) for word in line.split() if "=" in word)
             for line in ledger.read_text(encoding="ascii").splitlines()]
+    admitted = {fields["step"]: fields for _, fields in records
+                if fields.get("step", "").startswith("card-in-") and
+                fields.get("verdict") == "PASS"}
     rows = []
     for entry in (entry for entry in slot if entry.get("card") == "in"):
         session, image = entry.get("session"), entry.get("image", "")
@@ -2873,22 +2925,16 @@ def sitting_readbacks(root, name):
         if out is None:
             raise Refused(f"session {session}'s card is recorded in: "
                           f"card-out-{session}, then read the card back")
-        form, after = re.compile(rf"readback-{re.escape(image)}-"
-                                 r"([1-9][0-9]*)\.txt"), []
-        for path in sorted((root / "card").glob("readback-*.txt")):
-            found, fields = form.fullmatch(path.name), run_fields(path)
-            if found and "verdict" in fields and (
-                    fields.get("image"), fields.get("sitting")) == (
-                        image, name) and fields.get("started", "") > \
-                    out.get("said", "~"):
-                after.append((int(found.group(1)), path, fields))
-        if not after:
-            raise Refused(f"no read-back of {image} started after session "
-                          f"{session}'s card=out ({out.get('said')}): read "
-                          "the card back first (k3-card-readback)")
-        _, path, fields = max(after, key=lambda row: row[0])
-        rows.append((session, image, path, "same" if fields[
-            "verdict"] == "PASS" else "different"))
+        state, name = driver.closing(
+            root / "card", image, admitted.get(f"card-in-{session}", {}),
+            out.get("said", ""))
+        if state == "unread":
+            raise Refused(f"session {session}'s card, of {image}, is unread "
+                          f"since its card=out ({out.get('said')}): read it "
+                          "back first (k3-card-readback), or rewrite it "
+                          "from the image (k3-card-device.py rewrite)")
+        rows.append((session, image, root / "card" / name,
+                     "same" if state == "equal" else "different"))
     return rows
 
 
@@ -2949,6 +2995,7 @@ def sitting_boot(directory, image, inputs, build, observed, scratch):
     argv += ["--observed", str(observed)] if observed else []
     for key in ("report", "kernel", "dtb", "reference"):
         argv += [f"--{key}", str(paths[key])] if key in paths else []
+    argv += typed_arguments(directory, image, fields, inputs)
     judged = subprocess.run(argv + ["--build-root", str(build), "--json",
                                     str(scratch / "result.json")],
                             cwd="/", env=clean_environment(),
@@ -2977,6 +3024,34 @@ def sitting_boot(directory, image, inputs, build, observed, scratch):
     return fields, log_export(directory / "result.json", {key: (
         paths["reference"], inputs[f"{image}.reference"][1],
         run_class != "pre-measurement")}, directory.name)[1], differs
+
+
+def typed_arguments(directory, image, fields, inputs):
+    """The form's arguments of a shell image's boot in DIRECTORY, as the
+    driver gave them: its typed keys and nonce, each where run.txt names
+    it with the SHA-256 of the file beside it, and the plan's session file
+    of IMAGE, which run.txt must name by its path and SHA-256; none for an
+    image without one. Refused where run.txt and the plan differ."""
+    planned = inputs.get(f"{image}.session")
+    named = NAMED.fullmatch(fields.get("session_file", "none"))
+    if planned is None and fields.get("session_file", "none") == "none":
+        return []
+    if planned is None or not named or named.group(2) != planned[1] or \
+            pathlib.Path(named.group(1)).resolve() != planned[0].resolve():
+        raise Refused(f"{directory.name}: its session file is not the "
+                      "plan's")
+    argv = []
+    for key, option in TYPED_OPTIONS:
+        value = fields.get(key, "none")
+        found = NAMED.fullmatch(value)
+        path = directory / f"{key}.txt"
+        if value != "none" and (not found or found.group(1) != path.name or
+                                not path.is_file() or
+                                file_sha(path) != found.group(2)):
+            raise Refused(f"{directory.name}: its {key} is not the file "
+                          "that run.txt names")
+        argv += [option, str(directory / found.group(1))] if found else []
+    return argv + ["--session", str(planned[0])]
 
 
 def sitting_rewriter(roots, home):
@@ -3030,7 +3105,8 @@ def sitting_cards(root, records, readbacks):
     cards = {path.name: path for _, _, path, _ in readbacks}
     for path, _ in records:
         for name, digest in re.findall(
-                r"^cited ((?:write|readback)-\S+) sha256=([0-9a-f]{64})$",
+                r"^cited ((?:write|readback|rewrite)-\S+) "
+                r"sha256=([0-9a-f]{64})$",
                 path.read_text(encoding="utf-8"), re.M):
             cards[name] = root / "card" / name
             if not cards[name].is_file():
@@ -3061,7 +3137,9 @@ def sitting_boots(root, records, images, inputs, build, observed):
     """[(directory, image, step's fields, run.txt's, export, differs)] of
     each boot attempt that a step recorded, each judged again (differs None
     for one that stopped before its capture). Refused for a directory of no
-    attempt, and if a judgement again differs."""
+    attempt, for an attempt that passed or recorded an image's failure
+    without its run.txt (only a stopped one may lack it), and if a
+    judgement again differs."""
     boots, named = [], set()
     with tempfile.TemporaryDirectory(prefix=".sitting-", dir=build) as work:
         for _, step in records:
@@ -3071,6 +3149,11 @@ def sitting_boots(root, records, images, inputs, build, observed):
             directory = root / "boots" / f"{step['step']}-a{step['attempt']}"
             named.add(directory.name)
             if not (directory / "run.txt").is_file():
+                if step["verdict"].split()[0] != "STOP":
+                    raise Refused(f"boots/{directory.name} has no run.txt, "
+                                  f"and its step recorded "
+                                  f"{step['verdict'].split()[0]}: only a "
+                                  "stopped boot may lack it")
                 boots.append((directory, image, step, {}, None, None))
                 continue
             scratch = pathlib.Path(work) / directory.name
@@ -3096,6 +3179,58 @@ def sitting_boots(root, records, images, inputs, build, observed):
     return boots
 
 
+def sitting_driver():
+    """tools/k3-sitting.py, the sitting's driver, whose rule of each image's
+    verdict (image_verdicts()) the record takes; loaded when a record is
+    made, so that the two never differ."""
+    spec = importlib.util.spec_from_file_location(
+        "k3_sitting", MVP_DIR / "tools" / "k3-sitting.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def sitting_images(records, plan, readbacks, driver=None):
+    """bundle.txt's line for each image of the plan PLAN, in its order:
+    image=NAME result=PASS|FAIL|NOT-RUN boots=PASSED/PLANNED spares=USED,
+    by the driver's image_verdicts() on the steps' last verdicts and the
+    cards' closing evidence (READBACKS): a PASS only where the image's
+    card, read after its session, was the same, else NOT-RUN, as a stop
+    of the board leaves an image."""
+    driver = driver or sitting_driver()
+    sessions = driver.parse_plan(plan)
+    last = {fields["step"]: f"verdict={fields['verdict']}"
+            for _, fields in records}
+    states = {step: driver.state_of([(1, None, last[step])] if step in last
+                                    else []) for step in
+              driver.plan_steps(sessions)}
+    cards = {int(session): "equal" if verdict == "same" else "different"
+             for session, _, _, verdict in readbacks}
+    return [f"image={image} result={verdict} "
+            f"boots={counts['passed']}/{counts['planned']} "
+            f"spares={counts['spares']}" for image, verdict, counts in
+            driver.image_verdicts(sessions, states, cards)]
+
+
+def sitting_rom(boots):
+    """The number of the boot ROM's lines beside the first sitting's, each a
+    note of the form's (a card of another model may make the ROM print
+    more), in the boots' result.json: read before the record is committed,
+    since a card's serial number may be among them."""
+    count = 0
+    for directory, *_ in boots:
+        try:
+            result = json.loads((directory / "result.json").read_text(
+                encoding="utf-8"))
+        except (OSError, ValueError):
+            result = None
+        card = result.get("card") if isinstance(result, dict) else None
+        count += sum(isinstance(note, str) and note.endswith(
+            "a boot ROM line beside the first sitting's")
+            for note in (card or {}).get("notes", []))
+    return count
+
+
 def sitting_lines(records, boots, readings, readbacks, root):
     """bundle.txt's lines of the steps, boots, readings, read-backs, resets,
     unplanned boots, and stops."""
@@ -3110,7 +3245,7 @@ def sitting_lines(records, boots, readings, readbacks, root):
         encoding="ascii").splitlines()[1:]] if table.is_file() else []
     unplanned = root / "readings" / "unplanned.txt"
     lines = [f"steps={len(records)} pass={verdicts.count('PASS')} "
-             f"stop={verdicts.count('STOP')}"]
+             f"stop={verdicts.count('STOP')} fail={verdicts.count('FAIL')}"]
     for directory, image, step, fields, _, differs in boots:
         lines.append(
             f"boot={directory.name} image={image} outcome="
@@ -3156,15 +3291,23 @@ def sitting(args, build, out, home):
     by the form with them, with the same exit status, output, result.json,
     and log.json; the store's digests of each reading; the card's records
     that card-in cited, unchanged; and, for each session whose card went
-    in, a finished read-back of its image that started after its card=out:
-    same if it passed, else different, which puts stop B3 in the bundle.
+    in, its card's closing evidence after its card=out, the driver's
+    (sitting_readbacks(), closing()): same where it was read back equal,
+    different where it was found not its image, which puts stop B3 in the
+    bundle and leaves the image NOT-RUN; refused while a card is unread.
 
     It keeps, under OUT: each boot's run.txt, load.txt, check.txt,
-    result.json, reset.txt, its excerpt from `Autoboot in` (none for a boot
+    result.json, reset.txt, its scenario judge's record and output where
+    it has one (judge.txt, judge.log), a shell image's typist's records
+    (typist.txt, typed.txt, nonce.txt, session.txt, steps.txt), whose keys
+    and nonce, with the plan's session file, its capture is judged again
+    with (typed_arguments()), its excerpt from `Autoboot in`
+    (none for a boot
     that the ROM or the SPL refused), and its export; captures.txt and
     originals.sha256; and mvp/: bundle.txt (kind=board, record=sitting),
     the tool record and lock, the scenarios, the boots' references, gate/
-    (gate.txt, each board.json's line of the gate's images.sha256),
+    (gate.txt, the gate's images.sha256 whole, for the candidate's
+    comparison, and each board.json's line of it),
     sitting/ (plan.txt, steps/, refusals.txt, card-slot.txt, readings/),
     session/ (the console's and the staging's records, env/), the
     preflights that ran, and cards/ (the card's records). Never a serial
@@ -3176,11 +3319,19 @@ def sitting(args, build, out, home):
     that would then hold what sitting_leaks() finds is removed and
     refused. A device node, the board's own paths, and what U-Boot and the
     guest print are kept, as MVP 1.0's board records keep them, and so are
-    the boot ROM's lines, which are read before the record is committed."""
+    the boot ROM's lines, which are read before the record is committed:
+    bundle.txt's rom_extra= counts those beside the first sitting's (a
+    card of another model may make the ROM print more, a card's serial
+    among them), and the tool prints a NOTE to read them where there are
+    any. bundle.txt has a line for each image of the plan
+    (sitting_images()): the driver's verdict of it (image_verdicts(), the
+    same rule), a PASS only where its session closed and its card, read
+    after the session, was the same, else NOT-RUN."""
     if out.exists():
         raise Refused(f"{out} exists; a record is never overwritten")
-    if not args.name:
-        raise Refused("--sitting needs --name, the sitting: first or second")
+    if not SITTING_NAME.fullmatch(args.name or ""):
+        raise Refused("--sitting needs --name, the sitting's name "
+                      "(tools/k3-sitting.py --sitting)")
     bytecode_refusal(REPO, args.source)
     root = args.sitting.resolve()
     gate = (args.gate or build / "k3" / "gate").resolve()
@@ -3199,11 +3350,12 @@ def sitting(args, build, out, home):
     since, elsewhere = sitting_commits(args.source, commit,
                                        fields.get("source_commit", ""))
     tool_tree, commits_line = sitting_tool_tree(args.source)
-    records, state = sitting_steps(root, fields.get("steps", "").split(","),
-                                   args.name, plan)
+    records, state = sitting_steps(
+        root, fields.get("steps", "").split(","), args.name, plan,
+        sitting_driver().parse_plan(fields.get("plan", "")))
     preflights = sitting_preflights(root, records)
     readings, digests = sitting_readings(root, store)
-    readbacks = sitting_readbacks(root, args.name)
+    readbacks = sitting_readbacks(root, records)
     cards = sitting_cards(root, records, readbacks)
     images = [entry.split(":")[0] for entry in fields.get("plan", "").split()]
     boards = sitting_boards(gate, inputs, images)
@@ -3269,11 +3421,15 @@ def sitting(args, build, out, home):
             writer.text(f"mvp/references/{toolchain}/{image}.sha256",
                         f"{file_sha(path)}  {image}.json\n")
         writer.copy("mvp/gate/gate.txt", gate / "record" / "gate.txt")
+        writer.copy("mvp/gate/images.sha256",
+                    gate / "record" / "images.sha256")
         writer.text("mvp/gate/board-json.sha256", "\n".join(boards) + "\n")
         lines = sitting_lines(records, boots, readings, readbacks, root)
+        verdicts = sitting_images(records, fields.get("plan", ""), readbacks)
+        rom = sitting_rom(boots)
         writer.text("mvp/bundle.txt", "\n".join([
             *SITTING_HEAD, f"title={args.title}", commits_line,
-            f"sitting={args.name}",
+            f"sitting={args.name}", f"form={fields['form']}",
             f"run_root={root.name}", "launcher=uboot-autoboot-card",
             f"result={state}", f"source_commit={commit}",
             f"source_tree={tree}", f"tool_tree={tool_tree}",
@@ -3294,7 +3450,8 @@ def sitting(args, build, out, home):
             f"closure_sha256={file_sha(CLOSURE)}", *scenario_lines,
             f"inputs={len(inputs)}", f"references={len(references)}",
             f"log_exports={exports}",
-            *[line for _, _, line in preflights], *lines,
+            *[line for _, _, line in preflights], *lines, *verdicts,
+            f"rom_extra={rom}",
             "published=not-compared", "platform_record=none",
             "rom_lines=kept in each boot's check.txt and result.json as the "
             "form wrote them; they are read before this record is "
@@ -3310,6 +3467,11 @@ def sitting(args, build, out, home):
     except BaseException:
         shutil.rmtree(out)
         raise
+    if rom:
+        print(f"BE_MVP_EVIDENCE: NOTE rom_extra={rom}: the boots' result.json "
+              "hold boot ROM lines beside the first sitting's; read each "
+              "before the record is committed (a card's serial number may be "
+              "among them)")
     print(f"BE_MVP_EVIDENCE: PASS sitting {out} result={state.split()[0]} "
           f"boots={len(boots)} readings={len(readings)} "
           f"readbacks={len(readbacks)} {lines[-1]}")
@@ -5737,8 +5899,20 @@ def sitting_self_test(scratch, case, refused):
     _, fields, inputs = sitting_plan(root, "first")
     case("a sitting's plan: its fields, and its inputs with the sitting pins",
          set(inputs) == {"a.board_image", "sitting-pins"} and
-         fields["gate"] == "/b/k3/gate" and refused(
-             sitting_plan, root, "second"))
+         fields["gate"] == "/b/k3/gate" and fields["form"] == "first" and
+         refused(sitting_plan, root, "second"))
+    earlier = plan.read_text(encoding="utf-8")
+    named = scratch / "named"
+    for form, name, passes in (("form=second\n", "mvp2-a", True),
+                               ("", "mvp2-a", False),
+                               ("form=third\n", "mvp2-a", False)):
+        write(named / "sitting" / "plan.txt", earlier.replace(
+            "sitting=first\n", f"sitting={name}\n{form}"))
+        got = refused(sitting_plan, named, name)
+        case(f"a named sitting's plan {form.strip() or 'without form='}: "
+             + ("its form read" if passes else "refused"),
+             got is None and sitting_plan(named, name)[1]["form"] == "second"
+             if passes else bool(got))
     case("a record given the paths that the sitting ran with; refused with "
          "the recipe's for a sitting on stand-ins, or with observed facts "
          "that it had not", refused(sitting_given, fields, {
@@ -5767,11 +5941,12 @@ def sitting_self_test(scratch, case, refused):
     step(1, "begin", "PASS", plan=f"sitting/plan.txt sha256={file_sha(plan)}")
     step(2, "card-in-1", "PASS")
     states = [state()]
-    step(3, "boot-1.1", "STOP stop=B4 the ROM's lines are the NOR's")
+    step(3, "boot-1.1", "STOP stop=tool the form cannot judge its inputs")
     states.append(state())
     step(4, "card-out-1", "PASS")
     states.append(state())
-    step(5, "end", "STOP stop=B2 another preflight")
+    step(5, "end", "STOP stop=tool k3-card-device.py printed no removal "
+         "command")
     states.append(state())
     step(5, "end", "PASS", attempt=2)
     states.append(state())
@@ -5785,6 +5960,83 @@ def sitting_self_test(scratch, case, refused):
     step(3, "boot-1.1", "PASS", attempt=2)
     case("a step that stopped and was taken up and passed stands stopped no "
          "longer: under way", "under way" in state())
+    # His early end: end passed with steps before it that have no record,
+    # its record naming the first of them (early=), the spare boot that
+    # may not run passed over; refused where it names none or another,
+    # where none is missing, or after a stop.
+    early_root = scratch / "early"
+    early_steps = ["begin", "card-in-1", "boot-1.1", "boot-1.2",
+                   "card-out-1", "card-in-2", "boot-2.1", "card-out-2",
+                   "end"]
+    early_plan = early_root / "sitting" / "plan.txt"
+    driver = sitting_driver()
+    early_sessions = driver.parse_plan(
+        "a:1+1:be-mvp-a-gcc.img b:1:be-mvp-b-gcc.img")
+
+    def ended(given, end_fields, first_end=None):
+        shutil.rmtree(early_root, ignore_errors=True)
+        write(early_plan, "plan\n")
+        for index, (name, verdict) in enumerate(given, 1):
+            # FIRST_END: end's first attempt, (verdict, fields), before the
+            # one that GIVEN names.
+            attempts = [(1, first_end[0], first_end[1]),
+                        (2, verdict, end_fields)] if name == "end" and \
+                first_end else [(1, verdict, end_fields if name == "end"
+                                 else {})]
+            for attempt, said, fields in attempts:
+                write(early_root / "sitting" / "steps" /
+                      f"{early_steps.index(name) + 1:02d}-{name}-a"
+                      f"{attempt}.txt",
+                      "".join(f"{key}={value}\n" for key, value in {
+                          "schema": SITTING_STEP, "step": name,
+                          "attempt": attempt, "sitting": "first",
+                          **({"plan": "sitting/plan.txt "
+                              f"sha256={file_sha(early_plan)}"}
+                             if name == "begin" else {}),
+                          **fields, "verdict": said}.items()))
+        try:
+            return sitting_steps(early_root, early_steps, "first",
+                                 early_plan, early_sessions)[1]
+        except Refused as error:
+            return str(error)
+
+    first = [("begin", "PASS"), ("card-in-1", "PASS"), ("boot-1.1", "PASS"),
+             ("card-out-1", "PASS")]
+    early_at = {"early": "card-in-2 said=2027-01-03T10:00:00Z"}
+    case("an early end: end passed with card-in-2 and after not run, its "
+         "record naming card-in-2, the spare boot-1.2 passed over: closed "
+         "early=card-in-2",
+         ended(first + [("end", "PASS")], early_at) ==
+         "closed early=card-in-2")
+    case("an early end before any card: closed early=card-in-1",
+         ended([("begin", "PASS"), ("end", "PASS")],
+               {"early": "card-in-1 said=x"}) == "closed early=card-in-1")
+    case("steps missing and end's record names no early end: refused",
+         "names no early end: an early end names card-in-2" in ended(
+             first + [("end", "PASS")], {}))
+    case("an early end that names another step: refused",
+         "names early=card-in-1: an early end names card-in-2" in ended(
+             first + [("end", "PASS")], {"early": "card-in-1"}))
+    case("an early end where no step is missing: refused",
+         "no step before it is missing" in ended(
+             first + [("card-in-2", "PASS"), ("boot-2.1", "PASS"),
+                      ("card-out-2", "PASS"), ("end", "PASS")], early_at))
+    stopped_end = ("STOP stop=tool Fedora did not come up", early_at)
+    case("an early end taken up again: its first attempt stopped with "
+         "early=card-in-2, its second passed without it: refused; with it: "
+         "closed early=card-in-2",
+         "names no early end" in ended(first + [("end", "PASS")], {},
+                                       stopped_end) and
+         ended(first + [("end", "PASS")], early_at, stopped_end) ==
+         "closed early=card-in-2")
+    case("an early end after a stop: refused, the close-out closed",
+         "its close-out is no early end" in ended(
+             first[:2] + [("boot-1.1", "STOP stop=B4 x"),
+                          ("card-out-1", "PASS"), ("end", "PASS")],
+             early_at) and ended(
+                 first[:2] + [("boot-1.1", "STOP stop=B4 x"),
+                              ("card-out-1", "PASS"), ("end", "PASS")], {})
+             == "closed")
     write(root / "sitting" / "steps" / "06-x-a1.txt", "x\n")
     stray = refused(sitting_steps, root, steps, "first", plan)
     (root / "sitting" / "steps" / "06-x-a1.txt").unlink()
@@ -5794,37 +6046,110 @@ def sitting_self_test(scratch, case, refused):
          "of no step" in (stray or "") and "not the one that begin" in (
              refused(sitting_steps, root, steps, "first", plan) or ""))
     write(plan, text)
+    boot = {"step": "boot-1.1", "attempt": "1", "verdict": "PASS"}
+    (root / "boots" / "boot-1.1-a1").mkdir(parents=True)
+    with contextlib.redirect_stdout(io.StringIO()):
+        lacking = [refused(sitting_boots, root, [(None, dict(
+            boot, verdict=verdict))], ["a"], {}, scratch, None)
+            for verdict in ("PASS", "FAIL class=image a monitor line")]
+        stopped = sitting_boots(root, [(None, dict(
+            boot, verdict="STOP stop=B4 the NOR's"))], ["a"], {}, scratch,
+            None)
+    case("a boot that passed, or recorded an image's failure, without its "
+         "run.txt refused; only a stopped one may lack it", all(
+             "has no run.txt" in (why or "") for why in lacking) and
+         stopped[0][5] is None)
+    shutil.rmtree(root / "boots")
 
-    def readback(number, started, verdict="PASS", image="a"):
-        write(root / "card" / f"readback-{image}-{number}.txt",
-              f"image={image}\nsitting=first\nstarted={started}\n" +
-              (f"verdict={verdict}\n" if verdict else ""))
+    def readback(number, started, verdict="PASS", named="write-a-1.txt",
+                 **more):
+        write(root / "card" / f"readback-a-{number}.txt", "".join(
+            f"{key}={value}\n" for key, value in dict({
+                "image": "a", "sitting": "first", "card_bytes": "20",
+                "card_sha256": "2" * 64,
+                "write_record": f"{named} sha256={'4' * 64}",
+                "started": started}, **more).items()) + (
+                    f"verdict={verdict}\n" if verdict else ""))
 
+    # The card that card-in-1 admitted: its write record, size, and digest.
+    admitted = [(None, {"step": "card-in-1", "verdict": "PASS",
+                        "admitted": "write-a-1.txt", "card_bytes": "20",
+                        "card_sha256": "2" * 64})]
     write(root / "card-slot.txt", "card=out step=begin\ncard=in session=1 "
           "image=a said=2026-01-01T10:00:00Z\ncard=out session=1 image=a "
           "said=2026-01-01T11:00:00Z\n")
     readback(1, "2026-01-01T09:00:00Z")
     readback(2, "2026-01-01T11:00:00Z")
-    early = refused(sitting_readbacks, root, "first")
-    readback(3, "2026-01-01T11:05:00Z", "FAIL first_difference=0x10")
-    failed = sitting_readbacks(root, "first")[0][2:]
+    early = refused(sitting_readbacks, root, admitted)
+    readback(3, "2026-01-01T11:05:00Z",
+             "FAIL first_difference=0x10 region=fit",
+             region="fit differ first=0x10")
+    failed = sitting_readbacks(root, admitted)[0][2:]
     readback(4, "2026-01-01T11:10:00Z")
-    readback(5, "2026-01-01T11:20:00Z", None)
-    readback(6, "2026-01-01T11:30:00Z", image="b")
-    case("the read-back after a session: none counted before or at his "
-         "said= time; one that failed, different; the last finished one of "
-         "its image that passed, same",
-         "read the card back first" in (early or "") and failed == (
+    same = sitting_readbacks(root, admitted)[0][2:]
+    readback(5, "2026-01-01T11:20:00Z", named="write-a-2.txt")
+    readback(6, "2026-01-01T11:25:00Z", card_bytes="30")
+    other = sitting_readbacks(root, admitted)[0][2:]
+    readback(7, "2026-01-01T11:30:00Z", None)
+    going = refused(sitting_readbacks, root, admitted)
+    case("the read-back after a session, of the card that its card-in "
+         "admitted: none counted before or at his said= time; one that "
+         "found a region different, different; one that passed, same; none "
+         "of another record or size counted; the last unfinished, unread "
+         "and refused",
+         "is unread since its card=out" in (early or "") and failed == (
              root / "card" / "readback-a-3.txt", "different") and
-         sitting_readbacks(root, "first")[0][2:] == (
-             root / "card" / "readback-a-4.txt", "same"))
+         same == other == (root / "card" / "readback-a-4.txt", "same") and
+         "is unread" in (going or ""))
+    (root / "card" / "readback-a-7.txt").unlink()
+    write(root / "card" / "rewrite-c-1.txt", "card_rewrite=passed\n"
+          "image=c\nfrom=a\ncard_bytes=20\nfrom_sha256=" + "2" * 64 +
+          "\nfrom_blocks=equal\nstarted=2026-01-01T11:40:00Z\n")
+    rewritten = sitting_readbacks(root, admitted)[0][2:]
+    write(root / "card" / "rewrite-c-2.txt", "card_rewrite=refused\n"
+          "image=c\nfrom=a\ncard_bytes=20\nfrom_sha256=" + "2" * 64 +
+          "\nfrom_blocks=differ first=0x400000\n"
+          "started=2026-01-01T11:50:00Z\n")
+    differs = sitting_readbacks(root, admitted)[0][2:]
+    write(root / "card" / "rewrite-c-3.txt", "card_rewrite=passed\n"
+          "image=c\nfrom=a\ncard_bytes=20\nfrom_sha256=" + "6" * 64 +
+          "\nfrom_blocks=equal\nstarted=2026-01-01T11:55:00Z\n")
+    case("the card after a session, by a rewrite from its image: same where "
+         "it passed, different where its blocks were not the image's, one "
+         "from another card image not counted",
+         rewritten == (root / "card" / "rewrite-c-1.txt", "same") and
+         differs == sitting_readbacks(root, admitted)[0][2:] == (
+             root / "card" / "rewrite-c-2.txt", "different"))
+    # Each image's line, by the driver's rule (image_verdicts()): a pass, a
+    # pass with a spare, a failure, one whose card differed after its
+    # session, and one not run.
+    steps = [("boot-1.1", "PASS"), ("boot-1.2", "PASS"), ("reading-1", "PASS"),
+             ("boot-2.1", "FAIL class=margin x"), ("boot-2.2", "PASS"),
+             ("boot-2.3", "PASS"), ("boot-2.4", "PASS"),
+             ("reading-2", "PASS"), ("boot-3.1", "FAIL class=image x"),
+             ("reading-3", "PASS"), ("boot-4.1", "PASS"),
+             ("reading-4", "PASS")]
+    case("each image's line by the driver's rule", sitting_images(
+        [(None, {"step": step, "verdict": verdict})
+         for step, verdict in steps],
+        "a:2:be-mvp-a-gcc.img restart:3+2:be-mvp-restart-gcc.img "
+        "b:1:be-mvp-b-gcc.img c:1:be-mvp-c-gcc.img d:1:be-mvp-d-gcc.img",
+        [("1", "a", None, "same"), ("2", "restart", None, "same"),
+         ("3", "b", None, "same"), ("4", "c", None, "different")]) == [
+            "image=a result=PASS boots=2/2 spares=0",
+            "image=restart result=PASS boots=3/3 spares=1",
+            "image=b result=FAIL boots=0/1 spares=0",
+            "image=c result=NOT-RUN boots=1/1 spares=0",
+            "image=d result=NOT-RUN boots=0/1 spares=0"])
+    for name in ("rewrite-c-1.txt", "rewrite-c-2.txt", "rewrite-c-3.txt"):
+        (root / "card" / name).unlink()
     write(root / "card-slot.txt", "card=in session=1 image=a said=x\n")
     case("a card recorded in when the record is made is refused",
-         "recorded in" in (refused(sitting_readbacks, root, "first") or ""))
+         "recorded in" in (refused(sitting_readbacks, root, admitted) or ""))
     (root / "card-slot.txt").unlink()
     case("a run root without card-slot.txt is refused: begin did not finish",
          "begin did not finish" in (
-             refused(sitting_readbacks, root, "first") or ""))
+             refused(sitting_readbacks, root, admitted) or ""))
     write(root / "readings" / "reading-0.txt", "verdict=PASS\n")
     missing = refused(sitting_readings, root, store)
     write(store / root.name / "readings" / "reading-0" / "digests.tsv",

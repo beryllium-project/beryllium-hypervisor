@@ -36,12 +36,45 @@
 #          and the boots from a card on captures that tests/test-k3-form.py
 #          writes (on the build's images): 1 and 2 (the whole sittings, and
 #          their records), 12 (a boot from the NOR with the card in), 14 to
-#          16 (the form's refusal, a run that never ends and its boot taken
-#          up again, an unplanned boot), 17 and 18 (the dongle, an input
-#          changed), 20 (the close-out), 25 (the bus), 27 (the end), 28 and
+#          16 (the form's refusal, a stop of the board, not taken up again,
+#          and in a sitting of its own an image's failure; a run that never
+#          ends, an image's failure, and the session's next boots; an
+#          unplanned boot), 37 (an image's failure in a sitting that goes
+#          on, the monitor's BE_MVP:FAIL with its records right among them,
+#          a stop of the board after it, and end's line for each image), 38
+#          (a boundary refusal in a scenario's image, which ends the
+#          sitting), 39 (two cards in one sitting, in turn, a card
+#          rewritten from one image to another, and a card that holds
+#          another image than the session's), 44 (a card read back with a
+#          region different: the next card-in, of another image, a stop of
+#          the board), 45 (an early end on his word after the first
+#          session, each refusal of that word, and its record), 40 (a
+#          shell image's session
+#          typed by the console tool with its card recorded in: refused
+#          without his authorization, for a session file that the card's
+#          line does not name by path and SHA-256, before `Starting kernel`,
+#          and at a banner, the boot ROM's first line or the SPL's, after a
+#          key of a piece (stop 10 within a key) or a step; every other
+#          typing command refused), 41 (a
+#          sitting of anchor-shell and restart: each typed boot by the
+#          driver's typist, a typed capture that does not reconcile an
+#          image's failure by the form; restart's spare boot in place of a
+#          margin, one slow restart measured twice in its judge's form, and
+#          the next passed over; the record with what was typed), 42 (a
+#          typist's stop 6 recorded and the form's finding, an
+#          image's failure; a typed session whose run never ends, its typist
+#          stopped first and recorded before the boot is judged, then the
+#          boundary's stop, named by its first finding that is not the
+#          records' absence, and the close-out), 43 (a run of anchor and one
+#          of restart, boundary on, that never end, each an image's failure
+#          whose findings of the board are the records' absence alone,
+#          passed over; the next boot made; restart's spare refused after
+#          it), 17 and 18 (the dongle, an input changed), 20 (the
+#          close-out), 25 (the bus), 27 (the end), each stop of the board
+#          refused when taken up by name, 28 and
 #          29 (the record of a sitting, tools/evidence.py --sitting, and the
-#          read-back after a session), 33 (the first sitting's boot, taken
-#          up again and closed out by the tools; the record of the sitting
+#          read-back after a session), 33 (the first sitting's boot, a stop
+#          of the board, closed out by the tools; the record of the sitting
 #          stopped there, and closed; and a sitting that the bus stopped at
 #          reading-1), 35 (the other ways that a boot from a card stops,
 #          each closed out, or stopped with its record), 36 (a boot whose
@@ -56,12 +89,30 @@ unset K3_SITTING K3_SITTING_STEP K3_WORD K3_HUMAN_SAID K3_REHEARSAL \
 # admits a reset for it (30 s on the board).
 export K3_CARD_QUIET_SECONDS=0.5
 for name in K3_SITTING_PLAN_first K3_SITTING_PLAN_second K3_SITTING_IMAGES \
-	K3_SITTING_CAPTURES; do
+	K3_SITTING_CAPTURES K3_SITTING_PLAN_mvp2_a K3_SITTING_PLAN_mvp2_b \
+	K3_SITTING_TABLE K3_SITTING_SESSION_FILES; do
 	[ -n "${!name:-}" ] ||
 		fail "$name is not set: run make -C mvp k3-session-check"
 done
 plan_first=$K3_SITTING_PLAN_first
 plan_second=$K3_SITTING_PLAN_second
+plan_mvp2_a=$K3_SITTING_PLAN_mvp2_a
+plan_mvp2_b=$K3_SITTING_PLAN_mvp2_b
+# Each shell image's session file, common.mk's; and this dry run's own
+# sittings of the second form: typed, anchor's shell image, then restart
+# with its two spare boots; and never, anchor, then restart, the first
+# boot of each a run that never ends; each as MVP 2.0's sittings plan it.
+declare -A plan_sessions=()
+for entry in $K3_SITTING_SESSION_FILES; do
+	plan_sessions[${entry%%=*}]=${entry#*=}
+done
+read -r -a mvp2_entries <<<"$plan_mvp2_b $plan_mvp2_a"
+plan_typed=$(printf '%s\n' "${mvp2_entries[@]}" |
+	grep -E '^(anchor-shell|restart):' | sort | tr '\n' ' ')
+plan_typed=${plan_typed% }
+plan_never=$(printf '%s\n' "${mvp2_entries[@]}" |
+	grep -E '^(anchor|restart):' | tr '\n' ' ')
+plan_never=${plan_never% }
 sitting_tool=$tools/k3-sitting.py
 stand=$out/stand
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -75,8 +126,10 @@ self_test=$(sed -n 's/^BE_MVP_K3_SITTING_SELF_TEST: PASS cases=\([0-9]*\)$/\1/p'
 
 # ------------------------------------------------------------ stand-ins
 # The source: a repository of its own, whose commit a is the stand-in
-# gate's, b on main changes the sitting pins and the observed facts alone
-# (admitted), and c, in the worktree source-c, mvp/tools/.
+# gate's, and holds a copy of each shell image's session file where the
+# tree holds it (the sitting's typist types that copy); b on main changes
+# the sitting pins and the observed facts alone (admitted), and c, in the
+# worktree source-c, mvp/tools/.
 source_git() {
 	/usr/bin/env -i PATH=/usr/bin LC_ALL=C HOME="$stand" GIT_CONFIG_NOSYSTEM=1 \
 		GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=stand-in \
@@ -86,6 +139,15 @@ source_git() {
 mkdir -p -- "$stand/source/mvp/tools" "$stand/source/mvp/k3"
 source_git "$stand/source" init -q -b main
 printf 'a\n' >"$stand/source/mvp/tools/x.py"
+declare -A stand_sessions=()
+for entry in "${!plan_sessions[@]}"; do
+	file=${plan_sessions[$entry]}
+	[ "${file#"$mvp_dir"/}" != "$file" ] && [ -f "$file" ] ||
+		fail "the session file of $entry, $file, is not a file of $mvp_dir"
+	stand_sessions[$entry]=$stand/source/mvp/${file#"$mvp_dir"/}
+	mkdir -p -- "${stand_sessions[$entry]%/*}"
+	cp -- "$file" "${stand_sessions[$entry]}"
+done
 source_git "$stand/source" add -A
 source_git "$stand/source" commit -q -m a
 commit_a=$(source_git "$stand/source" rev-parse HEAD)
@@ -109,12 +171,14 @@ commit_c=$(source_git "$stand/source-c" rev-parse HEAD)
 # gate's files.
 read -r -a captures <<<"$K3_SITTING_CAPTURES"
 "$python" -I -B - "$stand" "$build" "$tools" "$commit_a" "$commit_c" \
-	"$plan_first" "$plan_second" "$mvp_dir" "${captures[@]}" \
+	"$plan_first" "$plan_second" "$plan_typed" "$mvp_dir" "${captures[@]}" \
 	>"$out/stand.txt" <<'EOF'
 import hashlib, importlib.util, json, pathlib, shutil, subprocess, sys
 stand, build, tools = map(pathlib.Path, sys.argv[1:4])
 commit_a, commit_c = sys.argv[4:6]
-plans = dict(zip(("first", "second"), sys.argv[6:8]))
+plans = dict(zip(("first", "second", "typed"), sys.argv[6:9]))
+# Each sitting's form, the `sitting` of its images' board.json.
+forms = {"first": "first", "second": "second", "typed": "second"}
 sha = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
 
 def put(path, data):
@@ -128,7 +192,8 @@ spec.loader.exec_module(frame)
 published = stand / "published-pins.txt"
 put(published, f"published stand-in.bin sha256={'0' * 64} bytes=1\n")
 pins = []
-for sitting, plan in plans.items():
+for name, plan in plans.items():
+    sitting = forms[name]
     for entry in plan.split():
         image, _, staged = entry.split(":")
         top = stand / "files" / image
@@ -151,10 +216,29 @@ for sitting, plan in plans.items():
         put(stand / "gate" / "images" / image / "board.json",
             json.dumps(board, indent=1, sort_keys=True))
         card = hashlib.sha256(f"card of {image}".encode()).hexdigest()
+        card2 = hashlib.sha256(f"card2 of {image}".encode()).hexdigest()
         firmware = board["firmware"]
         pins += [f"firmware {image} sha256={firmware['sha256']} "
                  f"bytes={firmware['bytes']}",
-                 f"card {image} sha256={card} bytes=4096"]
+                 f"card {image} sha256={card} bytes=4096",
+                 f"card {image} sha256={card2} bytes=8192"]
+        # The second card, of 8192 bytes: its record's fields, and its
+        # card.json in the directory of its size (mvp/k3/card.mk's
+        # card/BYTES/IMAGE).
+        put(stand / f"card2-{image}.txt", "".join(
+            f"{key}={value}\n" for key, value in {
+                "image": image, "sitting": sitting, "card_bytes": "8192",
+                "card_sha256": card2, "firmware_sha256": firmware["sha256"],
+                "fit_sha256": "1" * 64, "environment_sha256": "2" * 64,
+                "be_image": staged, "be_part": "6"}.items()))
+        data = json.dumps({"schema": "be-mvp-k3-card-v1", "image": image,
+                           "sitting": sitting, "card_sha256": card2,
+                           "card_bytes": 8192, "be_image": staged,
+                           "be_part": 6,
+                           "firmware_sha256": firmware["sha256"]}).encode()
+        put(stand / "cards" / "8192" / image / "card.json", data)
+        put(stand / "cards" / "8192" / image / "SHA256SUMS",
+            f"{hashlib.sha256(data).hexdigest()}  card.json\n")
         fields = {"image": image, "sitting": sitting, "card_bytes": "4096",
                   "card_sha256": card, "firmware_sha256": firmware["sha256"],
                   "fit_sha256": "1" * 64, "environment_sha256": "2" * 64,
@@ -216,7 +300,7 @@ variant("gate-terminal", before=lambda data: data.update(
 variant("gate-c", commit=commit_c)
 lines = lambda keep: "".join(f"{line}\n" for line in map(keep, pins) if line)
 other = lambda kind: lambda line: (
-    line.split(" sha256=")[0] + f" sha256={'f' * 64} bytes=1"
+    line.split(" sha256=")[0] + f" sha256={'f' * 64} " + line.split()[-1]
     if line.startswith(f"{kind} {first} ") else line)
 without = lambda kind: lambda line: (
     None if line.startswith(f"{kind} {first} ") else line)
@@ -258,13 +342,13 @@ for name, entries in (
 
 # --write-card-fixtures' options, then IMAGE=EXPECT:BOARD_IMAGE[:REFERENCE]
 # for each image, the board's own (session.mk's K3B_SESSION_CAPTURES).
-written, mvp = stand / "written", pathlib.Path(sys.argv[8])
+written, mvp = stand / "written", pathlib.Path(sys.argv[9])
 link = lambda path: {"file": path.relative_to(build).as_posix(),
                      "sha256": sha(path)}
 subprocess.run([sys.executable, "-I", "-B", str(mvp / "tests/test-k3-form.py"),
                 "--write-card-fixtures", str(written), "--memory", "16 GiB",
                 "--build-root", str(build), "--fixtures",
-                str(mvp / "k3/fixtures/form"), *sys.argv[9:]], check=True)
+                str(mvp / "k3/fixtures/form"), *sys.argv[10:]], check=True)
 shutil.copytree(stand / "gate", stand / "gate-written")
 for plan in plans.values():
     for image in (entry.split(":")[0] for entry in plan.split()):
@@ -282,14 +366,24 @@ for plan in plans.values():
         path.write_text(json.dumps(made, indent=1, sort_keys=True))
 seal(stand / "gate-written", commit_a)
 EOF
+# anchor's shell image's written capture: its expectation, the nonce that
+# its capture echoes, and its session file (the stand-in source's copy).
+typed_expect=$("$python" -I -B -c 'import json, sys
+words = json.load(open(sys.argv[1]))
+print(words[words.index("--expect") + 1])' "$stand/written/anchor-shell/card-args.json")
+typed_nonce=$(cat -- "$stand/written/anchor-shell/nonce.txt")
+typed_session=${stand_sessions[anchor-shell]:-}
+[ -f "$typed_expect" ] && [[ $typed_nonce =~ ^[0-9a-f]{16}$ ]] &&
+	[ -f "$typed_session" ] || fail "no written capture of anchor-shell's typed session"
 
 # ---------------------------------------------------------------- helpers
 # Each plan's step indexes, from status (which contacts nothing).
 declare -A index=()
-for name in first second; do
-	plan=plan_$name
+for name in first second mvp2-a mvp2-b typed; do
+	plan=plan_${name/-/_} form=second
+	[ "$name" != first ] || form=first
 	K3_RUN_ROOT=$out/no-sitting "$python" -I -B "$sitting_tool" \
-		--sitting "$name" --plan "${!plan}" --build "$build" \
+		--sitting "$name" --form "$form" --plan "${!plan}" --build "$build" \
 		--gate "$stand/gate" --cards "$stand/cards" --usb "$stand/usb/clean" \
 		--source "$stand/source" status >"$out/status-$name.txt"
 	while read -r word number step _; do
@@ -299,7 +393,7 @@ done
 
 # image_of SITTING S: session S's image.
 image_of() {
-	local plan=plan_$1 sessions
+	local plan=plan_${1/-/_} sessions
 
 	read -r -a sessions <<<"${!plan}"
 	printf '%s\n' "${sessions[$2 - 1]%%:*}"
@@ -314,14 +408,22 @@ image_of() {
 # the driver (beside's).
 drive() {
 	local name=$1 want=$2 root=$3 sitting=$4 step=$5 argument plan observed=
+	local last='' form=second entry
 	local driver=$sitting_tool
 	local gate=$stand/gate cards=$stand/cards usb=$stand/usb/clean
 	local source=$stand/source pins=$stand/sitting-pins.txt
 	local -A vars=([K3_RUN_ROOT]=$root [K3_SERIAL_LOG]=$K3_SERIAL_LOG)
-	local -a settings=()
+	local -a settings=() sessions=()
 	shift 5
-	plan=plan_$sitting
-	[ "$sitting" = first ] || observed=$stand/observed-standin.json
+	plan=plan_${sitting/-/_}
+	[ "$sitting" = first ] || observed=$stand/observed-standin.json last=yes
+	[ "$sitting" != first ] || form=first
+	# The plan's shell images, each with its session file, as session.mk
+	# gives them, the stand-in source's copy.
+	for entry in ${!plan}; do
+		[ -z "${stand_sessions[${entry%%:*}]:-}" ] ||
+			sessions+=(--session-file "${entry%%:*}=${stand_sessions[${entry%%:*}]}")
+	done
 	if [ -f "$root/sitting/plan.txt" ]; then
 		vars[K3_SERIAL_LOG]=$(sed -n 's/^serial_log=//p' "$root/sitting/plan.txt")
 	fi
@@ -354,10 +456,11 @@ drive() {
 		settings+=("$argument=${vars[$argument]}")
 	done
 	expect "$name" "$want" env "${settings[@]}" "$python" -I -B \
-		"$driver" --sitting "$sitting" --plan "${!plan}" \
+		"$driver" --sitting "$sitting" --form "$form" \
+		${last:+--last} --plan "${!plan}" \
 		--build "$build" --gate "$gate" --cards "$cards" --usb "$usb" \
 		--source "$source" --sitting-pins "$pins" \
-		${observed:+--observed "$observed"} "$step"
+		${observed:+--observed "$observed"} "${sessions[@]}" "$step"
 }
 
 # wrapper NAME STATUS ROOT STEP [VAR=VALUE...]: ./mvp/mvp k3-sitting
@@ -377,7 +480,12 @@ wrapper() {
 # the tree's for every other; prints the copy's path. KIND root: the
 # tree's tool, its System's caller the uid 4242 (as in its own test),
 # for a caller of uid 0, whom that tool refuses first (the evaluator's
-# container); silent: a tool that passes and prints no removal command.
+# container); silent: a tool that passes and prints no removal command;
+# judge: the tree's tool, and tests/ a directory of links to the tree's
+# tests but check-restart.py, a stand-in of restart's judge whose first
+# verdict is a margin and each after it a pass; judge-restart: the same,
+# its margin the judge's record of one slow restart that G0 asked for,
+# measured twice (two findings, and the judge's line of that request).
 beside() {
 	local directory=$out/beside/$1 file
 	[ ! -e "$directory" ] || fail "beside: $directory exists"
@@ -416,6 +524,49 @@ EOF
 		printf 'print("BE_MVP_K3_CARD: PASS remove-command, and no removal command")\n' \
 			>"$directory/mvp/tools/k3-card-device.py"
 		;;
+	judge | judge-restart)
+		# The tree's card reader's tool, and in tests/ a stand-in of
+		# restart's judge beside a link to each other file: its first
+		# verdict a margin (margin.txt: its one finding a path above half
+		# its window; for judge-restart, the judge's record of one slow
+		# restart, its two measures tied by its call line), each after it
+		# a pass, each in its --out record's last line and its exit
+		# status, as the judge writes them.
+		ln -s -- "$tools/k3-card-device.py" "$directory/mvp/tools/k3-card-device.py"
+		rm -- "$directory/mvp/tests"
+		mkdir -- "$directory/mvp/tests"
+		for file in "$mvp_dir"/tests/*; do
+			[ "${file##*/}" = check-restart.py ] ||
+				ln -s -- "$file" "$directory/mvp/tests/"
+		done
+		if [ "$2" = judge ]; then
+			printf '%s\n' 'finding: a stand-in path above half its window' \
+				'BE_MVP_RESTART: MARGIN findings=1 witness=capture margin=1'
+		else
+			printf '%s\n' \
+				'path domain=1 run=2 decision=5069163 handoff=273058 clear=1490238 copy=922830 hash=622113 entry=10584 report=878 path=8388864 window=16777216' \
+				'call fid=pause domain=0 run=1 seq=1 path=532046 service=385822 window=16777216' \
+				'call fid=restart domain=0 run=1 seq=9 path=8683859 service=8388864 window=16777216' \
+				"finding path: VS domain 1's restart into run 2, 8388864 ticks, above half its window (16777216 ticks)" \
+				'finding path: G0 run 1 request 9 (restart), 8683859 ticks, above half its window (16777216 ticks)' \
+				'BE_MVP_RESTART: MARGIN findings=2 witness=capture margin=2'
+		fi >"$directory/mvp/tests/margin.txt"
+		cat >"$directory/mvp/tests/check-restart.py" <<'EOF'
+import pathlib, sys
+words = sys.argv[1:]
+out = pathlib.Path(words[words.index("--out") + 1])
+calls = pathlib.Path(__file__).with_name("judged.txt")
+first = not calls.exists()
+with calls.open("a", encoding="utf-8") as file:
+    file.write(f"{' '.join(words)}\n")
+if first:
+    out.write_text(pathlib.Path(__file__).with_name("margin.txt").read_text(
+        encoding="utf-8"), encoding="utf-8")
+    sys.exit(1)
+out.write_text("BE_MVP_RESTART: PASS findings=0 witness=capture "
+               "margin=none\n", encoding="utf-8")
+EOF
+		;;
 	*) fail "beside: no stand-in $2" ;;
 	esac
 	printf '%s\n' "$directory/mvp/tools/k3-sitting.py"
@@ -445,14 +596,17 @@ record_of() {
 		>"$1/sitting/steps/$number-$3-a$attempt.txt"
 }
 
-# card_records ROOT IMAGE: a write record and a read-back of IMAGE, in
-# k3-card-device.py's form, each passing, the read-back made after the write.
+# card_records ROOT IMAGE [SIZE]: a write record and a read-back of IMAGE,
+# in k3-card-device.py's form, each passing, the read-back made after the
+# write, on the card of SIZE bytes (4096, or the second card's 8192).
 card_records() {
+	local fields=$stand/card-$2.txt
+	[ "${3:-4096}" = 4096 ] || fields=$stand/card2-$2.txt
 	[ -d "$1/card" ] || mkdir -m 700 -- "$1/card"
-	{ cat -- "$stand/card-$2.txt"
+	{ cat -- "$fields"
 	  printf 'started=2026-01-02T10:00:00Z\nended=2026-01-02T10:10:00Z\nverdict=PASS\n'
 	} >"$1/card/write-$2-1.txt"
-	{ cat -- "$stand/card-$2.txt"
+	{ cat -- "$fields"
 	  printf 'write_record=write-%s-1.txt sha256=%s\n' "$2" "$(sha "$1/card/write-$2-1.txt")"
 	  printf 'started=2026-01-02T10:11:00Z\nended=2026-01-02T10:20:00Z\nverdict=PASS\n'
 	} >"$1/card/readback-$2-1.txt"
@@ -540,7 +694,7 @@ done
 
 # ------------------------------------------------------- 3: declarations
 case_declarations() {
-	local entry image sitting plan found=0
+	local entry image sitting plan found=0 mvp2_a mvp2_b
 	[ "$plan_first" = two-guests-off:3:be-mvp-two-guests-off-gcc.img ] ||
 		fail "sitting-declarations: the first sitting's plan is $plan_first"
 	[ "$plan_second" = "anchor:3:be-mvp-anchor-gcc.img k3-breach-g1:1:be-mvp-anchor-k3-breach-g1-gcc.img k3-breach-c:1:be-mvp-anchor-k3-breach-c-gcc.img" ] ||
@@ -555,7 +709,42 @@ case_declarations() {
 	[ "$(grep -c '^step ' "$out/status-first.txt")" = 11 ] &&
 		[ "$(grep -c '^step ' "$out/status-second.txt")" = 19 ] ||
 		fail "sitting-declarations: the plans' steps are not 11 and 19"
-	pass sitting-declarations "two-guests-off:3; anchor:3 k3-breach-g1:1 k3-breach-c:1; each image's sitting plans it; 11 and 19 steps"
+	# MVP 2.0's two sittings: their order, each image under test in one
+	# of them, of the second form, as its sitting is; and their steps.
+	read -r -a mvp2_a <<<"$plan_mvp2_a"
+	read -r -a mvp2_b <<<"$plan_mvp2_b"
+	[ "$(printf '%s ' "${mvp2_a[@]}" | sed 's/:be-mvp-[a-z0-9-]*-gcc\.img / /g')" = \
+		"anchor:3 restart:3+2 remap:3 k3-breach-g1:2 k3-breach-c:2 " ] &&
+		[ "$(printf '%s ' "${mvp2_b[@]}" | sed 's/:be-mvp-[a-z0-9-]*-gcc\.img / /g')" = \
+			"two-guests:3 te-poc:3 two-guests-shell:2 te-poc-shell:2 anchor-shell:2 " ] ||
+		fail "sitting-declarations: MVP 2.0's plans are $plan_mvp2_a; $plan_mvp2_b"
+	found=0
+	for entry in $K3_SITTING_TABLE; do
+		image=${entry%%=*} sitting=${entry#*=}
+		[ "$sitting" = second ] &&
+			[ "$(printf '%s\n' "${mvp2_a[@]}" "${mvp2_b[@]}" | grep -c "^$image:")" = 1 ] ||
+			fail "sitting-declarations: $image, of the form $sitting, is not in one of MVP 2.0's sittings"
+		found=$((found + 1))
+	done
+	[ "$found" = 10 ] && [ "$((${#mvp2_a[@]} + ${#mvp2_b[@]}))" = 10 ] ||
+		fail "sitting-declarations: $found images under test, not the ten of MVP 2.0's plans"
+	[ "$(grep -c '^step ' "$out/status-mvp2-a.txt")" = 35 ] &&
+		[ "$(grep -c '^step ' "$out/status-mvp2-b.txt")" = 32 ] ||
+		fail "sitting-declarations: MVP 2.0's plans' steps are not 35 and 32"
+	# The three shell images, each with its scenario's session file, the
+	# one that its expectation names; no other image has one.
+	[ "$(printf '%s\n' "${!plan_sessions[@]}" | sort | tr '\n' ' ')" = \
+		'anchor-shell te-poc-shell two-guests-shell ' ] ||
+		fail "sitting-declarations: the session files are of ${!plan_sessions[*]}"
+	for image in "${!plan_sessions[@]}"; do
+		[ "${plan_sessions[$image]}" = "$mvp_dir/scenarios/${image%-shell}/sessions/shell.json" ] ||
+			fail "sitting-declarations: $image's session file is ${plan_sessions[$image]}"
+	done
+	[ "$plan_typed" = "anchor-shell:2:be-mvp-anchor-shell-gcc.img restart:3+2:be-mvp-restart-gcc.img" ] ||
+		fail "sitting-declarations: the dry run's typed sitting is $plan_typed"
+	[ "$plan_never" = "anchor:3:be-mvp-anchor-gcc.img restart:3+2:be-mvp-restart-gcc.img" ] ||
+		fail "sitting-declarations: the dry run's sitting never is $plan_never"
+	pass sitting-declarations "two-guests-off:3; anchor:3 k3-breach-g1:1 k3-breach-c:1; each image's sitting plans it; 11 and 19 steps; MVP 2.0's mvp2-a and mvp2-b in their order, each of the ten images under test in one, of their form, restart with two spare boots; 35 and 32 steps; a session file for each of the three shell images alone, its scenario's; the dry run's own sittings, typed (anchor-shell, restart) and never (anchor, restart), each entry as MVP 2.0's sittings have it"
 }
 
 # ------------------------------------------------- 19: the order, in part
@@ -685,8 +874,9 @@ case_refusals() {
 	local tgo=two-guests-off
 	board rows
 	mkdir -p -- "$out/rows"
-	row 31.1 N -- 2 'FAIL MVP rejects command-line K3_SITTING value' wrapper begin K3_SITTING=third
-	row 31.2 N -- 2 './mvp k3-sitting STEP K3_SITTING=first|second' wrapper boot-1 K3_SITTING=first
+	row 31.1 N -- 2 'FAIL MVP rejects command-line K3_SITTING value' wrapper begin K3_SITTING=Third
+	row 31.75 N -- 2 'needs K3_SITTING, one of the sittings: first second mvp2-a mvp2-b' wrapper begin K3_SITTING=third
+	row 31.2 N -- 2 './mvp k3-sitting STEP K3_SITTING=NAME' wrapper boot-1 K3_SITTING=first
 	row 31.3 F stopped:reading-0 -- 2 'FAIL MVP rejects command-line K3_SITTING_RESUME value' wrapper reading-0 K3_SITTING=first K3_SITTING_RESUME=../reading-0
 	row 31.4 N -- 5 'REFUSED preflight: no sitting in K3_RUN_ROOT; begin first' drive preflight
 	row 31.5 F -- 5 'reading-0 has not passed' drive card-in-1
@@ -761,6 +951,11 @@ case_refusals() {
 	# status through the wrapper prints the recipe's fixed inputs.
 	row 31.69 N -- 0 'input observed=none' wrapper status K3_SITTING=first
 	row 31.70 N -- 0 "input observed=$repo_root/mvp/k3/observed.json" wrapper status K3_SITTING=second
+	# The recipe's session files, for the shell images of the plan alone.
+	row 31.76 N -- 0 "input session_files=$(for image in two-guests-shell te-poc-shell anchor-shell; do
+		printf '%s=%s ' "$image" "$repo_root/mvp/scenarios/${image%-shell}/sessions/shell.json"; done | sed 's/ $//')" \
+		wrapper status K3_SITTING=mvp2-b
+	row 31.77 N -- 0 'input session_files=none' wrapper status K3_SITTING=mvp2-a
 	for name in 31.69 31.70; do
 		has "$out/row-$name.txt" "input build=$repo_root/build/mvp" \
 			"input gate=$repo_root/build/mvp/k3/gate" \
@@ -863,10 +1058,12 @@ case_card_typing() {
 		"$console" guest-type "$shell_session" 0123456789abcdef "$out/card-typing-guest"
 	expect card-typing.probe-type 5 env K3_GUEST_TYPING=human-authorized \
 		"$console" probe-type "$out/card-typing-probe"
-	for name in type diag stop-autoboot guest-type probe-type; do
+	for name in type diag stop-autoboot probe-type; do
 		grep -qF "REFUSED $name: a card is recorded in (planning/mvp-m11-board-addendum.md, B-4); nothing was typed" \
 			"$out/card-typing.$name.txt" || fail "card-typing: $name was not refused"
 	done
+	grep -qF "REFUSED guest-type: a card is recorded in (planning/mvp-m11-board-addendum.md, B-4), and its ledger's last line names no shell image's session file; nothing was typed" \
+		"$out/card-typing.guest-type.txt" || fail "card-typing: guest-type was not refused"
 	[ "$(sends)" = 0 ] && [ "$(refused_count)" = 5 ] ||
 		fail "card-typing: a key was sent, or the keystroke log lacks a refusal"
 	halted
@@ -902,7 +1099,7 @@ one_send() {
 }
 
 case_card_mutants() {
-	local name tool before entry='/^\tcard_refuse /d' press='s/^\tcard_out ||$/\ttrue ||/'
+	local name tool before entry='/^\tcard_refuse /d' press='s/^\t\tcard_out ||$/\t\ttrue ||/'
 	console_sitting card-mutants out
 	for name in entry press both; do
 		case $name in
@@ -1514,6 +1711,18 @@ derived() {
 	printf '%s\n' "$file"
 }
 
+# derived_of IMAGE NAME SED...: the written capture of IMAGE changed by each
+# sed expression, as OUT/captures/NAME.log.
+derived_of() {
+	local image=$1 file=$out/captures/$2.log
+	shift 2
+	mkdir -p -- "$out/captures"
+	sed "$@" -- "$stand/written/$image/serial.log" >"$file"
+	cmp -s -- "$file" "$stand/written/$image/serial.log" &&
+		fail "derived_of: $file is the written capture"
+	printf '%s\n' "$file"
+}
+
 # derived's expressions for the first sitting's boot from a card, its
 # order and count: the boot ROM's four lines in place of the written
 # capture's two (the first after their two NULs), and the SPL's two lines
@@ -1522,13 +1731,91 @@ card_head=(-e '1s/rom: stand-in line 1$/sys: 0x00000000\ntry sd...\nbm:3/'
 	-e 's/^rom: stand-in line 2$/j...\n/'
 	-e 's/^spl: a stand-in line$/DDR Part Number: stand-in, Size: 0MB, Data Rate: 0MT\/s\nDDR training consume 0ms/')
 
+# rewrite_record ROOT NEW OLD [SIZE [FIELD=VALUE...]]: the record of the
+# card of SIZE bytes (4096 by default) rewritten from OLD to NEW, in the
+# form of tools/k3-card-device.py rewrite's (the driver's self-test keeps
+# one that the tool wrote, SELF_REWRITE), its times now, passing unless a
+# FIELD=VALUE gives another value; numbered after NEW's last write or
+# rewrite, as the tool numbers it; from_sha256, OLD's card image of that
+# size where the stand-ins have one.
+rewrite_record() {
+	local root=$1 new=$2 old=$3 size=${4:-4096} fields=$stand/card-$2.txt
+	local number=1 key setting region now from=$stand/card-$3.txt
+	local -A value=()
+	[ "$size" = 4096 ] || fields=$stand/card2-$2.txt from=$stand/card2-$3.txt
+	while [ -e "$root/card/rewrite-$new-$number.txt" ] ||
+		[ -e "$root/card/write-$new-$number.txt" ]; do
+		number=$((number + 1))
+	done
+	now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+	value=([schema]=be-mvp-k3-card-rewrite-v1 [tool_sha256]=$(printf '%064d' 1)
+		[image]=$new [sitting]=second [card_bytes]=$size
+		[firmware_sha256]=$(printf '%064d' 2) [fit_sha256]=$(printf '%064d' 3)
+		[environment_sha256]=$(printf '%064d' 4) [be_image]=be-mvp-$new-gcc.img
+		[be_part]=6 [reader_sha256]=$(printf '%064d' 5) [diskseq]=7
+		[from]=$old [from_sha256]=$(printf '%064d' 6) [blocks]='0x0 0xc00'
+		[confirm]=0123456789ab [started]=$now [from_blocks]=equal
+		[written_bytes]=2048 [flushed]=yes [read_bytes]=$size
+		[card_sha256]=$(printf '%064d' 9) [utc]=$now [card_rewrite]=passed)
+	if [ -f "$from" ]; then
+		value[from_sha256]=$(sed -n 's/^card_sha256=//p' -- "$from")
+	fi
+	while IFS='=' read -r key setting; do
+		[ -z "${value[$key]+set}" ] || value[$key]=$setting
+	done < <(grep -E '^(image|sitting|card_bytes|card_sha256|firmware_sha256|fit_sha256|environment_sha256|be_image|be_part)=' "$fields" 2>/dev/null)
+	for setting in "${@:5}"; do
+		value[${setting%%=*}]=${setting#*=}
+	done
+	[ -d "$root/card" ] || mkdir -m 700 -- "$root/card"
+	{ for key in schema tool_sha256 image sitting card_bytes firmware_sha256 \
+		fit_sha256 environment_sha256 be_image be_part reader_sha256 diskseq \
+		from from_sha256 blocks confirm started from_blocks written_bytes \
+		flushed read_bytes; do
+		printf '%s=%s\n' "$key" "${value[$key]}"
+	  done
+	  for region in mbr gpt-primary env fit uboot gpt-backup; do
+		printf 'region=%s equal\n' "$region"
+	  done
+	  for key in card_sha256 utc card_rewrite; do
+		printf '%s=%s\n' "$key" "${value[$key]}"
+	  done
+	} >"$root/card/rewrite-$new-$number.txt"
+}
+
+# whole_read ROOT IMAGE [SIZE]: a whole read-back of IMAGE's card after its
+# session, in k3-card-device.py's form, naming IMAGE's last write or
+# rewrite by its number (write_record=), as that tool's read-back does,
+# passing, started a minute from now.
+whole_read() {
+	local fields=$stand/card-$2.txt later number=1 named=
+	[ "${3:-4096}" = 4096 ] || fields=$stand/card2-$2.txt
+	while [ -e "$1/card/write-$2-$number.txt" ] ||
+		[ -e "$1/card/rewrite-$2-$number.txt" ]; do
+		named=write-$2-$number.txt
+		[ -e "$1/card/$named" ] || named=rewrite-$2-$number.txt
+		number=$((number + 1))
+	done
+	[ -n "$named" ] || fail "whole_read: no write or rewrite of $2"
+	later=$(date -u -d '+1 minute' +%Y-%m-%dT%H:%M:%SZ)
+	{ cat -- "$fields"
+	  printf 'write_record=%s sha256=%s\n' "$named" "$(sha "$1/card/$named")"
+	  printf 'started=%s\nended=%s\nverdict=PASS\n' "$later" "$later"
+	} >"$1/card/readback-$2-9.txt"
+}
+
 # session S BOOTS: session S of the case's sitting, each step passing:
 # the card's records, the card in, card-in-S, BOOTS boots from it, the card
 # out, card-out-S, and reading-S.
 session() {
+	card_records "$root" "$(image_of "$sitting" "$1")"
+	session_on "$@"
+}
+
+# session_on S BOOTS: session S as session() has it, on the card's records
+# as they are.
+session_on() {
 	local image boot
 	image=$(image_of "$sitting" "$1")
-	card_records "$root" "$image"
 	insert "$image"
 	sit "card-in-$1" 0 "card-in-$1"
 	for boot in $(seq "$2"); do
@@ -1591,7 +1878,7 @@ recorded() {
 	local dir=$out/records/${2##*/}
 
 	expect "$1.verify" 0 "$python" -B "$tools/evidence.py" --verify "$dir"
-	[ "$(grep -cE '^ok   boot-.*: recorded (PASS|STOP), judged again: exit [012], the same output, result\.json, and log\.json$' "$out/$1.record.txt")" = \
+	[ "$(grep -cE '^ok   boot-.*: recorded (PASS|STOP|FAIL), judged again: exit [012], the same output, result\.json, and log\.json$' "$out/$1.record.txt")" = \
 		"$(find "$2/boots" -name run.txt | wc -l)" ] ||
 		fail "$1: a boot not judged again"
 	"$python" -B - "$tools" "$dir" "$out/store/${2##*/}" <<'EOF' || fail "$1: the record is no board record by the ledger's method, or holds what it may not"
@@ -1640,14 +1927,22 @@ case_sitting_first() {
 		fail "sitting-first: card-slot.txt is not out, in, out, with his times"
 	equal 1
 	passed 3
+	# The image's line before its card is read back, and after it.
+	has "$out/sitting-first.end.txt" \
+		'BE_MVP_K3_SITTING: IMAGE two-guests-off PENDING boots=3 passed=3 failed=0 margin=0 stopped=0 card=unread'
 	# The first sitting's facts, from its first boot, for the second.
 	"$python" -B -c 'import json, sys
 json.dump(json.load(open(sys.argv[1]))["observed"], open(sys.argv[2], "w"), indent=1, sort_keys=True)' \
 		"$root/boots/boot-1.1-a1/result.json" "$stand/observed-first.json"
 	read_back "$root" two-guests-off
+	sit status 0 status
+	has "$out/sitting-first.status.txt" \
+		'image two-guests-off PASS boots=3 passed=3 failed=0 margin=0 stopped=0 card=equal'
 	make_record sitting-first.record 0 "$root" first
 	recorded sitting-first "$root"
-	pass sitting-first "every step on the declared plan: six resets by the dongle; each reading's s and ten lines, and nothing typed in a boot from a card; card-slot.txt out, in, out with his times; reading 1 equal=6; three boots, each passing the form; the record: each boot judged again, its manifest checked, a board record by the ledger's method, its paths from their roots and the host name <host>, and no digest, home path, or private value in it"
+	has "$out/records/${root##*/}/mvp/bundle.txt" \
+		'image=two-guests-off result=PASS boots=3/3 spares=0'
+	pass sitting-first "every step on the declared plan: six resets by the dongle; each reading's s and ten lines, and nothing typed in a boot from a card; card-slot.txt out, in, out with his times; reading 1 equal=6; three boots, each passing the form; end's line of the image PENDING card=unread, and status's after the read-back PASS card=equal; the record: the image PASS, each boot judged again, its manifest checked, a board record by the ledger's method, its paths from their roots and the host name <host>, and no digest, home path, or private value in it"
 }
 
 # --------------------------------------- 2: the whole second sitting
@@ -1719,17 +2014,46 @@ case_form_refused() {
 	grep -q '^BE_MVP_K3_SITTING: STOP step=boot-1.1 attempt=1 stop=B2 .*(stop B2)$' \
 		"$out/form-refused.boot-1.1.txt" || fail "form-refused: not B2 of the flash's line"
 	has "$root/boots/boot-1.1-a1/run.txt" stops=B2,B11
-	insert two-guests-off "$(derived monitor -e 's/^\(BE_MVP:13 RUN_COMPLETE domains=2 records=\)138 /\1137 /')"
-	sit boot-1.1-again 1 boot-1.1 K3_SITTING_RESUME=boot-1.1
-	grep -q '^BE_MVP_K3_SITTING: STOP step=boot-1.1 attempt=2 stop=B5 ' "$out/form-refused.boot-1.1-again.txt" ||
-		fail "form-refused: a monitor line changed is not the sitting's B5"
-	[ "$(dongle_resets)" = $((resets + 2)) ] || fail "form-refused: a reset after a stop"
+	# A stop of the board is not taken up again: refused, no reset; only
+	# the close-out follows.
+	sit boot-1.1-again 5 boot-1.1 K3_SITTING_RESUME=boot-1.1
+	grep -qF 'boot-1.1 stopped the board: a stop of the board is not taken up again' \
+		"$out/form-refused.boot-1.1-again.txt" && [ ! -e "$root/boots/boot-1.1-a2" ] &&
+		[ "$(dongle_resets)" = $((resets + 1)) ] ||
+		fail "form-refused: the stop of the board taken up again, or a reset after it"
+	sit boot-1.2 5 boot-1.2
+	grep -qF 'the board stopped at boot-1.1' "$out/form-refused.boot-1.2.txt" ||
+		fail "form-refused: a boot after the stop of the board"
 	rm -- "$FAKE_K3_BOARD/card.json"
 	sit card-out-1 0 card-out-1
 	sit reading-1 0 reading-1
 	equal 1
 	sit end 0 end
-	pass sitting-form-refused "a probe of the flash with the power chip's download flag: STOP stop=B2, stops=B2,B11 recorded; taken up, a monitor line changed: STOP stop=B5; no reset after either; card-out-1, reading-1 equal=6, and end"
+	grep -qx 'BE_MVP_K3_SITTING: IMAGE two-guests-off NOT-RUN boots=1 passed=0 failed=0 margin=0 stopped=1 card=unread' \
+		"$out/form-refused.end.txt" || fail "form-refused: end's line of the image"
+	# A sitting of its own: a monitor line changed, an image's failure,
+	# recorded, and the session's other boots go on.
+	written_sitting form-image first
+	card_records "$root" two-guests-off
+	insert two-guests-off "$(derived monitor -e 's/^\(BE_MVP:13 RUN_COMPLETE domains=2 records=\)138 /\1137 /')"
+	sit card-in-1 0 card-in-1
+	resets=$(dongle_resets)
+	sit boot-1.1 3 boot-1.1
+	grep -q '^BE_MVP_K3_SITTING: FAIL step=boot-1.1 attempt=1 class=image ' "$out/form-image.boot-1.1.txt" ||
+		fail "form-refused: a monitor line changed is not an image's failure"
+	has "$root/boots/boot-1.1-a1/run.txt" verdict=FAIL
+	[ "$(dongle_resets)" = $((resets + 1)) ] || fail "form-refused: a reset after the image's failure"
+	insert two-guests-off
+	sit boot-1.2 0 boot-1.2
+	sit boot-1.3 0 boot-1.3
+	rm -- "$FAKE_K3_BOARD/card.json"
+	sit card-out-1 0 card-out-1
+	sit reading-1 0 reading-1
+	equal 1
+	sit end 0 end
+	grep -qx 'BE_MVP_K3_SITTING: IMAGE two-guests-off FAIL boots=3 passed=2 failed=1 margin=0 stopped=0 card=unread' \
+		"$out/form-image.end.txt" || fail "form-refused: end's line of the image's failure"
+	pass sitting-form-refused "a probe of the flash with the power chip's download flag: STOP stop=B2, stops=B2,B11 recorded, no reset after it; taken up by name, refused (a stop of the board), and boot-1.2 refused; card-out-1, reading-1 equal=6, and end, its line two-guests-off NOT-RUN stopped=1; in a sitting of its own, a monitor line changed: FAIL class=image, the image's failure recorded, no reset after it; boot-1.2 and boot-1.3, card-out-1, reading-1 equal=6, and end, its line two-guests-off FAIL boots=3 passed=2 failed=1"
 }
 
 # -------------------------- 15 and 20: a run that never ends, closed out
@@ -1740,20 +2064,23 @@ case_never_ends() {
 	insert two-guests-off "$(derived cut -e '/^Starting kernel \.\.\./q')"
 	sit card-in-1 0 card-in-1
 	resets=$(dongle_resets)
-	sit boot-1.1 1 boot-1.1 K3_WAIT_SECONDS=2
-	grep -q '^BE_MVP_K3_SITTING: STOP step=boot-1.1 attempt=1 stop=B5 a run that never ends: no end line within 2 s; ' \
+	sit boot-1.1 3 boot-1.1 K3_WAIT_SECONDS=2
+	grep -q '^BE_MVP_K3_SITTING: FAIL step=boot-1.1 attempt=1 class=image a run that never ends: no end line within 2 s; ' \
 		"$out/never-ends.boot-1.1.txt" && grep -qx outcome=timeout "$root/boots/boot-1.1-a1/run.txt" &&
 		[ "$(dongle_resets)" = $((resets + 1)) ] ||
-		fail "never-ends: not the time limit's stop with the form's, or a reset after"
-	# Taken up again: its reset by the hang reason (the driver's --hang),
-	# and the same stop.
-	sit boot-1.1-again 1 boot-1.1 K3_SITTING_RESUME=boot-1.1 K3_WAIT_SECONDS=2
-	has "$root/boots/boot-1.1-a2/reset.txt" reason=hang
-	grep -q '^BE_MVP_K3_SITTING: STOP step=boot-1.1 attempt=2 stop=B5 a run that never ends: ' \
-		"$out/never-ends.boot-1.1-again.txt" ||
-		fail "never-ends: the boot taken up again did not stop as the first attempt did"
-	has "$root/boots/boot-1.1-a2/run.txt" outcome=timeout
-	pass sitting-never-ends "a capture cut after Starting kernel: outcome timeout, STOP naming the time limit with the form's finding, no reset after; taken up again with --hang: its reset by the hang reason, the same stop"
+		fail "never-ends: not the time limit's failure with the form's finding, or a reset after"
+	# An image's failure: the session's next boot, its reset by the hang
+	# reason (the driver's --hang), passes; the one after it never ends.
+	insert two-guests-off
+	sit boot-1.2 0 boot-1.2
+	has "$root/boots/boot-1.2-a1/reset.txt" reason=hang
+	insert two-guests-off "$(derived cut -e '/^Starting kernel \.\.\./q')"
+	sit boot-1.3 3 boot-1.3 K3_WAIT_SECONDS=2
+	grep -q '^BE_MVP_K3_SITTING: FAIL step=boot-1.3 attempt=1 class=image a run that never ends: ' \
+		"$out/never-ends.boot-1.3.txt" ||
+		fail "never-ends: the third boot did not fail as the first did"
+	has "$root/boots/boot-1.3-a1/run.txt" outcome=timeout
+	pass sitting-never-ends "a capture cut after Starting kernel: outcome timeout, FAIL class=image naming the time limit with the form's finding, no reset after; the next boot, its reset by the hang reason (--hang), passing; the third, cut again, failing the same way"
 	# reading-1's one reset by the hang reason, after the timeout.
 	rm -- "$FAKE_K3_BOARD/card.json"
 	sit card-out-1 0 card-out-1
@@ -1769,7 +2096,10 @@ case_never_ends() {
 	sit end-again 0 end K3_SITTING_RESUME=end
 	grep -qF "NOTE the card reader's access rule stays until the last sitting has ended; K3_CARD_DEVICE was not given, so no removal command is printed" \
 		"$out/never-ends.end-again.txt" || fail "close-out: the end without K3_CARD_DEVICE"
-	pass sitting-close-out "after the stopped boot: card-out-1, reading-1 (its reset by the hang reason, --hang), and end: given a card reader's tool that prints no removal command, STOP stop=tool; taken up without K3_CARD_DEVICE"
+	has "$root/env/fedora.txt" fedora=up-before
+	grep -qx 'BE_MVP_K3_SITTING: IMAGE two-guests-off FAIL boots=3 passed=1 failed=2 margin=0 stopped=0 card=unread' \
+		"$out/never-ends.end-again.txt" || fail "close-out: end's line of the image"
+	pass sitting-close-out "after the stopped boot: card-out-1, reading-1 (its reset by the hang reason, --hang), and end: given a card reader's tool that prints no removal command, STOP stop=tool; taken up without K3_CARD_DEVICE, Fedora up before it and not reset again"
 }
 
 # ----------------------------------------- 16: boots the session did not plan
@@ -1844,12 +2174,22 @@ case_usb() {
 	grep -qF "STOP step=boot-1.1 attempt=1 stop=B4 the boot ROM's download device is on the workstation's bus: the ROM did not take the card" \
 		"$out/usb.boot-1.1.txt" || fail "usb: the boot ROM's device is not B4"
 	has "$root/boots/boot-1.1-a1/run.txt" check_status=0
-	sit boot-1.1-again 1 boot-1.1 usb=fastboot K3_SITTING_RESUME=boot-1.1
-	grep -qF 'STOP step=boot-1.1 attempt=2 stop=B3 a fastboot interface is on the workstation' \
-		"$out/usb.boot-1.1-again.txt" || fail "usb: a fastboot interface of another device is not B3"
-	! grep -h 'STOP\|^usb=' "$out"/usb.boot-1.1*.txt "$root"/boots/*/run.txt | grep -q '361c\|1001\|1234' ||
+	sit boot-1.1-again 5 boot-1.1 usb=fastboot K3_SITTING_RESUME=boot-1.1
+	grep -qF 'boot-1.1 stopped the board: a stop of the board is not taken up again' \
+		"$out/usb.boot-1.1-again.txt" && [ ! -e "$root/boots/boot-1.1-a2" ] ||
+		fail "usb: the stop of the board taken up again"
+	# A sitting of its own: a fastboot interface of another device.
+	written_sitting usb-fastboot first
+	card_records "$root" two-guests-off
+	insert two-guests-off
+	sit card-in-1 0 card-in-1
+	sit boot-1.1 1 boot-1.1 usb=fastboot
+	grep -qF 'STOP step=boot-1.1 attempt=1 stop=B3 a fastboot interface is on the workstation' \
+		"$out/usb-fastboot.boot-1.1.txt" || fail "usb: a fastboot interface of another device is not B3"
+	! grep -h 'STOP\|^usb=' "$out"/usb.boot-1.1*.txt "$out"/usb-fastboot.boot-1.1.txt \
+		"$root"/boots/*/run.txt "$out"/session-usb/boots/*/run.txt | grep -q '361c\|1001\|1234' ||
 		fail "usb: a device's ID in a stop or a record"
-	pass sitting-usb "the boot ROM's download device at a boot's judgement: STOP stop=B4 ahead of the form's pass; a fastboot interface of another device: STOP stop=B3; no ID in either"
+	pass sitting-usb "the boot ROM's download device at a boot's judgement: STOP stop=B4 ahead of the form's pass, not taken up again; in a sitting of its own, a fastboot interface of another device: STOP stop=B3; no ID in either"
 }
 
 # ------------------------------------------------- 27: the sitting's end
@@ -1862,14 +2202,20 @@ case_end() {
 	grep -qF 'STOP step=end attempt=1 stop=B2 the preflight after the sitting is not the one before it' \
 		"$out/end.end.txt" || fail "end: another verdict line is not B2"
 	cp -- "$out/end.verdict" "$root/preflight-before/verdict.txt"
+	sit end-again 5 end K3_SITTING_RESUME=end
+	grep -qF 'end stopped the board: a stop of the board is not taken up again' \
+		"$out/end.end-again.txt" || fail "end: the stop of the board taken up again"
+	# A sitting of its own whose end passes.
+	written_sitting end-rule first
+	session 1 3
 	card_tool_end sitting-end
-	sit end-again 0 end K3_SITTING_RESUME=end "K3_CARD_DEVICE=$reader" "${end_args[@]}"
+	sit end 0 end "K3_CARD_DEVICE=$reader" "${end_args[@]}"
 	grep -qF "NOTE the card reader's access rule stays until the last sitting has ended; BE_MVP_K3_CARD: REMOVE /usr/bin/sudo /usr/bin/rm -f " \
-		"$out/end.end-again.txt" || fail "end: no line of the access rule's removal"
-	has "$root/env/fedora.txt" fedora=up-before
+		"$out/end-rule.end.txt" || fail "end: no line of the access rule's removal"
+	has "$root/env/fedora.txt" fedora=up
 	! grep -qh 'udevadm\|rules\.d' "$FAKE_K3_BOARD/commands.log" "$FAKE_K3CTL/commands.log" "$FAKE_UBOOT/tmux.log" ||
 		fail "end: the access rule's removal reached a fake"
-	pass sitting-end "the preflight after with another verdict line: STOP stop=B2; taken up: the access rule's removal printed, with the rule kept until the last sitting; nothing of it reached a fake"
+	pass sitting-end "the preflight after with another verdict line: STOP stop=B2, not taken up again; in a sitting of its own, end: Fedora started, the access rule's removal printed, with the rule kept until the last sitting; nothing of it reached a fake"
 }
 
 # ------------------------------------------- 28: the record of a sitting
@@ -1988,33 +2334,53 @@ case_record() {
 
 # ------------------------------------- 29: the read-back after a session
 case_readback() {
-	local copy
+	local copy unread="session 1's card, of two-guests-off, is unread since its card=out"
 
 	copy=$(copy no-readback)
 	rm -- "$copy/card/readback-two-guests-off-2.txt"
 	make_record record-no-readback 1 "$copy" first
-	refused_record no-readback "no read-back of two-guests-off started after session 1's card=out"
+	refused_record no-readback "$unread"
 	copy=$(copy early-readback)
 	sed -i 's/^started=.*/started=2026-01-02T10:30:00Z/' -- "$copy/card/readback-two-guests-off-2.txt"
 	make_record record-early-readback 1 "$copy" first
-	refused_record early-readback "no read-back of two-guests-off started after session 1's card=out"
+	refused_record early-readback "$unread"
+	# A read-back of another record of the image than the one that
+	# card-in-1 admitted, or of another card image: neither is its card's.
+	copy=$(copy other-readback)
+	sed -i 's/^write_record=write-two-guests-off-1\.txt /write_record=write-two-guests-off-2.txt /' -- \
+		"$copy/card/readback-two-guests-off-2.txt"
+	make_record record-other-readback 1 "$copy" first
+	refused_record other-readback "$unread"
+	copy=$(copy digest-readback)
+	sed -i "s/^card_sha256=.*/card_sha256=$(printf '%064d' 7)/" -- \
+		"$copy/card/readback-two-guests-off-2.txt"
+	make_record record-digest-readback 1 "$copy" first
+	refused_record digest-readback "$unread"
+	# One that failed without a region that differs (a read that stopped):
+	# unread; one that found a region different: different.
+	copy=$(copy stopped-readback)
+	sed -i 's/^verdict=.*/verdict=FAIL failed_at=0x400/' -- \
+		"$copy/card/readback-two-guests-off-2.txt"
+	make_record record-stopped-readback 1 "$copy" first
+	refused_record stopped-readback "$unread"
 	copy=$(copy failed-readback)
-	sed -i 's/^verdict=.*/verdict=FAIL first_difference=0x400 region=fit/' -- \
+	sed -i 's/^verdict=.*/region=fit differ first=0x400\nverdict=FAIL first_difference=0x400 region=fit/' -- \
 		"$copy/card/readback-two-guests-off-2.txt"
 	make_record record-failed-readback 0 "$copy" first
 	has "$out/records/session-record-failed-readback/mvp/bundle.txt" stops=B3 \
-		'readback=1 image=two-guests-off record=readback-two-guests-off-2.txt verdict=different'
-	pass sitting-readback "no read-back after card-out-1, and one that started before his card=out time: the record refused; one that failed: the record made, different, stops=B3"
+		'readback=1 image=two-guests-off record=readback-two-guests-off-2.txt verdict=different' \
+		'image=two-guests-off result=NOT-RUN boots=3/3 spares=0'
+	pass sitting-readback "no read-back after card-out-1, one that started before his card=out time, one that names another write record than card-in-1's, one of another card image, and one that stopped without a region that differs: each unread, the record refused; one that found a region different: the record made, different, stops=B3, the image NOT-RUN"
 }
 
 # ------------- 33: the first sitting's boot, closed out by the tools
 # The first sitting's facts: begin to card-in-1 passed; boot-1.1's banners
 # began and did not finish (the first sitting's boot from a card, its
-# SPL's lines, then nothing), outcome no-banners, the form's exit 1. Taken
-# up again, its reset is the console's card-hang, and it stops the same
-# way; card-out-1. The record of a copy of that run root, a sitting
-# stopped at a boot, the card out and read back. Then reading-1, its reset
-# card-hang again, and end; the record of the sitting, closed. Then a
+# SPL's lines, then nothing), outcome no-banners, the form's exit 1, a
+# stop of the board, not taken up again; card-out-1. The record of a copy
+# of that run root, a sitting stopped at a boot, the card out and read
+# back. Then reading-1, its reset the console's card-hang, and end; the
+# record of the sitting, closed. Then a
 # sitting whose three boots passed and whose reading-1 the bus stopped
 # before its reading began: its record, stopped at reading-1, with no
 # reading-1.
@@ -2029,10 +2395,10 @@ case_stopped_record() {
 	has "$root/boots/boot-1.1-a1/run.txt" outcome=no-banners check_status=1 verdict=STOP stops=B5
 	grep -qx 'BE_MVP_K3_SITTING: STOP step=boot-1.1 attempt=1 stop=B5 0 firmware banner lines before the markers, expected 1 (stop B5)' \
 		"$out/stopped.boot-1.1.txt" || fail "stopped-record: boot-1.1: $(tail -n 1 "$out/stopped.boot-1.1.txt")"
-	sit boot-1.1-again 1 boot-1.1 K3_SITTING_RESUME=boot-1.1 K3_CARD_BOOT_SECONDS=2
-	has "$root/sitting/steps/${index[first:boot-1.1]}-boot-1.1-a2.txt" flag=--card-hang
-	has "$root/boots/boot-1.1-a2/reset.txt" reason=card-hang
-	has "$root/boots/boot-1.1-a2/run.txt" outcome=no-banners check_status=1 verdict=STOP
+	sit boot-1.1-again 5 boot-1.1 K3_SITTING_RESUME=boot-1.1 K3_CARD_BOOT_SECONDS=2
+	grep -qF 'boot-1.1 stopped the board: a stop of the board is not taken up again' \
+		"$out/stopped.boot-1.1-again.txt" && [ ! -e "$root/boots/boot-1.1-a2" ] ||
+		fail "stopped-record: the stop of the board taken up again"
 	rm -- "$FAKE_K3_BOARD/card.json"
 	sit card-out-1 0 card-out-1
 	read_back "$root" two-guests-off
@@ -2042,23 +2408,24 @@ case_stopped_record() {
 	make_record stopped-boot.record 0 "$early" first
 	recorded stopped-boot "$early"
 	has "$out/records/${early##*/}/mvp/bundle.txt" 'result=stopped step=boot-1.1' \
-		'steps=8 pass=6 stop=2' preflight_before=kept 'preflight_after=absent: end did not pass'
+		'steps=7 pass=6 stop=1 fail=0' preflight_before=kept 'preflight_after=absent: end did not pass'
 	sit reading-1 0 reading-1
 	has "$root/sitting/steps/${index[first:reading-1]}-reading-1-a1.txt" flag=--card-hang
 	equal 1
 	sit end 0 end
-	[ "$(tail -n +2 -- "$root/resets.tsv" | cut -f5 | tr '\n' ' ')" = 'fedora-down idle-prompt card-hang card-hang idle-prompt ' ] &&
-		grep -qx 'audit=banners=5 resets=5 findings=0' "$root/env/fedora.txt" &&
+	[ "$(tail -n +2 -- "$root/resets.tsv" | cut -f5 | tr '\n' ' ')" = 'fedora-down idle-prompt card-hang idle-prompt ' ] &&
+		grep -qx 'audit=banners=4 resets=4 findings=0' "$root/env/fedora.txt" &&
 		[ "$(lines '"card": true' "$FAKE_UBOOT/received.log")" = 0 ] ||
 		fail "stopped-record: not the closed sitting's resets and audit, or a key in a boot from the card"
 	make_record stopped.record 0 "$root" first
 	recorded stopped "$root"
-	has "$record/mvp/bundle.txt" result=closed 'steps=10 pass=8 stop=2' \
-		preflight_before=kept preflight_after=kept 'resets=human=0 k3ctl=5' \
+	has "$record/mvp/bundle.txt" result=closed 'steps=9 pass=8 stop=1 fail=0' \
+		preflight_before=kept preflight_after=kept 'resets=human=0 k3ctl=4' \
 		stops=B5 changed_since_sitting=none changed_elsewhere=0 tool_tree=other \
 		'boot=boot-1.1-a1 image=two-guests-off outcome=no-banners check=1 stops=B5 usb=clean verdict=STOP judged=again excerpt=none' \
-		'boot=boot-1.1-a2 image=two-guests-off outcome=no-banners check=1 stops=B5 usb=clean verdict=STOP judged=again excerpt=none' \
 		'reading=reading-1 verdict=PASS equal=6'
+	! grep -q '^boot=boot-1.1-a2 ' "$record/mvp/bundle.txt" ||
+		fail "stopped-record: a second attempt of a stop of the board in the record"
 	grep -q '^commits=the boots were run and judged at the sitting with the tools of sitting_commit .*; that tree is not the source, so the record shows nothing of that form beyond its results, ' "$record/mvp/bundle.txt" ||
 		fail "stopped-record: the record's line of its commits"
 	written_sitting stopped-bus first
@@ -2077,11 +2444,11 @@ case_stopped_record() {
 		fail "stopped-record: reading-1 not stopped by the bus before its reading began"
 	make_record stopped-bus.record 0 "$root" first
 	recorded stopped-bus "$root"
-	has "$out/records/${root##*/}/mvp/bundle.txt" 'result=stopped step=reading-1' 'steps=10 pass=9 stop=1' \
+	has "$out/records/${root##*/}/mvp/bundle.txt" 'result=stopped step=reading-1' 'steps=10 pass=9 stop=1 fail=0' \
 		preflight_before=kept 'preflight_after=absent: end did not pass' stops=j
 	! grep -q '^reading=reading-1 ' "$out/records/${root##*/}/mvp/bundle.txt" ||
 		fail "stopped-record: a line of a reading-1 that never began"
-	pass sitting-stopped-record "the first sitting's boot (its banners begun and not finished, outcome no-banners, the form's exit 1, stop B5 by its firmware banner, the earliest stage not reached), taken up again with --card-hang (its reset card-hang, the same stop); card-out-1; the record of that sitting, stopped at boot-1.1, the card out and read back; reading-1 with --card-hang (its reset card-hang, equal=6), end (the audit's 5 banners and 5 resets, no finding), no key in a boot from the card, and the record, closed, with both boots judged again; and a sitting whose three boots passed, stopped by a fastboot interface at reading-1 before its reading began: its record, result=stopped step=reading-1, stops=j, no reading-1 line"
+	pass sitting-stopped-record "the first sitting's boot (its banners begun and not finished, outcome no-banners, the form's exit 1, stop B5 by its firmware banner, the earliest stage not reached), a stop of the board, refused when taken up by name; card-out-1; the record of that sitting, stopped at boot-1.1, the card out and read back; reading-1 with --card-hang (its reset card-hang, equal=6), end (the audit's 4 banners and 4 resets, no finding), no key in a boot from the card, and the record, closed, with the boot judged again; and a sitting whose three boots passed, stopped by a fastboot interface at reading-1 before its reading began: its record, result=stopped step=reading-1, stops=j, no reading-1 line"
 }
 
 # ---------------- 35: the other ways that a boot from a card stops
@@ -2159,7 +2526,7 @@ case_card_stops() {
 	stopped_at card-stop-uboot timeout card-uboot-hang \
 		"$(derived card-stop-uboot "${card_head[@]}" -e '/^U-Boot 2022\.10 /q')" \
 		K3_WAIT_SECONDS=2
-	grep -qx 'BE_MVP_K3_SITTING: STOP step=boot-1.1 attempt=1 stop=B5 a run that never ends: no end line within 2 s; no marker line' \
+	grep -qx "BE_MVP_K3_SITTING: STOP step=boot-1.1 attempt=1 stop=B5 a run that never ends: no end line within 2 s; 0 'DRAM:' lines after U-Boot's banner, expected 1" \
 		"$out/card-stop-uboot.boot-1.1.txt" || fail "card-stops: U-Boot's banner, then nothing: $(tail -n 1 "$out/card-stop-uboot.boot-1.1.txt")"
 	has "$root/boots/boot-1.1-a1/run.txt" stops=B5
 	has "$out/records/${root##*/}/mvp/bundle.txt" stops=B5
@@ -2173,17 +2540,19 @@ case_card_stops() {
 	grep -qx 'BE_MVP_K3_SITTING: STOP step=boot-1.1 attempt=1 stop=B4 0 U-Boot SPL banner lines before the markers, expected 1 (stop B4)' \
 		"$out/card-stop-rom.boot-1.1.txt" || fail "card-stops: the boot ROM's lines alone: $(tail -n 1 "$out/card-stop-rom.boot-1.1.txt")"
 	resets=$(grep -cx reset "$FAKE_K3CTL/commands.log")
-	sit boot-1.1-again 1 boot-1.1 K3_SITTING_RESUME=boot-1.1 K3_CARD_BOOT_SECONDS=2
-	grep -qx "BE_MVP_K3_SITTING: STOP step=boot-1.1 attempt=2 stop=1 $refused" \
+	sit boot-1.1-again 5 boot-1.1 K3_SITTING_RESUME=boot-1.1 K3_CARD_BOOT_SECONDS=2
+	grep -qF 'boot-1.1 stopped the board: a stop of the board is not taken up again' \
 		"$out/card-stop-rom.boot-1.1-again.txt" || fail "card-stops: boot-1.1 again: $(tail -n 1 "$out/card-stop-rom.boot-1.1-again.txt")"
-	has "$root/sitting/steps/${index[first:boot-1.1]}-boot-1.1-a2.txt" flag=--card-hang
-	[ "$(grep -cx reset "$FAKE_K3CTL/commands.log")" = "$resets" ] && [ ! -e "$root/boots/boot-1.1-a2/run.txt" ] ||
-		fail "card-stops: boot-1.1 again: a reset reached the dongle, or the attempt has a run.txt"
+	[ "$(grep -cx reset "$FAKE_K3CTL/commands.log")" = "$resets" ] && [ ! -e "$root/boots/boot-1.1-a2" ] &&
+		[ ! -e "$root/sitting/steps/${index[first:boot-1.1]}-boot-1.1-a2.txt" ] ||
+		fail "card-stops: boot-1.1 again: a reset reached the dongle, or the attempt was recorded"
 	rm -- "$FAKE_K3_BOARD/card.json"
 	sit card-out-1 0 card-out-1
 	read_back "$root" two-guests-off
 	sit reading-1 1 reading-1
-	grep -qx "BE_MVP_K3_SITTING: STOP step=reading-1 attempt=1 stop=1 k3-console.sh reset stopped (exit 1): $refused" \
+	# The close-out's reset refused after the boot ROM's lines alone: the
+	# stop says what follows.
+	grep -qx "BE_MVP_K3_SITTING: STOP step=reading-1 attempt=1 stop=1 k3-console.sh reset stopped (exit 1): $refused; the boot showed nothing but the boot ROM's lines: he takes the card out and presses the board's own reset button, the board starts its own Linux, and a new sitting begins" \
 		"$out/card-stop-rom.reading-1.txt" || fail "card-stops: reading-1: $(tail -n 1 "$out/card-stop-rom.reading-1.txt")"
 	[ "$(tail -n +2 -- "$root/resets.tsv" | cut -f5 | tr '\n' ' ')" = 'fedora-down idle-prompt ' ] &&
 		[ -f "$store/readings/reading-1/digests.tsv" ] && [ ! -s "$store/readings/reading-1/digests.tsv" ] &&
@@ -2192,19 +2561,290 @@ case_card_stops() {
 		fail "card-stops: the boot ROM's lines alone: not its resets, digests, and missing end"
 	make_record card-stop-rom.record 0 "$root" first
 	recorded card-stop-rom "$root"
-	grep -qx 'ok   boot-1.1-a2 two-guests-off: recorded STOP, no capture to judge' \
-		"$out/card-stop-rom.record.txt" || fail "card-stops: the record of the boot taken up again"
-	has "$record/mvp/bundle.txt" 'result=stopped step=boot-1.1' 'steps=9 pass=6 stop=3' \
+	has "$record/mvp/bundle.txt" 'result=stopped step=boot-1.1' 'steps=8 pass=6 stop=2 fail=0' \
 		preflight_before=kept 'preflight_after=absent: end did not pass' \
 		'resets=human=0 k3ctl=2' 'stops=1 B4' \
-		'boot=boot-1.1-a1 image=two-guests-off outcome=no-banners check=1 stops=B4,B5 usb=clean verdict=STOP judged=again excerpt=none' \
-		'boot=boot-1.1-a2 image=two-guests-off outcome=none check=none stops=none usb=none verdict=STOP judged=none excerpt=none'
+		'boot=boot-1.1-a1 image=two-guests-off outcome=no-banners check=1 stops=B4,B5 usb=clean verdict=STOP judged=again excerpt=none'
 	grep -q '^reading=reading-1 verdict=STOP stop=1 k3-console.sh reset stopped (exit 1): .* equal=0$' "$record/mvp/bundle.txt" &&
 		grep -q '^attempt_utc=' "$record/mvp/sitting/readings/reading-1.txt" &&
 		grep -q '^verdict=STOP stop=1 ' "$record/mvp/sitting/readings/reading-1.txt" &&
 		[ ! -e "$record/mvp/preflight-after.txt" ] && [ -f "$record/mvp/preflight-before.txt" ] ||
 		fail "card-stops: the record's reading-1, or its preflights"
-	pass sitting-card-stops "the first sitting's boot from a card stopped after the firmware's banner (outcome no-banners, stop B5 by U-Boot's banner, the earliest stage not reached; reading-1's reset card-hang), after the firmware's art and two lines of its failure form (stop B5, its text the first of them), at U-Boot's prompt after a failed load (prompt; idle-prompt), and after U-Boot's banner (timeout, stop B5: U-Boot did not reach its environment's line; card-uboot-hang): each closed out, equal=6, end's audit without a finding, no key in a boot from the card, and its record, closed; after the boot ROM's lines alone (no-banners, stop B4 by the SPL banner): the boot taken up again and reading-1, each with --card-hang, each reset refused with no reset made, STOP stop=1 with the flag's words, the step's record flag=--card-hang, an empty digests.tsv, no end; its record, stopped at boot-1.1, the boot taken up again an attempt with no capture to judge, reading-1's record and stop kept with no digest, preflight_after absent"
+	pass sitting-card-stops "the first sitting's boot from a card stopped after the firmware's banner (outcome no-banners, stop B5 by U-Boot's banner, the earliest stage not reached; reading-1's reset card-hang), after the firmware's art and two lines of its failure form (stop B5, its text the first of them), at U-Boot's prompt after a failed load (prompt; idle-prompt), and after U-Boot's banner (timeout, stop B5: U-Boot did not reach its environment's line, the stop named by its DRAM line's absence, the first finding of the board's, not the marker line's; card-uboot-hang): each closed out, equal=6, end's audit without a finding, no key in a boot from the card, and its record, closed; after the boot ROM's lines alone (no-banners, stop B4 by the SPL banner): the boot, a stop of the board, refused when taken up by name, nothing recorded and no reset; reading-1 with --card-hang, its reset refused with no reset made, STOP stop=1 with the flag's words and what follows (he takes the card out and presses the board's reset button, and a new sitting begins), the step's record flag=--card-hang, an empty digests.tsv, no end; its record, stopped at boot-1.1, reading-1's record and stop kept with no digest, preflight_after absent"
+}
+
+# ------------ 37: an image's failure in a sitting, and a board stop after
+case_image_failures() {
+	sit_args=(observed=observed-first.json)
+	written_sitting image-failures second
+	card_records "$root" anchor
+	insert anchor
+	sit card-in-1 0 card-in-1
+	sit boot-1.1 0 boot-1.1
+	insert anchor "$(derived_of anchor anchor-monitor \
+		-e 's/^\(BE_MVP:13 RUN_COMPLETE domains=2 records=\)[0-9]* /\1999 /')"
+	sit boot-1.2 3 boot-1.2
+	grep -q '^BE_MVP_K3_SITTING: FAIL step=boot-1.2 attempt=1 class=image ' \
+		"$out/image-failures.boot-1.2.txt" ||
+		fail "image-failures: a monitor line changed is not an image's failure"
+	# The monitor's own BE_MVP:FAIL, its records right: an image's failure.
+	insert anchor "$(derived_of anchor anchor-fail \
+		-e '/^BE_MVP:13 RUN_COMPLETE /i BE_MVP:FAIL stand-in: the monitor failed')"
+	sit boot-1.3 3 boot-1.3
+	grep -q '^BE_MVP_K3_SITTING: FAIL step=boot-1.3 attempt=1 class=image ' \
+		"$out/image-failures.boot-1.3.txt" ||
+		fail "image-failures: the monitor's BE_MVP:FAIL with its records right is not an image's failure"
+	has "$root/boots/boot-1.3-a1/run.txt" halt=seen
+	rm -- "$FAKE_K3_BOARD/card.json"
+	sit card-out-1 0 card-out-1
+	sit reading-1 0 reading-1
+	# The sitting goes on: the next session passes; the one after it boots
+	# from the NOR, a stop of the board, and only the close-out follows.
+	session 2 1
+	card_records "$root" k3-breach-c
+	sit card-in-3 0 card-in-3
+	sit boot-3.1 1 boot-3.1
+	grep -q "^BE_MVP_K3_SITTING: STOP step=boot-3.1 attempt=1 stop=B4 " \
+		"$out/image-failures.boot-3.1.txt" || fail "image-failures: not B4"
+	wait_state fedora
+	sit card-out-3 0 card-out-3
+	sit reading-3 0 reading-3
+	sit end 0 end
+	sit_args=()
+	[ "$(grep '^BE_MVP_K3_SITTING: IMAGE ' "$out/image-failures.end.txt")" = \
+		"$(printf 'BE_MVP_K3_SITTING: IMAGE %s\n' \
+			'anchor FAIL boots=3 passed=1 failed=2 margin=0 stopped=0 card=unread' \
+			'k3-breach-g1 PENDING boots=1 passed=1 failed=0 margin=0 stopped=0 card=unread' \
+			'k3-breach-c NOT-RUN boots=1 passed=0 failed=0 margin=0 stopped=1 card=unread')" ] ||
+		fail "image-failures: end's lines of the images"
+	equal 1 2 3
+	for image in anchor k3-breach-g1 k3-breach-c; do
+		read_back "$root" "$image"
+	done
+	make_record image-failures.record 0 "$root" second
+	recorded image-failures "$root"
+	grep -qx 'steps=19 pass=16 stop=1 fail=2' \
+		"$out/records/${root##*/}/mvp/bundle.txt" ||
+		fail "image-failures: the record's count of the steps"
+	pass sitting-image-failures "the second sitting: anchor's second boot a monitor line changed, and its third the monitor's BE_MVP:FAIL with its records right, each FAIL class=image, the board seen to halt, and the next session all the same; the third session's boot from the NOR, STOP stop=B4, then its close-out alone; end's lines anchor FAIL, k3-breach-g1 PASS, k3-breach-c NOT-RUN, each with its boots; the record, closed, of 19 steps, two failed and one stopped"
+}
+
+# ------------- 38: a boundary refusal in a scenario's image ends the sitting
+case_boundary_stop() {
+	sit_args=(observed=observed-first.json)
+	written_sitting boundary-stop second
+	card_records "$root" anchor
+	insert anchor "$(derived_of anchor anchor-cbie \
+		-e 's/^\(Domain commit hart1: menvcfg=\)0x80000000000000c0/\10x80000000000000f0/')"
+	sit card-in-1 0 card-in-1
+	sit boot-1.1 1 boot-1.1
+	grep -q '^BE_MVP_K3_SITTING: STOP step=boot-1.1 attempt=1 stop=B6 .*CBIE' \
+		"$out/boundary-stop.boot-1.1.txt" ||
+		fail "boundary-stop: a record's CBIE set in anchor is not a stop of the sitting"
+	sit boot-1.2 5 boot-1.2
+	grep -q 'the board stopped at boot-1.1' "$out/boundary-stop.boot-1.2.txt" ||
+		fail "boundary-stop: a boot after the stop was not refused"
+	rm -- "$FAKE_K3_BOARD/card.json"
+	sit card-out-1 0 card-out-1
+	sit reading-1 0 reading-1
+	sit end 0 end
+	sit_args=()
+	[ "$(grep '^BE_MVP_K3_SITTING: IMAGE ' "$out/boundary-stop.end.txt")" = \
+		"$(printf 'BE_MVP_K3_SITTING: IMAGE %s\n' \
+			'anchor NOT-RUN boots=1 passed=0 failed=0 margin=0 stopped=1 card=unread' \
+			'k3-breach-g1 NOT-RUN boots=0 passed=0 failed=0 margin=0 stopped=0 card=none' \
+			'k3-breach-c NOT-RUN boots=0 passed=0 failed=0 margin=0 stopped=0 card=none')" ] ||
+		fail "boundary-stop: end's lines of the images"
+	pass sitting-boundary-stop "the second sitting: anchor's first boot with hart 1's record CBIE set, STOP stop=B6, the next boot refused, the close-out alone; end's lines, each image NOT-RUN"
+}
+
+# ---------------- 39: two cards in one sitting, in turn, by their records
+case_two_cards() {
+	local bundle
+	sit_args=(observed=observed-first.json)
+	written_sitting two-cards second
+	card_records "$root" anchor
+	card_records "$root" k3-breach-g1 8192
+	session_on 1 3
+	session_on 2 1
+	# The first card, anchor's, rewritten to the third session's image,
+	# then to another image: the card holds another image than the
+	# session's, and card-in-3 is refused; rewritten to it again, it goes
+	# in. Each record a second after the one before it.
+	rewrite_record "$root" k3-breach-c anchor
+	sleep 1
+	rewrite_record "$root" two-guests k3-breach-c
+	sit card-in-3-held 5 card-in-3
+	grep -qF 'the card of 4096 bytes holds two-guests since rewrite-two-guests-1.txt, not k3-breach-c' \
+		"$out/two-cards.card-in-3-held.txt" ||
+		fail "two-cards: a card that holds another image than the session's was not refused"
+	sleep 1
+	rewrite_record "$root" k3-breach-c two-guests
+	session_on 3 1
+	sit end 0 end
+	sit_args=()
+	if ! grep -q "^cited rewrite-k3-breach-c-2\.txt sha256=" \
+		"$root/sitting/steps/${index[second:card-in-3]}-card-in-3-a1.txt" ||
+		! grep -q "^cited card\.json sha256=" \
+			"$root/sitting/steps/${index[second:card-in-2]}-card-in-2-a1.txt"; then
+		fail "two-cards: card-in's cited records"
+	fi
+	# The sessions' cards after them: anchor's by the rewrite that followed
+	# its session, the others' by a whole read each, which names the
+	# record that card-in admitted: k3-breach-c's, its rewrite.
+	whole_read "$root" k3-breach-g1 8192
+	whole_read "$root" k3-breach-c
+	make_record two-cards.record 0 "$root" second
+	recorded two-cards "$root"
+	bundle=$out/records/${root##*/}/mvp/bundle.txt
+	has "$bundle" 'readback=1 image=anchor record=rewrite-k3-breach-c-1.txt verdict=same' \
+		'readback=2 image=k3-breach-g1 record=readback-k3-breach-g1-9.txt verdict=same' \
+		'readback=3 image=k3-breach-c record=readback-k3-breach-c-9.txt verdict=same'
+	grep -q '^write_record=rewrite-k3-breach-c-2\.txt ' "$root/card/readback-k3-breach-c-9.txt" ||
+		fail "two-cards: k3-breach-c's read-back does not name its rewrite"
+	pass sitting-two-cards "the second sitting on two cards, of 4096 and 8192 bytes, each known by its records: anchor on the first, k3-breach-g1 on the second, then the first rewritten to k3-breach-c; rewritten on to another image, card-in-3 refused (the card holds two-guests), then rewritten back and its session run; card-in's citations, the rewrite record and card.json of each card's size; the record, anchor's session closed by the rewrite after it, the others' by a whole read each"
+}
+
+# -------------- 44: a card found different, whichever image goes in next
+# The second sitting's anchor session, its card read back after it with
+# one region that differs (the read-back's second region= line); then the
+# other card, k3-breach-g1's, goes in: card-in-2 is stop B3, by the
+# read-back's name, before the card goes in, and not taken up again; end
+# once the card is out.
+case_card_differs() {
+	sit_args=(observed=observed-first.json)
+	written_sitting card-differs second
+	session 1 3
+	read_back "$root" anchor 'FAIL first_difference=0x10 region=fit'
+	printf 'region=mbr equal\nregion=fit differ first=0x10\n' \
+		>>"$root/card/readback-anchor-2.txt"
+	card_records "$root" k3-breach-g1 8192
+	insert k3-breach-g1
+	sit card-in-2 1 card-in-2
+	grep -qF 'STOP step=card-in-2 attempt=1 stop=B3 card/readback-anchor-2.txt: region=fit differ first=0x10: a card that differs from its image' \
+		"$out/card-differs.card-in-2.txt" && [ "$(tail -n 1 "$root/card-slot.txt" | cut -d' ' -f1)" = card=out ] ||
+		fail "card-differs: a read-back that found a region different is not B3 at the next card-in, the card recorded out"
+	sit card-in-2-again 5 card-in-2 K3_SITTING_RESUME=card-in-2
+	grep -qF 'card-in-2 stopped the board' "$out/card-differs.card-in-2-again.txt" ||
+		fail "card-differs: the stop of the board taken up again"
+	rm -- "$FAKE_K3_BOARD/card.json"
+	sit end 0 end
+	sit_args=()
+	[ "$(grep '^BE_MVP_K3_SITTING: IMAGE ' "$out/card-differs.end.txt")" = \
+		"$(printf 'BE_MVP_K3_SITTING: IMAGE %s\n' \
+			'anchor NOT-RUN boots=3 passed=3 failed=0 margin=0 stopped=0 card=different' \
+			'k3-breach-g1 NOT-RUN boots=0 passed=0 failed=0 margin=0 stopped=0 card=none' \
+			'k3-breach-c NOT-RUN boots=0 passed=0 failed=0 margin=0 stopped=0 card=none')" ] ||
+		fail "card-differs: end's lines of the images"
+	pass sitting-card-differs "the second sitting: anchor's session, its card read back after it with its second region different; the other card's card-in-2, STOP stop=B3 by that read-back's name before the card goes in, not taken up again; end, the card out, its lines anchor NOT-RUN card=different, its three boots passed, and the others NOT-RUN card=none"
+}
+
+# ------------------------------------- 45: an early end, on his word
+# The second sitting ended after its first session, on his word for an
+# early end (K3_WORD=human-authorized:end-early, with K3_HUMAN_SAID): end
+# refused within the session (the card in), and after it without the word
+# (the refusal naming it); the word refused with status and with the next
+# card-in, and his word's time from before reading-1 ended; then the
+# early end, its first attempt stopped by the tools and taken up by its
+# name with the word: end's record early=card-in-2 beside the images'
+# lines, the board back in its own Linux, status (anchor PASS,
+# the two images that did not run NOT-RUN), the next card-in refused (the
+# sitting closed), the record closed early=card-in-2 and checked by its
+# manifest, and tools/k3-frame.py's reading of the round (k3-gate-same's
+# results_of()) anchor's pass and the two NOT-RUN. Then the word refused
+# in a first sitting whose one session has run, and in one that stopped
+# at its boot, whose close-out's end passes without it.
+case_early_end() {
+	local word=K3_WORD=human-authorized:end-early said record silent
+	sit_args=(observed=observed-first.json)
+	written_sitting early-end second
+	card_records "$root" anchor
+	insert anchor
+	sit card-in-1 0 card-in-1
+	sit boot-1.1 0 boot-1.1
+	sit end-within 5 end "$word" "K3_HUMAN_SAID=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+	grep -qF 'REFUSED end: boot-1.2 has not passed: an early end (K3_WORD=human-authorized:end-early) comes between two sessions, before a card-in, never within a session' \
+		"$out/early-end.end-within.txt" || fail "early-end: the word within a session was not refused"
+	sit boot-1.2 0 boot-1.2
+	sit boot-1.3 0 boot-1.3
+	rm -- "$FAKE_K3_BOARD/card.json"
+	sit card-out-1 0 card-out-1
+	sit reading-1 0 reading-1
+	sit end-plain 5 end
+	grep -qF 'REFUSED end: card-in-2 has not passed; an early end, before it, needs K3_WORD=human-authorized:end-early and K3_HUMAN_SAID' \
+		"$out/early-end.end-plain.txt" || fail "early-end: end without the word, its refusal naming it"
+	sit status-word 5 status "$word"
+	sit card-in-2-word 5 card-in-2 "$word" "K3_HUMAN_SAID=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+	if ! grep -qF "REFUSED status: K3_WORD=human-authorized:end-early is end's alone" "$out/early-end.status-word.txt" ||
+		! grep -qF "REFUSED card-in-2: K3_WORD=human-authorized:end-early is end's alone" "$out/early-end.card-in-2-word.txt"; then
+		fail "early-end: the word with another step was not refused"
+	fi
+	# His word's time from before reading-1 ended: refused.
+	sit end-before 5 end "$word" K3_HUMAN_SAID=2026-01-01T00:00:00Z
+	grep -qF 'REFUSED end: K3_HUMAN_SAID=2026-01-01T00:00:00Z is before reading-1 ended' \
+		"$out/early-end.end-before.txt" || fail "early-end: his word's time from before reading-1 ended"
+	# The early end: its first attempt stopped after Fedora came up (a
+	# card reader's tool that prints no removal command, a fault of the
+	# tools), then taken up by its name with the word again.
+	silent=$(beside early-end silent)
+	said=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+	sit end 1 end "$word" "K3_HUMAN_SAID=$said" "K3_CARD_DEVICE=$reader" "tool=$silent"
+	grep -qF 'STOP step=end attempt=1 stop=tool k3-card-device.py printed no removal command' \
+		"$out/early-end.end.txt" || fail "early-end: the early end's stop of the tools"
+	has "$root/sitting/steps/${index[second:end]}-end-a1.txt" "early=card-in-2 said=$said"
+	said=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+	sit end-again 0 end K3_SITTING_RESUME=end "$word" "K3_HUMAN_SAID=$said"
+	has "$root/sitting/steps/${index[second:end]}-end-a2.txt" "word=human-authorized:end-early" \
+		"said=$said" "early=card-in-2 said=$said" \
+		'image k3-breach-g1 NOT-RUN boots=0 passed=0 failed=0 margin=0 stopped=0 card=none'
+	has "$root/env/fedora.txt" fedora=up fedora=up-before
+	grep -qF 'NOTE an early end, before card-in-2, on his word of' "$out/early-end.end-again.txt" ||
+		fail "early-end: end's note of the early end"
+	read_back "$root" anchor
+	sit status 0 status
+	has "$out/early-end.status.txt" "step ${index[second:end]} end passed" \
+		'image anchor PASS boots=3 passed=3 failed=0 margin=0 stopped=0 card=equal' \
+		'image k3-breach-g1 NOT-RUN boots=0 passed=0 failed=0 margin=0 stopped=0 card=none' \
+		'image k3-breach-c NOT-RUN boots=0 passed=0 failed=0 margin=0 stopped=0 card=none'
+	sit card-in-2-after 5 card-in-2
+	grep -qF 'REFUSED card-in-2: the sitting is closed: end has passed' "$out/early-end.card-in-2-after.txt" ||
+		fail "early-end: the next card-in after the early end"
+	make_record early-end.record 0 "$root" second
+	recorded early-end "$root"
+	record=$out/records/${root##*/}
+	has "$record/mvp/bundle.txt" 'result=closed early=card-in-2' \
+		'image=anchor result=PASS boots=3/3 spares=0' \
+		'image=k3-breach-g1 result=NOT-RUN boots=0/1 spares=0' \
+		'image=k3-breach-c result=NOT-RUN boots=0/1 spares=0'
+	"$python" -I -B - "$tools/k3-frame.py" "$record" <<'EOF' || fail "early-end: k3-gate-same's reading of the record"
+import importlib.util, pathlib, sys
+spec = importlib.util.spec_from_file_location("frame", sys.argv[1])
+frame = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(frame)
+found, counts, rows = frame.results_of(pathlib.Path(sys.argv[2]))
+sys.exit(not (rows == [] and found == {"anchor": "PASS", "k3-breach-g1": "NOT-RUN",
+                                       "k3-breach-c": "NOT-RUN"}))
+EOF
+	sit_args=()
+	# The word where every session has run, and after a stop.
+	written_sitting early-late first
+	session 1 3
+	sit end-word 5 end "$word" "K3_HUMAN_SAID=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+	grep -qF 'REFUSED end: K3_WORD=human-authorized:end-early is for an end before the plan'"'"'s last session; every session has run' \
+		"$out/early-late.end-word.txt" || fail "early-end: the word where every session has run"
+	sit end 0 end
+	written_sitting early-stop first
+	card_records "$root" two-guests-off
+	sit card-in-1 0 card-in-1
+	sit boot-1.1 1 boot-1.1
+	wait_state fedora
+	sit card-out-1 0 card-out-1
+	sit reading-1 0 reading-1
+	sit end-word 5 end "$word" "K3_HUMAN_SAID=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+	grep -qF 'REFUSED end: K3_WORD=human-authorized:end-early is not for a sitting that stopped' \
+		"$out/early-stop.end-word.txt" || fail "early-end: the word after a stop"
+	sit end 0 end
+	pass sitting-early-end "the second sitting ended after its first session on his word (end-early): end refused within the session and, after it, without the word, naming it; the word refused with status and with card-in-2, and its time from before reading-1 ended; the early end, its first attempt stopped by the tools (no removal command) and taken up by name with the word: early=card-in-2 beside the images' lines in end's record, Fedora up, status anchor PASS and the two images that did not run NOT-RUN, the next card-in refused, the record closed early=card-in-2 and checked by its manifest, and k3-gate-same's reading of it; the word refused where every session has run and after a stop, whose close-out's end passes without it"
 }
 
 # ------------------ 36: a boot whose form ended before its verdict
@@ -2244,6 +2884,389 @@ case_form_exit() {
 	pass sitting-form-exit "a DRAM line that print_size() does not print, recorded by reading-0: the form given it as --memory exits 2 before a verdict, no result.json; the boot STOP stop=tool, check_status=2, stops=none; card-out-1 and the read-back; the record, stopped at boot-1.1: the boot judged again, exit 2 and no result.json both times"
 }
 
+# ----------------------------- 40: a shell image's session, a card in
+# card_session_slot FILE SHA256: the card recorded in K3_RUN_ROOT's ledger,
+# anchor-shell's session 1, the line naming FILE by its path and SHA256,
+# as the driver's card-in-S writes it.
+card_session_slot() {
+	printf 'card=in session=1 image=anchor-shell step=card-in-1 said=%s recorded=%s log_offset=0 session_file=%s session_sha256=%s\n' \
+		"$now" "$now" "$1" "$2" >>"$K3_RUN_ROOT/card-slot.txt"
+}
+
+# insert_typed [CAPTURE]: anchor-shell's card in the fake's slot: its
+# written capture, or CAPTURE, played up to its monitor's first line, and
+# then as a running MVP whose lines wait for the session's keys.
+insert_typed() {
+	printf '{"image": "anchor-shell", "capture": "%s", "session": {"expect": "%s", "nonce": "%s"}}\n' \
+		"${1:-$stand/written/anchor-shell/serial.log}" "$typed_expect" \
+		"$typed_nonce" >"$FAKE_K3_BOARD/card.json"
+}
+
+# typed_count FILE: the keys of a typed.txt.
+typed_count() {
+	grep -c ' key=0x' -- "$1" 2>/dev/null || true
+}
+
+case_typed_console() {
+	local sha other dir=$out/typed-console keys name
+	console_sitting typed-console out
+	sha=$(sha "$typed_session")
+	other=${stand_sessions[te-poc-shell]}
+	card_session_slot "$typed_session" "$sha"
+	halted
+	insert_typed
+	expect typed-console.reset 0 "$console" reset
+	# Refused, nothing typed: without his authorization; a session file
+	# that the card's line does not name; its line naming another SHA-256
+	# or no session file; and every other typing command.
+	expect typed-console.unauthorized 5 env -u K3_GUEST_TYPING "$console" \
+		guest-type "$typed_session" 0123456789abcdef "$dir-unauthorized"
+	grep -qF 'REFUSED guest-type: typing into the MVP needs K3_GUEST_TYPING=human-authorized' \
+		"$out/typed-console.unauthorized.txt" || fail "typed-console: without K3_GUEST_TYPING"
+	expect typed-console.other 5 env K3_GUEST_TYPING=human-authorized \
+		"$console" guest-type "$other" 0123456789abcdef "$dir-other"
+	grep -qF "and its ledger's last line names the session file $typed_session, not $other; nothing was typed" \
+		"$out/typed-console.other.txt" || fail "typed-console: another session file"
+	card_session_slot "$typed_session" "$(printf '%064d' 0)"
+	expect typed-console.digest 5 env K3_GUEST_TYPING=human-authorized \
+		"$console" guest-type "$typed_session" 0123456789abcdef "$dir-digest"
+	grep -qF "$typed_session's SHA-256 $sha is not the one that its ledger's last line names" \
+		"$out/typed-console.digest.txt" || fail "typed-console: another SHA-256"
+	card_slot in
+	expect typed-console.unnamed 5 env K3_GUEST_TYPING=human-authorized \
+		"$console" guest-type "$typed_session" 0123456789abcdef "$dir-unnamed"
+	grep -qF "its ledger's last line names no shell image's session file" \
+		"$out/typed-console.unnamed.txt" || fail "typed-console: a card's line with no session file"
+	card_session_slot "$typed_session" "$sha"
+	expect typed-console.probe-type 5 env K3_GUEST_TYPING=human-authorized \
+		"$console" probe-type "$dir-probe"
+	expect typed-console.type 5 env K3_NOR_READ=human-authorized "$console" type 'sf probe'
+	expect typed-console.diag 5 env K3_DIAGNOSTICS=human-authorized "$console" diag version
+	expect typed-console.stop-autoboot 5 "$console" stop-autoboot
+	for name in probe-type type diag stop-autoboot; do
+		grep -qF "REFUSED $name: a card is recorded in (planning/mvp-m11-board-addendum.md, B-4); nothing was typed" \
+			"$out/typed-console.$name.txt" || fail "typed-console: $name was not refused"
+	done
+	[ "$(sends)" = 0 ] || fail "typed-console: a key before the session was admitted"
+	# Admitted: the card's line names it by path and SHA-256, and the boot
+	# from the card runs its monitor; each key recorded, into the monitor.
+	expect typed-console.typed 0 env K3_GUEST_TYPING=human-authorized \
+		K3_GUEST_READY_SECONDS=30 "$console" guest-type "$typed_session" \
+		0123456789abcdef "$dir-typed"
+	grep -q '^BE_MVP_K3_CONSOLE: PASS guest-type steps=[0-9]* keys=[1-9][0-9]*$' \
+		"$out/typed-console.typed.txt" || fail "typed-console: the session was not typed"
+	keys=$(typed_count "$dir-typed/typed.txt")
+	[ "$(lines '"card_session": true' "$FAKE_UBOOT/received.log")" = "$keys" ] &&
+		[ "$(lines '"card": true' "$FAKE_UBOOT/received.log")" = 0 ] &&
+		[ "$(lines '"mvp": true' "$FAKE_UBOOT/received.log")" = "$keys" ] ||
+		fail "typed-console: the keys that reached the board are not the session's $keys, each into the running monitor"
+	grep -q "	guest-card	admitted card=in session=1 image=anchor-shell .* session_sha256=$sha$" \
+		"$K3_RUN_ROOT/keys.log" &&
+		grep -q '	medium	medium=card rom_lines=[0-9]*$' "$K3_RUN_ROOT/keys.log" &&
+		[ -s "$dir-typed/nonce.txt" ] && [ -s "$dir-typed/session.txt" ] ||
+		fail "typed-console: the admission, the boot's medium, or the session's records"
+	# Nothing before `Starting kernel ...`: a boot from the card that stops
+	# in U-Boot; stop 13 and no key.
+	wait_state halted
+	# shellcheck disable=SC2016 # sed's last line, $
+	insert anchor-shell "$(derived_of anchor-shell typed-cut -e '/^Starting kernel \.\.\./,$d')"
+	expect typed-console.reset-2 0 "$console" reset
+	keys=$(sends)
+	expect typed-console.no-kernel 1 env K3_GUEST_TYPING=human-authorized \
+		K3_GUEST_READY_SECONDS=1 "$console" guest-type "$typed_session" \
+		0123456789abcdef "$dir-no-kernel"
+	grep -qF 'STOP stop=13 ready-boot: no boot line within 1 s' \
+		"$out/typed-console.no-kernel.txt" && [ "$(sends)" = "$keys" ] ||
+		fail "typed-console: typing before Starting kernel"
+	# A banner at a key (banner_key): after the fifth key of the echo's
+	# piece of 22 (the session's seventh), the boot ROM's first line: stop
+	# 10 before the key after the next, and nothing more; the same line
+	# after the first step's lines, by the wait's and the gate's pattern.
+	printf '{"banner_after_key": [7, "rom"]}\n' >"$FAKE_UBOOT/faults.json"
+	insert_typed
+	sleep "$K3_CARD_QUIET_SECONDS"
+	expect typed-console.reset-rom 0 "$console" reset --hang
+	banner_key typed-console.rom-key "$dir-rom-key"
+	printf '{"banner_after_step": [1, "rom"]}\n' >"$FAKE_UBOOT/faults.json"
+	insert_typed
+	expect typed-console.reset-rom-step 0 "$console" reset --hang
+	expect typed-console.rom-step 1 env K3_GUEST_TYPING=human-authorized \
+		K3_GUEST_READY_SECONDS=30 "$console" guest-type "$typed_session" \
+		0123456789abcdef "$dir-rom-step"
+	if ! grep -qF "STOP stop=10 a banner during a guest-typing session (S3-C's stop (b)), waiting at step=" \
+		"$out/typed-console.rom-step.txt" ||
+		grep -q ' step=\([3-9]\|[1-9][0-9]\) ' "$dir-rom-step/typed.txt"; then
+		fail "typed-console: the boot ROM's line after a step did not stop the session"
+	fi
+	# A banner during the session: stop 10, and nothing more is typed.
+	printf '{"banner_after_step": 1}\n' >"$FAKE_UBOOT/faults.json"
+	insert_typed
+	expect typed-console.reset-3 0 "$console" reset --hang
+	expect typed-console.banner 1 env K3_GUEST_TYPING=human-authorized \
+		K3_GUEST_READY_SECONDS=30 "$console" guest-type "$typed_session" \
+		0123456789abcdef "$dir-banner"
+	rm -- "$FAKE_UBOOT/faults.json"
+	grep -qF 'STOP stop=10 a banner during a guest-typing session' \
+		"$out/typed-console.banner.txt" ||
+		fail "typed-console: a banner did not stop the session"
+	if grep -q ' step=\([2-9]\|[1-9][0-9]\) ' "$dir-banner/typed.txt"; then
+		fail "typed-console: a key went after the banner"
+	fi
+	# The SPL's banner at the seventh key, on a board of its own (a banner
+	# that the console's audit holds unexplained, so its board's last).
+	console_sitting typed-console-spl out
+	card_session_slot "$typed_session" "$sha"
+	halted
+	printf '{"banner_after_key": [7, "spl"]}\n' >"$FAKE_UBOOT/faults.json"
+	insert_typed
+	expect typed-console-spl.reset 0 "$console" reset
+	banner_key typed-console-spl.key "$dir-spl-key"
+	rm -- "$FAKE_UBOOT/faults.json"
+	pass sitting-typed-console "a card recorded in for anchor-shell's session, its line naming the session file by path and SHA-256: guest-type refused (exit 5, no key) without K3_GUEST_TYPING, for another session file, for a line naming another SHA-256 or none; probe-type, type, diag, and stop-autoboot refused; admitted, the session typed into the running monitor of the boot from the card, every key recorded, its admission and the boot's medium in the keystroke log; a boot from the card that stops before Starting kernel: stop 13, no key; a banner after a step: stop 10, no key after it; the boot ROM's first line, and on a board of its own the SPL's banner, after the fifth key of a piece of 22: stop 10 before the key after the next, no further key; the ROM's line after a step: stop 10 at the wait, no key after it"
+}
+
+# banner_key NAME OUT: guest-type of anchor-shell's session into OUT, the
+# keys 0.1 s apart, where the fake prints a banner at once after the
+# session's seventh key (the fifth of the echo's piece): stop 10 before a
+# key of that piece, seven keys typed or one more, and no more reached the
+# board.
+banner_key() {
+	local keys before
+	before=$(lines '"mvp": true' "$FAKE_UBOOT/received.log")
+	expect "$1" 1 env K3_GUEST_TYPING=human-authorized \
+		K3_GUEST_READY_SECONDS=30 K3_GUEST_KEY_DELAY=0.1 "$console" \
+		guest-type "$typed_session" 0123456789abcdef "$2"
+	keys=$(typed_count "$2/typed.txt")
+	grep -qF "STOP stop=10 a banner during a guest-typing session (S3-C's stop (b)), before a key of guest-line 1; nothing more is typed" \
+		"$out/$1.txt" && [ "$keys" -ge 7 ] && [ "$keys" -le 8 ] &&
+		[ "$(($(lines '"mvp": true' "$FAKE_UBOOT/received.log") - before))" = "$keys" ] ||
+		fail "$1: not stop 10 within a key of the banner ($keys keys typed)"
+}
+
+# ------------- 41: a shell image's sessions in a sitting, typed by the driver
+# typed_boot ROOT BOOT: BOOT's run.txt names the plan's session file, and
+# its typed keys and nonce by their SHA-256.
+typed_boot() {
+	local run=$1/boots/$2/run.txt
+	has "$run" "session_file=$typed_session sha256=$(sha "$typed_session")" \
+		"typed=typed.txt sha256=$(sha "$1/boots/$2/typed.txt")" \
+		"nonce=nonce.txt sha256=$(sha "$1/boots/$2/nonce.txt")"
+}
+
+case_typed_sitting() {
+	local judge file
+	sit_args=(observed=observed-first.json)
+	written_sitting typed-sitting typed
+	card_records "$root" anchor-shell
+	insert_typed
+	sit card-in-1 0 card-in-1
+	grep -q " session_file=$typed_session session_sha256=$(sha "$typed_session")$" \
+		"$root/card-slot.txt" || fail "typed-sitting: card-in-1's line names no session file"
+	sit boot-1.1 0 boot-1.1 K3_GUEST_READY_SECONDS=30 K3_WAIT_SECONDS=120
+	typed_boot "$root" boot-1.1-a1
+	grep -q '^typist=session typist_status=0 BE_MVP_K3_CONSOLE: PASS guest-type ' \
+		"$root/boots/boot-1.1-a1/run.txt" ||
+		fail "typed-sitting: the first boot's typist did not pass"
+	has "$root/boots/boot-1.1-a1/run.txt" verdict=PASS stops=none
+	# The second: the monitor's count of the bytes delivered to G0 one
+	# more than the keys typed while it had the focus: the form refuses
+	# the typed capture, an image's failure.
+	mkdir -p -- "$out/captures"
+	"$python" -I -B -c 'import re, sys
+text = open(sys.argv[1], encoding="latin-1").read()
+more = re.sub(r"(?m)^(BE_MVP:18 INPUT read=[0-9]+ g0=)([0-9]+):", lambda found:
+              f"{found.group(1)}{int(found.group(2)) + 1}:", text, count=1)
+assert more != text
+open(sys.argv[2], "w", encoding="latin-1").write(more)' \
+		"$stand/written/anchor-shell/serial.log" "$out/captures/typed-more.log"
+	insert_typed "$out/captures/typed-more.log"
+	sit boot-1.2 3 boot-1.2 K3_GUEST_READY_SECONDS=30 K3_WAIT_SECONDS=120
+	grep -q '^BE_MVP_K3_SITTING: FAIL step=boot-1.2 attempt=1 class=image .*the keys typed while g0 had the focus are ' \
+		"$out/typed-sitting.boot-1.2.txt" ||
+		fail "typed-sitting: a typed capture that does not reconcile is not the form's image failure"
+	grep -q '^typist=session typist_status=0 ' "$root/boots/boot-1.2-a1/run.txt" ||
+		fail "typed-sitting: the second boot's typist did not pass"
+	has "$root/boots/boot-1.2-a1/run.txt" halt=seen check_status=1
+	typed_boot "$root" boot-1.2-a1
+	rm -- "$FAKE_K3_BOARD/card.json"
+	sit card-out-1 0 card-out-1
+	sit reading-1 0 reading-1
+	# restart's session: its judge's first verdict a margin, one slow
+	# restart measured twice, in the judge's form; then passes; the spare
+	# boot-2.4 in its place, and boot-2.5 passed over.
+	judge=$(beside typed-sitting-judge judge-restart)
+	card_records "$root" restart
+	insert restart
+	sit card-in-2 0 card-in-2
+	sit boot-2.1 3 boot-2.1 "tool=$judge"
+	grep -qx 'BE_MVP_K3_SITTING: FAIL step=boot-2.1 attempt=1 class=margin BE_MVP_RESTART: MARGIN findings=2 witness=capture margin=2' \
+		"$out/typed-sitting.boot-2.1.txt" || fail "typed-sitting: restart's margin, one restart measured twice"
+	sit boot-2.2 0 boot-2.2 "tool=$judge"
+	sit boot-2.3 0 boot-2.3 "tool=$judge"
+	sit boot-2.4 0 boot-2.4 "tool=$judge"
+	sit boot-2.5 5 boot-2.5 "tool=$judge"
+	grep -qF 'boot-2.5 is a spare boot, and 3 boots have passed: the image has passed' \
+		"$out/typed-sitting.boot-2.5.txt" || fail "typed-sitting: boot-2.5 was not passed over"
+	rm -- "$FAKE_K3_BOARD/card.json"
+	sit card-out-2 0 card-out-2
+	sit reading-2 0 reading-2
+	card_tool_end typed-sitting
+	sit end 0 end "K3_CARD_DEVICE=$reader" "${end_args[@]}"
+	sit_args=()
+	[ "$(grep '^BE_MVP_K3_SITTING: IMAGE ' "$out/typed-sitting.end.txt")" = \
+		"$(printf 'BE_MVP_K3_SITTING: IMAGE %s\n' \
+			'anchor-shell FAIL boots=2 passed=1 failed=1 margin=0 stopped=0 card=unread' \
+			'restart PENDING boots=4 passed=3 failed=0 margin=1 stopped=0 card=unread')" ] ||
+		fail "typed-sitting: end's lines of the images"
+	equal 1 2
+	for image in anchor-shell restart; do
+		read_back "$root" "$image"
+	done
+	make_record typed-sitting.record 0 "$root" typed
+	recorded typed-sitting "$root"
+	for file in typist.txt typed.txt nonce.txt session.txt steps.txt; do
+		[ -f "$out/records/${root##*/}/boot-1.1-a1/$file" ] ||
+			fail "typed-sitting: the record keeps no $file of the typed boot"
+	done
+	pass sitting-typed-sitting "a sitting of anchor-shell and restart: card-in-1's line names the session file by path and SHA-256; boot-1.1 typed by the driver's typist, run.txt naming the session file, the keys, and the nonce, PASS; boot-1.2's BE_MVP:18 one byte more to G0 than the keys typed, the typist passing and the form's finding an image's failure; restart's judge a margin at boot-2.1, then passes, the spare boot-2.4 run in its place and boot-2.5 passed over; end's lines anchor-shell FAIL and restart PASS; the record keeps each typed boot's typist, keys, nonce, session, and steps, and judges each boot again with them"
+}
+
+# ---------- 42: a typist's stop, and a typed run that never ends, closed out
+case_typed_timeout() {
+	local pid order
+	sit_args=(observed=observed-first.json)
+	written_sitting typed-timeout typed
+	card_records "$root" anchor-shell
+	# The guest's echo of the session's last line garbled: the typist's
+	# stop 6 recorded, and the form, judging what was typed, refuses the
+	# guest's lines: an image's failure, and the sitting goes on.
+	printf '{"garble_echo": 14}\n' >"$FAKE_UBOOT/faults.json"
+	insert_typed
+	sit card-in-1 0 card-in-1
+	sit boot-1.1 3 boot-1.1 K3_GUEST_READY_SECONDS=30 K3_WAIT_SECONDS=120
+	rm -- "$FAKE_UBOOT/faults.json"
+	has "$root/boots/boot-1.1-a1/run.txt" halt=seen check_status=1 verdict=FAIL
+	grep -q '^typist=session typist_status=1 .*STOP stop=6 step=14: the echo ' \
+		"$root/boots/boot-1.1-a1/run.txt" ||
+		fail "typed-timeout: the typist's stop 6 is not recorded"
+	grep -q '^BE_MVP_K3_SITTING: FAIL step=boot-1.1 attempt=1 class=image ' \
+		"$out/typed-timeout.boot-1.1.txt" ||
+		fail "typed-timeout: the garbled echo is not the form's image failure"
+	typed_boot "$root" boot-1.1-a1
+	# The monitor never arms its input, and the run never ends: the typist,
+	# waiting 60 s for the arming line, is stopped first (TERM to its
+	# group), seen to have ended, and recorded (typist=stopped), before the
+	# boot is judged; then the boot: a run that never ends whose VS-domain
+	# harts printed nothing, which the boundary's judgement refuses beside
+	# the records' absence, a stop of the board that its first such finding
+	# names, not the absence passed over; and the close-out alone.
+	printf '{"unarmed": true}\n' >"$FAKE_UBOOT/faults.json"
+	insert_typed
+	sit boot-1.2 1 boot-1.2 K3_WAIT_SECONDS=3 K3_GUEST_READY_SECONDS=60
+	rm -- "$FAKE_UBOOT/faults.json"
+	grep -qx 'BE_MVP_K3_SITTING: STOP step=boot-1.2 attempt=1 stop=B6 a run that never ends: no end line within 3 s; hart 1 (confined): the capture has no BE_MVP:09 HART_READY for it' \
+		"$out/typed-timeout.boot-1.2.txt" ||
+		fail "typed-timeout: a run that never ends is not judged after the typist's stop, or its stop is not named by the first finding that made it one"
+	order=$(grep -o '^typist=\|^outcome=\|^tool form ' \
+		"$root/sitting/steps/"*"-boot-1.2-a1.txt" | tr '\n' '|')
+	[ "$order" = 'typist=|tool form |outcome=|' ] ||
+		fail "typed-timeout: the typist was not recorded before the boot's judgement ($order)"
+	has "$root/boots/boot-1.2-a1/run.txt" 'typist=stopped typist_status=-15' \
+		outcome=timeout halt=not-seen verdict=STOP
+	pid=$(cat -- "$root/guest-typing.pid" 2>/dev/null || true)
+	if [ -n "$pid" ] && [ -e "/proc/$pid" ] &&
+		[ "$(cut -d' ' -f3 "/proc/$pid/stat" 2>/dev/null)" != Z ]; then
+		fail "typed-timeout: the typist runs on"
+	fi
+	# The close-out: the card out, reading-1 (its reset by the hang
+	# reason), and end.
+	rm -- "$FAKE_K3_BOARD/card.json"
+	sit card-out-1 0 card-out-1
+	sit reading-1 0 reading-1
+	[ "$(tail -n 1 "$root/resets.tsv" | cut -f5)" = hang ] ||
+		fail "typed-timeout: reading-1's reset is not the hang reason's"
+	equal 1
+	sit end 0 end
+	sit_args=()
+	[ "$(grep '^BE_MVP_K3_SITTING: IMAGE ' "$out/typed-timeout.end.txt")" = \
+		"$(printf 'BE_MVP_K3_SITTING: IMAGE %s\n' \
+			'anchor-shell FAIL boots=2 passed=0 failed=1 margin=0 stopped=1 card=unread' \
+			'restart NOT-RUN boots=0 passed=0 failed=0 margin=0 stopped=0 card=none')" ] ||
+		fail "typed-timeout: end's lines of the images"
+	pass sitting-typed-timeout "the echo of a typed session's last line garbled: the typist's stop 6 recorded, the form's finding an image's failure, and the sitting goes on; then a typed session whose monitor never arms its input: the run never ends, the typist stopped first (TERM to its group), seen to have ended, and recorded (typist=stopped) before the boot is judged, then STOP stop=B6 by the boundary's judgement of harts that printed nothing, its text that first finding, not the records' absence passed over; the close-out, reading-1's reset by the hang reason, and end's lines anchor-shell FAIL, restart NOT-RUN"
+}
+
+# ---- 43: a run of a boundary-on image that never ends, an image's failure
+# A capture of anchor's, then of restart's, cut at its monitor's first
+# BE_MVP:12 line, its guests running: no record follows the monitor's last
+# line, and the boundary's judgement finds no hart committed, the one
+# absence that card.absent lists twice and that a run that never ends
+# passes over. Each boot FAIL class=image, its text naming neither; the
+# session's next boot made, its reset by the hang reason; and restart's
+# spare boot refused, a boot before it an image's failure, though the
+# judge found a margin in the next.
+never_boot() {
+	local said
+	sit "boot-$1" 3 "boot-$1" K3_WAIT_SECONDS=2 "${@:2}"
+	said=$(grep '^BE_MVP_K3_SITTING: FAIL ' "$out/boundary-never.boot-$1.txt" || true)
+	[[ $said == "BE_MVP_K3_SITTING: FAIL step=boot-$1 attempt=1 class=image a run that never ends: no end line within 2 s; "* &&
+		$said != *"no commit record"* && $said != *"committed harts"* ]] ||
+		fail "boundary-never: boot-$1 is not an image's failure named by a finding not passed over: $said"
+	has "$root/boots/boot-$1-a1/run.txt" outcome=timeout halt=not-seen verdict=FAIL
+	"$python" -I -B -c 'import json, sys
+card = json.load(open(sys.argv[1]))["card"]
+sys.exit(not card["board"] == card["absent"] == sys.argv[2:])' \
+		"$root/boots/boot-$1-a1/result.json" \
+		"no commit record after the monitor's last line" \
+		"committed harts [], declared [0, 1, 2]" ||
+		fail "boundary-never: boot-$1's card.board is not card.absent's two findings"
+}
+
+case_boundary_never() {
+	local judge
+	sit_args=(observed=observed-first.json)
+	written_sitting boundary-never never
+	card_records "$root" anchor
+	# shellcheck disable=SC2016 # sed's last line, $
+	insert anchor "$(derived_of anchor anchor-never -e '/^BE_MVP:12 /,$d')"
+	sit card-in-1 0 card-in-1
+	never_boot 1.1
+	insert anchor
+	sit boot-1.2 0 boot-1.2
+	has "$root/boots/boot-1.2-a1/reset.txt" reason=hang
+	sit boot-1.3 0 boot-1.3
+	rm -- "$FAKE_K3_BOARD/card.json"
+	sit card-out-1 0 card-out-1
+	sit reading-1 0 reading-1
+	judge=$(beside boundary-never-judge judge)
+	card_records "$root" restart
+	# shellcheck disable=SC2016 # sed's last line, $
+	insert restart "$(derived_of restart restart-never -e '/^BE_MVP:12 /,$d')"
+	sit card-in-2 0 card-in-2
+	never_boot 2.1 "tool=$judge"
+	insert restart
+	sit boot-2.2 3 boot-2.2 "tool=$judge"
+	grep -q '^BE_MVP_K3_SITTING: FAIL step=boot-2.2 attempt=1 class=margin ' \
+		"$out/boundary-never.boot-2.2.txt" || fail "boundary-never: restart's margin"
+	has "$root/boots/boot-2.2-a1/reset.txt" reason=hang
+	sit boot-2.3 0 boot-2.3 "tool=$judge"
+	sit boot-2.4 5 boot-2.4 "tool=$judge"
+	grep -qF "boot-2.4 is a spare boot, and a boot before it recorded an image's failure other than a margin: the image has failed" \
+		"$out/boundary-never.boot-2.4.txt" || fail "boundary-never: the spare after a run that never ends was not refused"
+	rm -- "$FAKE_K3_BOARD/card.json"
+	sit card-out-2 0 card-out-2
+	sit reading-2 0 reading-2
+	equal 1 2
+	sit end 0 end
+	sit_args=()
+	[ "$(grep '^BE_MVP_K3_SITTING: IMAGE ' "$out/boundary-never.end.txt")" = \
+		"$(printf 'BE_MVP_K3_SITTING: IMAGE %s\n' \
+			'anchor FAIL boots=3 passed=2 failed=1 margin=0 stopped=0 card=unread' \
+			'restart FAIL boots=3 passed=1 failed=1 margin=1 stopped=0 card=unread')" ] ||
+		fail "boundary-never: end's lines of the images"
+	pass sitting-boundary-never "a sitting of anchor and restart, boundary on, each session's first boot a run that never ends, cut at the monitor's first BE_MVP:12 line, its guests running: FAIL class=image, its text naming neither the records' absence nor the boundary's judgement that no hart committed, which card.board and card.absent hold alone, both passed over; the next boot made, its reset by the hang reason; restart's judge a margin at boot-2.2, and the spare boot-2.4 refused, boot-2.1 an image's failure; end's lines anchor FAIL and restart FAIL"
+}
+
 # ---------------------------------------------- 30: the sittings' fakes
 case_fakes() {
 	"$python" -B - "$out" "${reading_order[@]}" <<'EOF' || fail "sitting-fakes: a fake received what a sitting never sends"
@@ -2259,7 +3282,8 @@ for board in sorted(out.glob("board-*")):
                       received.is_file() else []):
         if record.get("card") or record.get("line", next(iter(lines))) not \
                 in lines or record["state"] == "autoboot" and record[
-                    "v"] != "s":
+                    "v"] != "s" or record["state"] == "mvp" and not (
+                        record.get("card_session") and record.get("mvp")):
             bad.append(f"{board.name}: {record}")
     commands = board / "k3ctl" / "commands.log"
     bad += [f"{board.name}: {line}" for line in (commands.read_text().split(
@@ -2269,7 +3293,7 @@ print("\n".join(bad) or "clean")
 sys.exit(bool(bad))
 EOF
 	hostile_clean sitting-fakes
-	pass sitting-fakes "on the sittings' boards: every typed line a reading's, every key at the autoboot an s, no key in a boot from a card, the dongles' commands ping, status, and reset alone; no hostile trap reached"
+	pass sitting-fakes "on the sittings' boards: every typed line a reading's, every key at the autoboot an s, no key in a boot from a card but a shell image's session into its running monitor, the dongles' commands ping, status, and reset alone; no hostile trap reached"
 }
 
 case_declarations
@@ -2300,6 +3324,15 @@ case_readback
 case_stopped_record
 case_card_stops
 case_form_exit
+case_image_failures
+case_boundary_stop
+case_two_cards
+case_card_differs
+case_early_end
+case_typed_console
+case_typed_sitting
+case_typed_timeout
+case_boundary_never
 case_fakes
-cases=31
+cases=40
 printf 'BE_MVP_K3_SESSION: PASS self_test=%s cases=%s\n' "$self_test" "$cases"

@@ -27,8 +27,13 @@ devices with their kinds. tree checks a board tree: step 4 with the
 descriptor's OpenSBI nodes added, the descriptor's identity, and the QEMU
 tree's OpenSBI domains, but be_park's harts beyond QEMU's and the
 configuration node's heap-size, platform.json's firmware.heap, which
-QEMU's tree has not; with the boundary off, step 4 itself. room checks that
-each tree, put after U-Boot's image, leaves the firmware's fixups 8 KiB.
+QEMU's tree has not; and, since the firmware takes that tree as its own
+and U-Boot takes it from the firmware on a boot from a card, each extent
+of the descriptor (its extents) whole in one range of the tree's /memory,
+with no hole, and met by no range of its reserve map or of a
+/reserved-memory node's reg or alloc-ranges. With the boundary off, step 4
+itself. room checks that each tree, put after U-Boot's image, leaves the
+firmware's fixups 8 KiB.
 
 It shares tools/partition-backend.py's FDT reader and file helpers, loaded
 as a module; tests/check-partition.py shares no code with either. Exit 0
@@ -540,7 +545,70 @@ def tree(work, path, qemu=None, descriptor=None, header=None, facts=None):
             "opensbi-config's heap-size is not platform.json's firmware.heap")
     require(mine == expect,
             "TREE: the OpenSBI domains differ from the QEMU tree's")
-    return [f"{TAG}: PASS tree identity={identity} sha256={FDT.sha(path)}"]
+    regions = extents_of(descriptor)
+    found = extent_findings(board, regions)
+    require(not found, "EXTENTS: " + "; ".join(found[:1]))
+    return [f"{TAG}: PASS tree identity={identity} sha256={FDT.sha(path)} "
+            f"extents={len(regions)}"]
+
+
+def extents_of(descriptor):
+    """(name, low, high) of each extent of a partition descriptor, a list
+    of {name, base, size} rows, base and size in hexadecimal."""
+    rows = strict_json(descriptor).get("extents")
+    require(isinstance(rows, list) and all(
+        isinstance(row, dict) and isinstance(row.get("name"), str) and
+        all(isinstance(row.get(key), str) and re.fullmatch(
+            r"0x[0-9a-f]+", row[key]) for key in ("base", "size"))
+        for row in rows), "EXTENTS: the descriptor's extents are not "
+            "{name, base, size} rows")
+    return [(row["name"], int(row["base"], 16),
+             int(row["base"], 16) + int(row["size"], 16)) for row in rows]
+
+
+def ranges(fdt, path, name):
+    """(base, size) of PATH's NAME, by its parent's #address-cells and
+    #size-cells."""
+    values = FDT.cells(FDT.prop(fdt, path, name))
+    above = FDT.parent(path)
+    address = FDT.cell_count(fdt, above, "#address-cells", 2)
+    width = address + FDT.cell_count(fdt, above, "#size-cells", 1)
+    require(width and len(values) % width == 0,
+            f"EXTENTS: {path}:{name} has wrong cells")
+
+    def word(row):
+        value = 0
+        for cell in row:
+            value = value << 32 | cell
+        return value
+    return [(word(values[at:at + address]),
+             word(values[at + address:at + width]))
+            for at in range(0, len(values), width)]
+
+
+def extent_findings(fdt, regions):
+    """[a finding] of REGIONS, (name, low, high), in a board tree: each
+    whole in one range of its /memory, and none met by a range of its
+    reserve map or of a /reserved-memory node's reg or alloc-ranges."""
+    memory = [row for path in fdt.order if MEMORY.fullmatch(path)
+              for row in ranges(fdt, path, "reg")]
+    held = [("the reserve map's range", base, size)
+            for base, size in fdt.reserves]
+    held += [(f"{path}'s {name}", base, size) for path in fdt.order
+             if path.startswith("/reserved-memory/")
+             for name in ("reg", "alloc-ranges")
+             if FDT.prop(fdt, path, name, False) is not None
+             for base, size in ranges(fdt, path, name)]
+    found = []
+    for name, low, high in regions:
+        if not any(base <= low and high <= base + size
+                   for base, size in memory):
+            found.append(f"{name} 0x{low:x}-0x{high:x} is not whole in one "
+                         "range of /memory")
+        found += [f"{name} 0x{low:x}-0x{high:x} meets {what} "
+                  f"0x{base:x}-0x{base + size:x}" for what, base, size in held
+                  if base < high and low < base + size]
+    return found
 
 
 def room(work, facts, trees):
@@ -837,9 +905,9 @@ def self_test(tool, fixtures, scratch):
     cold = "\t\t\tcold-boot-harts = <&{/cpus/cpu@0}>;\n"
     heap = number(facts["firmware"]["heap"])
 
-    def rendered(base, park, old="", new="", sized=heap):
+    def rendered(base, park, old="", new="", sized=heap, digest=identity):
         """BASE joined to the stand-in OpenSBI nodes, with a heap-size of
-        SIZED (none for QEMU's tree)."""
+        SIZED (none for QEMU's tree), for the descriptor of DIGEST."""
         top = scratch / f"render-{next(runs)}"
         top.mkdir()
         shutil.copyfile(base, top / "base.dts")
@@ -848,7 +916,7 @@ def self_test(tool, fixtures, scratch):
         (top / "tree.dts").write_text('/include/ "base.dts"\n' + nodes.replace(
             cold, cold + ("" if sized is None else
                           f"\t\t\theap-size = <{sized:#x}>;\n")).replace(
-                "@DIGEST@", " ".join("0x" + identity[at:at + 8]
+                "@DIGEST@", " ".join("0x" + digest[at:at + 8]
                                      for at in range(0, 64, 8))).replace(
                     "@PARK@", " ".join(f"&{{/cpus/cpu@{index}}}" for index
                                        in park)))
@@ -917,6 +985,7 @@ def self_test(tool, fixtures, scratch):
             ("boundary off: another tree", lambda: tree(work, board),
              "TREE: the boundary-off")):
         expect(f"tree: {name}", action, tag)
+    extent_cases(tool, fixtures, scratch, work, facts, expect, rendered)
     record = strict_json(work / "recipe.json")
     end = number(record["load"]) + record["loadable_bytes"] + SPARE + \
         board.stat().st_size
@@ -928,6 +997,98 @@ def self_test(tool, fixtures, scratch):
     print(f"{TAG}: {'PASS' if all(results) else 'FAIL'} self-test "
           f"cases={len(results)}")
     return 0 if all(results) else 1
+
+
+def extent_cases(tool, fixtures, scratch, work, facts, expect, rendered):
+    """The tree's extent rule on remap's and restart's descriptors, made as
+    the build makes them (tools/gen-partition.py), on a step 4 of the
+    board's memory (mvp/k3/platform.json's): each passes; a node of
+    /reserved-memory, or a range of the reserve map, in the extent that
+    tools/platform-probe.py names beyond the layout's list, and a hole of
+    /memory there, are each refused; a node just below it passes."""
+    probe = load("platform_probe", "platform-probe.py")
+    generator = load("gen_partition", "gen-partition.py")
+    layout = HERE.parent / "src" / "mvp-layout.h"
+    memory = strict_json(HERE.parent / "k3" / "platform.json")["memory"]
+    base, size = (number(memory[key]) for key in ("base", "size"))
+    beyond, made, runs = {}, {}, iter(range(1000))
+    for image, extent, low, high in probe.descriptor_regions(layout):
+        beyond.setdefault(image, (extent, low, high))
+    for image in ("remap", "restart"):
+        path = scratch / f"{image}.json"
+        path.write_bytes(generator.canonical(generator.descriptor(
+            generator.strict_json(HERE.parent / "scenarios" / image /
+                                  "scenario.json"),
+            generator.parse_layout(layout), image)))
+        made[image] = path
+    path = scratch / "not-rows.json"
+    path.write_text('{"extents": [{"name": "x", "base": 4096}]}\n')
+    made["not-rows"] = path
+
+    def cells(value):
+        return f"0x{value >> 32:x} 0x{value & 0xffffffff:x}"
+
+    def stepped(ranges, node=None, reserve=None):
+        """WORK again, its step 4's memory node at RANGES, with a node of
+        /reserved-memory at NODE and a reserve map range at RESERVE, each
+        (base, size)."""
+        top = scratch / f"extents-{next(runs)}"
+        shutil.copytree(work, top)
+        text = (top / "step4.dts").read_text(encoding="utf-8")
+        found = re.search(r"memory@[0-9a-f]+ \{[^}]*?reg = <[^>]*>", text)
+        require(found, "self-test: step 4's memory node")
+        text = text[:found.start()] + f"memory@{ranges[0][0]:x} {{\n" \
+            '\t\tdevice_type = "memory";\n\t\treg = <' + " ".join(
+                f"{cells(low)} {cells(length)}" for low, length in ranges) + \
+            ">" + text[found.end():]
+        if reserve:
+            text = text.replace("/dts-v1/;\n", "/dts-v1/;\n/memreserve/ "
+                                f"{reserve[0]:#x} {reserve[1]:#x};\n", 1)
+        if node:
+            text += ("/ {\n\treserved-memory {\n\t\t#address-cells = <2>;"
+                     "\n\t\t#size-cells = <2>;\n\t\tranges;\n\t\t"
+                     f"x@{node[0]:x} {{\n\t\t\treg = <{cells(node[0])} "
+                     f"{cells(node[1])}>;\n\t\t}};\n\t}};\n}};\n")
+        (top / "step4.dts").write_text(text, encoding="utf-8")
+        dtc(tool, top / "step4.dts", top / "step4.dtb")
+        return top
+
+    def tried(image, top):
+        digest = FDT.sha(made[image])
+        header = scratch / f"{image}-identity-{next(runs)}.h"
+        header.write_text(f'#define BE_MVP_PARTITION_IDENTITY_HEX '
+                          f'"{digest}"\n')
+        return lambda: tree(top, rendered(
+            top / "step4.dts", range(3, 16), digest=digest), rendered(
+                fixtures / "qemu.dts", range(3, 8), sized=None,
+                digest=digest), made[image], header, facts)
+
+    whole = [(base, size)]
+    cases = [(f"{image}'s descriptor on the board's memory", tried(
+        image, stepped(whole)), None) for image in ("remap", "restart")]
+    for image in ("remap", "restart"):
+        extent, low, high = beyond[image]
+        name, said = f"{image}'s {extent}", \
+            f"EXTENTS: {extent} 0x{low:x}-0x{high:x} "
+        cases += [
+            (f"a node of /reserved-memory in {name}", tried(
+                image, stepped(whole, node=(low, 0x1000))),
+             f"{said}meets /reserved-memory/x@{low:x}'s reg"),
+            (f"a node of /reserved-memory over {name}'s end", tried(
+                image, stepped(whole, node=(high - 0x1000, 0x2000))),
+             f"{said}meets /reserved-memory/x@{high - 0x1000:x}'s reg"),
+            (f"a range of the reserve map in {name}", tried(
+                image, stepped(whole, reserve=(low, 0x1000))),
+             f"{said}meets the reserve map's range 0x{low:x}-"),
+            (f"a hole of /memory at {name}", tried(image, stepped([
+                (base, low - base), (high, base + size - high)])),
+             f"{said}is not whole in one range of /memory"),
+            (f"a node of /reserved-memory just below {name}", tried(
+                image, stepped(whole, node=(low - 0x1000, 0x1000))), None)]
+    cases.append(("a descriptor whose extents are not rows", tried(
+        "not-rows", stepped(whole)), "EXTENTS: the descriptor's extents"))
+    for name, action, tag in cases:
+        expect(f"tree: {name}", action, tag)
 
 
 def main(argv):

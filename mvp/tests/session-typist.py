@@ -8,7 +8,8 @@ by tests/check-capture.py.
   session-typist.py run --qemu QEMU --firmware FW --elf BOOT_ELF
       --expect EXPECT --session SESSION --output DIR --toolchain T
       [--report REPORT] [--kernel IMAGE --dtb DTB] [--attempts N]
-      [--step-timeout S] [--run-timeout S]
+      [--step-timeout S] [--run-timeout S] [--build BUILD]
+      [--pins PINS --role ROLE --tree DIR]
   session-typist.py suite --qemu QEMU --firmware FW --build BUILD
       --scenarios DIR --output ROOT [--toolchains "gcc clang"]
   session-typist.py --self-test
@@ -47,6 +48,19 @@ reading the firmware's commit records (found through FW's ELF beside it,
 with the lock's nm) and the declared words, and each attempt judged by
 tests/check-boundary.py check as well (boundary.txt; an off session's is
 NOT-APPLICABLE). Its boot is on hart 0, so it has one attempt.
+
+B-10 (planning/mvp-m11-board-addendum.md; mvp/k3/firmware.mk's
+k3-rehearsal): a session whose expectation names boundary.reset, the
+rehearsal's form of a shell image, whose machine halts, runs as
+tests/run-qemu.sh runs such a row: FW is the firmware role ROLE's build,
+its SHA-256 the `firmware ROLE` line of PINS (k3/firmware-pins.txt) in
+place of the lock's; the gate admits the tree without reset devices under
+DIR (PAIR.dtb, PAIR-pmp.json, and its record, record.json), which a tree
+built in (boundary.tree built-in) leaves off QEMU's command line; and the
+oracle stops the machine HALT_SETTLE seconds after its halt line, the
+commit record of QEMU's last hart (tests/run-qemu.sh's halt_line), only
+that end passing. --pins, --role, and --tree go together, exactly for
+such an expectation, whose reset must be halt.
 
 Records, in DIR/attempt-N/: console.log (QEMU's log of the UART),
 stdout.log (the bytes the typist read), qemu.txt (the command line, then
@@ -109,6 +123,7 @@ the evidence tool (tools/evidence.py) does not take.
 
 import argparse
 import contextlib
+import dataclasses
 import datetime
 import hashlib
 import io
@@ -161,6 +176,14 @@ CHERI_CPU = os.environ.get("BE_MVP_QEMU_CHERI_CPU", "")
 CHERI_CPU_FORM = re.compile(r"[a-z0-9_]+=[a-z0-9_]+"
                             r"(?:,[a-z0-9_]+=[a-z0-9_]+)*")
 TERMINAL = re.compile(r"^(?:BE_MVP:14 SHUTDOWN|BE_MVP:FAIL|BE_K3_B3: FAIL)")
+# B-10: tests/run-qemu.sh's halt_line and halt_settle, a halting run's end
+# (self_test() holds them to that script's), and a role's pin line.
+HALT_LINE = (r"^Domain commit hart7: (committed=0 pmp_faults=[0-9]+ "
+             r"blocked_calls=[0-9]+ failed_calls=[0-9]+|pmpaddr8="
+             r"(0x[0-9a-f]{16},){7}0x[0-9a-f]{16})\r?\n")
+HALT_SETTLE = 2
+ROLE_PIN = re.compile(r"firmware ([\w.-]+) sha256=([0-9a-f]{64}) "
+                      r"bytes=[1-9][0-9]*")
 PREFIX = re.compile(r"^BE_MVP_G([0-9]): ")
 NONCE = "NONCE"
 NONCE_BYTES = 8
@@ -224,23 +247,49 @@ def lock_command(name, lock=LOCK):
     raise SystemExit(f"{lock} has no {name}")
 
 
-def boundary_inputs(build, expect, toolchain):
+def boundary_inputs(build, expect, toolchain, form=None):
     """A boundary-on expectation's pair's tree and tables (of the step it
     declares), the partition checker's record of them, and the partition
-    authority, under BUILD as tests/run-qemu.sh finds them; None for an off
-    one."""
+    authority, under BUILD as tests/run-qemu.sh finds them; a halting
+    one's (B-10) in the directory FORM, the tree without reset devices of
+    its firmware role; None for an off one."""
     boundary = expect.get("boundary")
     if not isinstance(boundary, dict):
         return None
     if not build:
         raise SystemExit("a boundary-on session needs --build")
+    if ("reset" in boundary) != (form is not None):
+        raise SystemExit("--pins, --role, and --tree are for a session "
+                         "whose machine halts (boundary.reset), and it "
+                         "needs them")
+    if boundary.get("reset", "halt") != "halt":
+        raise SystemExit(f"a session's reset is halt, not "
+                         f"{boundary['reset']}")
     build, pair = pathlib.Path(build), boundary["pair"]
     scenario = expect["scenario"]
     tree = build / "partition" / scenario / pair / "plain"
-    return {"dtb": tree / f"{pair}.dtb", "tables": tree / f"{pair}-pmp.json",
-            "record": build / "records" / "partition" / "plain" / toolchain /
-            scenario / f"{pair}.json",
-            "authority": build / "gen" / "partition" / scenario / REPORT}
+    inputs = {"dtb": tree / f"{pair}.dtb",
+              "tables": tree / f"{pair}-pmp.json",
+              "record": build / "records" / "partition" / "plain" /
+              toolchain / scenario / f"{pair}.json",
+              "authority": build / "gen" / "partition" / scenario / REPORT}
+    if form is not None:
+        form = pathlib.Path(form)
+        inputs.update(dtb=form / f"{pair}.dtb",
+                      tables=form / f"{pair}-pmp.json",
+                      record=form / "record.json")
+    return inputs
+
+
+def role_pin(pins, role):
+    """The SHA-256 of PINS's one `firmware ROLE` line."""
+    found = [match[2] for match in (
+        ROLE_PIN.fullmatch(line) for line in pathlib.Path(pins).read_text(
+            encoding="utf-8").splitlines()) if match and match[1] == role]
+    if len(found) != 1:
+        raise SystemExit(f"{pins} pins firmware {role} {len(found)} times, "
+                         "not once: refused")
+    return found[0]
 
 
 def boundary_tool(*argv):
@@ -471,9 +520,15 @@ def attempt(args, expect, directory, session_sha, elf_sha, monitor=MONITOR,
     """One QEMU boot through the session into DIRECTORY; (QEMU's exit,
     the error that ended it early or None, keys, seconds). FW first, by
     its pin for MONITOR, before anything of the attempt is written; a
-    boundary-on session (INPUTS, boundary_inputs()) under its tree."""
-    pinned_firmware(args.firmware,
-                    *expected_firmware(monitor, cheri_pins, lock))
+    boundary-on session (INPUTS, boundary_inputs()) under its tree; a
+    form's (B-10) FW by its role's pin, under the tree that it carries."""
+    role = getattr(args, "role", None)
+    if role:
+        pinned_firmware(args.firmware, role_pin(args.pins, role),
+                        f"{args.pins}'s firmware {role} pin")
+    else:
+        pinned_firmware(args.firmware,
+                        *expected_firmware(monitor, cheri_pins, lock))
     cpu = CPU + (f",{CHERI_CPU}" if CHERI_CPU else "")
     if directory.exists():
         shutil.rmtree(directory)
@@ -516,8 +571,14 @@ def attempt(args, expect, directory, session_sha, elf_sha, monitor=MONITOR,
         args.qemu, "-machine", MACHINE, "-cpu", cpu, "-smp", "8", "-m", "8G",
         "-bios", args.firmware, "-kernel", args.elf, "-display", "none",
         "-no-reboot"] + serial
-    if inputs:
+    boundary = expect.get("boundary") or {}
+    if inputs and boundary.get("tree") != "built-in":
         argv += ["-dtb", str(inputs["dtb"])]
+    # B-10: a halting run's end, tests/run-qemu.sh's.
+    halting = qemu_oracle.RunLimits(
+        0.0, GRACE, re.compile(TERMINAL.pattern.encode("ascii"), re.M),
+        qemu_oracle.halt_limit(HALT_LINE, HALT_SETTLE, GRACE),
+        HALT_SETTLE) if "reset" in boundary else None
     if monitor == "cheri":
         argv += ["-monitor", "none"]
     error, status = None, "none"
@@ -563,6 +624,9 @@ def attempt(args, expect, directory, session_sha, elf_sha, monitor=MONITOR,
                 record.note(f"stopped: {error}")
             deadline = started + args.run_timeout
             ended = None
+            if halting:
+                halting = dataclasses.replace(halting, deadline=deadline)
+            seen = qemu_oracle.Seen()
             while not console.closed:
                 if oracle is not None:
                     try:
@@ -573,6 +637,12 @@ def attempt(args, expect, directory, session_sha, elf_sha, monitor=MONITOR,
                     if end_state is not None:
                         break
                 console.read_some(0.1)
+                if halting:
+                    seen, harness_reason = qemu_oracle.decide(
+                        bytes(console.data), time.monotonic(), seen, halting)
+                    if harness_reason:
+                        break
+                    continue
                 if ended is None and console.lines.terminal():
                     ended = time.monotonic()
                 if ended is not None and time.monotonic() - ended >= GRACE:
@@ -590,7 +660,8 @@ def attempt(args, expect, directory, session_sha, elf_sha, monitor=MONITOR,
                     qemu, GRACE if console.closed else 0.0)
             else:
                 outcome = oracle.finish(end=end_state,
-                                        harness_reason=harness_reason)
+                                        harness_reason=harness_reason,
+                                        halting=halting is not None)
                 if not outcome.passed:
                     error = (error + "; " if error else "") + \
                         f"oracle: {outcome.detail}"
@@ -701,7 +772,7 @@ def run(args):
     # M11-7: a boundary-on session's tree, admitted by its partition
     # record before any QEMU start; one attempt.
     inputs = boundary_inputs(getattr(args, "build", None), expect,
-                             args.toolchain)
+                             args.toolchain, getattr(args, "tree", None))
     limit, columns = args.attempts, ("off", "-", "-", "-")
     if inputs:
         status, text = boundary_tool(
@@ -863,6 +934,7 @@ def self_test():
             r"[0-9]{3}Z step=3 key=0x(?:7e|0d)", row) for row in rows)
         firmware_cases = firmware_self_test(scratch)
         firmware_cases += boundary_self_test(scratch)
+        firmware_cases += form_self_test(scratch)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     failed += not ok
@@ -1020,6 +1092,88 @@ def boundary_self_test(scratch):
     return cases
 
 
+def form_self_test(scratch):
+    """B-10's halting form, in SCRATCH: [(case, ok)]. Its end is
+    tests/run-qemu.sh's; FW by its role's one pin line, any other refused
+    before QEMU starts; its tree, tables, and record under --tree, which a
+    session that does not halt refuses, as a halting one refuses its
+    absence, and a reset other than halt."""
+    def refused(action):
+        try:
+            action()
+        except SystemExit:
+            return True
+        return False
+
+    script = (HERE / "run-qemu.sh").read_text(encoding="utf-8").splitlines()
+    firmware = scratch / "fw_form.bin"
+    firmware.write_bytes(bytes(range(256)) * 16)
+    digest = sha256(firmware.read_bytes())
+    pins = scratch / "firmware-pins.txt"
+    pins.write_text(f"firmware board sha256={'0' * 64} bytes=1\n"
+                    f"firmware form-x sha256={digest} bytes=4096\n"
+                    f"firmware form-y sha256={digest} bytes=4096\n"
+                    f"firmware form-y sha256={digest} bytes=4096\n",
+                    encoding="ascii")
+    halting = {"image": "x", "scenario": "te-poc", "boundary": {
+        "pair": "x", "record": True, "firmware": "board", "reset": "halt",
+        "tree": "built-in"}}
+    build, form = scratch / "form-build", scratch / "no-reset"
+    started = scratch / "form-qemu-started"
+    qemu = scratch / "form-qemu"
+    qemu.write_text(f"#!/bin/sh\n: >{shlex.quote(str(started))}\n",
+                    encoding="ascii")
+    qemu.chmod(0o755)
+
+    def launch(role, wanted):
+        """A launch of FW as ROLE's: refused with WANTED before QEMU starts
+        or its directory is made; or, WANTED None, past the pin (its
+        directory made), to the oracle's setup, which a firmware that is
+        no ELF fails before QEMU starts."""
+        args = argparse.Namespace(
+            firmware=str(firmware), qemu=str(qemu), elf=str(firmware),
+            expect=str(firmware), run_timeout=1.0, pins=str(pins),
+            role=role)
+        try:
+            attempt(args, halting, scratch / role, "0" * 64, "0" * 64)
+            ok = wanted is None and (scratch / role).exists()
+        except SystemExit as error:
+            ok = wanted is not None and wanted in str(error) and \
+                not (scratch / role).exists()
+        return ok and not started.exists()
+
+    return [
+        ("a halting run's end is tests/run-qemu.sh's",
+         f"halt_line='{HALT_LINE}'" in script and
+         f"halt_settle={HALT_SETTLE}" in script),
+        ("a role's firmware by its one pin line",
+         role_pin(pins, "form-x") == digest and not refused(
+             lambda: pinned_firmware(firmware, role_pin(pins, "form-x")))),
+        ("a role's firmware, past its pin",
+         launch("form-x", None)),
+        ("a role without its pin, refused before QEMU starts",
+         launch("form-z", "pins firmware form-z 0 times")),
+        ("a role pinned twice, refused before QEMU starts",
+         launch("form-y", "pins firmware form-y 2 times")),
+        ("another role's firmware, refused before QEMU starts",
+         launch("board", f"firmware board pin {'0' * 64}: refused")),
+        ("a halting session's tree, tables, and record under --tree",
+         boundary_inputs(str(build), halting, "gcc", str(form)) == {
+             "dtb": form / "x.dtb", "tables": form / "x-pmp.json",
+             "record": form / "record.json", "authority": build / "gen" /
+             "partition" / "te-poc" / REPORT}),
+        ("a halting session without --tree, refused",
+         refused(lambda: boundary_inputs(str(build), halting, "gcc"))),
+        ("--tree for a session that does not halt, refused",
+         refused(lambda: boundary_inputs(str(build), {
+             "image": "x", "scenario": "te-poc", "boundary": {
+                 "pair": "x"}}, "gcc", str(form)))),
+        ("a reset other than halt, refused",
+         refused(lambda: boundary_inputs(str(build), {
+             "image": "x", "scenario": "te-poc", "boundary": {
+                 "pair": "x", "reset": "absent"}}, "gcc", str(form))))]
+
+
 def main(argv):
     parser = argparse.ArgumentParser(
         description=__doc__,
@@ -1051,6 +1205,10 @@ def main(argv):
             # beryllium-cheri: the build tree, as suite's --build, for the
             # checker's build root.
             command.add_argument("--build")
+            # B-10: a halting form's firmware role, its pin, and its tree.
+            command.add_argument("--pins")
+            command.add_argument("--role")
+            command.add_argument("--tree")
         else:
             command.add_argument("--build", required=True)
             command.add_argument("--scenarios", required=True)
@@ -1086,6 +1244,8 @@ def main(argv):
     if args.command == "run":
         if bool(args.kernel) != bool(args.dtb):
             parser.error("--kernel and --dtb go together")
+        if len({bool(args.pins), bool(args.role), bool(args.tree)}) != 1:
+            parser.error("--pins, --role, and --tree go together")
         return 0 if run(args)[0] else 1
     return suite(args)
 

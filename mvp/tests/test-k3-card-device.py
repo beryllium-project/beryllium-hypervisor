@@ -22,9 +22,17 @@ which they refuse. A write is refused, with nothing written, for each
 refusal of the dry run (the rule's own aside), for a wrong or stale
 confirmation, another program's lock, a card changed at the open, a
 record that cannot be made, and a caller of uid 0, who is refused first
-and alone. With the right confirmation, the write makes an old card
+and alone. The dry run says what the card holds in its first and last 4
+MiB (D14): ours, blank, or other, and of another's card nothing of its
+names or content; a card image of ours with any one of its marks spoilt
+is other; another's card is refused without the responsible human's
+word, in the dry run and in the write, and written with it; a card
+changed after the dry run, in its first or last 4 MiB alone, is refused
+by D12; an area that cannot be read is refused. With the right
+confirmation, and his word, the write makes an old card of another's
 card.img byte for byte, front to back in aligned writes, after its
-record and with the flush before its PASS line, the card opened
+record (which says what the card held) and with the flush before its
+PASS line, the card opened
 exclusively, and the read-back then passes; a short write, a write that
 fails, and a flush that fails each end in FAIL with the offset reached,
 and so does a card.img changed during the write, by the SHA-256 of what
@@ -34,9 +42,13 @@ stand-in too, with its record made before the first read and
 `insertion=same` or `new`; it fails, naming the region and the offset,
 on an old backup table, old bytes at 12 MiB, and one changed byte in
 each region, and with where it stopped on a read that fails; it refuses,
-reading nothing, without a passed write of the card image, for a write's
-record not of its form, and for a card of another size. remove-command
-prints the rule's removal.
+reading nothing, without a passed write or rewrite of the card image (the
+newest of the two; a write and a rewrite of one number refused), for a
+write's record not of its form, and for a card of another size. A card
+that holds another card image of ours of its size, restart's, which
+differs in the tables, the environment, and the FIT, is given anchor's by
+the three blocks that differ: see rewrites() for the rewrite's cases.
+remove-command prints the rule's removal.
 What it misses: the kernel's exclusive open and its ioctls on a real
 device, real sysfs and udev files (the forms are those of the
 workstation's own disks), and the access rule's effect: only a real dry
@@ -64,6 +76,7 @@ import re
 import shlex
 import shutil
 import sys
+import zlib
 
 TOOLS = pathlib.Path(__file__).resolve().parent.parent / "tools"
 
@@ -78,6 +91,11 @@ def load(name):
 
 TOOL, LAYOUT = load("k3-card-device"), load("k3-card")
 SIZE = 16 << 20
+# The first and the last 4 MiB of a card, which a write's dry run reads
+# (D14), and the environment's offset in k3-card.py's layout.
+AREA = 4 << 20
+ENV = {name: offset for name, offset, *_ in LAYOUT.AREAS}["env"]
+WORD = ("--first-use", "human-authorized")
 SERIAL = "Card_Reader_0001-0:0"
 BYID = f"/dev/disk/by-id/usb-{SERIAL}"
 USB = ("sys/devices/pci0000:00/0000:00:14.0/usb1/1-1/1-1:1.0/host9/"
@@ -146,11 +164,16 @@ class Machine(TOOL.System):
         self.mode, self.seq, self.busy = 0o600, 7, False
         self.faults, self.reads, self.ready = {}, 0, None
         self.writes, self.flushed_before, self.flags = [], None, []
+        # Each read, write, and flush of the card, in order.
+        self.events = []
         self.disk = self.root / USB / "sdz"
         self.udev = self.root / "run/udev/data/b8:208"
         self.mounts = self.root / "proc/self/mountinfo"
         self.swaps = self.root / "proc/swaps"
         self.link, self.stand_in = self.path(BYID), self.root / "dev/sdz"
+        # A rewrite's --from: the card directory of the card image that the
+        # card holds.
+        self.source = None
         for path, data in (
                 (self.disk / "uevent", "MAJOR=8\nMINOR=208\nDEVNAME=sdz\n"
                  "DEVTYPE=disk\nDISKSEQ=7\n"),
@@ -210,32 +233,42 @@ class Machine(TOOL.System):
 
     def note(self):
         """The run root's records as they are at the card's first read or
-        write."""
+        write: its files."""
         self.ready = self.ready or {
             path.name: path.read_text() for path in sorted(
-                self.root.glob("runs/card/*"))}
+                self.root.glob("runs/card/*")) if path.is_file()}
 
     def read(self, descriptor, view, offset):
         self.note()
         self.reads += 1
-        if offset >= self.faults.get("read", SIZE):
+        self.events.append(("read", offset))
+        if self.faults.pop("change_from", None):  # --from's card.img
+            with open(self.source / "card.img", "r+b") as file:
+                file.write(b"\xee")
+        if offset >= self.faults.get("read", SIZE) or self.reads == (
+                self.faults.get("nth_read")):
             raise OSError(errno.EIO, os.strerror(errno.EIO))
-        return super().read(descriptor, view, offset)
+        return super().read(descriptor, view[:4096] if offset >= (
+            self.faults.get("short_read", SIZE)) else view, offset)
 
     def write(self, descriptor, view, offset):
         self.note()
         self.writes.append(offset)
+        self.events.append(("write", offset))
         if self.faults.pop("change", None):  # card.img's last byte, in place
             with open(self.args["--card"] / "card.img", "r+b") as file:
                 file.seek(SIZE - 1)
                 file.write(b"\0")
         if offset >= self.faults.get("write", SIZE):
             raise OSError(errno.EIO, os.strerror(errno.EIO))
+        if offset == self.faults.get("drop"):  # a device that loses a write
+            return len(view)
         return super().write(descriptor, view[:4096] if offset >= (
             self.faults.get("short", SIZE)) else view, offset)
 
     def flush(self, descriptor):
-        self.flushed_before = "PASS write" not in sys.stdout.getvalue()
+        self.flushed_before = ": PASS " not in sys.stdout.getvalue()
+        self.events.append(("flush",))
         if self.faults.get("flush"):
             raise OSError(errno.EIO, os.strerror(errno.EIO))
         super().flush(descriptor)
@@ -250,10 +283,14 @@ def call(machine, *argv):
 
 
 def run(machine, *extra, command="write"):
-    """call with COMMAND, MACHINE's arguments for it, then EXTRA."""
-    return call(machine, command, *(item for name, value in (
-        machine.args.items()) if command == "write" or name != "--rule-dir"
-        for item in (name, value)), *extra)
+    """call with COMMAND, MACHINE's arguments for it (a rewrite's --from
+    MACHINE's source), then EXTRA."""
+    args = [item for name, value in machine.args.items()
+            if command == "write" or name != "--rule-dir"
+            for item in (name, value)]
+    if command == "rewrite":
+        args += ["--from", machine.source]
+    return call(machine, command, *args, *extra)
 
 
 def seal(directory):
@@ -275,29 +312,41 @@ def make_card(scratch):
     """(the card's directory for the image anchor, the sitting pins): each
     region of k3-card.py's layout of a 16 MiB card holds a byte of its
     own."""
-    directory, image, regions = scratch / "card/anchor", bytearray(SIZE), []
-    for number, (name, offset, length) in enumerate(LAYOUT.regions(SIZE), 1):
-        image[offset:offset + length] = bytes([number]) * length
-        regions.append({"name": name, "offset": offset, "length": length,
-                        "sha256": sha(image[offset:offset + length])})
-    record = {
-        "schema": "be-mvp-k3-card-v1", "image": "anchor", "sitting": "second",
-        "card_bytes": SIZE, "card_sha256": sha(image),
-        "disk_guid": "0F1E2D3C-4B5A-4978-8695-A4B3C2D1E0F0",
-        "be_image": "be-mvp-anchor-gcc.img", "be_part": "6",
-        "firmware_sha256": sha(b"firmware"), "firmware_bytes": 8,
-        "fit_sha256": sha(b"fit"), "environment_sha256": sha(b"environment"),
-        "published": {}, "regions": regions}
-    for name, data in (("card.img", bytes(image)),
-                       ("card.json", json.dumps(record, indent=2) + "\n"),
-                       ("environment.bin", b"environment"),
-                       ("firmware.itb", b"fit")):
-        put(directory / name, data)
-    seal(directory)
-    return directory, put(scratch / "sitting-pins.txt", (
+    image = card_directory(scratch / "card/anchor", "anchor", SIZE,
+                           lambda number, name: number)
+    return scratch / "card/anchor", put(scratch / "sitting-pins.txt", (
         "# sitting pins, made up\n\nfirmware anchor sha256="
         f"{sha(b'firmware')} bytes=8\ncard anchor sha256={sha(image)} "
         f"bytes={SIZE}\n"))
+
+
+def card_directory(directory, image, size, fill):
+    """The card image of DIRECTORY, made a card directory of IMAGE as
+    k3-card.py makes one, for a card of SIZE bytes: its region NAME, the
+    NUMBERth of k3-card.py's layout, holds the byte FILL(NUMBER, NAME)
+    throughout."""
+    data, regions = bytearray(size), []
+    for number, (name, offset, length) in enumerate(LAYOUT.regions(size), 1):
+        data[offset:offset + length] = bytes([fill(number, name)]) * length
+        regions.append({"name": name, "offset": offset, "length": length,
+                        "sha256": sha(data[offset:offset + length])})
+    mark = b"" if image == "anchor" else f"-{image}".encode()
+    record = {
+        "schema": "be-mvp-k3-card-v1", "image": image, "sitting": "second",
+        "card_bytes": size, "card_sha256": sha(data),
+        "disk_guid": "0F1E2D3C-4B5A-4978-8695-A4B3C2D1E0F0",
+        "be_image": f"be-mvp-{image}-gcc.img", "be_part": "6",
+        "firmware_sha256": sha(b"firmware" + mark), "firmware_bytes": 8,
+        "fit_sha256": sha(b"fit" + mark),
+        "environment_sha256": sha(b"environment" + mark), "published": {},
+        "regions": regions}
+    for name, content in (("card.img", bytes(data)),
+                          ("card.json", json.dumps(record, indent=2) + "\n"),
+                          ("environment.bin", b"environment" + mark),
+                          ("firmware.itb", b"fit" + mark)):
+        put(directory / name, content)
+    seal(directory)
+    return bytes(data)
 
 
 def recard(machine, change, name="anchor"):
@@ -478,11 +527,21 @@ REFUSALS = (
      lambda m: recard(m, lambda d: None, "te-poc"), "of the image te-poc"),
     ("D10: no `card anchor` line", lambda m: m.args.update(
         {"--sitting-pins": put(m.root / "pins.txt", "# none\n")}),
-     "has 0 `card anchor` lines"),
+     f"has 0 `card anchor` lines of {SIZE} bytes"),
+    ("D10: a `card anchor` line of another size alone",
+     lambda m: m.args.update({"--sitting-pins": put(m.root / "pins.txt", (
+         "card anchor sha256="
+         f"{sha((m.args['--card'] / 'card.img').read_bytes())} "
+         f"bytes={2 * SIZE}\n"))}),
+     f"has 0 `card anchor` lines of {SIZE} bytes"),
+    ("D10: two `card anchor` lines of its size", lambda m: m.args.update(
+        {"--sitting-pins": put(m.root / "pins.txt", (
+            m.args["--sitting-pins"].read_text() * 2))}),
+     f"has 2 `card anchor` lines of {SIZE} bytes"),
     ("D10: a `card anchor` line of another digest", lambda m: m.args.update(
         {"--sitting-pins": put(m.root / "pins.txt", (
             f"card anchor sha256={'0' * 64} bytes={SIZE}\n"))}),
-     "`card anchor` line is not card.img's"),
+     f"`card anchor` line of {SIZE} bytes is not card.img's"),
     ("D10: a sitting pins' line of another form", lambda m: m.args.update(
         {"--sitting-pins": put(m.root / "pins.txt", "card anchor\n")}),
      "line 1 is not `KIND NAME"),
@@ -521,16 +580,17 @@ def failures(out):
     return sum(line.startswith("failure: ") for line in out.splitlines())
 
 
-def untouched(machine):
-    """Whether nothing of MACHINE's card was written, and no write record
-    made."""
-    return machine.stand_in.read_bytes() == bytes(SIZE) and not list(
-        (machine.root / "runs").glob("card/write-*"))
+def untouched(machine, card=bytes(SIZE)):
+    """Whether MACHINE's card still holds CARD, and no record of a write or
+    a rewrite was made."""
+    return machine.stand_in.read_bytes() == card and not list(
+        (machine.root / "runs").glob("card/write-*")) and not list(
+            (machine.root / "runs").glob("card/rewrite-*"))
 
 
-def confirm_of(machine):
-    """The confirmation that MACHINE's dry run prints."""
-    return run(machine)[1].rsplit("confirm=", 1)[1].strip()
+def confirm_of(machine, *extra):
+    """The confirmation that MACHINE's dry run prints, with EXTRA."""
+    return run(machine, *extra)[1].rsplit("confirm=", 1)[1].strip()
 
 
 def dry_run(scratch, card, pins, case):
@@ -541,15 +601,15 @@ def dry_run(scratch, card, pins, case):
     rule = machine.root / "rules" / sha(RULE.encode())[:12] / NAME
     confirm = sha("\n".join([
         "anchor", sha((card / "card.img").read_bytes()), BYID, "8:208",
-        str(SIZE), SERIAL, "7"]).encode())[:12]
+        str(SIZE), SERIAL, "7", "blank", sha(bytes(2 * AREA))]).encode())[:12]
     quoted = shlex.quote(str(rule))
     case("the dry run passes", status == 0 and out.endswith(
         f"BE_MVP_K3_CARD: PASS dry-run image=anchor confirm={confirm}\n"), out)
-    case("it prints the reader's facts", (
+    case("it prints the reader's facts, and what the card holds", (
         f"\nnode=/dev/sdz dev=8:208 diskseq=7\nudev: ID_BUS=usb ID_VENDOR_ID="
         f"0bda ID_MODEL_ID=0158 ID_SERIAL={SERIAL}\nremovable=1 ro=0 "
         f"logical_block=512 size={SIZE}\npartitions=sdz1\n"
-        "exclusive_open=yes\n") in out)
+        "exclusive_open=yes\nholds=blank\n") in out)
     case("it prints the regions, in the card's order", [
         line.split()[1] for line in out.splitlines() if line.startswith(
             "  0x")] == [name for name, _, _ in LAYOUT.regions(SIZE)])
@@ -566,7 +626,8 @@ def dry_run(scratch, card, pins, case):
          f"\nremove: {removal(BYID)}\n" in out)
     case("the write's command line", "\nwrite: " + shlex.join([
         str(TOOLS.parent / "mvp"), "k3-card-write", "K3_CARD_IMAGE=anchor",
-        f"K3_CARD_DEVICE={BYID}", f"K3_RUN_ROOT={machine.root / 'runs'}",
+        f"K3_CARD_BYTES={SIZE}", f"K3_CARD_DEVICE={BYID}",
+        f"K3_RUN_ROOT={machine.root / 'runs'}",
         f"K3_CARD_CONFIRM={confirm}"]) + "\n" in out)
     case("the stand-in is as it was",
          machine.stand_in.read_bytes() == bytes(SIZE))
@@ -585,7 +646,8 @@ def hold(machine):
 WRITES = (
     ("D12: a wrong confirmation", None, "0" * 12, "D12: --confirm is not"),
     ("D12: a confirmation from before the card was put in again",
-     lambda m: put(m.disk / "diskseq", "8\n"), None, "D12: --confirm is not"),
+     lambda m: (put(m.disk / "diskseq", "8\n"), setattr(m, "seq", 8)), None,
+     "D12: --confirm is not"),
     ("D9: another program holds the card's lock", hold, None,
      "D9: another program holds the lock of /dev/sdz"),
     ("D9: the card changed between the checks and the open",
@@ -634,13 +696,16 @@ def alone(scratch, card, pins, case):
         "disk\nBE_MVP_K3_CARD: FAIL remove-command refused failures=1\n"))
 
 
-def record(machine, kind):
-    """The text of MACHINE's last KIND record, its times, seconds, and rate
-    masked once they are of their forms."""
+def record(machine, kind, name=None):
+    """The text of MACHINE's last KIND record, or of its record NAME, its
+    times, seconds, and rate masked once they are of their forms."""
     found = sorted((machine.root / "runs").glob(f"card/{kind}-*"))
+    if name:
+        found = [machine.root / "runs/card" / name]
     return re.sub(r"(?m)^(seconds|rate)=[0-9]+\.[0-9]$", r"\1=N", re.sub(
-        r"(?m)^(started|ended)=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:"
-        r"[0-9]{2}Z$", r"\1=T", found[-1].read_text() if found else ""))
+        r"(?m)^(started|ended|utc)=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:"
+        r"[0-9]{2}:[0-9]{2}Z$", r"\1=T", found[-1].read_text() if found and
+        found[-1].exists() else ""))
 
 
 def read_back(machine):
@@ -708,9 +773,10 @@ def readbacks(scratch, card, pins, case):
              out.endswith(
                  f"PASS readback image=anchor bytes={SIZE} sha256={sha(image)}"
                  f" insertion={insertion} record=card/readback-anchor-1.txt\n")
-             and text == head + f"diskseq={seq}\nwrite_record=write-anchor-1"
-             f".txt\ndiskseq_at_write=7\nstarted=T\nended=T\nread_bytes="
-             f"{SIZE}\nread_sha256={sha(image)}\n" + verdicts() +
+             and text == head + f"diskseq={seq}\n"
+             "write_record=write-anchor-1.txt\ndiskseq_at_write=7\n"
+             f"started=T\nended=T\nread_bytes={SIZE}\nread_sha256="
+             f"{sha(image)}\n" + verdicts() +
              f"verdict=PASS\ninsertion={insertion}\n", out + text)
     differences = [("an old backup table", "gpt-backup", SIZE - 16896,
                     b"\xee" * 16896),
@@ -766,7 +832,20 @@ def readbacks(scratch, card, pins, case):
             ("a card 4 KiB larger than its image", lambda m: put(
                 m.disk / "size", f"{SIZE // 512 + 8}\n"), f"image {SIZE}"),
             ("a card 4 KiB smaller than its image", lambda m: put(
-                m.disk / "size", f"{SIZE // 512 - 8}\n"), f"image {SIZE}"))):
+                m.disk / "size", f"{SIZE // 512 - 8}\n"), f"image {SIZE}"),
+            ("a write and a rewrite of one number", lambda m: put(
+                m.root / "runs/card/rewrite-anchor-1.txt",
+                f"card_sha256={sha(image)}\ndiskseq=7\ncard_rewrite=passed\n"),
+             "holds a write and a rewrite of anchor numbered 1"),
+            ("a last rewrite that failed", lambda m: put(
+                m.root / "runs/card/rewrite-anchor-2.txt", f"card_sha256="
+                f"{sha(image)}\ndiskseq=7\ncard_rewrite=failed "
+                "failed_at=0x0\n"),
+             "rewrite-anchor-2.txt, the last write of anchor, did not pass"),
+            ("a last rewrite with a verdict but no card_rewrite=", lambda m:
+             put(m.root / "runs/card/rewrite-anchor-2.txt", f"card_sha256="
+                 f"{sha(image)}\ndiskseq=7\nverdict=PASS\n"),
+             "rewrite-anchor-2.txt, the last write of anchor, did not pass"))):
         machine = made(f"refused-{number}", change)
         status, out, text = read_back(machine)
         case(f"the read-back refuses {label}, reading nothing", status == 1
@@ -795,18 +874,19 @@ def written(scratch, card, pins, case):
     old[1208:1220] = "bootfs".encode("utf-16-le")  # its second entry's name
 
     def old_card(label, before=None, **faults):
-        """(a machine whose card holds the old one, changed by BEFORE, its
-        dry run made and then FAULTS set; the dry run's confirmation)."""
+        """(a machine whose card holds the old one, another's data, changed
+        by BEFORE, its dry run made with his word and then FAULTS set; the
+        dry run's confirmation, with his word)."""
         machine = Machine(scratch / f"wrote-{label}", card, pins)
         put(machine.stand_in, bytes(old))
         if before:
             before(machine)
-        confirm = confirm_of(machine)
+        confirm = confirm_of(machine, *WORD)
         machine.faults.update(faults)
-        return machine, confirm
+        return machine, (confirm, *WORD)
 
     machine, confirm = old_card("pass")
-    status, out = run(machine, "--confirm", confirm)
+    status, out = run(machine, "--confirm", *confirm)
     case("the write passes, and says that it flushed", status == 0 and
          re.search(f"\nflushed=yes\nBE_MVP_K3_CARD: PASS write image=anchor "
                    f"bytes={SIZE} sha256={sha(image)} seconds=[0-9.]+ rate="
@@ -820,10 +900,12 @@ def written(scratch, card, pins, case):
         machine.ready["write-anchor-1.txt"] and "verdict" not in
         machine.ready["write-anchor-1.txt"])
     case("the flush came before the PASS line", machine.flushed_before)
-    case("the write's record", record(machine, "write") == heading(
-        "write", image) + f"diskseq=7\nconfirm={confirm}\nstarted=T\nended=T"
-        f"\nwritten_bytes={SIZE}\nwritten_sha256={sha(image)}\nseconds=N\n"
-        "rate=N\nflushed=yes\nverdict=PASS\n", record(machine, "write"))
+    case("the write's record, with what the card held and his word",
+         record(machine, "write") == heading("write", image) +
+         f"diskseq=7\nconfirm={confirm[0]}\nheld=other\nfirst_use="
+         f"human-authorized\nstarted=T\nended=T\nwritten_bytes={SIZE}\n"
+         f"written_sha256={sha(image)}\nseconds=N\nrate=N\nflushed=yes\n"
+         "verdict=PASS\n", record(machine, "write"))
     status, out = run(machine, command="readback")
     case("the read-back then passes, in the same insertion", status == 0 and
          out.endswith("insertion=same record=card/readback-anchor-1.txt\n"),
@@ -834,7 +916,7 @@ def written(scratch, card, pins, case):
          machine.flags == [read, write, read], machine.flags)
     machine, confirm = old_card("changed", lambda m: recard(
         m, lambda d: put(d / "card.img", image)), change=True)
-    status, out = run(machine, "--confirm", confirm)
+    status, out = run(machine, "--confirm", *confirm)
     case("card.img changed during the write: FAIL, by the SHA-256 of what "
          "was written", status == 1 and out.endswith(
              "flushed=yes\nreason=the bytes written are not card.json's card"
@@ -849,7 +931,7 @@ def written(scratch, card, pins, case):
             ("a flush that fails", {"flush": True}, SIZE,
              "the flush failed: Input/output error"))):
         machine, confirm = old_card(f"fail-{number}", **faults)
-        status, out = run(machine, "--confirm", confirm)
+        status, out = run(machine, "--confirm", *confirm)
         data, text = machine.stand_in.read_bytes(), record(machine, "write")
         case(f"{label}: FAIL, with the offset reached", status == 1 and
              out.endswith(f"flushed=no\nreason={reason}\nBE_MVP_K3_CARD: "
@@ -865,7 +947,7 @@ def written(scratch, card, pins, case):
              and "the last write of anchor, did not pass" in out, out)
     machine, confirm = old_card("vanished", lambda m: recard(
         m, lambda d: None), vanish=True)
-    status, out = run(machine, "--confirm", confirm)
+    status, out = run(machine, "--confirm", *confirm)
     case("card.img gone after the checks: FAIL, nothing written", status == 1
          and "card.img: No such file or directory\nBE_MVP_K3_CARD: FAIL write "
          "image=anchor failed_at=0x0 " in out and not machine.writes and
@@ -874,17 +956,540 @@ def written(scratch, card, pins, case):
     for number in (1, 3):
         put(machine.root / f"runs/card/write-anchor-{number}.txt",
             "verdict=FAIL failed_at=0x0\n")
-    status, out = run(machine, "--confirm", confirm)
+    status, out = run(machine, "--confirm", *confirm)
     case("a new record's number is one more than the highest there",
          status == 0 and out.endswith("record=card/write-anchor-4.txt\n"),
          out)
     machine, confirm = old_card("link")
     outside = put(scratch / "outside-write.txt", "out\n")
     (machine.root / "runs/card/write-anchor-1.txt").symlink_to(outside)
-    status, out = run(machine, "--confirm", confirm)
+    status, out = run(machine, "--confirm", *confirm)
     case("a link planted where the write's record goes is not followed",
          status == 0 and out.endswith("record=card/write-anchor-2.txt\n") and
          outside.read_text() == "out\n", out)
+
+
+def ours_card(be_image="be-mvp-restart-gcc.img"):
+    """A card of SIZE bytes that holds a card image of ours as k3-card.py
+    makes one: its protective MBR, both GPT tables, and at its offset an
+    environment that names BE_IMAGE; zeros elsewhere."""
+    sectors, data = SIZE // 512, bytearray(SIZE)
+    guid = LAYOUT.disk_guid("restart", SIZE, [sha(b"restart")])
+    data[:512] = LAYOUT.protective_mbr(sectors)
+    data[512:512 + LAYOUT.TABLE] = LAYOUT.gpt(sectors, guid.bytes_le)
+    data[SIZE - LAYOUT.TABLE:] = LAYOUT.gpt(sectors, guid.bytes_le, True)
+    data[ENV:ENV + LAYOUT.ENV_SIZE] = LAYOUT.render(
+        {"be_image": be_image, "bootcmd": "run be_boot"})
+    return data
+
+
+def resealed(data):
+    """DATA with its primary GPT's entries' CRC (of as many entries as its
+    header gives, from sector 2) and its header's CRC made right again,
+    after a change."""
+    count = int.from_bytes(data[512 + 80:512 + 84], "little")
+    data[512 + 88:512 + 92] = zlib.crc32(
+        data[1024:1024 + count * 128]).to_bytes(4, "little")
+    data[512 + 16:512 + 20] = bytes(4)
+    data[512 + 16:512 + 20] = zlib.crc32(data[512:512 + 92]).to_bytes(
+        4, "little")
+    return data
+
+
+def changed(data, *edits):
+    """A copy of DATA with each (offset, bytes) of EDITS."""
+    data = bytearray(data)
+    for offset, new in edits:
+        data[offset:offset + len(new)] = new
+    return data
+
+
+def holds(scratch, card, pins, case):
+    """D14. The dry run reads the card's first and last 4 MiB and says
+    what it holds: ours, with the staged name that its environment gives;
+    blank, each area of 0x00 or 0xff; or other, with its MBR's signature,
+    the MBR's used entries' types, and whether it has a GPT and how many
+    of its entries are used, and nothing of its names or content. A card
+    image of ours with any one of its marks spoilt is other. Another's
+    card is refused without his word, and passes with it; so is the write
+    that the word was not given to. The write's record says what the card
+    held. A card changed after the dry run, in its first 4 MiB alone or
+    its last, in the same insertion, is refused by D12, and nothing is
+    written; an area that cannot be read is refused, in the dry run and in
+    the write."""
+    blank, image = bytes(SIZE), (card / "card.img").read_bytes()
+    table = changed(blank, (510, b"\x55\xaa"), (450, b"\x0c"),
+                    (466, b"\x83"))
+    used = resealed(changed(ours_card(), (1024, b"\x01" * 16)))
+    version = bytearray(ours_card())
+    version[512 + 63] = version[512 + 63] & 0x0F | 0x40
+    labelled = changed(bytes((b"an old card's bytes " * (SIZE // 20 + 1))[
+        :SIZE]), (1208, "bootfs".encode("utf-16-le")))
+    numbers = iter(range(1000))
+
+    def machine_of(data, **faults):
+        machine = Machine(scratch / f"holds-{next(numbers)}", card, pins)
+        put(machine.stand_in, bytes(data))
+        machine.faults.update(faults)
+        return machine
+
+    for label, data, line in (
+            ("a blank card, of zeros", blank, "holds=blank"),
+            ("a blank card, of 0xff", b"\xff" * SIZE, "holds=blank"),
+            ("a card of zeros first and 0xff last", bytes(SIZE - AREA) +
+             b"\xff" * AREA, "holds=blank"),
+            ("a card image of ours", ours_card(),
+             "holds=ours be_image=be-mvp-restart-gcc.img"),
+            ("zeros but one byte in the last 4 MiB", changed(
+                blank, (SIZE - 4096, b"\x01")),
+             "holds=other mbr_signature=no mbr_types=none gpt=no"),
+            ("a card of one other byte throughout", b"\x5a" * SIZE,
+             "holds=other mbr_signature=no mbr_types=none gpt=no"),
+            ("a card of an MBR with two partitions", table,
+             "holds=other mbr_signature=yes mbr_types=0c,83 gpt=no"),
+            ("a card whose GPT has an entry used, its name and content "
+             "unsaid", used, "holds=other mbr_signature=yes mbr_types=ee "
+             "gpt=yes gpt_used=1"),
+            ("a card of another's names and content, unsaid", labelled,
+             "holds=other mbr_signature=no mbr_types=none gpt=no"),
+            ("ours but its MBR's signature", changed(
+                ours_card(), (510, bytes(2))),
+             "holds=other mbr_signature=no mbr_types=none gpt=yes "
+             "gpt_used=0"),
+            ("ours but its MBR's entry of type 0xee", changed(
+                ours_card(), (450, b"\x83")),
+             "holds=other mbr_signature=yes mbr_types=83 gpt=yes "
+             "gpt_used=0"),
+            ("ours but its GPT header's CRC", changed(
+                ours_card(), (512 + 20, b"\x01")),
+             "holds=other mbr_signature=yes mbr_types=ee gpt=no"),
+            ("ours but its GPT entries' CRC", changed(
+                ours_card(), (1024 + 20, b"\x01")),
+             "holds=other mbr_signature=yes mbr_types=ee gpt=yes "
+             "gpt_used=0"),
+            ("ours but its GPT entries from sector 3", resealed(changed(
+                ours_card(), (512 + 72, b"\x03"))),
+             "holds=other mbr_signature=yes mbr_types=ee gpt=yes "
+             "gpt_used=0"),
+            ("ours but 64 GPT entries", resealed(changed(
+                ours_card(), (512 + 80, b"\x40"))),
+             "holds=other mbr_signature=yes mbr_types=ee gpt=yes "
+             "gpt_used=0"),
+            ("ours but a disk GUID of version 4", resealed(version),
+             "holds=other mbr_signature=yes mbr_types=ee gpt=yes "
+             "gpt_used=0"),
+            ("ours but its environment's CRC", changed(
+                ours_card(), (ENV + 100, b"\x01")),
+             "holds=other mbr_signature=yes mbr_types=ee gpt=yes "
+             "gpt_used=0"),
+            ("ours but a be_image not a staged name", ours_card(
+                "be-mvp-restart-gcc.bin"),
+             "holds=other mbr_signature=yes mbr_types=ee gpt=yes "
+             "gpt_used=0")):
+        machine = machine_of(data)
+        status, out = run(machine)
+        other = line.startswith("holds=other")
+        case(f"D14: {label}: `{line}`", f"\nexclusive_open=yes\n{line}\n" in
+             out and (status, failures(out)) == ((1, 1) if other else (0, 0))
+             and ("failure: D14: the card holds another's data" in out) ==
+             other and not any(word in out for word in (
+                 "bootfs", "old card")) and untouched(machine, bytes(data)),
+             out)
+
+    def written_as(data, held, *word):
+        """A write of a card that holds DATA, after its dry run with WORD:
+        it passes, and its record says HELD, lines of its own."""
+        machine = machine_of(data)
+        confirm = confirm_of(machine, *word)
+        status, out = run(machine, "--confirm", confirm, *word)
+        text = record(machine, "write")
+        return status == 0 and machine.stand_in.read_bytes() == image and \
+            f"\nconfirm={confirm}\n{held}started=T\n" in text, out + text
+
+    for label, data, held, word in (
+            ("ours", ours_card(), "held=ours\nheld_be_image=be-mvp-restart-"
+             "gcc.img\n", ()),
+            ("blank", blank, "held=blank\n", ()),
+            ("another's, with his word", table, "held=other\nfirst_use="
+             "human-authorized\n", WORD)):
+        case(f"D14: a card that holds {label}: written, its record saying "
+             "so", *written_as(data, held, *word))
+    machine = machine_of(table)
+    status, out = run(machine, *WORD)
+    case("D14: another's card with his word: the dry run passes, with his "
+         "word in it and in the write's line", status == 0 and
+         "\nfirst_use=human-authorized\n" in out and
+         " K3_CARD_FIRST_USE=human-authorized\n" in out, out)
+    status, out = run(machine, "--confirm", confirm_of(machine, *WORD))
+    case("D14: another's card, the write without his word: refused, nothing "
+         "written", status == 1 and failures(out) == 1 and
+         "failure: D14: the card holds another's data" in out and
+         untouched(machine, bytes(table)), out)
+    for label, at in (("its first 4 MiB", 0x300000),
+                      ("its last 4 MiB", SIZE - 0x100000)):
+        machine = machine_of(ours_card())
+        confirm = confirm_of(machine)
+        data = changed(ours_card(), (at, b"\x5a"))
+        put(machine.stand_in, bytes(data))
+        status, out = run(machine, "--confirm", confirm)
+        case(f"D12: a card changed after the dry run, in {label} alone, the "
+             "same insertion: refused, nothing written", status == 1 and
+             failures(out) == 1 and "failure: D12: --confirm is not" in out
+             and untouched(machine, bytes(data)), out)
+    for label, where, faults, reason in (
+            ("its first 4 MiB", "first", {"nth_read": 1},
+             "Input/output error"),
+            ("its last 4 MiB", "last", {"read": SIZE - AREA},
+             "Input/output error"),
+            ("its last 4 MiB, read short", "last",
+             {"short_read": SIZE - AREA}, "a short read of 4096 bytes")):
+        machine = machine_of(blank, **faults)
+        status, out = run(machine)
+        case(f"D14: {label} that cannot be read: the dry run refused",
+             status == 1 and failures(out) == 1 and f"failure: D14: the "
+             f"card's {where} 4 MiB cannot be read: {reason}" in out and
+             "holds=" not in out, out)
+    machine = machine_of(blank)
+    confirm = confirm_of(machine)
+    machine.faults.update(read=SIZE - AREA)
+    status, out = run(machine, "--confirm", confirm)
+    case("D14: an area that cannot be read at the write: refused, nothing "
+         "written", status == 1 and failures(out) == 1 and "failure: D14: "
+         "the card's last 4 MiB cannot be read" in out and untouched(
+             machine), out)
+
+
+# The regions in which two of k3-card.py's card images of one size differ.
+DIFFER = ("gpt-primary", "env", "fit", "gpt-backup")
+# The blocks of 4 MiB in which anchor's card image and restart's differ:
+# the first, which holds the primary table and the environment; the
+# second, the FIT; and the last, the backup table.
+BLOCKS = ((0, 4 << 20), (4 << 20, 4 << 20), (12 << 20, 4 << 20))
+
+
+def source_of(scratch, name, size, byte):
+    """The card directory NAME/restart/ under SCRATCH, of a card of SIZE
+    bytes: anchor's card image but DIFFER's regions, which hold BYTE."""
+    directory = scratch / name / "restart"
+    card_directory(directory, "restart", size, lambda number, region: (
+        byte if region in DIFFER else number))
+    return directory
+
+
+def rewrites(scratch, card, pins, case):
+    """A card that holds restart's card image is given anchor's, of its
+    size, by the blocks in which the two differ: the dry run prints them,
+    the estimate, and the confirmation, and touches nothing; the rewrite
+    makes its record, reads those blocks and finds them restart's, writes
+    anchor's, the backup table last, flushes, reads the whole card back,
+    and finds it anchor's, in that order and before its PASS line; a
+    later read-back takes the rewrite for the card's write. Nothing is
+    written, and the record says why (refused), for a card that holds
+    another image of ours, anchor's already, or none of ours, for a read
+    that fails, and for --from's card.img changed after the blocks were
+    compared. card_rewrite=failed, with where, for a short write, a write
+    or a flush that fails, anchor's card.img changed or gone, a block that
+    the device loses, a card that differs from restart's outside the
+    blocks, and a read of the whole card that fails; the card's read-back
+    is then refused. Nothing is read or written, and no record made, for
+    --from of another size, of --card's card image, not of its form, or
+    not pinned; a wrong or stale confirmation, or the write's; a card
+    changed at the open; a lock held; a record that cannot be made; a
+    caller of uid 0."""
+    image = (card / "card.img").read_bytes()
+    old_directory = source_of(scratch, "card-a", SIZE, 0xA5)
+    old = (old_directory / "card.img").read_bytes()
+    both = put(scratch / "pins-both.txt", pins.read_text() + (
+        f"card restart sha256={sha(old)} bytes={SIZE}\n"))
+    confirm = sha("\n".join([
+        "anchor", sha(image), "restart", sha(old), BYID, "8:208", str(SIZE),
+        SERIAL, "7"]).encode())[:12]
+    regions = "".join(f"region={name} equal\n"
+                      for name, _, _ in LAYOUT.regions(SIZE))
+
+    def ready(label, change=None, data=old, own=False):
+        """A machine whose card holds DATA, to be given anchor's card image
+        from restart's, both pinned, changed by CHANGE; with OWN, --from is
+        a copy of restart's card directory of its own."""
+        machine = Machine(scratch / f"rewrite-{label}", card, both)
+        machine.source = old_directory
+        if own:
+            machine.source = machine.root / "from" / "restart"
+            shutil.copytree(old_directory, machine.source)
+        put(machine.stand_in, data)
+        if change:
+            change(machine)
+        return machine
+
+    def confirm_of_rewrite(machine):
+        status, out = run(machine, command="rewrite")
+        return out.rsplit("confirm=", 1)[1].strip() if status == 0 else ""
+
+    def untouched_card(machine, data=old):
+        """Whether MACHINE's card still holds DATA, with nothing written."""
+        return machine.stand_in.read_bytes() == data and not machine.writes
+
+    machine = ready("pass")
+    status, out = run(machine, command="rewrite")
+    case("the rewrite's dry run passes", status == 0 and out.endswith(
+        f"BE_MVP_K3_CARD: PASS rewrite-dry-run image=anchor from=restart "
+        f"blocks=3 confirm={confirm}\n"), out)
+    case("it prints the reader's facts, as the write's dry run does", (
+        "BE_MVP_K3_CARD: dry run of a rewrite, nothing is written\nreader="
+        f"{BYID}\nnode=/dev/sdz dev=8:208 diskseq=7\nudev: ID_BUS=usb "
+        f"ID_VENDOR_ID=0bda ID_MODEL_ID=0158 ID_SERIAL={SERIAL}\nremovable=1 "
+        f"ro=0 logical_block=512 size={SIZE}\npartitions=sdz1\n"
+        "exclusive_open=yes\n") in out)
+    case("it prints both card images, the blocks that differ (the first "
+         "two and the last), and the estimate", (
+             f"\nimage=anchor sitting=second bytes={SIZE} sha256={sha(image)}"
+             f"\nfrom=restart sha256={sha(old)}\nwould compare these blocks "
+             "of the card with restart's card image, write anchor's, in "
+             "this order, then flush, and read the whole card back:\n" +
+             "".join(f"  {offset:#012x}-{offset + length - 1:#012x} sha256="
+                     f"{sha(image[offset:offset + length])} from_sha256="
+                     f"{sha(old[offset:offset + length])}\n"
+                     for offset, length in BLOCKS) + "estimate: read-back "
+             "0.0 min at 90 MB/s, 0.0 min at 35 MB/s\n") in out)
+    case("the rewrite's command line", "\nrewrite: " + shlex.join([
+        str(TOOLS.parent / "mvp"), "k3-card-rewrite", "K3_CARD_IMAGE=anchor",
+        "K3_CARD_FROM=restart", f"K3_CARD_BYTES={SIZE}",
+        f"K3_CARD_DEVICE={BYID}",
+        f"K3_RUN_ROOT={machine.root / 'runs'}",
+        f"K3_CARD_CONFIRM={confirm}"]) + "\n" in out)
+    case("the dry run reads and writes nothing of the card, and makes no "
+         "record", untouched_card(machine) and not machine.reads and not
+         list((machine.root / "runs").glob("card/*")))
+    status, out = run(machine, "--confirm", confirm, command="rewrite")
+    case("the rewrite passes", status == 0 and out == (
+        f"BE_MVP_K3_CARD: rewriting the card in {BYID}, of restart, to "
+        f"anchor: 3 blocks, then the whole card read back, {SIZE} bytes\n"
+        "from_blocks=equal\nflushed=yes\n" + regions +
+        f"BE_MVP_K3_CARD: PASS rewrite image=anchor from=restart blocks=3 "
+        f"bytes={SIZE} sha256={sha(image)} record=card/rewrite-anchor-1.txt"
+        "\n"), out)
+    case("the card now holds anchor's card image, byte for byte",
+         machine.stand_in.read_bytes() == image)
+    case("the blocks read and found restart's, then written, the backup "
+         "table last, flushed, and then the whole card read", machine.events
+         == [("read", offset) for offset, _ in BLOCKS] + [
+             ("write", offset) for offset, _ in BLOCKS] + [("flush",)] + [
+             ("read", offset) for offset in range(0, SIZE, 4 << 20)],
+         machine.events)
+    case("its record was made before the card's first read", list(
+        machine.ready) == ["rewrite-anchor-1.txt"] and "\nstarted=" in
+        machine.ready["rewrite-anchor-1.txt"] and "from_blocks" not in
+        machine.ready["rewrite-anchor-1.txt"])
+    case("the flush came before the PASS line", machine.flushed_before)
+    text = record(machine, "rewrite")
+    case("the rewrite's record", text == heading("rewrite", image).replace(
+        f"card_sha256={sha(image)}\n", "") + (
+            f"diskseq=7\nfrom=restart\nfrom_sha256={sha(old)}\nblocks=0x0 "
+            f"0x400000 0xc00000\nconfirm={confirm}\nstarted=T\nfrom_blocks="
+            f"equal\nwritten_bytes={12 << 20}\nflushed=yes\nread_bytes="
+            f"{SIZE}\n" + regions + f"card_sha256={sha(image)}\nutc=T\n"
+            "card_rewrite=passed\n"), text)
+    read, write = os.O_RDONLY | os.O_EXCL | os.O_DIRECT, os.O_RDWR | (
+        os.O_EXCL | os.O_DIRECT)
+    case("each open exclusive and direct; only the rewrite's to write",
+         machine.flags == [read, write], machine.flags)
+    status, out = run(machine, command="readback")
+    text = record(machine, "readback")
+    case("a later read-back of anchor takes the rewrite for its write",
+         status == 0 and out.endswith("insertion=same record=card/readback-"
+                                      "anchor-1.txt\n") and "\nwrite_record="
+         "rewrite-anchor-1.txt\ndiskseq_at_write=7\n" in text, out + text)
+
+    machine = ready("numbers", lambda m: [put(
+        m.root / f"runs/card/write-anchor-{number}.txt",
+        "diskseq=6\nverdict=FAIL failed_at=0x0\n") for number in (1, 3)])
+    status, out = run(machine, "--confirm", confirm_of_rewrite(machine),
+                      command="rewrite")
+    case("a rewrite's number is one more than the highest of the image's "
+         "writes and rewrites", status == 0 and out.endswith(
+             "record=card/rewrite-anchor-4.txt\n"), out)
+    status, out = run(machine, command="readback")
+    case("the read-back takes the newest of the writes and rewrites",
+         status == 0 and "\nwrite_record=rewrite-anchor-4.txt\n" in record(
+             machine, "readback"), out)
+    for label, digests in (("anchor's", ("0" * 64, sha(old))),
+                           ("restart's", (sha(image), "0" * 64))):
+        try:
+            TOOL.differing(card / "card.img", old_directory / "card.img",
+                           SIZE, digests)
+            found = ""
+        except TOOL.Refused as error:
+            found = str(error)
+        case(f"the blocks are refused if {label} card image is no longer "
+             "the one checked", found == "a card image changed after its "
+             "checks", found)
+
+    other = source_of(scratch, "card-b", SIZE, 0x5A)
+    flipped = bytearray(old)
+    flipped[9 << 20] ^= 0xFF
+    # Each rewrite that the card's blocks refuse, with nothing written and
+    # the record saying why: (name, the card's data, the machine's faults,
+    # and where.)
+    for number, (name, data, faults, own, where, reason) in enumerate((
+            ("a card that holds another image of ours", (
+                other / "card.img").read_bytes(), {}, False,
+             "from_blocks=differ first=0x200", None),
+            ("a card that holds anchor's card image already", image, {},
+             False, "from_blocks=differ first=0x200", None),
+            ("a card that holds none of ours", bytes(SIZE), {}, False,
+             "from_blocks=differ first=0x0", None),
+            ("a read of the blocks that fails", old, {"read": 4 << 20},
+             False, "from_blocks=unread failed_at=0x400000",
+             "Input/output error"),
+            ("a short read of the blocks", old, {"short_read": 12 << 20},
+             False, "from_blocks=unread failed_at=0xc00000",
+             "a short read of 4096 bytes"),
+            ("--from's card.img changed after the blocks were compared",
+             old, {"change_from": True}, True,
+             "from_blocks=unread failed_at=0x0", "--from's card.img "
+             "changed after its blocks were compared"))):
+        machine = ready(f"refused-{number}", data=data, own=own)
+        confirmation = confirm_of_rewrite(machine)
+        machine.faults.update(faults)
+        status, out = run(machine, "--confirm", confirmation,
+                          command="rewrite")
+        text = record(machine, "rewrite")
+        lines = [where.split(" ", 1)[0] if reason else where] + (
+            [f"reason={reason}"] if reason else [])
+        case(f"{name}: refused, nothing written, the record saying why",
+             status == 1 and untouched_card(machine, data) and
+             text.endswith("started=T\n" + "".join(
+                 f"{line}\n" for line in lines) + "utc=T\ncard_rewrite="
+                 "refused\n") and out.endswith(
+                     f"FAIL rewrite image=anchor from=restart {where} "
+                     "record=card/rewrite-anchor-1.txt: " + (
+                         "the blocks could not be compared; nothing was "
+                         "written" if "unread" in where else "the card does "
+                         "not hold restart's card image; nothing was "
+                         "written") + "\n"), out + text)
+
+    # Each rewrite that fails after the blocks were found restart's:
+    # (name, the faults, the card's data, where, the reason, the bytes
+    # written, and whether it flushed); anchor's card.img is the machine's
+    # own copy.
+    for number, (name, faults, data, where, reason, done, flushed) in \
+            enumerate((
+                ("a short write", {"short": 4 << 20}, old,
+                 f"failed_at={(4 << 20) + 4096:#x}",
+                 "a short write of 4096 of 4194304 bytes",
+                 (4 << 20) + 4096, "no"),
+                ("a write that fails", {"write": 12 << 20}, old,
+                 "failed_at=0xc00000", "Input/output error", 8 << 20,
+                 "no"),
+                ("a flush that fails", {"flush": True}, old,
+                 f"failed_at={SIZE:#x}",
+                 "the flush failed: Input/output error", 12 << 20, "no"),
+                ("anchor's card.img changed after the blocks were compared",
+                 {"change": True}, old, "failed_at=0xc00000",
+                 "card.img changed after its blocks were compared",
+                 8 << 20, "no"),
+                ("a block that the device loses", {"drop": 4 << 20}, old,
+                 "first_difference=0x700000 region=fit", None, 12 << 20,
+                 "yes"),
+                ("a card that differs from restart's outside the blocks",
+                 {}, bytes(flipped), "first_difference=0x900000 "
+                 "region=uboot", None, 12 << 20, "yes"),
+                ("a read of the whole card that fails", {"nth_read": 5},
+                 old, "failed_at=0x400000", "Input/output error", 12 << 20,
+                 "yes"))):
+        machine = ready(f"failed-{number}", lambda m: recard(
+            m, lambda d: put(d / "card.img", image)), data=data)
+        confirmation = confirm_of_rewrite(machine)
+        machine.faults.update(faults)
+        status, out = run(machine, "--confirm", confirmation,
+                          command="rewrite")
+        text = record(machine, "rewrite")
+        case(f"{name}: card_rewrite=failed, with where", status == 1 and
+             f"\nwritten_bytes={done}\nflushed={flushed}\n" in text and (
+                 reason is None or f"\nreason={reason}\n" in text) and
+             text.endswith(f"utc=T\ncard_rewrite=failed {where}\n") and
+             out.endswith(f"FAIL rewrite image=anchor from=restart {where} "
+                          "record=card/rewrite-anchor-1.txt: the card is "
+                          "not usable; write it again whole\n"), out + text)
+        machine.args["--card"] = card
+        status, out = run(machine, command="readback")
+        case(f"{name}: the card's read-back is then refused", status == 1
+             and "rewrite-anchor-1.txt, the last write of anchor, did not "
+             "pass" in out and failures(out) == 1, out)
+    machine = ready("vanished", lambda m: recard(m, lambda d: None))
+    confirmation = confirm_of_rewrite(machine)
+    machine.faults["vanish"] = True
+    status, out = run(machine, "--confirm", confirmation, command="rewrite")
+    case("anchor's card.img gone after the checks: card_rewrite=failed, "
+         "nothing written", status == 1 and "\nreason=" in record(
+             machine, "rewrite") and out.endswith(
+                 "FAIL rewrite image=anchor from=restart failed_at=0x0 "
+                 "record=card/rewrite-anchor-1.txt: the card is not usable; "
+                 "write it again whole\n") and untouched_card(machine), out)
+
+    def no_record(machine):
+        return not list((machine.root / "runs").glob("card/rewrite-*"))
+
+    larger = source_of(scratch, "card-d", 2 * SIZE, 0xA5)
+    two_sizes = put(scratch / "pins-two-sizes.txt", both.read_text() + (
+        f"card restart sha256={sha((larger / 'card.img').read_bytes())} "
+        f"bytes={2 * SIZE}\n"))
+
+    # Each rewrite refused before the card is opened to write, with no
+    # record: (name, the change after the dry run, the confirmation if not
+    # the dry run's, or a function of the machine that gives it, what the
+    # failures say, and their count).
+    for number, (name, change, given, expected, count) in enumerate((
+            ("--from of another size, pinned at it", lambda m: (
+                setattr(m, "source", larger), m.args.update(
+                    {"--sitting-pins": two_sizes})),
+             None, f"D13: --from's card image is {2 * SIZE} bytes, --card's "
+             f"{SIZE}", 1),
+            ("--from of --card's card image", lambda m: setattr(
+                m, "source", card), None, "D13: --from's card image is "
+             "--card's: nothing differs", 1),
+            ("--from not of its form", lambda m: setattr(m, "source", (
+                lambda d: (shutil.copytree(old_directory, d), flip(
+                    d / "card.img", 0), d)[-1])(m.root / "from-e" /
+                                                "restart")),
+             None, "D13: --from: card.img is not the card", 1),
+            ("--from not pinned", lambda m: m.args.update(
+                {"--sitting-pins": pins}), None, "D13: --from: ", 1),
+            ("a wrong confirmation", None, "0" * 12,
+             "D12: --confirm is not the confirmation of this rewrite", 1),
+            ("the write's confirmation for anchor", None,
+             lambda m: confirm_of(m, *WORD),
+             "D12: --confirm is not the confirmation of this rewrite", 1),
+            ("a confirmation from before the card was put in again",
+             lambda m: (put(m.disk / "diskseq", "8\n"), setattr(m, "seq",
+                                                                8)),
+             None, "D12: --confirm is not the confirmation of this rewrite",
+             1),
+            ("the card changed between the checks and the open",
+             lambda m: setattr(m, "seq", 8), None,
+             "D9: the card was changed: make the dry run again", 1),
+            ("another program holds the card's lock", hold, None,
+             "D9: another program holds the lock of /dev/sdz", 1),
+            ("the record cannot be made", lambda m: m.faults.update(
+                records=True), None, "D11: [Errno 20] Not a directory", 1),
+            ("the caller is root", lambda m: setattr(m, "caller", 0), None,
+             "the caller is root", 1))):
+        machine = ready(f"confirmed-{number}")
+        confirmation = confirm_of_rewrite(machine)
+        if callable(given):
+            confirmation = given(machine)
+        elif given:
+            confirmation = given
+        if change:
+            change(machine)
+        machine.reads = 0
+        status, out = run(machine, "--confirm", confirmation,
+                          command="rewrite")
+        case(f"{name}: the rewrite refused, nothing read or written, no "
+             "record", status == 1 and failures(out) == count and
+             f"\nfailure: {expected}" in "\n" + out and out.endswith(
+                 f" refused failures={count}\n") and untouched_card(machine)
+             and not machine.reads and no_record(machine), out)
 
 
 def main(argv):
@@ -910,7 +1515,10 @@ def main(argv):
     alone(scratch, card, pins, case)
     readbacks(scratch, card, pins, case)
     written(scratch, card, pins, case)
+    holds(scratch, card, pins, case)
+    rewrites(scratch, card, pins, case)
     confirm = confirm_of(Machine(scratch / "confirmation", card, pins))
+    source = source_of(scratch, "card-refusals", SIZE, 0xA5)
     for number, (name, change, expected, *count) in enumerate(REFUSALS):
         machine = Machine(scratch / f"refusal-{number}", card, pins)
         change(machine)
@@ -922,7 +1530,8 @@ def main(argv):
                 expected if isinstance(expected, tuple) else (expected,))),
              out)
         # The write with the confirmation of a sound card is refused for
-        # the same failures (the rule's file is the dry run's alone).
+        # the same failures (the rule's file is the dry run's alone), and
+        # so is the rewrite's dry run.
         listed = {line for line in out.splitlines() if line.startswith(
             "failure: ") and not line.startswith("failure: rule: ")}
         if listed:
@@ -930,6 +1539,16 @@ def main(argv):
             case(f"{name}: the write, refused too, with nothing written",
                  status == 1 and listed <= set(out.splitlines()) and
                  " refused failures=" in out and untouched(machine), out)
+            machine.source = source
+            status, out = run(machine, command="rewrite")
+            case(f"{name}: the rewrite's dry run, refused too, with nothing "
+                 "written", status == 1 and listed <= set(out.splitlines())
+                 and " refused failures=" in out and untouched(machine), out)
+    machine = Machine(scratch / "two-sizes", card, put(
+        scratch / "pins-anchor-two-sizes.txt", pins.read_text() + (
+            f"card anchor sha256={'0' * 64} bytes={2 * SIZE}\n")))
+    case("the dry run passes with a `card anchor` line for each of two "
+         "sizes", run(machine)[0] == 0)
     for facts, account in (({"serial": 'Card"0'}, "tester"),
                            ({"serial": "Card\n0"}, "tester"),
                            ({}, "tes ter")):

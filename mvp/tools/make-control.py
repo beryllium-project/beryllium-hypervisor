@@ -45,17 +45,25 @@ Rules, each failing closed:
     CHERI_SDK, CHERI_LINUX_SRC, CHERI_BUSYBOX_SRC, CHERI_MUSL_SRC, and
     CHERI_LLVM_SRC (paths), and CHERI_LINUX_COMMIT, CHERI_BUSYBOX_COMMIT,
     CHERI_MUSL_COMMIT, and CHERI_LLVM_COMMIT (40 hexadecimal digits); and
-    M11-B's board gate's K3_PUBLISHED (an absolute path); its card's
+    M11-B's board gate's K3_PUBLISHED (an absolute path) and K3_ROUND
+    (the names of the round's sittings' records under mvp/results/,
+    comma-separated); its card's
     K3_CARD_IMAGE (an image's name), K3_CARD_BYTES (a card's size in
     bytes), K3_CARD_DEVICE (a USB card reader's link under
-    /dev/disk/by-id/), and K3_CARD_CONFIRM (12 lower-case hexadecimal
-    digits); and its sittings' (tools/k3-sitting.py): K3_SITTING (first
-    or second), K3_SITTING_STEP (status or a step's name),
+    /dev/disk/by-id/), K3_CARD_FROM (an image's name: the card image that
+    a rewritten card holds), K3_CARD_CONFIRM (12 lower-case hexadecimal
+    digits), and K3_CARD_FIRST_USE (human-authorized: the responsible
+    human's word that a card that holds another's data may be written);
+    and its sittings' (tools/k3-sitting.py): K3_SITTING (a
+    sitting's name, which mvp/k3/session.mk holds to its sittings),
+    K3_SITTING_STEP (status or a step's name),
     K3_SITTING_RESUME (a step's name), K3_WORD
     (human-authorized:sitting-NAME or session-IMAGE), K3_HUMAN_SAID (a
     UTC time, YYYY-MM-DDTHH:MM:SSZ), and K3_REHEARSAL (a date,
     YYYY-MM-DD); and M13-4's K3_M13_HELD (an absolute path: the third
-    probe image's held directory, which k3-m13-held reads);
+    probe image's held directory, which k3-m13-held reads); and the
+    rehearsal's BE_MVP_QEMU_CONSOLE_TICKS (tests/run-qemu.sh's slow
+    console: one to nine digits, no leading zero);
   - the environment may not set MAKEFILES, a variable any MVP makefile, a
     fragment that mvp/tools.mk names, or the tool lock assigns, or a
     variable that changes the compilers, the loader, the shell, or Python;
@@ -119,6 +127,11 @@ CALLER = {
     # M11-B: the board vendor's published release directory, which only
     # the board gate reads (mvp/k3/frame.mk).
     "K3_PUBLISHED": PATH_FORM,
+    # The round of board runs whose records k3-gate-same compares with a
+    # candidate's gate: the names of its sittings' records under
+    # mvp/results/, a date and words, comma-separated.
+    "K3_ROUND": re.compile(r"^[0-9]{8}-[a-z0-9][a-z0-9-]{0,55}"
+                           r"(?:,[0-9]{8}-[a-z0-9][a-z0-9-]{0,55}){0,15}$"),
     # M11-B's card (mvp/k3/card.mk): the image, the card's size in bytes,
     # the USB reader's stable link (the characters that udev keeps in a
     # link's name), and the write's confirmation, which the dry run gives.
@@ -127,19 +140,27 @@ CALLER = {
     "K3_CARD_DEVICE": re.compile(
         r"^/dev/disk/by-id/usb-[0-9A-Za-z#+.:=@_-]{1,200}$"),
     "K3_CARD_CONFIRM": re.compile(r"^[0-9a-f]{12}$"),
+    # A rewritten card's image before its rewrite (mvp/k3/card.mk).
+    "K3_CARD_FROM": re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$"),
+    # The responsible human's word that a card that holds another's data
+    # may be written whole (mvp/k3/card.mk; tools/k3-card-device.py, D14).
+    "K3_CARD_FIRST_USE": re.compile(r"^human-authorized$"),
     # M11-B: the sittings (mvp/k3/session.mk): the sitting and its step,
     # the stopped step taken up, the responsible human's word and the time
     # of his statement, and the rehearsal's date.
-    "K3_SITTING": re.compile(r"^(?:first|second)$"),
+    "K3_SITTING": re.compile(r"^[a-z0-9]{1,16}(?:-[a-z0-9]{1,16}){0,3}$"),
     "K3_SITTING_STEP": re.compile(rf"^(?:status|{SITTING_STEP})$"),
     "K3_SITTING_RESUME": re.compile(rf"^(?:{SITTING_STEP})$"),
-    "K3_WORD": re.compile(r"^human-authorized:(?:sitting-(?:first|second)|"
-                          r"session-[a-z0-9]+(?:-[a-z0-9]+)*)$"),
+    "K3_WORD": re.compile(r"^human-authorized:(?:sitting|session)-"
+                          r"[a-z0-9]+(?:-[a-z0-9]+)*$"),
     "K3_HUMAN_SAID": re.compile(r"^20[0-9]{2}-[01][0-9]-[0-3][0-9]T"
                                 r"[0-2][0-9]:[0-5][0-9]:[0-5][0-9]Z$"),
     "K3_REHEARSAL": re.compile(r"^20[0-9]{2}-[01][0-9]-[0-3][0-9]$"),
     # M13-4: the third probe image's held directory (mvp/tools.mk).
     "K3_M13_HELD": PATH_FORM,
+    # B-10: the rehearsal's console at the board's rate (mvp/k3/
+    # firmware.mk's k3-rehearsal; tests/run-qemu.sh's form of it).
+    "BE_MVP_QEMU_CONSOLE_TICKS": re.compile(r"^[1-9][0-9]{0,8}$"),
 }
 # Environment names that change Make, the shell, the compilers, the loader,
 # Python, or the guest kernel build, beyond the makefiles' own variables.
@@ -560,11 +581,17 @@ def self_test():
     expect("jobserver nested", ["check"],
            {"MAKELEVEL": "1", "MAKEFLAGS": "-j8 --jobserver-auth=fifo:/x"})
     expect("board gate", ["k3-board-gate", "K3_PUBLISHED=/srv/k3/release"])
+    expect("the round", ["k3-gate-same", "K3_ROUND=20270105-com260-a,"
+                         "20270106-com260-b"])
     expect("card", ["k3-card-write", "K3_CARD_IMAGE=anchor",
                     "K3_CARD_BYTES=31914983424",
                     "K3_CARD_DEVICE=/dev/disk/by-id/usb-Example_Reader_"
                     "0#1+2=x@y.z-0:0", "K3_CARD_CONFIRM=0123456789ab",
                     "K3_RUN_ROOT=/home/x/s"])
+    expect("card rewrite", ["k3-card-rewrite", "K3_CARD_IMAGE=anchor",
+                            "K3_CARD_FROM=k3-breach-g1"])
+    expect("a card's first use", ["k3-card-write", "K3_CARD_IMAGE=anchor",
+                                  "K3_CARD_FIRST_USE=human-authorized"])
     expect("sittings", ["k3-sitting", "K3_SITTING=second",
                         "K3_SITTING_STEP=boot-1.2",
                         "K3_SITTING_RESUME=card-out-3",
@@ -574,7 +601,13 @@ def self_test():
     expect("sitting status", ["k3-sitting", "K3_SITTING=first",
                               "K3_SITTING_STEP=status",
                               "K3_WORD=human-authorized:sitting-first"])
+    expect("a sitting by its name", ["k3-sitting", "K3_SITTING=mvp2-a",
+                                     "K3_SITTING_STEP=begin",
+                                     "K3_WORD=human-authorized:sitting-"
+                                     "mvp2-a"])
     expect("held probe image", ["k3-m13-held", "K3_M13_HELD=/home/x/held"])
+    expect("the rehearsal's console", ["k3-rehearsal",
+                                       "BE_MVP_QEMU_CONSOLE_TICKS=2083"])
     refusals = [
         ("caller CC", ["check", "CC=cc"], None, "variable assignment CC"),
         ("caller SHELL", ["check", "SHELL=/bin/sh"], None,
@@ -594,8 +627,22 @@ def self_test():
         ("relative published directory", ["k3-board-gate",
                                           "K3_PUBLISHED=release"], None,
          "not of its form"),
+        ("a round's record by its path", ["k3-gate-same",
+                                          "K3_ROUND=../20270105-a"], None,
+         "not of its form"),
+        ("a round's records apart", ["k3-gate-same", "K3_ROUND=20270105-a "
+                                     "20270106-b"], None, "not of its form"),
+        ("a round's record without its date", ["k3-gate-same",
+                                               "K3_ROUND=com260-a"], None,
+         "not of its form"),
         ("relative held directory", ["k3-m13-held", "K3_M13_HELD=held"],
          None, "not of its form"),
+        ("a console's ticks with a leading zero", [
+            "k3-rehearsal", "BE_MVP_QEMU_CONSOLE_TICKS=02083"], None,
+         "not of its form"),
+        ("a console's ticks of ten digits", [
+            "k3-rehearsal", "BE_MVP_QEMU_CONSOLE_TICKS=1000000000"], None,
+         "not of its form"),
         ("card image path", ["k3-card", "K3_CARD_IMAGE=../anchor"], None,
          "not of its form"),
         ("card size in units", ["k3-card", "K3_CARD_BYTES=32G"], None,
@@ -605,6 +652,12 @@ def self_test():
          "not of its form"),
         ("card confirmation form", ["k3-card-write",
                                     "K3_CARD_CONFIRM=0123456789AB"], None,
+         "not of its form"),
+        ("a card's first use in other words", [
+            "k3-card-write", "K3_CARD_FIRST_USE=yes"], None,
+         "not of its form"),
+        ("card rewrite's image path", ["k3-card-rewrite",
+                                       "K3_CARD_FROM=../anchor"], None,
          "not of its form"),
         ("jobs zero", ["check", "JOBS=0"], None, "not of its form"),
         ("scenario path", ["scenario", "MVP_SCENARIO_NAME=../te-poc"], None,
@@ -663,7 +716,9 @@ def self_test():
         ("jobserver at top", ["check"],
          {"MAKEFLAGS": "--jobserver-auth=fifo:/x"}, "--jobserver-auth"),
         ("jobs value", ["-j0", "check"], None, "invalid value"),
-        ("sitting", ["k3-sitting", "K3_SITTING=third"], None,
+        ("sitting", ["k3-sitting", "K3_SITTING=Third"], None,
+         "not of its form"),
+        ("sitting of a path", ["k3-sitting", "K3_SITTING=../a"], None,
          "not of its form"),
         ("sitting step", ["k3-sitting", "K3_SITTING_STEP=boot-1"], None,
          "not of its form"),

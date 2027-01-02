@@ -134,6 +134,17 @@
 # with a tree built in (pinned likewise), under QEMU's own tree. A run whose
 # expectation check made under BUILD_DIR/k3/check/ is judged against its
 # reference there, under BUILD_DIR/k3/check/references/.
+# B-10: the rehearsal's rows (mvp/k3/firmware.mk's k3-rehearsal), each run
+# only when named, rehearsal/gcc/IMAGE, where the rehearsal made its form:
+# the image's boot ELF on k3-like with the firmware role form-IMAGE, the
+# board's configuration with the tree without reset devices of the image's
+# descriptor built in (BUILD_DIR/k3/rehearsal/firmware/form-IMAGE/, pinned
+# as the board's roles are), against its form expectation (BUILD_DIR/k3/
+# rehearsal/expect/IMAGE.json), its tree's record, and its own reference,
+# report, and measured inputs (the line of BUILD_DIR/k3/rehearsal/
+# rows.txt that names it: IMAGE BOOT_ELF REFERENCE REPORT MEASURED, the
+# last two - where it has none), judged as k3-second is, and by remap's or
+# restart's judge where its scenario is theirs.
 #
 # M15-3d (planning/mvp-m15-design.md, 4.11): io-service's image
 # BUILD_DIR/TOOLCHAIN/io-service/be-mvp-boot.elf, where the build made its
@@ -1075,6 +1086,8 @@ io_test_rows=()
 remap_test_rows=()
 restart_test_rows=()
 anchor_test_rows=()
+# B-10: the rehearsal's rows, likewise.
+rehearsal_rows=()
 for name in "${selected[@]}"; do
 	case $monitor:$name in
 	riscv:io-test/gcc/*) io_test_rows+=("${name#io-test/gcc/}") ;;
@@ -1083,6 +1096,7 @@ for name in "${selected[@]}"; do
 		restart_test_rows+=("${name#restart-test/gcc/}")
 		;;
 	riscv:anchor-test/gcc/*) anchor_test_rows+=("${name#anchor-test/gcc/}") ;;
+	riscv:rehearsal/gcc/*) rehearsal_rows+=("${name#rehearsal/gcc/}") ;;
 	esac
 done
 # M11-7: the breach rows, each "run image CPU oracle-fields" (the plain
@@ -1314,17 +1328,37 @@ for name in k3-breach-g1 k3-breach-c; do
 	runs+=("gcc/$name $k3_breach/gcc/$name/be-mvp-boot.elf $k3_machine $k3_cpu $oracle_k3 base $firmware_sbi $k3_breach/expect/$name.json $anchor_dir/authority-report.json $measured")
 	k3_banners+=("$name")
 done
+# B-10: the rehearsal's rows, each by its line of rows.txt.
+k3_rehearsal=$build/k3/rehearsal
+declare -A rehearsal_reference=()
+for name in "${rehearsal_rows[@]}"; do
+	row=$(awk -v name="$name" '$1 == name && NF == 5' \
+		"$k3_rehearsal/rows.txt" 2>/dev/null) || true
+	[[ $name =~ ^[a-z0-9][a-z0-9-]*$ && -n $row && $row != *$'\n'* ]] ||
+		{ printf 'no rehearsal row %s in %s\n' "$name" "$k3_rehearsal/rows.txt" >&2; exit 2; }
+	read -r _ boot reference report inputs <<<"$row"
+	rehearsal_reference[$name]=$reference
+	runs+=("gcc/$name $boot $k3_machine $k3_cpu $oracle_k3 form-$name $firmware_sbi $k3_rehearsal/expect/$name.json $report $inputs")
+done
 earlier_firmware=${BE_MVP_EARLIER_FIRMWARE:-}
 needs_earlier=0
 needs_no_boundary=0
-declare -A board_roles=() board_pin=()
+# Each board role's directory: check's, or the rehearsal's (B-10).
+declare -A board_roles=() board_pin=() role_root=()
 for entry in "${runs[@]}"; do
 	read -r _ _ _ _ _ _ _ _ _ firmware_role _ _ _ _ <<<"$entry"
 	case $firmware_role in
 	base) ;;
 	earlier) needs_earlier=1 ;;
 	no-boundary) needs_no_boundary=1 ;;
-	board | first | second) board_roles[$firmware_role]=1 ;;
+	board | first | second)
+		board_roles[$firmware_role]=1
+		role_root[$firmware_role]=$k3_firmware
+		;;
+	form-*)
+		board_roles[$firmware_role]=1
+		role_root[$firmware_role]=$k3_rehearsal/firmware
+		;;
 	*) printf 'unknown firmware role %s\n' "$firmware_role" >&2; exit 2 ;;
 	esac
 done
@@ -1342,13 +1376,13 @@ if [ "$needs_no_boundary" = 1 ]; then
 fi
 board_pins=$(dirname -- "$here")/k3/firmware-pins.txt
 for role in "${!board_roles[@]}"; do
-	[ -r "$k3_firmware/$role/fw_dynamic.bin" ] ||
-		{ printf 'the board firmware %s is not readable\n' "$k3_firmware/$role/fw_dynamic.bin" >&2; exit 2; }
+	[ -r "${role_root[$role]}/$role/fw_dynamic.bin" ] ||
+		{ printf 'the board firmware %s is not readable\n' "${role_root[$role]}/$role/fw_dynamic.bin" >&2; exit 2; }
 	board_pin[$role]=$(sed -n "s/^firmware $role sha256=\\([0-9a-f]\\{64\\}\\) bytes=[1-9][0-9]*\$/\\1/p" \
 		-- "$board_pins")
 	[[ ${board_pin[$role]} =~ ^[0-9a-f]{64}$ ]] ||
 		{ printf '%s pins no %s firmware (one firmware %s line)\n' "$board_pins" "$role" "$role" >&2; exit 2; }
-	pinned_firmware "$k3_firmware/$role/fw_dynamic.bin" "${board_pin[$role]}" \
+	pinned_firmware "${role_root[$role]}/$role/fw_dynamic.bin" "${board_pin[$role]}" \
 		"k3/firmware-pins.txt's firmware $role pin" BOARD_FIRMWARE
 done
 if [ "$needs_earlier" = 1 ]; then
@@ -1414,12 +1448,17 @@ for entry in "${runs[@]}"; do
 		missing+=("${no_boundary_firmware%.bin}.elf")
 	read -r _ _ _ _ _ _ _ _ _ role _ <<<"$entry"
 	[ -z "${board_roles[$role]:-}" ] ||
-		[ -r "$k3_firmware/$role/fw_dynamic.elf" ] ||
-		missing+=("$k3_firmware/$role/fw_dynamic.elf")
+		[ -r "${role_root[$role]}/$role/fw_dynamic.elf" ] ||
+		missing+=("${role_root[$role]}/$role/fw_dynamic.elf")
 	case $expect in
 	"$build"/k3/check/*)
 		[ -r "$build/k3/check/references/${label%%/*}/${label#*/}.json" ] ||
 			missing+=("$build/k3/check/references/${label%%/*}/${label#*/}.json")
+		;;
+	"$k3_rehearsal"/expect/*)
+		[ -r "${rehearsal_reference[${label#*/}]}" ] ||
+			missing+=("${rehearsal_reference[${label#*/}]}")
+		[ -r "${elf%.elf}.img" ] || missing+=("${elf%.elf}.img")
 		;;
 	esac
 	if [ -r "$expect" ] && [ "$(breach_image "$expect")" = yes ]; then
@@ -1476,11 +1515,11 @@ pinned_role() {
 		run_firmware=$no_boundary_firmware
 		run_firmware_elf=${no_boundary_firmware%.bin}.elf
 		;;
-	board | first | second)
-		pinned_firmware "$k3_firmware/$1/fw_dynamic.bin" "${board_pin[$1]}" \
+	board | first | second | form-*)
+		pinned_firmware "${role_root[$1]}/$1/fw_dynamic.bin" "${board_pin[$1]}" \
 			"k3/firmware-pins.txt's firmware $1 pin" BOARD_FIRMWARE
-		run_firmware=$k3_firmware/$1/fw_dynamic.bin
-		run_firmware_elf=$k3_firmware/$1/fw_dynamic.elf
+		run_firmware=${role_root[$1]}/$1/fw_dynamic.bin
+		run_firmware_elf=${role_root[$1]}/$1/fw_dynamic.elf
 		;;
 	*)
 		printf 'unknown firmware role %s\n' "$1" >&2
@@ -1634,7 +1673,7 @@ run() {
 	local hart sha check elf_sha reported=() addition=$cheri_cpu
 	local oracle_verdict oracle_detail oracle_failure=''
 	local pair mode=off dtb=- tables=- record=- authority=- dtb_sha=-
-	local negative control=- halt=-
+	local negative control=- halt=- no_reset
 	local scenario_name limit=$max_attempts refused_limit=$max_attempts
 	local boundary_verdict
 	local boundary_failure='' breach=no plan=- breach_words=- extra=()
@@ -1655,6 +1694,11 @@ run() {
 	case $expect in
 	"$build"/k3/check/*)
 		reported+=(--reference "$build/k3/check/references/$toolchain/$name.json"
+			--image "${elf%.elf}.img")
+		;;
+	"$k3_rehearsal"/expect/*)
+		# B-10: a rehearsal row's reference, its image's own.
+		reported+=(--reference "${rehearsal_reference[$name]}"
 			--image "${elf%.elf}.img")
 		;;
 	"$io_dir"/tests/*)
@@ -1738,11 +1782,13 @@ run() {
 			tables=$negative/${negative##*/}-pmp.json
 			record=$negative/record.json
 		fi
-		# M11-B: the tree without reset devices of the run's firmware role.
+		# M11-B: the tree without reset devices of the run's firmware role
+		# (base's, a board role's, or a rehearsal role's).
 		if [ "$halt" != - ]; then
-			dtb=$k3_firmware/no-reset/$firmware_role/$pair.dtb
-			tables=$k3_firmware/no-reset/$firmware_role/$pair-pmp.json
-			record=$k3_firmware/no-reset/$firmware_role/record.json
+			no_reset=${role_root[$firmware_role]:-$k3_firmware}/no-reset/$firmware_role
+			dtb=$no_reset/$pair.dtb
+			tables=$no_reset/$pair-pmp.json
+			record=$no_reset/record.json
 		fi
 		authority=$build/gen/partition/$scenario_name/authority-report.json
 		# M15-3f: a test row's widened tree's own.
@@ -1772,6 +1818,11 @@ run() {
 	# M18-3b: a restart run's reads and judge (tests/check-restart.py), its
 	# own or a test row's.
 	case $expect in "$restart_dir"/expect/* | "$restart_dir"/tests/*) restart=yes ;; esac
+	# B-10: a rehearsal row's, by its scenario.
+	case $expect:${scenario_name:-} in
+	"$k3_rehearsal"/expect/*:remap) remap=yes ;;
+	"$k3_rehearsal"/expect/*:restart) restart=yes ;;
+	esac
 	# M11-7: a breach image's plan and words, beside its ELF.
 	breach=$(breach_image "$expect")
 	if [ "$breach" = yes ]; then

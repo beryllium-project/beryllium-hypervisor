@@ -2,11 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 James Morris <jmorris@namei.org>
 """M11-B's card reader (planning/mvp-m11-board-addendum.md, B-4, QB4): a
-card's dry run, its write, and its read-back, through one USB card reader
-named by its stable link.
+card's dry run, its write, its rewrite, and its read-back, through one USB
+card reader named by its stable link.
 
   k3-card-device.py write --card DIR --device BYID --sitting-pins FILE
                           --run-root DIR --rule-dir DIR [--confirm HEX]
+                          [--first-use human-authorized]
+  k3-card-device.py rewrite --card DIR --from DIR --device BYID
+                            --sitting-pins FILE --run-root DIR
+                            [--confirm HEX]
   k3-card-device.py readback --card DIR --device BYID --sitting-pins FILE
                              --run-root DIR
   k3-card-device.py remove-command --device BYID
@@ -17,28 +21,73 @@ Purpose: DIR is one image's card directory, as `k3-card.py image` made it
 checks below, the reader's facts, what a write would write, the access
 rule for this one reader (written under --rule-dir/HEX12/, for the
 responsible human to install, and printed) with the one command line that
-installs it and the one that removes it, and the confirmation that the
-write needs. It opens the card only to read, and writes nothing to it.
-With --confirm, write makes every check again, D12 among them, and only
-then opens the card to write (D9: exclusive, locked). It creates its
+installs it and the one that removes it, what the card holds (D14), and
+the confirmation that the write needs. It opens the card only to read,
+reads its first and last 4 MiB, and writes nothing to it. What the card
+holds is one line: `holds=ours be_image=NAME`, a card image of ours and
+the staged image that its environment names; `holds=blank`; or
+`holds=other`, with what can be said of it without a name, a label, or
+its content: whether its MBR has its signature, the types of the MBR's
+used entries, and whether it has a GPT, with how many of its entries are
+used. With --confirm, write makes every check again, then opens the card
+to write (D9: exclusive, locked), reads its first and last 4 MiB again
+through that open, and makes D14 and D12 on what it read: the card is
+written only if they hold. It creates its
 record, RUN_ROOT/card/write-IMAGE-K.txt, before the first byte, writes
 card.img whole and front to back in aligned 4 MiB writes that bypass the
 page cache (the tables first, the backup table last), requires the
 SHA-256 of what it wrote to be card.json's, and flushes. A short write, an
 error, or a failed flush stops it, with the offset reached: the record's
-verdict is FAIL, and the card must be written again whole. readback makes
-the checks D1 to D11 of a read (D6 without `ro`; D9 open to read), and
-finds the run root's last record of a write of the image, which must be
-of this card image and have passed, each of its lines KEY=VALUE; it then
-reads the whole card in aligned reads that bypass the page cache, each
-compared with the same range of card.img. A difference does not stop it:
-every region gets `equal`, or `differ` with its first differing offset
-(`unread` after a read that failed). Its record,
-RUN_ROOT/card/readback-IMAGE-K.txt, is created before the first read, and
-ends with the verdict and `insertion=same` (the disk sequence number is
-the write's: the card was not taken out between them) or `insertion=new`.
-It never opens the card to write. A record's K is one more than the
-highest of its kind and image there, so that the last is the newest.
+verdict is FAIL, and the card must be written again whole.
+
+rewrite gives a card that holds one of our card images, --from's (OLD),
+another of the same size, --card's (NEW), by writing only the 4 MiB blocks
+in which the two card images differ (two of k3-card.py's images of one
+size differ in their tables, environment, and FIT alone), in one
+insertion of the card. Without --confirm it is the rewrite's dry run: the
+checks D1 to D11 of a write and D13, the reader's facts, the blocks, and
+the rewrite's confirmation; it writes no access rule, which the card's
+earlier write needed in effect. With --confirm it makes every check
+again, D12 of the rewrite among them, opens the card as write does, and
+creates its record, RUN_ROOT/card/rewrite-NEW-K.txt, before the first
+read; then, in aligned reads and writes that bypass the page cache:
+  1. it reads each of the blocks from the card and compares it with
+     OLD's card.img there, which must still hold the bytes compared: the
+     first difference, or a read that fails, refuses the rewrite, and
+     nothing is written;
+  2. it writes each block of NEW's card.img, read again and required to
+     be the block compared, at its offset, block after block, the backup
+     table last, and flushes;
+  3. it reads the whole card and compares every byte with NEW's card.img,
+     as readback does.
+That is enough to show that the card held OLD's card image before, and
+holds NEW's after: every byte outside the blocks is OLD's and NEW's
+alike, and nothing else writes it meanwhile, so the whole read of 3 shows
+it as OLD's too; every byte inside them was OLD's at 1. And the blocks
+hold the partition tables, with the disk's GUID that the image's name and
+size give, so that a card that is not ours, or holds another image of
+ours, is refused at 1. The record stands for OLD's read-back after its
+session and for NEW's before its first use. It names OLD, each block,
+and the insertion, and ends with `from_blocks=equal` (or `differ` with
+its first differing offset, or `unread`), the whole read's regions, as
+readback gives them, its SHA-256 as `card_sha256=`, and
+`card_rewrite=passed`; `refused` when nothing was written; or `failed`
+with where, when the card must be written again whole.
+
+readback makes the checks D1 to D11 of a read (D6 without `ro`; D9 open
+to read), and finds the run root's last record of a write or a rewrite of
+the image, which must be of this card image and have passed, each of its
+lines KEY=VALUE; it then reads the whole card in aligned reads that
+bypass the page cache, each compared with the same range of card.img. A
+difference does not stop it: every region gets `equal`, or `differ` with
+its first differing offset (`unread` after a read that failed). Its
+record, RUN_ROOT/card/readback-IMAGE-K.txt, is created before the first
+read, and ends with the verdict and `insertion=same` (the disk sequence
+number is the write's or the rewrite's: the card was not taken out
+between them) or `insertion=new`. It never opens the card to write. A
+record's K is one more than the highest of its kind and image there (a
+write's and a rewrite's counted together), so that the last is the
+newest.
 remove-command prints the line that removes the access rule, as
 `BE_MVP_K3_CARD: REMOVE COMMAND`, for a sitting's last step: it checks
 BYID's form (D1), reads nothing of the reader, and runs nothing.
@@ -65,15 +114,37 @@ The checks, every failure reported:
   D10 DIR is the caller's, and no one else writes it; SHA256SUMS and
       card.json are of their forms, card.json of the image that DIR is
       named for; card.img, read whole, is the card that both give, region
-      by region, and that the sitting pins' one `card IMAGE` line gives.
+      by region, and that the sitting pins' one `card IMAGE` line of its
+      size gives.
   D11 the run root is absolute, the caller's, and no one else writes it;
       so is its card/, made 0700 if absent.
   D12 (with --confirm) HEX is the confirmation: 12 hexadecimal digits of a
       SHA-256 of the image's name and SHA-256, BYID, the disk's MAJ:MIN,
       size, ID_SERIAL, and disk sequence number, which the kernel changes
-      when a card is put in. So a write needs a dry run of this card in
-      this reader, since it was last put in; D9 then shows that the card
-      opened is that one.
+      when a card is put in, and, of a write, what the card holds (D14's
+      word) and a SHA-256 of its first and last 4 MiB, as the write reads
+      them through its own open. So a write needs a dry run of this card
+      in this reader, since it was last put in, and holding the bytes
+      that the dry run read there; D9 then shows that the card opened is
+      that one. A rewrite's confirmation is of the names and SHA-256s of
+      both card images, NEW's then OLD's, and the same facts of the
+      reader.
+  D13 (rewrite) --from is a card directory of D10's checks, pin
+      included, of the size of --card's card image, and of another card
+      image; both card images, read again to find the blocks in which
+      they differ, are still those that D10 read.
+  D14 (write) the card's first and last 4 MiB, read through the
+      exclusive open, can be read, and hold one of ours (holds=ours: the
+      protective MBR, a primary GPT header whose CRC is right, with a
+      disk GUID of version 8, its entries' CRC right and none used, as
+      tools/k3-card.py makes them, and at ENV_OFFSET an environment whose
+      CRC-32 is right and whose be_image is a staged name) or nothing
+      (holds=blank: each area one byte repeated, 0x00 or 0xff). A card
+      that holds anything else (holds=other) is refused unless the caller
+      gives --first-use human-authorized (K3_CARD_FIRST_USE), the
+      responsible human's word that it may be erased, which the record
+      keeps. A rewrite needs none of this: it compares the card with the
+      old card image first.
 A line of a file of /sys, /run/udev, or /proc that is not of its whole
 form is a refusal, never skipped. The access rule is written only for a
 reader that passed D1 to D6, under a --rule-dir and a HEX12/ that are the
@@ -81,13 +152,16 @@ caller's and that no one else writes.
 
 Trust: run as python3 -I by the account that the access rule names,
 never by root: a caller of uid 0 is refused before any other check, and
-before any file is read. Every check precedes the card's open. Files are
+before any file is read. Every check precedes the card's open, but a
+write's D14 and D12, which read the card's first and last 4 MiB through
+that open: nothing is written before they hold, and the record is made
+after them. Files are
 created exclusively, never through a link. The device is named by a
 stable link, cross-checked through sysfs and udev, opened exclusively,
 and locked. The tool runs no command: it prints the rule's two for the
 responsible human. Only the tests give main another System than the
 machine's.
-Scope: M11-B's cards. Exit 0 pass, 1 refused, 2 usage.
+Scope: the board's cards. Exit 0 pass, 1 refused, 2 usage.
 """
 
 import argparse
@@ -105,6 +179,8 @@ import stat
 import struct
 import sys
 import time
+import uuid
+import zlib
 
 HERE = pathlib.Path(__file__).resolve().parent
 TAG = "BE_MVP_K3_CARD"
@@ -149,6 +225,19 @@ CARD_MIN, CARD_MAX, CHUNK = 16 << 20, 64 << 30, 4 << 20
 RULE, RULES = "99-beryllium-card-reader.rules", "/etc/udev/rules.d"
 RELOAD = "/usr/bin/sudo /usr/bin/udevadm control --reload"
 TRIGGER = "/usr/bin/sudo /usr/bin/udevadm trigger --action=change --settle"
+# D14: what a card holds in its first and last AREA bytes. A card image of
+# ours, as tools/k3-card.py makes one: a protective MBR, the primary GPT
+# header at sector 1 (its form, HEADER there) with 128 entries of 128
+# bytes from sector 2, and U-Boot's environment at ENV_OFFSET, ENV_SIZE
+# bytes, a CRC-32 of the rest first; its be_image a staged name
+# (tools/k3-board.py's form). The responsible human's word for a card that
+# holds another's data.
+AREA, SECTOR, ENTRIES = 4 << 20, 512, 128
+ENV_OFFSET, ENV_SIZE = 0xA0000, 0x4000
+GPT_HEADER = "<8sIIIIQQQQ16sQIII"
+STAGED = re.compile(r"be-mvp-[a-z0-9]+(?:-[a-z0-9]+)*-gcc\.img")
+ENV_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_#]{0,63}")
+FIRST_USE = "human-authorized"
 # linux/fs.h: BLKGETSIZE64, BLKSSZGET, BLKROGET, BLKGETDISKSEQ.
 SIZE_QUERY, BLOCK_QUERY, READ_ONLY_QUERY, SEQUENCE_QUERY = (
     0x80081272, 0x1268, 0x125E, 0x80081280)
@@ -416,6 +505,130 @@ def opened(system, facts, flags, writing):
     return descriptor, []
 
 
+def read_areas(system, descriptor, size):
+    """(the first AREA bytes of the card of SIZE bytes open as DESCRIPTOR,
+    its last AREA bytes), each read whole in an aligned read that bypasses
+    the page cache; Refused, D14, for an area that cannot be read."""
+    buffer, found = mmap.mmap(-1, AREA), []
+    for where, offset in (("first", 0), ("last", size - AREA)):
+        try:
+            got = system.read(descriptor, memoryview(buffer), offset)
+        except OSError as error:
+            raise Refused(f"D14: the card's {where} 4 MiB cannot be read: "
+                          f"{error.strerror}") from error
+        if got != AREA:
+            raise Refused(f"D14: the card's {where} 4 MiB cannot be read: "
+                          f"a short read of {got} bytes")
+        found.append(bytes(buffer))
+    return found
+
+
+def protective(mbr):
+    """Whether the sector MBR is a protective MBR: its signature, and an
+    entry of type 0xEE from sector 1."""
+    return mbr[510:] == b"\x55\xaa" and any(
+        mbr[450 + 16 * index] == 0xEE and
+        mbr[454 + 16 * index:458 + 16 * index] == b"\1\0\0\0"
+        for index in range(4))
+
+
+def header_of(sector):
+    """(the GPT header that SECTOR holds, unpacked, whether its signature
+    and its CRC are right)."""
+    fields = struct.unpack_from(GPT_HEADER, sector)
+    size = fields[2]
+    return fields, fields[0] == b"EFI PART" and 92 <= size <= SECTOR and \
+        zlib.crc32(sector[:16] + bytes(4) + sector[20:size]) == fields[3]
+
+
+def ours(first):
+    """The be_image of a card whose first AREA bytes, FIRST, are of a card
+    image of ours (D14), or None."""
+    fields, right = header_of(first[SECTOR:2 * SECTOR])
+    guid, start, count, length, crc = fields[9:]
+    if not protective(first[:SECTOR]) or not right or start != 2 or (
+            count, length) != (ENTRIES, 128):
+        return None
+    entries = first[2 * SECTOR:2 * SECTOR + count * length]
+    guid = uuid.UUID(bytes_le=guid)
+    if zlib.crc32(entries) != crc or any(
+            entries[index * length:index * length + 16] != bytes(16)
+            for index in range(count)) or guid.version != 8:
+        return None
+    environment = first[ENV_OFFSET:ENV_OFFSET + ENV_SIZE]
+    if int.from_bytes(environment[:4], "little") != zlib.crc32(
+            environment[4:]):
+        return None
+    values = {}
+    # U-Boot's import: NUL-ended name=value entries to an empty one; a
+    # later entry replaces an earlier, and an empty value deletes it.
+    for entry in environment[4:].split(b"\0"):
+        if not entry:
+            break
+        name, equals, value = entry.partition(b"=")
+        if not equals or any(byte < 0x20 or byte > 0x7E for byte in entry) \
+                or not ENV_NAME.fullmatch(name.decode("ascii")):
+            return None
+        values[name.decode("ascii")] = value.decode("ascii")
+        if not value:
+            del values[name.decode("ascii")]
+    else:
+        return None
+    image = values.get("be_image", "")
+    return image if STAGED.fullmatch(image) else None
+
+
+def others(first):
+    """A card whose first AREA bytes are FIRST, neither ours nor blank, as
+    much as can be said of it in a line without a name, a label, or its
+    content: whether its MBR has its signature, the types of the MBR's
+    used entries, and whether it has a GPT (a header at sector 1 whose
+    signature and CRC are right), with the number of its used entries."""
+    mbr, (fields, gpt) = first[:SECTOR], header_of(first[SECTOR:2 * SECTOR])
+    signed = mbr[510:] == b"\x55\xaa"
+    types = [mbr[450 + 16 * index] for index in range(4)
+             if signed and mbr[450 + 16 * index]]
+    line = (f"holds=other mbr_signature={'yes' if signed else 'no'} "
+            "mbr_types=" + (",".join(f"{kind:02x}" for kind in types) or
+                            "none") + f" gpt={'yes' if gpt else 'no'}")
+    if gpt:
+        start, count, length = fields[10:13]
+        table = first[start * SECTOR:start * SECTOR + count * length]
+        used = "unknown" if length < 16 or start * SECTOR + count * \
+            length > len(first) else sum(
+                table[index * length:index * length + 16] != bytes(16)
+                for index in range(count))
+        line += f" gpt_used={used}"
+    return line
+
+
+def holding(first, last):
+    """D14's {word, line, be_image for ours, digest} of a card whose first
+    and last AREA bytes are FIRST and LAST: ours, blank, or other, and the
+    SHA-256 of the two areas, which D12 covers."""
+    found = {"digest": sha(first + last)}
+    image = ours(first)
+    if all(area[:1] in (b"\0", b"\xff") and area.count(area[:1]) ==
+           len(area) for area in (first, last)):
+        found.update(word="blank", line="holds=blank")
+    elif image:
+        found.update(word="ours", line=f"holds=ours be_image={image}",
+                     be_image=image)
+    else:
+        found.update(word="other", line=others(first))
+    return found
+
+
+def first_use(held, word):
+    """D14's failure for a card that holds HELD, holding()'s, with the
+    caller's WORD (--first-use), or None."""
+    if held["word"] == "other" and word != FIRST_USE:
+        return ("D14: the card holds another's data (holds=other): a card "
+                "that is not ours is written only with the responsible "
+                f"human's word, --first-use {FIRST_USE} (K3_CARD_FIRST_USE)")
+    return None
+
+
 def unique(pairs):
     """A JSON object's members; a name given twice is refused."""
     if len({name for name, _ in pairs}) != len(pairs):
@@ -424,7 +637,8 @@ def unique(pairs):
 
 
 def card(system, directory, pins):
-    """card.json of the card's DIRECTORY, after D10."""
+    """card.json of the card's DIRECTORY, after D10; with PINS None, D10
+    but the sitting pins' line."""
     owned(system, directory)
     listed = [SUM.fullmatch(line).group(2, 1) for line in lines(
         directory / "SHA256SUMS", SUM)]
@@ -466,9 +680,9 @@ def card(system, directory, pins):
             digests != [region["sha256"] for region in regions]:
         raise Refused("card.img is not the card that card.json and "
                       "SHA256SUMS give")
-    if pinned(pins, record["image"]) != (whole, size):
-        raise Refused(f"{pins}'s `card {record['image']}` line is not "
-                      "card.img's")
+    if pins is not None and pinned(pins, record["image"], size) != whole:
+        raise Refused(f"{pins}'s `card {record['image']}` line of {size} "
+                      "bytes is not card.img's")
     return record
 
 
@@ -492,9 +706,10 @@ def digest(path, size, regions):
     return whole.hexdigest(), found
 
 
-def pinned(path, image):
-    """(SHA-256, bytes) of the sitting pins' one `card IMAGE` line; every
-    other line is a comment, a blank, or another pin of its form."""
+def pinned(path, image, size):
+    """The SHA-256 of the sitting pins' one `card IMAGE` line of SIZE bytes
+    (an image has one for each size of card); every other line is a
+    comment, a blank, or another pin of its form."""
     found = []
     text = regular(path).decode("utf-8", "replace")
     for number, line in enumerate(text.splitlines(), 1):
@@ -502,11 +717,12 @@ def pinned(path, image):
         if not (match or not line.strip() or line.startswith("#")):
             raise Refused(f"{path} line {number} is not `KIND NAME "
                           "sha256=HEX bytes=N`")
-        if match and match.group(1, 2) == ("card", image):
-            found.append((match.group(3), int(match.group(4))))
+        if match and match.group(1, 2) == ("card", image) and int(
+                match.group(4)) == size:
+            found.append(match.group(3))
     if len(found) != 1:
-        raise Refused(f"{path} has {len(found)} `card {image}` lines, not "
-                      "one")
+        raise Refused(f"{path} has {len(found)} `card {image}` lines of "
+                      f"{size} bytes, not one")
     return found[0]
 
 
@@ -546,11 +762,13 @@ def checked(system, args, writing):
     return facts, record, failures
 
 
-def confirmation(record, device, facts):
-    """D12's number for this card in this reader, as both are now."""
+def confirmation(record, device, facts, held):
+    """D12's number for this card in this reader, as both are now, holding
+    HELD (holding()'s word and digest)."""
     return sha("\n".join([record["image"], record["card_sha256"], device,
                           facts["dev"], str(facts["size"]), facts["serial"],
-                          facts["diskseq"]]).encode("ascii"))[:12]
+                          facts["diskseq"], held["word"],
+                          held["digest"]]).encode("ascii"))[:12]
 
 
 def access_rule(facts, account):
@@ -618,26 +836,52 @@ def refused(label, failures, image=None):
     return 1
 
 
+def probe(system, facts, areas=False):
+    """(whether the card was opened exclusively, to read, and closed: yes,
+    no, or not tried, [failure], and with AREAS what it holds, holding()'s,
+    or None): a dry run's D9, and a write's D14 on its first and last 4 MiB
+    read through that open."""
+    if not facts["usable"]:
+        return "not tried", [], None
+    descriptor, failures = opened(system, facts, os.O_RDONLY, True)
+    if descriptor is None:
+        return "no", failures, None
+    try:
+        return "yes", failures, holding(*read_areas(
+            system, descriptor, facts["size"])) if areas else None
+    except Refused as error:
+        return "yes", [str(error)], None
+    finally:
+        os.close(descriptor)
+
+
+def described(device, facts, exclusive):
+    """The reader's facts, as a dry run prints them."""
+    return (f"reader={device}\nnode={facts['node']} dev={facts['dev']} "
+            f"diskseq={facts['diskseq']}\nudev: ID_BUS={facts['bus']} "
+            f"ID_VENDOR_ID={facts['vendor']} ID_MODEL_ID={facts['model']} "
+            f"ID_SERIAL={facts['serial']}\nremovable={facts['removable']} "
+            f"ro={facts['ro']} logical_block={facts['logical']} "
+            f"size={facts['size']}\npartitions="
+            f"{' '.join(facts['partitions']) or 'none'}\n"
+            f"exclusive_open={exclusive}")
+
+
 def dry_run(system, args):
     """write without --confirm: every check, what would be written, the
     access rule itself with its two commands, and the confirmation."""
     facts, record, failures = checked(system, args, True)
-    exclusive = "not tried"
-    if facts["usable"]:
-        descriptor, more = opened(system, facts, os.O_RDONLY, True)
-        failures += more
-        exclusive = "no" if descriptor is None else "yes"
-        if descriptor is not None:
-            os.close(descriptor)
-    print(f"{TAG}: dry run, nothing is written\nreader={args.device}\n"
-          f"node={facts['node']} dev={facts['dev']} "
-          f"diskseq={facts['diskseq']}\nudev: ID_BUS={facts['bus']} "
-          f"ID_VENDOR_ID={facts['vendor']} ID_MODEL_ID={facts['model']} "
-          f"ID_SERIAL={facts['serial']}\nremovable={facts['removable']} "
-          f"ro={facts['ro']} logical_block={facts['logical']} "
-          f"size={facts['size']}\npartitions="
-          f"{' '.join(facts['partitions']) or 'none'}\n"
-          f"exclusive_open={exclusive}")
+    exclusive, more, held = probe(system, facts, areas=True)
+    failures += more
+    print(f"{TAG}: dry run, nothing is written\n" + described(
+        args.device, facts, exclusive))
+    if held:
+        print(held["line"])
+        problem = first_use(held, args.first_use)
+        if problem:
+            failures.append(problem)
+        elif held["word"] == "other":
+            print(f"first_use={FIRST_USE}")
     if record:
         print(f"image={record['image']} sitting={record['sitting']} "
               f"bytes={record['card_bytes']} sha256={record['card_sha256']}"
@@ -664,11 +908,15 @@ def dry_run(system, args):
         print("access rule: not written, since the reader's checks failed")
     if failures:
         return refused("dry-run", failures, args.card.name)
-    confirm = confirmation(record, args.device, facts)
+    confirm = confirmation(record, args.device, facts, held)
     print("write: " + shlex.join([
         str(HERE.parent / "mvp"), "k3-card-write",
-        f"K3_CARD_IMAGE={record['image']}", f"K3_CARD_DEVICE={args.device}",
-        f"K3_RUN_ROOT={args.run_root}", f"K3_CARD_CONFIRM={confirm}"]))
+        f"K3_CARD_IMAGE={record['image']}",
+        f"K3_CARD_BYTES={record['card_bytes']}",
+        f"K3_CARD_DEVICE={args.device}", f"K3_RUN_ROOT={args.run_root}",
+        f"K3_CARD_CONFIRM={confirm}"] + ([
+            f"K3_CARD_FIRST_USE={FIRST_USE}"] if held["word"] == "other"
+            else [])))
     print(f"{TAG}: PASS dry-run image={record['image']} confirm={confirm}")
     return 0
 
@@ -677,11 +925,13 @@ def now():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
-def identity(kind, record, facts, device):
-    """A record's first lines: what was written or read, and where."""
+def identity(kind, record, facts, device, *leave):
+    """A record's first lines: what was written or read, and where; but
+    the names LEAVE."""
     return [f"schema=be-mvp-k3-card-{kind}-v1",
             f"tool_sha256={sha(regular(pathlib.Path(__file__).resolve()))}",
-            *(f"{key}={record[key]}" for key in IDENTITY),
+            *(f"{key}={record[key]}" for key in IDENTITY if key not in
+              leave),
             f"reader_sha256={sha(device.encode('ascii'))}",
             f"diskseq={facts['diskseq']}"]
 
@@ -693,12 +943,19 @@ def numbers(directory, kind, image):
         form.fullmatch, os.listdir(directory)) if found]
 
 
+def together(kind):
+    """The kinds whose records' numbers KIND's are counted with: a write's
+    and a rewrite's, which a read-back takes alike."""
+    return ("write", "rewrite") if kind in ("write", "rewrite") else (kind,)
+
+
 def new_record(directory, kind, image):
     """(name, file) of DIRECTORY/KIND-IMAGE-K.txt, K one more than the
-    highest of the KIND records of IMAGE there, so that the last record is
-    always the newest: created exclusively, never through a link, mode
-    0600."""
-    number = max(numbers(directory, kind, image), default=0) + 1
+    highest of the KIND records of IMAGE there (a write's and a rewrite's
+    counted together), so that the last record is always the newest:
+    created exclusively, never through a link, mode 0600."""
+    number = max((found for each in together(kind) for found in numbers(
+        directory, each, image)), default=0) + 1
     name = f"{kind}-{image}-{number}.txt"
     try:
         descriptor = os.open(directory / name, os.O_WRONLY | os.O_CREAT |
@@ -708,27 +965,45 @@ def new_record(directory, kind, image):
     return name, os.fdopen(descriptor, "w", encoding="ascii")
 
 
+def fields(path, repeated=()):
+    """{key: value} of the tool's record PATH, each of its lines KEY=VALUE,
+    and each key once but REPEATED's, whose values are not kept."""
+    values = {}
+    for line in lines(path, KEY_VALUE):
+        key, value = line.split("=", 1)
+        if key in repeated:
+            continue
+        if key in values:
+            raise Refused(f"{path} gives {key} twice")
+        values[key] = value
+    return values
+
+
 def last_write(directory, record):
     """(name, disk sequence number) of DIRECTORY's last record of a write
-    of RECORD's image, which must be of this card image and have passed;
-    each of its lines KEY=VALUE, each key once."""
-    found = numbers(directory, "write", record["image"])
-    if not found:
-        raise Refused(f"{directory} holds no record of a write of "
-                      f"{record['image']}: write the card first")
-    name = f"write-{record['image']}-{max(found)}.txt"
-    values = {}
-    for line in lines(directory / name, KEY_VALUE):
-        key, value = line.split("=", 1)
-        if key in values:
-            raise Refused(f"{directory / name} gives {key} twice")
-        values[key] = value
-    if values.get("card_sha256") != record["card_sha256"] or values.get(
-            "verdict") != "PASS" or not NUMBER.fullmatch(values.get(
-                "diskseq", "")):
-        raise Refused(f"{name}, the last write of {record['image']}, did not "
-                      "pass, or was of another card image: write the card "
-                      "again whole")
+    or a rewrite of RECORD's image, which must be of this card image and
+    have passed; each of its lines KEY=VALUE, each key once but a
+    rewrite's region= lines."""
+    image = record["image"]
+    found = {kind: numbers(directory, kind, image)
+             for kind in together("write")}
+    if not any(found.values()):
+        raise Refused(f"{directory} holds no record of a write of {image}: "
+                      "write the card first")
+    number = max(max(each, default=0) for each in found.values())
+    kinds = [kind for kind, each in found.items() if number in each]
+    if len(kinds) != 1:
+        raise Refused(f"{directory} holds a write and a rewrite of {image} "
+                      f"numbered {number}")
+    name = f"{kinds[0]}-{image}-{number}.txt"
+    values = fields(directory / name, ("region",))
+    passed = values.get("verdict") == "PASS" if kinds[0] == "write" else \
+        values.get("card_rewrite") == "passed"
+    if values.get("card_sha256") != record["card_sha256"] or not passed or \
+            not NUMBER.fullmatch(values.get("diskseq", "")):
+        raise Refused(f"{name}, the last write of {image}, did not pass, or "
+                      "was of another card image: write the card again "
+                      "whole")
     return name, values["diskseq"]
 
 
@@ -775,6 +1050,27 @@ def compare(system, descriptor, path, record):
     return done, whole.hexdigest(), firsts, None
 
 
+def judged(record, done, digest, firsts, error):
+    """(passed, each region's line, the reason's line if any, and where the
+    read found a difference or stopped) of a whole read of the card that
+    compare gave, against RECORD's card image."""
+    verdicts = [f"region={region['name']} " + (
+        "unread" if first is None and region["offset"] + region[
+            "length"] > done else "equal" if first is None else
+        f"differ first={first:#x}")
+        for region, first in zip(record["regions"], firsts)]
+    differences = [(first, region["name"]) for region, first in zip(
+        record["regions"], firsts) if first is not None]
+    passed = error is None and done == record["card_bytes"] and not \
+        differences and digest == record["card_sha256"]
+    where = "" if passed else (
+        "first_difference={:#x} region={}".format(*differences[0])
+        if differences else f"failed_at={done:#x}")
+    reason = [f"reason={error}"] if error else [] if passed or \
+        differences else ["reason=the bytes read are not card.json's card"]
+    return passed, verdicts, reason, where
+
+
 def readback(system, args):
     """readback: every byte of the card read and compared with card.img,
     and the record of it. The card is never opened to write."""
@@ -808,21 +1104,10 @@ def readback(system, args):
                 system, descriptor, args.card.absolute() / "card.img", record)
         finally:
             os.close(descriptor)
-        verdicts = [f"region={region['name']} " + (
-            "unread" if first is None and region["offset"] + region[
-                "length"] > done else "equal" if first is None else
-            f"differ first={first:#x}")
-            for region, first in zip(record["regions"], firsts)]
-        differing = [(first, region["name"]) for region, first in zip(
-            record["regions"], firsts) if first is not None]
-        passed = error is None and done == record["card_bytes"] and not \
-            differing and digest == record["card_sha256"]
+        passed, verdicts, reason, where = judged(record, done, digest,
+                                                 firsts, error)
         insertion = "same" if facts["diskseq"] == written[1] else "new"
-        verdict = "PASS" if passed else (
-            "FAIL first_difference={:#x} region={}".format(*differing[0])
-            if differing else f"FAIL failed_at={done:#x}")
-        reason = [f"reason={error}"] if error else [] if passed or \
-            differing else ["reason=the bytes read are not card.json's card"]
+        verdict = "PASS" if passed else f"FAIL {where}"
         ending = [f"ended={now()}", f"read_bytes={done}",
                   f"read_sha256={digest}", *verdicts, *reason,
                   f"verdict={verdict}", f"insertion={insertion}"]
@@ -867,23 +1152,31 @@ def stream(system, descriptor, path, size):
 
 
 def write(system, args):
-    """write --confirm: every check again, and D12; then D9's open of the
-    card to write, exclusive and locked; the record; card.img written
-    whole; the flush. The card is written only if D12's comparison was
-    made and held."""
+    """write --confirm: every check again; then D9's open of the card to
+    write, exclusive and locked, its first and last 4 MiB read through it,
+    and D14 and D12 on them; the record; card.img written whole; the
+    flush. The card is written only if D12's comparison was made and
+    held."""
     facts, record, failures = checked(system, args, True)
-    comparable = bool(record) and facts["diskseq"] != "?"
-    # The one name that says that D12's comparison was made, and held.
-    confirmed = comparable and args.confirm == confirmation(
-        record, args.device, facts)
-    if comparable and not confirmed:
-        failures.append("D12: --confirm is not the confirmation of this card "
-                        "in this reader as they are now: make the dry run "
-                        "again")
-    if not confirmed or failures:
+    if failures:
         return refused("write", failures, args.card.name)
     descriptor, failures = opened(system, facts, os.O_RDWR, True)
     if descriptor is None:
+        return refused("write", failures, args.card.name)
+    try:
+        held = holding(*read_areas(system, descriptor, facts["size"]))
+        failures = [first_use(held, args.first_use)]
+    except Refused as error:
+        failures = [str(error)]
+    # The one name that says that D12's comparison was made, and held.
+    confirmed = failures == [None] and args.confirm == confirmation(
+        record, args.device, facts, held)
+    if failures == [None] and not confirmed:
+        failures = ["D12: --confirm is not the confirmation of this card in "
+                    "this reader as they are now, holding what it held at "
+                    "the dry run: make the dry run again"]
+    if not confirmed:
+        os.close(descriptor)
         return refused("write", failures, args.card.name)
     try:
         name, out = new_record(facts["records"], "write", record["image"])
@@ -893,7 +1186,10 @@ def write(system, args):
     with out:
         out.write("".join(f"{line}\n" for line in identity(
             "write", record, facts, args.device) + [
-                f"confirm={args.confirm}", f"started={now()}"]))
+                f"confirm={args.confirm}", f"held={held['word']}"] + (
+                    [f"held_be_image={held['be_image']}"] if held["word"] ==
+                    "ours" else [f"first_use={FIRST_USE}"] if held[
+                        "word"] == "other" else []) + [f"started={now()}"]))
         out.flush()
         os.fsync(out.fileno())
         print(f"{TAG}: writing {record['image']} to the card in "
@@ -935,6 +1231,262 @@ def write(system, args):
     return 1
 
 
+def differing(new, old, size, digests):
+    """[(offset, length, SHA-256 of NEW's bytes there, OLD's)] of each 4 MiB
+    block in which the card images NEW and OLD, of SIZE bytes, differ, each
+    read once as handle opens it; refused unless what was read of each has
+    its SHA-256 of DIGESTS, NEW's then OLD's, which D10 found."""
+    found, wholes = [], (hashlib.sha256(), hashlib.sha256())
+    with handle(new) as ours, handle(old) as theirs:
+        for offset in range(0, size, CHUNK):
+            length = min(CHUNK, size - offset)
+            first, second = ours.read(length), theirs.read(length)
+            wholes[0].update(first)
+            wholes[1].update(second)
+            if first != second:
+                found.append((offset, length, sha(first), sha(second)))
+    if [whole.hexdigest() for whole in wholes] != list(digests):
+        raise Refused("a card image changed after its checks")
+    return found
+
+
+def source(system, args, record):
+    """(OLD's card.json, [the blocks in which RECORD's card image differs
+    from OLD's], [failure]): D13."""
+    try:
+        old = card(system, args.source.absolute(), args.sitting_pins)
+    except (Refused, OSError) as error:
+        return {}, [], [f"D13: --from: {error}"]
+    if not record:
+        return old, [], []
+    if old["card_bytes"] != record["card_bytes"]:
+        return old, [], [f"D13: --from's card image is {old['card_bytes']} "
+                         f"bytes, --card's {record['card_bytes']}"]
+    if old["card_sha256"] == record["card_sha256"]:
+        return old, [], ["D13: --from's card image is --card's: nothing "
+                         "differs"]
+    try:
+        blocks = differing(args.card.absolute() / "card.img",
+                           args.source.absolute() / "card.img",
+                           record["card_bytes"],
+                           (record["card_sha256"], old["card_sha256"]))
+    except (Refused, OSError) as error:
+        return old, [], [f"D13: {error}"]
+    return old, blocks, []
+
+
+def rewrite_confirmation(record, old, device, facts):
+    """D12's number for the rewrite of this card in this reader from OLD's
+    card image to RECORD's: of nine lines, where the write's is of seven,
+    none of which holds a newline."""
+    return sha("\n".join([
+        record["image"], record["card_sha256"], old["image"],
+        old["card_sha256"], device, facts["dev"], str(facts["size"]),
+        facts["serial"], facts["diskseq"]]).encode("ascii"))[:12]
+
+
+def matching(system, descriptor, path, blocks):
+    """(the first offset of BLOCKS at which the card does not hold the card
+    image PATH's bytes, or None; the offset at which a failure stopped the
+    comparison, and the failure, or None): step 1 of a rewrite, each block
+    read from the card and compared with PATH's, which must still be the
+    bytes compared (BLOCKS' fourth SHA-256)."""
+    buffer = mmap.mmap(-1, CHUNK)
+    try:
+        image = handle(path)
+    except Refused as error:
+        return None, (0, str(error))
+    with image:
+        for offset, length, _, digest in blocks:
+            try:
+                got = system.read(descriptor, memoryview(buffer)[:length],
+                                  offset)
+                image.seek(offset)
+                wanted = image.read(length)
+            except OSError as error:
+                return None, (offset, error.strerror)
+            if got != length:
+                return None, (offset, f"a short read of {got} bytes")
+            if sha(wanted) != digest:
+                return None, (offset, "--from's card.img changed after its "
+                              "blocks were compared")
+            if buffer[:length] != wanted:
+                return offset + differs_at(buffer[:length], wanted), None
+    return None, None
+
+
+def put_blocks(system, descriptor, path, blocks):
+    """(bytes written, the card's offset reached, the failure that stopped
+    step 2 of a rewrite, or None): each of BLOCKS read again from the card
+    image PATH, which must still hold the bytes compared (BLOCKS' third
+    SHA-256), and written at its offset, in their order, in an aligned
+    write from page-aligned memory, as O_DIRECT needs."""
+    buffer, done, reached = mmap.mmap(-1, CHUNK), 0, 0
+    try:
+        image = handle(path)
+    except Refused as error:
+        return done, reached, str(error)
+    with image:
+        for offset, length, digest, _ in blocks:
+            reached, view = offset, memoryview(buffer)[:length]
+            try:
+                image.seek(offset)
+                got = image.readinto(view)
+            except OSError as error:
+                return done, reached, f"card.img: {error.strerror}"
+            if sha(view[:got]) != digest:
+                return done, reached, ("card.img changed after its blocks "
+                                       "were compared")
+            try:
+                wrote = system.write(descriptor, view, offset)
+            except OSError as error:
+                return done, reached, error.strerror
+            done, reached = done + wrote, offset + wrote
+            if wrote != length:
+                return done, reached, (f"a short write of {wrote} of "
+                                       f"{length} bytes")
+    return done, reached, None
+
+
+def rewrite_dry_run(system, args, facts, record, old, blocks, failures):
+    """rewrite without --confirm: every check, the reader's facts, both
+    card images, the blocks, and the confirmation."""
+    exclusive, more, _ = probe(system, facts)
+    failures += more
+    print(f"{TAG}: dry run of a rewrite, nothing is written\n" +
+          described(args.device, facts, exclusive))
+    if record:
+        print(f"image={record['image']} sitting={record['sitting']} "
+              f"bytes={record['card_bytes']} sha256={record['card_sha256']}")
+    if old:
+        print(f"from={old['image']} sha256={old['card_sha256']}")
+    if blocks:
+        print(f"would compare these blocks of the card with {old['image']}'s "
+              f"card image, write {record['image']}'s, in this order, then "
+              "flush, and read the whole card back:")
+        for offset, length, digest, theirs in blocks:
+            print(f"  {offset:#012x}-{offset + length - 1:#012x} "
+                  f"sha256={digest} from_sha256={theirs}")
+        took = [f"{record['card_bytes'] / rate / 6e7:.1f} min at {rate} "
+                "MB/s" for rate in (90, 35)]
+        print(f"estimate: read-back {took[0]}, {took[1]}")
+    if failures:
+        return refused("rewrite-dry-run", failures, args.card.name)
+    confirm = rewrite_confirmation(record, old, args.device, facts)
+    print("rewrite: " + shlex.join([
+        str(HERE.parent / "mvp"), "k3-card-rewrite",
+        f"K3_CARD_IMAGE={record['image']}", f"K3_CARD_FROM={old['image']}",
+        f"K3_CARD_BYTES={record['card_bytes']}",
+        f"K3_CARD_DEVICE={args.device}", f"K3_RUN_ROOT={args.run_root}",
+        f"K3_CARD_CONFIRM={confirm}"]))
+    print(f"{TAG}: PASS rewrite-dry-run image={record['image']} "
+          f"from={old['image']} blocks={len(blocks)} confirm={confirm}")
+    return 0
+
+
+def rewrite(system, args):
+    """rewrite: without --confirm, its dry run; with it, every check again,
+    and D12 of the rewrite; then D9's open of the card, exclusive and
+    locked, to read and write; the record; the blocks compared with OLD's,
+    written of NEW's, and flushed; the whole card read and compared with
+    NEW's. The card is written only if D12's comparison was made and
+    held, and the blocks on it were OLD's."""
+    facts, record, failures = checked(system, args, True)
+    old, blocks, more = source(system, args, record)
+    failures += more
+    if args.confirm is None:
+        return rewrite_dry_run(system, args, facts, record, old, blocks,
+                               failures)
+    ready = bool(record and blocks)
+    # The one name that says that D12's comparison was made, and held.
+    confirmed = ready and args.confirm == rewrite_confirmation(
+        record, old, args.device, facts)
+    if ready and not confirmed:
+        failures.append("D12: --confirm is not the confirmation of this "
+                        "rewrite of this card in this reader as they are "
+                        "now: make the dry run again")
+    if not confirmed or failures:
+        return refused("rewrite", failures, args.card.name)
+    descriptor, failures = opened(system, facts, os.O_RDWR, True)
+    if descriptor is None:
+        return refused("rewrite", failures, args.card.name)
+    try:
+        name, out = new_record(facts["records"], "rewrite", record["image"])
+    except (Refused, OSError) as error:
+        os.close(descriptor)
+        return refused("rewrite", [f"D11: {error}"], args.card.name)
+    with out:
+        out.write("".join(f"{line}\n" for line in identity(
+            "rewrite", record, facts, args.device, "card_sha256") + [
+                f"from={old['image']}", f"from_sha256={old['card_sha256']}",
+                "blocks=" + " ".join(f"{offset:#x}" for offset, *_ in
+                                     blocks), f"confirm={args.confirm}",
+                f"started={now()}"]))
+        out.flush()
+        os.fsync(out.fileno())
+        print(f"{TAG}: rewriting the card in {args.device}, of {old['image']},"
+              f" to {record['image']}: {len(blocks)} blocks, then the whole "
+              f"card read back, {record['card_bytes']} bytes")
+        try:
+            ending, verdict, where = rewritten(system, descriptor, args,
+                                               record, blocks)
+        finally:
+            with contextlib.suppress(OSError):
+                os.close(descriptor)
+        out.write("".join(f"{line}\n" for line in ending + [
+            f"utc={now()}", f"card_rewrite={verdict}"]))
+    print("\n".join(line for line in ending if line.startswith((
+        "from_blocks=", "flushed=", "region=", "reason="))))
+    if verdict == "passed":
+        print(f"{TAG}: PASS rewrite image={record['image']} "
+              f"from={old['image']} blocks={len(blocks)} "
+              f"bytes={record['card_bytes']} sha256={record['card_sha256']} "
+              f"record=card/{name}")
+        return 0
+    print(f"{TAG}: FAIL rewrite image={record['image']} from={old['image']} "
+          f"{where} record=card/{name}: " + (
+              "the blocks could not be compared; nothing was written" if
+              where.startswith("from_blocks=unread") else
+              f"the card does not hold {old['image']}'s card image; nothing "
+              "was written" if verdict == "refused" else
+              "the card is not usable; write it again whole"))
+    return 1
+
+
+def rewritten(system, descriptor, args, record, blocks):
+    """([the record's closing lines], the verdict: passed, refused, or
+    failed, and where it stopped) of the rewrite's three steps on the open
+    card DESCRIPTOR: the blocks compared with OLD's, then written of NEW's
+    and flushed, then the whole card read and compared with NEW's."""
+    first, stopped = matching(system, descriptor,
+                              args.source.absolute() / "card.img", blocks)
+    if stopped:
+        return ["from_blocks=unread", f"reason={stopped[1]}"], "refused", \
+            f"from_blocks=unread failed_at={stopped[0]:#x}"
+    if first is not None:
+        return [f"from_blocks=differ first={first:#x}"], "refused", \
+            f"from_blocks=differ first={first:#x}"
+    ending, flushed = ["from_blocks=equal"], "no"
+    path = args.card.absolute() / "card.img"
+    done, reached, failure = put_blocks(system, descriptor, path, blocks)
+    if failure is None:
+        try:
+            system.flush(descriptor)
+            flushed = "yes"
+        except OSError as error:
+            failure = f"the flush failed: {error.strerror}"
+    ending += [f"written_bytes={done}", f"flushed={flushed}"]
+    if failure:
+        return ending + [f"reason={failure}"], \
+            f"failed failed_at={reached:#x}", f"failed_at={reached:#x}"
+    done, digest, firsts, error = compare(system, descriptor, path, record)
+    passed, verdicts, reason, where = judged(record, done, digest, firsts,
+                                             error)
+    return ending + [f"read_bytes={done}", *verdicts, *reason,
+                     f"card_sha256={digest}"], \
+        "passed" if passed else f"failed {where}", where
+
+
 def main(argv, system=None):
     parser = argparse.ArgumentParser(
         description=__doc__,
@@ -943,6 +1495,14 @@ def main(argv, system=None):
     command = commands.add_parser("write")
     for option in ("--card", "--sitting-pins", "--run-root", "--rule-dir"):
         command.add_argument(option, type=pathlib.Path, required=True)
+    command.add_argument("--device", required=True)
+    command.add_argument("--confirm")
+    command.add_argument("--first-use", choices=(FIRST_USE,))
+    command = commands.add_parser("rewrite")
+    for option in ("--card", "--sitting-pins", "--run-root"):
+        command.add_argument(option, type=pathlib.Path, required=True)
+    command.add_argument("--from", dest="source", type=pathlib.Path,
+                         required=True)
     command.add_argument("--device", required=True)
     command.add_argument("--confirm")
     command = commands.add_parser("readback")
@@ -957,6 +1517,8 @@ def main(argv, system=None):
     image = args.card.name if args.command != "remove-command" else None
     if args.command == "write":
         label = "dry-run" if args.confirm is None else "write"
+    if args.command == "rewrite" and args.confirm is None:
+        label = "rewrite-dry-run"
     if system.uid() == 0:
         return refused(label, ["the caller is root: run this tool as the "
                                "account that the access rule names, never "
@@ -968,6 +1530,8 @@ def main(argv, system=None):
         return 0
     if args.command == "readback":
         return readback(system, args)
+    if args.command == "rewrite":
+        return rewrite(system, args)
     return (dry_run if args.confirm is None else write)(system, args)
 
 

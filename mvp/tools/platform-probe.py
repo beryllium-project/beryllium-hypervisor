@@ -9,6 +9,8 @@
   platform-probe.py region-check LAYOUT PREFLIGHT
                                       offline: are the MVP's extents free in a
                                       preflight record
+  platform-probe.py extents LAYOUT    the extents of the images under test's
+                                      descriptors beyond the layout's list
 
 probe reads /sys/firmware/fdt (as root, through tools/k3-preflight.sh,
 which streams this file from / to /usr/bin/python3 -I -B, so that no
@@ -30,14 +32,27 @@ kept after it, unchanged in extent), both domain windows, and the shared pages
 [BE_MVP_SHARED_PAGES_HPA, + BE_MVP_SHARED_PAGES_BYTES)
 (planning/mvp-m2-plan.md, Q1 and "Memory and load paths"), three pages
 whose first is M1's channel page (planning/mvp-m1-plan.md, Q1), which
-every image's layout holds whether or not its scenario maps them. The
+every image's layout holds whether or not its scenario maps them; and,
+beyond that list, every extent of the partition descriptor of each image
+under test (mvp/k3/common.mk's K3B_IMAGES) that none of the list holds:
+remap's states and restart's pristine copy, which the monitor writes too.
+Each descriptor is tools/gen-partition.py's, from the image's scenario and
+the layout by the generator's own functions, the path by which the build
+makes it, so no extent is written down here a second time. The
 staging region keeps the slot after the image that the kexec loader gave
 the FDT copy (the scenarios' kexec_fdt object): under U-Boot's booti it is
 reserved and unused, and the extent list is unchanged (Q6). Each extent
 must lie inside one System RAM range, clear of its children and of every
 FDT reservation. region-check reads a k3-preflight.sh record (its
 fdt_reserved= line and its iomem_system_ram_begin/_end section of every
-System RAM range and child) and stops on any finding.
+System RAM range and child) and stops on any finding, and on descriptors
+that cannot be made. extents prints each of the descriptors' extents
+beyond the list, one line each, `NAME LOW HIGH`, the name
+IMAGE:EXTENT: tools/k3-uboot.py and tests/check-capture.py take the same
+list from descriptor_regions(). descriptor_inputs() names each file that
+it reads beside the layout (the generator, common.mk's table, and each
+image's scenario), for a test that runs the region check in a tree of its
+own (tests/test-k3-m13-run.py).
 """
 
 import platform
@@ -58,6 +73,12 @@ LAYOUT_NAMES = ("STAGING_HPA", "BOOT_IMAGE_MAX", "STAGING_BYTES",
                 "SHARED_PAGES_HPA", "SHARED_PAGES_BYTES")
 IOMEM_BEGIN = "iomem_system_ram_begin"
 IOMEM_END = "iomem_system_ram_end"
+# descriptor_regions()'s inputs beside the layout: the generator and each
+# image's scenario, relative to mvp/, and the table of the images under
+# test, in mvp/k3/.
+GENERATOR = "tools/gen-partition.py"
+SCENARIO = "scenarios/{}/scenario.json"
+TABLE = "common.mk"
 
 
 def parse_layout(text, source="layout"):
@@ -206,17 +227,85 @@ def staging_regions(layout):
              layout["SHARED_PAGES_HPA"] + layout["SHARED_PAGES_BYTES"]))
 
 
-def region_findings(iomem_text, reserved, layout):
-    """(findings, report lines) for every MVP extent (the layout rule):
-    each inside one System RAM range, clear of its children and of every
-    FDT reservation."""
+def images_under_test(k3):
+    """[(image, scenario, descriptor image)] of the images under test, in
+    K3/common.mk's order: its K3B_IMAGES, each with its K3B_SCENARIO_ and
+    K3B_DESCRIPTOR_ (tools/k3-frame.py check holds each image to its whole
+    row); ValueError if the table is not so."""
+    text = re.sub(r"\\\n", " ", (k3 / TABLE).read_text(encoding="utf-8"))
+    values = {}
+    for line in text.split("\n"):
+        found = re.fullmatch(r"(K3B_[A-Za-z0-9_-]+) *::?= *(.*)", re.split(
+            r"(?<!\\)#", line, maxsplit=1)[0].rstrip())
+        if found:
+            values[found.group(1)] = found.group(2).split()
+    rows = [(image, values.get(f"K3B_SCENARIO_{image}", []),
+             values.get(f"K3B_DESCRIPTOR_{image}", []))
+            for image in values.get("K3B_IMAGES", [])]
+    lacking = [image for image, scenario, name in rows
+               if len(scenario) != 1 or len(name) != 1]
+    if not rows or lacking:
+        raise ValueError(f"{k3 / TABLE}: no images under test, or "
+                         f"{', '.join(lacking)} without one scenario and "
+                         "one descriptor")
+    return [(image, scenario[0], name[0]) for image, scenario, name in rows]
+
+
+def descriptor_regions(layout_path, mvp=None):
+    """(image, extent, low, high) of each extent of the images under
+    test's partition descriptors that no extent of staging_regions()
+    holds, each range once, under the first image that has it. Each
+    descriptor is tools/gen-partition.py's descriptor() of the image's
+    scenario (MVP/scenarios/SCENARIO/scenario.json, read by its
+    strict_json()) and the layout (its parse_layout()), as the build makes
+    it. Exceptions propagate: a descriptor that cannot be made."""
+    import importlib.util
+    import pathlib
+    mvp = mvp or pathlib.Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("gen_partition",
+                                                  mvp / GENERATOR)
+    generator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(generator)
+    layout = generator.parse_layout(layout_path)
+    held = [(low, high) for _, low, high in staging_regions(
+        read_layout(layout_path))]
+    found = []
+    for image, scenario, name in images_under_test(mvp / "k3"):
+        value = generator.descriptor(generator.strict_json(
+            mvp / SCENARIO.format(scenario)), layout, name)
+        for row in value["extents"]:
+            low = int(row["base"], 16)
+            high = low + int(row["size"], 16)
+            if not any(start <= low and high <= end for start, end in
+                       held + [entry[2:] for entry in found]):
+                found.append((image, row["name"], low, high))
+    return found
+
+
+def descriptor_inputs(mvp=None):
+    """Each file that descriptor_regions() reads beside the layout, once,
+    relative to MVP (mvp/): the generator, common.mk's table, and the
+    scenario of each image under test, in the table's order."""
+    import pathlib
+    mvp = mvp or pathlib.Path(__file__).resolve().parents[1]
+    found = [GENERATOR, f"k3/{TABLE}"]
+    for _, scenario, _ in images_under_test(mvp / "k3"):
+        if SCENARIO.format(scenario) not in found:
+            found.append(SCENARIO.format(scenario))
+    return found
+
+
+def region_findings(iomem_text, reserved, layout, more=()):
+    """(findings, report lines) for every MVP extent (the layout rule), and
+    MORE's, (name, low, high) each: each inside one System RAM range, clear
+    of its children and of every FDT reservation."""
     parsed = parse_iomem(iomem_text)
     if not parsed or all(entry[0] == 0 for entry, _ in parsed):
         return ["/proc/iomem addresses are hidden or absent; read it as "
                 "root"], []
     findings = []
     report = []
-    for name, low, high in staging_regions(layout):
+    for name, low, high in tuple(staging_regions(layout)) + tuple(more):
         before = len(findings)
         ram = [(entry, children) for entry, children in parsed
                if entry[2] == "System RAM" and entry[0] <= low and
@@ -260,8 +349,9 @@ def parse_reserved(value):
     return ranges
 
 
-def region_report(text, layout):
-    """(findings, report lines) for a k3-preflight.sh record's text."""
+def region_report(text, layout, more=()):
+    """(findings, report lines) for a k3-preflight.sh record's text, and
+    MORE's extents beyond the layout's."""
     values = [line[len("fdt_reserved="):] for line in text.splitlines()
               if line.startswith("fdt_reserved=")]
     iomem_text = system_ram_text(text)
@@ -278,15 +368,29 @@ def region_report(text, layout):
         findings.append(f"no {IOMEM_BEGIN}/{IOMEM_END} section (System RAM "
                         f"read as root)")
         return findings, []
-    more, report = region_findings(iomem_text, reserved, layout)
-    return findings + more, report
+    found, report = region_findings(iomem_text, reserved, layout, more)
+    return findings + found, report
+
+
+def named_regions(layout_path):
+    """(name, low, high) of each descriptor_regions() extent, the name
+    IMAGE:EXTENT."""
+    return [(f"{image}:{extent}", low, high) for image, extent, low, high
+            in descriptor_regions(layout_path)]
 
 
 def region_check(layout_path, preflight_path):
-    """region-check: every MVP extent in a preflight record."""
+    """region-check: every MVP extent in a preflight record, the images'
+    descriptors' too."""
     layout = read_layout(layout_path)
+    try:
+        more = named_regions(layout_path)
+    except Exception as error:  # a descriptor that cannot be made: a stop
+        print(f"stop: the images' descriptors: {error}")
+        print("region_check=STOP")
+        return 1
     with open(preflight_path, encoding="utf-8", errors="replace") as handle:
-        findings, report = region_report(handle.read(), layout)
+        findings, report = region_report(handle.read(), layout, more)
     for line in report:
         print(line)
     for finding in findings:
@@ -304,6 +408,10 @@ def main(argv):
     command, args = (argv[1], argv[2:]) if len(argv) > 1 else ("", [])
     if command == "region-check" and len(args) == 2:
         return region_check(*args)
+    if command == "extents" and len(args) == 1:
+        for name, low, high in named_regions(args[0]):
+            print(f"{name} 0x{low:x} 0x{high:x}")
+        return 0
     if command != "probe" or args:
         print(__doc__)
         return 2

@@ -7,13 +7,19 @@ it, the rows' expectations, and the tree without reset devices.
   k3-firmware-rows.py board --pins FILE [--name NAME] --build DIR
                             --out DIR [--like ELF --nm NM]
   k3-firmware-rows.py expect --source DIR --out DIR
+  k3-firmware-rows.py form --image NAME --descriptor D --expect FILE
+                           --out FILE
+  k3-firmware-rows.py summary --layout FILE --runs DIR --sessions DIR
+                              [--run NAME ...] [--session NAME ...]
+                              [--console-ticks N]
   k3-firmware-rows.py tree-check --base FILE --no-reset FILE --dtc DTC
                                  --scratch DIR
   k3-firmware-rows.py --self-test --scratch DIR --base FILE
                       --no-reset FILE --dtc DTC
 
 Purpose: planning/mvp-m11-board-addendum.md, B-2's two tests, run as
-rows of tests/run-qemu.sh (mvp/k3/firmware.mk).
+rows of tests/run-qemu.sh (mvp/k3/firmware.mk), and the rehearsal's form
+rows, one for each image that the board runs (B-10; k3-rehearsal).
 
 board requires the build's fw_dynamic.bin (DIR/platform/generic/
 firmware/) to have the SHA-256 and the size of the pins file's one
@@ -38,6 +44,44 @@ are refused. OUT, a new directory,
 gets expect/NAME.json and, beside expect/, the scenario header that
 tools/gen-reference.py reads there.
 
+form derives the rehearsal's form of one image that the board runs from
+the image's own expectation FILE (tools/gen-scenario.py's, or
+tools/gen-breach.py's for the board's hostile-monitor images), as expect
+derives k3-second from two-guests's: the board's firmware configuration
+with the tree without reset devices of the image's descriptor built in,
+under QEMU's own tree, which the firmware replaces with its own, the run
+ending in M-mode's halt after the commit records. FILE must be NAME's,
+with the boundary on, paired with its descriptor D, with the commit
+record, passing, and naming no firmware, reset, or tree; an expectation
+of another image or of another form is refused. OUT, a new file, is for
+GCC and QEMU alone, and the run is judged against the image's own
+reference, which the expectation's other fields keep.
+
+summary reads the rehearsal's records: tests/run-qemu.sh's under --runs
+(its summary.txt, and each attempt's files, TOOLCHAIN-NAME.N.*) for each
+--run NAME, and tests/session-typist.py's under --sessions (NAME/
+result.txt, NAME/attempt-N/) for each --session NAME. For each, in that
+order, a line: its verdict and attempts, and, of its last attempt's
+measures, the one nearest its limit as a share of it, or the monitor's
+FAIL line; then the last line, BE_MVP_K3_REHEARSAL: PASS or FAIL, with
+the numbers of images and sessions, each image's verdict, and with
+--console-ticks N, the ticks a byte of a console at the board's rate that
+the runs were given (BE_MVP_QEMU_CONSOLE_TICKS), N and the records' rate.
+With N, every image's own console record (its last attempt's
+console.json, tests/slow_console.py's) must be there, of N ticks a byte,
+its verdict PASS, and its run's or session's line must give
+console_ticks=N; without N, no image may have a console record or a
+console_ticks. The measures: each VS domain's ring_peak (its
+DOMAIN_SHUTDOWN line) against
+BE_MVP_RING_PEAK_BUDGET; each management request's service (hart 0's
+MGMT lines) against the requester's window, BE_MVP_FAIL_ACK_TICKS, a
+service above which is no failure by itself; each path of restart's judge
+against half that window; the run's ticks (RUN_COMPLETE) against
+BE_MVP_RUN_BUDGET, each limit from --layout (src/mvp-layout.h); and the
+bytes that waited for a late reader of the console against what its
+floor allows (tests/slow_console.py's EFFECTIVE_FLOOR of the paced
+bytes).
+
 tree-check compiles both trees with the lock's dtc and decompiles them
 sorted: the tree without reset devices must be the plain base with its
 poweroff and reboot nodes removed, its console named intel,xscale-uart,
@@ -50,9 +94,13 @@ refused, 2 usage.
 """
 
 import argparse
+import contextlib
 import copy
 import hashlib
+import importlib.util
+import io
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -60,6 +108,7 @@ import subprocess
 import sys
 
 TAG = "BE_MVP_K3_FIRMWARE"
+REHEARSAL = "BE_MVP_K3_REHEARSAL"
 PIN = re.compile(r"firmware ([\w.-]+) sha256=([0-9a-f]{64}) "
                  r"bytes=([1-9][0-9]*)")
 FIRMWARE = pathlib.PurePosixPath("platform/generic/firmware")
@@ -99,6 +148,20 @@ CHANGES = {
     "QEMU's own tree, which the firmware replaces with its own: k3-halt's "
     "end, against that build's tables (B-1 to B-3)",
 }
+
+# The rehearsal's form of an image (form()), and summary()'s inputs: the
+# limits' names in src/mvp-layout.h, and the console's records' tool.
+FORM = ("the rehearsal's form of {image}: the board's firmware "
+        "configuration with the tree without reset devices of its "
+        "descriptor {pair} built in, under QEMU's own tree, which the "
+        "firmware replaces with its own: the run ends in M-mode's halt "
+        "after the commit records (planning/mvp-m11-board-addendum.md, "
+        "B-10)")
+LIMITS = ("RING_PEAK_BUDGET", "FAIL_ACK_TICKS", "RUN_BUDGET")
+DEFINE = re.compile(r"#define\s+BE_MVP_(\w+)\s+BE_MVP_C\((0x[0-9a-f]+)\)")
+SLOW_CONSOLE = pathlib.Path(__file__).resolve().parents[1] / "tests" / \
+    "slow_console.py"
+IMAGE = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 
 
 class Refused(Exception):
@@ -260,6 +323,253 @@ def expect(args):
             encoding="utf-8")
     shutil.copyfile(header, out / header.name)
     print(f"{TAG}: PASS expect images={','.join(ROWS)}")
+
+
+def form(source, image, descriptor):
+    """The rehearsal's form of IMAGE, from SOURCE, its own expectation,
+    whose boundary pairs it with its descriptor DESCRIPTOR."""
+    require(source.get("image") == image, f"the expectation is "
+            f"{source.get('image')!r}'s, not {image}'s")
+    boundary = source.get("boundary")
+    require(isinstance(boundary, dict), f"{image} declares no boundary")
+    require(boundary.get("pair") == descriptor, f"{image}'s boundary pair "
+            f"is {boundary.get('pair')!r}, not its descriptor {descriptor}")
+    require(boundary.get("record") is True,
+            f"{image}'s boundary has no commit record")
+    require(not {"firmware", "reset", "tree"} & set(boundary),
+            f"{image}'s boundary already names its firmware, reset, or tree")
+    require("halt" not in source, f"{image} has a halt mark")
+    require(source.get("outcome") == {"pass": True},
+            f"{image} does not pass")
+    value = copy.deepcopy(source)
+    value.update(toolchains=["gcc"], where=["qemu"],
+                 change=FORM.format(image=image, pair=descriptor))
+    value["boundary"].update(firmware="board", reset="halt",
+                             tree="built-in")
+    return value
+
+
+def form_command(args):
+    require(IMAGE.fullmatch(args.image) and IMAGE.fullmatch(args.descriptor),
+            f"the names {args.image!r} and {args.descriptor!r}")
+    require(not os.path.lexists(args.out), f"{args.out} exists")
+    value = form(load(pathlib.Path(args.expect)), args.image,
+                 args.descriptor)
+    with open(args.out, "x", encoding="utf-8") as out:
+        out.write(json.dumps(value, indent=1, sort_keys=True) + "\n")
+    print(f"{TAG}: PASS form image={args.image} pair={args.descriptor}")
+
+
+def limits(layout):
+    """The measures' limits, each defined once in LAYOUT's text."""
+    found = {}
+    for match in DEFINE.finditer(layout):
+        if match.group(1) in LIMITS:
+            require(match.group(1) not in found,
+                    f"BE_MVP_{match.group(1)} is defined twice")
+            found[match.group(1)] = int(match.group(2), 16)
+    require(set(found) == set(LIMITS), "the layout does not define " +
+            ", ".join(f"BE_MVP_{name}" for name in LIMITS
+                      if name not in found))
+    return found
+
+
+def console_tool(path=SLOW_CONSOLE):
+    """tests/slow_console.py, for its EFFECTIVE_FLOOR and its records'
+    SCHEMA."""
+    spec = importlib.util.spec_from_file_location("slow_console", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def measures(text, record, judge, bound, floor):
+    """A last attempt's measure nearest its limit, from its capture TEXT,
+    its console's RECORD (or None), and restart's judge's lines JUDGE,
+    against BOUND (limits()) and FLOOR: (the share, its words), a FAIL
+    line of the monitor first."""
+    failing = [line.strip() for line in text.splitlines()
+               if line.startswith("BE_MVP:FAIL")]
+    if failing:
+        return None, failing[0][:80]
+    ring, window = bound["RING_PEAK_BUDGET"], bound["FAIL_ACK_TICKS"]
+    found = []
+    for match in re.finditer(r"DOMAIN_SHUTDOWN hart=\d+ domain=(\d+) .*?"
+                             r"ring_peak=(0x[0-9a-f]+)", text):
+        value = int(match[2], 16)
+        found.append((value / ring, f"ring G{match[1]} {value:,} of "
+                      f"{ring:,}"))
+    for match in re.finditer(r"BE_MVP:MGMT hart=\d+ domain=(\d+) "
+                             r"(?:run=\d+ )?seq=(\d+) fid=(\w+) .*"
+                             r"service=(0x[0-9a-f]+)", text):
+        value = int(match[4], 16)
+        found.append((value / window, f"mgmt G{match[1]} {match[3]} "
+                      f"seq={match[2]} {value:,} of {window:,}"))
+    for line in judge:
+        match = re.match(r"(path domain=1 run=(\d+)|call fid=(\w+)) .*"
+                         r"path=(\d+) ", line)
+        if match:
+            value = int(match[4])
+            what = f"restart into run {match[2]}" if match[2] else match[3]
+            found.append((value / (window // 2), f"path {what} {value:,} "
+                          f"of {window // 2:,}"))
+    match = re.search(r"BE_MVP:13 RUN_COMPLETE .*ticks=(0x[0-9a-f]+)", text)
+    if match:
+        value = int(match[1], 16)
+        found.append((value / bound["RUN_BUDGET"], f"run {value:,} of "
+                      f"{bound['RUN_BUDGET']:,}"))
+    if record:
+        allowed = record["paced_bytes"] * (1 / floor - 1)
+        found.append((record["behind_bytes"] / allowed if allowed else 0.0,
+                      f"console behind {record['behind_bytes']:,.1f} bytes "
+                      f"of {allowed:,.0f} allowed"))
+    return max(found) if found else (0.0, "none")
+
+
+def read_text(path):
+    try:
+        return pathlib.Path(path).read_text(encoding="utf-8",
+                                            errors="replace")
+    except OSError:
+        return None
+
+
+def read_record(path, schema):
+    """A console record (tests/slow_console.py's, of SCHEMA), or None."""
+    text = read_text(path)
+    if text is None:
+        return None
+    try:
+        value = json.loads(text)
+    except ValueError as error:
+        raise Refused(f"{path}: {error}") from error
+    require(isinstance(value, dict) and value.get("schema") == schema and
+            type(value.get("ticks_per_byte")) is int and value.get(
+                "verdict") in ("PASS", "FAIL") and isinstance(
+                    value.get("paced_bytes"), int) and isinstance(
+                        value.get("behind_bytes"), (int, float)) and
+            isinstance(value.get("bytes_per_second"), (int, float)),
+            f"{path} is not a console record")
+    return value
+
+
+def console_problems(rows, wanted):
+    """[failure] of ROWS' consoles, (name, _, _, its line's console_ticks,
+    its console record) each, against WANTED, the ticks a byte given, or
+    None: with them, each record there, of those ticks, PASS, and each
+    line's console_ticks those; without, no record and no
+    console_ticks."""
+    found = []
+    for name, _, _, ticks, record in rows:
+        if wanted is None:
+            if record is not None or ticks is not None:
+                found.append(f"{name}: a console record or console_ticks, "
+                             "with no ticks given")
+        elif record is None:
+            found.append(f"{name}: no console record")
+        elif record["ticks_per_byte"] != wanted:
+            found.append(f"{name}: a console record of "
+                         f"{record['ticks_per_byte']} ticks a byte, not "
+                         f"{wanted}")
+        elif record["verdict"] != "PASS":
+            found.append(f"{name}: its console record is "
+                         f"{record['verdict']}")
+        elif ticks != wanted:
+            found.append(f"{name}: console_ticks={ticks} in its line, not "
+                         f"{wanted}")
+    return found
+
+
+def console_field(line):
+    """A last line's console_ticks, or None."""
+    found = re.findall(r" console_ticks=([1-9][0-9]{0,8})(?= |$)", line)
+    require(len(found) <= 1, f"two console_ticks in {line!r}")
+    return int(found[0]) if found else None
+
+
+def rehearsed(kind, name, line, last, record, judge, ticks, bound, floor):
+    """One image's row: (verdict, line, the console's ticks, its record)
+    from its verdict LINE, its last attempt's capture LAST, its console's
+    RECORD, restart's judge's lines JUDGE, and its records' TICKS."""
+    match = re.match(rf"BE_MVP_{kind}\[gcc/{re.escape(name)}\]: ([A-Z]+) "
+                     r"attempts=([0-9]+) ", line or "")
+    if not match or last is None:
+        return "FAIL", "no record", ticks, None
+    share, what = measures(last, record, judge, bound, floor)
+    words = what if share is None else f"{what} ({share:.0%})"
+    return match[1], f"attempts={match[2]} nearest: {words}", ticks, record
+
+
+def summary(args):
+    """The rehearsal's table and last line; 0 if every image passed."""
+    try:
+        return summarized(args)
+    except (Refused, OSError) as error:
+        print(f"{REHEARSAL}: FAIL ({error})")
+        return 1
+
+
+def summarized(args):
+    bound = limits(pathlib.Path(args.layout).read_text(encoding="utf-8"))
+    tool = console_tool()
+    floor, schema = tool.EFFECTIVE_FLOOR, tool.SCHEMA
+    wanted = args.console_ticks
+    require(wanted is None or tool.TICKS_FORM.fullmatch(wanted),
+            f"--console-ticks {wanted} is not ticks of their form")
+    wanted = wanted and int(wanted)
+    runs, sessions = pathlib.Path(args.runs), pathlib.Path(args.sessions)
+    names = list(args.run) + list(args.session)
+    require(names and all(IMAGE.fullmatch(name) for name in names) and
+            len(set(names)) == len(names), f"the images {names}")
+    table = read_text(runs / "summary.txt") or ""
+    lines = table.splitlines()
+    tail = [line for line in lines if line.startswith("BE_MVP_QEMU: ")]
+    rows = []
+    for name in args.run:
+        found = [line for line in lines
+                 if line.startswith(f"BE_MVP_QEMU[gcc/{name}]: ")]
+        stems = sorted((int(path.name.split(".")[-3]), path) for path in
+                       runs.glob(f"gcc-{name}.*.console.log")
+                       if path.name.split(".")[-3].isdigit())
+        last = stems[-1][1] if stems else None
+        stem = str(last)[:-len(".console.log")] if last else ""
+        rows.append((name, *rehearsed(
+            "QEMU", name, found[-1] if found else None,
+            read_text(last) if last else None,
+            read_record(stem + ".console.json", schema) if last else None,
+            (read_text(stem + ".restart.txt") or "").splitlines()
+            if last else [], console_field(tail[-1]) if tail else None,
+            bound, floor)))
+    for name in args.session:
+        result = read_text(sessions / name / "result.txt") or ""
+        found = result.strip().splitlines()
+        attempts = sorted(
+            (int(path.name[8:]), path) for path in
+            (sessions / name).glob("attempt-*")
+            if path.name[8:].isdigit()) if (sessions / name).is_dir() \
+            else []
+        last = attempts[-1][1] if attempts else None
+        rows.append((name, *rehearsed(
+            "SESSION", name, found[-1] if found else None,
+            read_text(last / "console.log") if last else None,
+            read_record(last / "console.json", schema) if last else None,
+            [],
+            console_field(found[-1]) if found else None, bound, floor)))
+    failed = [name for name, verdict, *_ in rows if verdict != "PASS"]
+    failed += console_problems(rows, wanted)
+    rates = {round(row[4]["bytes_per_second"], 1) for row in rows
+             if row[4] is not None}
+    console = "" if wanted is None else f" console_ticks={wanted}" + (
+        f" rate={min(rates):.1f}" if len(rates) == 1 else "")
+    if wanted is not None and len(rates) > 1:
+        failed.append("the console records' rates differ")
+    for name, verdict, words, _, _ in rows:
+        print(f"{REHEARSAL}[gcc/{name}]: {verdict} {words}")
+    print(f"{REHEARSAL}: {'FAIL' if failed else 'PASS'} "
+          f"images={len(rows)} sessions={len(args.session)}{console} " +
+          " ".join(f"{name}={verdict}" for name, verdict, *_ in rows) +
+          (f" ({'; '.join(failed)})" if failed else ""))
+    return 1 if failed else 0
 
 
 def decompiled(dtc, source, scratch, name):
@@ -540,6 +850,239 @@ def self_test(args):
     (source / "mvp-scenario.h").write_text("#define X 1\n", encoding="ascii")
     case("expect: the files, and the header beside them", written)
 
+    # form: a stand-in of an image's own expectation, and of a board image
+    # that runs under another image's descriptor.
+    own = {"image": "anchor", "scenario": "anchor",
+           "toolchains": ["gcc", "clang"], "outcome": {"pass": True},
+           "log": {"run": "complete", "terminal": "before-shutdown"},
+           "boundary": {"pair": "anchor", "control_hart": "confined",
+                        "harts": dict(CONFINED), "record": True}}
+    hostile = copy.deepcopy(own)
+    hostile["image"], hostile["boundary"]["pair"] = "k3-breach-g1", \
+        "breach-g1"
+
+    def formed(source, image, pair):
+        def run():
+            before = copy.deepcopy(source)
+            value = form(source, image, pair)
+            require(value["boundary"] == dict(
+                source["boundary"], firmware="board", reset="halt",
+                tree="built-in"), "the form's boundary")
+            require(value["toolchains"] == ["gcc"] and value["where"] ==
+                    ["qemu"] and value["change"] == FORM.format(
+                        image=image, pair=pair), "the form's fields")
+            require({key: item for key, item in value.items() if key not in
+                     ("boundary", "toolchains", "where", "change")} ==
+                    {key: item for key, item in source.items()
+                     if key not in ("boundary", "toolchains")},
+                    "the form's other fields")
+            require(source == before, "the source was changed")
+        return run
+
+    case("form: an image's own", formed(own, "anchor", "anchor"))
+    case("form: an image under another descriptor",
+         formed(hostile, "k3-breach-g1", "breach-g1"))
+    for name, change, image, pair, wanted in (
+            ("another image's expectation", None, "te-poc", "anchor",
+             "not te-poc's"),
+            ("a board image's under another name", None, "breach-g1",
+             "breach-g1", "not breach-g1's"),
+            ("another descriptor", None, "anchor", "anchor-shell",
+             "not its descriptor anchor-shell"),
+            ("no boundary", lambda v: v.pop("boundary"), "anchor", "anchor",
+             "declares no boundary"),
+            ("no record", lambda v: v["boundary"].pop("record"), "anchor",
+             "anchor", "has no commit record"),
+            ("a firmware already named",
+             lambda v: v["boundary"].update(firmware="board"), "anchor",
+             "anchor", "already names"),
+            ("a reset already named",
+             lambda v: v["boundary"].update(reset="halt"), "anchor",
+             "anchor", "already names"),
+            ("a tree already named",
+             lambda v: v["boundary"].update(tree="built-in"), "anchor",
+             "anchor", "already names"),
+            ("a halt mark", lambda v: v.update(halt={"firmware": "board"}),
+             "anchor", "anchor", "has a halt mark"),
+            ("a failing run",
+             lambda v: v.update(outcome={"fail": "boot", "after": "none"}),
+             "anchor", "anchor", "does not pass")):
+        source = copy.deepcopy(hostile if image.endswith("breach-g1")
+                               else own)
+        if change:
+            change(source)
+        case(f"form: {name}", lambda source=source, image=image,
+             pair=pair: form(source, image, pair), wanted)
+    (scratch / "own.json").write_text(json.dumps(own), encoding="utf-8")
+
+    def form_file(out, image="anchor"):
+        form_command(argparse.Namespace(
+            image=image, descriptor="anchor", expect=scratch / "own.json",
+            out=out))
+        require(json.loads(pathlib.Path(out).read_text(encoding="utf-8"))
+                == form(own, "anchor", "anchor"), "the form's file")
+
+    case("form: the file", lambda: form_file(scratch / "form.json"))
+    case("form: OUT exists", lambda: form_file(scratch / "form.json"),
+         "form.json exists")
+    case("form: a name of another form", lambda: form_file(
+        scratch / "other.json", image="Anchor"), "the names")
+
+    # summary: stand-in records of two runs and one session, and the
+    # limits' defines; each case on a fresh copy, changed.
+    layout = ("#define BE_MVP_RING_PEAK_BUDGET\t\tBE_MVP_C(0x4000)\n"
+              "#define BE_MVP_FAIL_ACK_TICKS\t\tBE_MVP_C(0x1000000)\n"
+              "#define BE_MVP_RUN_BUDGET\t\tBE_MVP_C(0x100000000)\n")
+    console = {"schema": "be-mvp-slow-console-v1", "ticks_per_byte": 2083,
+               "bytes_per_second": 4800.768, "paced_bytes": 100000,
+               "behind_bytes": 5000.0, "verdict": "PASS"}
+    files = {
+        "mvp-layout.h": layout,
+        "runs/summary.txt":
+        "BE_MVP_QEMU[gcc/anchor]: PASS attempts=1 refused=0 (x)\n"
+        "BE_MVP_QEMU[gcc/restart]: PASS attempts=2 refused=1 (x)\n"
+        "BE_MVP_QEMU: PASS runs=2 attempts=3 refused=1\n",
+        "runs/gcc-anchor.1.console.log":
+        "BE_MVP:11 DOMAIN_SHUTDOWN hart=1 domain=0 exits=3 "
+        "ring_peak=0x2000\nBE_MVP:13 RUN_COMPLETE hart=0 "
+        "ticks=0x10000000\n",
+        "runs/gcc-restart.1.console.log": "BE_MVP:FAIL refused\n",
+        "runs/gcc-restart.2.console.log":
+        "BE_MVP:13 RUN_COMPLETE hart=0 ticks=0x80000000\n",
+        "runs/gcc-restart.2.restart.txt":
+        "path domain=1 run=2 decision=1 handoff=2 path=6291456 x\n",
+        "sessions/anchor-shell/result.txt":
+        "BE_MVP_SESSION[gcc/anchor-shell]: PASS attempts=1 refused=0 "
+        "steps=4 keys=9 seconds=3.0 (x)\n",
+        "sessions/anchor-shell/attempt-1/console.log":
+        "BE_MVP:MGMT hart=0 domain=1 seq=3 fid=PAUSE result=0 "
+        "service=0x400000\n"}
+    slow = {"runs/gcc-anchor.1.console.json": console,
+            "runs/gcc-restart.2.console.json": console,
+            "sessions/anchor-shell/attempt-1/console.json": console}
+    tables = iter(range(1000))
+
+    def summarized_case(change, wanted, lines=(), ticks=None):
+        def run():
+            root = scratch / f"summary-{next(tables)}"
+            made = dict(files)
+            if change:
+                change(made)
+            for name, text in made.items():
+                if text is None:
+                    continue
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(
+                    text if isinstance(text, str) else json.dumps(text),
+                    encoding="utf-8")
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                status = summary(argparse.Namespace(
+                    layout=root / "mvp-layout.h", runs=root / "runs",
+                    sessions=root / "sessions", run=["anchor", "restart"],
+                    session=["anchor-shell"], console_ticks=ticks))
+            out = printed.getvalue().splitlines()
+            require(status == (0 if out and " PASS " in out[-1] else 1),
+                    f"the status {status}")
+            for text in (wanted,) + tuple(lines):
+                require(any(text in line for line in
+                            (out[-1:] if text is wanted else out)),
+                        f"no {text!r} in {out}")
+        return run
+
+    def console_on(made):
+        made.update(slow)
+        made["runs/summary.txt"] = made["runs/summary.txt"].replace(
+            "refused=1\n", "refused=1 console_ticks=2083\n")
+        made["sessions/anchor-shell/result.txt"] = made[
+            "sessions/anchor-shell/result.txt"].replace(
+                " (x)", " console_ticks=2083 (x)")
+
+    def console_record(name, **change):
+        """console_on, then the record NAME changed by CHANGE, or gone."""
+        def run(made):
+            console_on(made)
+            made[name] = dict(console, **change) if change else None
+        return run
+
+    for name, change, wanted, lines, *ticks in (
+            ("every image passed", None,
+             f"{REHEARSAL}: PASS images=3 sessions=1 anchor=PASS "
+             "restart=PASS anchor-shell=PASS",
+             ("[gcc/anchor]: PASS attempts=1 nearest: ring G0 8,192 of "
+              "16,384 (50%)",
+              "[gcc/restart]: PASS attempts=2 nearest: path restart into "
+              "run 2 6,291,456 of 8,388,608 (75%)",
+              "[gcc/anchor-shell]: PASS attempts=1 nearest: mgmt G1 PAUSE "
+              "seq=3 4,194,304 of 16,777,216 (25%)")),
+            ("a run failed", lambda m: m.update({
+                "runs/summary.txt": m["runs/summary.txt"].replace(
+                    "restart]: PASS", "restart]: FAIL")}),
+             f"{REHEARSAL}: FAIL images=3 sessions=1 anchor=PASS "
+             "restart=FAIL", ()),
+            ("a session without its result", lambda m: m.update({
+                "sessions/anchor-shell/result.txt": None}),
+             "anchor-shell=FAIL", ("[gcc/anchor-shell]: FAIL no record",)),
+            ("a run without its capture", lambda m: m.update({
+                "runs/gcc-anchor.1.console.log": None}),
+             "anchor=FAIL", ("[gcc/anchor]: FAIL no record",)),
+            ("the monitor's FAIL line", lambda m: m.update({
+                "runs/gcc-anchor.1.console.log": "BE_MVP:FAIL run-timeout"
+                "\n"}), f"{REHEARSAL}: PASS",
+             ("nearest: BE_MVP:FAIL run-timeout",)),
+            ("the console at the board's rate", console_on,
+             f"{REHEARSAL}: PASS images=3 sessions=1 console_ticks=2083 "
+             "rate=4800.8 anchor=PASS",
+             ("[gcc/anchor]: PASS attempts=1 nearest: console behind "
+              "5,000.0 bytes of 5,263 allowed (95%)",), "2083"),
+            ("a session's line without the ticks given", lambda m: (
+                console_on(m), m.update({
+                    "sessions/anchor-shell/result.txt": files[
+                        "sessions/anchor-shell/result.txt"]})),
+             "(anchor-shell: console_ticks=None in its line, not 2083)", (),
+             "2083"),
+            ("no console record, with the ticks given", lambda m: (
+                console_on(m), m.update({
+                    "runs/gcc-restart.2.console.json": None,
+                    "sessions/anchor-shell/attempt-1/console.json": None,
+                    "runs/gcc-anchor.1.console.json": None})),
+             "(anchor: no console record; restart: no console record; "
+             "anchor-shell: no console record)", (), "2083"),
+            ("one console record missing, with the ticks given",
+             console_record("runs/gcc-restart.2.console.json"),
+             f"{REHEARSAL}: FAIL images=3 sessions=1 console_ticks=2083 "
+             "rate=4800.8 anchor=PASS restart=PASS anchor-shell=PASS "
+             "(restart: no console record)", (), "2083"),
+            ("one console record of other ticks", console_record(
+                "sessions/anchor-shell/attempt-1/console.json",
+                ticks_per_byte=1000),
+             "(anchor-shell: a console record of 1000 ticks a byte, not "
+             "2083)", (), "2083"),
+            ("one console record FAIL", console_record(
+                "runs/gcc-anchor.1.console.json", verdict="FAIL"),
+             "(anchor: its console record is FAIL)", (), "2083"),
+            ("one console record with no ticks given", lambda m: m.update(
+                {"runs/gcc-anchor.1.console.json": console}),
+             f"{REHEARSAL}: FAIL images=3 sessions=1 anchor=PASS "
+             "restart=PASS anchor-shell=PASS (anchor: a console record or "
+             "console_ticks, with no ticks given)", ()),
+            ("a console record of another tool", console_record(
+                "runs/gcc-anchor.1.console.json", schema="other"),
+             "gcc-anchor.1.console.json is not a console record)", (),
+             "2083"),
+            ("ticks given of another form", console_on,
+             f"{REHEARSAL}: FAIL (--console-ticks 02083 is not ticks of "
+             "their form)", (), "02083"),
+            ("a limit not defined", lambda m: m.update({
+                "mvp-layout.h": layout.replace("RUN_BUDGET", "RUN_LIMIT")}),
+             f"{REHEARSAL}: FAIL (the layout does not define "
+             "BE_MVP_RUN_BUDGET)", ()),
+            ("a limit defined twice", lambda m: m.update({
+                "mvp-layout.h": layout + layout.splitlines()[0] + "\n"}),
+             "BE_MVP_RING_PEAK_BUDGET is defined twice", ())):
+        case(f"summary: {name}", summarized_case(change, wanted, lines,
+                                                 *ticks))
+
     # tree-check: the committed rule, and wrong forms of it beside a copy
     # of the base.
     trees = scratch / "trees"
@@ -610,6 +1153,15 @@ def main(argv):
     command = commands.add_parser("expect")
     command.add_argument("--source", required=True)
     command.add_argument("--out", required=True)
+    command = commands.add_parser("form")
+    for name in ("--image", "--descriptor", "--expect", "--out"):
+        command.add_argument(name, required=True)
+    command = commands.add_parser("summary")
+    for name in ("--layout", "--runs", "--sessions"):
+        command.add_argument(name, required=True)
+    command.add_argument("--run", action="append", default=[])
+    command.add_argument("--session", action="append", default=[])
+    command.add_argument("--console-ticks")
     command = commands.add_parser("tree-check")
     for name in ("--base", "--no-reset", "--dtc", "--scratch"):
         command.add_argument(name, required=True)
@@ -626,7 +1178,9 @@ def main(argv):
         if args.command == "board" and (args.like is None) != (args.nm is
                                                                 None):
             parser.error("board: --like and --nm go together")
-        {"board": board, "expect": expect,
+        if args.command == "summary":
+            return summary(args)
+        {"board": board, "expect": expect, "form": form_command,
          "tree-check": tree_command}[args.command](args)
         return 0
     except (Refused, OSError) as error:

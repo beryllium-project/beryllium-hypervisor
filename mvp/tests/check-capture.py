@@ -129,15 +129,22 @@ MVPINIT or kernel timestamp after its start); the last line is whole.
           card), the product name (board.json's), the training record's
           save, the no-device line, the power chip's line (its flag not
           the download mode's), the no-partition line, and the autoboot
-          line; none of CARD_REFUSED's lines; the load as uboot's, `fail
+          line; U-Boot's `WDT:` line, where it prints one, recorded
+          (uboot_watchdog), as uboot's, and judged by no rule; none of
+          CARD_REFUSED's lines; the load as uboot's, `fail
           to get alias node efuse_power` alone after `Starting kernel
           ...`; the commit records of board.json's harts, in its order;
           and with the boundary on, their values by
           tests/check-boundary.py's judge_board(), with board.json's
           tables and partition authority (files under --build-root, each
           by its SHA-256). --observed, required in the second sitting,
-          holds the ROM's lines, the banner's hardware facts and other
-          lines, and the memory to the first sitting's. A finding names
+          holds the banner's hardware facts and other lines, and the
+          memory to the first sitting's, and the ROM's lines to hold the
+          first sitting's, in their order: each other ROM line among them
+          is a note, not a finding, since a card of another model may
+          make the ROM print more (a card's identity, a retry); a boot
+          from the NOR, no ROM line, and a line of the first sitting's
+          missing or out of its order are findings. A finding names
           its stop (CARD_STOPS; else the sitting's, B5 or B6), and the
           earliest stage that the boot did not reach names its own: the
           boot ROM's lines a boot from the NOR's, or no SPL banner (B4);
@@ -148,8 +155,15 @@ MVPINIT or kernel timestamp after its start); the last line is whole.
           banner). result.json
           adds observed, card (the banner as printed, the notes, the
           boundary's line, and the stops, a list, that stage's first and
-          then the others by number, as the last line's stops= has them),
-          and inputs. Any finding is a FAIL and exit
+          then the others by number, as the last line's stops= has them,
+          and board, a list, each finding of the board, the card, or the
+          chain: of the card's rules, of U-Boot's load, and of the
+          firmware's and M-mode's records, every other finding being of
+          the monitor's or a guest's lines; and absent, a list, the
+          findings of board's that a run that never ended shows where no
+          record follows the monitor's last line: that one, and the
+          boundary's judgement that no hart committed, which says it
+          again, and no other), and inputs. Any finding is a FAIL and exit
           status 1: a caller decides by the exit status, and names the
           stop from card.stops; exit 2 is an input refused, named on
           standard error, with no result.json. No capture is a refusal:
@@ -837,6 +851,13 @@ FIRMWARE_ON = re.compile(r"BE_MVP:02 FIRMWARE_PROBED hsm=([01]) ipi=([01]) "
                          r"started=none identity=(none|[0-9a-f]{64})")
 DIGEST_LINE = re.compile(r"Domain commit digest\s*:\s*([0-9a-f]{64})")
 RECORD_TAG = "Domain commit "
+# record_block()'s finding where no record follows the monitor's last line,
+# and tests/check-boundary.py judge_board()'s of the same absence, no hart
+# committed (its form, with an empty list): of a run that never ended, the
+# two findings that the card mode's caller passes over (card.absent).
+NO_RECORD = "no commit record after the monitor's last line"
+NO_COMMIT = re.compile(r"committed harts \[\], declared "
+                       r"\[[0-9]+(?:, [0-9]+)*\]")
 RECORD_LINE = re.compile(r"Domain commit hart([0-9]+): (.*)")
 ADDRESSES = r"(?:0x[0-9a-f]{16},){7}0x[0-9a-f]{16}"
 RECORD_FORMS = (re.compile(r"committed=([01]) pmp_faults=[0-9]+ "
@@ -1587,8 +1608,31 @@ def handoff_facts(capture, options, findings, facts):
 # image's core, pool, hart region, and MVP region; the staging reserve at
 # L (the image's maximum rounded to 2 MiB plus the kexec era's FDT slot,
 # which the retained kexec records used); both domain windows; and the
-# shared pages.
-EXTENTS = (
+# shared pages; then each extent of the images under test's partition
+# descriptors that none of those holds (remap's states, restart's pristine
+# copy), by tools/platform-probe.py's descriptor_regions(), which makes
+# each descriptor as tools/gen-partition.py does, the preflight's region
+# check and U-Boot's reading taking the same list. The descriptors are
+# made at the first use, so that a mode without U-Boot makes none.
+class Extents:
+    """EXTENTS: its (name, base, bytes) rows, the layout's first."""
+
+    def __init__(self, rows):
+        self.rows, self.more = rows, None
+
+    def __iter__(self):
+        if self.more is None:
+            spec = importlib.util.spec_from_file_location(
+                "mvp_platform_probe", MVP_DIR / "tools" / "platform-probe.py")
+            probe = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(probe)
+            self.more = tuple((f"{image}'s {extent}", low, high - low)
+                              for image, extent, low, high in
+                              probe.descriptor_regions(LAYOUT_H, MVP_DIR))
+        return iter(self.rows + self.more)
+
+
+EXTENTS = Extents((
     ("the core", LAYOUT["MONITOR_HPA"], LAYOUT["CORE_BYTES"]),
     ("the pool", LAYOUT["POOL_HPA"], LAYOUT["POOL_BYTES"]),
     ("the hart region", LAYOUT["HART_REGION_HPA"],
@@ -1598,7 +1642,7 @@ EXTENTS = (
     ("G0's window", LAYOUT["G0_HPA"], LAYOUT["GUEST_BYTES"]),
     ("G1's window", LAYOUT["G1_HPA"], LAYOUT["GUEST_BYTES"]),
     ("the shared pages", LAYOUT["SHARED_PAGES_HPA"],
-     LAYOUT["SHARED_PAGES_BYTES"]))
+     LAYOUT["SHARED_PAGES_BYTES"])))
 
 
 def uboot_text(line):
@@ -1634,13 +1678,20 @@ def uboot_facts(capture, options, findings, facts):
                             f"markers, expected "
                             f"{' or '.join(map(str, counts))}")
         facts[name] = hits[0] if hits else "none"
-    watchdog = [text for text in texts if UBOOT_WATCHDOG.fullmatch(text)]
-    if watchdog:
-        facts["uboot_watchdog"] = watchdog[-1]
+    uboot_watchdog(texts, facts)
     fdt = uboot_load(capture, texts, options, findings, facts, UBOOT_NOISE)
     if not qemu:
         board_shim(capture, findings)
     return hart, fdt
+
+
+def uboot_watchdog(texts, facts):
+    """U-Boot's `WDT:` line among TEXTS, when it prints one, as FACTS'
+    uboot_watchdog (the uboot and card modes): recorded, judged by no
+    rule."""
+    watchdog = [text for text in texts if UBOOT_WATCHDOG.fullmatch(text)]
+    if watchdog:
+        facts["uboot_watchdog"] = watchdog[-1]
 
 
 def uboot_load(capture, texts, options, findings, facts, noise):
@@ -1792,11 +1843,17 @@ def rom_lines(text):
     non-blank lines before its first SPL banner, NUL bytes removed and
     whitespace collapsed; none without an SPL banner. It prints nothing;
     tools/k3-uboot.py imports it, and card_facts() uses it."""
-    lines = [line.rstrip("\r") for line in text.split("\n")]
+    return [line for _, line in rom_indexed(text.split("\n"))]
+
+
+def rom_indexed(lines):
+    """[(index, line)] of rom_lines()'s lines among LINES."""
+    lines = [line.rstrip("\r") for line in lines]
     spl = next((index for index, line in enumerate(lines)
                 if SPL_BANNER.fullmatch(uboot_text(line))), 0)
-    rom = (" ".join(line.replace("\0", "").split()) for line in lines[:spl])
-    return [line for line in rom if line]
+    rom = ((index, " ".join(line.replace("\0", "").split()))
+           for index, line in enumerate(lines[:spl]))
+    return [(index, line) for index, line in rom if line]
 
 
 def boot_medium(text):
@@ -2171,7 +2228,8 @@ def card_facts(capture, options, findings, facts):
                         "firmware": firmware_facts,
                         "uboot": {"memory": read["memory"]}}
     if reference is not None:
-        card_reference(card["observed"], reference, find)
+        card_reference(card["observed"], reference, find,
+                       rom_indexed(lines), card["notes"])
     card["facts"] = dict(
         sitting=board["sitting"], rom_lines=str(len(rom)),
         rom_sha256=hashlib.sha256("\n".join(rom).encode()).hexdigest()[:12],
@@ -2191,16 +2249,34 @@ def card_facts(capture, options, findings, facts):
                  uboot_banner=texts[uboot[0]] if uboot else "none",
                  boot_hart=value("Boot HART ID") or "none",
                  sbi_version=value("Runtime SBI Version") or "none")
+    uboot_watchdog(texts, facts)
     hart = value("Boot HART ID")
     return (int(hart) if hart and hart.isdigit() else None), fdt
 
 
-def card_reference(observed, reference, find):
-    """With --observed: the ROM's lines, the banner's hardware facts and
-    other lines, and U-Boot's memory size are the first sitting's."""
+def card_reference(observed, reference, find, rom=(), notes=None):
+    """With --observed: the banner's hardware facts and other lines, and
+    U-Boot's memory size, are the first sitting's; and the ROM's lines,
+    ROM [(index, line)] of the capture's, hold the first sitting's in their
+    order, each other one a note in NOTES by its line's number: a card of
+    another model than the first sitting's may make the ROM print more (a
+    card's identity, a retry), which the plan records and does not stop
+    on. Others among them are found by their own rules (a boot from the
+    NOR, CARD_ROM_NOR)."""
+    wanted, extra = list(reference["rom"]), []
+    for index, line in rom:
+        if wanted and line == wanted[0]:
+            wanted.pop(0)
+        else:
+            extra.append((index, line))
+    if wanted:
+        find("reference", "the boot ROM's lines do not hold the first "
+             "sitting's in their order")
+    elif notes is not None:
+        notes += [f"line {index + 1}: {line!r} a boot ROM line beside the "
+                  "first sitting's" for index, line in extra]
     mine, theirs = observed["firmware"], reference["firmware"]
-    pairs = [("the boot ROM's lines", observed["rom"], reference["rom"]),
-             ("the firmware's banner's other lines", mine["other_lines"],
+    pairs = [("the firmware's banner's other lines", mine["other_lines"],
               theirs["other_lines"]),
              ("U-Boot's memory", observed["uboot"]["memory"],
               reference["uboot"]["memory"])]
@@ -4874,8 +4950,7 @@ def record_block(text, boundary, order=None):
     findings = [f"line {number}: a commit-record line before the monitor's "
                 f"last line" for number in early]
     if not block:
-        return text, findings + ["no commit record after the monitor's "
-                                 "last line"]
+        return text, findings + [NO_RECORD]
     harts = LAYOUT["HARTS"] if order is None else len(order)
     hart = at = 0
     while at < len(block):
@@ -5655,13 +5730,25 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
         capture.findings.append("the capture ends mid-line")
     if capture.first is None:
         findings.append("no marker line")
+    chain = len(findings)
     boot_hart, kexec_fdt = boot_facts(capture, mode, options, findings,
                                       facts)
     findings += recorded + boundary_loader_findings(capture, boundary,
                                                     boot_hart, facts)
     if mode == "card":
+        judged = len(findings)
         facts["card"]["boundary"] = card_boundary(whole, expect, options,
                                                   findings)
+        # The board's, the card's, or the chain's findings: every one
+        # that the card's rules, U-Boot's load, and the records add.
+        facts["card"]["board"] = findings[chain:]
+        # Where no record follows the monitor's last line, the boundary's
+        # judgement that no hart committed says that absence again.
+        facts["card"]["absent"] = []
+        if NO_RECORD in recorded:
+            facts["card"]["absent"] = [NO_RECORD] + [
+                finding for finding in findings[judged:]
+                if NO_COMMIT.fullmatch(finding)]
     outcome = expect["outcome"]
     rule, stream = shim_findings(capture.monitor, expect, boot_hart,
                                  kexec_fdt, findings, facts)
@@ -5912,7 +5999,11 @@ def evaluate(data, expect, mode="direct", pins=None, report=None,
             "banner": card["banner"], "notes": card["notes"],
             "boundary": card["boundary"],
             "stops": sorted(named, key=lambda stop: (
-                stop != card["first"], int(stop[1:])))})
+                stop != card["first"], int(stop[1:]))),
+            "board": [finding for finding in findings
+                      if finding in card["board"]],
+            "absent": [finding for finding in findings
+                       if finding in card["absent"]]})
     return verdict, out
 
 

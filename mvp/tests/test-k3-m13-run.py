@@ -7,7 +7,9 @@
 
 Purpose: the tool's unit cases (the order's rules on tables of states, the
 public record's environment lines, S3-E's stop (p)), and its dry run. That
-copies the tool and the files it calls or imports (COPIED) into DIR/repo, a
+copies the tool and the files it calls or imports (COPIED), with those
+that the preflight's region check reads (tools/platform-probe.py's
+descriptor_inputs()), into DIR/repo, a
 Git repository, with the probe images 1 and 2 (bringup/k3-m13) as this
 checkout's k3-m13-images built them (and a stand-in mvp/Makefile whose
 k3-m13-images copies them) and the probe images' checkers, behind a
@@ -60,6 +62,10 @@ TREE = HERE.parents[1]
 PYTHON, TAG = "/usr/bin/python3", "BE_K3_M13_RUN"
 HOST, DEVICE = "fedora@fake-k3-board.invalid", \
     "/dev/be-mvp-dry-run-no-such-k3ctl"
+PROBE_SPEC = importlib.util.spec_from_file_location(
+    "platform_probe", TREE / "mvp" / "tools" / "platform-probe.py")
+PROBE = importlib.util.module_from_spec(PROBE_SPEC)
+PROBE_SPEC.loader.exec_module(PROBE)
 COPIED = ("mvp/tools/k3-m13-run.py", "mvp/tools/k3-sitting.py",
           "mvp/tools/evidence.py", "mvp/tools/k3-uboot.py",
           "mvp/tools/k3-console.sh", "mvp/tools/k3-env.sh",
@@ -69,7 +75,8 @@ COPIED = ("mvp/tools/k3-m13-run.py", "mvp/tools/k3-sitting.py",
           ".gitignore", "bringup/k3-b3/tests/check-b3-image.py") + tuple(
               f"bringup/k3-m13/tests/{name}" for name in (
                   "check-capture.py", "m13list.py", "expect-1.txt",
-                  "expect-2.txt"))
+                  "expect-2.txt")) + tuple(
+                      f"mvp/{path}" for path in PROBE.descriptor_inputs())
 IMAGES = tuple(f"be-mvp-m13-probe{number}-gcc.img" for number in (1, 2, 3))
 # The human's saved environment, tests/run-tool-dry-run.sh's: a MAC address
 # and a serial#, which no record may hold.

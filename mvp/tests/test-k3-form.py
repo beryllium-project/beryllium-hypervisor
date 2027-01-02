@@ -20,8 +20,10 @@ made up around the stand-in board.json and observed facts under DIR (the
 vendor's lines as its source prints them); the commit records are written
 from tests/check-boundary.py's synthetic tables, which with a stand-in
 partition authority are the inputs of their judgement (judge_board()).
-Three shapes pass: the boundary off (two-guests-off), on (anchor), and on
-under a hostile-monitor image's declaration (breach-g1's). Each mutation
+Four shapes pass: the boundary off (two-guests-off), on (anchor), on
+under a hostile-monitor image's declaration (breach-g1's), and typed
+(anchor-shell's session, its keys, nonce, and session file judged with
+what its monitor and guests printed, C12). Each mutation
 of a shape fails with its own finding and stop, each variant passes, each
 input that board_refusal() refuses is refused, and each refused input of
 the command line exits 2, names itself on standard error, and writes no
@@ -29,7 +31,8 @@ record; rom_lines() and boot_medium() give their values on whole, cut,
 and changed captures; and captures of boots cut at each stage give their
 stops exactly, the earliest stage that the boot did not reach first, with
 the product name and hart count that they show, and a firmware's own
-failure lines first, under its sitting's stop. REPORT, IMAGE, and DTB
+failure lines first, under its sitting's stop; and U-Boot's watchdog
+line is recorded, not judged (watchdog_cases()). REPORT, IMAGE, and DTB
 are anchor's authority report and measured inputs.
 
 --write-card-fixtures (the writer, for the sittings' dry run) makes OUT,
@@ -37,17 +40,21 @@ under BUILD, afresh: OUT/observed.json, the stand-in facts with SIZE as
 U-Boot's memory, the same for every image; and for each IMAGE, under
 OUT/IMAGE/, serial.log, a whole passing capture of a boot from a card
 whose load is BOARD_IMAGE's size and MD5 and whose log is rendered from
-REFERENCE (or the build's) and BOARD_IMAGE; board.json, a stand-in naming
-BOARD_IMAGE's SHA-256, with the stand-in tables and partition authority
-beside it, its paths from BUILD; and card-args.json, the checker's
-arguments after the capture's path (the second sitting's naming
-OUT/observed.json). Every value of the hardware's is made up. The test
-writes the four images of its build so and requires that each capture
-passes the form with its own arguments.
+REFERENCE (or the build's) and BOARD_IMAGE, the monitor's lines from the
+retained QEMU run that card_fixture() names (a shell image's typed
+session, restart's and remap's own runs, else its scenario's); board.json,
+a stand-in naming BOARD_IMAGE's SHA-256, with the stand-in tables and
+partition authority beside it, its paths from BUILD; for a shell image,
+typed.txt and nonce.txt, that run's keys and nonce; and card-args.json,
+the checker's arguments after the capture's path (the second sitting's
+naming OUT/observed.json, a shell image's its keys, nonce, and session
+file). Every value of the hardware's is made up. The test writes the
+images under test of its build and two-guests-off so and requires that
+each capture passes the form with its own arguments.
 
 Trust: a test; it runs the checker in this process, and as a child for the
 command line's cases, and writes only under --scratch (or OUT), which it
-makes afresh. Scope: the rows C1 to C11 (rows()), the stops' order
+makes afresh. Scope: the rows C1 to C12 (rows()), the stops' order
 (stop_cases()), the boot's medium, and the writer. Exit 0 pass, 1 fail,
 2 usage.
 """
@@ -71,13 +78,17 @@ sys.dont_write_bytecode = True
 HERE = pathlib.Path(__file__).resolve().parent
 ORDER = ("rom", "spl", "banner", "uboot", "load", "monitor", "records")
 # Each shape: its expectation under the build, the retained fixture whose
-# stand-in gives its monitor's lines, and its board.json stand-in.
+# stand-in gives its monitor's lines, and its board.json stand-in. The
+# typed shape is anchor's shell image, its session typed (its keys, nonce,
+# and session file: session_options()).
 SHAPES = {"off": ("gen/expect/two-guests-off.json", "qemu-two-guests-gcc-m9",
                   "board-off.json"),
           "on": ("gen/anchor/expect/anchor.json", "qemu-anchor-gcc-m9",
                  "board-on.json"),
           "hostile": ("gen/anchor/expect/breach-g1.json",
-                      "qemu-anchor-gcc-m9", "board-on.json")}
+                      "qemu-anchor-gcc-m9", "board-on.json"),
+          "typed": ("gen/anchor/expect/anchor-shell.json",
+                    "qemu-anchor-shell-gcc-m9", "board-on.json")}
 OTHER = "sbi_stand_in: a line of no field"
 # The firmware's two lines, of its failure form, at the board's stop.
 FAILURE = ("sbi_domain_finalize: domain context allocation failed "
@@ -100,6 +111,9 @@ RECORD, QUIET = "Domain commit hart", \
 # while the load initialises the card (made-up lines), then OK alone.
 TUNED = ("Loading Environment from MMC... sdhci@stand-in: tuning",
          "sdhci@stand-in: tuned", "OK")
+# U-Boot's watchdog line as the board's U-Boot prints it (the uboot mode's
+# fixture's): recorded in both forms, judged in neither.
+WATCHDOG = "WDT:   Started watchdog@d4014000 with servicing (60s timeout)"
 
 
 def load(name, file):
@@ -217,6 +231,27 @@ def standin_authority(expect):
         "identity": CC.STANDIN_DIGEST}]}
 
 
+def card_fixture(expect):
+    """The retained QEMU run whose stand-in gives the monitor's lines of
+    EXPECT's image: a shell image's typed session (the checker's current
+    one), restart's and remap's own runs, else its scenario's M9 run."""
+    image = expect["image"]
+    if "console_input" in expect:
+        return CC.CURRENT_SESSION_FIXTURES[image]
+    return {"restart": CC.RESTART_FIXTURE, "remap": CC.REMAP_FIXTURE}.get(
+        image, f"qemu-{expect['scenario']}-gcc-m9")
+
+
+def typing(expect, fixture):
+    """The form's options of a typed session where EXPECT's image has
+    console input: FIXTURE's keys and nonce, and its scenario's session
+    file (session_options()); else none."""
+    if "console_input" not in expect:
+        return {}
+    options = CC.session_options(expect["image"], {expect["image"]: fixture})
+    return {key: options[key] for key in ("typed", "nonce", "session")}
+
+
 def base(shape, args):
     """SHAPE's capture as sections, and its context: the expectation, the
     stand-in board.json, observed facts, tables, and partition authority,
@@ -233,7 +268,8 @@ def base(shape, args):
     on = "boundary" in expect
     options = {"toolchain": "gcc", "build_root": str(root),
                "image_bytes": size, "image_crc32": crc, "image_md5": md5,
-               "measured": (args.kernel.read_bytes(), args.dtb.read_bytes())}
+               "measured": (args.kernel.read_bytes(), args.dtb.read_bytes()),
+               **typing(expect, fixture)}
     context = {"expect": expect, "board": board, "reference": None,
                "standin": observed, "expect_path": root / expect_path,
                "memory": observed["uboot"]["memory"], "options": options,
@@ -257,7 +293,7 @@ def capture(root, expect, board, observed, boot, fixture, paths=None,
     CRC-32, MD5).)"""
     size, crc, md5 = len(boot), zlib.crc32(boot), hashlib.md5(boot).hexdigest()
     standin = CC.current_log_standin(CC.fixture(fixture), expect, root,
-                                     paths)
+                                     paths, source=fixture)
     top = standin.replace("\r", "").split("\n")
     version = next(index for index, line in enumerate(top)
                    if CC.CARD_FIRMWARE.fullmatch(line.strip()))
@@ -271,6 +307,13 @@ def capture(root, expect, board, observed, boot, fixture, paths=None,
                if not line.startswith(CC.RECORD_TAG)]
     while monitor and not monitor[-1]:
         monitor.pop()
+    if board.get("digest"):
+        # A run captured in the boundary-on form prints its own tree's
+        # identity; the banner here is the stand-in board's.
+        monitor = [re.sub(r"(?<= identity=)[0-9a-f]{64}(?= |$)",
+                          board["digest"], line)
+                   if line.startswith("BE_MVP:02 ") else line
+                   for line in monitor]
     parts = {
         "rom": ["\0\0" + observed["rom"][0]] + observed["rom"][1:],
         "spl": ["U-Boot SPL 2022.10 (Jan 01 2026 - 00:00:00 +0000)",
@@ -417,7 +460,7 @@ def put(label, value):
 
 def rows():
     """(name, shape, edit, the finding's text or None for a variant, its
-    stop or None for the sitting's) for C1 to C10."""
+    stop or None for the sitting's) for C1 to C12."""
     nor, record, quiet = "a boot from the NOR", RECORD, QUIET
     count, ext = "Platform HART Count", "Experimental SBI Extensions"
     first, pmic = "the first sitting's", PMIC.split(" value")[0]
@@ -429,7 +472,16 @@ def rows():
              parts.update(rom=[]), "no boot ROM line", None),
             ("C1: other ROM lines than the first sitting's", "on", refer(
                 swap("rom", "rom: stand-in line 2", "rom: another")),
-             f"the boot ROM's lines are not {first}", None)]
+             f"the boot ROM's lines do not hold {first}", None),
+            ("C1: one of the first sitting's ROM lines missing", "on",
+             refer(swap("rom", "rom: stand-in line 1")),
+             f"the boot ROM's lines do not hold {first}", None),
+            ("C1: two of the first sitting's ROM lines swapped", "on",
+             refer(reorder("rom", "\0\0rom: stand-in line 1",
+                           "rom: stand-in line 2")),
+             f"the boot ROM's lines do not hold {first}", None),
+            ("C1: a ROM line of the NOR beside the first sitting's", "on",
+             refer(add("rom", "bm:4")), nor, "B4")]
     out += [(f"C1: {line}", "off", add("rom", line), nor, "B4")
             for line in ("bm:4", "nor m:0x00 d:0x0000", "ERROR:   sd f! l:0")]
     out += [
@@ -671,11 +723,18 @@ def rows():
         ("C10: fifteen records", "on", lambda parts, context: parts[
             "records"].pop(), "the commit record holds 15 harts, not 16",
          None),
+        ("C10: no records", "on", lambda parts, context: parts.update(
+            records=[]), "no commit record after the monitor's last line",
+         None),
         ("C10: two records out of order", "on",
          reorder("records", f"{record}4:", f"{record}5:"),
          "not the firmware's commit-record line 0 of hart 4", None),
         ("C10: a record before the monitor's last line", "on", add(
             "monitor", f"{record}0: committed=0 {quiet}", at=-1),
+         "a commit-record line before the monitor's last line", None),
+        ("C10: that record, and none after the monitor's last line", "on",
+         both(lambda parts, context: parts.update(records=[]), add(
+             "monitor", f"{record}0: committed=0 {quiet}", at=-1)),
          "a commit-record line before the monitor's last line", None),
         ("C10: a seventeenth record", "on", add(
             "records", f"{record}16: committed=0 {quiet}"),
@@ -739,7 +798,50 @@ def rows():
         ("C11: the tables of another image", "on", setting(
             tables=lambda tables: dict(tables, descriptor_identity="5d" * 32)),
          "the tables are not the paired image anchor's", None)]
+    # C12: a shell image's typed session, its keys, nonce, and session
+    # file reconciled with what its monitor and guests printed.
+    out += [
+        ("C12: the keys typed, the last one gone", "typed", option(
+            "typed", lambda typed: typed[:typed.rstrip("\n").rfind("\n") +
+                                         1]), "typed.txt: step ", None),
+        ("C12: one byte more delivered than typed", "typed", delivered(1),
+         "the keys typed while g0 had the focus are ", None),
+        ("C12: another run nonce", "typed", option(
+            "nonce", lambda nonce: "0123456789abcdef"),
+         "no line of its domain echoes the run nonce", None),
+        ("C12: no typed record", "typed", option("typed", None),
+         "no typed record (--typed) for an image with console input", None),
+        ("C12: another session file", "typed", option(
+            "session", lambda session: session + b"\n"),
+         "the session file is not the one the expectation was generated "
+         "from", None)]
     return out
+
+
+def option(key, value):
+    """An edit: the form's option KEY, VALUE of its value, or gone where
+    VALUE is None."""
+    def edit(parts, context):
+        options = dict(context["options"])
+        if value is None:
+            options.pop(key)
+        else:
+            options[key] = value(options[key])
+        context["options"] = options
+    return edit
+
+
+def delivered(more):
+    """An edit: BE_MVP:18's count of the bytes delivered to g0, MORE more
+    than the keys typed while g0 had the focus."""
+    def edit(parts, context):
+        lines = parts["monitor"]
+        index = next(index for index, line in enumerate(lines)
+                     if line.startswith("BE_MVP:18 INPUT "))
+        lines[index] = re.sub(r" g0=([0-9]+):", lambda found:
+                              f" g0={int(found.group(1)) + more}:",
+                              lines[index])
+    return edit
 
 
 def witnessed(shape, card, board):
@@ -761,19 +863,42 @@ def witnessed(shape, card, board):
         line and ("hook=not-read" in line) == (shape == "hostile"))
 
 
+# The rows whose finding is of the monitor's own lines, which result.json's
+# card.board does not list (a typed session's among them: the monitor's and
+# the guests' lines against the keys typed); every other row's finding is
+# the board's, the card's, or the chain's, which it lists; the row whose
+# finding is the records' absence, which card.absent lists too; and the
+# rows with no record after the monitor's last line (NO_RECORD_ROWS), whose
+# card.absent is that absence and the boundary's judgement of it, that no
+# hart committed (ABSENT), and no other finding.
+MONITOR_ROWS = ("C9: no shutdown line",
+                "C12: the keys typed, the last one gone",
+                "C12: one byte more delivered than typed",
+                "C12: another run nonce", "C12: no typed record",
+                "C12: another session file")
+ABSENT_ROWS = ("C10: no records",)
+NO_RECORD_ROWS = ABSENT_ROWS + (
+    "C10: that record, and none after the monitor's last line",)
+ABSENT = [CC.NO_RECORD, "committed harts [], declared [0, 1, 2]"]
+
+
 def case(name, shape, edit, finding, stop, bases):
-    """One row judged: a variant passes, with no stop (a shape, writing out
-    its stand-in's facts and its boundary line; with STOP, a note and an
-    other line of STOP's); a mutation fails, with a finding that holds
-    FINDING, and STOP (or its sitting's) among its stops."""
+    """One row judged: a variant passes, with no stop and no finding of
+    the board's (a shape, writing out its stand-in's facts and its
+    boundary line; with STOP, a note and an other line of STOP's); a
+    mutation fails, with a finding that holds FINDING, and STOP (or its
+    sitting's) among its stops, that finding in card.board but for a row
+    of MONITOR_ROWS, in card.absent for a row of ABSENT_ROWS alone, and
+    card.absent ABSENT for a row of NO_RECORD_ROWS."""
     parts, context = copy.deepcopy(bases[shape])
     if edit is not None:
         edit(parts, context)
     verdict, record = judge(parts, context)
     stops, notes = record["card"]["stops"], record["card"]["notes"]
+    board, absent = record["card"]["board"], record["card"]["absent"]
     if finding is None:
         facts = record["observed"]
-        good = verdict == "PASS" and not stops and (
+        good = verdict == "PASS" and not stops and board == absent == [] and (
             facts == context["standin"] and witnessed(
                 shape, record["card"], context["board"])
             if edit is None else stop is None or
@@ -782,7 +907,12 @@ def case(name, shape, edit, finding, stop, bases):
     else:
         good = verdict == "FAIL" and any(
             finding in item for item in record["findings"]) and (
-                stop or CC.CARD_SITTINGS[record["card"]["sitting"]]) in stops
+                stop or CC.CARD_SITTINGS[record["card"]["sitting"]]) in stops \
+            and any(finding in item for item in board) != (
+                name in MONITOR_ROWS) and any(
+                    finding in item for item in absent) == (
+                        name in ABSENT_ROWS) and (
+                            name not in NO_RECORD_ROWS or absent == ABSENT)
     print(f"{'ok  ' if good else 'FAIL'} {name} ({shape}): {verdict} "
           f"stops={','.join(stops) or 'none'}" + (
               "" if good else f" {record['findings'][:4]}"))
@@ -918,6 +1048,51 @@ def stop_cases(bases):
     return out
 
 
+def rom_cases(bases):
+    """A ROM line more than the first sitting's, before, between, and after
+    them (a card of another model): each a pass, the line a note by its
+    number and kept in observed's rom as printed."""
+    out, more = [], "rom: a card's line"
+    for name, at in (("before", 0), ("between", "rom: stand-in line 2"),
+                     ("after", None)):
+        parts, context = copy.deepcopy(bases["on"])
+        refer(add("rom", more, at=at))(parts, context)
+        verdict, record = judge(parts, context)
+        notes = [note for note in record["card"]["notes"] if more in note]
+        good = verdict == "PASS" and len(notes) == 1 and \
+            notes[0].startswith("line ") and \
+            notes[0].endswith("a boot ROM line beside the first sitting's") \
+            and more in record["observed"]["rom"] and \
+            not record["card"]["stops"]
+        print(f"{'ok  ' if good else 'FAIL'} rom: a line more {name} the "
+              f"first sitting's: {verdict}, notes={len(notes)}")
+        out.append(good)
+    return out
+
+
+def watchdog_cases(bases):
+    """U-Boot's watchdog line (WATCHDOG) after its DRAM line, in both
+    shapes of a boot from a card: recorded (uboot_watchdog), as the uboot
+    mode records it, and judged by no rule; without it, none recorded."""
+    out = []
+    for shape in ("off", "on"):
+        for name, edit in (("without", None),
+                           ("with", add("uboot", WATCHDOG,
+                                        at="Loading Environment"))):
+            parts, context = copy.deepcopy(bases[shape])
+            if edit is not None:
+                edit(parts, context)
+            verdict, record = judge(parts, context)
+            got = record["fields"].get("uboot_watchdog")
+            good = verdict == "PASS" and not record["card"]["stops"] and \
+                got == (None if edit is None else WATCHDOG)
+            print(f"{'ok  ' if good else 'FAIL'} watchdog: {shape}, "
+                  f"{name} U-Boot's WDT line: {verdict}, "
+                  f"uboot_watchdog={got}")
+            out.append(good)
+    return out
+
+
 def medium_cases(bases):
     """rom_lines() and boot_medium() on the off shape's capture, whole,
     cut where tools/k3-uboot.py may ask, and changed: each result, and
@@ -996,7 +1171,10 @@ def write_card(out, root, parts, context, args, observed):
     SHA-256, and with the boundary on the stand-in tables and partition
     authority written beside it, its paths from ROOT; and card-args.json,
     the checker's arguments after the capture's path, OBSERVED (the first
-    sitting's facts) among them in the second sitting. The arguments."""
+    sitting's facts) among them in the second sitting, the report
+    CONTEXT's report_path (its scenario's) or anchor's, and a shell
+    image's keys, nonce, and session file (CONTEXT's typing). The
+    arguments."""
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(mode=0o700, parents=True)
     reference, image = context["paths"]
@@ -1019,13 +1197,30 @@ def write_card(out, root, parts, context, args, observed):
                  str(reference), "--toolchain", "gcc", "--build-root",
                  str(root), "--kernel", str(args.kernel), "--dtb",
                  str(args.dtb)]
-    arguments += ["--report", str(args.report)] \
+    arguments += ["--report", str(context.get("report_path") or args.report)] \
         if "report" in context["expect"] else []
     arguments += ["--observed", str(observed)] \
         if board["sitting"] == "second" else []
+    typed = context.get("typing")
+    if typed:
+        # A shell image's session as the sitting's typist gives it: its
+        # keys, its nonce, and the session file.
+        (out / "typed.txt").write_text(typed["typed"], encoding="ascii")
+        (out / "nonce.txt").write_text(typed["nonce"] + "\n",
+                                       encoding="ascii")
+        arguments += ["--typed", str(out / "typed.txt"), "--nonce",
+                      str(out / "nonce.txt"), "--session",
+                      str(session_file(context["expect"]))]
     (out / "card-args.json").write_text(json.dumps(arguments, indent=1) +
                                         "\n", encoding="utf-8")
     return arguments
+
+
+def session_file(expect):
+    """The session file of EXPECT's shell image, its scenario's
+    (session_options()'s)."""
+    return HERE.parent / "scenarios" / expect["scenario"] / "sessions" / \
+        "shell.json"
 
 
 def write_card_fixtures(args, parser):
@@ -1057,14 +1252,19 @@ def write_card_fixtures(args, parser):
                           ".json"), image=name)
         paths = (files[2] if len(files) == 3 else CC.LOG.default_paths(
             root, "gcc", expect)[0], files[1])
+        fixture = card_fixture(expect)
         parts, _ = capture(root, expect, board, observed,
-                           files[1].read_bytes(),
-                           f"qemu-{expect['scenario']}-gcc-m9", paths)
+                           files[1].read_bytes(), fixture, paths)
+        # Its scenario's authority report, as the sittings' driver gives
+        # it (k3-sitting.py's expectation_inputs()).
+        report = root / "gen" / expect["scenario"] / "authority-report.json"
         write_card(out / name, root, parts, {
             "expect": expect, "expect_path": files[0], "board": board,
             "paths": paths, "memory": args.memory,
             "tables": standin_tables() if on else None,
-            "authority": standin_authority(expect) if on else None}, args,
+            "authority": standin_authority(expect) if on else None,
+            "typing": typing(expect, fixture),
+            "report_path": report if report.is_file() else None}, args,
             out / "observed.json")
     print(f"BE_MVP_K3_CARD_FIXTURES: PASS images={len(args.images)}")
     return 0
@@ -1194,20 +1394,36 @@ def command_line(args, bases):
 
 
 def written_cases(args):
-    """The writer as a child, for the four images of this build (anchor's
-    two hostile-monitor images under QEMU's expectations in the place of
-    the board's), then each written capture judged by the checker as a
-    child with its own arguments: each passes, with no stop."""
+    """The writer as a child, for the images under test of this build
+    (mvp/k3/common.mk's, each by the retained run that card_fixture()
+    names, a shell image's with its typed session; anchor's two
+    hostile-monitor images under QEMU's expectations in the place of the
+    board's) and the first sitting's two-guests-off, then each written
+    capture judged by the checker as a child with its own arguments: each
+    passes, with no stop."""
     root, out = args.build_root, args.scratch / "written"
     specs = {"two-guests-off": ("gen/expect/two-guests-off.json",
                                 "variants/gcc/two-guests-off/be-mvp-boot.img"),
+             "two-guests": ("gen/expect/two-guests.json",
+                            "gcc/be-mvp-boot.img"),
+             "te-poc": ("gen/te-poc/expect/te-poc.json",
+                        "gcc/te-poc/be-mvp-boot.img"),
              "anchor": ("gen/anchor/expect/anchor.json",
                         "gcc/anchor/be-mvp-boot.img"),
+             "restart": ("gen/restart/expect/restart.json",
+                         "gcc/restart/be-mvp-boot.img"),
+             "remap": ("gen/remap/expect/remap.json",
+                       "gcc/remap/be-mvp-boot.img"),
              "breach-g1": ("gen/anchor/expect/breach-g1.json",
                            "variants/gcc/breach-g1/be-mvp-boot.img",
                            "references/gcc/breach-g1.json"),
              "breach-c": ("gen/anchor/expect/breach-c.json",
                           "variants/gcc/breach-c/be-mvp-boot.img")}
+    specs.update({f"{scenario}-shell": (
+        f"gen/{'' if scenario == 'two-guests' else scenario + '/'}expect/"
+        f"{scenario}-shell.json",
+        f"variants/gcc/{scenario}-shell/be-mvp-boot.img")
+        for scenario in ("two-guests", "te-poc", "anchor")})
     fake = args.scratch / "fake-root"
     fake.mkdir()
     (fake / "kept").write_text("", encoding="utf-8")
@@ -1272,14 +1488,16 @@ def main(argv):
     results = [case(*row, bases) for row in table]
     variants = sum(row[3] is None for row in table)
     inputs, medium = command_line(args, bases), medium_cases(bases)
+    medium += rom_cases(bases)
     refusals, written = refusal_cases(bases), written_cases(args)
-    stopped = stop_cases(bases)
-    passed = all(results + inputs + medium + refusals + written + stopped)
+    stopped, watchdog = stop_cases(bases), watchdog_cases(bases)
+    passed = all(results + inputs + medium + refusals + written + stopped +
+                 watchdog)
     print(f"BE_MVP_K3_FORM: {'PASS' if passed else 'FAIL'} "
           f"shapes={len(SHAPES)} mutations={len(table) - variants} "
           f"variants={variants} inputs={len(inputs)} medium={len(medium)} "
           f"refusals={len(refusals)} written={len(written)} "
-          f"stops={len(stopped)}")
+          f"stops={len(stopped)} watchdog={len(watchdog)}")
     return int(not passed)
 
 
