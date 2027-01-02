@@ -89,6 +89,21 @@ the firmware line of guest/cheri-pins.txt in this tree, not the lock's.
 The CHERI emulator's test finisher exits directly, outside QEMU's shutdown
 request path, so its sessions keep the existing self-exit rule with no
 oracle attached and the fixed NOT-ATTACHED record.
+
+A slow console, as tests/run-qemu.sh's (no run of record): with
+BE_MVP_QEMU_CONSOLE_TICKS=N, a whole positive decimal of one to nine
+digits without a leading zero (anything else refused, exit 2; unset or
+empty, nothing changes; not for the CHERI-aware monitor), each attempt's
+QEMU starts under tests/slow_console.py run --relay in place of the stdio
+chardev: QEMU's first serial port is a socket whose bytes the launcher
+takes at one byte per N ticks of QEMU's 10 MHz timebase until the terminal
+line, writing them to console.log and to the typist, whose keys it passes
+to QEMU. Its record is console.json; one that does not pass fails the
+attempt as the oracle's does. The boot, step, and run timeouts each grow
+by the time that 2^20 bytes take at the rate (219 s at N=2083); the
+tables (attempts.tsv, sessions.tsv) gain a last column console_ticks, and
+result.txt's and sessions.txt's last lines a field console_ticks=N, which
+the evidence tool (tools/evidence.py) does not take.
 """
 
 import argparse
@@ -110,6 +125,7 @@ import time
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import qemu_oracle  # noqa: E402 pylint: disable=wrong-import-position
+import slow_console  # noqa: E402 pylint: disable=wrong-import-position
 
 CHECKER = HERE / "check-capture.py"
 # The tool lock, whose MVP_PIN_FIRMWARE_BIN_SHA256 FW must have.
@@ -159,6 +175,15 @@ ATTEMPT_COLUMNS = ("toolchain", "run", "attempt", "boot_hart", "qemu_exit",
                    "verdict", "capture_sha256", "elf", "elf_sha256", "keys",
                    "steps", "seconds", "boundary", "pmp_mode", "dtb_sha256",
                    "control_hart")
+# A slow console (tests/run-qemu.sh's BE_MVP_QEMU_CONSOLE_TICKS), main()'s
+# to check: its launcher, the tables' last column, and the last lines'
+# field.
+CONSOLE_TICKS = os.environ.get("BE_MVP_QEMU_CONSOLE_TICKS", "")
+SLOW_CONSOLE = HERE / "slow_console.py"
+TABLE_COLUMNS = ATTEMPT_COLUMNS + (("console_ticks",) if CONSOLE_TICKS
+                                   else ())
+CONSOLE_CELL = (CONSOLE_TICKS,) if CONSOLE_TICKS else ()
+CONSOLE_LAST = f" console_ticks={CONSOLE_TICKS}" if CONSOLE_TICKS else ""
 # M11-7: the boundary's checker, the headers it reads, and the lock's nm.
 BOUNDARY_CHECKER = HERE / "check-boundary.py"
 LAYOUT_HEADER = HERE.parent / "src" / "mvp-layout.h"
@@ -473,11 +498,23 @@ def attempt(args, expect, directory, session_sha, elf_sha, monitor=MONITOR,
         f"expect={pathlib.Path(args.expect).name} image={expect['image']} "
         f"sha256={sha256(pathlib.Path(args.expect).read_bytes())}\n"
         f"elf={args.elf} sha256={elf_sha}\n", encoding="utf-8")
-    argv = [args.qemu, "-machine", MACHINE, "-cpu", cpu, "-smp", "8", "-m",
-            "8G", "-bios", args.firmware, "-kernel", args.elf, "-display",
-            "none", "-no-reboot", "-chardev",
-            f"stdio,id=uart0,signal=off,logfile={directory / 'console.log'},"
-            "logappend=off", "-serial", "chardev:uart0"]
+    serial = ["-chardev",
+              f"stdio,id=uart0,signal=off,logfile={directory / 'console.log'},"
+              "logappend=off", "-serial", "chardev:uart0"]
+    launcher = []
+    if CONSOLE_TICKS:
+        # A slow console: the launcher's socket in place of the stdio
+        # chardev, its capture console.log, its record console.json.
+        launcher = [sys.executable, "-I", "-B", str(SLOW_CONSOLE), "run",
+                    "--ticks", CONSOLE_TICKS, "--capture",
+                    str(directory / "console.log"), "--record",
+                    str(directory / "console.json"), "--terminal",
+                    TERMINAL.pattern, "--relay", "--"]
+        serial = []
+    argv = launcher + [
+        args.qemu, "-machine", MACHINE, "-cpu", cpu, "-smp", "8", "-m", "8G",
+        "-bios", args.firmware, "-kernel", args.elf, "-display", "none",
+        "-no-reboot"] + serial
     if inputs:
         argv += ["-dtb", str(inputs["dtb"])]
     if monitor == "cheri":
@@ -568,6 +605,11 @@ def attempt(args, expect, directory, session_sha, elf_sha, monitor=MONITOR,
             record.close()
     (directory / "exit.txt").write_text(status + "\n", encoding="ascii")
     seconds = time.monotonic() - started
+    if CONSOLE_TICKS:
+        verdict, detail = slow_console.judged(directory / "console.json")
+        if verdict != "PASS":
+            error = (error + "; " if error else "") + \
+                f"oracle: console: {detail}"
     logged = (directory / "console.log").read_bytes()
     if logged != bytes(console.data):
         error = (error or "") + " QEMU's log of the UART is not the bytes " \
@@ -696,18 +738,20 @@ def run(args):
                      sha256((directory / "console.log").read_bytes()),
                      getattr(args, "elf_label", None) or args.elf, elf_sha,
                      str(keys),
-                     str(len(section["steps"])), f"{seconds:.1f}") + columns)
+                     str(len(section["steps"])), f"{seconds:.1f}") + columns +
+                    CONSOLE_CELL)
         if verdict != "REFUSED":
             break
         refused += 1
     if verdict == "REFUSED":
         verdict, check = "FAIL", "every attempt refused"
     (out / "attempts.tsv").write_text("\n".join(
-        "\t".join(row) for row in [ATTEMPT_COLUMNS] + rows) + "\n",
+        "\t".join(row) for row in [TABLE_COLUMNS] + rows) + "\n",
         encoding="utf-8")
     line = (f"BE_MVP_SESSION[{label}]: {verdict} attempts={len(rows)} "
             f"refused={refused} steps={len(section['steps'])} "
-            f"keys={rows[-1][9]} seconds={rows[-1][11]} ({check})")
+            f"keys={rows[-1][9]} seconds={rows[-1][11]}{CONSOLE_LAST} "
+            f"({check})")
     (out / "result.txt").write_text(line + "\n", encoding="utf-8")
     print(line, flush=True)
     return verdict == "PASS", rows
@@ -760,10 +804,11 @@ def suite(args):
     verdict = "PASS" if passed == len(runs) else "FAIL"
     last = (f"BE_MVP_SESSIONS: {verdict} sessions={len(runs)} "
             f"attempts={len(rows)} refused={refused}" +
-            ("" if verdict == "PASS" else f" failed={len(runs) - passed}"))
+            ("" if verdict == "PASS" else f" failed={len(runs) - passed}") +
+            CONSOLE_LAST)
     root.mkdir(parents=True, exist_ok=True)
     (root / "sessions.tsv").write_text("\n".join(
-        "\t".join(row) for row in [ATTEMPT_COLUMNS] + rows) + "\n",
+        "\t".join(row) for row in [TABLE_COLUMNS] + rows) + "\n",
         encoding="utf-8")
     (root / "sessions.txt").write_text("\n".join(lines + [last]) + "\n",
                                        encoding="utf-8")
@@ -1023,6 +1068,20 @@ def main(argv):
                      "(BE_MVP_MONITOR=cheri)")
     if args.attempts < 1:
         parser.error("--attempts must be at least 1")
+    if CONSOLE_TICKS:
+        if not slow_console.TICKS_FORM.fullmatch(CONSOLE_TICKS):
+            parser.error(f"BE_MVP_QEMU_CONSOLE_TICKS={CONSOLE_TICKS} is not a "
+                         "whole positive number of ticks (one to nine "
+                         "digits, no leading zero)")
+        if MONITOR != "riscv":
+            parser.error("BE_MVP_QEMU_CONSOLE_TICKS is for the RISC-V monitor "
+                         f"alone, not BE_MVP_MONITOR={MONITOR}")
+        # A slow console: each host-second limit of an attempt raised by
+        # the time that 2^20 bytes take at its rate.
+        rise = slow_console.raised(0, int(CONSOLE_TICKS))
+        args.boot_timeout += rise
+        args.step_timeout += rise
+        args.run_timeout += rise
     if args.command == "run":
         if bool(args.kernel) != bool(args.dtb):
             parser.error("--kernel and --dtb go together")

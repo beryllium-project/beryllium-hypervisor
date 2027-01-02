@@ -354,6 +354,34 @@ which (section 15). In the suite run the excerpt below comes from,
 BE_MVP_QEMU[gcc/te-poc-k3-like]: PASS attempts=2 refused=1 boot_harts=2,4 qemu_exit=0 (BE_MVP_CAPTURE[direct te-poc]: PASS)
 ```
 
+**A console at the board's rate.** On the board the serial line carries
+one byte per 2,083 ticks of the 24 MHz timebase (115,200 baud), and the
+firmware's `putc` waits while the line is behind. Under QEMU the line takes
+each byte at once, so an ordinary run does not show what a slow line does
+to the monitor's rings and windows. With `BE_MVP_QEMU_CONSOLE_TICKS=N`,
+`run-qemu.sh` and the typist (`mvp/tests/session-typist.py`) start each
+QEMU under `mvp/tests/slow_console.py`, which reads the machine's first
+serial port at one byte per N ticks of QEMU's 10 MHz timebase, so that
+the firmware waits as it does on the board: N=2083 is the board's rate,
+4,800 bytes a second. It is a check to make before a session at the
+board. One image, after `./mvp/mvp qemu`, from the repository's root:
+
+```sh
+env -i PATH=/usr/bin LC_ALL=C LANG=C SHELL=/bin/bash HOME="$HOME" \
+  QEMU=/usr/bin/qemu-system-riscv64 PYTHON=/usr/bin/python3 \
+  BE_MVP_QEMU_CONSOLE_TICKS=2083 \
+  mvp/tests/run-qemu.sh "$(pwd -P)/build/mvp" \
+  "$(pwd -P)/build/mvp/firmware/platform/generic/firmware/fw_dynamic.bin" \
+  "$(pwd -P)/build/mvp/qemu/slow" anchor/gcc/k3-like
+```
+
+The capture is judged as any other, and each attempt also keeps the
+launcher's record, `.console.json` (the rate asked and achieved, the bytes,
+and the queue). Such a run is never a run of record: `./mvp/mvp` passes no
+such variable, and the summary's first line states the rate,
+`attempts.tsv` has a last column `console_ticks`, and the last line a field
+`console_ticks=2083`, so that the evidence tool takes no such suite.
+
 ### One `te-poc` run, line by line
 
 The excerpt is that passing attempt's capture,

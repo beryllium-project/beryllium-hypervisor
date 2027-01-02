@@ -289,6 +289,25 @@
 # number before its own, and their total with every attempt of a restart
 # run that was judged (not refused), the rate's two numbers, comes
 # before the toolchains' lines.
+#
+# A slow console, the board's rate (no run of record): with
+# BE_MVP_QEMU_CONSOLE_TICKS=N, a whole positive decimal of one to nine
+# digits without a leading zero (anything else is refused, exit 2, before
+# any run; unset or empty, nothing changes), each boot goes through
+# tests/slow_console.py, which gives QEMU's first serial port a socket in
+# place of the capture file and takes its bytes at one byte per N ticks of
+# the machine's timebase (QEMU's virt counts 10 MHz: N=2083, the K3
+# board's byte at 115,200 baud and 24 MHz, is 4,800.8 bytes a second), so
+# that the firmware's putc waits for each byte as it does on the board,
+# until the terminal marker; the capture is judged as any. Its record is
+# OUT_DIR/TOOLCHAIN-NAME.ATTEMPT.console.json; one that does not pass
+# (slow_console.py result) fails the attempt as the oracle's does, and
+# each attempt has its BE_MVP_QEMU_CONSOLE line. The attempt's timeout
+# grows by the time that 2^20 bytes take at the rate (slow_console.py
+# limit: 219 s at N=2083). The summary's first line states the rate,
+# attempts.tsv has a last column console_ticks, and the last line a field
+# console_ticks=N, so that the evidence tool (tools/evidence.py) takes no
+# such suite. Not for the CHERI-aware monitor.
 set -euo pipefail
 
 # M15-3f (5.2 item 7): run()'s decisions about an UNMET attempt, as
@@ -906,6 +925,55 @@ if [ -n "$cheri_cpu" ]; then
 		exit 2
 	fi
 fi
+# A slow console (BE_MVP_QEMU_CONSOLE_TICKS, above): its rate checked, the
+# attempt's limit raised; console_boot() gives boot() the launcher and the
+# serial port for one boot (without the option, the capture file and no
+# launcher, as before), and console_check() reads the launcher's record
+# after it, in run()'s variables.
+console_ticks=${BE_MVP_QEMU_CONSOLE_TICKS:-}
+console_tool=$here/slow_console.py
+console_launch=()
+console_serial=()
+console_head='' console_cell='' console_last=''
+if [ -n "$console_ticks" ]; then
+	if ! [[ $console_ticks =~ ^[1-9][0-9]{0,8}$ ]]; then
+		printf 'BE_MVP_QEMU_CONSOLE_TICKS=%s is not a whole positive number of ticks (one to nine digits, no leading zero)\n' "$console_ticks" >&2
+		exit 2
+	fi
+	if [ "$monitor" != riscv ]; then
+		printf 'BE_MVP_QEMU_CONSOLE_TICKS is for the RISC-V monitor alone, not BE_MVP_MONITOR=%s\n' "$monitor" >&2
+		exit 2
+	fi
+	timeout_seconds=$("$python" -I -B "$console_tool" limit \
+		--ticks "$console_ticks" "$timeout_seconds") || exit 2
+	# attempts.tsv's last column, and the last line's field.
+	console_head=$'\t'console_ticks console_cell=$'\t'$console_ticks
+	console_last=" console_ticks=$console_ticks"
+fi
+console_boot() {
+	if [ -z "$console_ticks" ]; then
+		console_serial=(-serial "file:$2")
+		return
+	fi
+	console_launch=("$python" -I -B "$console_tool" run --ticks "$console_ticks"
+		--capture "$2" --record "$1.console.json"
+		--terminal "$terminal_regex" --)
+	console_serial=()
+}
+console_check() {
+	local verdict=FAIL detail='no console record'
+
+	[ -n "$console_ticks" ] || return 0
+	IFS=$'\t' read -r verdict detail < <("$python" -I -B "$console_tool" \
+		result "$1.console.json") || true
+	verdict=${verdict:-FAIL} detail=${detail:-no console record}
+	printf 'BE_MVP_QEMU_CONSOLE[%s/%s]: attempt=%s %s %s\n' "$toolchain" \
+		"$name" "$attempt" "$verdict" "$detail" | tee -a -- "$summary"
+	if [ "$verdict" != PASS ]; then
+		oracle_detail="console: $detail${oracle_detail:+; $oracle_detail}"
+		oracle_verdict=FAIL
+	fi
+}
 # The oracle's declared register classes for each plain machine row, and
 # its boundary field: off, or the PMP mode a boundary-on run of the row
 # uses (k3-like's, plain; M11-7).
@@ -1379,8 +1447,12 @@ attempts_file=$output/attempts.tsv
 # beryllium-cheri: the CPU addition, for the record.
 [ -z "$cheri_cpu" ] ||
 	printf 'BE_MVP_QEMU_CHERI_CPU: %s\n' "$cheri_cpu" | tee -a -- "$summary"
-printf 'toolchain\trun\tattempt\tboot_hart\tqemu_exit\tverdict\tcapture_sha256\telf\telf_sha256\tboundary\tpmp_mode\tdtb_sha256\tcontrol_hart\n' \
-	>"$attempts_file"
+# A slow console's rate and the raised limit, for the record.
+[ -z "$console_ticks" ] ||
+	printf 'BE_MVP_QEMU_CONSOLE: ticks_per_byte=%s timebase_hz=10000000 timeout=%s (a slow console: no run of record)\n' \
+		"$console_ticks" "$timeout_seconds" | tee -a -- "$summary"
+printf 'toolchain\trun\tattempt\tboot_hart\tqemu_exit\tverdict\tcapture_sha256\telf\telf_sha256\tboundary\tpmp_mode\tdtb_sha256\tcontrol_hart%s\n' \
+	"$console_head" >"$attempts_file"
 
 # Check and select the firmware for one run immediately before QEMU starts.
 pinned_role() {
@@ -1535,6 +1607,7 @@ boot() {
 	monitor) halt_arg=(--halt-line "$monitor_line" --halt-settle "$halt_settle") ;;
 	*) printf 'the halt %s is not halt, absent, or monitor\n' "$halt" >&2; return 2 ;;
 	esac
+	console_boot "$stem" "$console"
 	"$python" -I -B "$oracle" run --record "$stem.oracle.json" \
 		--exit-file "$stem.exit.txt" --qemu-output "$stem.qemu.txt" \
 		--terminal-file "$console" --terminal-regex "$terminal_regex" \
@@ -1544,9 +1617,9 @@ boot() {
 		--pmp "$pmp" --menvcfg "$menvcfg" --mseccfg "$mseccfg" \
 		--ram-base 0x80000000 --ram-size 0x200000000 \
 		--elf-word "boot-entry=$elf" -- \
-		"$qemu" "${qemu_machine[@]}" \
+		"${console_launch[@]}" "$qemu" "${qemu_machine[@]}" \
 		-bios "$run_firmware" -kernel "$elf" "${tree_arg[@]}" \
-		-display none -serial "file:$console" -no-reboot || true
+		-display none "${console_serial[@]}" -no-reboot || true
 }
 
 # One run: attempts until one completes (PASS, or another verdict that
@@ -1787,6 +1860,7 @@ print(fields.get("boot_hart", "none"))' "$stem.result.json" 2>/dev/null || echo 
 			oracle_verdict=FAIL
 			oracle_detail='record unavailable'
 		fi
+		console_check "$stem"
 		if [ "$mode" = off ]; then
 			"$python" -I -B "$boundary_checker" not-applicable \
 				--out "$stem.boundary.txt"
@@ -1900,12 +1974,12 @@ print(fields.get("boot_hart", "none"))' "$stem.result.json" 2>/dev/null || echo 
 			done <<<"$margin_paths" | tee -a -- "$summary"
 		fi
 		sha=$(sha256sum -- "$stem.console.log" | cut -d' ' -f1)
-		printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+		printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s%s\n' \
 			"$toolchain" "$name" "$attempt" "$hart" "$status" \
 			"${verdict:-none}" "$sha" "${elf#"$build"/}" "$elf_sha" \
 			"$([ "$mode" = off ] && echo off || echo on)" \
 			"$([ "$mode" = off ] && echo - || echo "$mode")" "$dtb_sha" \
-			"$control" >>"$attempts_file"
+			"$control" "$console_cell" >>"$attempts_file"
 		harts=${harts:+$harts,}$hart
 		attempt_failures
 		again || break
@@ -2007,12 +2081,12 @@ for toolchain in gcc clang; do
 		tee -a -- "$summary"
 done
 if [ "$failed" = 0 ] && [ "$total_runs" != 0 ]; then
-	printf 'BE_MVP_QEMU: PASS runs=%s attempts=%s refused=%s\n' \
-		"$total_runs" "$total_attempts" "$total_refused" |
+	printf 'BE_MVP_QEMU: PASS runs=%s attempts=%s refused=%s%s\n' \
+		"$total_runs" "$total_attempts" "$total_refused" "$console_last" |
 		tee -a -- "$summary"
 	exit 0
 fi
-printf 'BE_MVP_QEMU: FAIL runs=%s attempts=%s refused=%s failed=%s\n' \
-	"$total_runs" "$total_attempts" "$total_refused" "$failed" |
-	tee -a -- "$summary"
+printf 'BE_MVP_QEMU: FAIL runs=%s attempts=%s refused=%s failed=%s%s\n' \
+	"$total_runs" "$total_attempts" "$total_refused" "$failed" \
+	"$console_last" | tee -a -- "$summary"
 exit 1

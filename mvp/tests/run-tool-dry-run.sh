@@ -88,6 +88,15 @@
 #                     stand-in QEMU start each; with one byte of each tree
 #                     changed after its record, each FAIL attempts=0 with
 #                     the gate's reason, and no QEMU start
+#   slow-console      tests/slow-console-dry-run.sh: run-qemu.sh's and the
+#                     typist's BE_MVP_QEMU_CONSOLE_TICKS (a serial console
+#                     at the board's rate): each value that is not a whole
+#                     positive number refused, exit 2, no QEMU start;
+#                     without it QEMU's arguments as before, with it the
+#                     same but for the serial port, through
+#                     tests/slow_console.py; the records' lines and
+#                     column, which tools/evidence.py refuses; and the
+#                     launcher's quick self-test
 #   evaluate-environment  ./mvp/mvp evaluate on the wrapper's copy with a
 #                     stand-in evaluate.sh: only the wrapper's variables,
 #                     the evaluator's settings, and the admitted arguments
@@ -1358,6 +1367,17 @@ done <"$gate/changed.txt"
 grep -qF 'BE_MVP_QEMU: FAIL' "$out/boundary-gate-refused.txt" ||
 	fail "boundary-gate: the suite under the changed trees did not fail"
 pass boundary-gate "gcc/k3-like and variant/gcc/boundary-two-narrow: under their trees as their records admit them, one QEMU start each; with one byte of each tree changed after its record, FAIL attempts=0 with the gate's reason, and no QEMU start"
+
+# ---------------------------------------------------- a slow console
+# tests/slow-console-dry-run.sh, whose header lists its cases: each value
+# of BE_MVP_QEMU_CONSOLE_TICKS that run-qemu.sh and the typist refuse, no
+# QEMU start; QEMU's arguments as before without it, and with it the same
+# but for the serial port, through tests/slow_console.py; the records'
+# lines and column, which tools/evidence.py refuses; and the launcher's
+# quick self-test.
+expect slow-console 0 env PYTHON="$python" FIRMWARE_BIN="$FIRMWARE_BIN" \
+	"$here/slow-console-dry-run.sh" "$build" "$out/slow-console"
+pass slow-console "$(sed -n 's/^BE_MVP_SLOW_CONSOLE_DRY_RUN: PASS //p' -- "$out/slow-console.txt")"
 
 # ------------------------------------------------- the evaluator's environment
 # ./mvp/mvp evaluate and tools/evaluator/evaluate.sh keep the clean
